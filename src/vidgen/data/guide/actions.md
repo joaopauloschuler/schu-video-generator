@@ -11,6 +11,7 @@ A beat can act on named **targets** of its scene while it is spoken: `vidgen lis
 | `dim` | push the rest back (`opacity`) | pair with a highlight, undo with `until` |
 | `callout` | label or point at something (`kind: box`, `circle`, `arrow`, `label`, `spotlight`, `magnifier`) | one per beat; gone at the next beat |
 | `mark_as` | strike out a claim or judge an item (`- {mark_as: item2, to: struck, stamp: "MYTH"}`; `to: wrong`: a cross beside it, `to: right`: a check mark) | on the word that judges it (`at`); it stays unless `until` takes it away |
+| `connect` | draw an arrow from one target to another, around what stands between them (`- {connect: bar1, to: bar3, label: "+40%", at: "@grew"}`; `style: dashed`, `both_ways: true`, `route: straight` or `curved`) | when the voice relates the two; a label of one to three words; gone at the next beat unless `keep: true` |
 | `press` | show a keyboard shortcut as keycaps, pressed with a click, on any scene (`- press: Ctrl+Shift+P`; `Ctrl+K Ctrl+S`: one after the other; `label: Save`, `position: top`) | on the word that says it (`at`); gone at the next beat |
 | `zoom` | look closer at a detail, then come back (`hold: true`: stay close, e.g. a Short's last shot; `cut: true`: jump there, at 0 of a scene's first beat the scene opens on it); `area: [x, y, w, h]`: a part of a picture, in fractions of it from its top-left corner (`- {zoom: image, area: [0.62, 0.08, 0.25, 0.1], hold: true, at: "@date"}`; `[0, 0, 1, 1]`: back to the full view); on a `plot`, `x: [from, to]` / `y: [...]` zoom its axes to that region of the data instead of moving the camera | at most one per scene, except a tour of a picture with `area` and `hold: true` |
 | `pan` | on a `stage`: move the camera to a character or a mark (`to: right`); on an iso place to a spot (`to: well`) across and up the picture, moving in from the wide view | on a stage wider than the frame (`width: 2`), or on an iso place to look at a thing |
@@ -207,10 +208,10 @@ A beat can act on named **targets** of its scene while it is spoken: `vidgen lis
 - The `stage` actions (`say` to `throw`) take the character as the target and the new
   state as `to:` (`- emote: kit` + `to: happy`). How to use them together for a cartoon:
   `vidgen guide cartoons`.
-- `until: <later beat id>` ends a highlight, dim, callout or `mark_as` at that beat; without it a callout
+- `until: <later beat id>` ends a highlight, dim, callout, `mark_as` or `connect` at that beat; without it a callout or a `connect`
   disappears at the next beat and a zoom comes back by the beat's end (several zooms in one beat: in one
   move, to the view before the first).
-- `highlight`, `dim`, `callout`, `zoom` and `mark_as` first show a target that has not appeared yet,
+- `highlight`, `dim`, `callout`, `zoom`, `mark_as` and `connect` (both ends) first show a target that has not appeared yet,
   but leave out one that has left the screen (with a warning): `reveal` it to bring it back.
 - A callout without a target points at an `area: [x, y, w, h]` of the frame (fractions).
 - A callout's label that would cover text moves to free space, joined to its mark by a thin line; when

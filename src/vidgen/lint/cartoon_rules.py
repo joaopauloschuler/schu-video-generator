@@ -356,7 +356,7 @@ def hidden_speaker(ctx: StillContext, settings: HiddenSpeakerRule) -> Iterator[I
         face = tuple(float(v) for v in speaker["features" if iso else "face"])
         fronts = [
             obj for obj in ctx.objects
-            if obj["order"] > speaker["order"] and not is_text(obj) and obj["kind"] not in ("particles", "effect", "motion_effect", "strike")
+            if obj["order"] > speaker["order"] and not is_text(obj) and obj["kind"] not in ("particles", "effect", "motion_effect", "strike", "connector")
             and obj.get("bubble") is None and obj.get("name_tag") is None and str(obj.get("overlay")) not in own_check
             and intersection(object_box(obj), face) is not None
             and not (obj["kind"] == "prop" and speaker.get("riding") is not None and obj.get("name") == speaker.get("riding"))

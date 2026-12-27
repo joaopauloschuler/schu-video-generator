@@ -169,6 +169,10 @@ class Action:
     #: Options whose values are target names (checked like ``target``; e.g. ``into`` of
     #: ``transform``). Resolve them with :meth:`NarratedScene.find_targets`.
     target_options: ClassVar[tuple[str, ...]] = ()
+    #: Whether it acts on the targets of its :attr:`target_options` as on its ``target``
+    #: (``connect``: both ends of its arrow): the runner brings them on screen first and passes them
+    #: to :meth:`apply` after those of ``target``.
+    acts_on_target_options: ClassVar[bool] = False
     #: Without ``until:``, undone when the next beat starts (``callout``: it points at something
     #: while its beat talks about it); see :meth:`default_until`. Requires ``reversible``.
     until_next_beat: ClassVar[bool] = False
@@ -187,6 +191,11 @@ class Action:
     def __init__(self, options: ActionOptions, config: ActionConfig) -> None:
         self.options = options
         self.config = config
+
+    def option_targets(self, option: str | None = None) -> list[str]:
+        """The target names in ``option`` (default: in all the :attr:`target_options`)."""
+        values = [getattr(self.options, name) for name in ([option] if option else self.target_options)]
+        return [name for value in values for name in ([value] if isinstance(value, str) else value or [])]
 
     def problems(self) -> list[tuple[str, str]]:
         """Problems of this use that its ``Options`` alone cannot see (they involve ``target``,
@@ -422,9 +431,7 @@ def scene_actions(
         if params is not None:
             problems += [(f"{where}.{key}", message) for key, message in instance.scene_problems(cls, params)]
         checked = [("target", p) for p in act.targets()] if kind.cls.scene_targets else []
-        for option in kind.cls.target_options:
-            value = getattr(options, option)
-            checked += [(option, p) for p in ([value] if isinstance(value, str) else value or [])]
+        checked += [(option, p) for option in kind.cls.target_options for p in instance.option_targets(option)]
         for key, pattern in checked if names is not None else []:
             if not match_names(pattern, names + provided):
                 problems.append((f"{where}.{key}", unknown_target_message(pattern, scene_type, names + provided, cls.target_patterns)))
@@ -631,7 +638,10 @@ class ActionRunner:
         found: list[Target] = []
         if not use.kind.cls.scene_targets:
             return found
-        for pattern in use.config.targets():
+        patterns = use.config.targets()
+        if use.kind.cls.acts_on_target_options:
+            patterns += use.action.option_targets()
+        for pattern in patterns:
             if match_names(pattern, self._never_made) and not self.scene.find_targets(pattern):
                 continue
             found += [t for t in resolve_targets(self.scene, pattern, use.location) if t not in found]

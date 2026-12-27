@@ -10,8 +10,8 @@ estimate). A label is *visible* at a frame when the frame records it; it was sur
 visible* at the last frame before its first one. A ``reveal`` / ``callout`` / ``transform``
 action of that beat narrows the moment: a callout whose label it is, or an action on a word the
 label says (``at: "@decoder"``), shows it at the action's time; a ``press`` action shows the caps
-of its keys, which the narration may call by another name (``Ctrl``: "Control"), and a ``mark_as``
-its ``stamp`` (without one it shows nothing new). Words are compared in lower
+of its keys, which the narration may call by another name (``Ctrl``: "Control"), a ``mark_as``
+its ``stamp`` and a ``connect`` its ``label`` (without one they show nothing new). Words are compared in lower
 case without accents, with English plural and verb endings removed, stop words and numbers
 left out; a label is a text of at most ``max_words`` words (longer texts are sentences, not
 names). The runner fills :attr:`SceneContext.narration` with :func:`narration_picture`. No manim.
@@ -48,6 +48,8 @@ SHOWING_ACTIONS = frozenset({
     "fit", "annotate", "grow", "substitute", "compute", "convert",
     "sweep", "launch", "burn", "flyby",
 })
+#: Actions that bring something new on screen only with a text of their own.
+LABELLING_ACTIONS = frozenset({"mark_as", "connect"})
 
 _WORD = re.compile(r"[^\W\d_]+(?:'[^\W\d_]+)*")
 _STOP_WORDS: dict[str, frozenset[str]] = {
@@ -308,7 +310,7 @@ def narration_picture(project: Project, layout: dict[str, Any], activity: dict[s
         body = float(entry.get("window", seconds))   # what the actions' at counts over
         for act in beat.actions:
             label = act.own_text
-            if act.action not in SHOWING_ACTIONS and not (act.action == "mark_as" and (label or "").strip()):
+            if act.action not in SHOWING_ACTIONS and not (act.action in LABELLING_ACTIONS and (label or "").strip()):
                 continue
             if label is None and len(act.targets()) == 1:
                 label = named(act.targets()[0])

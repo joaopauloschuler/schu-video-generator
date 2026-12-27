@@ -1644,7 +1644,7 @@ class NarratedScene(MovingCameraScene):
         return anims
 
     def returns_to(self, target: Target) -> bool:
-        """Whether a ``highlight``, ``dim``, ``callout``, ``zoom`` or ``mark_as`` on ``target``,
+        """Whether a ``highlight``, ``dim``, ``callout``, ``zoom``, ``mark_as`` or ``connect`` on ``target``,
         which has left the screen, brings it back (a ``chat`` moves back to the message) instead of
         leaving it out. Default: ``False``."""
         return False

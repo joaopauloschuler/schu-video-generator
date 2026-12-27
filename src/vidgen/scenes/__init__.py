@@ -4,7 +4,7 @@ Built-in scene types use exactly the same API as project extensions (``from vidg
 and ``@scene``); a module here is registered as "builtin" because it lives inside ``vidgen``.
 Importing this package imports every scene module (add new modules to the import list below)
 the built-in per-beat actions (``actions``: reveal, dim, highlight, zoom, pan, follow,
-transform; ``callout_action``: callout; ``press_action``: press; ``mark_action``: mark_as; ``sfx_action``: sfx;
+transform; ``callout_action``: callout; ``press_action``: press; ``mark_action``: mark_as; ``connect_action``: connect; ``sfx_action``: sfx;
 ``particles_action``: particles; ``acting``: say, look_at, turn, emote, pose, react; ``moving``: walk_to, run_to, enter,
 exit, gesture, jump, step_aside; ``keyframes_action``: keyframes, move_along; ``handling``: pick_up, hold,
 put_down, give, throw; ``sitting``: sit_on, lean_on, stand_up; ``riding``: get_in, ride_to, get_out;
@@ -46,6 +46,7 @@ from vidgen.scenes import (  # noqa: F401
     code_morph,
     code_walkthrough,
     comparison,
+    connect_action,
     crispr,
     cross,
     cross_actions,

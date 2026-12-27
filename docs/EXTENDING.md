@@ -1262,7 +1262,7 @@ class Checklist(NarratedScene):
 ```
 
 `needs_visible = True` (default) first reveals targets that are not on screen yet;
-`skips_gone_targets = True` (the built-in `highlight`, `dim`, `callout`, `zoom` and `mark_as`) leaves
+`skips_gone_targets = True` (the built-in `highlight`, `dim`, `callout`, `zoom`, `mark_as` and `connect`) leaves
 out targets that were on screen and have left, with a warning, instead of revealing them again (a
 scene type whose view moves back to such a target returns `True` from `returns_to(self, target)`);
 `needs_target = False` allows an action without `target`. `temporary = True` (with
@@ -1272,7 +1272,9 @@ with the beat before that one), like `zoom`; override `is_temporary()` to choose
 zooms go back in one move); `moves_camera = True` keeps two such actions from
 playing at once and starts the action before the others due with it; `after_camera = True` (the built-in `callout`) plays after a camera move due at
 the same moment, so it is built for the new view; `target_options = ("into",)` names options whose values are target names
-(checked by `vidgen validate` like `target`; look them up with `scene.find_targets(name)`).
+(checked by `vidgen validate` like `target`; look them up with `scene.find_targets(name)`);
+`acts_on_target_options = True` (the built-in `connect`) treats those like the target: brought on
+screen first, left out when gone, and passed to `apply` after the targets of `target`.
 `until_next_beat = True` (with `reversible`) undoes the action when the next beat starts unless
 the use gives `until` (the built-in `callout`); override `default_until(later)` (the ids of the
 beats after the action's own) to choose per use, e.g. by an option. `problems()` returns

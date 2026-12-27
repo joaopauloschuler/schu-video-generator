@@ -26,7 +26,8 @@ object of kind ``effect`` named after the symbol, with ``effect`` (the symbol) a
 (the character); a motion effect (``vidgen.cartoon.motion_effect_shapes.MotionEffect``: dust,
 speed lines, impact stars, a whoosh) one object of kind ``motion_effect`` named after its kind,
 with ``motion_effect`` (the kind) and ``effect_of`` (the character or prop); the lines a ``mark_as`` action strikes one
-target through with one object of kind ``strike``; a particle field
+target through with one object of kind ``strike``; the line and heads of a
+``connect`` action's arrow one object of kind ``connector``; a particle field
 (``vidgen.particle_field.ParticleField``) is one object of kind ``particles`` named after its
 kind; a stage's shadows and stars (``vidgen.cartoon.shading``) and puddles are left out. A group with no
 text or image anywhere
@@ -434,6 +435,9 @@ class LayoutRecorder:
             return
         if getattr(mob, "is_strike", False):  # a mark_as's lines through one target
             self._emit_parts(walk, mob, path, name, "strike", [m for m in mob.get_family() if _drawn(m)])
+            return
+        if getattr(mob, "is_connector", False):  # a connect's line and heads
+            self._emit_parts(walk, mob, path, name, "connector", [m for m in mob.get_family() if _drawn(m)])
             return
         if isinstance(mob, ParticleField):  # one field of particles, named after its kind
             self._emit_parts(walk, mob, path, name or mob.name, "particles", [m for m in mob.get_family() if _drawn(m)])

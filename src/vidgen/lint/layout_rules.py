@@ -339,7 +339,7 @@ def covered_text(ctx: StillContext, settings: CoveredTextRule) -> Iterator[Issue
     ``overlay_overlap``'s finding, the host's ``host_overlap``'s; a motion effect passes in a
     moment and a ``mark_as`` strikes text through on purpose: neither is reported)."""
     texts = [obj for obj in ctx.objects if is_text(obj)]
-    others = [obj for obj in ctx.objects if not is_text(obj) and obj["kind"] not in ("motion_effect", "strike", "host")]
+    others = [obj for obj in ctx.objects if not is_text(obj) and obj["kind"] not in ("motion_effect", "strike", "connector", "host")]
     for text in texts:
         for shape in others:
             if shape["order"] <= text["order"]:

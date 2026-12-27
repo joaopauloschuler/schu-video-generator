@@ -211,7 +211,7 @@ class CalloutAction(Action):
         return callout_area(o.area, view if o.within == "frame" else bounds)
 
 
-# ----- helpers (also used by ``say``'s speech bubbles, acting.py, ``press``, ``mark_as``, ``zoom`` and ``screenshot``) -------------------------
+# ----- helpers (also used by ``say``'s speech bubbles, acting.py, ``press``, ``mark_as``, ``connect``, ``zoom`` and ``screenshot``) -------------------------
 
 
 def area_problem(area: list[float], units: Literal["fraction", "px"]) -> str | None:
@@ -265,6 +265,18 @@ def _region(mobs: list[Mobject]) -> Region:
     boxes = [callout_area(m) for m in mobs if m.has_points() or m.submobjects]
     boxes = boxes or [callout_area(m) for m in mobs]
     return Region(min(b.x0 for b in boxes), min(b.y0 for b in boxes), max(b.x1 for b in boxes), max(b.y1 for b in boxes))
+
+
+def target_area(scene: NarratedScene, target: Target) -> Region:
+    """The box around what shows of ``target``, inside its outline (a bar without its category; a
+    table row's cells, wider than their text)."""
+    area = _region(scene.on_screen_parts(target) or [target.mobject])
+    if target.outline is None:
+        return area
+    outline = callout_area(target.outline)
+    if not _overlaps(outline, area):
+        return area
+    return Region(max(area.x0, outline.x0), max(area.y0, outline.y0), min(area.x1, outline.x1), min(area.y1, outline.y1))
 
 
 def picture_pixels(picture: Mobject) -> tuple[int, int]:

@@ -2765,7 +2765,7 @@ class SfxConfig(_Strict):
     """Video-wide sound effect settings."""
 
     auto: bool = False
-    """Add soft sounds to built-in animations: reveal (pop), highlight and mark_as (tick), callout (click), zoom (whoosh), transform (swoosh) actions and chapter cards (whoosh)."""
+    """Add soft sounds to built-in animations: reveal (pop), highlight, mark_as and connect (tick), callout (click), zoom (whoosh), transform (swoosh) actions and chapter cards (whoosh)."""
     gain: float = Field(default=0.0, ge=-60, le=12)
     """Level change in dB of every sound effect of the video."""
 

@@ -14,7 +14,7 @@ from vidgen.api import *
 
 from .actions import _alpha, _follow
 from .callout_action import (
-    LABEL_CLEARANCE, TEXT_TYPES, _overlaps, _region, label_avoid, label_bounds, view_region,
+    LABEL_CLEARANCE, TEXT_TYPES, _overlaps, _region, label_avoid, label_bounds, target_area, view_region,
 )
 
 MarkKind = Literal["struck", "wrong", "right"]
@@ -159,16 +159,11 @@ def beside(part: Mobject, area: Region, rows: list[Region], *, bounds: Region, a
     return Callout("label", area, part)
 
 
-def keep_readable(stamp: Callout, color: str, background: str) -> None:
-    """Give the words of ``stamp`` the colour that reads on its plate as the plate fades with a dimmed
-    target (they fade less; an updater)."""
-    label = stamp.mark
-
-    def update(_: Mobject) -> None:
-        shown = float(label.plate.get_fill_opacity())
-        label.text.set_fill(text_color_on(mix_colors(color, background, shown)), opacity=min(1.0, TEXT_FADE * shown))
-
-    stamp.add_updater(update)
+def shade_words(label: VGroup, color: str, background: str) -> None:
+    """Give the words of a ``callout_label`` in ``color`` the colour that reads on its plate at the
+    plate's opacity now (they fade less)."""
+    shown = float(label.plate.get_fill_opacity())
+    label.text.set_fill(text_color_on(mix_colors(color, background, shown)), opacity=min(1.0, TEXT_FADE * shown))
 
 
 @action("mark_as")
@@ -215,11 +210,7 @@ class MarkAs(Action):
             anims.append(entrance)
 
         for target in targets:
-            area = _region(scene.on_screen_parts(target) or [target.mobject])
-            if target.outline is not None:   # a bar without its category; a table row's cells, wider than their text
-                outline = callout_area(target.outline)
-                if _overlaps(outline, area):
-                    area = Region(max(area.x0, outline.x0), max(area.y0, outline.y0), min(area.x1, outline.x1), min(area.y1, outline.y1))
+            area = target_area(scene, target)
             rows = text_rows(texts, shown & {id(m) for m in target.mobject.get_family()})
             avoid = list(dict.fromkeys(label_avoid(scene, view, 1.0, targets, area, piecewise=True)))
             if o.to == "struck":
@@ -247,7 +238,7 @@ class MarkAs(Action):
                 if reads_as_anothers(callout_area(stamp), marked, avoid):   # then off the whole text
                     stamp = beside(plate, marked, [], bounds=bounds, avoid=[*avoid, *taken, *blocks], texts=blocks)
                 draw(stamp, target, Fade(stamp, rate_func=lambda alpha: smooth(max(0.0, 2 * alpha - 1))))
-                keep_readable(stamp, color, scene.theme.background)
+                stamp.add_updater(lambda made: shade_words(made.mark, color, scene.theme.background))
         return anims
 
     def revert(self, scene: NarratedScene, targets: list[Target]) -> list[Animation]:

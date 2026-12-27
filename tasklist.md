@@ -9,7 +9,7 @@ one commit `Step N: <summary>`). When a step is finished, its items are removed 
 if only part is done, the item stays as `[~]` with a note on what is left. Work that downloads
 or calls a paid or remote service stays optional and is mocked in tests.
 
-**Next step number: 719** (the last completed step is 718). Each step raises this number in its commit.
+**Next step number: 720** (the last completed step is 719). Each step raises this number in its commit.
 
 ## Phase E — Outputs, extras, guidance
 
@@ -384,7 +384,7 @@ errors, an accuracy lint, docs, a gallery section, an example and a review.
 - [ ] For the owner: `thumbnail.MAX_BYTES` is still 2 MB (JPEG copies aim at it, and `vidgen thumbnail` names it as YouTube's limit) while YouTube takes thumbnails up to 50 MB, which `vidgen publish` checks: raise it, or keep small files? (YouTube Movies still have 2 MB)
 - [ ] A level per voice (`voices: {guest: {gain: 3}}`, in dB, applied in the mix), so that two voices are equally loud without new recordings
 - [ ] The same without measuring by hand: `audio: {match_voices: true}` brings each voice to the median loudness, and a lint warning names a voice much quieter or louder than the others
-- [ ] Beat action `connect`: an arrow with a label that draws itself between two targets of a scene (`{connect: "line:3", to: "line:7", at: "@used"}`), for code, tables, timelines and charts
+- [~] Beat action `connect`: left: `route: side`, a bracket-like path beside the block for two code lines, table rows or list items in one column (a curve in the margin today, its label beside the block's corner in a narrow one)
 - [ ] Chart `data`: an edit of a CSV file under `assets/` that only another variant reads makes every scene of this variant render again
 - [ ] `subtitles: {embed: true}`: subtitle tracks inside the MP4 (`mov_text`, one per language), for films sent without their `.srt`
 - [ ] Scene type `algorithm`: searching and sorting computed from `values` (linear and binary search; bubble, insertion, selection sort), one probe or pass per beat, with pointers, swaps and a count of comparisons
@@ -793,6 +793,7 @@ Nice-to-have / performance
 - [ ] Three slow tests fail: `test_cartoon_acting.py::test_say_starts_and_stops_lip_sync` run alone (the built-in scene types are not loaded), `test_draft.py::test_a_draft_never_reuses_a_preview_render_nor_a_preview_a_draft` (compares a `PreviewConfig` with a `FormatConfig`), `test_mcp.py::test_server_parts_lists_and_returns_the_sheet`
 - [ ] `mark_as` ignores parts of the scene not shown yet: in a `flowchart`, the mark and stamp of node 1 end up on the arrow to node 2
 - [ ] In a full `code_walkthrough` window, a `mark_as` stamp can cover the scrollbar
+- [ ] A `highlight` box or a `mark_as` mark on a `bar_chart` bar does not fade when the bar is dimmed: `_follow`'s `_alpha` counts the bar's empty wrapper group as opaque
 - [ ] Repeated recorded lines (the same text at two beats): `vidgen tts --dry-run` can bill a line that the real run copies free, and a second `tts` can bill a reworded line that the first run left alone (`own_moves`, `tts/cache.py`)
 - [ ] A WAV for a new line, saved in a shared `audio/` folder, stays there after the import into the config's own folder: `vidgen validate video_old.yaml` then suggests importing it over that config's line
 - [ ] `vidgen publish` says `ok` for a thumbnail made with an older title: `make_thumbnail` should record the title, theme and background it used, and `publish` and `render` warn when they changed (not for a picture the author drew or edited)
