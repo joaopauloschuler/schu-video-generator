@@ -67,7 +67,7 @@ def _read_chart(root: ET.Element) -> Chart:
     grouping = _value(plot, "grouping", "standard")
     if not kind or kind == "line_chart" and grouping != "standard":
         raise ValueError("a kind of chart without a scene")
-    series = [e for e in plot if _tag(e) == "ser"]
+    series = sorted((e for e in plot if _tag(e) == "ser"), key=lambda s: int(_value(s, "order", "0")))
     categories = _categories(series, area, _is_on(root, "date1904"), numbers=kind == "line_chart")
     if len(series) > (1 if kind == "pie" else MAX_POINTS // len(categories)):
         raise ValueError("too many values, or several rings")
@@ -81,7 +81,9 @@ def _read_chart(root: ET.Element) -> Chart:
     if kind == "pie" or kind == "bar_chart" and len(rows) == 1:
         params["values"] = rows[0]
     else:
-        names = [_name(s) or f"Series {i}" for i, s in enumerate(series, start=1)]
+        names = [_name(s) if _child(s, "tx") is not None else f"Series {i}" for i, s in enumerate(series, start=1)]
+        if "" in names:
+            raise ValueError("a series whose name is not in the deck")
         params["series"] = [{"name": name, "values": row} for name, row in zip(names, rows)]
     if kind == "bar_chart":
         if len(rows) == 1 and len(categories) > MAX_BARS:
@@ -117,9 +119,12 @@ def _values(series: Sequence[ET.Element], count: int) -> tuple[list[list[int | f
 
 
 def _categories(series: Sequence[ET.Element], area: ET.Element, since_1904: bool, numbers: bool) -> list[Any]:
-    """The categories, which are those of the first series that has some: texts, dates as
-    ``YYYY-MM-DD`` or as much of it as the chart shows, else ``numbers`` or their text."""
-    points = _points(next((found for s in series if (found := _child(s, "cat")) is not None), None))
+    """The categories of the first series, which the others share: texts, dates as ``YYYY-MM-DD``
+    or as much of it as the chart shows, else ``numbers`` or their text."""
+    first, *others = [_child(s, "cat") for s in series] or [None]
+    points = _points(first)
+    if any(other is not None and _points(other) != points for other in others):
+        raise ValueError("series with categories of their own")
     count = len(points.texts)
     if not count or any(i not in points.texts for i in range(count)):
         raise ValueError("missing categories")
@@ -131,11 +136,13 @@ def _categories(series: Sequence[ET.Element], area: ET.Element, since_1904: bool
     if len(lengths) > 1:
         raise ValueError("categories in several formats")
     length = lengths.pop()
-    axis = _child(area, "dateAx")
-    if not length and axis is not None and not all(1900 <= v <= 2100 for v in values):  # those are years
-        shown = _child(axis, "numFmt")
-        length = _date_length(shown.get("formatCode", "")) if shown is not None else 0
-        length = length or len("YYYY-MM-DD")
+    if not length and not all(1900 <= v <= 2100 for v in values):  # those are years
+        on_dates = _child(area, "dateAx")
+        shown = _child(on_dates if on_dates is not None else _child(area, "catAx"), "numFmt")
+        if shown is not None and shown.get("sourceLinked", "0") in ("0", "false"):  # else that of the cells
+            length = _date_length(shown.get("formatCode", ""))
+        if not length and on_dates is not None and max(values) > 2100:  # an axis of dates also spaces numbers
+            raise ValueError("dates, or numbers?")
     if length:
         return [_date(math.floor(v), since_1904).isoformat()[:length] for v in values]
     return values if numbers else [str(v) for v in values]
@@ -146,18 +153,18 @@ def _points(holder: ET.Element | None) -> _Points:
     cache = next((found for names in _CACHES if (found := _child(holder, *names)) is not None), None)
     if cache is None:
         raise ValueError("no cached values, or categories of several levels")
-    points = [e for e in cache if _tag(e) == "pt"]
-    if max(len(points), int(_value(cache, "ptCount", "0"))) > MAX_POINTS:
+    count = int(_value(cache, "ptCount", str(MAX_POINTS)))
+    if count > MAX_POINTS:
         raise ValueError("too many points")
     is_number = _tag(cache).startswith("num")
     shared = _child(cache, "formatCode")
     default = (shared.text if shared is not None else None) or "General"
     texts: dict[int, str] = {}
     formats = set()
-    for point in points:
+    for point in (e for e in cache if _tag(e) == "pt"):
         index, text = int(point.get("idx", "")), _plain(_child(point, "v"))
-        if index in texts:
-            raise ValueError("two points in one place")
+        if index in texts or index not in range(count):
+            raise ValueError("two points in one place, or one outside")
         if text not in _MISSING:
             texts[index] = text
             if is_number:
@@ -181,8 +188,8 @@ def _format_symbols(code: str) -> str:
 def _date_length(code: str) -> int:
     """How many characters of ``YYYY-MM-DD`` the number format ``code`` shows (0: it is no date)."""
     symbols = _format_symbols(code)
-    if "h" in symbols or "s" in symbols:
-        raise ValueError("times of day")
+    if any(sign in symbols for sign in "hs["):
+        raise ValueError("times of day, or how long something took")
     return next((len(date) for letter, date in (("d", "YYYY-MM-DD"), ("m", "YYYY-MM"), ("y", "YYYY")) if letter in symbols), 0)
 
 
@@ -201,7 +208,7 @@ def _title(chart: ET.Element | None, series: Sequence[ET.Element]) -> str:
     if title is None:
         return ""
     paragraphs = [e for e in _children(_child(title, "tx", "rich")) if _tag(e) == "p"]
-    written = _clean(" ".join("".join(t.text or "" for t in p.iter() if _tag(t) == "t") for p in paragraphs)) or _name(title)
+    written = _clean(" ".join("".join(" " if _tag(t) == "br" else t.text or "" for t in p.iter() if _tag(t) in ("t", "br")) for p in paragraphs)) or _name(title)
     return written or (_name(series[0]) if len(series) == 1 and not _is_on(chart, "autoTitleDeleted") else "")
 
 

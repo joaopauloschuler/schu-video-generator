@@ -460,8 +460,10 @@ SINCE_1904 = '<c:date1904 val="1"/>'
     ((45292, 45323), "[$-409]mmm\\-yy;@", "", '<c:date1904 val="0"/>', ["2024-01", "2024-02"]),
     ((45292, 45658), "yyyy", "", "", ["2024", "2025"]),
     ((59, 61), "d.m.yyyy", "", "", ["1900-02-28", "1900-03-01"]),
-    ((45292, 45323), "General", DATE_AXIS, "", ["2024-01-01", "2024-02-01"]),
     ((45292, 45323), "General", '<c:dateAx><c:numFmt formatCode="mmm yyyy"/></c:dateAx>', "", ["2024-01", "2024-02"]),
+    ((45292, 45323), "General", '<c:catAx><c:numFmt formatCode="d/m/yy" sourceLinked="0"/></c:catAx>', "", ["2024-01-01", "2024-02-01"]),
+    ((1, 50), "General", '<c:catAx><c:numFmt formatCode="[$-409]mm/dd/yyyy" sourceLinked="1"/></c:catAx>', "", [1, 50]),
+    ((1, 50), "General", DATE_AXIS, "", [1, 50]),
     ((2024, 2025), "General", DATE_AXIS, "", [2024, 2025]),
     ((0.5, 10), "0.0", "", "", [0.5, 10]),
 ])
@@ -471,6 +473,18 @@ def test_dates_and_numbers_as_categories(tmp_path: Path, serials: tuple[Point, .
     assert chart_scene(line, tmp_path).params["x"] == x
     bars = chart_part(plot("barChart", series("A", (1, 2), cats)), axis, date1904=date1904)
     assert chart_scene(bars, tmp_path).params["labels"] == [str(v) for v in x]
+
+
+def test_series_come_in_the_order_the_chart_shows(tmp_path: Path) -> None:
+    second, first = (series(name, (n, n), cached(("a", "b"))).replace("<c:tx>", f'<c:order val="{n}"/><c:tx>') for name, n in (("Second", 1), ("First", 0)))
+    assert [s["name"] for s in chart_scene(chart_part(plot("barChart", second, first)), tmp_path).params["series"]] == ["First", "Second"]
+
+
+def test_a_chart_title_cut_short_is_a_todo(tmp_path: Path) -> None:
+    full = "Revenue in million US dollars, excluding Switzerland"
+    part = chart_part(plot("pieChart", series("A", (1, 2, 3))), title=full.replace("million ", "million</a:t></a:r><a:br/><a:r><a:t>"))
+    scene = chart_scene(part, tmp_path)
+    assert scene.params["title"] == "Revenue in million US dollars" and f'pie: the `title` is cut short from "{full}"' in scene.todos
 
 
 A = series("A", (1, 2, 3))
@@ -502,6 +516,12 @@ MANY = tuple(range(1, 14))
     chart_part(plot("pieChart", "<c:ser><c:cat/><c:val/></c:ser>")),
     chart_part(plot("pieChart", A)).replace('ptCount val="3"', 'ptCount val="4000000000"'),
     chart_part(plot("pieChart", A)).replace('idx="2"', 'idx="1"'),
+    chart_part(plot("pieChart", A)).replace('ptCount val="3"', 'ptCount val="2"'),
+    chart_part(plot("barChart", A, series("B", (1, 2, 3), cached(("a", "b", "d"))))),
+    chart_part(plot("barChart", A.replace("c:cat>", "c:extLst>"), series("B", (1, 2, 3)))),
+    chart_part(plot("lineChart", A.replace("c:strCache", "c:extLst", 2))),
+    chart_part(plot("lineChart", series("A", (1, 2), cached((45292, 45323), "General"))), DATE_AXIS),
+    chart_part(plot("lineChart", series("A", (1, 2), cached((1, 2), "[mm]")))),
     chart_part(plot("barChart", series("A", MANY, cached(MANY)))),
     chart_part(plot("barChart", *[series(name, MANY, cached(MANY)) for name in "AB"])),
     chart_part(plot("lineChart", *[series(f"{i}", (1, 2, 3)) for i in range(334)])),

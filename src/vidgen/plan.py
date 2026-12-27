@@ -626,7 +626,8 @@ class _Planner:
         block = cue.block
         assert isinstance(block, Chart)
         params = dict(block.params)
-        title = params.pop("title", "") or cue.label or heading
+        own = params.pop("title", "")
+        title = own or cue.label or heading
         if title:
             title = self.short(title, HEADING_WORDS)
             params = {"title": title} | params
@@ -635,6 +636,8 @@ class _Planner:
         scene = self._chart_scene(block.kind, params, cue, heading, title, f"a chart of the deck ({categories} categories, {series} series)")
         if params.get("stack") != "percent":  # its labels are shares
             scene.todos.insert(0, f"{block.kind}: check the `unit` of the numbers")
+        if own and words(title) < words(own):  # it may say what the numbers are
+            scene.todos.insert(0, f'{block.kind}: the `title` is cut short from "{own}"')
         return [scene]
 
     def _chart_scene(self, kind: str, params: dict[str, Any], cue: _Cue, heading: str, title: str, found: str) -> PlannedScene:

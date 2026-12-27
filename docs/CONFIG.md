@@ -21519,7 +21519,7 @@ their order, without the hidden ones, and drafts them as above. PowerPoint is no
 | the text of a shape | a list (numbered when the slide numbers it); neighbouring shapes of one paragraph each make one list; indented paragraphs are nested items; the only paragraph of a slide without notes is spoken |
 | two or more lists, each under a short line (the layout "Comparison") | lists with these headings, so `Pros` and `Cons` give a `comparison` |
 | a table | `table` or `bar_chart` |
-| a bar, column, line, pie or doughnut chart, 3D ones too | `bar_chart` (stacked as in the deck), `line_chart` or `pie` with the numbers the deck keeps for the chart, under the chart's title or else the slide's. Percentages come with `unit: "%"`, dates as `2024`, `2024-05` or `2024-05-17`; a TODO asks to check the unit |
+| a bar, column, line, pie or doughnut chart, 3D ones too | `bar_chart` (stacked as in the deck), `line_chart` or `pie` with the numbers the deck keeps for the chart, under the chart's title or else the slide's. Percentages come with `unit: "%"`, dates as `2024`, `2024-05` or `2024-05-17`; a TODO asks to check the unit, another gives a title that was cut short |
 | a picture | an `image` with its alt text as the caption; vidgen names the file (`assets/slide_4_picture_1.png`), and a picture on several slides is one file. A shape filled with a picture counts too |
 | a picture on more than half of the slides, and on at least 4 (a logo) | no scene, one TODO |
 
@@ -21529,7 +21529,8 @@ show (EMF, WMF), and slides with only a title. Slide numbers, dates, headers, fo
 and the pictures of the slide master are skipped without one. The charts left out are those
 
 - of another kind: area, scatter, several kinds or two axes in one chart, stacked lines, several rings;
-- with a bar or slice without a value, or categories that are missing, on several levels or times of day;
+- with a bar or slice without a value, or a series whose name the deck does not keep;
+- with categories that are missing, on several levels, times of day, or not the same for every series;
 - with percentages in only some of their series;
 - with over 1,000 values, 12 bars in one series, or more than the scene takes (24 bars or slices).
 
