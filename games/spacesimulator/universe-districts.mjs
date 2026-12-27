@@ -166,7 +166,7 @@ export function settlement(ui,world) {
   if (g.accord!=='none') details.append(node('p',ACCORDS[g.accord].effect));
   panel.append(details);
   if (r.shortages.length) panel.append(hint('Residents at risk · Supply '+r.shortages.join(' and ')+'.',true));
-  else if (r.population===r.beds) panel.append(hint('Housing full · Build a habitat to grow.'));
+  else if (r.population===r.beds && !r.change) panel.append(hint('Housing full · Build a habitat to grow.'));
   const map=stack(plots(ui,world),hint('Select a plot to build or inspect. Marked sites boost output.'));
   const side=stack(logistics(ui,world,r),inspect(ui,world),biosphere(r));
   panel.append(split(map,side));

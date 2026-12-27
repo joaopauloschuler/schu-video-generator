@@ -42,10 +42,16 @@ export function colonyReport(g, world) {
   if (!WORLDS.includes(world) || !g.colonies[world]) return null;
   const colony = g.colonies[world], grid = colonyGrid(colony,world,g);
   const incoming = reservations(g)[world];
-  const next = production(colony,grid,incoming,g.accord);
+  const current = production(colony,grid,incoming,g.accord);
+  // A project opening next month contributes to that month's rates, but its
+  // beds and supplies are unavailable to orders placed today.
+  const next = grid.nextProject === g.month+1
+    ? production(colony,colonyGrid(colony,world,{ ...g,month:g.month+1 }),incoming,g.accord)
+    : current;
   const nextPhase = PHASES[next.phase+1];
   return {
-    ...grid,...next,incoming,stock:{ ...colony.stock },population:colony.population,progress:colony.progress,
+    ...grid,...next,beds:current.beds,output:current.output,
+    incoming,stock:{ ...colony.stock },population:colony.population,progress:colony.progress,
     districts:Math.ceil(colony.population/24),freePower:grid.power-grid.demand,
     stage:PHASES[next.phase].name, nextStage:nextPhase?.name ?? null,
     monthsToStage:next.climate ? Math.ceil((nextPhase.at-colony.progress)/next.climate) : null,

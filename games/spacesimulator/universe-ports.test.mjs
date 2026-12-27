@@ -56,10 +56,14 @@ test('parallel construction, exact opening month, population and protected remov
   advanceGenesis(g,23);
   assert.equal(report(g).power,26);
   assert.equal(report(g).output.parts,initial.output.parts);
+  assert.equal(report(g).rates.parts,2);
   const stock=report(g).stock.parts;
   advanceGenesis(g,1);
   assert.equal(report(g).stock.parts,stock+2);
-  advanceGenesis(g,24);
+  advanceGenesis(g,23);
+  assert.equal(report(g).beds,24);
+  assert.equal(report(g).change,1);
+  advanceGenesis(g,1);
   assert.equal(report(g).beds,144);
   assert.equal(report(g).population,25);
   advanceGenesis(g,84);
