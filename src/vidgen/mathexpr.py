@@ -107,6 +107,8 @@ def integral(function: Evaluate, start: float, end: float) -> Integral:
 
     def sums(left: np.ndarray, width: float) -> np.ndarray:
         ys = function(left[:, None] + width * (_NODES + 1) / 2)
+        lone = np.isnan(ys) & (np.isnan(ys).sum(axis=1, keepdims=True) == 1)   # a node exactly on a singularity
+        ys = np.where(lone, np.nansum(ys, axis=1, keepdims=True) / (len(_NODES) - 1), ys)
         out = width / 2 * np.array([ys @ _WEIGHTS, np.abs(ys) @ _WEIGHTS])
         return np.where(np.isfinite(out), out, np.nan)
 
