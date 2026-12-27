@@ -948,6 +948,8 @@ variants:
   [data of a chart](#data-from-a-csv-file-data).
 - Keys, `include`, and the files the config names (scripts, transcripts, scores, data) are not
   filled; the texts of a [translation file](#languages-and-translations) are.
+- `vidgen validate` warns about a variable the config declares and nothing uses. A new value makes
+  only the scenes and recordings that use it out of date.
 
 A value can come from a CSV file, such as the one a chart takes its [`data`](#data-from-a-csv-file-data) from, so
 the narration, the titles and the chart show the same numbers:
@@ -965,8 +967,6 @@ variants:
 - A variant's mapping changes single keys of the base's; a plain value replaces the mapping. The
   values of every variant are read whenever the project loads, so a mistake in one of them is always reported.
 - The mapping itself takes no `${name}`.
-- `vidgen validate` warns about a variable the config declares and nothing uses. A new value makes
-  only the scenes and recordings that use it out of date.
 
 ## Variants
 

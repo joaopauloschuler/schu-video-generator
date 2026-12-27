@@ -24,7 +24,7 @@ class DataColumn(SceneParams):
     """The colour of the series (a theme token or #hex); not in a table."""
 
 
-class DataFile(SceneParams, RowChoice):
+class DataFile(SceneParams):
     """The columns and rows a chart or table takes from a CSV file."""
 
     file: str = Field(min_length=1)

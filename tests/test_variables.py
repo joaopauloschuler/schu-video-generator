@@ -13,6 +13,7 @@ import yaml
 from vidgen import cli
 from vidgen.config import parse_config
 from vidgen.errors import Problem, VidgenError
+from vidgen.fileio import read_user_text
 from vidgen.narration_text import narration_text_warnings
 from vidgen.output_guard import refuse_replacing_used_file
 from vidgen.project import CONFINE_ENV, Project, read_config_file
@@ -509,10 +510,11 @@ def test_a_csv_file_outside_the_allowed_folder_is_not_read(tmp_path: Path, monke
     root = tmp_path / "ep"
     monkeypatch.setenv(CONFINE_ENV, str(root))
     _report(root)
-    monkeypatch.setattr("vidgen.data_files.read_user_text", lambda *_: pytest.fail("the file was read"))
+    _write(tmp_path / "secret.csv", SALES)
+    monkeypatch.setattr("vidgen.data_files.read_user_text", lambda path, name: pytest.fail("the file was read") if path.name == "secret.csv" else read_user_text(path, name))
     for old, new, where in (("file: assets/sales.csv", "file: ../secret.csv", "vars.revenue"), ("{where: {Year: 2024}}", "{file: ../secret.csv}", "variants.y2024.vars.revenue")):
-        with pytest.raises(VidgenError, match=rf"files outside the allowed folder:\n  {where}\.file: '\.\./secret\.csv'"):
-            _project(root, FROM_FILE.replace(old, new))
+        problem, = _problems(root, FROM_FILE.replace(old, new))
+        assert problem.location == f"{where}.file" and "secret.csv is outside the allowed folder" in problem.message
 
 
 def test_output_does_not_replace_a_csv_file_or_a_picture_named_by_a_cell(tmp_path: Path) -> None:

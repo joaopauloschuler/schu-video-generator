@@ -16,7 +16,7 @@ import yaml
 from vidgen.config import BeatConfig, FormatConfig, SceneConfig, VideoConfig, VoiceConfig, _invalid_config, draft_format, merge_scene_pauses, parse_config
 from vidgen.config_lines import ConfigLines, located_errors
 from vidgen.cuts import apply_cut
-from vidgen.data_files import expand_data_files, expand_variables, has_variable_files
+from vidgen.data_files import expand_data_files, expand_variables
 from vidgen.delivery import apply_delivery, scene_sources
 from vidgen.emotions import Prosody, named_cues, prosody
 from vidgen.errors import Problem, UnknownVariantError, VidgenError
@@ -343,16 +343,9 @@ def _video_target(root: Path, data: Any) -> Path | None:
 
 
 def _with_variable_files(included: ConfigSource, root: Path, source: str) -> ConfigSource:
-    """``included`` with the values that its ``vars:`` take from CSV files (:func:`expand_variables`),
-    each file checked against the folder in ``CONFINE_ENV`` before it is read."""
-    data = included.data
-    if not has_variable_files(data):
-        return included
-    variants = data.get("variants") if isinstance(data.get("variants"), Mapping) else {}
-    own = {name: {"vars": override.get("vars")} for name, override in variants.items() if isinstance(override, Mapping)}
-    _confine({"vars": data.get("vars"), "variants": own}, root, source)
+    """``included`` with the values that its ``vars:`` take from CSV files (:func:`expand_variables`)."""
     try:
-        data, files = expand_variables(data, root, source)
+        data, files = expand_variables(included.data, root, source)
     except VidgenError as exc:
         raise attributed_error(exc, included.origins) from None
     return replace(included, data=data, data_files=files)

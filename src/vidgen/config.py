@@ -9,10 +9,9 @@ errors into a readable :class:`~vidgen.errors.VidgenError`.
 
 from __future__ import annotations
 
-import datetime
 import difflib
 import re
-from collections.abc import Collection, Iterable, Mapping
+from collections.abc import Collection, Iterable
 from dataclasses import dataclass
 from typing import Annotated, Any, Literal, NamedTuple, Union
 
@@ -4463,28 +4462,7 @@ class NumberMarksConfig(_Strict):
         return self
 
 
-class RowChoice(BaseModel):
-    """The checks of a model whose ``where``, ``first`` and ``last`` choose rows of a CSV file."""
-
-    @field_validator("where", mode="before", check_fields=False)
-    @classmethod
-    def _where_values(cls, value: Any) -> Any:
-        if not isinstance(value, Mapping):
-            return value
-        for name, wanted in value.items():
-            if isinstance(wanted, bool):
-                raise ValueError(f"{name}: YAML reads an unquoted yes, no, on, off, true or false as {str(wanted).lower()}; quote it")
-            refuse_changed_number(wanted, str(name))
-        return {name: str(wanted) if isinstance(wanted, datetime.date) else wanted for name, wanted in value.items()}
-
-    @model_validator(mode="after")
-    def _one_end(self) -> RowChoice:
-        if self.first is not None and self.last is not None:
-            raise ValueError("give first: or last:, not both")
-        return self
-
-
-class VariableFile(_Strict, RowChoice):
+class VariableFile(_Strict):
     """A variable's value in a CSV file: the cell of one column in one row."""
 
     file: str = Field(min_length=1)

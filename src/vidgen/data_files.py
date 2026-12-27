@@ -6,6 +6,7 @@ so everything after them (validation, translation, fingerprints, drawing) sees a
 
 from __future__ import annotations
 
+import datetime
 import functools
 import math
 import os
@@ -14,12 +15,13 @@ from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from pydantic import BaseModel, ValidationError
+from pydantic import BaseModel, ValidationError, create_model, field_validator, model_validator
 
 from vidgen.errors import Problem, VidgenError
 from vidgen.fileio import read_user_text
 from vidgen.validation import format_location, validation_problems
 from vidgen.variables import Filled, uses_variable_messages
+from vidgen.yamlload import refuse_changed_number
 
 if TYPE_CHECKING:
     from vidgen.config import VariableFile
@@ -290,10 +292,39 @@ def _use_problems(kind: str, params: Mapping[str, Any], data: DataFile, where: s
     return problems
 
 
+class _RowChoice(BaseModel):
+    """The checks of ``where``, ``first`` and ``last`` in the mapping that names a CSV file."""
+
+    @field_validator("where", mode="before", check_fields=False)
+    @classmethod
+    def _where_values(cls, value: Any) -> Any:
+        if not isinstance(value, Mapping):
+            return value
+        for name, wanted in value.items():
+            if isinstance(wanted, bool):
+                raise ValueError(f"{name}: YAML reads an unquoted yes, no, on, off, true or false as {str(wanted).lower()}; quote it")
+            refuse_changed_number(wanted, str(name))
+        return {name: str(wanted) if isinstance(wanted, datetime.date) else wanted for name, wanted in value.items()}
+
+    @model_validator(mode="after")
+    def _one_end(self) -> _RowChoice:
+        if self.first is not None and self.last is not None:
+            raise ValueError("give first: or last:, not both")
+        return self
+
+
+@functools.cache
+def _checked(model: type[BaseModel]) -> type[BaseModel]:
+    """``model`` with the checks of :class:`_RowChoice`."""
+    return create_model(model.__name__, __base__=(_RowChoice, model))
+
+
 def _read_file(file: str, root: Path) -> TextTable:
     from vidgen.plotcore.data import read_text_table
+    from vidgen.project import require_confined
 
     path = root / file
+    require_confined(path)
     if path.suffix.lower() in _WORKBOOKS:
         raise VidgenError(f'{file} is a workbook; save the sheet as "CSV UTF-8"')
     try:
@@ -311,7 +342,7 @@ def _opened(
 ) -> tuple[Any, TextTable | None, list[Problem]]:
     """``value`` (at ``location``) as a ``model`` that passes ``check``, and the table of its ``file:``; else ``None`` and the problems."""
     try:
-        data = model.model_validate(value)
+        data = _checked(model).model_validate(value)
     except ValidationError as exc:
         return None, None, validation_problems(exc, location, model, noun="key")
     if problems := check(data):
@@ -383,7 +414,7 @@ def _has_key(value: Any, key: str) -> bool:
     return isinstance(value, Mapping) and name in value and (not column or (isinstance(value[name], Mapping) and column in map(str, value[name])))
 
 
-def has_variable_files(data: Any) -> bool:
+def _has_variable_files(data: Any) -> bool:
     """Whether the raw config ``data`` or a variant in it has a mapping in its ``vars:``."""
     variants = data.get("variants") if isinstance(data, Mapping) else None
     configs = [data, *(variants.values() if isinstance(variants, Mapping) else ())]
@@ -400,7 +431,7 @@ def expand_variables(config: Any, root: Path, source: str) -> tuple[Any, dict[Pa
     from vidgen.project import deep_merge
 
     declared = config.get("vars") if isinstance(config, Mapping) else None
-    if not isinstance(declared, Mapping) or not has_variable_files(config):
+    if not isinstance(declared, Mapping) or not _has_variable_files(config):
         return config, {}
     read = functools.cache(lambda file: _read_file(file, root))
     files: dict[Path, str] = {}
