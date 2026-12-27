@@ -157,13 +157,13 @@ def hook_changes_recorded(project: Project, preview: bool, paths: Iterable[Path]
     try:
         yield
     finally:
+        for path, data in edited.items():   # first: an error while recording must not lose an edit
+            if _bytes_of(path) != data:
+                write_bytes_atomic(path, data)
         after = {path: _bytes_of(path) for path in made}
         _update_records(project, preview, {
             _key(project, path): WrittenText(made[path], _sha256(data)) for path, data in after.items() if data is not None
         })
-        for path, data in edited.items():
-            if _bytes_of(path) != data:
-                write_bytes_atomic(path, data)
 
 
 __all__ = ["RECORDS_FILE", "WrittenText", "hook_changes_recorded", "is_as_recorded", "recorded_digest", "write_keeping_edits", "write_text_keeping_edits"]

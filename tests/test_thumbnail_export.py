@@ -605,6 +605,17 @@ def test_an_edited_jpeg_stays_while_the_card_is_the_same(card: Card) -> None:
     assert color_of(card.jpg) == pytest.approx(OTHER, abs=3) and (card.root / "output" / "out_thumbnail_edited.jpg").read_bytes() == mine
 
 
+def test_an_edited_jpeg_belongs_to_the_card_not_to_its_own_bytes(card: Card) -> None:
+    card.make(frame=True, jpeg=True)
+    mine = paint(card.jpg, MINE)
+    card.color = (card.color[0] + th.FRAME_NOISE, *card.color[1:])
+    card.make(frame=True, jpeg=True)
+    assert card.jpg.read_bytes() == mine and color_of(card.png) == card.color
+    paint(card.png, OTHER)   # the JPEG of this edit would have other bytes too
+    card.make(frame=True, jpeg=True)
+    assert card.jpg.read_bytes() == mine and card.names() == ["out_thumbnail.jpg", "out_thumbnail.png"]
+
+
 def test_only_vidgens_own_jpeg_is_removed(card: Card) -> None:
     card.make(jpeg=True)
     result, logged = card.make()

@@ -160,6 +160,16 @@ def test_what_a_hook_changes_is_no_edit(texts: Texts) -> None:
     assert texts.write("four\n") == ""   # the failed hook's change is no edit either
 
 
+def test_an_edit_a_hook_replaced_comes_back_when_recording_fails(texts: Texts) -> None:
+    texts.write("one\n")
+    texts.edit("mine\n")
+    chapters = texts.path.with_name("chapters.txt")
+    with pytest.raises(VidgenError, match="cannot write"), hook_changes_recorded(texts.project, False, [texts.path, chapters]):
+        texts.edit("the hook's\n")
+        chapters.mkdir()   # cannot be read as a file
+    assert texts.path.read_text(encoding="utf-8") == "mine\n"
+
+
 def test_the_module_is_no_input_of_a_scenes_render() -> None:
     assert "written_texts.py" in NOT_RENDER_INPUTS
 
@@ -288,6 +298,15 @@ def test_a_hook_that_changes_the_thumbnail_makes_no_copies(film: Path, caplog: p
         path.write_bytes(b"mine")
     result, logged = render(film, caplog)   # the hook's changes to an edited file are undone
     assert LEFT in logged and result.thumbnail.kept_edit and png.read_bytes() == jpg.read_bytes() == b"mine"
+
+
+def test_a_jpeg_without_a_record_may_be_a_hooks(film: Path, caplog: pytest.LogCaptureFixture) -> None:
+    write_files(film, {"extensions/hooks.py": STAMPS_THE_THUMBNAIL})
+    write_film(film, {"a": "Hello"}, thumbnail={"title": "One"})
+    jpg = film / "output" / "out_thumbnail.jpg"
+    write_files(film, {"output/out_thumbnail.jpg": "of an older render"})
+    render(film, caplog)
+    assert Image.open(jpg).size == (64, 36)
 
 
 def test_the_thumbnail_a_hook_makes_without_a_config_is_the_hooks(film: Path, caplog: pytest.LogCaptureFixture) -> None:
