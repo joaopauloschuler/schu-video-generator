@@ -490,7 +490,6 @@ Bugs / correctness
 - [ ] `cut: {end_card: ""}` makes `vidgen validate` print a pydantic traceback
 - [ ] `vidgen plan`: `> "..." — Author` on one line keeps the author inside the quote
 - [ ] Translated subtitles (`vidgen subtitles`) can be too fast to read, with no warning
-- [ ] `vidgen validate` hides scene problems until every structural error is fixed
 - [ ] `video_clip.pointer_sounds` is missing from its section of docs/CONFIG.md (the slow `test_every_builtin_scene_and_param_is_documented` fails)
 - [ ] Curve labels: `pretty_expression` and the custom fit label leave a name written right after a number (`2pi`, `2tau`) as it is; `2*pi` becomes `2π`
 - [ ] `histogram` with `mean` and `median` close together: the median's dashed line runs through the mean's label
@@ -790,3 +789,9 @@ Nice-to-have / performance
 - [ ] MCP `thumbnail` with more than 8 pictures names a `next_offset`, but the tool has no `image_offset` parameter (all paths are in the document)
 - [ ] `vidgen plan` with a table over 8 columns or 30 rows writes a draft that `vidgen validate` refuses: split the table or shorten it with a TODO
 - [ ] `vidgen plan deck.pptx`: speaker notes go to a slide's first block only, so a picture before the list takes them all; on a first slide that also has a list they become separate scenes
+- [ ] A YAML alias inside itself (e.g. in `sets:`) ends in a `RecursionError` when the project is confined to its folder (`confinement_problems`)
+- [ ] The MCP server's own provider checks load the project without the folder limit (no file content is returned)
+- [ ] A `stat` percent change too large for a float (1e308 against 1e-308) shows `inf%`
+- [ ] Feature: `data:` (a CSV file) for `scatter`, `histogram` and `heatmap`, as `bar_chart`, `pie`, `line_chart` and `table` have (`DATA_FILE_KEYS`, `data_files.py`)
+- [ ] Feature: `stat` with `changes:`: one big number that counts on to a new value and label at each beat
+- [ ] Feature: `vidgen slides --format pptx`: one picture per slide with its alt text, the narration as speaker notes, chapters as sections

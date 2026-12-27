@@ -251,7 +251,7 @@ def test_a_file_two_variants_write_belongs_to_the_last(film: Path, caplog: pytes
     (film / "pt2.yaml").write_text((film / "pt.yaml").read_text(encoding="utf-8").replace("Olá", "Oi"), encoding="utf-8")
     write_translated_subtitles(Project.load(film), Project.load(film, variant="pt2"))
     join(film, 1.0)
-    assert "Oi <a todos>" in (film / "output" / SRT).read_text(encoding="utf-8") and not caplog.records
+    assert "Oi <\u2060a todos>" in (film / "output" / SRT).read_text(encoding="utf-8") and not caplog.records
 
 
 @pytest.mark.parametrize(("variant", "reason"), [
