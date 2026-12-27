@@ -9,7 +9,7 @@ one commit `Step N: <summary>`). When a step is finished, its items are removed 
 if only part is done, the item stays as `[~]` with a note on what is left. Work that downloads
 or calls a paid or remote service stays optional and is mocked in tests.
 
-**Next step number: 694** (the last completed step is 693). Each step raises this number in its commit.
+**Next step number: 695** (the last completed step is 694). Each step raises this number in its commit.
 
 ## Phase E — Outputs, extras, guidance
 
@@ -494,7 +494,7 @@ Bugs / correctness
 - [ ] Curve labels: `pretty_expression` and the custom fit label leave a name written right after a number (`2pi`, `2tau`) as it is; `2*pi` becomes `2π`
 - [ ] `histogram` with `mean` and `median` close together: the median's dashed line runs through the mean's label
 - [ ] `histogram` with unequal bin widths draws raw counts, so wide bins look too large: a `density` option and a warning from `vidgen validate`
-- [ ] Scripts with combining marks (Hindi, Tamil, Thai, decomposed accents): `text_units` word boundaries and `textnorm` split words at vowel signs, so a pronunciation entry replaces part of another word and readback misses wrong words; `।`, `؟`, `،` are not sentence or clause ends in `speech.py` and `cues.py`
+- [~] Scripts with combining marks (Hindi, Tamil, Thai, decomposed accents): whole-word matching is done; left: `textnorm` splits words at vowel signs, so readback misses wrong words; `।`, `؟`, `،` are not sentence or clause ends in `speech.py` and `cues.py`
 - [ ] A variant whose scene or beat ids differ from the base's only in letter case is not reported (they share narration files on Windows and macOS)
 - [ ] `output: con`, a variant `con` or beat ids `con` / `nul` pass `vidgen validate`, though they are reserved device names on Windows
 - [ ] The narration warnings in `vidgen validate` miss `__bold__`, `[INSERT NAME]`, `{{name}}` and `FIXME:`

@@ -82,6 +82,28 @@ def test_whole_words_beside_chinese_japanese_and_korean(entries: dict[str, Any],
     assert rules(entries).say(text) == spoken
 
 
+@pytest.mark.parametrize("is_regex", [False, True])
+@pytest.mark.parametrize(
+    ("term", "text", "spoken"),
+    [
+        ("कल", "यह कला है। कल मिलेंगे, कल।", "यह कला है। X मिलेंगे, X।"),
+        ("कला", "कलाकार की कला", "कलाकार की X"),                      # the term ends in a vowel sign
+        ("ला", "कला ला", "कला X"),
+        ("कल है", "कल है।", "X।"),
+        ("கல", "கலை கல", "கலை X"),
+        ("cafe", "cafe\u0301 cafe", "cafe\u0301 X"),
+        ("cafe\u0301", "cafe\u0301s cafe\u0301", "cafe\u0301s X"),
+        ("محمد", "محمد\u064c محمد", "محمد\u064c X"),
+        ("か", "か\u3099", "X\u3099"),                                 # kana and Han take a mark or a variant selector
+        ("葛", "葛\U000e0100", "X\U000e0100"),
+        ("GPU", "か\u3099GPU は GPU는 使用GPU很快", "か\u3099X は X는 使用X很快"),
+        ("1", "1\ufe0f\u20e3", "X\ufe0f\u20e3"),
+    ],
+)
+def test_vowel_signs_and_accents_belong_to_the_word(term: str, text: str, spoken: str, is_regex: bool) -> None:
+    assert rules({term: PronunciationEntry(say="X", regex=is_regex)}).say(text) == spoken
+
+
 @pytest.mark.parametrize("term", ["K-Phi-3", "GPU", "é", "C++", ".md", "New York"])
 @pytest.mark.parametrize("is_regex", [False, True])
 def test_whole_words_in_latin_text_need_a_non_word_character(term: str, is_regex: bool) -> None:

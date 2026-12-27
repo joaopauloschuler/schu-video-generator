@@ -12,6 +12,7 @@ Pure functions, no manim import.
 from __future__ import annotations
 
 import re
+import unicodedata
 
 #: Han, kana, CJK punctuation and full-width forms: a line may break beside these (not beside Hangul).
 CJK = (
@@ -44,12 +45,30 @@ HANGUL_CHAR = re.compile(f"[{_HANGUL_RANGES}]")
 _JOINING_DASH = re.compile(r"(?:[—―]|--)[—―-]*(?=.*[^\W_])")
 _OTHER_RUN = re.compile(rf"(?:(?![{_HAN}{_KANA}{COMBINING}])[^\W_])+")
 
+
+def _mark_ranges() -> str:
+    """Every vowel sign and accent (Unicode Mn and Mc) but :data:`COMBINING`, as the inside of a regex set."""
+    beside_cjk = re.compile(f"[{COMBINING}]")
+    ranges: list[list[int]] = []
+    for code in range(0x300, 0x20000):  # none before; after, only variation selectors
+        char = chr(code)
+        if unicodedata.category(char) in ("Mn", "Mc") and not beside_cjk.match(char):
+            if ranges and ranges[-1][1] == code - 1:
+                ranges[-1][1] = code
+            else:
+                ranges.append([code, code])
+    return "".join(f"{chr(first)}-{chr(last)}" for first, last in ranges)
+
+
+#: Vowel signs and accents written after their letter: part of the word, though ``\w`` leaves them out.
+WORD_MARKS = _mark_ranges()
+
 # (?-i:...): these scripts have no case, and re.IGNORECASE makes such large sets slow to compile.
 _HANGUL_LETTER = f"(?-i:[{_HANGUL_RANGES}])"
 _CJK_OR_HANGUL = f"(?-i:[{_HAN}{_KANA}{_HANGUL_RANGES}])"
-_OTHER_LETTER = rf"(?-i:[^\W{_HAN}{_KANA}{_HANGUL_RANGES}])"
-#: Regex source of the place where a whole word may start / end: no letter, digit or ``_`` before /
-#: after it, except beside a Han or kana character and between Hangul and another script.
+_OTHER_LETTER = rf"(?-i:[^\W{_HAN}{_KANA}{_HANGUL_RANGES}]|[{WORD_MARKS}])"
+#: Regex source of the place where a whole word may start / end: no letter, vowel sign, accent, digit or
+#: ``_`` before / after it, except beside a Han or kana character and between Hangul and another script.
 WORD_START = f"(?!(?<={_OTHER_LETTER})(?!{_CJK_OR_HANGUL})|(?<={_HANGUL_LETTER})(?={_HANGUL_LETTER}))"
 WORD_END = f"(?!(?={_OTHER_LETTER})(?<!{_CJK_OR_HANGUL})|(?<={_HANGUL_LETTER})(?={_HANGUL_LETTER}))"
 
@@ -61,8 +80,9 @@ KANA_WORDS = 0.35
 
 def whole_word_pattern(term: str) -> str:
     """Regex source that finds ``term`` as a whole word: ``GPU`` in ``使用GPU很快`` and ``GPU는``,
-    not in ``GPUs``; ``이`` not in ``이것``. Like :data:`WORD_START` and :data:`WORD_END` around it,
-    reduced to what its first and last characters leave to check (punctuation there: nothing)."""
+    not in ``GPUs``; ``이`` not in ``이것``, ``कल`` not in ``कला``. Like :data:`WORD_START` and
+    :data:`WORD_END` around it, reduced to what its first and last characters leave to check
+    (punctuation there: nothing)."""
 
     def letter_kind(char: str) -> str | None:
         return next((kind for kind in (_OTHER_LETTER, _HANGUL_LETTER) if re.match(kind, char)), None)

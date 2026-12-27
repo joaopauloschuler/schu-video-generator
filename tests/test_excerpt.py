@@ -50,6 +50,7 @@ def load(make_project, *actions: Any, **params: Any) -> Project:
         ("a cat, a cat", {"text": "cat", "occurrence": 2}, ["cat"]),
         ("only one cat", {"text": "cat", "occurrence": 3}, ["cat"]),                               # one match: ignored
         ("使用GPU训练模型", "训练", ["训练"]),                                                        # no spaces needed
+        ("कला और कल", "कल", ["कल"]),                                                                # not inside a longer word
     ],
 )
 def test_marks_are_found_as_whole_words(text: str, mark: Any, found: list[str]) -> None:
@@ -67,6 +68,7 @@ def test_marks_are_found_as_whole_words(text: str, mark: Any, found: list[str]) 
         ("Free Press", ["free press"], "mark1: 'free press' is not in the text; the text has 'Free Press' (capitals, quotes, dashes and spaces as there)"),
         ("the author\u2019s 5\u202fkm", ["author's 5 km"], "mark1: \"author's 5 km\" is not in the text; the text has 'author\u2019s 5\\u202fkm'"),
         ("The category", ["cat"], "mark1: 'cat' is not in the text as whole words"),
+        ("यह कला है", ["कल"], "mark1: 'कल' is not in the text as whole words"),
         ("Free press", ["\U0001f600"], "mark1: '\U0001f600' is not in the text; copy"),
         ("a cat, a cat", ["cat"], "mark1: 'cat' is in the text 2 times; add occurrence: 1 to 2, or the words beside it"),
         ("a cat, a cat", [{"text": "cat", "occurrence": 3}], "mark1: occurrence: 3, but 'cat' is in the text only 2 times"),
