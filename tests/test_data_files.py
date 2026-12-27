@@ -16,6 +16,7 @@ from vidgen.narration_apply import apply_notes
 from vidgen.project import CONFINE_ENV, Project
 from vidgen.review import ReviewNote, ReviewNotes, check_notes
 from vidgen.scenes.chart_data import MAX_TABLE_ROWS
+from vidgen.scenes.pie import Pie
 
 MakeProject = Callable[..., Path]
 
@@ -79,6 +80,12 @@ def test_the_file_gives_what_could_be_written_inline(make_project: MakeProject, 
 def test_the_other_params_stay_and_the_scene_validates(make_project: MakeProject) -> None:
     loaded = project(make_project, chart("bar_chart", {"file": FILE, "labels": "Month", "values": "Revenue"}, title="Sales", values=None))
     assert loaded.config.scenes[0].params.keys() == {"title", "labels", "values"} and project_problems(loaded) == []
+
+
+def test_the_rest_of_percentages_from_a_file(make_project: MakeProject) -> None:
+    scene = chart("pie", {"file": FILE, "labels": "Part", "values": "Share"}, unit="%", rest="Else")
+    loaded = project(make_project, scene, csv="Part,Share\nRent,35\nFood,15\n")
+    assert project_problems(loaded) == [] and Pie.Params(**loaded.config.scenes[0].params).percents() == ["35%", "15%", "50%"]
 
 
 def test_other_scene_types_keep_their_data(make_project: MakeProject) -> None:

@@ -52,7 +52,8 @@ class Pie(NarratedScene):
     Labels stand inside a slice when they fit there, else outside with a leader line, stacked
     so they never overlap; with many slices (or ``legend: true``) the names go into a legend
     and the slices keep only their values. ``other_below`` / ``max_slices`` group small
-    slices into one "Other" slice.
+    slices into one "Other" slice. With ``unit: "%"`` the values are percentages: labels show them
+    as written, and ``rest`` adds the slice that is missing to 100.
 
     Action targets: ``title``, ``slice<N>`` (1-based, as drawn), ``slice:<label>`` (a slice
     with its label and leader line), ``center`` (a donut's centre text) and ``legend``.
@@ -72,6 +73,13 @@ class Pie(NarratedScene):
             names.append("center")
         return names + (["legend"] if params.uses_legend() else [])
 
+    @classmethod
+    def validate_project(cls, params: Any, project: Any) -> list[str]:
+        """No problems of its own; warns about percentages that do not add up to 100."""
+        if warning := params.sum_warning():
+            log.warning("%s: %s", f"pie '{params.title}'" if params.title else "pie", warning)
+        return super().validate_project(params, project)
+
     class Params(SceneParams):
         labels: list[TranslatableStr] = Field(min_length=1)
         """Slice names (unique)."""
@@ -90,13 +98,15 @@ class Pie(NarratedScene):
         center_label: TranslatableStr = ""
         """A smaller line under the centre text (e.g. 'visits')."""
         show_values: Literal["percent", "value", "both", "none"] = "percent"
-        """What each label shows under its name: the share (42%), the value, both (42% · 1,200) or nothing."""
+        """What each label shows under its name: the share (42%), the value, both (42% · 1,200) or nothing. With unit '%' the value is the share, written once."""
         value_format: str | None = None
         """Python format for values (and the total), e.g. '{:,.0f}'; default: the decimals they need, up to 4 so that none reads as a false 0 or like a different value."""
         unit: TranslatableStr = ""
-        """Appended to values (and the total), e.g. ' GB'."""
+        """Appended to values (and the total), e.g. ' GB'. '%': the values are percentages, shown as written; a warning says when they do not add up to 100."""
+        rest: TranslatableStr | None = Field(default=None, min_length=1)
+        """With unit '%': name of one more slice, drawn last in other_color, for what the values leave to 100. It is never grouped and max_slices does not count it."""
         percent_decimals: int | None = Field(default=None, ge=0, le=3)
-        """Decimals of the shares; default 0, or 1 when a slice is under 1 %, and up to 3 so that different slices read differently, percentages with 1 or 2 decimals keep them, and no slice reads as a false 0% or 100% (then '<0.001%')."""
+        """Decimals of the shares; default with unit '%': as value_format, else 0, or 1 when a slice is under 1 %, and up to 3 so that different slices read differently, percentages with 1 or 2 decimals keep them, and no slice reads as a false 0% or 100% (then '<0.001%')."""
         colors: Literal["palette"] | ThemeColor | list[ThemeColor] = "palette"
         """'palette' (theme.palette in order, lighter shades when there are more slices than colours), one color, or one per label."""
         sort: bool = False
@@ -108,7 +118,7 @@ class Pie(NarratedScene):
         other_label: TranslatableStr = "Other"
         """Name of the grouped slice."""
         other_color: ThemeColor = "dim"
-        """Color of the grouped slice."""
+        """Color of the grouped slice and of rest (mixed with the background when both are drawn)."""
         label_position: Literal["auto", "outside"] = "auto"
         """auto: inside a slice when the label fits there, else outside with a leader line; outside: always outside."""
         legend: bool | None = None
@@ -159,25 +169,62 @@ class Pie(NarratedScene):
                 raise ValueError(f"colors has {len(self.colors)} entries but values has {n}")
             if self.center and not self.donut:
                 raise ValueError("center is the text in a donut's hole; set donut: true")
+            if self.rest is not None:
+                if not self.is_percent():
+                    raise ValueError("rest is what percentages leave to 100; set unit: \"%\"")
+                if round(sum(self.values), 9) >= 100:
+                    raise ValueError(f"rest: the values already add up to {self._written_sum()}, so nothing is left")
             drawn = self.slices()
             if len(drawn) > MAX_SLICES:
                 raise ValueError(f"{len(drawn)} slices (at most {MAX_SLICES}); group small ones with other_below or max_slices")
             if self.other_label in self.labels and any(s.other for s in drawn):
                 raise ValueError(f"other_label {self.other_label!r} is also a label; choose another name")
+            if self.rest is not None and self.rest in [s.label for s in drawn[:-1]] + self.labels:
+                raise ValueError(f"rest {self.rest!r} is also the name of another slice; choose another name")
             if self.highlight is not None:
                 self.highlight_index()
             return self
 
+        def is_percent(self) -> bool:
+            """Whether the values are percentages (``unit: "%"``)."""
+            return self.unit.strip() == "%"
+
+        def total(self) -> float:
+            """The whole: the sum of the values, or 100 with ``rest``."""
+            return sum(self.values) if self.rest is None else 100.0
+
+        def _written_sum(self) -> str:
+            return f"{round(sum(self.values), 9):.12g}%"
+
+        def sum_warning(self) -> str | None:
+            """What is wrong when percentages do not add up to 100 by more than their rounding explains."""
+            if not self.is_percent() or self.rest is not None:
+                return None
+            values = [round(v, 9) for v in self.values]
+            decimals = next((d for d in range(9) if all(v == round(v, d) for v in values)), 9)
+            gap = sum(values) - 100
+            if abs(gap) <= 0.5 * len(values) * 10**-decimals + 1e-9:
+                return None
+            wrong = f"the values add up to {self._written_sum()}, but the slices fill the whole circle; "
+            if gap > 0:
+                return wrong + "answers that overlap need a bar_chart"
+            fractions = " (if they are fractions of 1, write 35 for 0.35)" if abs(sum(values) - 1) < 0.02 else ""
+            return wrong + 'add rest: "Everything else" or use bar_chart' + fractions
+
         def slices(self) -> list[PieSlice]:
             """The slices as drawn: sorted (``sort``), small ones grouped (``other_below``,
-            ``max_slices``) into one last slice."""
+            ``max_slices``) into one slice after them, then ``rest``."""
+            rest = [] if self.rest is None else [PieSlice(label=self.rest, value=round(100 - sum(self.values), 9), color=self.other_color)]
+            return self._own_slices() + rest
+
+        def _own_slices(self) -> list[PieSlice]:
             colors = self.colors if isinstance(self.colors, list) else [None] * len(self.values)
             if isinstance(self.colors, str) and self.colors != "palette":
                 colors = [self.colors] * len(self.values)
             items = [PieSlice(label=l, value=v, color=c) for l, v, c in zip(self.labels, self.values, colors)]
             if self.sort:
                 items.sort(key=lambda s: -s.value)
-            total = sum(self.values)
+            total = self.total()
             small: set[int] = set()
             if self.other_below is not None:
                 small |= {i for i, s in enumerate(items) if s.value / total * 100 < self.other_below}
@@ -213,14 +260,19 @@ class Pie(NarratedScene):
         def _auto_value_format(self) -> str:
             shown = [s.value for s in self.slices()]
             if self.donut and self.center is None:
-                shown.append(sum(self.values))
+                shown.append(self.total())
             return honest_format(shown, self.values)
 
         def percents(self) -> list[str]:
-            """Each drawn slice's share, written (``42%``). Without ``percent_decimals``,
+            """Each drawn slice's share, written (``42%``). Percentages (``unit: "%"``) are written as
+            they are, whatever they add up to. Without ``percent_decimals``,
             different shares read differently where 3 decimals can tell them apart, and a share
             that 3 decimals would still write as 0 or as the whole is ``<0.001%`` or ``>99.999%``."""
             drawn = self.slices()
+            if self.is_percent():
+                if self.percent_decimals is None:
+                    return [self.number(s.value) for s in drawn]
+                return [format_value(s.value, f"{{:.{self.percent_decimals}f}}", self.unit) for s in drawn]
             total = sum(s.value for s in drawn)
             shares = [100 * s.value / total for s in drawn]
             if self.percent_decimals is not None:
@@ -246,7 +298,7 @@ class Pie(NarratedScene):
 
         def center_text(self) -> str:
             """The donut's centre text (the total unless ``center`` is set)."""
-            return self.number(sum(self.values)) if self.center is None else self.center
+            return self.number(self.total()) if self.center is None else self.center
 
     #: Text shrunk to fit stops this much above the readable minimum (lint measures lowercase-only
     #: labels a little smaller than the capital H the minimum is based on).
@@ -291,7 +343,7 @@ class Pie(NarratedScene):
     def _colors(self, slices: list[PieSlice]) -> list[str]:
         """One colour per slice: its own, or the palette in order; past the palette's length
         the palette repeats in lighter shades (mixed with the background), and the last slice
-        never takes the first slice's colour (they touch)."""
+        never takes the first slice's colour (they touch), nor ``rest`` that of the grouped slice."""
         palette = self.theme.palette
         out, k = [], 0
         for s in slices:
@@ -303,6 +355,8 @@ class Pie(NarratedScene):
             k += 1
         if len(out) > 2 and out[-1] == out[0] and slices[-1].color is None:
             out[-1] = mix_colors(out[-1], self.theme.background, 0.7)
+        if len(out) > 1 and slices[-2].other:   # only rest comes after the grouped slice
+            out[-1] = mix_colors(out[-1], self.theme.background, 0.6, theme=self.theme)
         return out
 
     def _wedge(self, start: float, sweep: float, color: str) -> VMobject:
@@ -321,7 +375,7 @@ class Pie(NarratedScene):
         names = [s.label for s in slices]
         values = []
         for s, share in zip(slices, shares):
-            if p.show_values == "percent":
+            if p.show_values == "percent" or p.show_values == "both" and p.is_percent():
                 values.append(share)
             elif p.show_values == "value":
                 values.append(p.number(s.value))

@@ -360,7 +360,8 @@ SAMPLES: dict[str, list[dict[str, Any]]] = {
     "branching": [{"title": "T:title", "caption": "T:caption", "unit": "T:unit", "particle": "Z",
                    "reference_lines": [{"value": 1, "label": "T:line"}]}],
     "branching_pie": [{"title": "T:title", "caption": "T:caption", "unit": "T:unit", "center": "T:center", "center_label": "T:center label",
-                       "other_label": "T:other", "particle": "Z", "donut": True}],
+                       "other_label": "T:other", "particle": "Z", "donut": True},
+                      {"particle": "Z", "modes": 2, "rest": "T:rest"}],
     "gwas": [{"title": "T:title", "trait": "T:trait", "background": 400}],
     "iso_diagram": [
         {
@@ -378,7 +379,8 @@ SAMPLES: dict[str, list[dict[str, Any]]] = {
         {
             "labels": ["T:a", "T:b"], "values": [1, 2], "donut": True, "title": "T:title", "center": "T:center", "center_label": "T:cl", "unit": "T:unit",
             "other_label": "T:other", "caption": "T:caption", "highlight": "T:a",
-        }
+        },
+        {"labels": ["T:a"], "values": [30], "unit": "%", "rest": "T:rest", "highlight": "T:rest"},
     ],
     "process": [
         {
@@ -463,6 +465,7 @@ REFS: dict[str, dict[str, str]] = {
     "line_chart#2": {"params.stops[0]": "params.x[1]"},
     "photos": {"params.highlight": "params.items[1].label"},
     "pie": {"params.highlight": "params.labels[0]"},
+    "pie#1": {"params.highlight": "params.rest"},
     "quiz": {"params.answer": "params.options[1]"},
     "scatter": {"params.highlight": "params.series[\"T:s\"][0][2]"},
     "levels": {"params.highlight": "params.levels[1].label"},
@@ -532,7 +535,7 @@ def test_every_translatable_param_is_listed(name: str) -> None:
         data = {"title": "x", "scenes": [{"id": "s", "type": name, "params": params, "duration": 1}]}
         items, refs = extract_texts(data, *_lookups())
         expected = {s for s in _strings(params) if s.startswith("T:")} | EXTRA.get(name, set())
-        assert {i.source for i in items} - {"x"} == expected, (name, k)
+        assert {i.source for i in items} - {"x", "%"} == expected, (name, k)
         for item in items:
             assert read_text(data, item.key) == item.source, item.key   # every key leads back to its text
         keys += [i.key for i in items]

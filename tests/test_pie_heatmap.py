@@ -196,6 +196,52 @@ def test_pie_shares_ignore_the_float_noise_of_grouping() -> None:
     assert grouped.percents() == ["28%", "44%", "28%"]
 
 
+@pytest.mark.parametrize(
+    ("values", "changes", "texts", "warning"),
+    [
+        ([57, 28, 14], {}, ["57%", "28%", "14%"], None),                       # 99: a rounded source
+        ([35, 15], {}, ["35%", "15%"], 'add up to 50%, but the slices fill the whole circle; add rest: "Everything else" or use bar_chart'),
+        ([70, 50, 30], {}, ["70%", "50%", "30%"], "add up to 150%, but the slices fill the whole circle; answers that overlap need a bar_chart"),
+        ([33.3, 33.3, 33.3], {}, ["33.3%"] * 3, None),
+        ([57.1, 28.2, 14.1], {}, ["57.1%", "28.2%", "14.1%"], "add up to 99.4%"),   # one decimal explains 0.15 only
+        ([57.14, 28.57, 14.29], {"percent_decimals": 0}, ["57%", "29%", "14%"], None),
+        ([57, 28, 14], {"unit": " %", "value_format": "{:.1f}"}, ["57.0 %", "28.0 %", "14.0 %"], None),
+        ([0.35, 0.65], {}, ["0.35%", "0.65%"], "write 35 for 0.35"),
+        ([57, 28, 14], {"unit": ""}, ["58%", "28%", "14%"], None),              # not percentages: shares of 99
+        ([35, 15], {"unit": " GB"}, ["70%", "30%"], None),
+    ],
+)
+def test_pie_writes_percentages_as_given(values: list[float], changes: dict[str, Any], texts: list[str], warning: str | None, caplog: pytest.LogCaptureFixture) -> None:
+    p = pie(**{"labels": list("abc")[: len(values)], "values": values, "unit": "%", "title": "Budget", **changes})
+    assert p.percents() == texts
+    with caplog.at_level(logging.WARNING, logger="vidgen.scenes"):
+        assert cls_of("pie").validate_project(p, None) == []
+    assert len(caplog.records) == (warning is not None)
+    assert warning is None or (warning in caplog.text and "pie 'Budget': the values" in caplog.text)
+
+
+def test_pie_rest_is_the_last_slice_up_to_100() -> None:
+    p = pie(labels=["Rent", "Food"], values=[15.1, 35.2], unit="%", rest="Else", sort=True, donut=True, highlight="Else")
+    assert [tuple(s) for s in p.slices()] == [("Food", 35.2, None, False), ("Rent", 15.1, None, False), ("Else", 49.7, "dim", False)]
+    assert p.percents() == ["35.2%", "15.1%", "49.7%"] and p.center_text() == "100.0%" and p.sum_warning() is None
+    assert p.highlight_index() == 2 and "slice:Else" in cls_of("pie").target_names(p)
+    grouped = pie(labels=list("abcd"), values=[30, 4, 3, 13], unit="%", rest="Else", other_below=5)   # 4 of 50 is 8 %, 4 of 100 is not
+    assert [(s.label, s.value) for s in grouped.slices()] == [("a", 30), ("d", 13), ("Other", 7), ("Else", 50)]
+    assert [s.label for s in pie(labels=list("abc"), values=[5, 4, 3], unit="%", rest="Else", max_slices=2).slices()] == ["a", "Other", "Else"]
+    assert pie(labels=list("abcdef"), values=[1] * 6, unit="%", rest="Else").uses_legend()
+
+
+def test_pie_labels_write_a_percentage_once_and_rest_differs_from_other() -> None:
+    cls = cls_of("pie")
+    scene = object.__new__(cls)
+    scene.params, scene.theme = pie(labels=list("abc"), values=[30, 4, 3], unit="%", rest="Else", other_below=5, show_values="both"), Theme()
+    slices = scene.params.slices()
+    assert scene._label_texts(slices) == [("a", "30%"), ("Other", "7%"), ("Else", "63%")]
+    assert len(set(scene._colors(slices))) == 3
+    scene.params = pie(show_values="both", unit=" GB")
+    assert scene._label_texts(scene.params.slices())[0] == ("Frames", "62% · 62 GB")
+
+
 def test_pie_center_legend_and_highlight() -> None:
     assert pie(donut=True, unit=" s").center_text() == "100 s" and pie(donut=True, center="").center_text() == ""
     assert not pie().uses_legend() and pie(legend=True).uses_legend()
@@ -218,6 +264,10 @@ def test_pie_center_legend_and_highlight() -> None:
         ({"labels": [f"s{i}" for i in range(30)], "values": [1] * 30}, "at most 24"),
         ({"labels": ["Other", "b", "c"], "values": [5, 1, 1], "max_slices": 2}, "other_label 'Other' is also a label"),
         ({"hole": 0.95, "donut": True}, "less than or equal to 0.85"),
+        ({"rest": "Else"}, 'rest is what percentages leave to 100; set unit: "%"'),
+        ({"rest": "Else", "unit": "%"}, "rest: the values already add up to 100%"),
+        ({"rest": "a", "unit": "%", "labels": ["a", "b"], "values": [1, 2]}, "rest 'a' is also the name of another slice"),
+        ({"rest": "Other", "unit": "%", "labels": ["a", "b", "c"], "values": [50, 1, 2], "other_below": 5}, "rest 'Other' is also the name"),
     ],
 )
 def test_pie_params_errors(changes: dict[str, Any], message: str) -> None:

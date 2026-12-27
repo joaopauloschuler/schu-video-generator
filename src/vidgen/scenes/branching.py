@@ -124,5 +124,9 @@ class BranchingPie(Pie):
             out.setdefault("sort", True)
             return out
 
+        def sum_warning(self) -> str | None:
+            """None: the caption names the source and says when modes are left out."""
+            return None
+
 
 __all__ = ["Branching", "BranchingPie"]

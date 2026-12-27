@@ -7661,6 +7661,16 @@ the labels (`reveal: all`, default); `per_beat` sweeps slice *i* in at beat *i*.
 `highlight`, a last step pulls that slice out of the pie and dims the others. Each share is
 its value / the total.
 
+**Percentages.** With `unit: "%"` the labels show the values as written. The slices always fill the
+whole circle, so `vidgen validate` and a render warn when the values do not add up to 100 (a difference
+that rounding explains, such as 57 + 28 + 14, is fine). When parts are missing, `rest: "Everything else"`
+adds a last slice up to 100; answers that overlap (above 100) need a `bar_chart`.
+
+```yaml
+type: pie
+params: {labels: [Rent, Food], values: [35, 15], unit: "%", rest: "Everything else"}   # third slice: 50%
+```
+
 **Labels** stand inside their slice when they fit there (in the slice's colour-contrasting
 text colour), else outside with a leader line, stacked in a column on each side so they never
 overlap; when side columns would leave the pie too small (a 9:16 frame) or cannot hold them,
@@ -7682,14 +7692,15 @@ anything is left out (a warning names what did not fit).
 | `center` | str | the total | text in the donut hole (`value_format` + `unit`); `""` for none |
 | `center_label` | str | `""` | a smaller line under it (`visits`) |
 | `center_size` | size | `title` | fitted into the hole |
-| `show_values` | `percent` \| `value` \| `both` \| `none` | `percent` | under each name: `42%`, the value, `42% · 1,200` or nothing |
-| `value_format`, `unit` | str | automatic, `""` | format of values and the total; default shows the decimals the values need, up to 4 so that none reads as a false `0` or like a different value; a smaller one is a power of ten (`3 × 10⁻⁵`) |
-| `percent_decimals` | int | auto | 0, or 1 when a slice is under 1 %; up to 3 so that different slices read differently, values with 1 or 2 decimals that already add up to 100 keep them, and no slice reads as a false `0%` or `100%`, then `<0.001%` / `>99.999%` |
+| `show_values` | `percent` \| `value` \| `both` \| `none` | `percent` | under each name: `42%`, the value, `42% · 1,200` or nothing; with `unit: "%"` the value once |
+| `value_format`, `unit` | str | automatic, `""` | format of values and the total; default shows the decimals the values need, up to 4 so that none reads as a false `0` or like a different value; a smaller one is a power of ten (`3 × 10⁻⁵`). `unit: "%"` (or `" %"`): the values are percentages |
+| `rest` | str | none | with `unit: "%"`: name of one more slice for what is missing to 100, drawn last in `other_color`; never grouped, not counted by `max_slices` |
+| `percent_decimals` | int | auto | with `unit: "%"` as `value_format`; else 0, or 1 when a slice is under 1 %; up to 3 so that different slices read differently, values with 1 or 2 decimals that already add up to 100 keep them, and no slice reads as a false `0%` or `100%`, then `<0.001%` / `>99.999%` |
 | `colors` | `palette` \| color \| list[color] | `palette` | the palette in order (lighter shades past its length) |
 | `sort` | bool | `false` | largest slice first |
 | `other_below` | float | none | group slices under this share (%) into one |
 | `max_slices` | int | none | keep the largest `max_slices - 1`, group the rest |
-| `other_label`, `other_color` | str, color | `Other`, `dim` | the grouped slice |
+| `other_label`, `other_color` | str, color | `Other`, `dim` | the grouped slice (`rest` has the same color, darker or paler when both are drawn) |
 | `label_position` | `auto` \| `outside` | `auto` | `outside`: never inside a slice |
 | `legend` | bool | auto | names in a legend (default: with more than 6 slices) |
 | `reveal` | `all` \| `per_beat` | `all` | |
@@ -12500,7 +12511,7 @@ it.
 
 The pie's params apply: `title`, `caption`, `show_values` (`value`), `unit` (` %`),
 `value_format` (`{:.3g}`), `other_below` (`1.5`), `sort` (`true`), `donut`, `hole`, `center`,
-`center_label`, `percent_decimals`, `colors`, `max_slices`, `other_label`, `other_color`,
+`center_label`, `percent_decimals`, `rest`, `colors`, `max_slices`, `other_label`, `other_color`,
 `label_position`, `legend`, `reveal`, `highlight`, `explode`, `start_angle`, `clockwise`,
 `label_size`, `center_size`, `caption_size`, `caption_color`, `title_size`, `title_color`.
 **Targets**: the pie's (`slice<N>`, `slice:<label>`, `center`, `legend`, `title`).
