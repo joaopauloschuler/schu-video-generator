@@ -274,3 +274,16 @@ def test_dry_run_prints_the_plan_and_writes_nothing(film: Path, capsys: pytest.C
     assert main(["render", str(film), "--dry-run", "--scene", "nope"]) == 1
     assert tree(film) == before
     documented("dry_run", "total_seconds", "reasons", "later")
+
+
+def test_formulas_drawn_without_latex_are_drawn_again_with_it(make_project: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    scenes = [{"id": name, "type": "text_card", "params": {"text": text}, "duration": 2} for name, text in (("a", "The $x$"), ("b", "The x"))]
+    project = Project.load(make_project({"title": "T", "scenes": scenes}))
+
+    def inputs(latex: str | None) -> list[dict[str, Any]]:
+        monkeypatch.setattr("vidgen.render.fingerprint.shutil.which", lambda name: latex)
+        return [fingerprint_inputs(project, name) for name in ("a", "b")]
+
+    (marked, plain), (marked_with, plain_with) = inputs(None), inputs("/bin/latex")
+    assert plain == plain_with
+    assert input_changes(input_digests(marked), input_digests(marked_with)) == ["LaTeX was installed or removed"]

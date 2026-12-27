@@ -28,14 +28,18 @@ class Piece(NamedTuple):
 
 
 _TOKEN = re.compile(
-    r"\\(?P<escaped>[$`*])"
-    r"|`(?P<code>[^`\n]*[^`\s][^`\n]*)`"
-    # not the start of a price, a shell variable, "($)" or "'$'"; WORD_START, WORD_END: no letter or digit beside it
-    rf"|{WORD_START}(?<!\$)\$(?![\s{{$'\"),;:])(?P<math>(?:\\.|[^$`\\\n])+)(?<!\s)\$(?![{{$]){WORD_END}"
+    r"(?P<path>(?<!\w)(?:[A-Za-z]:(?=\\)|\\(?=\\\w))(?:\\[$*]?|[^\s\\$`*])*)"   # C:\*.txt, \\host\$share: no escapes
+    r"|\\(?P<escaped>[$`*])"
+    # WORD_START, WORD_END: no letter or digit beside it ("don`t")
+    rf"|{WORD_START}(?<!`)`(?P<code>[^`\n]*[^`\s][^`\n]*)`(?!`)"
+    # not the start of a price ("$5 to 10$"), a shell variable, "$(pwd)-$(date)", "($)" or "'$'"; "10$\times$" is a formula
+    rf"|(?:{WORD_START}(?<!\$)|(?<=\d)(?=\$[\\^]))\$(?![\s{{$'\"),;:]|[\d.,]+\s+[^\W\d_]{{2}}|\([^$\n]*\$\()"
+    rf"(?P<math>(?:\\.|[^$`\\\n])+)(?<!\s)\$(?![{{$]){WORD_END}"
     r"|(?<!\*)(?P<stars>\*\*)(?!\*)"
 )
 _BOLD_OPENS = re.compile(WORD_START + r"\*\*(?=\S)")
-_BOLD_CLOSES = re.compile(r"(?<!\s)\*\*" + WORD_END)
+#: At the end of a word, or in it: "**S**tochastic".
+_BOLD_CLOSES = re.compile(rf"(?<!\s)\*\*{WORD_END}|(?<=[^\W\d_])\*\*(?=[^\W\d_])")
 
 
 def parse(text: str) -> list[Piece]:
@@ -71,6 +75,10 @@ def parse(text: str) -> list[Piece]:
     return pieces
 
 
+#: A letter that is neither small nor capital: before and after it a sentence may end.
+_MASK = "\u01c0"
+
+
 class Run(NamedTuple):
     """Marked characters of a :class:`MarkedText`: ``text[start:end]``, of a formula its readable form."""
 
@@ -99,6 +107,15 @@ class MarkedText:
         """:meth:`whole` of a ``"[start:end]"`` slice."""
         start, end = self.whole(*(int(index) for index in place[1:-1].split(":")))
         return f"[{start}:{end}]"
+
+    def masked(self, *kinds: Kind) -> str:
+        """:attr:`text` with a letter for each character of the runs of ``kinds``: no line or sentence
+        ends inside them."""
+        text = self.text
+        for run in self.runs:
+            if run.kind in kinds:
+                text = text[: run.start] + _MASK * (run.end - run.start) + text[run.end :]
+        return text
 
 
 #: Private-use characters that stand for a piece while emoji and spaces are tidied.
@@ -135,11 +152,12 @@ def marked_text(text: str) -> MarkedText | None:
     return MarkedText(drawn, tuple(run for run in runs if run.start < run.end))
 
 
-def plain_text(text: str) -> str:
+def plain_text(text: str, *, masked: bool = False) -> str:
     """``text`` without its marks, a formula as readable characters (``$x \\le \\pi$``: ``x ≤ π``),
-    as it is drawn; a text without marks as it is."""
+    as it is drawn; a text without marks as it is. With ``masked``, code and formulas are as long but
+    of letters only: where their periods and spaces must not count."""
     marked = marked_text(text)
-    return text if marked is None else marked.text
+    return text if marked is None else marked.masked("code", "math") if masked else marked.text
 
 
 def _code_text(code: str) -> str:

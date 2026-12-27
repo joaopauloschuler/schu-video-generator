@@ -96,7 +96,7 @@ class TextCard(NarratedScene):
                 language = current_project().config.language
             except VidgenError:   # params checked without a project
                 language = None
-            return language_rules(language).sentence_places(normalize_text(prose_text(plain_text(self.text))))
+            return language_rules(language).sentence_places(normalize_text(prose_text(plain_text(self.text, masked=True))))
 
     #: Opacity (a factor) of the sentences before the newest.
     dimmed_opacity = 0.5

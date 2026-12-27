@@ -28,8 +28,8 @@ log = logging.getLogger("vidgen.layout")
 FORMULA_SCALE = 1.15
 #: Set before a formula: the period stands on the baseline, \mathopen keeps the minus of "-x" a sign.
 _BASELINE_TEX = r".\mathopen{}"
-#: The tallest a formula is, as a share of the line pitch.
-_TALLEST = 0.92
+#: The tallest a formula is and the lowest it reaches below the baseline, as shares of the line pitch.
+_TALLEST, _DEEPEST = 0.92, 0.4
 #: Colours of the helper glyphs: the ``H`` and, counting up from the second, the formulas' places.
 _BASELINE_COLOR, _FIRST_PLACE_COLOR = "#01FF00", 0x01FF01
 
@@ -43,7 +43,8 @@ class Formula(NamedTuple):
 
     def scale_in(self, pitch: float) -> float:
         """Its scale in text of :data:`_REF_SIZE` whose lines are ``pitch`` apart."""
-        return min(FORMULA_SCALE, _TALLEST * pitch / max(self.glyphs.height, 1e-6))
+        depth = -self.glyphs.get_bottom()[1]
+        return min(FORMULA_SCALE, _TALLEST * pitch / max(self.glyphs.height, 1e-6), _DEEPEST * pitch / max(depth, 1e-6))
 
 
 @lru_cache(maxsize=512)
@@ -100,13 +101,6 @@ class InlineText:
         """What wraps the text and picks its font size."""
         return InlineMetrics(self)
 
-    def cut_formulas(self) -> str:
-        """The text with an ``x`` for each character of a formula, so that no line breaks in one."""
-        text = self.text
-        for run in self.formulas:
-            text = text[: run.start] + "x" * (run.end - run.start) + text[run.end :]
-        return text
-
     def pieces(self, start: int, end: int) -> list[Run]:
         """``text[start:end]`` as runs, the plain characters between the marked ones too."""
         out, position = [], start
@@ -124,7 +118,7 @@ class InlineText:
         return self.code_font if kind == "code" else font, BOLD if kind == "bold" else weight, slant
 
     def paragraph(self, lines: Sequence[str], font_size: float, t2c: Mapping[str, Any] | None = None) -> LinewiseParagraph:
-        """The text at ``font_size``, broken as ``lines`` (of :meth:`cut_formulas`) are, its
+        """The text at ``font_size``, broken as ``lines`` (their formulas masked) are, its
         ``"[a:b]"`` places in the colours of ``t2c`` (a later one over an earlier)."""
         pitch = self.pitch * font_size / _REF_SIZE
         colors = [(*(int(index) for index in place[1:-1].split(":")), color) for place, color in (t2c or {}).items()]
@@ -196,7 +190,7 @@ class InlineMetrics(_Metrics):
 
     def __init__(self, inline: InlineText) -> None:
         self.inline = inline
-        super().__init__(inline.cut_formulas(), *inline.font_of("plain"), inline.style["line_spacing"])
+        super().__init__(MarkedText(inline.text, inline.runs).masked("math"), *inline.font_of("plain"), inline.style["line_spacing"])
         tallest = max((f.glyphs.height * f.scale_in(self.pitch) for f in inline.formulas.values()), default=0.0)
         self.line_h = max(self.line_h, tallest)
 

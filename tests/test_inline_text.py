@@ -40,6 +40,9 @@ needs_latex = pytest.mark.skipif(not latex_available(), reason="needs LaTeX")
         ("面积$r^2$是**重要**的", [("plain", "面积"), ("math", "r^2"), ("plain", "是"), ("bold", "重要"), ("plain", "的")]),
         ("**a **b**", [("plain", "**a "), ("bold", "b")]),
         (r"\$x\$, \`a\` and \*\*b\*\*", [("plain", "$x$, `a` and **b**")]),
+        (r"10$\times$, $f$(2)", [("plain", "10"), ("math", r"\times"), ("plain", ", "), ("math", "f"), ("plain", "(2)")]),
+        ("**S**tochastic", [("bold", "S"), ("plain", "tochastic")]),
+        (r"don`t `x` in **C:\*.txt**", [("plain", "don`t "), ("code", "x"), ("plain", " in "), ("bold", r"C:\*.txt")]),
     ],
 )
 def test_pieces(text: str, pieces: list[tuple[str, str]]) -> None:
@@ -50,7 +53,8 @@ def test_pieces(text: str, pieces: list[tuple[str, str]]) -> None:
     "text",
     [
         "It costs $5 to $10", "US$5 (A$7), 5$ or 10$", "$5M/$3M", "$HOME/$USER", "${A}/${B}", "'$' and '$', ($) or ($)", "$$x$$", "$ x $", "$a\nb$",
-        "2**3**4", "2 ** 3 ** 4", "f(**a, **b)", "**kwargs", "***x***", "a ` b", "``", "", "plain",
+        "$5–$10", "US$5 and US$10", "$5 to 10$", "$10 million (US$)", "costs $5, not $10.", "$PATH:$HOME", "$(date)-$(id)", "price** and tax**.",
+        r"C:\$Recycle.Bin\*", r"\\host\$share", "it`s and that`s", "``x``", "{**a,**b}", "2**3**4", "2 ** 3 ** 4", "f(**a, **b)", "**kwargs", "***x***", "a ` b", "``", "", "plain",
     ],
 )
 def test_texts_without_marks_stay_as_they_are(text: str) -> None:
@@ -159,6 +163,8 @@ def test_a_formula_in_a_line(text_media: None) -> None:
 def test_a_tall_or_faulty_formula(text_media: None, caplog: pytest.LogCaptureFixture) -> None:
     theme = Theme()
     pitch = text_baseline(fit_text("x\nx", 9, theme=theme)[0]) - text_baseline(fit_text("x\nx", 9, theme=theme)[1])
+    deep = fit_text(r"x $\underbrace{a+b}_{n}$", 9, theme=theme, rich=True)
+    assert text_baseline(deep[0]) - deep.get_bottom()[1] == pytest.approx(0.4 * pitch, abs=0.01)   # stays off the next line
     tall = fit_text(r"$\begin{pmatrix} a \\ b \\ c \end{pmatrix}$", 9, theme=theme, rich=True)
     assert tall.height == pytest.approx(0.92 * pitch, abs=0.01)
     with caplog.at_level(logging.WARNING, logger="vidgen"):
@@ -177,3 +183,5 @@ def test_scene_params_keep_the_marks() -> None:
     assert plain_text(card.text) == "The area is πr². Not 2 * r!"
     assert [plain_text(card.text)[a:b] for a, b in card.mark_spans()] == ["πr²", "Not", "2 * r"]
     assert card.sentence_spans() == [(0, 16), (17, 27)]
+    card = TextCard.Params(text="Call `a. B` now. $x = 1. Y$. End", build="sentences")   # no sentence ends in a mark
+    assert [plain_text(card.text)[a:b] for a, b in card.sentence_spans()] == ["Call a. B now.", "x = 1. Y.", "End"]

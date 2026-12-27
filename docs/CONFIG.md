@@ -325,9 +325,10 @@ other texts show them as written.
 | `` `...` `` | code, in the [`code` font](#fonts); it breaks only when it is longer than a line |
 | `**...**` | bold; may contain code and formulas |
 
-- **Prices and shell variables stay text**: `$5 to $10`, `$HOME/$USER`, `${A}/${B}` and `2**3**4` are drawn as
-  written, and so is a mark without its partner. A formula has no space just inside its `$` signs and no
-  letter or digit just outside them. `\$`, `` \` `` and `\*` are always the characters themselves.
+- **Prices, shell variables and Windows paths stay text**: `$5 to $10`, `5$`, `$HOME/$USER`, `${A}/${B}`, `2**3**4` and
+  `C:\*.txt` are drawn as written, and so is a mark without its partner. A formula has no space just inside its `$`
+  signs and no letter or digit just outside them (but `10$\times$` is one). Elsewhere `\$`, `` \` `` and `\*` are
+  the characters themselves.
 - **Colors**: a formula takes the text's `color`, and the color of a `highlight` or a [`terms:`](#one-colour-per-concept-terms)
   word that covers it; a term's `tex` parts have the term's color.
 - **Names of texts**: `item:<text>` has the item's text with its marks. A `highlight` of a `text_card` is found in the

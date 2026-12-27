@@ -37,6 +37,7 @@ stored alignments (``ctx.beats`` has word times).
 With ``match_previous`` (a ``video_clip`` continuing the clip before it): the
 fingerprint of the scene before and its clip file.
 The theme's font families that are not installed: installing one renders the scenes again.
+With a ``$`` in its params, that LaTeX is missing (a ``$formula$`` in a text is then plain characters).
 Not the music and the final mix (``music``, ``audio``, a scene's ``music``, a beat's
 ``music_pause``): they are applied when
 the video is joined; nor ``chapters``, ``metadata``, ``publish`` and ``thumbnail`` (outputs made after it);
@@ -59,6 +60,7 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+import shutil
 from collections.abc import Iterable, Iterator, Mapping
 from contextlib import nullcontext
 from functools import lru_cache
@@ -903,6 +905,8 @@ def fingerprint_inputs(project: Project, scene_id: str, overlays: Any = None, wi
     if spec.transition is None and project.config.transition is not None and project.config.transition.type != "cut":
         # the video's transition leads into every scene but the first
         data["incoming"] = index > 0
+    if "$" in str(spec.params) and shutil.which("latex") is None:
+        data["missing_latex"] = True   # a $formula$ in a text is drawn as plain characters
     value_sources = _value_sources(project, spec)
     if value_sources:
         data["from_scenes"] = value_sources
