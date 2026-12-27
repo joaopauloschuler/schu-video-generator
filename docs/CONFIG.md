@@ -996,7 +996,7 @@ starts, and what it shows in later ones does not come: a `quiz` cut before its l
 answer. A `video_clip` whose steps have `at` plays each beat's part of the file from the start of the
 part, or plays on when the kept beat before it is in the same part; when no step has `at`, the
 file starts at its `trim`. When the cut gives the scene another `type`, or a list in its `params`
-(`items`, `values`; not `characters`, `props`, `layers`), the scene is spread over the kept beats as
+(`items`, `values`, a chart's [`data`](#data-from-a-csv-file-data); not `characters`, `props`, `layers`), the scene is spread over the kept beats as
 if it had no others.
 
 What a cut leaves out is gone with its actions: a stage scene starts as its params say, so put the
@@ -7086,16 +7086,18 @@ params:                                                                         
   (`Revenue` finds `Revenue (EUR)`). The header is the name shown, unless `name` gives another. A column
   without a header is ignored. A sheet of a workbook has to be saved as CSV first (Excel: "CSV UTF-8").
 - **Numbers** may have `,` or spaces between thousands (`1,234.56`, `1,234,567`). A number that can be
-  read in two ways (`1,234`; in a file with semicolons also `1.234`) and one with a decimal comma (`1,5`) are errors
-  until `decimal` tells the mark; the other mark then separates thousands. `%`, currency signs and
+  read in two ways (`1,234`; in a file with semicolons or tabs also `1.234`) and one with a decimal comma (`1,5`) are
+  errors until `decimal` tells the mark; the other mark then separates thousands. In a file with commas, `1.234` is
+  1.234. `%`, currency signs and
   words are errors in `values` and `series`: write the number alone, with the chart's `unit`.
 - **Missing numbers**: a blank cell, `-`, `n/a` or `null` is a gap in a `line_chart` and an error in
   `bar_chart` and `pie`. Blank rows are skipped, and so are lines that start with `#` before the header.
-- **In a table**, `007`, `+5` and `yes` stay text (a check mark needs an unquoted `yes` in `rows`).
+- **In a table**, `007`, `+5` and `yes` stay text (a check mark needs an unquoted `yes` in `rows`). A code such as
+  `90210` is a number, shown as 90,210; `number_format: [null, "{}"]` leaves the comma out of the second column.
 - `data` and a list it gives (`labels`, `values`, `x`, `series`, `header`, `rows`) in the same `params` are an error.
 - The lists are read when the project loads; everything else works as with written lists: the
   other params, action targets, [translations](#languages-and-translations) of labels and headers. The config
-  file is not changed. After an edit of the CSV file only the scenes whose rows and columns changed are
+  file is not changed. After an edit of the CSV file only the scenes whose rows and columns changed, or that mention its name, are
   rendered again; in a project with extension code every scene, if the file is in `assets/`.
 - [Variables](#variables-vars) choose the file or the rows for a variant: `file: "assets/sales_${region}.csv"`,
   `where: {Region: "${region}"}`.

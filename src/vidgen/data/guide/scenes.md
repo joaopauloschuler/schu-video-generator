@@ -959,7 +959,8 @@ guide science` and `docs/COOKBOOK-SCIENCE-CHARTS.md` (example: `examples/radioac
 ```
 
 Numbers that are in a CSV file are not copied into the config: `data` in a `bar_chart`, `line_chart`, `pie`
-or `table` names the file, its columns (by header) and the rows:
+or `table` names the file, its columns (by header) and the rows. The cells hold the number alone (no `%`, no
+currency); `decimal: "."` or `decimal: ","` settles one that can be read in two ways (`1,234`):
 
 ```yaml
 # data

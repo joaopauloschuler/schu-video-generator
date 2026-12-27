@@ -19,6 +19,8 @@ from .numbers import MINUS
 #: Headers ``name (unit)`` (a space before the parenthesis, so ``f(x)`` stays a name),
 #: ``name [unit]`` or ``name / unit`` (spaces around the slash).
 _HEADER = re.compile(r"^(?P<name>.*?)(?:\s+\((?P<p>[^()]*)\)|\s*\[(?P<b>[^\[\]]*)\]|\s/\s(?P<s>.+))\s*$")
+#: A cell in quotation marks, after what separates it from the cell before.
+_QUOTED = re.compile(r'(^|[\t;,])"[^"]*(?:""[^"]*)*"', re.MULTILINE)
 #: Cells read as a missing value (a gap in a line).
 MISSING = frozenset({"", "na", "nan", "n/a", "null", "none", "-", "—"})
 
@@ -117,7 +119,8 @@ def read_text_table(text: str, source: str) -> TextTable:
     start = next((n for n, line in enumerate(lines) if line.strip() and not line.lstrip().startswith("#")), None)
     if start is None:
         raise VidgenError(f"{source}: the file has no rows")
-    delimiter = _delimiter(lines[start])
+    # a comma or a line break inside a header in quotation marks separates nothing
+    delimiter = _delimiter(_QUOTED.sub(r"\1", "\n".join(lines[start:])).split("\n", 1)[0])
     reader = csv.reader((f"{line}\n" for line in lines[start:]), delimiter=delimiter, strict=True)
     found: list[tuple[int, list[str]]] = []
     while True:

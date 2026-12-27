@@ -26,6 +26,7 @@ from typing import Any
 from pydantic import ValidationError
 
 from vidgen.config import CUT_PLACES_KEY, THUMBNAIL_DESIGN_KEYS, CutConfig, CutEndCard, CutPlaces, CutScene
+from vidgen.data_files import DATA_FILE_KEYS
 from vidgen.errors import Problem, VidgenError
 from vidgen.includes import Origin, entry_names
 
@@ -382,8 +383,10 @@ def apply_cut(data: Any, origins: Mapping[str, Origin] | None = None, *, own: Ma
         if not sources or sources[-1] != source - 1:   # it carries objects of the scene before it
             scene.pop("carry", None)
         places = _select_beats(scene, entry, where, problems)
-        # a cut that gives the scene lists of its own (items, values) has fitted them to the beats it keeps
-        if places is not None and changes.get("type", scene.get("type")) == scene.get("type") and not _replaces_list(changes.get("params")):
+        # a cut that gives the scene lists of its own (items, values, other rows of a CSV file) has fitted them to the beats it keeps
+        given = changes.get("params")
+        own_lists = _replaces_list(given) or (scene.get("type") in DATA_FILE_KEYS and isinstance(given, Mapping) and given.get("data") is not None)
+        if places is not None and changes.get("type", scene.get("type")) == scene.get("type") and not own_lists:
             scene[CUT_PLACES_KEY] = places
         for key, value in changes.items():
             if key == "params" and isinstance(value, Mapping) and isinstance(scene.get("params"), Mapping):

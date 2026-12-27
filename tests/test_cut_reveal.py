@@ -87,6 +87,13 @@ def test_a_cut_records_the_places_of_the_beats_it_keeps(entry: dict[str, Any], p
     assert CUT_PLACES_KEY not in spec.model_dump() and Project.load(root).config.scenes[0].cut_places is None
 
 
+def test_a_cut_that_takes_other_rows_of_a_data_file_spreads_them_over_its_beats(make_project) -> None:
+    root = make_project(cut_config("bar_chart", {"data": {"file": "a.csv", "labels": "a", "values": "b"}}, 4, {"beats": ["s_b3", "s_b4"], "params": {"data": {"last": 2}}}))
+    (root / "a.csv").write_text("a,b\nw,1\nx,2\ny,3\nz,4\n", encoding="utf-8")
+    spec = Project.load(root, "short").config.scenes[0]
+    assert spec.params["labels"] == ["y", "z"] and spec.cut_places is None
+
+
 def test_a_scene_twice_in_a_cut_and_a_translated_cut_keep_their_places(make_project) -> None:
     twice = [{"beats": ["s_b2"]}, {"id": "again", "beats": {"from": "s_b3"}}]
     root = make_project(cut_config("bullets", BULLETS, 4, *twice, translations="fr.yaml"))

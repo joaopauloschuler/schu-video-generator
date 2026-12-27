@@ -93,6 +93,10 @@ def test_file_forms(make_project: MakeProject, csv: bytes) -> None:
     assert params(make_project, "table", csv, **decimal) == {"header": ["Month", "Price"], "rows": [["Mai", 9.5]]}
 
 
+def test_commas_and_line_breaks_in_a_quoted_header_separate_nothing(make_project: MakeProject) -> None:
+    assert params(make_project, "table", '"Month, of, 2024";"Price\n(EUR)"\n"Mai, Juni";9\n') == {"header": ["Month, of, 2024", "Price (EUR)"], "rows": [["Mai, Juni", 9]]}
+
+
 def test_columns_of_numbers_and_of_text(make_project: MakeProject) -> None:
     csv = "Year,Users,Change,Mixed,,Who\n2020,1234567,+5,1,z,a\n2021,,-3,two,z,yes\n"
     assert params(make_project, "table", csv)["rows"] == [["2020", 1234567, "+5", "1", "a"], ["2021", "", "-3", "two", "yes"]]
@@ -144,7 +148,7 @@ def test_numbers(cell: str, decimal: str | None, number: float | None) -> None:
 
 
 @pytest.mark.parametrize(("cell", "delimiter", "reason"), [
-    ("1,234", ",", "may be 1234 or 1.234"), ("-1.234", ";", "may be -1234 or -1.234"), ("1,5", ",", "decimal comma"), ("0,234", ",", "decimal comma"), ("1.234,5", ";", "decimal comma"),
+    ("1,234", ",", "may be 1234 or 1.234"), ("-1.234", ";", "may be -1234 or -1.234"), ("1.234", "\t", "may be 1234 or 1.234"), ("1,5", ",", "decimal comma"), ("0,234", ",", "decimal comma"), ("1.234,5", ";", "decimal comma"),
 ])
 def test_numbers_that_need_the_decimal_mark(cell: str, delimiter: str, reason: str) -> None:
     with pytest.raises(ValueError, match=f"'{cell}' .*{reason}.*; add decimal: \",\""):
@@ -198,7 +202,8 @@ def test_messages_about_the_file(make_project: MakeProject, csv: str, expected: 
 
 
 def test_a_missing_file_and_one_that_is_not_utf8(make_project: MakeProject) -> None:
-    assert message(make_project, "pie", {**PIE, "file": "assets/none.csv"}).startswith(".file: assets/none.csv: file not found (looked for ")
+    for name in ("assets/none.csv", "assets", "x" * 5000):
+        assert message(make_project, "pie", {**PIE, "file": name}).startswith(f".file: {name}: file not found (looked for ")
     with pytest.raises(VidgenError, match=r'data\.file: assets/sales\.csv: not UTF-8 text \(line 2\); save it as UTF-8 \(Excel: "CSV UTF-8"\)'):
         project(make_project, chart("pie", PIE), csv="Month,Revenue\nMärz,1\n".encode("cp1252"))
 

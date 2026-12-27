@@ -134,7 +134,7 @@ def _number(cell: str, decimal: str | None, delimiter: str) -> int | float | Non
         return with_point
     if with_point is None:
         raise ValueError(f"'{cell}' is a number with a decimal comma; add decimal: \",\"")
-    if "," not in text and delimiter != ";":
+    if "," not in text and delimiter == ",":
         return with_point
     whole, fraction = sorted((with_point, with_comma), key=abs, reverse=True)
     raise ValueError(f"'{cell}' may be {whole} or {fraction}; add decimal: \",\" or decimal: \".\"")
@@ -334,7 +334,11 @@ def _read_file(file: str, root: Path) -> TextTable:
     path = root / file
     if path.suffix.lower() in _WORKBOOKS:
         raise VidgenError(f'{file} is a workbook; save the sheet as "CSV UTF-8"')
-    if not path.is_file():
+    try:
+        found = path.is_file()
+    except (OSError, ValueError):   # cannot be a file name: too long, or has a NUL character
+        found = False
+    if not found:
         raise VidgenError(f"{file}: file not found (looked for {path})")
     return read_text_table(read_user_text(path, file), file)
 
