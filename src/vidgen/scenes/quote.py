@@ -1,17 +1,56 @@
 """``quote``: a pull quote with a large typographic quote mark and an attribution."""
 
+from itertools import accumulate
 from typing import Any
 
 from vidgen.api import *
 
-QUOTE_CHARS = "\"'“”„«»‘’"
+#: The marks that close a quotation opened by the key.
+CLOSING_MARKS = {"“": "”", "„": "“”", "”": "”", "«": "»", "»": "«", "‘": "’", '"': '"', "'": "'"}
+SINGLE_MARKS, DOUBLE_MARKS = "‘’'", "“”„«»\""
+
+
+def without_outer_marks(text: str) -> str:
+    """``text`` without the quotation marks around all of it (also nested pairs, and a double mark
+    at one end that is the only one); ``text`` itself when nothing else is in it."""
+    shown = text.strip()
+    while shown:
+        if _is_one_quotation(shown):
+            shown = shown[1:-1].strip()
+        elif sum(map(shown.count, DOUBLE_MARKS)) == 1 and shown != shown.strip(DOUBLE_MARKS):
+            shown = shown.strip(DOUBLE_MARKS).strip()
+        else:
+            return shown
+    return text
+
+
+def _is_one_quotation(text: str) -> bool:
+    """Whether the first and the last character are the two marks of one quotation."""
+    first, last = text[0], text[-1]
+    if len(text) < 2 or last not in CLOSING_MARKS.get(first, ""):
+        return False
+    steps = []   # of the marks inside: 1 opens a quotation, -1 closes one
+    for before, mark, after in zip(text, text[1:-1], text[2:]):
+        if mark not in first + CLOSING_MARKS[first] or (mark in "'’" and before.isalpha() and after.isalpha()):
+            continue
+        if first == last:   # one mark for both: told apart by its neighbours
+            opens = before.isspace() and not after.isspace() or after.isalnum() and not before.isalnum()
+        else:
+            opens = mark == first
+        steps.append(1 if opens else -1)
+    first_closed = min(accumulate(steps), default=0) < 0
+    last_opened = max(accumulate(reversed(steps)), default=0) > 0
+    if first in SINGLE_MARKS:   # one alone may be an apostrophe: ‘The dogs’ bowl’
+        return not (first_closed and last_opened)
+    return not (first_closed or last_opened)
 
 
 @scene("quote")
 class Quote(NarratedScene):
     """Beat 1 reveals the quote, beat 2 the attribution (both in beat 1 if there is only one).
 
-    Quote characters around ``text`` are removed (the scene draws its own).
+    A pair of quotation marks around all of ``text`` is removed (the scene draws its own mark);
+    marks inside it stay.
 
     Action targets: ``mark`` (the quote mark), ``quote``, ``author``, ``source`` (those present).
     """
@@ -52,7 +91,7 @@ class Quote(NarratedScene):
         grow = self.portrait_growth if self.is_portrait else 1.0
         width = area.width * (1.0 if self.is_portrait else 0.78)
         size = float(self.theme.size(p.size)) * grow
-        body_text = p.text.strip().strip(QUOTE_CHARS).strip() or p.text
+        body_text = without_outer_marks(p.text)
         mark = self.text("“", size=size * 4, color=p.mark_color, weight=BOLD, font=p.mark_font or self.theme.font_for("quote_mark"))
         body = fit_text(body_text, width, area.height * 0.55, size=size, color=p.color, role="quote")
         attribution = VGroup()

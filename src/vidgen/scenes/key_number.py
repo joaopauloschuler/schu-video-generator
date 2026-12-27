@@ -10,7 +10,7 @@ import numpy as np
 from vidgen.api import *
 
 from .baselines import text_baseline
-from .chart_numbers import UnchangedFloat
+from .chart_numbers import UnchangedFloat, rounded_percent
 
 MINUS = "−"
 #: Between a mantissa and its power of ten.
@@ -231,10 +231,10 @@ class KeyNumber:
         direction = (diff > 0) - (diff < 0)
         sign = "+" if direction > 0 else MINUS if direction < 0 else ""
         if c.delta == "percent":
-            pct = abs(diff) / abs(c.value) * 100
-            fewest = 0 if pct >= 10 else 1
-            decimals = next((d for d in range(fewest, 7) if round(pct, d) != 0), fewest)
-            text = format_number(pct, decimals, self.marks()) + "%"
+            value, other = Decimal(repr(p.value)), Decimal(repr(c.value))   # as typed: no float noise
+            pct = 100 * abs(value - other) / abs(other) if direction else Decimal(0)
+            fewest = 0 if pct >= 10 else next((d for d in range(1, 7) if round(float(pct), d) != 0), 1)
+            text = format_number(*rounded_percent(pct, fewest), self.marks()) + "%"
         elif (p.suffix + p.unit).strip() == "%":
             text = f"{p.prefix}{self.number(abs(diff), alone=not self.shares_power)} {c.points_unit}"
         else:

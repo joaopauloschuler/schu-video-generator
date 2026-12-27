@@ -10738,8 +10738,8 @@ the orbit data takes `size` (metres per unit), a comet of the data `size` (its s
 
 ### `quote`
 
-Steps: (1) quote mark and text, (2) attribution. Quote characters around `text` are removed;
-the scene draws a large typographic mark.
+Steps: (1) quote mark and text, (2) attribution. A pair of quotation marks around all
+of `text` is removed (the scene draws a large typographic mark); marks inside it stay.
 [Action targets](#beat-actions): `mark`, `quote`, `author`, `source` (those present).
 
 | param | type | default | |

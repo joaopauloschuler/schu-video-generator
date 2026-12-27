@@ -3,7 +3,7 @@ the computed change. The param and its checks, the text, and the drawing."""
 
 import re
 from collections.abc import Sequence
-from decimal import ROUND_HALF_UP, Decimal
+from decimal import Decimal
 from typing import Any, Literal
 
 import numpy as np
@@ -13,6 +13,7 @@ from vidgen.api import *
 from vidgen.layout import needed_decimals
 
 from .bio_draw import arrow_head
+from .chart_numbers import MOST_DECIMALS, rounded_percent
 from .icon_grid import labelled_index
 
 #: Space between a bar's value label (or the axis) and the end of the bracket over it: more than a ``box`` needs.
@@ -32,9 +33,6 @@ PERCENT_UNIT = re.compile(r"[%％]|\bper ?cent\b", re.IGNORECASE)
 
 #: Keeps the number and its unit on one line.
 NO_BREAK = "\u00a0"
-
-#: Most decimals a change gets when the format of the value labels would misstate it.
-MOST_DECIMALS = 10
 
 
 class BarDifference(SceneParams):
@@ -122,14 +120,9 @@ def _change_format(fmt: str, start: float, end: float, change: float) -> str:
 
 def _percent(percent: Decimal) -> str:
     """``percent`` with its sign and at most one decimal, or more where that would falsely read as 0 or 100."""
-    exact = float(percent)
-    if abs(exact) >= 1e15:   # more digits than a float has
-        return _signed(exact, "{:,.0f}") + "%"
-    for decimals in range(1, MOST_DECIMALS + 1):
-        short = float(percent.quantize(Decimal(1).scaleb(-decimals), ROUND_HALF_UP))
-        if abs(short) != 100 or short == exact:
-            break
+    short, decimals = rounded_percent(percent, 1)
     if short == 0:
+        exact = float(percent)
         return _signed(exact, honest_format([exact])) + "%"
     return _signed(short, f"{{:,.{needed_decimals([short], decimals)}f}}") + "%"
 

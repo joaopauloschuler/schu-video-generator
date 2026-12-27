@@ -18,6 +18,7 @@ from vidgen.errors import VidgenError
 from vidgen.project import Project
 from vidgen.render.worker import frame_size
 from vidgen.scenes.code import parse_line_spec
+from vidgen.scenes.quote import without_outer_marks
 from vidgen.theme import Theme
 
 BUILTINS = ["3d", "bar_chart", "branching", "branching_pie", "bullets", "calculation", "card", "cell", "cell_cycle", "chapter", "chat", "code", "code_morph", "code_walkthrough", "comparison", "crispr", "cross", "decay_chain", "detector", "diagram", "dna_lab", "end_card", "equation", "equation_derivation", "excerpt", "feynman", "flowchart", "function_plot", "gwas", "heatmap", "histogram", "icon_array", "icon_grid", "image", "image_compare", "iso_diagram", "karyotype", "kinematics", "levels", "line_chart", "linkage_map", "map", "mass_spectrum", "metabolism", "molecule", "mutation", "network", "number_line", "orbit", "pathway", "pedigree", "photos", "pie", "plot", "population", "process", "quiz", "quote", "scatter", "screenshot", "sequence", "space", "stage", "standard_model", "stat", "stats", "table", "terminal", "terminal_compare", "text_card", "timeline", "title", "video_clip", "web"]
@@ -223,6 +224,28 @@ def test_unknown_keys_are_rejected(name: str) -> None:
 def test_params_errors(name: str, params: dict[str, Any], message: str) -> None:
     with pytest.raises(ValidationError, match=message):
         cls_of(name).validate_params(params)
+
+
+@pytest.mark.parametrize(
+    "text",
+    ["He said “no”", 'He looked up and said, "It moves."', "“A” and “B”", '"A" and "B"', "„A“ und „B“", "»A« und »B«", "« A » et « B »",
+     "”A” och ”B”", "‘A’ and ‘B’", "'A' and 'B'", '"No," he said, "never."', '"A"—"B"', '"你好"他说"再见"', "Don't stop believin'", "'Tis better",
+     "’Tis better", "The dogs’", "“A”, he said", "“”", '"', "« »"],
+)
+def test_quote_keeps_marks_that_do_not_enclose_the_text(text: str) -> None:
+    assert without_outer_marks(text) == text
+
+
+@pytest.mark.parametrize(
+    ("text", "shown"),
+    [("“He said ‘no’”", "He said ‘no’"), ("“Tell them: ‘No.’”", "Tell them: ‘No.’"), ("« Oui »", "Oui"), ("“To be.", "To be."), ('To be."', "To be."),
+     (" “To be.” ", "To be."), ("„Ja“", "Ja"), ("„Tak”", "Tak"), ("”Ja”", "Ja"), ("»Ja«", "Ja"), ("‘Yes’", "Yes"), ('"Yes"', "Yes"), ("'Yes'", "Yes"),
+     ("“‘Yes’”", "Yes"), ("“‘Yes’ and ‘no’”", "‘Yes’ and ‘no’"), ('"\'A\'" and "\'B\'"', '"\'A\'" and "\'B\'"'), ('"He said "no""', 'He said "no"'),
+     ('""No," he said"', '"No," he said'), ("“He said “no” twice”", "He said “no” twice"), ("‘Don’t stop’", "Don’t stop"),
+     ("‘Don’t stop believin’’", "Don’t stop believin’"), ("‘The dogs’ bowl’", "The dogs’ bowl"), ("'Stop 'em all'", "Stop 'em all")],
+)
+def test_quote_removes_the_marks_around_the_whole_text(text: str, shown: str) -> None:
+    assert without_outer_marks(text) == shown
 
 
 def test_theme_tokens_checked_against_theme() -> None:

@@ -111,6 +111,26 @@ def test_stat_writes_no_false_value(params: dict[str, Any], written: tuple[str, 
 
 
 @pytest.mark.parametrize(
+    ("value", "other", "expected"),
+    [
+        (0.2, 100, f"{MINUS}99.8%"), (199.96, 100, "+99.96%"), (200.4, 100, "+100.4%"), (200.5, 100, "+101%"),
+        (200, 100, "+100%"), (0, 100, f"{MINUS}100%"), (0, -100, "+100%"), (2.2, 1.1, "+100%"),
+        (3e-10, 0.5, f"{MINUS}99.9999999%"),
+        (0.30000000000000004, 0.15, "+100%"), (0.30000000000000004, 0.3, "0.0%"),   # float noise
+        (12.9, 5, "+158%"), (1, 1e-20, "+10" + 7 * ",000" + "%"), (100.00001, 100, "+0.00001%"),
+    ],
+)
+def test_stat_writes_no_false_percent(value: float, other: float, expected: str) -> None:
+    assert stat_of({"value": value, "comparison": {"value": other, "delta": "percent"}}).change()[0] == expected
+
+
+def test_stat_percent_has_the_number_marks_of_the_video(monkeypatch: pytest.MonkeyPatch) -> None:
+    stat = stat_of({"value": 0.2, "comparison": {"value": 100, "delta": "percent"}})
+    monkeypatch.setattr(stat, "marks", lambda: NumberMarks(",", "."))
+    assert stat.change()[0] == f"{MINUS}99,8%"
+
+
+@pytest.mark.parametrize(
     ("params", "written"),
     [
         ({"prefix": "$"}, f"{MINUS}$1,200"),
