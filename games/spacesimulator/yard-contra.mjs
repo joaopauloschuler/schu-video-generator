@@ -9,14 +9,15 @@ export const G = 9.80665;
  */
 export function contraPerformance({
   intakeKW = CATALOG.contra.intakeKW, temperatureK = 0, densityKgM3 = 0,
-  externalKW = 0, field = 1, massKg = 0, gravity = G, climbMS = 0,
+  externalKW = 0, field = 1, massKg = 0, gravity = G, surfaceGravity = G, climbMS = 0,
 } = {}) {
   const flux = Math.min(1.4, Math.max(0,densityKgM3) / 1.225 * (Math.max(0,temperatureK) / 288.15) ** 2);
   const ambientKW = intakeKW * flux;
   // Hot, dense air can exceed nominal rating. External heat only fills spare capacity.
   const availableKW = ambientKW + Math.min(Math.max(0,intakeKW - ambientKW),Math.max(0,externalKW));
   const weightN = massKg * gravity;
-  const liftPerKW = 245 * Math.min(1,Math.max(0,gravity/G));
+  // Each world's surface has the rated lift. The field weakens as local gravity falls.
+  const liftPerKW = surfaceGravity > 0 ? 245 * Math.min(1,Math.max(0,gravity/surfaceGravity)) : 0;
   // Hover damps vertical drift, subject to the very same intake limit.
   const request = field === 'hover'
     ? (availableKW && liftPerKW ? massKg * (gravity - .8 * climbMS) / (availableKW * liftPerKW) : 0)
