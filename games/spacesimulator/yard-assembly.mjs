@@ -77,6 +77,10 @@ export function refit(f, bp) {
     fresh.health[id] = f.health[id];
     if (id in fresh.fuelKg) fresh.fuelKg[id] = Math.min(fresh.fuelKg[id], f.fuelKg[id]);
   }
+  for (const key of ['sun','field']) {
+    if (key in fresh) f[key] ??= fresh[key];
+    else delete f[key];
+  }
   f.blueprint = fresh.blueprint;
   f.health = fresh.health;
   f.fuelKg = fresh.fuelKg;
@@ -124,6 +128,7 @@ export function weld(host, guest) {
   Object.assign(host, { blueprint, health, fuelKg, readings:null,
     heat:(host.heat*a + f.heat*b)/(a+b), batteryKWh:host.batteryKWh + f.batteryKWh,
     budget:Math.min(Number.MAX_VALUE, host.budget + f.budget) });
+  for (const key of ['sun','field']) if (key in f) host[key] ??= f[key];
   return ids;
 }
 

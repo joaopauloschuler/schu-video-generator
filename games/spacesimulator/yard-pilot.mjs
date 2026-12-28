@@ -210,7 +210,8 @@ export function installFlight(yard) {
       retry() { exit(); trial(bp,options); },
     });
     if (sailplane) return;
-    if (field) s.notice('Adjust Field to change lift · Hover steadies your altitude');
+    if (flight.sun) s.notice('Systems · Adjust solar thermal panels and sunlight');
+    else if (field) s.notice('Adjust Field to change lift · Hover steadies your altitude');
     else s.notice(air ? (winged ? 'Throttle set to 7% · Keep wings level' : 'No wings · Pitch up and add thrust') :
       'Tap thrusters to move · Open Systems to practice repairs');
   }
@@ -241,6 +242,14 @@ export function installFlight(yard) {
   el('flightHelp').onclick=() => { active.pause(); el('pilotGuide').showModal(); };
   el('flightThrottle').oninput=e => active.setThrottle(e.target.valueAsNumber/100);
   el('flightField').oninput=e => { active.flight.field=e.target.valueAsNumber/100; };
+  el('solarMode').onchange=e => { active.flight.sun.mode=e.target.value; };
+  el('solarDistance').onchange=e => {
+    const sun=active.flight.sun;
+    if (e.target.value && e.target.validity.valid) sun.distanceAU=e.target.valueAsNumber;
+    else active.notice('Enter a Sun distance from 0.1 to 100 AU.',true);
+    e.target.value=sun.distanceAU;
+  };
+  el('solarEclipse').onclick=() => { active.flight.sun.eclipse=!active.flight.sun.eclipse; };
   el('flightRise').onclick=() => { active.flight.field=1; };
   el('flightGlide').onclick=() => { active.flight.field=0; };
   el('flightHover').onclick=() => {

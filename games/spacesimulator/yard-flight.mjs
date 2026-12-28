@@ -2,9 +2,10 @@ import { Vector3, Quaternion } from '../../src/vidgen/data/three/three.core.js';
 import { STEP } from './flight.mjs';
 import { RUNWAY_Z, glideAttitude } from './yard-glide.mjs';
 import { isSailplane, stats, validateBlueprint } from './yard-blueprint.mjs';
-import { analyze, checkLoads, G, resolveForces, vehicle } from './yard-engineering.mjs';
+import { analyze, checkLoads, resolveForces, vehicle } from './yard-engineering.mjs';
 import { atmosphere, PRIORITIES, runSystems, stress } from './yard-systems.mjs';
 import { impact, moveSuit, resumeEVA } from './yard-service.mjs';
+import { EARTH_DIRECTION, sunlight } from './yard-solar.mjs';
 
 export { STEP, analyze, PRIORITIES };
 export { BUDGET } from './yard-engineering.mjs';
@@ -33,9 +34,11 @@ function initialFlight(bp, options) {
       !PRIORITIES.includes(priority)) throw new Error('Unknown flight settings.');
   const air = environment === 'air';
   const health = {}, fuelKg = {};
+  let solar = false;
   for (const part of bp.parts) {
     const spec = stats(part);
     health[part.id] = 1;
+    if (spec.solarM2 || spec.solarSkinM2) solar = true;
     if (spec.fuelKg) fuelKg[part.id] = spec.fuelKg;
   }
   const device = bp.parts.some(part => stats(part).intakeKW);
@@ -45,6 +48,9 @@ function initialFlight(bp, options) {
   const f = {
     blueprint: bp, mode, environment, priority, health, fuelKg,
     ...(device && { field }),
+    ...(solar && { sun:sunlight(options.sun) }),
+    ...(air && (solar || options.altitudeGravity===true) && { altitudeGravity:true }),
+    ...(options.gravity !== undefined && { gravity:number(options.gravity,0,1e3) }),
     loads: checkLoads(bp, options.loads ?? []),
     position: vector(options.position ?? [0, air ? 1200 : 0, 0]),
     velocity: vector(options.velocity ?? [0, 0, air && !stationary ? -96 : 0]),
@@ -191,8 +197,9 @@ export function stepFlight(f, controls = {}) {
   if (f.field !== undefined && !f.eva && controls.field !== undefined) {
     f.field = controls.field === 'hover' ? 'hover' : number(controls.field, 0, 1);
   }
+  if (f.sun && !f.eva && controls.sun) f.sun = sunlight({ ...f.sun, ...controls.sun });
   const ship = vehicle(f.blueprint, f);
-  const { contra, massKg } = ship.report;
+  const { contra, massKg, gravity, solar } = ship.report;
   const q = new Quaternion(...f.quaternion), omega = new Vector3(...f.omega);
   const velocity = new Vector3(...f.velocity);
   const sailplane = f.environment === 'air' && isSailplane(f.blueprint);
@@ -213,7 +220,9 @@ export function stepFlight(f, controls = {}) {
   const forces = resolveForces(ship, omega, new Vector3(...(controls.torqueNm ?? [0,0,0])));
   const accel = forces.force.divideScalar(ship.report.massKg).applyQuaternion(q);
   if (controls.acceleration) accel.add(new Vector3(...controls.acceleration));
-  if (f.environment === 'air') accel.y += (contra?.liftN ?? 0) / massKg - G;
+  // The orbital yard falls with Earth gravity. Only the differential field force remains.
+  if (f.environment === 'air') accel.y += (contra?.liftN ?? 0) / massKg - gravity;
+  else if (contra?.liftN) accel.addScaledVector(EARTH_DIRECTION,-contra.liftN / massKg);
   const centre = new Vector3(...f.position).add(ship.com.clone().applyQuaternion(q));
   centre.addScaledVector(velocity, STEP).addScaledVector(accel, STEP * STEP / 2);
   velocity.addScaledVector(accel, STEP);
@@ -229,6 +238,7 @@ export function stepFlight(f, controls = {}) {
     thrustN: systems.thrustN, rcsN: systems.rcsN, powerKW: systems.powerKW,
     allocation: systems.allocation, heatKW, coolingKW: systems.coolingKW,
     ...(contra && { contra }),
+    ...(solar && { solar }),
     liftN: air.liftN + (contra?.liftN ?? 0), dragN: air.dragN, loadRatio: forces.loadRatio, weakId: forces.weakId,
   };
   if (f.environment === 'air') touchdown(f, ship, q, parked);

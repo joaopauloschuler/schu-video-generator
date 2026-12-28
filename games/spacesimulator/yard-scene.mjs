@@ -7,16 +7,17 @@ import { flightCamera, VIEWS } from './yard-camera.mjs';
 import { airspace } from './yard-airspace.mjs';
 import { spacewalk } from './yard-spacewalk.mjs';
 import { separatedStages } from './yard-separation.mjs';
+import { EARTH_DIRECTION, EARTH_RADIUS_RATIO, SUN_DIRECTION } from './yard-solar.mjs';
 
 export { VIEWS };
 
 function orbitScene(scene,renderer,sun) {
   const sky = starDome();
   const earth = planet(renderer,'earth',{quality:'fast',size:256,light:1.14});
-  earth.object.scale.setScalar(15200);
+  earth.object.scale.setScalar(19000*EARTH_RADIUS_RATIO);
   earth.mesh.renderOrder = -4;
   earth.setSun(sun);
-  const centre = new THREE.Vector3(-.46,-.864,-.19).setLength(19000);
+  const centre = EARTH_DIRECTION.clone().multiplyScalar(19000);
   scene.add(sky,earth.object);
   return {
     earth,
@@ -98,7 +99,7 @@ export function createFlightScene(renderer,initial) {
   const visitors = new Map(), stages = stageDisplay(scene);
   const aim = flightCamera(camera), targetBox = new THREE.Box3();
   const sun = new THREE.DirectionalLight(0xffe4bd,3.25);
-  sun.position.set(-.68,.84,-.56);
+  sun.position.copy(SUN_DIRECTION);
   const fill = new THREE.DirectionalLight(0x8ccfff,2.22);
   fill.position.set(.55,.12,1);
   const rim = new THREE.DirectionalLight(0xffac6f,1.4);
@@ -170,6 +171,7 @@ export function createFlightScene(renderer,initial) {
       suit.rig.visible = !!f.eva;
       if (f.eva) suit.update(f,input,ship,camera,options.output ? options.selected : selected);
     }
+    sun.intensity = f.sun?.eclipse ? 0 : 3.25;
     world = environment(f.environment);
     world.update(f,camera);
     if (options.output) renderClean();

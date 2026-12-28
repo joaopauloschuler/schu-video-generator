@@ -25,13 +25,15 @@ function list(values) {
   return values.flatMap(([key,value]) => [node('dt',key),node('dd',value)]);
 }
 
-function collector(c) {
+function collector(c,solar) {
   const panel = node('div','','collector');
-  panel.append(node('h3','Contraentropic Device'));
-  if (c.densityKgM3) {
+  panel.append(node('h3',c ? 'Contraentropic Device' : 'Solar thermal'));
+  if (solar) panel.append(node('small',number(solar.areaM2,1)+' m² · '+kW(solar.heatKW)+' solar heat at 1 AU'));
+  if (c?.availableKW) {
+    const medium = c.densityKgM3 ? number(c.temperatureK-273.15,1)+' °C air' : 'Vacuum';
     panel.append(node('b',force(c.liftN)+' lift · '+number(c.relief*100)+'% of weight','ready'),
-      node('small',number(c.temperatureK-273.15,1)+' °C air · '+kW(c.heatDrawKW)+' heat → '+kW(c.outputKW)+' electric'));
-  } else panel.append(node('small','Dormant in vacuum. Choose Air trial to generate electricity and lift.'));
+      node('small',medium+' · '+kW(c.heatDrawKW)+' intake → '+kW(c.outputKW)+' electric'));
+  } else if (c) panel.append(node('small','No heat available. Try Air trial or add solar thermal panels.'));
   return panel;
 }
 
@@ -58,7 +60,7 @@ export function showReport(r, mode, preview = false) {
   }
   el('metrics').replaceChildren(
     metrics,
-    ...(r.contra ? [collector(r.contra)] : []),
+    ...(r.contra || r.solar ? [collector(r.contra,r.solar)] : []),
     gauge('Cost',number(cost)+(limited ? ' / '+number(budget) : ' / ∞')+' cr',limited ? cost/budget : null,limited && cost>budget),
     gauge('Power',pair(r.powerKW,r.outputKW),ratio(r.powerKW,r.outputKW),r.powerKW>r.outputKW),
     gauge('Heat',pair(r.heatKW,r.coolingKW),ratio(r.heatKW,r.coolingKW),r.heatKW>r.coolingKW),
@@ -89,15 +91,17 @@ export function showPart(part, root) {
     s.fuel && (s.fuelKg ? kg(s.fuelKg)+' ' : '')+s.fuel,
     s.thrustN && force(s.thrustN), s.rcsN && force(s.rcsN)+' RCS',
     s.outputKW && '+'+kW(s.outputKW),s.powerKW && '−'+kW(s.powerKW),
+    s.solarM2 && number(s.solarM2,1)+' m² aperture',
     s.coolingKW && kW(s.coolingKW)+' cooling',s.heatKW && kW(s.heatKW)+' heat',
     s.batteryKWh && number(s.batteryKWh,1)+' kWh',s.liftM2 && number(s.liftM2,1)+' m² lift',
     s.crew && s.crew+' crew',s.payloadKg && kg(s.payloadKg)+' payload',
   ].filter(Boolean);
   const location = part.at ? 'XYZ  '+part.at.join('  ')+(part.id === root ? ' · Root' : '') : 'New part';
   el('partInfo').replaceChildren(node('h2',CATALOG[part.type].name),node('b',location),node('small',specs.join(' · ')));
+  if (s.solarM2) el('partInfo').append(node('small','Matte black panels supply heat only. Pair with a Contraentropic Device. Deploy, fix or stow in Systems.'));
   if (s.intakeKW) {
     const c = contraPerformance({ intakeKW:s.intakeKW, temperatureK:288.15, densityKgM3:1.225 });
-    el('partInfo').append(node('small','Fictional Searl rollers turn heat from the air into electricity and antigravity. Cold, thin air weakens the field. Vacuum stops it.'),
+    el('partInfo').append(node('small','Fictional Searl rollers convert heat into electricity and lift against gravity. Solar thermal panels supply heat even in vacuum.'),
       node('small','At sea level · '+kW(c.heatDrawKW)+' heat → '+kW(c.outputKW)+' electric + '+force(c.liftN)+' lift','ready'));
   }
 }

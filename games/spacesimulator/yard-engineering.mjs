@@ -1,6 +1,7 @@
 import { Matrix3, Vector3 } from '../../src/vidgen/data/three/three.core.js';
 import { PITCH, links, stats, forward, isSailplane, orient, validateBlueprint } from './yard-blueprint.mjs';
 import { contraPerformance, G } from './yard-contra.mjs';
+import { EARTH_RADIUS_RATIO, solarHeat } from './yard-solar.mjs';
 
 export const BUDGET = 65000;
 export { G };
@@ -70,7 +71,7 @@ export function vehicle(bp, state, ambient) {
   };
   const demand = { control: 0, cooling: 0, systems: 0, drive: 0, rcs: 0 };
   const usable = {}, tanks = {}, drives = [], engines = [];
-  let control = 0, intakeKW;
+  let control = 0, intakeKW, solar = false;
   const bodies = blocks.map(b => {
     const h = health?.[b.id] ?? 1;
     const kg = fuel?.[b.id] ?? b.fuelKg;
@@ -92,6 +93,7 @@ export function vehicle(bp, state, ambient) {
       }
     }
     if (b.control) control += h * b.part.scale ** 2;
+    if (b.solarM2 || b.solarSkinM2) solar = true;
     if (b.intakeKW) intakeKW = (intakeKW ?? 0) + b.intakeKW * h;
     const bus = b.control ? 'control' : b.coolingKW ? 'cooling' : 'systems';
     if (!b.thrustN && !b.rcsN) demand[bus] += b.powerKW * h;
@@ -104,9 +106,15 @@ export function vehicle(bp, state, ambient) {
     bodies.find(item => item.b.id === load.id).jointMass += load.massKg;
   }
   com.divideScalar(report.massKg);
+  // Solar flights keep altitude-dependent gravity even after staging the panels.
+  const altitudeGravity = state.altitudeGravity ?? solar;
+  const radiusRatio = air ? (altitudeGravity ? 6371000 / (6371000 + altitude) : 1) : EARTH_RADIUS_RATIO;
+  report.gravity = ambient?.gravity ?? state.gravity ?? G * radiusRatio**2;
+  if (solar) report.solar = solarHeat(bodies,state);
   if (intakeKW !== undefined) {
     report.contra = contraPerformance({
-      intakeKW, massKg: report.massKg, field: state.field, climbMS: state.velocity?.[1],
+      intakeKW, massKg: report.massKg, field: state.field, climbMS: air ? state.velocity?.[1] : 0,
+      gravity: report.gravity, externalKW: report.solar?.heatKW,
       densityKgM3: density, temperatureK: air ? Math.max(216.65,288.15 - .0065 * altitude) : 0,
       ...ambient,
     });
@@ -188,6 +196,7 @@ function checks(bp, ship, report, options) {
   const outputKW = report.outputKW + ((full?.outputKW ?? 0) - (contra?.outputKW ?? 0));
   const { bodies, demand, engines, usable } = ship;
   const issues = [], warnings = [];
+  if (report.solar && !contra?.intakeKW) warnings.push('Fit a Contraentropic Device to convert solar heat.');
   if (cost > budget) issues.push(`Reduce the build cost by ${cost - budget} credits.`);
   if (!ship.control) issues.push('Repair a command block.');
   if (outputKW < demand.control + demand.systems + demand.cooling) issues.push('Add solar arrays or a reactor for idle power.');
@@ -195,9 +204,10 @@ function checks(bp, ship, report, options) {
     if (!usable[family]) issues.push(`Fit or refill a ${family} tank.`);
   }
   const station = options.environment !== 'air' && bodies.some(({ b, h }) => h && b.part.type === 'dock');
+  const canLift = options.environment === 'air' ? contra?.relief >= 1 : contra?.liftN > 0;
   if (sailplane) {
     if (!(full?.relief > 1)) issues.push('Fit enough contraentropic lift to exceed the weight on the runway.');
-  } else if (!thrustN && !rcsN && !station && !(contra?.relief >= 1)) {
+  } else if (!thrustN && !rcsN && !station && !canLift) {
     issues.push('Fit a working drive, RCS or an orbital docking port.');
   }
   if (loadRatio > 1) issues.push(`Reinforce ${report.weakId} or reduce thrust.`);

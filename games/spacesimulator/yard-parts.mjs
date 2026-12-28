@@ -47,7 +47,7 @@ function tools(kit, paint = 'skin') {
     group.position.z = z;
     extras.add(group);
   }
-  return { kit, add, box, rod, disk, ring, mount, finish(type) {
+  return { kit, add, box, rod, disk, ring, mount, extras, finish(type) {
     const group = bins.group(type);
     if (extras.children.length) group.add(...extras.children.slice());
     return group;
@@ -148,6 +148,36 @@ function engine({ kit, mount, disk, ring, rod, box }, type) {
   }
   const kind = ion ? 'ion' : jet ? 'air' : type === 'chemical' ? 'chemical' : 'vacuum';
   mount(kit.engine({exit, length, kind}), .773-length);
+}
+
+// Twin folding absorber banks with copper headers, return pipes and a central gimbal.
+function thermalPanel({ kit, box, add, extras }) {
+  box(ink,[.34,.15,.54],[0,-.1,0]);
+  add(trim,new THREE.SphereGeometry(.18,16,10));
+  const carrier = tools(kit);
+  carrier.box(shell,[.34,.085,1.44],[0,.14,0]);
+  carrier.box(ink,[.16,.1,1.53],[0,.15,0]);
+  const pivot = carrier.finish('gimbal');
+  extras.add(pivot);
+  for (const side of both) {
+    const bank = tools(kit), copper = 0xe48848;
+    bank.box(ink,[.62,.065,1.5],[.31,0,0]);
+    for (let i=0;i<6;i++) {
+      const x = .055+.1*i;
+      bank.box('absorber',[.095,.046,1.38],[x,.042,0]);
+      bank.rod(copper,[x,-.032,-.7],[x,-.032,.7],.014);
+    }
+    for (const s of both) {
+      bank.rod(copper,[0,.026,s*.72],[.62,.026,s*.72],.036);
+      bank.box(gold,[.067,.1,.09],[0,.012,s*.72]);
+      bank.box(trim,[.62,.03,.035],[.31,-.058,s*.48]);
+    }
+    bank.box(shell,[.035,.11,1.52],[.62,0,0]);
+    const leaf = bank.finish('bank');
+    leaf.position.set(side*.16,.14,0);
+    leaf.scale.x = side;
+    pivot.add(leaf);
+  }
 }
 
 function power({ box, disk, ring, add }, type) {
@@ -353,6 +383,7 @@ function build(b, type) {
     return;
   }
   if (type === 'cockpit' || type === 'bridge') return capsule(b,type==='bridge');
+  if (type === 'solarThermal') return thermalPanel(b);
   if (type === 'contra') return mount(rotor(tools(kit),tools(kit),tools(kit),around));
   if (type === 'gear-down') return atmosphere(b,type);
   if (type === 'computer') {
@@ -407,6 +438,7 @@ export function partsKit() {
   m.glass.metalness = .25;
   m.glass.roughness = .34;
   m.lights = new THREE.MeshBasicMaterial({ vertexColors:true, toneMapped:false });
+  m.absorber = new THREE.MeshStandardMaterial({ color:0x0d1014, roughness:1, metalness:0 });
   m.enamel = new THREE.MeshStandardMaterial({ vertexColors:true, roughness:.31, metalness:.09 });
   m.skin = m.paint.clone();
   m.skin.color.setHex(0xffffff);

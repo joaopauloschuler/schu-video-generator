@@ -35,6 +35,7 @@ export function stage(f) {
   f.batteryKWh *= after.report.batteryKWh / (before.report.batteryKWh || 1);
   f.blueprint = next;
   if (!after.report.contra) delete f.field;
+  if (!after.report.solar) delete f.sun;
   for (const { id } of removed) {
     delete f.health[id];
     delete f.fuelKg[id];

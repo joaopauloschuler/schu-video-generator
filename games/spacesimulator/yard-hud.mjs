@@ -41,9 +41,13 @@ function readings(f,report) {
     ['Draw / supply',number(r?.powerKW ?? 0,1)+' / '+number(report.outputKW,1)+' kW'],
     ...(c ? [
       ['Air density',number(c.densityKgM3,3)+' kg/m³'],
+      ['Air draw',number(c.heatDrawKW-c.externalDrawKW,1)+' kW'],
+      ['External draw',number(c.externalDrawKW,1)+' kW'],
       ['Heat intake',number(c.heatDrawKW,1)+' kW'],
+      ['Intake rating',number(c.intakeKW,1)+' kW'],
       ['Generation',number(c.outputKW,1)+' kW'],
       ['Roller heat',number(c.wasteKW,1)+' kW'],
+      ['Local gravity',number(report.gravity,2)+' m/s²'],
       ['Antigravity',number(c.liftN/1000,2)+' kN'],
     ] : []),
     ['Drive power',percent(r?.allocation.drive ?? 1)],
@@ -57,17 +61,34 @@ function readings(f,report) {
   write('flightWarning',report.errors[0] || report.warnings[0] || '');
 }
 
+function solarControls(f,solar,locked) {
+  el('solarControls').hidden = !solar;
+  if (!solar) return;
+  const { mode, distanceAU, eclipse } = f.sun;
+  el('solarMode').hidden = !solar.trackingM2;
+  el('solarMode').value = mode;
+  if (document.activeElement!==el('solarDistance')) el('solarDistance').value = distanceAU;
+  el('solarControls').inert = locked || !!f.eva;
+  write('solarEclipse',eclipse ? 'Return to sunlight' : 'Simulate eclipse');
+  write('solarReadout',number(solar.projectedM2,1)+' m² facing Sun · '+number(solar.irradianceWm2)+
+    ' W/m² → '+number(solar.heatKW,2)+' kW heat');
+}
+
 function field(f,c) {
   el('fieldControl').hidden = !c || !!f.eva;
   if (!c || f.eva) return;
   const hover = f.field==='hover';
   const vacuum = !c.densityKgM3;
   el('flightHover').setAttribute('aria-pressed',hover);
-  el('flightHover').disabled = el('flightField').disabled = vacuum || !c.intakeKW;
-  el('flightField').value = vacuum || !c.intakeKW ? 0 : Math.round(100*c.level);
-  write('fieldPercent',vacuum || !c.intakeKW ? 'Off' : percent(c.level));
-  write('fieldAir',vacuum ? 'Vacuum' : number(c.temperatureK-273.15,1)+' °C · '+number(c.heatDrawKW)+' kW heat');
-  write('fieldPower','→ '+number(c.outputKW)+' kW electric');
+  const idle = !c.intakeKW || (vacuum && !c.availableKW && !f.sun);
+  el('flightHover').hidden = f.environment!=='air';
+  el('flightHover').disabled = idle || el('flightHover').hidden;
+  el('flightField').disabled = idle;
+  el('flightField').value = idle ? 0 : Math.round(100*c.level);
+  write('fieldPercent',idle ? 'Off' : percent(c.level));
+  const medium = f.sun?.eclipse ? 'Eclipse' : vacuum ? 'Vacuum' : number(c.temperatureK-273.15,1)+' °C';
+  write('fieldAir',medium+' · '+number(c.heatDrawKW,1)+' kW heat');
+  write('fieldPower','→ '+number(c.outputKW,1)+' kW electric');
   write('fieldLift',number(c.liftN/1000,1)+' kN lift · '+percent(c.relief)+' of weight');
 }
 
@@ -184,6 +205,7 @@ export function createHud(s) {
     }
     if (eva) suit(f,part);
     if (!el('flightSystems').hidden) {
+      solarControls(f,report.solar,locked);
       el('flightPriority').value = f.priority;
       write('flightHealth',part ? 'Condition · '+health(f.health[part.id]) : 'Tap a block to inspect it.');
       readings(f,report);

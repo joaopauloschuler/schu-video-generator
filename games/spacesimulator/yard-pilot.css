@@ -99,7 +99,10 @@
   padding:14px;
 }
 #flightSystems > .row { justify-content:space-between }
-#flightSystems > :is(button,select) { width:100% }
+#flightSystems > :is(button,select), #solarControls :is(select,button) { width:100% }
+#solarControls .row { margin:6px 0; font-size:13px; color:var(--muted) }
+#solarDistance { flex:1 }
+#workbench #solarControls #solarReadout { color:var(--cyan); font:13px/1.5 var(--mono) }
 #workbench #flightSystems h3 { margin:16px 0 6px }
 #workbench #flightSystems p { margin-top:6px }
 #workbench #flightSystems #flightWarning { color:var(--amber) }

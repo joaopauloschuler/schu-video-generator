@@ -4,6 +4,7 @@ import { CATALOG, links, stats } from './yard-blueprint.mjs';
 import { centrelineX, placeBlock } from './yard-spatial.mjs';
 import { partsKit } from './yard-parts.mjs';
 import { rotorMotion } from './yard-rotor.mjs';
+import { SUN_DIRECTION } from './yard-solar.mjs';
 import { canInspect } from './yard-rooms.mjs';
 
 let shared, users = 0;
@@ -55,7 +56,7 @@ function attachment(kit, a, b) {
   // accessories use narrower exposed spars.
   const axial = group => Math.abs(direction.dot(axis.clone().applyQuaternion(group.quaternion))) > .99;
   const thin = [a,b].some(node =>
-    ['solar','radiator','sail','wing','fin','gear','rcs','contra'].includes(node.name));
+    ['solar','solarThermal','radiator','sail','wing','fin','gear','rcs','contra'].includes(node.name));
   const link = kit.get(thin ? 'spar' : axial(a) && axial(b) ? 'joint' : 'brace').clone();
   const radius = Math.min(a.scale.x,b.scale.x);
   link.position.lerpVectors(a.position,b.position,.5);
@@ -71,6 +72,7 @@ function instrument(part, group, kit) {
   let status = 1, debris, chute;
   const shell = group.children[0];
   const rotor = part.type==='contra' ? rotorMotion(shell) : null;
+  const pivot = spec.solarM2 && shell.getObjectByName('gimbal');
   shell.traverse(mesh => {
     if (!mesh.isMesh || (rotor && mesh.material.isMeshBasicMaterial)) return;
     if (mesh.userData.plume) {
@@ -101,6 +103,16 @@ function instrument(part, group, kit) {
       if (rotor) {
         const c = f.readings?.contra;
         rotor.update(f.elapsed,c?.intakeKW ? health * c.heatDrawKW / c.intakeKW : 0);
+      }
+      if (pivot) {
+        const mode = f.sun?.mode ?? 'tracking';
+        if (mode==='tracking') {
+          const local = new THREE.Quaternion(...f.quaternion).multiply(group.quaternion).invert();
+          pivot.quaternion.setFromUnitVectors(pivot.up,SUN_DIRECTION.clone().applyQuaternion(local));
+        } else pivot.quaternion.identity();
+        for (const leaf of pivot.children) {
+          if (leaf.name==='bank') leaf.rotation.z = mode==='stowed' ? -leaf.scale.x*Math.PI/2 : 0;
+        }
       }
       if (part.type==='parachute') {
         if (f.chute && !chute) {

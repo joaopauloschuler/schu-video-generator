@@ -1,5 +1,4 @@
 import { Euler, Quaternion } from '../../src/vidgen/data/three/three.core.js';
-import { G } from './yard-contra.mjs';
 
 export const RUNWAY_Z = -2100;
 const clamp = (n,limit) => Math.max(-limit, Math.min(limit,n));
@@ -14,7 +13,7 @@ export function glideAttitude(f, ship, q, controls) {
   const pitch = clamp(controls.pitch ?? 0, .3);
   // Unload the wings during a vertical climb. In free flight, trim for
   // CL .45 and lower the nose until the wings can carry the ship.
-  const weight = massKg * G * Math.max(0, 1 - (contra?.relief ?? 0));
+  const weight = massKg * ship.report.gravity * Math.max(0, 1 - (contra?.relief ?? 0));
   const trimSpeed = Math.sqrt(2 * weight / Math.max(.01, ship.density * liftM2 * .45));
   const climbing = f.field === 'hover' || (vy > 1 && horizontal < 5);
   const trim = !climbing && trimSpeed ? clamp(.08 + .034 * (horizontal - trimSpeed), .72) : 0;

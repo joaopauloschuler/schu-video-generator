@@ -3,27 +3,30 @@ import { CATALOG } from './yard-catalog.mjs';
 export const G = 9.80665;
 
 /**
- * Fictional Searl-inspired rollers collect heat from ambient air at rest.
+ * Fictional Searl-inspired rollers draw ambient heat first, then external supplies.
  * intakeKW is the sum of the healthy collectors' sea-level ratings.
  * Lift opposes local gravity across the whole vehicle, independent of attitude.
  */
 export function contraPerformance({
   intakeKW = CATALOG.contra.intakeKW, temperatureK = 0, densityKgM3 = 0,
-  field = 1, massKg = 0, gravity = G, climbMS = 0,
+  externalKW = 0, field = 1, massKg = 0, gravity = G, climbMS = 0,
 } = {}) {
   const flux = Math.min(1.4, Math.max(0,densityKgM3) / 1.225 * (Math.max(0,temperatureK) / 288.15) ** 2);
-  const availableKW = intakeKW * flux;
+  const ambientKW = intakeKW * flux;
+  // Hot, dense air can exceed nominal rating. External heat only fills spare capacity.
+  const availableKW = ambientKW + Math.min(Math.max(0,intakeKW - ambientKW),Math.max(0,externalKW));
   const weightN = massKg * gravity;
-  const liftPerKW = 245;
+  const liftPerKW = 245 * Math.min(1,Math.max(0,gravity/G));
   // Hover damps vertical drift, subject to the very same intake limit.
   const request = field === 'hover'
-    ? (availableKW ? massKg * (gravity - .8 * climbMS) / (availableKW * liftPerKW) : 0)
+    ? (availableKW && liftPerKW ? massKg * (gravity - .8 * climbMS) / (availableKW * liftPerKW) : 0)
     : field;
   const level = Math.min(1,Math.max(0,request));
   const heatDrawKW = availableKW * level;
   const liftN = heatDrawKW * liftPerKW;
   return {
-    intakeKW, temperatureK, densityKgM3, availableKW, level, heatDrawKW,
+    intakeKW, temperatureK, densityKgM3, ambientKW, availableKW, level, heatDrawKW,
+    externalDrawKW: Math.max(0,heatDrawKW - ambientKW),
     outputKW: heatDrawKW * .4, wasteKW: heatDrawKW * .04,
     liftN, relief: weightN > 0 ? liftN / weightN : 0,
   };

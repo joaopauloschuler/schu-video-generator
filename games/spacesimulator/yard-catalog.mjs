@@ -70,6 +70,9 @@ export const CATALOG = Object.freeze({
   monopropellant: tank('RCS reservoir', 105, 485, 'mono', 900),
 
   solar: block('Power', 'Solar array', 84, 550, { outputKW: 12, maxLoadN: 95000, dragM2: 0.32 }),
+  solarThermal: block('Power', 'Solar thermal panel', 64, 720, {
+    solarM2: 20, maxLoadN: 155000, dragM2: .38, keywords: 'matte black heat collector contraentropic',
+  }),
   contra: block('Power', 'Contraentropic Device', 420, 3150, {
     intakeKW: 150, dragM2: 0.21, keywords: 'John Searl antigravity John Searle antigravity anti-gravity anti gravity heat lift electricity rollers',
   }),
@@ -145,7 +148,7 @@ export function stats({ type, scale = 1 }) {
     result[key] *= scale ** 3;
   }
   for (const key of ['maxLoadN', 'dragM2', 'liftM2', 'thrustN', 'rcsN', 'powerKW', 'outputKW',
-    'heatKW', 'coolingKW', 'intakeKW', 'chuteM2', 'sailM2']) {
+    'heatKW', 'coolingKW', 'intakeKW', 'chuteM2', 'sailM2', 'solarM2', 'solarSkinM2']) {
     if (spec[key]) result[key] *= scale ** 2;
   }
   result.crew = Math.floor(spec.crew * scale ** 3);
