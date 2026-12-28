@@ -1,6 +1,7 @@
 """``vidgen plan``: a draft video from an outline or script, with no AI involved.
 
-:func:`make_plan` turns the blocks of :func:`vidgen.outline.parse_outline` into scenes:
+:func:`make_plan` turns the blocks of :func:`vidgen.outline.parse_outline` (or of a slide deck,
+:func:`vidgen.pptx_outline.read_deck`) into scenes:
 
 - **Structure.** A single H1 at the top is the title (a short first paragraph its subtitle, the
   rest of the opening prose the hook). The highest remaining heading level makes *sections*, the
@@ -12,7 +13,8 @@
 - **Cues → scene types.** A bullet list → ``bullets``, or ``icon_grid`` when every item is a
   short noun with a matching icon (:func:`vidgen.icons.match_icon`); numbered steps →
   ``process``; dated items → ``timeline``; a table → ``table`` (a numeric two-column table →
-  ``bar_chart``); code → ``code`` (``code_walkthrough`` over :data:`CODE_LINES` lines); display
+  ``bar_chart``); a chart of a deck → ``bar_chart``, ``line_chart`` or ``pie``; code → ``code``
+  (``code_walkthrough`` over :data:`CODE_LINES` lines); display
   maths → ``equation`` (``equation_derivation`` from three steps); an image → ``image``; a
   blockquote → ``quote``; ``A -> B -> C`` → ``diagram``; "A vs B" headings and pros / cons lists →
   ``comparison``; prose with a prominent number → ``stat``; other prose → ``bullets`` of its
@@ -24,7 +26,7 @@
 
 Every scene carries the reason for its type and TODOs for the agent who refines the draft;
 :mod:`vidgen.plan_yaml` writes them as ``# plan:`` / ``# TODO:`` comments. Deterministic: the
-same input and options give the same plan. No manim import.
+same input and options give the same plan. Manim is imported only to plan a table.
 """
 
 from __future__ import annotations
@@ -32,13 +34,16 @@ from __future__ import annotations
 import re
 from collections.abc import Sequence
 from dataclasses import dataclass, field
+from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
+from vidgen.amounts import Headline, common_measure, find_amounts, headline_amount, plain_number, read_measure, tidy, unit_suffix
 from vidgen.icons import IconInfo, builtin_icons, match_icon
 from vidgen.languages import language_rules, primary_language
-from vidgen.outline import Block, Code, Heading, Image, ListBlock, Math, Paragraph, Quote, Table, plain
-from vidgen.prose import compress, merge_short, narration_beats, sentence, split_long, split_sentences, words
+from vidgen.outline import Block, Chart, Code, Heading, Image, ListBlock, Math, Paragraph, Quote, Table, plain
+from vidgen.prose import compress, merge_short, narration_beats, sentence, sentence_spans, split_long, split_sentences, words
+from vidgen.text_units import estimated_words
 
 #: Words per second used for the estimate (schu-video-generator's ``narration.words_per_second`` default).
 WORDS_PER_SECOND = 2.6
@@ -77,14 +82,25 @@ _PROS = re.compile(r"^(pros?|advantages?|benefits?|strengths?|good|prós|vantage
 _CONS = re.compile(r"^(cons?|disadvantages?|drawbacks?|weaknesses?|bad|risks?|contras|desvantagens|riscos|pontos fracos)\b", re.IGNORECASE)
 _ARROW = re.compile(r"\s*(?:->|→|=>|⟶|-->)\s*")
 _LEAD = re.compile(r"^(.{1,48}?)\s*(?::|—|–|\s-)\s+(.+)$")
-_BOLD_LEAD = re.compile(r"^\*\*(.+?)\*\*[:.]?\s*(.*)$")
+#: A bold lead and the ``:``, ``.`` or dash after it; a ``**`` inside one of its code spans does not end it.
+_BOLD_LEAD = re.compile(r"^\*\*(?P<lead>(?:(?P<ticks>`+)(?!`)(?:(?!(?P=ticks)).)+(?P=ticks)|[^`\n])+?)\*\*(?:[:.]|\s*(?:—|[-–](?=\s)))?\s*(?P<description>.*)$")
 _MONTHS = (
     "jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec|january|february|march|april|june|july|august|september|"
     "october|november|december|janeiro|fevereiro|março|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro"
 )
+#: A separator must follow what may also be a count ("500 AD campaigns", "2019 - 1500 users joined").
+_THEN_SEPARATOR = r"(?=\s*[:,—–]|\s+-\s)"
 _DATE = re.compile(
-    rf"^((?:(?:{_MONTHS})\.?\s+)?\d{{4}}s?(?:-\d{{2}}(?:-\d{{2}})?)?|q[1-4]\s+\d{{4}}|\d{{4}}\s*[-–]\s*\d{{2,4}})\s*(?::|—|–|-|,)?\s*(.*)$",
-    re.IGNORECASE,
+    rf"""^(
+        \d{{1,4}}\s?(?-i:BCE?\s?[-–—]\s?(?:AD\s)?\d{{1,4}}(?:\s?(?:BCE?|AD|CE))?){_THEN_SEPARATOR}
+      | \d{{1,4}}(?:\s?[-–—]\s?\d{{1,4}})?\s?(?-i:BCE?|(?:AD|CE){_THEN_SEPARATOR})
+      | (?-i:AD)\s\d{{1,4}}{_THEN_SEPARATOR}
+      | \d{{4}}(?:-\d{{4}}|[–—]\d{{2}}(?:\d{{2}})?)(?![-–—]\d)
+      | \d{{4}}\s+[-–—]\s+\d{{2}}(?:\d{{2}})?{_THEN_SEPARATOR}
+      | (?:(?:{_MONTHS})\.?\s+)?\d{{4}}s?(?:-\d{{2}}(?:-\d{{2}})?)?
+      | q[1-4]\s+\d{{4}}
+    )(?![A-Za-z0-9_]|[.,]\d)\s*(?::|—|–|-|,)?\s*(.*)$""",
+    re.IGNORECASE | re.VERBOSE,
 )
 _SLUG = re.compile(r"[^a-z0-9]+")
 
@@ -122,7 +138,7 @@ class PlannedScene:
         """Seconds, estimated from the word count like an unvoiced preview."""
         if not self.beats:
             return float(self.duration or 0.0)
-        return sum(words(b) / WORDS_PER_SECOND + PAD for b in self.beats)
+        return sum(estimated_words(b) / WORDS_PER_SECOND + PAD for b in self.beats)
 
 
 @dataclass
@@ -153,14 +169,15 @@ class Plan:
 class PlanOptions:
     """What the planner needs besides the blocks: a ``title`` overriding the document's (and the
     ``default_title`` when it has none), the ``language`` (BCP-47; ``None``: English rules), the
-    folder images are relative to (``base``) and the icons to choose from (default: the built-in
-    set)."""
+    folder images are relative to (``base``), the icons to choose from (default: the built-in
+    set) and whether a long video gets ``chapters`` (cards and a progress bar)."""
 
     title: str | None = None
     default_title: str = "Untitled"
     language: str | None = None
     base: Path | None = None
     icons: dict[str, IconInfo] | None = None
+    chapters: bool = True
 
 
 @dataclass
@@ -177,12 +194,14 @@ class _Unit:
 @dataclass
 class _Cue:
     """A visual cue of a unit with its ``label`` (a ``Pros:`` line, a deeper heading) and the
-    prose beats written ``before`` it and, for the last cue, ``after`` it."""
+    prose beats written ``before`` it and, for the last cue, ``after`` it. ``narrated``: they are
+    the speaker notes of a slide, its whole narration, so the items of a list are only shown."""
 
     block: Block
     label: str = ""
     before: list[str] = field(default_factory=list)
     after: list[str] = field(default_factory=list)
+    narrated: bool = False
 
     @property
     def raw(self) -> list[str]:
@@ -239,15 +258,29 @@ class _Planner:
         return [p for t in texts for s in split_sentences(plain(t).text, self.language) for p in split_long(s, self.language)]
 
     def short(self, text: str, limit: int) -> str:
-        """``text`` (inline Markdown removed) compressed to ``limit`` words (never empty)."""
-        clean = plain(text).text
-        return compress(clean, limit, self.language) or " ".join(clean.split()[:limit]) or "TODO"
+        """``text`` (already without inline Markdown) compressed to ``limit`` words (never empty)."""
+        return compress(text, limit, self.language) or " ".join(text.split()[:limit]) or "TODO"
+
+    def short_labels(self, texts: Sequence[str], limit: int) -> list[str]:
+        """:meth:`short` for each of ``texts``; labels of different texts that come out equal
+        get more words, up to their full text, until they differ."""
+        labels = [self.short(text, limit) for text in texts]
+        full = [" ".join(text.split()).rstrip(" .,;:") for text in texts]
+        for more in range(limit + 1, max([limit, *map(words, full)]) + 2):
+            equal = [i for i, label in enumerate(labels) if len({f for f, other in zip(full, labels) if other == label}) > 1]
+            for i in equal:
+                labels[i] = self.short(texts[i], more) if more <= words(full[i]) else full[i] or labels[i]
+        return labels
+
+    def short_markdown(self, markdown: str, limit: int) -> str:
+        """:meth:`short` for text as the outline writes it (its inline Markdown removed)."""
+        return self.short(plain(markdown).text, limit)
 
     def keywords(self, text: str) -> set[str]:
-        """Content-word stems of ``text`` (first 5 letters of words of 3+ letters, not leaning
+        """Content-word stems of plain ``text`` (first 5 letters of words of 3+ letters, not leaning
         words): what a beat and a label share when the beat talks about the label."""
         out = set()
-        for raw in re.findall(r"[\wÀ-ÿ]+", plain(text).text.lower()):
+        for raw in re.findall(r"[\wÀ-ÿ]+", text.lower()):
             if len(raw) >= 3 and raw not in self.leaning:
                 out.add(raw[:5])
         return out
@@ -262,52 +295,86 @@ class _Planner:
         after: Sequence[str] = (),
         filler: list[str] | None = None,
         spoken: list[str] | None = None,
-    ) -> tuple[list[str], list[str], list[str]]:
+        items: bool = False,
+        narrated: bool = False,
+    ) -> tuple[list[str], list[str], list[str], list[str]]:
         """Beats for ``labels`` (one reveal step each) from the scene's prose ``sentences`` (the
         last ones, ``after``, written after the cue) and the steps' own sentences
-        (``step_texts``); returns ``(intro beats, step beats, todos)``. In order, with the
+        (``step_texts``); returns ``(intro beats, step beats, outro beats, todos)``. In order, with the
         sentences as they are, then with tiny ones merged (:func:`merge_short`): one per step;
         the ones after the cue for the steps and the ones before as an intro. Then sentences
         matched to the steps by the words they share; the steps' own sentences; the merged beats
         as they are (extra ones hold the last step); placeholders for steps without a beat (the
         step's ``filler`` sentence, else its ``spoken`` text, the item before it was cut into a
-        label, else its label, as a sentence)."""
+        label, else its label, as a sentence). The steps' own sentences keep the prose before and
+        after the cue around them. ``items``: the steps are list items, so when one has its own
+        sentence, prose replaces them only when the sentences on one side of the list name each
+        item, and no placeholder is filled from ``after``. ``narrated``: the sentences are the whole
+        narration (:class:`_Cue`), without an intro or beats for the steps they leave out."""
         k = len(labels)
+        own_sentences = not narrated and bool(step_texts) and all(step_texts)
+        ahead = sentences[: len(sentences) - len(after)]
+        before, outro = merge_short(ahead), merge_short(list(after))
+        told = items and not narrated and any(step_texts)
+        if told and all(self._match(labels, side) is None for side in (ahead, list(after))):
+            beats, todos = self._step_beats(labels, step_texts, spoken=spoken)
+            return before, beats, outro, todos
         for prose, tail in ((sentences, list(after)), (merge_short(sentences), merge_short(list(after)))):
-            if len(prose) == k:
-                return [], list(prose), []
-            if len(tail) == k and len(prose) > k:
-                return merge_short(prose[: len(prose) - k]), tail, []
+            if len(prose) == k and not (told and self._match(labels, prose) is None):
+                return [], list(prose), [], []
+            if len(tail) == k and len(prose) > k and not ((told or own_sentences) and self._match(labels, tail) is None):
+                return merge_short(prose[: len(prose) - k]), tail, [], []
         starts = None if filler else self._match(labels, sentences)  # made-up labels share no words
-        if starts is not None:
+        if starts is not None and not (narrated and starts[0]):
             bounds = [*starts, len(sentences)]
             joined = [" ".join(sentences[a:b]) for a, b in zip(bounds, bounds[1:])]
-            return merge_short(sentences[: starts[0]]), joined, []
+            return merge_short(sentences[: starts[0]]), joined, [], []
+        if own_sentences:
+            beats, todos = self._step_beats(labels, step_texts)
+            return before, beats, outro, todos
         prose = merge_short(sentences)
-        if step_texts and all(step_texts):
-            todo = "the narration repeats the items on screen: say why each one matters instead"
-            return list(prose), [t for t in step_texts if t], [todo]
         if len(prose) > k:
             todos = []
             if len(prose) > k + 1:
                 todos.append(f"{len(prose)} beats for {k} reveal step(s): the last beats hold the finished picture (split the scene or add actions)")
-            return [], list(prose), todos
-        beats = list(prose)
-        todos = []
+            return [], list(prose), [], todos
+        if narrated:
+            return [], prose, [], [f"{k} items over {len(prose)} beat(s) of speaker notes: give each item a beat to reveal them one by one"]
+        if items:
+            prose = before
+        else:
+            outro = []
+        beats, todos = self._step_beats(labels, step_texts, len(prose), filler, spoken)
+        return [], prose + beats, outro, todos
+
+    def _step_beats(
+        self,
+        labels: list[str],
+        step_texts: list[str | None],
+        start: int = 0,
+        filler: list[str] | None = None,
+        spoken: list[str] | None = None,
+    ) -> tuple[list[str], list[str]]:
+        """``(beats, todos)`` for the steps from ``start`` on: each one's own sentence, else a
+        placeholder (see :meth:`fit`)."""
+        beats: list[str] = []
         placeholders: list[int] = []
-        for i in range(len(prose), k):
+        for i in range(start, len(labels)):
             own = step_texts[i] if i < len(step_texts) else None
             if own:
                 beats.append(own)
             else:
                 beats.append(filler[i] if filler else sentence(spoken[i] if spoken else labels[i]))
                 placeholders.append(i + 1)
+        todos: list[str] = []
         if placeholders:
             which = f"beat {placeholders[0]} is a placeholder" if len(placeholders) == 1 else f"beats {_ranges(placeholders)} are placeholders"
             todos.append(f"{which} ({'generic' if filler else 'repeating the label'}): write what the viewer should hear")
-        if any(step_texts[i] for i in range(len(prose), min(k, len(step_texts)))):
+        if start == 0 and beats and not placeholders:
+            todos.append("the narration repeats the items on screen: say why each one matters instead")
+        elif len(placeholders) < len(beats):
             todos.append("some beats read their item aloud: say why it matters instead")
-        return [], beats, todos
+        return beats, todos
 
     def _match(self, labels: list[str], prose: list[str]) -> list[int] | None:
         """For each label in order, the first later beat sharing a content word with it; ``None``
@@ -375,7 +442,7 @@ class _Planner:
             take, rest = rest[:MAX_ITEMS], rest[MAX_ITEMS:]
             if len(rest) == 1:  # never leave a lone beat for a scene of its own
                 take, rest = take + rest, []
-            items = [self.short(b, ITEM_WORDS) for b in take]
+            items = self.short_labels(take, ITEM_WORDS)
             params: dict[str, Any] = {"heading": self.short(heading, HEADING_WORDS)} if heading else {}
             params["items"] = items
             if len(items) > MAX_ITEMS:
@@ -407,7 +474,8 @@ class _Planner:
         if any(item.children for item in block.items):
             todos.append("nested list items were left out: fold them into the narration or a scene of their own")
         step_texts = [_step_sentence(lead, desc, text) for (lead, desc), text in zip(leads, raw)]
-        spoken = [plain(lead or text).text.rstrip(".:;!") for (lead, _), text in zip(leads, raw)]   # a placeholder's words
+        names = [lead or whole for lead, whole in leads]
+        spoken = [name.rstrip(".:;!") or name for name in names]   # a placeholder's words
         dates = [_DATE.match(plain(t).text) for t in raw]
         if 2 <= len(raw) <= 10 and all(d is not None and d[2] for d in dates):
             events = []
@@ -415,26 +483,33 @@ class _Planner:
                 assert d is not None
                 events.append({"date": _date_value(d[1]), "title": self.short(d[2], 4)})
             labels = [str(e["title"]) for e in events]
+            for i, ((lead, _), d) in enumerate(zip(leads, dates)):
+                if d is not None and 0 < len(lead) < len(d[1]):  # "1914 - 1918: war" has no lead "1914"
+                    step_texts[i] = _step_sentence(d[1], d[2], raw[i])
             params: dict[str, Any] = ({"heading": title} if title else {}) | {"events": events}
             reason = f"{len(raw)} dated items -> timeline"
-            return self.stepped("timeline", params, labels, step_texts, prose, heading, reason, todos, cue.after)
+            # a title of at most 4 words shows the whole text
+            described = [(plain(text).text, d[2]) for text, d in zip(raw, dates) if d is not None and words(d[2]) > 4]
+            return self.stepped("timeline", params, labels, step_texts, prose, heading, reason, todos, cue.after, items=True, described=described, narrated=cue.narrated)
+        described = [(plain(text).text, desc) for (lead, desc), text in zip(leads, raw) if lead or cue.narrated]
+        # a description too short for a sentence is said with its label (a date is on screen)
+        step_texts = [own or (sentence(plain(text).text) if lead else None) for own, (lead, _), text in zip(step_texts, leads, raw)]
         if block.ordered and 2 <= len(raw) <= 8:
-            labels = [self.short(lead or text, LABEL_WORDS) for (lead, _), text in zip(leads, raw)]
+            labels = self.short_labels(names, LABEL_WORDS)
             params = ({"heading": title} if title else {}) | {"stages": labels}
             reason = f"{len(raw)} numbered steps -> process"
             todos.append("process: consider `input` / `output` labels and stage icons")
-            return self.stepped("process", params, labels, step_texts, prose, heading, reason, todos, cue.after, spoken=spoken)
-        nouns = [plain(lead or text).text.rstrip(".:;!") for (lead, _), text in zip(leads, raw)]
-        if not block.ordered and 2 <= len(raw) <= 12 and all(0 < words(n) <= NOUN_WORDS for n in nouns):
-            icons = self.icons_for(nouns)
+            return self.stepped("process", params, labels, step_texts, prose, heading, reason, todos, cue.after, spoken=spoken, items=True, described=described, narrated=cue.narrated)
+        if not block.ordered and 2 <= len(raw) <= 12 and all(0 < words(n) <= NOUN_WORDS for n in spoken):
+            icons = self.icons_for(spoken)
             if icons is not None:
-                items = [{"icon": icon, "label": noun} for icon, noun in zip(icons, nouns)]
+                items = [{"icon": icon, "label": noun} for icon, noun in zip(icons, spoken)]
                 params = ({"heading": title} if title else {}) | {"items": items}
-                choices = ", ".join(f"{icon} for '{noun}'" for icon, noun in zip(icons, nouns))
+                choices = ", ".join(f"{icon} for '{noun}'" for icon, noun in zip(icons, spoken))
                 todos.append(f"check the icon choice: {choices} (vidgen list-icons --search WORD)")
                 reason = f"{len(raw)} short items, every one with a matching icon -> icon_grid"
-                return self.stepped("icon_grid", params, nouns, step_texts, prose, heading, reason, todos, cue.after)
-        labels = [self.short(lead or text, ITEM_WORDS) for (lead, _), text in zip(leads, raw)]
+                return self.stepped("icon_grid", params, spoken, step_texts, prose, heading, reason, todos, cue.after, items=True, described=described, narrated=cue.narrated)
+        labels = self.short_labels(names, ITEM_WORDS)
         params = ({"heading": title} if title else {}) | {"items": labels}
         if block.ordered:
             params["numbered"] = True
@@ -443,7 +518,7 @@ class _Planner:
             todos.append(f"{len(labels)} items: the guide's limit is {MAX_ITEMS} per scene; split the list or cut items")
         kind = "numbered list" if block.ordered else "bullet list"
         reason = f"{kind} of {len(raw)} items -> bullets" + ("" if block.ordered else " (no icon for every item)")
-        return self.stepped("bullets", params, labels, step_texts, prose, heading, reason, todos, cue.after, spoken=spoken)
+        return self.stepped("bullets", params, labels, step_texts, prose, heading, reason, todos, cue.after, spoken=spoken, items=True, described=described, narrated=cue.narrated)
 
     def icons_for(self, nouns: list[str]) -> list[str] | None:
         """A different matching icon for every noun (whole label, then its words, longest
@@ -479,11 +554,24 @@ class _Planner:
         after: Sequence[str] = (),
         filler: list[str] | None = None,
         spoken: list[str] | None = None,
+        items: bool = False,
+        described: Sequence[tuple[str, str]] = (),
+        narrated: bool = False,
     ) -> list[PlannedScene]:
-        """A scene revealing one step per label, its beats fitted (:meth:`fit`), intro first."""
-        intro, beats, fit_todos = self.fit(labels, step_texts, prose, after, filler, spoken)
+        """A scene revealing one step per label, its beats fitted (:meth:`fit`), intro first; one
+        outro beat holds the finished picture, more get scenes of their own. ``described``: the
+        list items the screen shows without their description, as ``(item, description)``; a TODO
+        names those whose description no beat says (and, when ``narrated``, no label shows)."""
+        intro, beats, outro, fit_todos = self.fit(labels, step_texts, prose, after, filler, spoken, items, narrated)
+        told = [*intro, *beats, *outro, *(labels if narrated else ())]
+        unsaid = [f'"{item}"' for item, description in described if not _says(told, description)]
+        if unsaid:
+            them = "it" if len(unsaid) == 1 else "them"
+            fit_todos = [*fit_todos, f"left out of the narration: {', '.join(unsaid)}; say {them} or delete {them}"]
+        if len(outro) == 1:
+            beats, outro = beats + outro, []
         scene = PlannedScene(self.scene_id(heading, labels[0] if labels else kind), kind, params, beats, reason=reason, todos=todos + fit_todos)
-        return self.with_intro(intro, scene, heading)
+        return [*self.with_intro(intro, scene, heading), *self.prose_scenes(heading, outro)]
 
     def table_scenes(self, cue: _Cue, heading: str) -> list[PlannedScene]:
         """A table: ``bar_chart`` when it is labels + one numeric column, else ``table``."""
@@ -495,40 +583,30 @@ class _Planner:
         width = len(header)
         rows = [(row + [""] * width)[:width] for row in rows]
         todos: list[str] = []
-        measured = [_measure(row[1], self.language) for row in rows] if width == 2 else []
-        if width == 2 and 2 <= len(rows) <= 12 and all(m is not None for m in measured):
-            values = [m[1] for m in measured if m is not None]
-            units = {m[2] for m in measured if m is not None}
-            prefixes = {m[0] for m in measured if m is not None}
-            labels = [self.short(row[0], LABEL_WORDS) for row in rows]
+        measured = [read_measure(row[1], self.language) for row in rows] if width == 2 else []
+        measures = [m for m in measured if m is not None]
+        columns = [_column([row[c] for row in rows], self.language) for c in range(width)]
+        numeric = 2 <= len(rows) <= 12 and len(measures) == len(rows) and columns[1] is not None
+        column = common_measure(measures) if numeric else None
+        if column is not None:
+            currency, values, unit = column
+            labels = self.short_labels([row[0] for row in rows], LABEL_WORDS)
             params: dict[str, Any] = {"title": title or self.short(header[1], HEADING_WORDS), "labels": labels, "values": values}
-            if len(units) == 1 and next(iter(units)):
-                unit = next(iter(units))
-                params["unit"] = unit if unit == "%" else f" {unit}"
-            elif len(units) > 1:
-                todos.append(f"the values have different units ({', '.join(sorted(u or '-' for u in units))}): check them")
-            if len(prefixes) == 1 and next(iter(prefixes)):
-                decimals = max((len(str(v).split(".")[1]) if isinstance(v, float) else 0) for v in values)
-                params["value_format"] = next(iter(prefixes)) + "{:,." + str(decimals) + "f}"
-            prose = cue.raw if 2 <= len(cue.raw) <= 3 else cue.prose  # a beat per change of the chart
-            mentioned = _mentioned(labels, prose[-1]) if len(prose) >= 2 else None
-            if mentioned is not None:
-                params["highlight"] = mentioned
-            steps = 2 if mentioned is not None else 1
-            todos.append("bar_chart: add a `caption` with the source of the numbers")
-            if mentioned is None and len(prose) >= 2:
-                todos.append("bar_chart: a `highlight` (the bar the narration is about) gives the last beat a change")
-            beats = list(prose) or [sentence(f"{params['title']}")]
-            if not prose:
-                todos.append("beat 1 is a placeholder: say what the chart shows")
-            elif len(prose) > steps + 1:
-                todos.append(f"{len(prose)} beats over a chart that changes {steps} time(s): add actions (highlight, callout) or split")
-            reason = f"a table of labels and numbers ({len(rows)} rows) -> bar_chart"
-            scene = PlannedScene(self.scene_id(heading, title, "chart"), "bar_chart", params, beats, reason=reason, todos=todos)
-            return [scene]
-        cells = [[_cell(c, self.language) for c in row] for row in rows]
+            if unit:
+                params["unit"] = unit_suffix(unit)
+            if currency:
+                decimals = next((d for d in range(6) if all(round(v, d) == v for v in values)), 6)
+                if not any(m.scaled for m in measures):  # "$1.50" stays "$1.50"
+                    decimals = min(6, max(decimals, *(m.decimals for m in measures)))
+                params["value_format"] = f"{currency}{{:,.{decimals}f}}"
+            return [self._chart_scene("bar_chart", params, cue, heading, title, f"a table of labels and numbers ({len(rows)} rows)")]
+        cells = [[row[c] if column is None else column[r] for c, column in enumerate(columns)] for r, row in enumerate(rows)]
         params = ({"title": title} if title else {}) | ({"header": header} if any(header) else {}) | {"rows": cells}
+        if None in columns:
+            params["align"] = ["right" if column is None else "auto" for column in columns]
         labels = [str(row[0]) or f"row {i + 1}" for i, row in enumerate(rows)]
+        if numeric:
+            todos.append("the values have units that do not convert: write them in one unit for a bar_chart")
         if width > 4:
             todos.append(f"{width} columns: tables over 4 columns get small, especially in 9:16")
         if len(cue.raw) < len(rows):
@@ -541,6 +619,52 @@ class _Planner:
             return [PlannedScene(self.scene_id(heading, title, "table"), "table", params, scene_beats, reason=reason, todos=todos)]
         reason = f"a table of {len(rows)} rows x {width} columns -> table (one row per beat)"
         return self.stepped("table", params, labels, [None] * len(labels), cue.raw, heading, reason, todos, cue.after)
+
+    def chart_scenes(self, cue: _Cue, heading: str) -> list[PlannedScene]:
+        """A chart of a slide deck: the scene type and params it comes with, under its own title,
+        else the heading."""
+        block = cue.block
+        assert isinstance(block, Chart)
+        params = dict(block.params)
+        own = params.pop("title", "")
+        title = own or cue.label or heading
+        if title:
+            title = self.short(title, HEADING_WORDS)
+            params = {"title": title} | params
+        categories = len(params["labels"] if "labels" in params else params["x"])
+        series = len(params["series"]) if "series" in params else 1
+        scene = self._chart_scene(block.kind, params, cue, heading, title, f"a chart of the deck ({categories} categories, {series} series)")
+        if params.get("stack") != "percent":  # its labels are shares
+            scene.todos.insert(0, f"{block.kind}: check the `unit` of the numbers")
+        if own and words(title) < words(own):  # it may say what the numbers are
+            scene.todos.insert(0, f'{block.kind}: the `title` is cut short from "{own}"')
+        return [scene]
+
+    def _chart_scene(self, kind: str, params: dict[str, Any], cue: _Cue, heading: str, title: str, found: str) -> PlannedScene:
+        """The chart ``kind`` for ``found`` (what the document has), narrated by the prose of ``cue``
+        and named after ``heading`` or ``title``; ``params`` gets the ``highlight`` or ``reveal`` that fits the beats."""
+        series = len(params["series"]) if kind == "line_chart" else 1
+        prose = cue.raw if 2 <= len(cue.raw) <= max(3, series) else cue.prose  # a beat per change of the chart
+        beats = list(prose) or [sentence(params.get("title") or "The chart")]
+        todos = [f"{kind}: add a `caption` with the source of the numbers"]
+        steps = 1
+        if len(beats) < series:
+            params["reveal"] = "all"
+            todos.append("reveal: all (fewer beats than series); give each series a beat to draw them one by one")
+        elif kind == "line_chart":
+            steps = series
+        elif "values" in params and len(prose) >= 2:
+            mentioned = _mentioned(params["labels"], prose[-1])
+            if mentioned is not None:
+                params["highlight"] = mentioned
+                steps = 2
+            else:
+                todos.append(f"{kind}: a `highlight` (the {'slice' if kind == 'pie' else 'bar'} the narration is about) gives the last beat a change")
+        if not prose:
+            todos.append("beat 1 is a placeholder: say what the chart shows")
+        elif len(prose) > steps + 1:
+            todos.append(f"{len(prose)} beats over a chart that changes {steps} time(s): add actions (highlight, callout) or split")
+        return PlannedScene(self.scene_id(heading, title, "chart"), kind, params, beats, reason=f"{found} -> {kind}", todos=todos)
 
     def code_scenes(self, cue: _Cue, heading: str) -> list[PlannedScene]:
         """Code: ``code`` (short; a highlight per beat by blank-line blocks) or
@@ -598,15 +722,15 @@ class _Planner:
         """An image: copied into ``assets/`` when the file exists, else a ``generate:`` prompt."""
         block = cue.block
         assert isinstance(block, Image)
-        caption = self.short(block.title or block.alt, ITEM_WORDS) if (block.title or block.alt) else ""
+        caption = self.short_markdown(block.title or block.alt, ITEM_WORDS) if (block.title or block.alt) else ""
         params: dict[str, Any] = {}
         todos: list[str] = []
         source = self._image_source(block.path)
         if source is not None:
             params["path"] = self._asset(source)
-            reason = "an image -> image (copied into assets/)"
+            reason = "an image -> image (its file is in assets/)"
         else:
-            prompt = plain(block.alt or block.title or cue.label or heading).text or "an illustration"
+            prompt = plain(block.alt or block.title).text or cue.label or heading or "an illustration"
             params["generate"] = prompt
             todos.append(f"picture '{block.path}' not found: put the file in assets/ and set `path`, or refine the prompt and run `vidgen imagegen`")
             reason = "an image whose file is missing -> image with a generate: prompt"
@@ -680,8 +804,11 @@ class _Planner:
         todos = ["check the diagram: node shapes / icons, and whether a `process` tells it better"]
         return self.stepped("diagram", params, labels, [None] * len(labels), cue.raw, heading, reason, todos, cue.after)
 
-    def comparison_scenes(self, heading: str, sides: tuple[str, str] | None, lists: list[_Cue], prose: list[str]) -> list[PlannedScene]:
-        """Two lists (pros / cons, or the two sides of an "A vs B" heading) -> ``comparison``."""
+    def comparison_scenes(
+        self, heading: str, sides: tuple[str, str] | None, lists: list[_Cue], prose: list[str], after: Sequence[str] = ()
+    ) -> list[PlannedScene]:
+        """Two lists (pros / cons, or the two sides of an "A vs B" heading) -> ``comparison``;
+        ``after`` is the end of ``prose``, written after the lists."""
         columns = []
         tones = []
         for i, cue in enumerate(lists[:2]):
@@ -693,7 +820,8 @@ class _Planner:
             if tone:
                 column["tone"] = tone
             tones.append(tone)
-            column["points"] = [self.short(_lead(item.text)[0] or item.text, 4) for item in block.items[:MAX_POINTS]]
+            leads = [_lead(item.text) for item in block.items[:MAX_POINTS]]
+            column["points"] = [self.short(lead or whole, 4) for lead, whole in leads]
             columns.append(column)
         params: dict[str, Any] = {"heading": self.short(heading, HEADING_WORDS)} if heading else {}
         params["columns"] = columns
@@ -705,7 +833,7 @@ class _Planner:
         labels = [str(c["heading"]) for c in columns]
         reason = ("pros / cons lists" if any(tones) else f"'{heading}' with two lists") + " -> comparison"
         steps = [_items_sentence(c["heading"], c["points"]) for c in columns]
-        return self.stepped("comparison", params, labels, list(steps), prose, heading, reason, todos)
+        return self.stepped("comparison", params, labels, list(steps), prose, heading, reason, todos, after, narrated=lists[0].narrated)
 
     def prose_comparison(self, heading: str, sides: tuple[str, str], beats: list[str]) -> list[PlannedScene] | None:
         """An "A vs B" heading over prose: each side's points from the beats that name it."""
@@ -741,10 +869,11 @@ class _Planner:
         if len(lists) >= 2 and (sides is not None or pros_cons):
             pair = lists[:2]
             prose = [b for c in pair for b in c.raw]
+            after: list[str] = []
             if not [c for c in cues if c not in pair]:
-                prose, trailing = prose + trailing, []
+                prose, after, trailing = prose + trailing, trailing, []
             cues = [c for c in cues if c not in pair]
-            scenes.extend(self.comparison_scenes(heading, sides, pair, prose))
+            scenes.extend(self.comparison_scenes(heading, sides, pair, prose, after))
         if unit.summary:
             self.links = [link for block in unit.blocks for link in _block_links(block)]
             return scenes + self.summary_scenes(heading, cues, trailing)
@@ -755,7 +884,7 @@ class _Planner:
                     return compared
             return scenes + (self.prose_scenes(heading, merge_short(trailing)) if trailing else [])
         cues[-1].after = trailing
-        for cue in cues:
+        for cue in _narrated_together(cues):
             scenes.extend(self.cue_scenes(cue, heading))
         return scenes
 
@@ -771,7 +900,9 @@ class _Planner:
                 continue
             if isinstance(block, Paragraph):
                 text = plain(block.text).text
-                if _arrow_lines(block.text):
+                if block.spoken:
+                    pending.append(block.text)
+                elif _arrow_lines(block.text):
                     cues.append(_Cue(block, label, self.sentences(pending)))
                     pending, label = [], ""
                 elif _is_label(text):
@@ -785,6 +916,8 @@ class _Planner:
                 continue
             cues.append(_Cue(block, label, self.sentences(pending)))
             pending, label = [], ""
+        if cues:  # a slide's notes stand before its other blocks
+            cues[0].narrated = any(isinstance(b, Paragraph) and b.spoken for b in blocks)
         return cues, self.sentences(pending)
 
     def cue_scenes(self, cue: _Cue, heading: str) -> list[PlannedScene]:
@@ -794,6 +927,8 @@ class _Planner:
             return self.list_scenes(cue, heading)
         if isinstance(block, Table):
             return self.table_scenes(cue, heading)
+        if isinstance(block, Chart):
+            return self.chart_scenes(cue, heading)
         if isinstance(block, Code):
             return self.code_scenes(cue, heading)
         if isinstance(block, Math):
@@ -808,7 +943,7 @@ class _Planner:
         """The closing unit: its cues (a recap list), then an ``end_card`` narrated by the last
         beat of the prose after them (the call to action) and showing the section's links."""
         scenes: list[PlannedScene] = []
-        for cue in cues:
+        for cue in _narrated_together(cues):
             scenes.extend(self.cue_scenes(cue, heading))
         prose = merge_short(prose)
         closing = prose[-1:] if prose else []
@@ -837,19 +972,19 @@ class _Planner:
     def opening_scenes(self, title: str, doc_title: str, intro: list[Block]) -> list[PlannedScene]:
         """The ``title`` scene (a short first paragraph is its subtitle; the first beat of the
         opening prose its narration) and scenes for the rest of the opening blocks."""
-        paragraphs = [b for b in intro if isinstance(b, Paragraph) and not _arrow_lines(b.text)]
+        paragraphs = [b for b in intro if isinstance(b, Paragraph) and (b.spoken or not _arrow_lines(b.text))]
         others = [b for b in intro if b not in paragraphs]
         params: dict[str, Any] = {"title": title}
         todos: list[str] = []
         if words(title) > TITLE_WORDS:
             todos.append(f"the title has {words(title)} words: titles read best with at most {TITLE_WORDS}")
-        texts = [b.text for b in paragraphs]
-        if texts:
-            first = plain(texts[0]).text
+        shown = next((b for b in paragraphs if not b.spoken), None)
+        if shown is not None:
+            first = plain(shown.text).text
             if words(first) <= 14 and len(split_sentences(first, self.language)) == 1 and _stat_params(first, self.language) is None:
                 params["subtitle"] = first.rstrip(".")
-                texts = texts[1:]
-        beats = self.beats(texts)
+                paragraphs.remove(shown)
+        beats = self.beats([b.text for b in paragraphs])
         hook: list[PlannedScene] = []
         opening = _stat_params(beats[0], self.language) if beats else None
         if opening is not None:  # open on the number: the guide's hook
@@ -915,7 +1050,7 @@ def make_plan(blocks: Sequence[Block], options: PlanOptions | None = None) -> Pl
     if not any(s.type == "end_card" for s in scenes):
         notes.append("no closing section (Summary / Conclusion): end with a recap scene and an `end_card` with a call to action")
     plan = Plan(title, scenes, options.language, False, planner.assets, notes)
-    if plan.estimated_duration > CHAPTER_SECONDS and len(starts) >= 3:
+    if options.chapters and plan.estimated_duration > CHAPTER_SECONDS and len(starts) >= 3:
         plan.chapters = True
         cards = []
         for number, (index, position) in enumerate(sorted(starts.items(), key=lambda kv: kv[1]), start=1):
@@ -930,6 +1065,19 @@ def make_plan(blocks: Sequence[Block], options: PlanOptions | None = None) -> Pl
             scenes.insert(position, card)
     _beat_todos(plan)
     return plan
+
+
+def _narrated_together(cues: list[_Cue]) -> list[_Cue]:
+    """``cues`` with the lists that follow a narrated one, all without a label, joined to it: the
+    speaker notes of a slide are about both of its text columns."""
+    joined: list[_Cue] = []
+    for cue in cues:
+        first = joined[-1] if joined else cue
+        if first is not cue and first.narrated and not first.label and not cue.label and isinstance(first.block, ListBlock) and isinstance(cue.block, ListBlock):
+            first.block = ListBlock(first.block.items + cue.block.items, first.block.ordered and cue.block.ordered)
+        else:
+            joined.append(cue)
+    return joined
 
 
 def _section_heading(units: list[_Unit], section: int) -> str:
@@ -992,16 +1140,23 @@ def _is_label(text: str) -> bool:
 
 
 def _lead(text: str) -> tuple[str, str]:
-    """``("Label", "description")`` of an item written ``**Label** description`` or ``Label:
-    description`` (a lead of at most 5 words); ``("", text)`` otherwise."""
+    """``("Label", "description")`` of an item written ``**Label** description``, ``**Label** -
+    description`` or ``Label: description`` (a lead of at most 5 words); ``("", text)`` otherwise. Both parts come back
+    without inline Markdown."""
     bold = _BOLD_LEAD.match(text.strip())
-    if bold is not None and bold[2]:
-        return plain(bold[1]).text.rstrip(":."), plain(bold[2]).text
+    if bold is not None and bold["description"]:
+        return plain(bold["lead"]).text.rstrip(":."), plain(bold["description"]).text
     clean = plain(text).text
     match = _LEAD.match(clean)
     if match is not None and words(match[1]) <= 5 and words(match[2]) >= 2:
         return match[1].strip(), match[2].strip()
     return "", clean
+
+
+def _says(beats: Sequence[str], description: str) -> bool:
+    """Whether one of ``beats`` has every word of ``description``, in any order."""
+    wanted = set(re.findall(r"\w+", description.lower()))
+    return any(wanted <= set(re.findall(r"\w+", beat.lower())) for beat in beats)
 
 
 def _step_sentence(lead: str, desc: str, raw: str) -> str | None:
@@ -1021,9 +1176,8 @@ def _items_sentence(heading: str, points: list[str]) -> str:
 
 
 def _sides(heading: str) -> tuple[str, str] | None:
-    """The two sides of an "A vs B" (or "A or B?") heading."""
-    text = plain(heading).text.strip()
-    match = _VS.match(text) or _CHOICE.match(text)
+    """The two sides of an "A vs B" (or "A or B?") heading (without inline Markdown)."""
+    match = _VS.match(heading) or _CHOICE.match(heading)
     if match is None:
         return None
     a, b = match[1].strip(), match[2].strip()
@@ -1042,9 +1196,9 @@ def _after_side(beat: str, side: str) -> str:
 
 
 def _date_value(text: str) -> int | str:
-    """A timeline date: a year as a number, anything else as written."""
+    """A timeline date: a year as a number, anything else (also ``0800``) as written."""
     text = text.strip()
-    return int(text) if re.fullmatch(r"\d{4}", text) else text
+    return int(text) if re.fullmatch(r"[1-9]\d{3}", text) else text
 
 
 def _mentioned(labels: list[str], beat: str) -> str | None:
@@ -1111,111 +1265,49 @@ def _lexer(language: str) -> str:
     return _LEXERS.get(language, language)
 
 
-def _number(text: str, language: str | None) -> float | None:
-    """``text`` as a number, with the language's decimal mark (``3,5`` in Portuguese)."""
-    text = text.strip()
-    comma_decimal = primary_language(language) in ("pt", "es", "fr", "de", "it")
-    if comma_decimal:
-        text = text.replace(".", "").replace(" ", "").replace(",", ".") if re.fullmatch(r"\d{1,3}(\.\d{3})+(,\d+)?|\d+(,\d+)?", text) else text
-    else:
-        text = text.replace(",", "") if re.fullmatch(r"\d{1,3}(,\d{3})+(\.\d+)?|\d+(\.\d+)?", text) else text
-    try:
-        return float(text)
-    except ValueError:
+def _column(texts: Sequence[str], language: str | None) -> list[str | int | float] | None:
+    """The cells of a table column, its numbers read; ``None`` when reading them loses something
+    written (``02134``, ``3.10`` beside ``3.9``), so the column must stay text."""
+    from vidgen.layout import format_value, honest_format  # imports manim
+    from vidgen.number_marks import ENGLISH_MARKS
+
+    plain = [plain_number(text, language) for text in texts]
+    cells = [text if number is None else tidy(float(number)) for text, number in zip(texts, plain)]
+    numbers = {number: cell for number, cell in zip(plain, cells) if number is not None}
+    fractions = [number.partition(".")[2] for number in numbers if "." in number]
+    if len({len(f) for f in fractions}) > 1 and any(f.endswith("0") for f in fractions):
         return None
-
-
-def _num(value: float) -> int | float:
-    return int(value) if float(value).is_integer() else value
-
-
-def _cell(text: str, language: str | None) -> str | int | float:
-    """A table cell: a number when it is one, else its text."""
-    value = _number(text, language)
-    return _num(value) if value is not None else text
-
-
-_MEASURE = re.compile(r"^([$€£]?)\s*(\d[\d.,\s]*?)\s*(%|[A-Za-zµ/]{1,6})?$")
-
-
-def _measure(text: str, language: str | None) -> tuple[str, int | float, str] | None:
-    """``(currency prefix, number, unit)`` of a numeric cell (``$1,200``, ``45 ms``, ``81%``)."""
-    match = _MEASURE.match(text.strip())
-    if match is None:
-        return None
-    value = _number(match[2], language)
-    if value is None:
-        return None
-    return match[1], _num(value), match[3] or ""
-
-
-_NUM = r"\d{1,3}(?:[,.]\d{3})+(?:[.,]\d+)?|\d+(?:[.,]\d+)?"
-_STAT_PATTERNS = (
-    (re.compile(rf"\b(?:from|de)\s+({_NUM})\s*(%|percent|por cento)?\s+(?:to|para|a)\s+({_NUM})\s*(%|percent|por cento|x|×|times|vezes)?", re.IGNORECASE), "change"),
-    (re.compile(rf"(?<![\w.,])({_NUM})\s?(%|percent\b|por cento\b)", re.IGNORECASE), "%"),
-    (re.compile(rf"(?<![\w.,])({_NUM})\s?(x\b|×|times\b|vezes\b)", re.IGNORECASE), "x"),
-    (re.compile(rf"([$€£])\s?({_NUM})\s*(k|m|bn|million|billion|thousand|mil|milhões|bilhões)?\b", re.IGNORECASE), "money"),
-    (re.compile(rf"(?<![\w.,])({_NUM})\s+(million|billion|thousand|milhões|bilhões|milhão|bilhão)\b", re.IGNORECASE), "big"),
-)
-#: Text ending in the first number of a range ("between 20 and", "20% to", "10–").
-_RANGE_END = re.compile(rf"{_NUM}\s*(?:%|percent|por cento)?\s*(?:and|to|or|e|a|ou|-|–)\s*$", re.IGNORECASE)
-_MAGNITUDE = {"k": "k", "thousand": "k", "mil": "k", "m": "M", "million": "M", "milhão": "M", "milhões": "M", "bn": "B", "billion": "B", "bilhão": "B", "bilhões": "B"}
+    drawn = str(honest_format(list(numbers.values())))  # as decimals: a power of ten is not what was written
+    for number, cell in numbers.items():
+        same = Decimal(number) == Decimal(format_value(cell, drawn, marks=ENGLISH_MARKS).replace(",", ""))
+        if not same or re.match(r"\+|-?0\d", number):
+            return None
+    return cells
 
 
 def _stat_params(beat: str, language: str | None) -> dict[str, Any] | None:
     """``stat`` params for a beat with a prominent number (a percentage, a multiple, money, a
-    change "from X to Y", millions...); ``None`` when it has none."""
-    for pattern, kind in _STAT_PATTERNS:
-        match = pattern.search(beat)
-        if match is None:
-            continue
-        if kind != "change" and _RANGE_END.search(beat[: match.start()]):
-            continue  # "between 20 and 80 percent": a range, not one number
-        params: dict[str, Any] = {}
-        if kind == "change":
-            old, new = _number(match[1], language), _number(match[3], language)
-            if old is None or new is None:
-                continue
-            unit = (match[4] or match[2] or "").lower()
-            params["value"] = _num(new)
-            if unit in ("%", "percent", "por cento"):
-                params["suffix"] = "%"
-            elif unit in ("x", "×", "times", "vezes"):
-                params["suffix"] = "x"
-            params["comparison"] = {"value": _num(old), "kind": "before"}
-        elif kind == "money":
-            value = _number(match[2], language)
-            if value is None:
-                continue
-            params["prefix"] = match[1]
-            params["value"] = _num(value)
-            if match[3]:
-                params["suffix"] = _MAGNITUDE.get(match[3].lower(), "")
-        else:
-            value = _number(match[1], language)
-            if value is None:
-                continue
-            params["value"] = _num(value)
-            params["suffix"] = {"%": "%", "x": "x"}.get(kind) or _MAGNITUDE.get(match[2].lower(), "")
-        if not params.get("suffix"):
-            params.pop("suffix", None)
-        after = beat[match.end() :].strip(" ,.;:!?")
-        before = beat[: match.start()].strip(" ,.;:!?")
-        subject = _subject(before, language)
-        if words(after) >= 2:
-            label = compress(after, ITEM_WORDS, language)
-            label = label[:1].lower() + label[1:]  # it follows the number: "73% of developers..."
-        elif after and subject:  # "A cache can make the same page 40x faster" -> "faster with a cache"
-            label = f"{after.lower()} with {subject[:1].lower()}{subject[1:]}"
-        else:
-            label = compress(f"{before} {after}", ITEM_WORDS + 1, language)
-        if label:
-            params["label"] = label
-        if primary_language(language) in ("pt", "es", "fr", "de", "it"):
-            params["decimal_mark"] = ","
-            params["thousands"] = "."
-        return params
-    return None
+    change "from X to Y", millions...); ``None`` when it has none or no label says what it is."""
+    found = headline_amount(beat, language)
+    label = _stat_label(beat, found, language) if found is not None else None
+    if found is None or label is None:
+        return None
+    amount = found.amount
+    params: dict[str, Any] = {"value": amount.value}
+    if amount.currency:  # the minus is part of the prefix, the value positive: "−$" and 5
+        params = {"prefix": ("−" if amount.value < 0 else "") + amount.currency, "value": abs(amount.value)}
+    if amount.limit:
+        params = {"prefix": amount.limit + params.get("prefix", ""), "value": params["value"]}
+    if amount.scale or amount.unit:
+        params["suffix"] = amount.scale + amount.unit
+    if found.before is not None:
+        params["comparison"] = {"value": found.before.value, "kind": "before"}
+    decimals = max(amount.decimals, found.before.decimals if found.before is not None else 0)
+    if amount.currency and not amount.scale and 0 < decimals <= 6:  # "$1.50" stays "$1.50"
+        params["decimals"] = decimals
+    if label:
+        params["label"] = label
+    return params
 
 
 #: English words a sentence's subject ends before ("A cache *can* make...").
@@ -1223,6 +1315,181 @@ _SUBJECT_ENDS = frozenset(
     "can could will would may might must should shall makes make made is are was were has have had does do did "
     "gets get got cuts cut brings bring turns turn".split()
 )
+#: English verbs of a change or a loss; right before a number they say what the number means.
+_CHANGE_VERBS = frozenset(
+    "fall falls fell fallen falling drop drops dropped dropping decline declines declined decrease decreases decreased "
+    "shrink shrinks shrank shrunk plunged slid sank slowed slipped dipped eased cut cuts reduce reduces reduced lowered "
+    "rise rises rose risen rising grow grows grew grown growing increase increases increased climb climbs climbed "
+    "jump jumps jumped raise raises raised improve improves improved expanded soared surged doubled tripled changed "
+    "lose loses lost shed sheds gain gains gained".split()
+)
+#: Verbs that take the "of" phrase after the number ("lost 25% of its people") -> how it follows that phrase.
+_TAKING_VERBS = {"lose": "lost", "loses": "lost", "lost": "lost", "shed": "shed", "sheds": "shed", "cut": "cut", "cuts": "cut",
+                 "gain": "gained", "gains": "gained", "gained": "gained"}
+_CHANGE_WORDS = "|".join(sorted(_CHANGE_VERBS))
+#: What a verb changes ("rates" in "cut rates by"); a preposition after the word makes it a noun ("the rise in rents").
+_CHANGED_OBJECT = (
+    r"(?!\s+(?:in|of|for|at|to|on|from|with)\b)"
+    rf"(?:\s+(?!(?:{_CHANGE_WORDS}|{'|'.join(sorted(_SUBJECT_ENDS))}|and|but|or|by)\b)[\w'’-]+){{1,6}}(?=\s+by\b)"
+)
+#: A change verb that ends the words before a number: "fell", "fell by", "fell to", "cut rates by".
+_CHANGE_END = re.compile(
+    rf"""(?<![\w'’-])(?P<verb>(?P<word>{_CHANGE_WORDS})(?:(?P<object>{_CHANGED_OBJECT})|(?:\s+(?:up|down))?)
+        |(?:went|go|goes|gone|is|are|was|were)\s+(?:up|down))
+    (?:\s+(?:(?P<by>by)|(?P<to>to)|about|around|nearly|almost|just|only|\w+ly))*$""",
+    re.IGNORECASE | re.VERBOSE,
+)
+_CHANGE_WORD = re.compile(rf"(?<!\w)(?:{_CHANGE_WORDS})(?!\w)", re.IGNORECASE)
+_STRONG_MARK = re.compile(r"[:;]\s|\s[—–-]\s")
+#: Words after the number without which the number means something else ("20% less than...").
+_MEASURED_AGAINST = re.compile(r"\bthan\b|^(?:less|more|fewer|short|below|above|under|over|a|an|per|each|every|(?!after)\w+er)\b", re.IGNORECASE)
+_EACH = re.compile(r"^(?:an?|per|every)\s+(?=(?:hour|day|week|month|quarter|year|decade)\b)", re.IGNORECASE)
+#: Limits that say where a change arrives ("fell below 20%"), unless "by" or "to" stands before them.
+_THRESHOLD = re.compile(r"(?:below|under|above)\b", re.IGNORECASE)
+_WHEN = re.compile(rf"\s+(?:(?:in|since)\s+(?:\d{{4}}|{_MONTHS})|(?:last|this)\s+\w+)$", re.IGNORECASE)
+_DETERMINERS = frozenset("the a an my our his her their its".split())
+_VAGUE = frozenset("this that these those".split())
+
+
+def _stat_label(beat: str, found: Headline, language: str | None) -> str | None:
+    """The label of the stat of ``found``: the words around the number in its clause (``""`` when
+    the beat has no others); ``None`` when no short label says what the number means."""
+    before, after = _around(beat, found.start, found.end, language)
+    english = primary_language(language) == "en"
+    change = _CHANGE_END.search(before) if english else None
+    aside = beat[found.end :].lstrip()[:1] in tuple(",;:—–-(")  # "fell 20%, the company said"
+    if change is not None and not _belongs_to_number("" if aside else after, change, found, language):
+        if _THRESHOLD.match(beat, found.start) and not (change["by"] or change["to"]):
+            return None  # "fell below 20%" is no fall of 20%
+        return _change_label(before[: change.start()], change, "" if aside else after, language)
+    subject = _subject(before, language)
+    if words(after) >= 2 or after and change is not None:
+        if change is not None and found.before is None and not change["to"] and not after.lower().startswith("of "):
+            return None  # "exports fell 2 million tonnes": "tonnes" alone hides the fall
+        label = compress(after, ITEM_WORDS, language)
+        return label[:1].lower() + label[1:]  # it follows the number: "73% of developers..."
+    if after and subject:  # "A cache can make the same page 40x faster" -> "faster with a cache"
+        return f"{after.lower()} with {subject[:1].lower()}{subject[1:]}"
+    if english and not _names_something(f"{before} {after}"):
+        return None
+    return compress(f"{before} {after}", ITEM_WORDS + 1, language)
+
+
+def _belongs_to_number(after: str, change: re.Match[str], found: Headline, language: str | None) -> bool:
+    """Whether the words ``after`` a changed number start with what it counts ("10 people", "$2 a cup",
+    "to 120% of GDP"), so the verb cannot stand before them; what a verb takes ("lost 3 million users") can."""
+    if not after:
+        return False
+    first, amount = after.split()[0].lower(), found.amount
+    if found.before is not None and first in ("a", "an", "per"):
+        return True
+    rules = language_rules(language)
+    follows = first in rules.prepositions | rules.conjunctions | {"last", "this"}
+    if change["to"] or change["object"]:
+        return first == "of" or not (follows or change["object"] and _EACH.match(after))
+    if amount.unit or amount.currency or (change["word"] or "").lower() in _TAKING_VERBS:
+        return False
+    return not follows
+
+
+def _change_label(lead: str, change: re.Match[str], rest: str, language: str | None) -> str | None:
+    """The label of a number right after a change verb: subject, verb and the ``rest`` of the clause
+    ("Sales fell in 2021"), or "of its people lost by the town"; ``None`` when it would mislead."""
+    rules = language_rules(language)
+    lead = _STRONG_MARK.split(lead)[-1]
+    boundaries = _boundaries(language)
+    for mark in reversed(list(boundaries.finditer(lead))):  # "prices rose and sales" -> "sales"
+        if _CHANGE_WORD.search(lead, 0, mark.start()):
+            lead = lead[mark.end() :]
+            break
+    subject = lead.strip(" ,").split()
+    while subject and subject[0].lower() in rules.conjunctions - {"if", "unless"}:
+        subject = subject[1:]
+    lower = [t.lower().strip(",") for t in subject]
+    if not subject or lower[0] in _SUBJECT_ENDS | {"if", "unless"} or {"who", "which", "that", "whose"} & set(lower[1:]):
+        return None  # no subject, a question, a condition, or part of a group ("people who lost 10%")
+    pronoun = lower[0] in rules.pronouns | _VAGUE and set(lower[1:]) <= _SUBJECT_ENDS
+    if not pronoun and set(lower) <= rules.prepositions | rules.clinging:
+        return None  # "after falling 20%"
+    rest = _STRONG_MARK.split(rest)[0]
+    limit = ITEM_WORDS + 2  # one or two words more than other labels: the subject and the verb
+    if rest.lower().startswith("of "):
+        head, comma, tail = rest.partition(", ")
+        if comma and (tail.split()[0].lower() in rules.conjunctions or not boundaries.search(tail)):
+            rest = head  # "of its water, and farmers left", but not the first name of a list
+        verb = _TAKING_VERBS.get((change["word"] or "").lower())
+        while lower and lower[-1] in ("has", "have", "had"):
+            lower, subject = lower[:-1], subject[:-1]
+        unsure = {"to", *_SUBJECT_ENDS} & set(lower)  # "could lose", "is set to lose"
+        when = _WHEN.search(rest)
+        taken, time = (rest[: when.start()], when.group()) if when else (rest, "")
+        if verb is None or unsure or boundaries.search(taken) or re.match(r"of (?:the|all) time\b", taken, re.IGNORECASE):
+            return None
+        named = len(subject) == 1 or lower[0] in _DETERMINERS
+        by = "" if pronoun or not named or "," in " ".join(subject) else f" by {_lower_article(' '.join(subject))}"
+        return next((label for label in (f"{taken} {verb}{by}{time}", f"{taken} {verb}{by}", f"{taken} {verb}") if words(label) <= limit), None)
+    needed = _MEASURED_AGAINST.search(rest) is not None
+    verb_words = change["verb"]
+    if change["to"]:  # "Profit fell in 2020" would make the new value the size of the fall
+        verb_words, rest = f"{verb_words} to", ""
+    rest = re.sub(r"^an?\s", "per ", _EACH.sub("each ", rest))
+    for mark in boundaries.finditer(rest):
+        if _CHANGE_WORD.search(rest, mark.end()):  # "while wages rose"
+            rest = rest[: mark.start()].rstrip(" ,")
+            break
+    head, comma, tail = rest.partition(", ")
+    if comma:  # "in May, the company said", but not the first name of a list
+        rest = "" if boundaries.search(tail) else head
+    if needed and not _MEASURED_AGAINST.search(rest):
+        return None
+    for tail in (rest,) if needed else (rest, ""):
+        clause = f"{' '.join(subject)} {verb_words} {tail}".strip()
+        label = compress(clause, limit, language)
+        whole = label.split()[-1] == clause.split()[-1].strip(".,)")  # nothing cut at its end
+        if whole and (tail or not pronoun or change["object"]):
+            return label
+    return None
+
+
+def _lower_article(subject: str) -> str:
+    """``subject`` inside a sentence: "the town", but "Google"."""
+    return subject[:1].lower() + subject[1:] if subject.split()[0].lower() in _DETERMINERS else subject
+
+
+def _names_something(text: str) -> bool:
+    """Whether an English label says more than a pronoun and a verb ("it saves"); true for no words."""
+    tokens = [t.lower() for t in text.split()]
+    return not tokens or tokens[0] not in language_rules("en").pronouns | _VAGUE or len(set(tokens[1:]) - _SUBJECT_ENDS) > 1
+
+
+def _boundaries(language: str | None) -> re.Pattern[str]:
+    """Where a clause may end: a mark (not one inside a number) or a conjunction."""
+    conjunctions = "|".join(sorted(map(re.escape, language_rules(language).conjunctions), key=len, reverse=True))
+    joined = rf"|(?<!\w)(?:{conjunctions})(?!\w)" if conjunctions else ""
+    return re.compile(rf"[,;:.!?](?!\S)|\s[—–-]\s{joined}", re.IGNORECASE)
+
+
+def _around(beat: str, start: int, end: int, language: str | None) -> tuple[str, str]:
+    """The text before and after ``beat[start:end]`` in its own sentence; in the whole beat when
+    that sentence says nothing else ("It is 73%. That is the share of developers..."). A clause
+    with another amount is left out: it is about that amount."""
+    from vidgen.lint.narration_rule import content_stems, words_of
+
+    spans = sentence_spans(beat, language)
+    first = max(a for a, _ in spans if a <= start)
+    last = min(b for _, b in spans if b >= end)
+    if not content_stems(words_of(f"{beat[first:start]} {beat[end:last]}"), language):
+        first, last = 0, len(beat)
+    others = [a for a in find_amounts(beat, language) if not a.year]
+    earlier = max((a.end for a in others if first <= a.start and a.end <= start), default=None)
+    later = min((a.start for a in others if end <= a.start and a.end <= last), default=None)
+    boundaries = _boundaries(language)
+    if earlier is not None:
+        first = max((mark.end() for mark in boundaries.finditer(beat, earlier, start)), default=first)
+    if later is not None:
+        last = min((mark.start() for mark in boundaries.finditer(beat, end, later)), default=last)
+    before, after = beat[first:start], beat[end:last]
+    return before.strip(" ,.;:!?"), after.strip(" ,.;:!?")
 
 
 def _subject(before: str, language: str | None) -> str:
@@ -1234,14 +1501,16 @@ def _subject(before: str, language: str | None) -> str:
     end = next((k for k, t in enumerate(tokens) if t.lower().strip(",") in _SUBJECT_ENDS), None)
     if end is None or not 1 <= end <= 4 or any(t.endswith(",") for t in tokens[:end]):
         return ""
-    if end == 1 and tokens[0].lower() in ("it", "this", "that", "they", "we", "you", "he", "she", "i"):
+    if end == 1 and tokens[0].lower() in language_rules(language).pronouns | _VAGUE:
         return ""  # "faster with it" says nothing
     return " ".join(tokens[:end])
 
 
 def _number_text(params: dict[str, Any]) -> str:
-    """How the stat's number reads (``46%``)."""
+    """How the stat's number reads (``46%``, ``>$1.50``)."""
     value = params["value"]
+    if "decimals" in params:
+        value = f"{value:.{params['decimals']}f}"
     return f"{params.get('prefix', '')}{value}{params.get('suffix', '')}"
 
 

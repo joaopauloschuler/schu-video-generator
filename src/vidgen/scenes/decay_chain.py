@@ -55,9 +55,9 @@ class DecayChain(NarratedScene):
     class Params(SceneParams):
         decays: list[str] = Field(min_length=1)
         """The decays in order: the first one's parent starts the chain, each later decay's parent is a product not yet decayed ("pi+ -> mu+ nu_mu", "mu+ -> e+ nu_e anti-nu_mu")."""
-        title: TranslatableStr = ""
+        title: TranslatableWords = ""
         """Title above the chain."""
-        caption: TranslatableStr = ""
+        caption: TranslatableWords = ""
         """Note under the chain; default: the source of the values."""
         lifetimes: bool = True
         """Write τ and cτ (a resonance: Γ and τ) under each particle that decays."""

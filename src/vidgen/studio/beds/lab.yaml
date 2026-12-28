@@ -4,7 +4,7 @@
 # A modern tech bed: a steady kick, a rolling syncopated bass, syncopated FM plucks with ping-pong
 # echoes, light glitchy clicks (a rising stutter every fourth bar), a snap on 2 and 4, a thin
 # pumping pad.
-# Change one thing at a time and listen: vidgen music render lab.yaml --out lab.mp3
+# Change one thing at a time and listen: vidgen music render lab.yaml --out lab.wav
 version: 1
 title: Lab (template)
 description: Modern tech bed in F minor at 108 BPM - steady kick, syncopated bass, echoing FM plucks, glitchy clicks.

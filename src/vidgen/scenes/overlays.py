@@ -9,9 +9,9 @@ from typing import Any, Literal
 
 from vidgen.api import *
 
-from .image import check_image, load_image
+from .image import check_image, load_picture
 
-#: In portrait the lower third sits this share of the safe height above the safe area's bottom
+#: In portrait a title (:func:`title_area`) sits this share of the safe height above the safe area's bottom
 #: (phone apps put their own controls over the bottom of a vertical video).
 PORTRAIT_LIFT = 0.12
 #: How far (units) a lower third slides while it comes in and goes.
@@ -21,18 +21,44 @@ Corner = Literal["top_left", "top_right", "bottom_left", "bottom_right"]
 Placement = Literal["bottom_left", "bottom", "bottom_right", "top_left", "top", "top_right"]
 
 
-def scene_at(value: float | str) -> float | str:
-    """An overlay's ``at`` in its scene, checked: seconds (not negative), a beat id or a spoken
-    word (``"@word"``); ``ValueError`` otherwise."""
+def scene_at(value: float | str, key: str = "at") -> float | str:
+    """An overlay's ``at`` (or the option ``key``) in its scene, checked: seconds (not negative), a
+    beat id or a spoken word (``"@word"``); ``ValueError`` otherwise."""
     if is_word_anchor(value):
         parse_word_anchor(str(value), beat_allowed=True)
         return str(value).strip()
     if isinstance(value, str):
         if not value or not all(ch.isalnum() or ch == "_" for ch in value):
-            raise ValueError(f"at: a number of seconds, a beat id or a spoken word (\"@word\"), got {value!r}")
+            raise ValueError(f"{key}: a number of seconds, a beat id or a spoken word (\"@word\"), got {value!r}")
     elif value < 0:
-        raise ValueError("at must not be negative")
+        raise ValueError(f"{key} must not be negative")
     return value
+
+
+def scene_at_problem(project: Any, scene_id: str, at: float | str, key: str = "at") -> str | None:
+    """What is wrong with an overlay's ``at`` (or the option ``key``) in scene ``scene_id``
+    (``"at: ..."``): a beat the scene does not have, or a word none of its beats says; ``None``
+    when it is right."""
+    if not isinstance(at, str):
+        return None
+    beats = [b.id for b in project.scene(scene_id).beats]
+    if is_word_anchor(at):
+        try:
+            locate_word_anchor(project, scene_id, parse_word_anchor(at, beat_allowed=True), [(b, None) for b in beats])
+        except ValueError as exc:
+            return f"{key}: {str(exc).removeprefix('at: ')}"
+    elif at not in beats:
+        return f"{key}: scene '{scene_id}' has no beat '{at}' (beats: {', '.join(beats) or 'none'})"
+    return None
+
+
+def title_area(project: Any) -> Region:
+    """Where a title over the scene (a lower third, a cutaway's caption) may stand: the safe area,
+    in portrait without its lowest part, in a Short without what the app covers."""
+    if project.config.shorts_zones is not None:
+        return shorts_area(project)
+    safe = safe_area()
+    return Region(safe.x0, safe.y0 + PORTRAIT_LIFT * safe.height, safe.x1, safe.y1) if orientation() == "portrait" else safe
 
 
 @overlay("lower_third")
@@ -50,9 +76,9 @@ class LowerThird(Overlay):
     yields = True
 
     class Options(OverlayOptions):
-        name: TranslatableStr = Field(min_length=1)
+        name: TranslatableWords = Field(min_length=1)
         """The main line (a person's or a place's name)."""
-        title: TranslatableStr | None = None
+        title: TranslatableWords | None = None
         """The second line (role, affiliation, context)."""
         icon: IconName | None = None
         """An icon left of the text."""
@@ -101,19 +127,8 @@ class LowerThird(Overlay):
         if options.scene is not None and options.scene not in scenes:
             return [f"scene: the overlay is not drawn on scene '{options.scene}' (see its scenes / exclude, or the scene's overlays)"]
         anchor = options.scene or (scenes[0] if scenes else None)
-        if anchor is None or not isinstance(options.at, str):
-            return []
-        if is_word_anchor(options.at):
-            spec = project.scene(anchor)
-            try:
-                locate_word_anchor(project, anchor, parse_word_anchor(options.at, beat_allowed=True), [(b.id, None) for b in spec.beats])
-            except ValueError as exc:
-                return [str(exc)]
-            return []
-        beats = [b.id for b in project.scene(anchor).beats]
-        if options.at not in beats:
-            return [f"at: scene '{anchor}' has no beat '{options.at}' (beats: {', '.join(beats) or 'none'})"]
-        return []
+        problem = scene_at_problem(project, anchor, options.at) if anchor is not None else None
+        return [problem] if problem is not None else []
 
     def window(self) -> tuple[float, float]:
         """From ``at`` in its scene for ``duration`` seconds (by the scene's end, unless
@@ -121,29 +136,14 @@ class LowerThird(Overlay):
         o = self.options
         anchor = o.scene or (self.scenes[0] if self.scenes else self.context.scene_id)
         slot = self.context.plan.scene(anchor)
-        start = slot.start + self._start_in_scene(anchor, slot)
+        start = slot.start + self.context.plan.moment(anchor, o.at)
         end = start + o.duration
         return start, end if o.across_cuts else min(end, slot.cut)
 
-    def _start_in_scene(self, anchor: str, slot: Any) -> float:
-        """Seconds from its scene's start: ``at``'s number, its beat's start or its word's."""
-        o = self.options
-        if not isinstance(o.at, str):
-            return float(o.at)
-        if not is_word_anchor(o.at):
-            return next((b.start for b in slot.beats if b.id == o.at), 0.0)
-        starts = {b.id: b.start for b in slot.beats}
-        beat_id, seconds = locate_word_anchor(
-            self.context.project, anchor, parse_word_anchor(o.at, beat_allowed=True), [(b.id, b.end - b.start) for b in slot.beats])
-        return starts[beat_id] + seconds
-
     def build(self) -> Mobject:
         o = self.options
-        safe = safe_area()
         portrait = orientation() == "portrait"
-        area = Region(safe.x0, safe.y0 + PORTRAIT_LIFT * safe.height, safe.x1, safe.y1) if portrait else safe
-        if self.context.project.config.shorts_zones is not None:   # a Short: out of the app's buttons
-            area = shorts_area(self.context.project)
+        area = title_area(self.context.project)
         pad_x, pad_y, bar_w, gap = 0.3, 0.2, 0.09, 0.25
         width = area.width * (1.0 if portrait else o.max_width) - 2 * pad_x - bar_w
         lines = [readable_text(o.name, Region(0, 0, width, 2.0), size=o.name_size, color=o.name_color, weight=BOLD, align="left", role="heading")]
@@ -209,7 +209,7 @@ class Hook(Overlay):
     layer = 11   # over the captions
 
     class Options(OverlayOptions):
-        text: TranslatableStr = Field(min_length=1)
+        text: TranslatableWords = Field(min_length=1)
         """The hook's words (a question or a promise; a few words read in a second)."""
         at: float = Field(0.0, ge=0)
         """When it pops in: seconds into the video."""
@@ -248,16 +248,18 @@ class Hook(Overlay):
             return readable_text(o.text, Region(0, 0, width, area.height / 3), size=size, color=color, weight=BOLD, align="center", role="heading")
 
         if o.size is not None:
-            text = build_text(float(theme.size(o.size)))
+            size = float(theme.size(o.size))
+            text = build_text(size)
         else:   # the largest size from HOOK_SCALE down to HOOK_MIN_SCALE x title that keeps it to HOOK_LINES lines
             title = float(theme.size("title"))
-            text = build_text(HOOK_SCALE * title)
+            size = HOOK_SCALE * title
+            text = build_text(size)
             scale = HOOK_SCALE
             while len(text.submobjects) > HOOK_LINES and scale > HOOK_MIN_SCALE + 1e-9:
                 scale = max(HOOK_MIN_SCALE, round(scale - 0.05, 2))
                 smaller = build_text(scale * title)
                 if len(smaller.submobjects) <= HOOK_LINES:
-                    text = smaller
+                    text, size = smaller, scale * title
         if o.background is None:
             text.set_stroke(theme.background, width=max(size / 6, 3), background=True)
             group: Mobject = VGroup(text)
@@ -302,7 +304,7 @@ class Watermark(Overlay):
 
     class Options(OverlayOptions):
         image: str | None = None
-        """Image file relative to the project (e.g. assets/logo.png)."""
+        """Image file relative to the project (e.g. assets/logo.png; an .svg is drawn as shapes, in its own colours)."""
         text: TranslatableStr | None = None
         """A short text instead of an image."""
         icon: IconName | None = None
@@ -338,7 +340,8 @@ class Watermark(Overlay):
         o = self.options
         short = min(config.frame_width, config.frame_height)
         if o.image:
-            mark: Mobject = load_image(self.context.project.asset(o.image))
+            source = self.context.project.asset(o.image)
+            mark = load_picture(source, where=f"overlay '{self.id}' ({source.name})")
             mark.scale_to_fit_height(o.size * short)
             if mark.width > 0.3 * config.frame_width:
                 mark.scale_to_fit_width(0.3 * config.frame_width)

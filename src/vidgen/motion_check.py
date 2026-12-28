@@ -3,8 +3,9 @@
 The video (a file, a project's rendered video, or its rendered scene clips) is decoded once by
 ffmpeg at low resolution (:attr:`Thresholds.width`, 160 px wide) and piped as raw RGB frames; each
 frame becomes a few numbers (mean luma and its spread, the colour means, a 16-bin luma histogram,
-10 x 10 px block means and the blocks' change from the last three frames) and is dropped, so the
-memory is about 1 KB a frame and the time is the decode's. The checks then read those series:
+10 x 10 px block means, the blocks' change from the last three frames and their linear light) and is
+dropped, so the memory is about 1.5 KB a frame and the time is the decode's. The checks then read
+those series:
 
 - ``blank``: near-uniform frames (black, or one flat colour) entered or left abruptly, the NaN
   shader bug of Parallel Space v7 (error inside a scene; info at a cut); a long dark stretch
@@ -17,6 +18,10 @@ memory is about 1 KB a frame and the time is the decode's. The checks then read 
   it stay still (warning).
 - ``strobe``: many blocks alternating between two pictures frame by frame for a stretch, the
   temporal aliasing of a fast rotation or a pattern moving half its period a frame (warning).
+- ``flashing``: more than three flashes in a second over a quarter of the frame or more, which can
+  trigger seizures (error, on the beat and across cuts too). The limits follow WCAG 2.3.1, but its
+  smaller area, saturated red and fine reversing patterns are not checked: no finding does not
+  mean that the video is safe.
 - ``frozen``: frames without visible change for long inside a scene (info).
 - ``cut_jump``: a large change of brightness or of the luma histogram across a cut (info).
 
@@ -65,6 +70,13 @@ SEVERITIES: tuple[Severity, ...] = ("error", "warning", "info")
 BLOCK = 10
 #: Luma weights (Rec. 709).
 _LUMA = np.array([0.2126, 0.7152, 0.0722], dtype=np.float32)
+_SRGB = np.arange(256) / 255
+#: Linear light (0..1) of each 8-bit sRGB value.
+_LINEAR = np.where(_SRGB <= 0.04045, _SRGB / 12.92, ((_SRGB + 0.055) / 1.055) ** 2.4).astype(np.float32)
+#: More than three flashes in a second (a rise and a fall each) take at least 8 frames.
+_FLASHING_MIN_FPS = 8
+#: Share of a swing of light that still belongs to the level it leaves.
+_ONSET = 0.3
 
 
 @dataclass
@@ -110,6 +122,14 @@ class Thresholds:
     """Blocks alternating in one frame for the frame to strobe."""
     strobe_share: float = 0.5
     """Share of a second's frames that strobe for a strobing stretch."""
+    flashes_per_second: int = 3
+    """More flashes than this in one second (a rise of light and a fall, or a fall and a rise) are flashing..."""
+    flashing_area: float = 0.25
+    """...when at least this share of the frame flashes together..."""
+    flashing_step: float = 0.1
+    """...by at least this much linear light (relative luminance, 1 = white; not luma)..."""
+    flashing_dark: float = 0.8
+    """...and the darker of the two levels is under this."""
     frozen: float = 0.0015
     """Mean change under which two frames are the same (encoder noise stays under it)."""
     frozen_seconds: float = 1.5
@@ -195,7 +215,7 @@ class Thresholds:
                 number = kind(value)
             except ValueError:
                 raise VidgenError(f"--threshold {pair}: {value!r} is not a {'whole ' if kind is int else ''}number") from None
-            if number < 0 or (kind is int and number == 0 and name in ("width", "strip_width", "flicker_window")):
+            if not number >= 0 or (kind is int and number == 0 and name in ("width", "strip_width", "flicker_window")):
                 raise VidgenError(f"--threshold {pair}: must be positive")
             changes[name] = number
         return dataclasses.replace(self, **changes)
@@ -315,7 +335,8 @@ class Features:
     """Per frame of the timeline: ``luma`` mean and ``spread`` (std), ``rgb`` means, ``hist``
     (16 luma bins, shares), ``mad`` mean absolute change from the frame before (NaN at a file's
     first frame), ``blocks`` the block means and ``d1``/``d2``/``d3`` each block's mean absolute
-    change from 1, 2 and 3 frames before (NaN where there is none), ``starts`` the frames where a
+    change from 1, 2 and 3 frames before (NaN where there is none), ``light`` the blocks' mean
+    linear light (relative luminance; the others are gamma-coded), ``starts`` the frames where a
     file starts. Dark frames measured in the finer picture (``detail`` True; NaN or False
     elsewhere): ``stars`` (star points), ``subject``, ``clipped`` and ``banded`` (shares of the
     frame), ``shimmer`` (the stars' mean jump in brightness against the frames around), ``still``
@@ -330,6 +351,7 @@ class Features:
     d1: np.ndarray
     d2: np.ndarray
     d3: np.ndarray
+    light: np.ndarray
     starts: list[int]
     size: tuple[int, int]
     detail: np.ndarray = field(default_factory=lambda: np.zeros(0, bool))
@@ -489,7 +511,7 @@ def measure(frames_by_file: Sequence[Iterator[Any]], th: Thresholds | None = Non
     array, or ``(frame, finer)`` from :func:`decode_frames` with ``detail``: then dark frames
     are measured in the finer picture too (``th``'s star, subject, clip and band settings)."""
     th = th or Thresholds()
-    cols: dict[str, list[Any]] = {k: [] for k in ("luma", "spread", "rgb", "hist", "mad", "blocks", "d1", "d2", "d3")}
+    cols: dict[str, list[Any]] = {k: [] for k in ("luma", "spread", "rgb", "hist", "mad", "blocks", "d1", "d2", "d3", "light")}
     dark: dict[str, list[float]] = {k: [] for k in ("detail", "stars", "subject", "clipped", "banded", "shimmer", "still")}
     meter = _DarkMeter(th)
     starts: list[int] = []
@@ -510,6 +532,7 @@ def measure(frames_by_file: Sequence[Iterator[Any]], th: Thresholds | None = Non
             cols["rgb"].append(f.reshape(-1, 3).mean(axis=0))
             cols["hist"].append(np.histogram(gray, bins=16, range=(0.0, 1.0))[0] / gray.size)
             cols["blocks"].append(_blocks(gray).astype(np.float16))
+            cols["light"].append(_blocks(_LINEAR[rgb] @ _LUMA).astype(np.float16))
             if nan_blocks is None:
                 nan_blocks = np.full(cols["blocks"][-1].shape, np.nan, dtype=np.float16)
             for k, name in ((1, "d1"), (2, "d2"), (3, "d3")):
@@ -531,7 +554,7 @@ def measure(frames_by_file: Sequence[Iterator[Any]], th: Thresholds | None = Non
                 meter.reset()
     if not cols["luma"]:
         raise VidgenError("motion check: the video has no frames")
-    arrays = {k: np.array(v, dtype=np.float16 if k in ("blocks", "d1", "d2", "d3") else np.float32) for k, v in cols.items()}
+    arrays = {k: np.array(v, dtype=np.float16 if k in ("blocks", "d1", "d2", "d3", "light") else np.float32) for k, v in cols.items()}
     flags = {k: np.array(v, dtype=bool if k in ("detail", "still") else np.float32) for k, v in dark.items()}
     return Features(starts=starts, size=size, detail_size=detail_size, **arrays, **flags)
 
@@ -865,6 +888,112 @@ def check_strobe(feats: Features, skip: np.ndarray, th: Thresholds, fps: float) 
     return out
 
 
+def _swings(light: np.ndarray, th: Thresholds) -> tuple[np.ndarray, np.ndarray]:
+    """``(ups, downs)`` of ``light`` (frames x blocks): each block's swings of light by
+    ``flashing_step`` or more, up and down in turn, marked at their onset (:func:`_mark_onsets`)."""
+    ups, downs = np.zeros(light.shape, bool), np.zeros(light.shape, bool)
+    low, high = light[0].copy(), light[0].copy()
+    last = np.zeros(len(low), int)  # the last swing's direction: 1 up, -1 down, 0 none yet
+    for t, now in enumerate(light[1:], start=1):
+        np.minimum(low, now, out=low)
+        np.maximum(high, now, out=high)
+        up = (last <= 0) & (now - low >= th.flashing_step) & (now > low) & (low < th.flashing_dark)
+        down = (last >= 0) & (high - now >= th.flashing_step) & (now < high) & (now < th.flashing_dark)
+        _mark_onsets(ups, light, t, up, low)
+        _mark_onsets(downs, light, t, down, high)
+        last[up], last[down] = 1, -1
+        high[up], low[down] = now[up], now[down]
+    return ups, downs
+
+
+def _mark_onsets(marks: np.ndarray, light: np.ndarray, t: int, swung: np.ndarray, level: np.ndarray) -> None:
+    """Mark the swings of the ``swung`` blocks, seen at frame ``t``, at the last frame before it with
+    less than ``_ONSET`` of the change from ``level``. A swing over several frames counts from its
+    start, and the blocks of one flash agree on its frame whatever their strength and the picture
+    moving under it."""
+    blocks = np.flatnonzero(swung)
+    s = t
+    while len(blocks):
+        s -= 1
+        left = np.abs(light[s, blocks] - level[blocks]) <= _ONSET * np.abs(light[t, blocks] - level[blocks])
+        marks[s, blocks[left]] = True
+        blocks = blocks[~left]
+
+
+def _together(light: np.ndarray, ups: np.ndarray, downs: np.ndarray, shape: tuple[int, int], fps: float,
+              th: Thresholds) -> tuple[np.ndarray, np.ndarray]:
+    """The swings that ``flashing_area`` of the frame makes the same way within a frame or two, in
+    the whole frame or in one half of it (two opposite quarters are a half too). Ups and downs at
+    the same moment cancel: moving stripes and pans have as many of both."""
+    rows, cols = np.indices(shape).reshape(2, -1) * 2 + 1
+    left, right, top, bottom = cols < shape[1], cols > shape[1], rows < shape[0], rows > shape[0]
+    halves = [left, right, top, bottom, left & top | right & bottom, left & bottom | right & top]
+    ups_kept, downs_kept = np.zeros_like(ups), np.zeros_like(downs)
+    longest = min(len(ups) - 1, 1 + max(1, round(fps / 30)))
+    for blocks in [np.ones(len(rows), bool), *halves]:
+        net = ups[:, blocks].sum(axis=1) - downs[:, blocks].sum(axis=1)
+        total = np.concatenate([[0], np.cumsum(net)])
+        for run in range(1, longest + 1):
+            share = (total[run:] - total[:-run]) / len(rows)
+            for marks, kept, sign in ((ups, ups_kept, 1), (downs, downs_kept, -1)):
+                for t in np.flatnonzero(sign * share >= th.flashing_area):
+                    swung = marks[t : t + run].any(axis=0) & blocks
+                    if swung.any() and _light_follows(light[t : t + run + 2], swung, blocks, sign):
+                        kept[t : t + run] |= marks[t : t + run] & blocks
+    return ups_kept, downs_kept
+
+
+def _light_follows(light: np.ndarray, swung: np.ndarray, blocks: np.ndarray, sign: int) -> bool:
+    """Whether the light of all ``blocks`` moves with the ``swung`` ones (up for ``sign`` 1, down for
+    -1) from the first frame of ``light`` to the one where these change most, by half of their change
+    or more. In moving stripes as wide as a few blocks one kind of edge can be marked alone, but the
+    whole light hardly changes."""
+    change = sign * (light[1:] - light[0])
+    own = change[:, swung].sum(axis=1)
+    most = int(own.argmax())
+    return bool(change[most, blocks].sum() >= 0.5 * own[most] > 0)
+
+
+def _window_counts(marks: np.ndarray, window: int) -> np.ndarray:
+    """The marks of each block in every window of ``window`` frames (first frame x blocks)."""
+    total = np.concatenate([np.zeros((1, marks.shape[1]), np.int32), np.cumsum(marks, axis=0, dtype=np.int32)])
+    return total[window:] - total[:-window]
+
+
+def check_flashing(feats: Features, th: Thresholds, fps: float) -> list[Finding]:
+    """More than ``flashes_per_second`` flashes in a second over ``flashing_area`` of the frame."""
+    n, shape = feats.count, feats.light.shape[1:]
+    light = feats.light.reshape(n, -1).astype(np.float32)
+    if fps < _FLASHING_MIN_FPS or th.flashing_area > 1 or not light.shape[1]:
+        return []
+    needed = max(1, math.ceil(th.flashing_area * light.shape[1]))
+    ups, downs = _together(light, *_swings(light, th), shape, fps, th)
+    window = min(math.floor(fps + 0.01), n)  # no more than a second at 59.94 fps either
+    rises, falls = _window_counts(ups, window), _window_counts(downs, window)
+    # each block's swings that pair up, a flash being two; one more of either is half a flash
+    paired = 2 * np.minimum(rises, falls) + (rises != falls)
+    limit = 2 * th.flashes_per_second
+    # in each window, the swings that at least ``flashing_area`` of the blocks reach
+    reached = np.partition(paired, -needed, axis=1)[:, -needed]
+    hot = np.flatnonzero(reached > limit)
+    swings = ups | downs
+    mask = np.zeros(n, bool)
+    first_swing = np.zeros(len(hot), int)
+    for i, k in enumerate(hot):
+        at = k + np.flatnonzero(swings[k : k + window][:, paired[k] > limit].any(axis=1))
+        first_swing[i] = at[0]
+        mask[at[0] : at[-1] + 1] = True
+    out = []
+    for a, b in _stretches(mask, fps, th, 0):
+        inside = hot[(first_swing >= a) & (first_swing <= b)]
+        flashing = paired[inside] > limit
+        most, area = float(reached[inside].max()) / 2, float(flashing.mean(axis=1).max())
+        # a swing is marked at the last frame of the level it leaves: the picture changes one frame later
+        out.append(Finding("flashing", "error", a + 1, b + 1, f"{most:g} flashes in a second over {area:.0%} of the frame: can trigger seizures; "
+                           "slow them down, soften them or make the area smaller", most, box=_box(flashing.any(axis=0).reshape(shape))))
+    return out
+
+
 def check_frozen(feats: Features, cuts: Sequence[int], th: Thresholds, fps: float) -> list[Finding]:
     still = np.nan_to_num(feats.mad, nan=np.inf) < th.frozen
     still &= ~_blank_mask(feats, th)
@@ -981,6 +1110,7 @@ def find_faults(feats: Features, source: Source, th: Thresholds, subject: Sequen
     for f in strobe:
         cut_skip[f.frame : f.end + 2] = True
     found += flicker + strobe + check_pop(feats, hits, cut_skip, th, fps)
+    found += check_flashing(feats, th, fps)  # on the beat, at cuts and beside other findings too
     found += check_frozen(feats, cuts, th, fps) + check_cuts(feats, cuts, th) + check_dark(feats, source, th, subject)
     for f in found:
         f.time = f.frame / fps
@@ -1216,26 +1346,46 @@ def music_events(project: Any, starts: dict[str, float], ends: dict[str, float])
 
 def project_source(project: Any, preview: bool, prefer: str = "auto") -> Source:
     """A project's rendered video (with its scenes from the render's ``timings.json``), or, when
-    that is missing or ``prefer`` is ``scenes``, its rendered scene clips in order. Nothing is
-    rendered: :class:`VidgenError` naming the command when neither exists."""
+    that is missing or another film (a note says so) or ``prefer`` is ``scenes``, its rendered
+    scene clips in order (none that shows another config's scene). Nothing is rendered:
+    :class:`VidgenError` naming the command when neither exists."""
     import json
 
+    from vidgen.next_command import render_command
+    from vidgen.render.pipeline import joined_video, last_join, outdated_video_note, scenes_of_other_configs
     from vidgen.render.worker import scene_timings_path, scene_video_path
 
     video = project.output_path(preview)
-    timings_file = project.render_dir(preview) / "timings.json"
     quality = "draft" if project.draft else "preview" if preview else "final"
-    flag = {"draft": " --draft", "preview": " --preview", "final": ""}[quality]
+    command = render_command(
+        project.config_file, variant=project.variant, preview=preview, draft=project.draft, output_dir=project.output_dir_override)
     notes: list[str] = []
-    if prefer in ("auto", "video") and video.is_file():
+    join: tuple[Path, dict[str, Any]] | None = None
+    usable = prefer in ("auto", "video")
+    if usable:
+        note = None
+        try:
+            join = last_join(project, preview)
+            if join is not None:
+                video, note = joined_video(project, preview, join[1])
+        except VidgenError as exc:
+            if prefer == "video":
+                raise
+            usable, note = False, str(exc)
+        if note is not None:
+            notes.append(note)
+    if usable and video.is_file():
         _, _, fps = probe(video)
         scenes: list[SceneSpan] = []
         starts: dict[str, float] = {}
         ends: dict[str, float] = {}
-        if timings_file.is_file():
-            data = json.loads(timings_file.read_text(encoding="utf-8"))
+        if join is not None:
+            timings_file, data = join
             if timings_file.stat().st_mtime + 1 < video.stat().st_mtime:
                 notes.append(f"{timings_file.name} is older than the video: scene times may be off")
+            outdated = outdated_video_note(project, data, video)
+            if outdated is not None:
+                notes.append(outdated)
             for s in data.get("scenes", []):
                 starts[s["id"]], ends[s["id"]] = float(s["start"]), float(s["start"]) + float(s["duration"])
                 scenes.append(SceneSpan(s["id"], round(starts[s["id"]] * fps), round(ends[s["id"]] * fps)))
@@ -1244,15 +1394,19 @@ def project_source(project: Any, preview: bool, prefer: str = "auto") -> Source:
         hits, names, more = music_events(project, starts, ends) if starts else (np.zeros(0), None, [])
         return Source(str(video), [Segment(video)], fps, scenes, hits * fps, names, notes + more)
     if prefer == "video":
-        raise VidgenError(f"{video}: not rendered yet (vidgen render {project.root}{flag}); or watch its scene clips: --source scenes")
+        raise VidgenError(f"{video}: not rendered yet ({command}); or watch its scene clips: --source scenes")
     clips = [(spec.id, scene_video_path(project, preview, spec.id)) for spec in project.config.scenes]
-    found = [(sid, path) for sid, path in clips if path.is_file()]
+    others = scenes_of_other_configs(project, preview)
+    found = [(sid, path) for sid, path in clips if path.is_file() and sid not in others]
     if not found:
+        if notes:   # why the joined video is not used
+            raise VidgenError(notes[0])
         raise VidgenError(f"{project.root}: nothing rendered at {quality} quality (no {video.name}, no scene clips in "
-                          f"{project.render_dir(preview) / 'scenes'}); render it first (vidgen render {project.root}{flag}) or give a video file")
-    missing = [sid for sid, path in clips if not path.is_file()]
+                          f"{project.render_dir(preview) / 'scenes'}); render it first ({command}) or give a video file")
+    missing = [sid for sid, path in clips if (sid, path) not in found]
     if missing:
-        notes.append(f"{len(missing)} scene(s) not rendered, left out: {', '.join(missing[:8])}{' ...' if len(missing) > 8 else ''}")
+        not_rendered = "not rendered or last rendered from another config" if others else "not rendered"
+        notes.append(f"{len(missing)} scene(s) {not_rendered}, left out: {', '.join(missing[:8])}{' ...' if len(missing) > 8 else ''}")
     _, _, fps = probe(found[0][1])
     scenes, starts, ends = [], {}, {}
     t = 0.0

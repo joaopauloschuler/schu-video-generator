@@ -223,7 +223,7 @@ class Relabel(_IsoAction):
     for it); ``until: <beat>`` brings the old text back."""
 
     class Options(ActionOptions):
-        text: TranslatableStr = Field(min_length=1)
+        text: TranslatableWords = Field(min_length=1)
         """The new label."""
 
     run_time = 0.8

@@ -124,7 +124,8 @@ def make_web_clip(root: Path, folder: Path, scene_id: str, params: Any, *, size:
     (:func:`clip_inputs`) and every file the page loaded then is unchanged. ``theme`` and
     ``beats`` are ``ctx.theme`` and ``ctx.beats``, ``shape`` the video's shape
     (:func:`~vidgen.web.inputs.page_shape`; default: a page filling a frame of ``size``). Writes ``folder/<scene_id>.json`` =
-    ``{"key", "inputs", "loaded"}`` beside it (``loaded``: served path -> SHA-256). When it draws,
+    ``{"key", "inputs", "loaded"}`` beside it (``loaded``: served path -> SHA-256), with the page's
+    ``warnings`` when it has any: they are logged again each time the clip is reused. When it draws,
     it also reads the page's text at ``layout_frames`` (after their screenshots) into
     ``<scene_id>.layout.json`` (:func:`web_page_layouts` reads them back). ``music``:
     the scene's music data, ``ctx.music``; ``orbits`` its orbit data, ``ctx.orbits``. ``intermediate``: how the frames are kept
@@ -149,6 +150,9 @@ def make_web_clip(root: Path, folder: Path, scene_id: str, params: Any, *, size:
         changed = loaded_changed(root, loaded)
         if not changed:
             log.info("%s: reusing the web frames (%s)", scene_id, clip.name)
+            warnings = stored.get("warnings")
+            for message in warnings if isinstance(warnings, list) else ():
+                log.warning("%s", message)
             return clip
         log.info("%s: %s changed since the web frames were drawn", scene_id, ", ".join(changed))
     log.info("%s: drawing %d web frames of %s%s", scene_id, frames, entry.posix, "" if draw_mode is None else f" ({draw_mode} pass)")
@@ -180,7 +184,9 @@ def make_web_clip(root: Path, folder: Path, scene_id: str, params: Any, *, size:
                 progress.drawn(hooked - started, shot - hooked)
         served = dict(sorted(page.loaded.items()))
     progress.finish()
-    kept = {} if intermediate == "lossless" else {"intermediate": intermediate}
+    kept: dict[str, Any] = {} if intermediate == "lossless" else {"intermediate": intermediate}
+    if page.warnings:
+        kept["warnings"] = page.warnings
     write_text_atomic(record, json.dumps({"key": key, "inputs": inputs, "loaded": served, **kept}, indent=1) + "\n")
     if draw_mode is None:
         _store_layouts(folder, scene_id, key, layouts)

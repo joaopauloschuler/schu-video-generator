@@ -14,6 +14,7 @@ import pytest
 import yaml
 from PIL import Image
 from pydantic import ValidationError
+from test_pictures import orientation_exif
 from test_videogen_comfyui import FakeColab, FakeServer, no_ffmpeg  # noqa: F401  (a fixture)
 
 from vidgen.config import GeneratedShot
@@ -138,6 +139,13 @@ def test_a_sheet_must_exist_and_have_the_clips_aspect_ratio(make_project: Any) -
     assert any("glider.png is 960x512, the clip 768x448" in p for p in _shot(_project(make_project, size=(960, 512))).problems)
     missing = _project(make_project, folder="missing", sheet="sheets/none.png")
     assert any(".sheet: no picture sheets/none.png" in p for p in _shot(missing).problems)
+
+
+def test_a_turned_sheet_is_measured_upright(make_project: Any) -> None:
+    root = _project(make_project)
+    Image.new("RGB", (448, 768), (40, 60, 90)).save(root / "sheets" / "glider.png", exif=orientation_exif(6))
+    shot = _shot(root)
+    assert not shot.problems and shot.sheet == root / "sheets" / "glider.png"
 
 
 def test_without_a_sheet_the_request_and_its_key_are_as_before(tmp_path: Path) -> None:

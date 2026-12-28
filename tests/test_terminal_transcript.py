@@ -12,6 +12,7 @@ from vidgen.errors import VidgenError
 from vidgen.project import Project
 from vidgen.runtime import use_context
 from vidgen.scenes.terminal_transcript import ComparisonParams, TranscriptSource, TranscriptStep
+from vidgen.yamlload import load_yaml
 
 
 @pytest.fixture
@@ -198,6 +199,11 @@ def test_invalid_expectations(codes: dict[Any, Any]) -> None:
     side = inline({"command": "run"})
     with pytest.raises(ValidationError, match="expected_exit_codes"):
         ComparisonParams(left=side, right=side, expected_exit_codes=codes)
+
+
+def test_step_number_with_a_leading_zero_is_the_number_yaml_reads() -> None:
+    side = inline({"command": "run"})
+    assert ComparisonParams(left=side, right=side, expected_exit_codes=load_yaml("{010: 1}")).expected_exit_codes == {8: 1}
 
 
 def test_expectation_after_last_recorded_step(project: Project) -> None:

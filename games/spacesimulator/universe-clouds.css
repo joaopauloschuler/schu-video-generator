@@ -1,0 +1,77 @@
+#universe[data-mode=clouds] #dock { display:none }
+#universe[data-mode=clouds] #vista { cursor:grab }
+#universe[data-mode=clouds] #vista:active { cursor:grabbing }
+#modeHUD #cloudHUD {
+  position:absolute; inset:0;
+  padding:16px var(--inset) calc(16px + env(safe-area-inset-bottom));
+  display:flex; flex-direction:column; justify-content:space-between;
+  pointer-events:none;
+  background:linear-gradient(#0110296b,transparent 21%,transparent 74%,#020f23ae);
+}
+#cloudHUD button { min-height:44px; pointer-events:auto }
+#cloudHUD button:not(.primary):not(:hover):not([aria-pressed=true]) { background:#0b2036f2 }
+#cloudHUD #cloudJets[aria-pressed=true] { color:var(--amber); border-color:#f4ad66; background:#4d2718 }
+.cloudHead, .cloudFoot, .cloudActions { display:flex; gap:7px; align-items:start }
+.cloudHead, .cloudFoot { justify-content:space-between }
+.cloudFoot { align-items:end }
+.cloudMission, .cloudGauges {
+  display:grid; gap:4px; padding:10px 15px;
+  border:var(--edge); border-radius:11px; background:#08182ce8;
+}
+.cloudMission .overline, .cloudGauges b { color:var(--cyan) }
+.cloudMission strong { font-size:18px; letter-spacing:-.3px }
+.cloudMission b, .cloudGauges span { color:#ffe0ad; font:600 13px/1.25 var(--mono) }
+.cloudHint { align-self:center; font-size:14px; text-shadow:0 1px 4px #000,0 0 8px #000 }
+.cloudPads { display:none; grid-template-columns:repeat(3,46px); gap:4px }
+.cloudPads button { padding:0; touch-action:none; font-size:18px; -webkit-touch-callout:none }
+.cloudPads :is([data-cloud=R],[data-cloud=F]) { color:var(--cyan); font-size:13px }
+.cloudGauges .overline { font:700 11px system-ui,sans-serif; letter-spacing:1px; color:var(--muted) }
+@media(max-width:1090px), (pointer:coarse) {
+  .cloudHint { display:none }
+  .cloudPads { display:grid }
+  .cloudGauges { margin-right:auto }
+}
+@media(max-width:900px) {
+  .cloudActions { gap:4px }
+  .cloudActions button { font-size:13px; padding:5px 10px }
+  .cloudActions svg { display:none }
+}
+@media(max-width:745px) {
+  #modeHUD #cloudHUD { padding-block:9px calc(9px + env(safe-area-inset-bottom)) }
+  .cloudMission, .cloudGauges { padding:8px; gap:3px }
+  .cloudMission strong { font-size:15px }
+  .cloudMission b, .cloudMission .overline, .cloudGauges :is(span,b) { font-size:11px }
+  .cloudPads { grid-template-columns:repeat(3,41px) }
+  .cloudFoot { flex-wrap:wrap }
+  .cloudActions { width:100% }
+  .cloudActions button { flex:auto; padding-inline:5px }
+  .cloudGauges { margin:0 }
+  .cloudHead button { padding-inline:8px }
+  .cloudHead svg { display:none }
+}
+@media(max-height:550px) {
+  #modeHUD #cloudHUD { padding-block:5px }
+  #cloudHUD button { min-height:36px; font-size:13px; padding:3px 6px }
+  .cloudMission, .cloudGauges { padding:5px 9px; gap:2px }
+  .cloudMission strong { font-size:14px }
+  .cloudMission .overline, .cloudGauges .overline { display:none }
+  .cloudPads { grid-template-columns:repeat(3,40px); gap:3px }
+  .cloudGauges :is(b,span), .cloudMission b { font-size:11px }
+  .cloudActions { width:auto; display:grid; grid-template-columns:1fr 1fr }
+}
+@media(max-width:360px) {
+  .cloudGauges .overline { display:none }
+  .cloudPads { grid-template-columns:repeat(3,36px); gap:2px }
+  .cloudGauges { padding:7px 4px }
+  .cloudActions button { padding-inline:3px; font-size:12px }
+}
+.cloudTools { display:flex; gap:8px; align-items:start; margin-left:auto }
+.cloudTools #cloudOrbit { order:1 }
+.cloudMission { min-width:0 }
+.cloudMission .overline { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:min(40vw,360px) }
+.cloudGauges .cloudCurrent { color:var(--cyan) }
+@media(max-width:620px) {
+  .cloudTools { flex-direction:column; align-items:stretch; gap:4px }
+  .cloudMission .overline { max-width:45vw }
+  .cloudTools #cloudOrbit { min-height:36px }
+}

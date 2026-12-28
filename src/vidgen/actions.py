@@ -27,8 +27,9 @@ from manim import Animation, Mobject, VMobject, config
 from manim.mobject.types.image_mobject import AbstractImageMobject
 from pydantic import BaseModel, ConfigDict, ValidationError
 
-from vidgen.config import ACTION_KEYS, TARGET_NAME_PATTERN, ActionConfig, SceneConfig, validation_problems
+from vidgen.config import ACTION_KEYS, TARGET_NAME_PATTERN, ActionConfig, SceneConfig
 from vidgen.errors import VidgenError
+from vidgen.validation import validation_problems
 
 if TYPE_CHECKING:
     from vidgen.registry import ActionType
@@ -78,6 +79,9 @@ class Target:
     #: The scene's own dimming of the target (a factor of its full opacity), recorded by
     #: ``dim_to``; undoing a ``dim`` action (``until``) keeps it.
     scene_dim: float | None = None
+    #: The same per dimmed part, by ``id``: undoing a ``dim`` of another target that shares the
+    #: part (a table's row and column) keeps it too.
+    scene_dimmed_parts: dict[int, float] = field(default_factory=dict, repr=False)
     #: A solid drawing (an iso diagram's blocks): ``recolor(paint)`` gives the
     #: ``(fill, stroke)`` RGB (0-1) its members show when each of its colours is turned into
     #: ``paint(colour)`` with the drawing's shading kept, by member id. ``dim`` then mixes those
@@ -145,6 +149,9 @@ class Action:
     reversible: ClassVar[bool] = False
     #: Targets not on screen yet are first brought in with their entrance animation.
     needs_visible: ClassVar[bool] = True
+    #: Whether it leaves out targets that were on screen and have left, instead of bringing them
+    #: back with their entrance (see :meth:`NarratedScene.returns_to`).
+    skips_gone_targets: ClassVar[bool] = False
     #: Whether the action needs a ``target``.
     needs_target: ClassVar[bool] = True
     #: Undone automatically so that it is over when the next beat starts (with ``until:``, when
@@ -162,6 +169,10 @@ class Action:
     #: Options whose values are target names (checked like ``target``; e.g. ``into`` of
     #: ``transform``). Resolve them with :meth:`NarratedScene.find_targets`.
     target_options: ClassVar[tuple[str, ...]] = ()
+    #: Whether it acts on the targets of its :attr:`target_options` as on its ``target``
+    #: (``connect``: both ends of its arrow): the runner brings them on screen first and passes them
+    #: to :meth:`apply` after those of ``target``.
+    acts_on_target_options: ClassVar[bool] = False
     #: Without ``until:``, undone when the next beat starts (``callout``: it points at something
     #: while its beat talks about it); see :meth:`default_until`. Requires ``reversible``.
     until_next_beat: ClassVar[bool] = False
@@ -180,6 +191,11 @@ class Action:
     def __init__(self, options: ActionOptions, config: ActionConfig) -> None:
         self.options = options
         self.config = config
+
+    def option_targets(self, option: str | None = None) -> list[str]:
+        """The target names in ``option`` (default: in all the :attr:`target_options`)."""
+        values = [getattr(self.options, name) for name in ([option] if option else self.target_options)]
+        return [name for value in values for name in ([value] if isinstance(value, str) else value or [])]
 
     def problems(self) -> list[tuple[str, str]]:
         """Problems of this use that its ``Options`` alone cannot see (they involve ``target``,
@@ -221,6 +237,12 @@ class Action:
         :attr:`until_next_beat`, else ``None`` (it lasts)."""
         return later[0] if self.until_next_beat and later else None
 
+    def is_temporary(self) -> bool:
+        """Whether this use is undone by the end of its beat: the class's :attr:`temporary`,
+        unless an option says otherwise (``hold`` of ``zoom``). Asked again after :meth:`apply`:
+        ``False`` when that left nothing to undo. Default: :attr:`temporary`."""
+        return self.temporary
+
     def opens_scene(self) -> bool:
         """Whether this use, due at the very start of its scene's first beat (``at: 0``), is
         applied before anything is shown, so the scene opens on its result (a ``zoom`` with
@@ -236,6 +258,12 @@ class Action:
     def revert(self, scene: NarratedScene, targets: list[Target]) -> list[Animation]:
         """The animations that undo :meth:`apply` (for ``until:``)."""
         return []
+
+    def take_over(self, earlier: Action) -> bool:
+        """Whether undoing this action also undoes ``earlier``, a temporary one of the same type
+        that is still applied and lasts no longer; asked right after :meth:`apply`. ``True``: the
+        runner no longer undoes ``earlier``. Default: ``False``."""
+        return False
 
     def cue(self, scene: NarratedScene, time: float) -> None:
         """Do a non-animating action (:attr:`animates` ``False``) due at scene ``time`` (s; on a
@@ -287,11 +315,12 @@ TARGET_SYNONYMS = {"heading": "title", "title": "heading"}
 
 def match_names(pattern: str, names: Sequence[str]) -> list[str]:
     """The names ``pattern`` selects: itself (or its :data:`TARGET_SYNONYMS` name when only
-    that one exists), or with ``*``/``?`` wildcards every match."""
+    that one exists, or the name without thousands separators: ``row:2,015`` for ``row:2015``),
+    or with ``*``/``?`` wildcards every match."""
     if "*" not in pattern and "?" not in pattern:
         if pattern in names:
             return [pattern]
-        other = TARGET_SYNONYMS.get(pattern)
+        other = TARGET_SYNONYMS.get(pattern) or re.sub(r"(?<=\d),(?=\d{3})", "", pattern)
         return [other] if other in names else []
     regex = _pattern_regex(pattern)
     return [n for n in names if regex.fullmatch(n)]
@@ -402,9 +431,7 @@ def scene_actions(
         if params is not None:
             problems += [(f"{where}.{key}", message) for key, message in instance.scene_problems(cls, params)]
         checked = [("target", p) for p in act.targets()] if kind.cls.scene_targets else []
-        for option in kind.cls.target_options:
-            value = getattr(options, option)
-            checked += [(option, p) for p in ([value] if isinstance(value, str) else value or [])]
+        checked += [(option, p) for option in kind.cls.target_options for p in instance.option_targets(option)]
         for key, pattern in checked if names is not None else []:
             if not match_names(pattern, names + provided):
                 problems.append((f"{where}.{key}", unknown_target_message(pattern, scene_type, names + provided, cls.target_patterns)))
@@ -425,7 +452,8 @@ def plan_actions(scene_type: str, cls: type[NarratedScene], spec: SceneConfig, p
     """:func:`scene_actions`, raising one :class:`VidgenError` listing every problem."""
     uses, problems = scene_actions(scene_type, cls, spec, params, theme)
     if problems:
-        lines = [f"scene '{spec.id}': invalid actions", *(f"  {loc}: {msg}" for loc, msg in problems)]
+        subject = "params" if problems[0][0].startswith("params.") else "actions"   # steps that do not fit the beats
+        lines = [f"scene '{spec.id}': invalid {subject}", *(f"  {loc}: {msg}" for loc, msg in problems)]
         raise VidgenError("\n".join(lines))
     return uses
 
@@ -495,7 +523,11 @@ class ActionRunner:
             later = ids[ids.index(u.beat) + 1 :] if u.beat in ids else []
             u.until = u.config.until or u.action.default_until(later)
         self._pending: list[_Due] = []
+        self._temporary: list[ActionUse] = []  # temporary actions in the order they were applied
         self._built: list[tuple[_Due, list[Animation]]] = []  # what the phase being built applied
+        self._skips_gone = any(u.kind.cls.skips_gone_targets for u in uses)
+        self._seen: set[int] = set()  # ids of the targets that have been on screen
+        self._never_made: list[str] = []  # names of targets that actions left out would have made (a callout's name)
         self._end = 0
         self._beat = ""
         #: Seconds of the beat's remaining time the scene has committed after the current wait
@@ -538,14 +570,14 @@ class ActionRunner:
                     del own[id(u)]
                     u.targets = self._resolve(u)
                     self.scene._apply_now(u.action.apply(self.scene, u.targets))
-                    u.applied = True
+                    self._mark_applied(u)
         for u in self.uses:
             if id(u) in own and not u.kind.cls.animates:  # e.g. a sound: at its time, whatever plays then
                 u.action.cue(self.scene, own.pop(id(u)) / fps)
                 u.applied = True
         due += [_Due(frame, u, False) for u in self.uses if (frame := own.get(id(u))) is not None]
         for u in self.uses:
-            if u.kind.cls.temporary and self._return_beat(u) == beat_id and (u.applied or id(u) in own):
+            if u.action.is_temporary() and self._return_beat(u) == beat_id and (u.applied or id(u) in own):
                 back = self._end - round(u.run_time * fps)
                 due.append(_Due(max(back, own.get(id(u), now)), u, True))
         self._pending = sorted(due, key=lambda x: (x.frame, _rank(x)))
@@ -556,6 +588,23 @@ class ActionRunner:
             return use.beat
         ids = [b.id for b in self.scene.beats]
         return ids[ids.index(use.config.until) - 1]
+
+    def _mark_applied(self, use: ActionUse) -> None:
+        """Mark ``use`` as applied and drop the undoings it makes needless: those of the actions it
+        takes over (:meth:`Action.take_over`; the latest applied first), and its own when it is
+        not temporary."""
+        use.applied = True
+        temporary = use.action.is_temporary()
+        order = {b.id: k for k, b in enumerate(self.scene.beats)}
+        end = order[self._return_beat(use)] if temporary else len(order)
+        for earlier in reversed(self._temporary):
+            if earlier.applied and earlier.kind is use.kind and order[self._return_beat(earlier)] <= end and use.action.take_over(earlier.action):
+                earlier.applied = False
+                self._pending = [d for d in self._pending if d.use is not earlier]
+        if temporary:
+            self._temporary.append(use)
+        else:
+            self._pending = [d for d in self._pending if d.use is not use]
 
     def wait(self, frames: int) -> None:
         """Wait ``frames`` frames, playing the actions that fall due meanwhile."""
@@ -589,9 +638,49 @@ class ActionRunner:
         found: list[Target] = []
         if not use.kind.cls.scene_targets:
             return found
-        for pattern in use.config.targets():
+        patterns = use.config.targets()
+        if use.kind.cls.acts_on_target_options:
+            patterns += use.action.option_targets()
+        for pattern in patterns:
+            if match_names(pattern, self._never_made) and not self.scene.find_targets(pattern):
+                continue
             found += [t for t in resolve_targets(self.scene, pattern, use.location) if t not in found]
         return found
+
+    def record_shown(self) -> None:
+        """Remember the targets on screen now (nothing to do when no action asks what has left)."""
+        unseen = [t for t in self.scene.targets if id(t) not in self._seen] if self._skips_gone else []
+        if unseen:
+            present = {id(m) for m in self.scene.get_mobject_family_members()}   # cheaper than is_shown for every target
+            self._seen |= {id(t) for t in unseen if not present.isdisjoint(id(m) for m in t.mobject.get_family()) and self.scene.is_shown(t)}
+
+    def is_to_come(self, target: Target) -> bool:
+        """Whether ``target`` has not been on screen yet (with an action that skips gone targets)."""
+        return id(target) not in self._seen and not self.scene.is_shown(target)
+
+    def _gone(self, use: ActionUse) -> list[Target]:
+        """The use's targets that were on screen and have left, when its action skips those
+        (:attr:`Action.skips_gone_targets`)."""
+        if not use.kind.cls.skips_gone_targets:
+            return []
+        return [t for t in use.targets if id(t) in self._seen and not self.scene.is_shown(t) and not self.scene.returns_to(t)]
+
+    def _leave_out_gone(self, use: ActionUse) -> bool:
+        """Take the targets that have left the screen off ``use``, with a warning; returns whether
+        the action still runs (not when none of the targets it names is left)."""
+        gone = self._gone(use)
+        if gone:
+            use.targets = [t for t in use.targets if t not in gone]
+            here = {t.name for t in use.targets}   # an equation term has a target in every step
+            if names := dict.fromkeys(t.name for t in gone if t.name not in here):
+                log.warning(
+                    "scene '%s' beat '%s': %s: %s left the screen earlier, so the action leaves it out (a reveal can bring it back)",
+                    self.scene.spec.id, use.beat, use.config.describe(), ", ".join(names),
+                )
+        if use.targets or not use.kind.cls.scene_targets or not use.config.targets():
+            return True
+        self._never_made += use.action.provides()
+        return False
 
     def _phases(self, due: list[_Due]) -> list[tuple[Callable[[], list[Animation]], float, str | None]]:
         """Hidden targets' entrances first, then batches of actions whose targets do not overlap.
@@ -600,10 +689,17 @@ class ActionRunner:
         scene = self.scene
         for d in due:
             d.use.targets = self._resolve(d.use)
+        self.record_shown()
+        late = [d for d in due if not d.revert and self._gone(d.use)]
+        if all(d.use.kind.cls.skips_gone_targets for d in due):
+            due = [d for d in due if d not in late or self._leave_out_gone(d.use)]
+            late = []
+        # else another action due now (a reveal, a swap_channel, an undoing) may bring the target back: `late` plays after it
         hidden: list[Target] = []
         for d in due:
             if not d.revert and d.use.kind.cls.needs_visible:
-                hidden += [t for t in d.use.targets if t not in hidden and not scene.is_shown(t)]
+                gone = self._gone(d.use)
+                hidden += [t for t in d.use.targets if t not in hidden and t not in gone and not scene.is_shown(t)]
         phases: list[tuple[Callable[[], list[Animation]], float, str | None]] = []
         if hidden:
             phases.append((lambda: [a for t in hidden for a in scene.entrance(t)], self.reveal_time, None))
@@ -613,12 +709,13 @@ class ActionRunner:
         if any(d.use.kind.cls.moves_camera for d in due):   # camera moves first (they start at their at), and before what is built for the view
             moves = [d for d in due if d.use.kind.cls.moves_camera]
             due = moves + [d for d in due if d not in moves and not _after_camera(d)] + [d for d in due if d not in moves and _after_camera(d)]
-        for d in due:
+        late = [d for d in due if d in late]
+        for d in [d for d in due if d not in late] + late:
             mobs = _changed(d, scene)
             mobs |= {camera} if d.use.kind.cls.moves_camera or _after_camera(d) else set()
             taken = {m for b in batch for m in _changed(b, scene)}
             taken |= {camera} if any(b.use.kind.cls.moves_camera for b in batch) else set()
-            if mobs & taken:
+            if mobs & taken or d in late[:1]:
                 batch = []
                 batches.append(batch)
             batch.append(d)
@@ -644,7 +741,7 @@ class ActionRunner:
         self._built = []
         for d in batch:
             act = d.use.action
-            if d.revert and not d.use.applied:
+            if not (d.use.applied if d.revert else self._leave_out_gone(d.use)):
                 continue
             made = act.revert(self.scene, d.use.targets) if d.revert else act.apply(self.scene, d.use.targets)
             if made and not d.revert and d.use.kind.builtin:
@@ -652,7 +749,10 @@ class ActionRunner:
                 if not self._has_sounds(d.use.beat):
                     self.scene.auto_sfx(d.use.kind.name)  # with sfx: {auto: true}; it plays now
             anims += made
-            d.use.applied = not d.revert
+            if d.revert:
+                d.use.applied = False
+            else:
+                self._mark_applied(d.use)
         return anims
 
     def _has_sounds(self, beat_id: str) -> bool:

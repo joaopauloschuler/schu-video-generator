@@ -6,7 +6,8 @@ differences in *speech*: case, punctuation, accents (``você`` = ``voce``), hyph
 (``one-by-one`` = ``one by one``), numbers (``2.58`` = ``two point five eight``, ``77%`` =
 ``seventy seven percent``; English and Portuguese number words, digits kept for other
 languages), symbols (``&`` = ``and``) and spelled-out acronyms (``G.P.U.`` = ``G P U`` =
-``GPU``).
+``GPU``). Chinese and Japanese are written without spaces: each Han or kana character is a token,
+katakana as hiragana (``ネコ`` = ``ねこ``).
 
 Every normalised token remembers the index of the word it came from (:class:`Token.source`),
 so a difference can be reported in terms of the original words. No manim import.
@@ -20,6 +21,7 @@ from collections.abc import Callable, Sequence
 from typing import NamedTuple
 
 from vidgen.languages import primary_language
+from vidgen.text_units import CJK_LETTER, timing_units
 
 
 class Token(NamedTuple):
@@ -167,14 +169,23 @@ _PT_CURRENCY = {"$": "dólares", "€": "euros", "£": "libras"}
 _NUMBER = re.compile(r"(?P<cur>[$€£])?(?P<num>\d+(?:[.,]\d+)*)(?P<ord>st|nd|rd|th)?(?P<pct>%)?", re.IGNORECASE)
 
 
+def number_marks(language: str | None = None) -> tuple[str, str]:
+    """The decimal mark and the group (thousands) mark of numbers written in ``language``
+    (English when ``None``): ``(".", ",")`` or ``(",", ".")``."""
+    code = primary_language(language)
+    rules = _NUMBERS.get(code)
+    if rules:
+        return rules.decimal_mark, rules.group_mark
+    return (".", ",") if code in _POINT_DECIMAL else (",", ".")
+
+
 def number_words(number: str, language: str | None = None, *, ordinal: bool = False) -> list[str]:
     """The words of a number as written (``2.58``, ``1,000``, ``1,57`` in Portuguese) in
     ``language`` (English when ``None``). Languages without number words keep digits: the whole
     part without group marks, then the decimals (``1.000,5`` → ``1000`` ``5`` in German)."""
     code = primary_language(language)
     rules = _NUMBERS.get(code)
-    decimal = rules.decimal_mark if rules else ("." if code in _POINT_DECIMAL else ",")
-    group = rules.group_mark if rules else ("," if decimal == "." else ".")
+    decimal, group = number_marks(language)
     grouped = rf"\d{{1,3}}(?:{re.escape(group)}\d{{3}})+"
     match = re.fullmatch(rf"(?P<whole>{grouped}|\d+)(?:{re.escape(decimal)}(?P<frac>\d+))?", number)
     if match is None:
@@ -198,13 +209,19 @@ def number_words(number: str, language: str | None = None, *, ordinal: bool = Fa
 
 # ----- words ------------------------------------------------------------------------------------
 
-_APOSTROPHES = str.maketrans({"’": "'", "‘": "'", "ʼ": "'", "`": "'"})
+#: For ``str.translate``: the other apostrophes as the straight one.
+APOSTROPHES = str.maketrans({"’": "'", "‘": "'", "ʼ": "'", "`": "'"})
 _SPLIT = re.compile(r"[-‐‑–—/\\_]+")
 _DOTTED_ACRONYM = re.compile(r"(?:[A-Za-z]\.){2,}[A-Za-z]?")
 _PIECE = re.compile(
     r"(?P<number>[$€£]?\d+(?:[.,]\d+)*(?:st|nd|rd|th)?%?)|(?P<word>[^\W\d_]+(?:'[^\W\d_]+)*)|(?P<symbol>[&+=×%@])",
     re.IGNORECASE,
 )
+# a Han or kana character, or the run of others between two
+_CJK_OR_RUN = re.compile(f"{CJK_LETTER.pattern}|(?:(?!{CJK_LETTER.pattern}).)+")
+_HALF_WIDTH_KANA = re.compile("[\uff66-\uff9f]+")
+#: Katakana -> hiragana (the voicing marks stay: ``ガ`` -> ``が``).
+_HIRAGANA = {code: code - 0x60 for code in (*range(0x30A1, 0x30F7), 0x30FD, 0x30FE)}
 
 
 def fold(word: str) -> str:
@@ -220,7 +237,12 @@ def _word_tokens(word: str, language: str | None) -> list[tuple[str, bool]]:
     code = primary_language(language)
     symbols = _SYMBOL_WORDS.get(code, _SYMBOL_WORDS["en"])
     currency = _PT_CURRENCY if code == "pt" else _CURRENCY
-    word = unicodedata.normalize("NFC", word).translate(_APOSTROPHES)
+    word = unicodedata.normalize("NFC", word)
+    word = _HALF_WIDTH_KANA.sub(lambda m: unicodedata.normalize("NFKC", m[0]), word)
+    units = timing_units(word)
+    if len(units) > 1:   # Chinese, Japanese, joined by a dash: the same tokens however a transcript cuts the text
+        return [token for unit in units for token in _word_tokens(unit, language)]
+    word = word.translate(APOSTROPHES)
     core = word.strip(".,;:!?\"'()[]{}…“”«»¿¡")
     if len(core) > 1 and core[0] in "-−" and core[1].isdigit():   # a transcript's "-3": minus three
         return [(_MINUS.get(code, "minus"), False), *_word_tokens(core[1:], language)]
@@ -241,9 +263,13 @@ def _word_tokens(word: str, language: str | None) -> list[tuple[str, bool]]:
                     words.append(currency[m.group("cur")])
                 out += [(fold(w), False) for w in words]
             elif match.group("word"):
-                text = match.group("word")
-                letter = len(text) == 1 and (text.isupper() or piece[match.end() : match.end() + 1] == ".")
-                out.append((fold(text.replace("'", "")), letter))
+                text = match.group("word").replace("'", "")
+                for run in _CJK_OR_RUN.findall(text):
+                    if CJK_LETTER.match(run):
+                        out.append((run.translate(_HIRAGANA), False))
+                        continue
+                    dotted = run == text and piece[match.end() : match.end() + 1] == "."
+                    out.append((fold(run), len(run) == 1 and (run.isupper() or dotted)))
             else:
                 out += [(fold(w), False) for w in symbols[match.group("symbol")]]
     return out
@@ -252,9 +278,7 @@ def _word_tokens(word: str, language: str | None) -> list[tuple[str, bool]]:
 def _decimals_joined(words: Sequence[str], language: str | None) -> list[tuple[int, str]]:
     """``(index, word)`` of ``words`` with a decimal part a transcript gives as its own word
     joined to the number before it (faster-whisper writes "1.5" as "1" ".5")."""
-    code = primary_language(language)
-    rules = _NUMBERS.get(code)
-    decimal = rules.decimal_mark if rules else ("." if code in _POINT_DECIMAL else ",")
+    decimal, _ = number_marks(language)
     out: list[tuple[int, str]] = []
     for index, word in enumerate(words):
         if out and len(word) > 1 and word[0] == decimal and word[1].isdigit() and out[-1][1][-1:].isdigit():

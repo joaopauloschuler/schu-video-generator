@@ -4,7 +4,7 @@ A scene is constructed with its config and the active project/theme injected::
 
     scene = SceneClass(spec, project, theme, audio=True)   # needs Manim's config set up
     scene.render()
-    scene.timings()   # {"scene", "duration", "beats": [{"id", "start", "end", "text"}]}
+    scene.timings()   # {"scene", "duration", "beats": [{"id", "start", "end", "source", "text"}]}
 
 Params validation does not need Manim to be configured: ``SceneClass.validate_params(raw)``.
 """
@@ -18,7 +18,7 @@ import tempfile
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from pathlib import Path
-from typing import Annotated, Any, ClassVar, NamedTuple, Union
+from typing import Annotated, Any, ClassVar, Literal, NamedTuple, Union
 
 from manim import DEFAULT_WAIT_TIME, NORMAL, Animation, FadeIn, MarkupText, Mobject, MovingCameraScene, Text, Wait, config
 from manim.utils.iterables import list_update
@@ -26,6 +26,8 @@ from pydantic import AfterValidator, AliasChoices, BaseModel, ConfigDict, Field,
 
 from vidgen import carry, helpers, regions, runtime
 from vidgen.actions import TARGET_NAME, ActionRunner, ActionUse, Target, match_names, plan_actions
+from vidgen.backdrop import backdrop_pixels, scene_backdrop
+from vidgen.backdrop_layer import BackdropLayer, DriftingPicture, LoopingClip
 from vidgen.camera import Bounds, view_center_within
 from vidgen.capture import FrameCapture
 from vidgen.cartoon.cast import beat_voice, find_character
@@ -34,26 +36,34 @@ from vidgen.cartoon.host import host_continues, host_speaks, scene_host
 from vidgen.cartoon.host_directing import RevealStep, host_directions, starts_present
 from vidgen.cartoon.effect_symbols import head_box
 from vidgen.cartoon.visemes import VisemeTrack, beat_visemes
-from vidgen.layout import distribute
+from vidgen.layout import BeatSteps, distribute, kept_steps, reveals_mismatch
 from vidgen.generated_layer import GeneratedLayer
 from vidgen.overlay_layer import OverlayLayer
 from vidgen.overlap import BeatWindow, VoiceShape, beat_lines, beat_windows, shape_voice
 from vidgen.overlays import Overlay, avoid, mobject_region, scene_overlays, shorts_area
-from vidgen.config import DIRECTED_TRANSITIONS, ID_PATTERN, IRIS_TRANSITIONS, BeatConfig, SceneConfig, SfxCue, StingCue, TransitionConfig, validation_error_lines
+from vidgen.config import DIRECTED_TRANSITIONS, ID_PATTERN, IRIS_TRANSITIONS, ActionConfig, BeatConfig, SceneConfig, SfxCue, StingCue, TransitionConfig
 from vidgen.errors import VidgenError
 from vidgen.imagegen import GenerateImage, generated_image
+from vidgen.picture_drawing import install_cropped_drawing
 from vidgen.project import Project
 from vidgen.references import draws_overlays
 from vidgen.sfx import AUTO_ACTION_SFX, RATE, STING_SOUNDS, SfxEvent, SoundLibrary, decode_audio, repeated, stereo, write_wav
 from vidgen.speech import audio_duration
 from vidgen.staging import VoiceStaging, beat_staging, cue_room, repeat_pans, stage_voice
+from vidgen.number_marks import ENGLISH_MARKS, set_active_number_marks, video_marks
 from vidgen.terms import scene_terms, set_active_terms
 from vidgen.theme import Theme
 from vidgen.transitions import IRIS_HEAD_SCALE, ColorFade, IrisPoint, effective, has_transitions, resolve_color
+from vidgen.validation import validation_error_lines
 from vidgen.videoplan import TransitionSlot, VideoPlan
 from vidgen.voicesounds import SOUND_GAIN_DB, VOICE_SOUNDS, beat_sound_spans
 
 log = logging.getLogger("vidgen.scene")
+
+#: Longest entrance, in seconds, of the heading in a first beat without a reveal step.
+LEAD_IN_CAP = 1.2
+#: Longest run time, in seconds, of a reveal step unless its scene says otherwise.
+STEP_CAP = 1.2
 
 
 class SceneParams(BaseModel):
@@ -63,9 +73,11 @@ class SceneParams(BaseModel):
     list-scenes --json`` shows it as the field's ``doc``. A nested model that also accepts a
     shorthand (e.g. a plain string, converted by a ``model_validator(mode="before")``) lists
     those types in ``also_accepts``, so ``list-scenes`` shows ``str | Item`` instead of ``Item``.
+    NaN and infinity are errors in every number; a model that means them (an interval's open
+    end) sets ``model_config = ConfigDict(allow_inf_nan=True)``.
     """
 
-    model_config = ConfigDict(extra="forbid", use_attribute_docstrings=True)
+    model_config = ConfigDict(extra="forbid", use_attribute_docstrings=True, allow_inf_nan=False)
     #: Other input types this model is built from (shown by ``vidgen list-scenes``).
     also_accepts: ClassVar[tuple[type, ...]] = ()
     #: Whether the text in the frame's header band answers to both names, ``heading`` and
@@ -185,19 +197,22 @@ def one_or_many(item: Any) -> Any:
 
 
 class BeatTiming(NamedTuple):
-    """When a beat was narrated, in seconds from the start of the scene (``end = start + d``)."""
+    """When a beat was narrated, in seconds from the start of the scene (``end = start + d``), and
+    where ``d`` came from (``source``): its MP3 or, without one, the word-count estimate."""
 
     beat_id: str
     start: float
     end: float
     text: str
+    source: Literal["audio", "estimate"]
 
 
 class PlayRecord(NamedTuple):
     """One ``self.play(...)`` (``self.wait`` included) as the scene ran it: scene times
     ``start``/``end`` (s), the beat being narrated (``None`` outside ``narrate``), the
-    animations' names, whether it only waited, and ``requested``: the run time the caller
-    wanted when :meth:`NarratedScene.play_steps` had to shorten it to fit the beat."""
+    animations' names, whether it only waited, ``requested``: the run time the caller
+    wanted when :meth:`NarratedScene.play_steps` had to shorten it to fit the beat, and whether
+    it only took things away (fade-outs)."""
 
     start: float
     end: float
@@ -205,6 +220,13 @@ class PlayRecord(NamedTuple):
     animations: tuple[str, ...]
     wait: bool
     requested: float | None = None
+    removes: bool = False
+
+
+def _only_removes(item: Any) -> bool:
+    """Whether an animation (every part of a group) takes its mobject off the screen."""
+    inner = getattr(item, "animations", None)
+    return all(map(_only_removes, inner)) if inner else isinstance(item, Animation) and item.is_remover()
 
 
 def _animation_name(item: Any) -> str:
@@ -269,6 +291,11 @@ class NarratedScene(MovingCameraScene):
     ``duration``).
     """
 
+    #: Whether the shared formatters (``format_value``, plot axes...) write the scene's numbers with
+    #: the decimal and thousands marks of the video. ``False``: with English marks, for a scene
+    #: that also writes numbers of its own the English way.
+    local_numbers: ClassVar[bool] = True
+
     def __init__(
         self,
         spec: SceneConfig,
@@ -285,8 +312,10 @@ class NarratedScene(MovingCameraScene):
             active = runtime.has_context() and runtime.current_project() is self.project
             theme = runtime.current_theme() if active else Theme.for_format(self.project.config.theme, self.project.config.format)
         self.theme = theme
+        runtime.set_active_scene(spec.id)
         # one colour per concept: text built from here on draws the terms
         set_active_terms(scene_terms(self.project.config, spec, theme))
+        set_active_number_marks(video_marks(self.project.config) if self.local_numbers else ENGLISH_MARKS)
         self.params = type(self).parse_params(spec.params, scene_id=spec.id, theme=self.theme)
         self.outro = type(self).outro_seconds(spec.params)
         spec = with_auto_actions(spec, type(self).auto_actions(self.project, spec, self.params))
@@ -295,6 +324,8 @@ class NarratedScene(MovingCameraScene):
         if problem is not None:
             raise VidgenError(f"scene '{spec.id}': {problem}")
         self.beats: list[BeatConfig] = list(spec.beats)
+        #: Whether steps are being put on screen without playing (:meth:`settle_steps`).
+        self.settling = False
         self._targets: list[Target] = []
         self._rest: dict[int, tuple[float, float]] = {}  # full opacity of target parts (shared)
         uses = plan_actions(spec.type, type(self), spec, self.params, self.theme)
@@ -310,6 +341,7 @@ class NarratedScene(MovingCameraScene):
         self.silent_busy: float | None = None
         self._durations: dict[str, float] = {}
         self._windows: dict[str, BeatWindow] | None = None
+        self._has_beat_plan = False   # _distributed was asked: the beats' reveals are followed
         #: Scene time until which the voice of the last beat narrated is heard (it may sound on
         #: under the next beat), and the lip syncs left running meanwhile.
         self._voice_until = 0.0
@@ -342,6 +374,10 @@ class NarratedScene(MovingCameraScene):
         self.guide_passes: tuple[str, ...] = ()
         self.guide_passes_made: tuple[str, ...] = ()
         super().__init__(**scene_kwargs)
+        #: The scene's backdrop when it moves (a clip, or a picture with ``motion: drift``), or ``None``.
+        self.backdrop_layer: BackdropLayer | None = None
+        self._draw_backdrop()
+        install_cropped_drawing(self.renderer.camera, see_through=self.backdrop_layer is not None)
         self.capture = capture
         if capture is not None:
             capture.attach(self)
@@ -396,6 +432,8 @@ class NarratedScene(MovingCameraScene):
         self._build_host()
         self._apply_drawing_style()   # after the overlays, before the colour fade: its texture lies between
         self._attach_color_fade()
+        if self.backdrop_layer is not None:
+            self.backdrop_layer.attach()   # last, so that all the others get whole pictures
         if self.entrance_sfx is not None and self.project.config.sfx.auto:
             sound, gain = self.entrance_sfx
             self.sfx(sound, 0.0, gain=gain)
@@ -408,7 +446,8 @@ class NarratedScene(MovingCameraScene):
     def _build_overlays(self) -> tuple[list[Overlay], list[Overlay]]:
         """The overlays of the project drawn on this scene (none without an ``overlays:``) and,
         when a crossfade overlaps its end with the next scene, the next scene's (drawn from that
-        scene's start on, so both scenes show the same overlays while they blend). A push or
+        scene's start on, so both scenes show the same overlays while they blend) but for those
+        that cover the frame, which come in with that scene's picture. A push or
         wipe overlapping its end gets none there: the next scene's render draws them once over
         the moving pictures."""
         cfg = self.project.config
@@ -420,7 +459,7 @@ class NarratedScene(MovingCameraScene):
         out = self.transition_out
         if out is not None and out.overlap and out.type not in DIRECTED_TRANSITIONS:
             after = cfg.scenes[plan.index(self.spec.id) + 1]
-            following = scene_overlays(self.project, after, self.theme, plan)
+            following = [overlay for overlay in scene_overlays(self.project, after, self.theme, plan) if not overlay.covers_frame]
         return own, following
 
     #: Whether the video's ``host:`` is drawn on scenes of this type; ``stage`` and
@@ -433,6 +472,43 @@ class NarratedScene(MovingCameraScene):
     #: ``web`` and ``3d`` set it, so do their subclasses (``space``); ``vidgen gallery`` puts such
     #: types in its web gallery (``docs/gallery/web``).
     drawn_in_browser: ClassVar[bool] = False
+
+    #: The params whose texts draw ``$formula$``, `` `code` `` and ``**bold**`` (``fit_text(...,
+    #: rich=True)``): in the others ``vidgen validate`` warns of such marks.
+    inline_marks: ClassVar[tuple[str, ...]] = ()
+
+    #: Whether the beats of this type take ``reveals: N``: a type that shows its steps with
+    #: :meth:`reveal` or :meth:`step_plan` does; one that decides itself what each beat shows sets
+    #: it to ``False``, and ``vidgen validate`` then refuses the key.
+    takes_reveals: ClassVar[bool] = True
+
+    @classmethod
+    def takes_backdrop(cls, params: Any) -> bool:
+        """Whether a picture (``backdrop:``) is drawn behind a scene with the validated ``params``.
+        A type that covers the whole frame, always or with some params, returns ``False`` then."""
+        return True
+
+    def _draw_backdrop(self) -> None:
+        """Make the scene's backdrop, if any, the background the camera starts every frame from:
+        no camera move or fade-out touches it. One that moves gets :attr:`backdrop_layer` and a
+        transparent background, but in a draft it is its first picture."""
+        backdrop = scene_backdrop(self.project.config, self.spec)
+        if backdrop is None or not type(self).takes_backdrop(self.params):
+            return
+        path, background, size = self.project.asset(backdrop.path), self.theme.background, (config.pixel_width, config.pixel_height)
+        if not backdrop.moves or (self.is_draft and not backdrop.is_clip):
+            self.renderer.camera.set_background(backdrop_pixels(backdrop, path, background, *size))
+            return
+        if backdrop.is_clip:
+            picture = LoopingClip(path, backdrop, background, size)
+            if self.is_draft:
+                self.renderer.camera.set_background(picture.at(0.0))
+                picture.close()
+                return
+        else:
+            plan = VideoPlan(self.project, int(config.frame_rate))
+            picture = DriftingPicture(path, backdrop, background, size, plan.scene_duration(plan.index(self.spec.id)))
+        self.backdrop_layer = BackdropLayer(self, picture, config.frame_rate)
 
     def drawing_settings(self) -> list[Any]:
         """The ``drawing:`` settings of this scene, later ones winning key by key: the video's
@@ -556,6 +632,8 @@ class NarratedScene(MovingCameraScene):
             iris_out=self._iris_point(effective(self.project.config, i + 1), own=False) if frames_out and own is None else None,
         )
         fade.attach(self.renderer)  # outermost: overlays are drawn over the faded picture
+        if self.overlay_layer is not None:
+            self.overlay_layer.fade = fade
 
     def _iris_point(self, transition: TransitionConfig, *, own: bool) -> Callable[[int, int], IrisPoint] | None:
         """Where an iris into (``own``) or out of this scene opens / closes, as a callable of
@@ -649,7 +727,8 @@ class NarratedScene(MovingCameraScene):
     def reveal_steps(cls, params: Any) -> list[RevealStep]:
         """What each step of the scene's own reveal (the steps it passes to :meth:`reveal`) shows,
         for host directing: the target it shows or marks and whether it shows a
-        rise, a fall or an error. ``params`` are validated. Default: none (the host then only
+        rise, a fall or an error; the steps :meth:`reveal` gets as ``closing`` are marked
+        ``closing=True``. ``params`` are validated. Default: none (the host then only
         looks at written highlights)."""
         return []
 
@@ -728,12 +807,22 @@ class NarratedScene(MovingCameraScene):
         """How long the beat lasts on the scene's clock: the seconds its
         own animations get (``body``, what :meth:`narrate` yields), until the next beat starts
         (``window``), how long its voice is heard (``heard``) and how it is mixed (``shape``).
-        Without ``overlap`` / ``interrupt`` on the next beat: ``d``, ``d + pad``, ``d``, as is."""
+        Without ``overlap`` / ``interrupt`` on the next beat: ``d``, ``d + pad``, ``d``, as is
+        (``d`` without the MP3's trailing silence with ``narration.pad_from: speech``)."""
         b = self.beat(beat)
         if self._windows is None:
             lines = beat_lines(self.project, self.beats, self.beat_duration)
             self._windows = {x.id: w for x, w in zip(self.beats, beat_windows(lines, self.pad, config.frame_rate))}
         return self._windows[b.id]
+
+    def beat_starts(self) -> list[float]:
+        """Seconds from the start of the first beat to the start of each beat, then to the end of
+        the last (its pad or ``pause:`` included), in whole frames as :meth:`narrate` plays them."""
+        fps = config.frame_rate
+        frames = [0]
+        for b in self.beats:
+            frames.append(frames[-1] + round(self.beat_window(b).window * fps))
+        return [frame / fps for frame in frames]
 
     def beat_visemes(self, beat: str | int | BeatConfig) -> VisemeTrack:
         """The beat's viseme track over its :meth:`beat_duration`, for
@@ -802,6 +891,15 @@ class NarratedScene(MovingCameraScene):
             return None
         return self._actions.time_left(next_action)
 
+    def _add_beat_actions(self, actions: Mapping[str, Sequence[ActionConfig]]) -> None:
+        """Play ``actions`` (by the id of their beat) with the beats' written ones: those the scene
+        times itself (``text_card``'s key words). Call it before the first beat, with ``at`` as a fraction."""
+        beats = [b.model_copy(update={"actions": list(actions.get(b.id, ())), "shot": None}) for b in self.beats]
+        spec = self.spec.model_copy(update={"beats": beats})
+        added = plan_actions(spec.type, type(self), spec, self.params, self.theme)
+        if added:
+            self._actions = ActionRunner(self, [*(self._actions.uses if self._actions is not None else []), *added])
+
     def action_uses(self, name: str) -> list[Any]:
         """The scene's validated uses of action type ``name``, in beat order: :class:`Action`
         objects with their ``options`` and ``config`` (e.g. a ``stage`` keeps the characters an
@@ -817,12 +915,8 @@ class NarratedScene(MovingCameraScene):
         if self._actions is None or not self.beats:
             return []
         fps = config.frame_rate
-        frame = round((float(self.renderer.time) if start is None else start) * fps)
-        starts: dict[str, tuple[int, Any]] = {}
-        for b in self.beats:
-            window = self.beat_window(b)
-            starts[b.id] = (frame, window)
-            frame += round(window.window * fps)
+        begin = round((float(self.renderer.time) if start is None else start) * fps)
+        starts = {b.id: (begin + round(seconds * fps), self.beat_window(b)) for b, seconds in zip(self.beats, self.beat_starts())}
         out = []
         for u in self._actions.uses:
             if u.kind.name == name and u.beat in starts:
@@ -861,7 +955,7 @@ class NarratedScene(MovingCameraScene):
             at = b.sting.placed_at
             if at in ("start", "end"):
                 self.sting(b.sting, start + (window.heard if at == "end" else 0.0))
-            else:   # on a word the line says
+            else:   # on a word the line says, or at a fraction of it
                 from vidgen.sound_design import word_offset
 
                 self.sting(b.sting, start + word_offset(self.project, b, at))
@@ -887,7 +981,7 @@ class NarratedScene(MovingCameraScene):
         self._voice_until = start + window.heard
         if host_track is not None:
             self.end_lip_sync(self.host.character, host_track)
-        self.beat_log.append(BeatTiming(b.id, start, start + window.heard, b.text))
+        self.beat_log.append(BeatTiming(b.id, start, start + window.heard, b.text, "estimate" if path is None else "audio"))
         if self.capture is not None:
             self.capture.end_segment(b.id)
 
@@ -930,18 +1024,110 @@ class NarratedScene(MovingCameraScene):
         self,
         steps: Sequence[Animation | Sequence[Animation] | Callable[[], Any]],
         fraction: float = 0.7,
-        cap: float = 1.2,
+        cap: float | Sequence[float] = STEP_CAP,
+        closing: int = 0,
+        intro: Animation | Sequence[Animation] | Callable[[], Any] | None = None,
     ) -> None:
         """Narrate the whole scene, revealing ``steps`` beat by beat.
 
         Steps are assigned to beats with :func:`~vidgen.layout.distribute` (step ``i`` at beat
         ``i``; more steps than beats are spread evenly; extra beats hold) and each beat's steps
-        are played with :meth:`play_steps`. Works for silent scenes (one step slot). Does not
-        fade out: call :meth:`finish` afterwards.
+        are played with :meth:`play_steps`. ``closing``: how many of the last steps close the
+        scene (a highlight, a verdict) instead of showing a new item; when every item has a
+        beat, they push none off it. ``intro``: a step played before the first beat's (the picture
+        the steps mark). ``cap``: as for :meth:`play_steps`; with one per step the intro has
+        :data:`STEP_CAP`. Works for silent scenes (one step slot). In a cut each kept beat plays its
+        own steps of the full video, the earlier ones already on screen (:meth:`step_plan`). A
+        first beat whose ``reveals:`` leaves it no step brings in the scene's heading or title.
+        Does not fade out: call :meth:`finish` afterwards.
         """
-        plan = distribute(len(steps), len(self.beats))
+        plan = self._distributed(len(steps), closing)
+        is_lead_in = intro is None and self.spec.full_reveals is not None and not plan[0]
+        if is_lead_in:
+            intro = self._lead_in()
+        if intro is not None:
+            steps = [intro, *steps]
+            cap = cap if isinstance(cap, (int, float)) else [STEP_CAP, *cap]
+            plan = [[k + 1 for k in beat] for beat in plan]
+            plan[0].insert(0, 0)
+        kept = self.kept_plan(plan)
         for i, d in self.timeline():
-            self.play_steps(d, [steps[k] for k in plan[i]], fraction=fraction, cap=cap)
+            self.settle_steps([steps[k] for k in kept[i].settled])
+            if not isinstance(cap, (int, float)):
+                step_cap = [cap[k] for k in kept[i].own]
+            else:
+                step_cap = min(cap, LEAD_IN_CAP) if is_lead_in and self.beat_place(i) == 0 else cap
+            self.play_steps(d, [steps[k] for k in kept[i].own], fraction=fraction, cap=step_cap)
+
+    def _lead_in(self) -> Callable[[], list[Animation]] | None:
+        """What a first beat without a reveal step plays: the entrance of the scene's heading or
+        title. Without one, ``None`` and a warning, unless a ``reveal`` action of the beat shows
+        something or a cut leaves the beat out."""
+        header = next((t for t in self.targets if not {"heading", "title"}.isdisjoint(t.names)), None)
+        if header is not None:
+            return lambda: self.entrance(header)
+        first = next((i for i in range(len(self.beats)) if self.beat_place(i) == 0), None)
+        if first is not None and "reveal" not in self.beat_action_names(first):
+            log.warning(
+                "scene '%s': beat '%s' shows nothing of the scene: its reveals leave it no reveal step and the scene has no heading or title",
+                self.spec.id, self.beats[first].id,
+            )
+        return None
+
+    # ----- beats of a cut ----------------------------------------------------------------------
+
+    @property
+    def full_beats(self) -> int:
+        """How many beats the scene has in the full video; more than ``self.beats`` in a cut that
+        leaves some out. Assign steps to beats with this number, then :meth:`kept_plan`."""
+        return self.spec.full_beats
+
+    def beat_place(self, index: int) -> int:
+        """The place (0-based) of beat ``index`` in the full video; ``index`` itself without a cut."""
+        places = self.spec.cut_places
+        return index if places is None else places.kept[index]
+
+    def kept_plan(self, plan: Sequence[Sequence[Any]]) -> list[BeatSteps]:
+        """What each beat of :meth:`timeline` shows of a ``plan`` over :attr:`full_beats` (the steps
+        of each beat): its ``own`` steps to play, after the ``settled`` ones (:meth:`settle_steps`)
+        that beats left out by a cut show in the full video."""
+        places = self.spec.cut_places
+        return kept_steps(plan, range(len(plan)) if places is None else places.kept)
+
+    def step_plan(self, n_steps: int, closing: int = 0) -> list[BeatSteps]:
+        """The indices of ``n_steps`` steps each beat of :meth:`timeline` shows, as :meth:`reveal`
+        maps them: :func:`~vidgen.layout.distribute` with the beats' ``reveals:``, and
+        :meth:`kept_plan` for a cut."""
+        return self.kept_plan(self._distributed(n_steps, closing))
+
+    def _distributed(self, n_steps: int, closing: int) -> list[list[int]]:
+        """The steps of each of the :attr:`full_beats`; warns once when the beats' ``reveals:`` do
+        not fit ``n_steps`` (not in a cut: the full video tells it)."""
+        reveals = self.spec.full_reveals
+        if reveals is not None and self.spec.cut_places is None and not self._has_beat_plan:
+            mismatch = reveals_mismatch(n_steps, reveals)
+            if mismatch is not None:
+                log.warning("scene '%s': %s", self.spec.id, mismatch)
+        self._has_beat_plan = True
+        return distribute(n_steps, self.full_beats, closing, reveals)
+
+    def settle_steps(self, steps: Sequence[Animation | Sequence[Animation] | Callable[[], Any]]) -> None:
+        """Put ``steps`` (as :meth:`play_steps` takes them) on screen as they end, one after another,
+        without a frame or a sound, also when a step plays by itself: what a beat the cut leaves
+        out has shown."""
+        if not steps:
+            return
+        self.settling = True
+        try:
+            for step in steps:
+                animations = self._step_animations(step)
+                if animations:
+                    self.play(*animations)
+        finally:
+            self.settling = False
+        self._drop_camera_frame()
+        self.update_mobjects(0)
+        self.renderer.static_image = None   # the still background Manim keeps between plays
 
     def finish(self) -> None:
         """Fade out everything over :attr:`outro` seconds (no-op when ``outro`` is 0). When a
@@ -962,13 +1148,13 @@ class NarratedScene(MovingCameraScene):
         d: float,
         steps: Sequence[Animation | Sequence[Animation] | Callable[[], Any]],
         fraction: float = 0.7,
-        cap: float = 1.2,
+        cap: float | Sequence[float] = STEP_CAP,
     ) -> None:
         """Spread ``steps`` evenly over ``d`` seconds (typically a beat's duration).
 
         Each step gets a slot of ``d / len(steps)`` seconds; its animations run for
-        ``min(cap, fraction * slot)`` and the rest of the slot is waited, so the whole call never
-        takes longer than ``d`` (slots end at fixed times from the call's start, so a slot that a
+        ``min(cap, fraction * slot)`` (``cap``: one for all, or one per step) and the rest of the
+        slot is waited, so the whole call never takes longer than ``d`` (slots end at fixed times from the call's start, so a slot that a
         beat action lengthened is made up by the following waits; beat actions played in a wait
         leave the later steps their run time). A step is an animation, a list of animations
         played together,
@@ -981,7 +1167,8 @@ class NarratedScene(MovingCameraScene):
         frame = 1 / config.frame_rate
         groups = distribute(len(steps), min(len(steps), max(1, int(d / frame + 1e-9))))
         slot = d / len(groups)
-        run_time = max(min(cap, fraction * slot), frame)
+        caps = [cap if isinstance(cap, (int, float)) else max(cap[k] for k in g) for g in groups]
+        run_times = [max(min(c, fraction * slot), frame) for c in caps]
         # a group that may animate (empty lists only wait); the time the later ones need is held
         # back from beat actions played in the waits, so the beat still ends on time
         animates = [any(isinstance(steps[k], Animation) or callable(steps[k]) or len(steps[k]) for k in g) for g in groups]
@@ -990,31 +1177,45 @@ class NarratedScene(MovingCameraScene):
             for n, group in enumerate(groups):
                 anims: list[Animation] = []
                 for k in group:
-                    step = steps[k]
-                    built = step() if callable(step) and not isinstance(step, Animation) else step
-                    anims += [built] if isinstance(built, Animation) else list(built or [])
+                    anims += self._step_animations(steps[k])
                 if anims:
-                    self._requested = cap if run_time < cap - 1e-9 else None
+                    self._requested = caps[n] if run_times[n] < caps[n] - 1e-9 else None
                     try:
-                        self.play(*anims, run_time=run_time)
+                        self.play(*anims, run_time=run_times[n])
                     finally:
                         self._requested = None
                 if self._actions is not None:  # Manim plays a run time as whole frames, rounded up
-                    self._actions.held = math.ceil(run_time / frame - 1e-6) * frame * sum(animates[n + 1 :])
+                    self._actions.held = sum(math.ceil(t / frame - 1e-6) for t, moves in zip(run_times[n + 1 :], animates[n + 1 :]) if moves) * frame
                 self.wait_seconds(begin + (n + 1) * slot - self.renderer.time)
         finally:
             if self._actions is not None:
                 self._actions.held = 0.0
 
+    @staticmethod
+    def _step_animations(step: Animation | Sequence[Animation] | Callable[[], Any]) -> list[Animation]:
+        """The animations of a step, built now when it is a callable."""
+        built = step() if callable(step) and not isinstance(step, Animation) else step
+        return [built] if isinstance(built, Animation) else list(built or [])
+
+    def _drop_camera_frame(self) -> None:
+        """Take the camera's frame, which a camera move adds, off the scene: it is never drawn."""
+        frame = getattr(self.camera, "frame", None)
+        if frame is not None and frame in self.mobjects and not frame.updaters:
+            self.remove(frame)
+
     def play(self, *args: Any, **kwargs: Any) -> None:
-        """Manim's ``play``, also recorded in :attr:`play_log` (scene times, beat, names)."""
+        """Manim's ``play``, also recorded in :attr:`play_log` (scene times, beat, names). While
+        steps are settled (:meth:`settle_steps`) it only jumps to the end."""
         start = float(self.renderer.time)
         if self._carried:
             args = (*args, *self._carried_leftovers(args))
+        if self._actions is not None:
+            self._actions.record_shown()
+        if self.settling:
+            self._apply_now(self.compile_animations(*args, **kwargs))
+            return
         super().play(*args, **kwargs)
-        frame = getattr(self.camera, "frame", None)
-        if frame is not None and frame in self.mobjects and not frame.updaters:  # added by a camera move; never drawn
-            self.remove(frame)
+        self._drop_camera_frame()
         waiting = bool(args) and all(isinstance(a, Wait) for a in args)
         self.play_log.append(
             PlayRecord(
@@ -1024,6 +1225,7 @@ class NarratedScene(MovingCameraScene):
                 tuple(_animation_name(a) for a in args),
                 waiting,
                 self._requested,
+                bool(args) and all(map(_only_removes, args)),
             )
         )
 
@@ -1034,7 +1236,7 @@ class NarratedScene(MovingCameraScene):
         drift by a frame per wait. Beat actions due meanwhile are played inside the wait.
         """
         frames = round(seconds * config.frame_rate)
-        if frames <= 0:
+        if frames <= 0 or self.settling:
             return
         if self._actions is not None and self._actions.pending:
             self._actions.wait(frames)
@@ -1044,6 +1246,8 @@ class NarratedScene(MovingCameraScene):
     def wait(self, duration: float = DEFAULT_WAIT_TIME, stop_condition: Callable[[], bool] | None = None, frozen_frame: bool | None = None) -> None:
         """Manim's ``wait``; inside a beat with actions due, they are played within it (rounded to
         whole frames)."""
+        if self.settling:
+            return
         if stop_condition is None and self._actions is not None and self._actions.pending:
             self._actions.wait(round(duration * config.frame_rate))
             return
@@ -1083,17 +1287,24 @@ class NarratedScene(MovingCameraScene):
         self._stop_lingering()
         self._record_carry()
         set_active_terms(())
+        set_active_number_marks(ENGLISH_MARKS)
         narrated = {entry.beat_id for entry in self.beat_log}
         missing = [b.id for b in self.beats if b.id not in narrated]
         if missing:
             log.warning("scene '%s' never narrated beats: %s", self.spec.id, ", ".join(missing))
+        if self.spec.full_reveals is not None and not self._has_beat_plan:
+            log.warning("scene '%s': its type '%s' does not follow the beats' reveals", self.spec.id, self.spec.type)
         late = [f"{e.sound} at {e.time:.2f} s" for e in self.sfx_log if e.align == "start" and e.time >= self.renderer.time]
         if late:
             log.warning("scene '%s' lasts %.2f s; sound effects after its end play in the next scene: %s", self.spec.id, self.renderer.time, ", ".join(late))
         if self.capture is not None:
             self.capture.finish()
+        if self.backdrop_layer is not None:
+            self.backdrop_layer.close()
         if self.generated_layer is not None:
             self.generated_layer.close()
+        if self.overlay_layer is not None:
+            self.overlay_layer.close()
         super().tear_down()
 
     def timings(self) -> dict[str, Any]:
@@ -1103,7 +1314,7 @@ class NarratedScene(MovingCameraScene):
             "scene": self.spec.id,
             "duration": float(self.renderer.time),
             "beats": [
-                {"id": t.beat_id, "start": t.start, "end": t.end, "text": t.text} for t in self.beat_log
+                {"id": t.beat_id, "start": t.start, "end": t.end, "source": t.source, "text": t.text} for t in self.beat_log
             ],
         }
         if self.sfx_log:
@@ -1187,7 +1398,8 @@ class NarratedScene(MovingCameraScene):
         if problems:
             raise VidgenError(f"scene '{self.spec.id}' {where}: " + "; ".join(f"{key}: {message}" for key, message in problems))
         event = SfxEvent(round(cue.at, 6), cue.sound, cue.gain, cue.pan_value, cue.align, given, self._current_beat, duck, room)
-        self.sfx_log.append(event)
+        if not self.settling:   # a left-out beat's sound
+            self.sfx_log.append(event)
         return event
 
     def auto_sfx(self, action: str) -> None:
@@ -1431,6 +1643,12 @@ class NarratedScene(MovingCameraScene):
                     anims += list(t.entrance()) if t.entrance is not None else [FadeIn(t.mobject)]
         return anims
 
+    def returns_to(self, target: Target) -> bool:
+        """Whether a ``highlight``, ``dim``, ``callout``, ``zoom``, ``mark_as`` or ``connect`` on ``target``,
+        which has left the screen, brings it back (a ``chat`` moves back to the message) instead of
+        leaving it out. Default: ``False``."""
+        return False
+
     def entrance_time(self, target: Target) -> float | None:
         """Seconds the scene's own entrance of ``target`` wants when a ``reveal`` action plays it
         without a ``run_time`` (a ``terminal`` types a command at its typing speed), or ``None``
@@ -1445,6 +1663,7 @@ class NarratedScene(MovingCameraScene):
             anim.begin()
         for anim in animations:
             anim.finish()
+        for anim in animations:   # after all have ended: one may put its parts into another's mobject
             anim.clean_up_from_scene(self)
 
     # ----- drawing ---------------------------------------------------------------------------
@@ -1547,8 +1766,8 @@ class NarratedScene(MovingCameraScene):
 
     def _carried_leftovers(self, animations: Sequence[Any]) -> list[Animation]:
         """Fade-outs, played with ``animations``, of carried copies whose destination is not in
-        the scene, or is brought on screen by ``animations`` some other way than its entrance
-        (the copy then cross-fades with it)."""
+        the scene, or is brought on screen, whole or in part, by ``animations`` some other way
+        than its entrance (the copy then cross-fades with it)."""
         if not self._carried or all(isinstance(a, Wait) for a in animations):
             return []
         families = {id(m) for a in animations if getattr(a, "mobject", None) is not None for m in a.mobject.get_family()}
@@ -1557,7 +1776,7 @@ class NarratedScene(MovingCameraScene):
             found = self.find_targets(dest)
             if not found:
                 log.warning("scene '%s' has no target '%s' to move the carried object into; it fades out", self.spec.id, dest)
-            elif not any(id(t.mobject) in families for t in found):
+            elif not any(id(m) in families for t in found for m in t.mobject.get_family()):
                 continue
             out.append(helpers.fade_out(self._carried.pop(dest)))
         return out

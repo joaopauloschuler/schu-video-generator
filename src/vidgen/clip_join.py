@@ -34,8 +34,9 @@ from typing import Any
 import numpy as np
 from pydantic import Field, StrictInt, ValidationError, model_validator
 
-from vidgen.clips import ClipReader, ClipTiming, FrameTreatment, clip_timing, cover_crop, probe_clip
+from vidgen.clips import ClipInfo, ClipReader, ClipTiming, FrameTreatment, clip_timing, cover_crop, probe_clip
 from vidgen.errors import Problem, VidgenError
+from vidgen.redact import RedactedArea, redacted_areas
 from vidgen.scene import SceneParams
 from vidgen.transitions import effective
 from vidgen.videoplan import VideoPlan
@@ -97,31 +98,30 @@ class MatchPrevious(SceneParams):
 @dataclass(frozen=True)
 class ShownClip:
     """A clip as its ``video_clip`` scene shows it: the file, the part that plays and how, the
-    ``crop`` of the picture shown (``(x, y, w, h)`` fractions) and ``last_played``, the seconds
-    the clip has played at the scene's last frame."""
+    ``crop`` of the picture shown (``(x, y, w, h)`` fractions), ``last_played``, the seconds
+    the clip has played at the scene's last frame, and the areas its scene hides (``redact``).
+
+    ``measured=True`` gives the pictures without them: only for a mean colour, never to be shown."""
 
     path: Path
     timing: ClipTiming
     crop: tuple[float, float, float, float]
     last_played: float
+    redact: tuple[RedactedArea, ...] = ()
 
-    def frames(self, played: list[float], size: Size) -> list[np.ndarray]:
+    def frames(self, played: list[float], size: Size, measured: bool = False) -> list[np.ndarray]:
         """The pictures shown at each of ``played`` (increasing seconds after the clip started), as
         :meth:`frame` gives them, decoded in one pass."""
-        reader = ClipReader(self.path, size, self.crop)
+        reader = ClipReader(self.path, size, self.crop, redact=() if measured else self.redact)
         try:
             return [reader.frame(self.timing.source_time(t)).copy() for t in played]
         finally:
             reader.close()
 
-    def frame(self, played: float, size: Size) -> np.ndarray:
+    def frame(self, played: float, size: Size, measured: bool = False) -> np.ndarray:
         """The picture shown ``played`` seconds after the clip started, as RGBA of ``size``
         pixels (the crop stretched to it)."""
-        reader = ClipReader(self.path, size, self.crop)
-        try:
-            return reader.frame(self.timing.source_time(played)).copy()
-        finally:
-            reader.close()
+        return self.frames([played], size, measured)[0]
 
 
 @dataclass(frozen=True)
@@ -321,23 +321,25 @@ class ClipJoin:
         self.previous_treatment = previous_treatment
         self.declared = declared
 
-    def reference(self, size: Size, treated: bool = True) -> np.ndarray:
+    def reference(self, size: Size, treated: bool = True, measured: bool = False) -> np.ndarray:
         """The previous clip's last shown frame (RGBA, ``size`` pixels) as the film shows it:
-        treated as its scene treats it (``treated=False``: as decoded)."""
-        frame = self.previous.frame(self.previous.last_played, size)
+        treated as its scene treats it (``treated=False``: as decoded), without its redacted
+        areas when it is only ``measured``."""
+        frame = self.previous.frame(self.previous.last_played, size, measured)
         treatment = self.previous_treatment if treated else None
         state = treatment.state(self.previous.last_played) if treatment is not None else None
         return frame if treatment is None or state is None else treatment.apply(frame, state)
 
-    def opening(self, size: Size) -> np.ndarray:
+    def opening(self, size: Size, measured: bool = False) -> np.ndarray:
         """This clip's first shown frame (RGBA, ``size`` pixels), untreated."""
-        return self.current.frame(0.0, size)
+        return self.current.frame(0.0, size, measured)
 
     def gain_match(self, settings: MatchPrevious) -> tuple[GainMatch | None, str]:
-        """:func:`measure_match` of the two frames at the cut."""
-        decoded = self.reference(MEASURE_PIXELS, treated=False)
-        shown = self.reference(MEASURE_PIXELS) if self.previous_treatment is not None else None
-        return measure_match(decoded, self.opening(MEASURE_PIXELS), settings, shown, self.declared)
+        """:func:`measure_match` of the two frames at the cut (a black area hidden in one of them
+        only would count as a darker picture)."""
+        decoded = self.reference(MEASURE_PIXELS, treated=False, measured=True)
+        shown = self.reference(MEASURE_PIXELS, measured=True) if self.previous_treatment is not None else None
+        return measure_match(decoded, self.opening(MEASURE_PIXELS, measured=True), settings, shown, self.declared)
 
     def shape_problem(self) -> str | None:
         """Why the two pictures cannot be blended pixel on pixel (``None``: they can): the parts
@@ -358,7 +360,7 @@ class ClipJoin:
         gain: GainMatch | FollowMatch | None = measured
         if measured is not None and settings.follow:
             count = max(2, round(settings.seconds * fps) + 1)
-            gains = follow_gains(self.reference(MEASURE_PIXELS), self.current.frames([k / fps for k in range(count)], MEASURE_PIXELS))
+            gains = follow_gains(self.reference(MEASURE_PIXELS, measured=True), self.current.frames([k / fps for k in range(count)], MEASURE_PIXELS, measured=True))
             levels = [float(np.mean(g)) for g in gains]
             text += f"; following the clip's own colour over {settings.seconds:g} s (mean gain {min(levels):.3f}-{max(levels):.3f})"
             gain = FollowMatch(gains, fps)
@@ -379,7 +381,7 @@ def _shown_aspect(clip: ShownClip) -> float:
 # ----- the two scenes of a join --------------------------------------------------------------------
 
 
-def _clip_params(spec: Any) -> Any:
+def clip_params(spec: Any) -> Any:
     """The validated params of the ``video_clip`` scene ``spec``; ``None`` for another scene
     type or params that do not validate (reported by the params check)."""
     from vidgen import registry
@@ -405,7 +407,9 @@ def match_previous_problem(config: Any, index: int) -> str | None:
     if transition.type != "cut":
         return f"needs a cut from the scene before; the transition here is {transition.type}"
     for spec in (before, config.scenes[index]):
-        params = _clip_params(spec)
+        params = clip_params(spec)
+        if params is not None and params.paced:
+            return f"scene '{spec.id}' has steps with at:, which cut its clip into parts"
         if params is not None and (params.fade or params.region != "bleed"):
             return f"scene '{spec.id}' needs fade: false and region: bleed (the two clips must meet at a plain cut, each filling the frame)"
     return None
@@ -416,7 +420,7 @@ def match_previous_problems(config: Any) -> list[Problem]:
     scene that is not a ``video_clip``, with a transition, a fade or a region)."""
     problems: list[Problem] = []
     for index, spec in enumerate(config.scenes):
-        params = _clip_params(spec)
+        params = clip_params(spec)
         if params is None or not params.match_previous:
             continue
         problem = match_previous_problem(config, index)
@@ -433,17 +437,27 @@ def _match_settings(params: Any) -> MatchPrevious | None:
     return MatchPrevious() if value else None
 
 
+def clip_redaction(params: Any, info: ClipInfo, timing: ClipTiming) -> tuple[RedactedArea, ...]:
+    """The areas a ``video_clip`` scene with ``params`` hides (:func:`vidgen.redact.redacted_areas`)."""
+    return redacted_areas(params.redact, params.units, (info.width, info.height), (timing.start, timing.end), "clip")
+
+
 def shown_clip(project: Any, plan: VideoPlan, index: int, frame_aspect: float) -> ShownClip:
     """The clip of the ``video_clip`` scene ``index`` (``region: bleed``, ``fade: false``) as the
     scene shows it in a frame of ``frame_aspect`` (width / height), timed by the planned
     timeline ``plan``."""
     spec = project.config.scenes[index]
-    params = _clip_params(spec)
+    params = clip_params(spec)
     path = project.asset(params.path)
     info = probe_clip(path)
     seconds = plan.scene_duration(index)
     crop = cover_crop(info.aspect, frame_aspect) if params.fit == "cover" else (0.0, 0.0, 1.0, 1.0)
-    return ShownClip(path, clip_timing(params, info, seconds), crop, max(seconds - 1.0 / plan.fps, 0.0))
+    timing = clip_timing(params, info, seconds)
+    try:
+        redact = clip_redaction(params, info, timing)
+    except VidgenError as exc:
+        raise VidgenError(f"scene '{spec.id}': {exc}") from None
+    return ShownClip(path, timing, crop, max(seconds - 1.0 / plan.fps, 0.0), redact)
 
 
 def opening_treatment(project: Any, plan: VideoPlan, index: int, frame_aspect: float) -> tuple[FrameTreatment | None, str]:
@@ -452,12 +466,12 @@ def opening_treatment(project: Any, plan: VideoPlan, index: int, frame_aspect: f
     The scene before is asked the same first when its own treatment still shows at its last
     frame (``hold``, or a scene shorter than the easing or the dissolve), so held corrections do
     not drift. A dissolve counts frames at ``plan.fps``."""
-    params = _clip_params(project.config.scenes[index])
+    params = clip_params(project.config.scenes[index])
     settings = _match_settings(params)
     if settings is None or match_previous_problem(project.config, index) is not None:
         return None, "match_previous is off or cannot apply here"
     previous = shown_clip(project, plan, index - 1, frame_aspect)
-    before = _match_settings(_clip_params(project.config.scenes[index - 1]))
+    before = _match_settings(clip_params(project.config.scenes[index - 1]))
     previous_treatment = None
     if before is not None and _shows_at(before, previous.last_played, plan.fps):
         previous_treatment, _ = opening_treatment(project, plan, index - 1, frame_aspect)
@@ -502,10 +516,12 @@ def _join_cut(root: Path, config: Any, index: int) -> tuple[float, float] | str:
     before = config.scenes[index - 1]
     if before.type != CLIP_SCENE:
         return f"the scene before ('{before.id}') is a {before.type}, not a video_clip"
-    params, before_params = _clip_params(config.scenes[index]), _clip_params(before)
+    params, before_params = clip_params(config.scenes[index]), clip_params(before)
     unknown = (float("nan"), float("nan"))
     if params is None or before_params is None:
         return unknown
+    if before_params.paced:
+        return f"the scene before ('{before.id}') has steps with at:, which cut its clip into parts"
     clip, before_clip = root / params.path, root / before_params.path
     if not (clip.is_file() and before_clip.is_file()):
         return unknown
@@ -550,7 +566,7 @@ def join_continuations(root: Path, config: Any) -> tuple[Any, list[Problem]]:
     scenes = list(config.scenes)
     for index in sorted(starts.keys() | ends.keys()):
         spec = scenes[index]
-        params = _clip_params(spec)
+        params = clip_params(spec)
         written = params.trim
         start, end = written if written is not None else (0.0, probe_clip(root / params.path).duration)
         where = f"scenes[{index}].params"

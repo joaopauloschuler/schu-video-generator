@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
+import html
+import subprocess
 from pathlib import Path
 
 import pytest
 
+from vidgen.render.ffmpeg import find_ffmpeg
 from vidgen.speech import WordTime
 from vidgen.subtitles import Cue, beat_cues, cues_from_timings, format_srt, format_time, split_text, write_srt
 
@@ -72,3 +75,28 @@ def test_cues_from_timings_and_srt_format(tmp_path: Path) -> None:
         "1\n00:00:00,000 --> 00:00:01,250\nOlá, João!\n\n2\n00:00:02,600 --> 00:00:04,000\nSecond.\n"
     )
     assert format_srt([]) == ""
+
+
+@pytest.mark.parametrize(
+    ("text", "written"),
+    [
+        ("A std::vector<int> grows.", "A std::vector<\u2060int> grows."),
+        ("if x<5 and y>3", "if x<\u20605 and y>3"),
+        ("a < b and\nc > d", "a <\u2060 b and\nc > d"),   # closed on the next line
+        ("map<int, list<int>>", "map<\u2060int, list<\u2060int>>"),
+        ("x < 5", "x < 5"),
+        ("y > 3, x < 5 & {b}", "y > 3, x < 5 & {b}"),
+    ],
+)
+def test_srt_keeps_text_in_angle_brackets(text: str, written: str) -> None:
+    assert format_srt([Cue(0.0, 1.0, text), Cue(1.0, 2.0, "so 3 > 2")]) == (
+        f"1\n00:00:00,000 --> 00:00:01,000\n{written}\n\n2\n00:00:01,000 --> 00:00:02,000\nso 3 > 2\n"
+    )
+
+
+def test_ffmpeg_shows_the_text_in_angle_brackets() -> None:
+    srt = format_srt([Cue(0.0, 1.0, "A std::vector<int> grows."), Cue(1.0, 2.0, "if x<5 and y>3")])
+    command = [find_ffmpeg(), "-v", "error", "-f", "srt", "-i", "-", "-f", "webvtt", "-"]
+    vtt = subprocess.run(command, input=srt.encode("utf-8"), capture_output=True, check=True).stdout.decode("utf-8")
+    shown = html.unescape(vtt).replace("\u2060", "")
+    assert "A std::vector<int> grows." in shown and "if x<5 and y>3" in shown

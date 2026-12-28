@@ -5,22 +5,26 @@ from __future__ import annotations
 
 import json
 import math
+import subprocess
 from pathlib import Path
 from typing import Any
 
 import numpy as np
 import pytest
 import yaml
+from PIL import Image
 
 from vidgen import audio_check, cli, mix
-from vidgen.audio_encode import encode, encode_args
-from vidgen.audio_only import effective_pacing, render_audio
+from vidgen.audio_encode import cover_problems, encode, encode_args
+from vidgen.audio_only import effective_pacing, render_audio, write_output
+from vidgen.chapter_export import chapter_json
 from vidgen.config import AudioOutputConfig
 from vidgen.errors import VidgenError
 from vidgen.project import Project
 from vidgen.sfx import RATE, write_wav
 from vidgen.subtitles import Cue
 from vidgen.transcripts import format_vtt, plain_text
+from vidgen.videoplan import Chapter
 
 STORY: dict[str, Any] = {
     "title": "The Ferry",
@@ -84,6 +88,9 @@ def test_audio_output_config() -> None:
     ({"format": "flac"}, "audio_output.format"),
     ({"bitrate": "192"}, "audio_output.bitrate"),
     ({"loudness": "podcasts"}, "audio_output.loudness"),
+    ({"cover": "c.png"}, "cover: only an mp3 or m4a file carries a cover, not wav"),
+    ({"format": "ogg", "cover": "c.png"}, "cover: only an mp3 or m4a file carries a cover, not ogg"),
+    ({"format": "mp3", "cover": ""}, "audio_output.cover"),
 ])
 def test_audio_output_problems(tmp_path: Path, output: dict[str, Any], message: str) -> None:
     with pytest.raises(VidgenError) as caught:
@@ -206,6 +213,94 @@ def test_encode_args() -> None:
     assert "title=T" in args and args[-3:] == ["-f", "mp3", "out.mp3.part"]
     wav = encode_args(Path("a"), Path("b"), AudioOutputConfig(bit_depth=16), {})
     assert "pcm_s16le" in wav and "-af" not in wav and "-b:a" not in wav
+
+
+# ----- chapters and cover ------------------------------------------------------------------------------
+
+
+def test_encode_args_with_chapters_and_cover() -> None:
+    mp3 = AudioOutputConfig(format="mp3")
+    src, dst, chapters, cover = Path("in.wav"), Path("out.part"), Path("list.txt"), ("png_pipe", Path("c.png"))
+    encoder = ["-c:a", "libmp3lame", "-b:a", "192k", "-id3v2_version", "3", "-f", "mp3", "out.part"]
+    picture = ["-c:v", "copy", "-disposition:v:0", "attached_pic", "-metadata:s:v:0", "comment=Cover (front)"]
+    assert encode_args(src, dst, mp3, {}) == ["-i", "in.wav", "-vn", "-map_metadata", "-1", *encoder]
+    assert encode_args(src, dst, mp3, {}, chapters) == [
+        "-i", "in.wav", "-f", "ffmetadata", "-i", "list.txt", "-vn", "-map_metadata", "1", "-map_chapters", "1", *encoder]
+    assert encode_args(src, dst, mp3, {}, None, cover) == [
+        "-i", "in.wav", "-f", "png_pipe", "-i", "c.png", "-map", "0:a", "-map", "1:v", *picture, "-map_metadata", "-1", *encoder]
+    both = encode_args(src, dst, mp3, {}, chapters, cover)
+    assert both[both.index("0:a") + 2] == "2:v" and both[both.index("-map_metadata") + 1] == "1" and "-vn" not in both
+
+
+def _covered(tmp_path: Path, fmt: str, cover: str, **extra: Any) -> Project:
+    return Project.load(_write(tmp_path / "p", {**STORY, "audio_only": True, "audio_output": {"format": fmt, "cover": cover}, **extra}))
+
+
+def test_cover_problems(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    project = _covered(tmp_path, "mp3", "cover.jpg")
+    cover = project.root / "cover.jpg"
+
+    def message() -> str:
+        problems = cover_problems(project)
+        assert [p.location for p in problems] == ["audio_output.cover"]
+        return problems[0].message
+
+    assert message().startswith("file not found: cover.jpg")
+    assert [p.location for p in cli.project_problems(project)] == ["audio_output.cover"]
+    monkeypatch.setattr("vidgen.audio_only.plan_audio", lambda *a, **k: pytest.fail("the render went on"))
+    with pytest.raises(VidgenError, match="audio_output.cover: file not found: cover.jpg"):
+        render_audio(project)
+    picture = Image.effect_noise((64, 64), 60).convert("RGB")
+    picture.save(cover, "WEBP")   # judged by its content, not its name
+    assert message() == "cover.jpg is a WEBP picture; save it as JPEG or PNG"
+    cover.write_text("no picture", encoding="utf-8")
+    assert message().startswith("cannot read the picture cover.jpg")
+    picture.save(cover, "JPEG")
+    assert cover_problems(project) == []
+    cover.write_bytes(cover.read_bytes()[:800])
+    assert "truncated" in message()
+    picture.save(cover, "PNG")
+    assert cover_problems(project) == []
+
+
+def _probe_file(path: Path) -> dict[str, Any]:
+    command = ["ffprobe", "-v", "error", "-show_format", "-show_streams", "-show_chapters", "-of", "json", str(path)]
+    return json.loads(subprocess.run(command, capture_output=True, check=True).stdout)
+
+
+def _ffmpeg_output(path: Path, *args: str) -> bytes:
+    return subprocess.run(["ffmpeg", "-v", "error", "-i", str(path), *args, "-"], capture_output=True, check=True).stdout
+
+
+@pytest.mark.parametrize("fmt, cover, codec", [("mp3", "cover 100%d ü.jpg", "mjpeg"), ("m4a", "cover.png", "png")])
+def test_player_files_carry_the_chapters_and_the_cover(tmp_path: Path, fmt: str, cover: str, codec: str) -> None:
+    project = _covered(tmp_path, fmt, cover)
+    Image.effect_noise((64, 64), 60).convert("RGB").save(project.root / cover)
+    picture = (project.root / cover).read_bytes()
+    mixed = tmp_path / "mix.wav"
+    write_wav(mixed, np.repeat(_speech(2.0, 1)[:, None], 2, axis=1))
+    chapters = [Chapter("Übung = 1;\n#2", None, "shore", 0.0, 1.2, 1, 2, False), Chapter("第二章", None, "river", 1.2, 2.0, 2, 2, False)]
+    output = write_output(project, mixed, False, {"chapters": [chapter_json(c) for c in chapters]})
+    data = _probe_file(output)
+    assert [(float(c["start_time"]), float(c["end_time"]), c["tags"]["title"]) for c in data["chapters"]] == [(0.0, 1.2, "Übung = 1; #2"), (1.2, 2.0, "第二章")]
+    assert data["format"]["tags"]["title"] == "The Ferry"
+    assert [s["codec_name"] for s in data["streams"] if s["disposition"]["attached_pic"]] == [codec]
+    assert _ffmpeg_output(output, "-map", "0:v", "-c", "copy", "-f", "data") == picture == (project.root / cover).read_bytes()
+    plain = tmp_path / f"plain.{fmt}"
+    encode(mixed, plain, project.config.audio_output, {"title": "The Ferry"})
+    plain_data = _probe_file(plain)
+    assert plain_data["chapters"] == [] and plain_data["format"]["duration"] == data["format"]["duration"]
+    assert _ffmpeg_output(plain, "-map", "0:a", "-f", "md5") == _ffmpeg_output(output, "-map", "0:a", "-f", "md5")
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["mix.wav", "p", plain.name]   # no chapter list left over
+
+
+@pytest.mark.parametrize("fmt, metadata, count", [("mp3", True, 1), ("m4a", True, 1), ("mp3", False, 0), ("ogg", True, 0), ("wav", True, 0)])
+def test_which_files_get_chapters(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, fmt: str, metadata: bool, count: int) -> None:
+    calls: list[list[str]] = []
+    monkeypatch.setattr("vidgen.render.ffmpeg.run_ffmpeg", lambda ffmpeg, args, what: (calls.append(args), Path(args[-1]).write_bytes(b"x")))
+    project = Project.load(_write(tmp_path / "p", {**STORY, "audio_output": {"format": fmt, "bit_depth": 16}, "chapters": {"metadata": metadata}}))
+    write_output(project, tmp_path / "mix.wav", False, {"chapters": [chapter_json(Chapter("One", None, "shore", 0.0, 1.0, 1, 1, False))]})
+    assert len(calls) == 1 and calls[0].count("-map_chapters") == count
 
 
 # ----- measuring and checking ------------------------------------------------------------------------

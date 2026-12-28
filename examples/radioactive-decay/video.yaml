@@ -138,7 +138,7 @@ scenes:
         - {name: A, value: "0.071 Bq/g", meaning: "activity of the hearth's charcoal", source: "illustrative sample"}
       calculations:
         - {name: lambda_C, expr: "ln(2)/t_C", unit: "yr^-1", meaning: "decay constant of carbon-14", symbol: "\\lambda"}
-        - {name: t, expr: "ln(A_0/A)/lambda_C", unit: yr, meaning: age of the charcoal}
+        - {name: t, expr: "ln(A_0/A)/lambda_C", unit: yr, sig: 2, meaning: age of the charcoal}
     beats:
       - text: "The same law dates the past. Living things take up carbon-14 from the air, and stop when they die. Its half-life is five thousand seven hundred and thirty years,"
       - text: "so its decay constant is one point two one times ten to the minus four per year."

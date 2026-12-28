@@ -25,7 +25,9 @@ is not part of its holder's; one with shapes also ``shape``, an umbrella's ``clo
 object of kind ``effect`` named after the symbol, with ``effect`` (the symbol) and ``effect_of``
 (the character); a motion effect (``vidgen.cartoon.motion_effect_shapes.MotionEffect``: dust,
 speed lines, impact stars, a whoosh) one object of kind ``motion_effect`` named after its kind,
-with ``motion_effect`` (the kind) and ``effect_of`` (the character or prop); a particle field
+with ``motion_effect`` (the kind) and ``effect_of`` (the character or prop); the lines a ``mark_as`` action strikes one
+target through with one object of kind ``strike``; the line and heads of a
+``connect`` action's arrow one object of kind ``connector``; a particle field
 (``vidgen.particle_field.ParticleField``) is one object of kind ``particles`` named after its
 kind; a stage's shadows and stars (``vidgen.cartoon.shading``) and puddles are left out. A group with no
 text or image anywhere
@@ -36,7 +38,8 @@ without visible parts is not recorded.
 ``font_px`` (text only) is the 75th percentile of the heights, in output pixels, of the
 object's visible glyphs: about the cap height (≈ 0.7 em) for mixed-case text, the x-height for
 text in lowercase letters without ascenders. A rotated line of text (an axis title turned 90°)
-is measured across its direction; ``rotation`` gives the angle in degrees (0 when level).
+is measured across its direction; ``rotation`` gives the angle in degrees (0 when level). ``cap_px`` (text
+with formulas only) is the cap height of the text around them, less where a tall formula is made smaller.
 """
 
 from __future__ import annotations
@@ -71,6 +74,8 @@ _BERNSTEIN = np.stack([(1 - _SAMPLES) ** 3, 3 * (1 - _SAMPLES) ** 2 * _SAMPLES, 
 _BACKDROP_SAMPLES = 40_000
 #: RGB distance under which a pixel counts as the text's own colour (not its backdrop).
 _TEXT_COLOR_DISTANCE = 60.0
+#: RGB distance under which a pixel counts as the colour of a dimmed text over a backdrop.
+_DIMMED_COLOR_DISTANCE = 12.0
 
 #: The alignment glyphs Manim's ``Code`` appends (invisible) to its first and last line.
 _CODE_SUFFIX = re.compile(r" pA\d+$", re.MULTILINE)
@@ -180,7 +185,8 @@ class LayoutRecorder:
                 "objects": objects,
                 "overlays": [
                     {"id": overlay.id, "type": overlay.config.type, "settled": settled, "skip": list(overlay.lint_skip),
-                     **({"faces": True} if overlay.avoids_faces else {}), **({"reserve": True} if overlay.reserves else {})}
+                     **({"faces": True} if overlay.avoids_faces else {}), **({"reserve": True} if overlay.reserves else {}),
+                     **({"covers": True} if overlay.covers_frame else {})}
                     for overlay, _, settled in shown
                 ],
             }
@@ -427,6 +433,12 @@ class LayoutRecorder:
             if walk.objects and walk.objects[-1]["id"] == self._id(mob):
                 walk.objects[-1].update({"motion_effect": mob.kind, "effect_of": mob.effect_of})
             return
+        if getattr(mob, "is_strike", False):  # a mark_as's lines through one target
+            self._emit_parts(walk, mob, path, name, "strike", [m for m in mob.get_family() if _drawn(m)])
+            return
+        if getattr(mob, "is_connector", False):  # a connect's line and heads
+            self._emit_parts(walk, mob, path, name, "connector", [m for m in mob.get_family() if _drawn(m)])
+            return
         if isinstance(mob, ParticleField):  # one field of particles, named after its kind
             self._emit_parts(walk, mob, path, name or mob.name, "particles", [m for m in mob.get_family() if _drawn(m)])
             return
@@ -483,9 +495,12 @@ class LayoutRecorder:
                 "rotation": rotation,
                 "color": ranked[0] if ranked else None,
                 "colors": ranked,
-                "backdrop": _backdrop(walk.pixels, item["bbox"], ranked),
+                "backdrop": _backdrop(walk.pixels, item["bbox"], ranked, item["opacity"]),
             }
         )
+        cap_share = getattr(mob, "cap_share", None)
+        if cap_share is not None:   # a text with formulas (vidgen.inline_text)
+            item["cap_px"] = _r(item["font_px"] * cap_share)
         walk.objects.append(item)
 
     def _emit_parts(
@@ -714,8 +729,9 @@ def _glyph_heights(parts: list[_Part], one_line: bool) -> tuple[float, list[floa
     return round(angle, 1), [h for h in heights if h > 0]
 
 
-def _backdrop(pixels: np.ndarray, bbox: list[float], text_colors: list[str]) -> str | None:
-    """Most common colour in the text's box in the frame, ignoring the text's own colours.
+def _backdrop(pixels: np.ndarray, bbox: list[float], text_colors: list[str], opacity: float = 1.0) -> str | None:
+    """Most common colour in the text's box in the frame, ignoring the text's own colours, also
+    as they look at ``opacity`` over another colour of the box.
 
     ``None`` when the box is entirely outside the frame.
     """
@@ -741,6 +757,14 @@ def _backdrop(pixels: np.ndarray, bbox: list[float], text_colors: list[str]) -> 
     values, counts = np.unique(bins, return_counts=True)
     colors, counts = np.unique(exact[bins == values[np.argmax(counts)]], return_counts=True)
     best = int(colors[np.argmax(counts)])  # the most common exact colour of the winning group
+    if opacity < 0.95 and len(ink):  # a dimmed bold letter fills most of its box: is it that, over another colour?
+        shades, counts = np.unique(exact, return_counts=True)
+        shades = shades[(counts >= 0.05 * len(exact)) & (shades != best)]
+        behind = (shades[:, None] >> np.array([16, 8, 0]) & 255).astype(np.float64)
+        shown = np.array([best >> 16, best >> 8 & 255, best & 255])
+        off = np.linalg.norm(opacity * ink[:, None, :] + (1 - opacity) * behind - shown, axis=2)
+        if off.size and off.min() < _DIMMED_COLOR_DISTANCE:
+            best = int(shades[np.argmin(off.min(axis=0))])
     return f"#{best:06X}"
 
 

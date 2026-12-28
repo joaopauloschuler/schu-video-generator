@@ -20,6 +20,7 @@ narration timeline (the scenes back to back, no transition overlaps), and the be
 from __future__ import annotations
 
 import json
+from collections.abc import Sequence
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any, Literal
@@ -30,6 +31,7 @@ from PIL import Image
 from vidgen.chapters import chapter_marks
 from vidgen.config import FormatConfig, SceneConfig
 from vidgen.errors import VidgenError
+from vidgen.inline_marks import plain_text
 from vidgen.project import Project
 from vidgen.render.worker import scene_frames_dir, scene_timings_path
 
@@ -162,12 +164,12 @@ def _read_json(path: Path) -> dict[str, Any]:
     return data
 
 
-def scene_title(spec: SceneConfig) -> str | None:
-    """The scene's on-screen title for alt text: the first text param of :data:`TITLE_PARAMS`."""
-    for key in TITLE_PARAMS:
+def scene_title(spec: SceneConfig, params: Sequence[str] = TITLE_PARAMS) -> str | None:
+    """The scene's on-screen title: the first text param of ``params`` (the default ones are for alt text)."""
+    for key in params:
         value = spec.params.get(key)
         if isinstance(value, str) and value.strip():
-            return " ".join(value.split())
+            return " ".join(plain_text(value).split())
     return None
 
 
@@ -245,7 +247,7 @@ def deck_frames(
     near-identical slides of a scene; ``jobs``: scenes rendered in parallel; ``force``: render
     every scene again.
     """
-    from vidgen.render.pipeline import render_scenes
+    from vidgen.render.pipeline import add_reused_warnings, render_scenes
     from vidgen.storyboard import scene_starts, stills_current
 
     if mode not in DECK_MODES:
@@ -260,6 +262,7 @@ def deck_frames(
     ids = [s.id for s in source.config.scenes]
     to_render = [sid for sid in ids if force or not stills_current(source, preview, sid, per_beat)]
     runs = render_scenes(source, preview, to_render, jobs=jobs, frames=per_beat)
+    add_reused_warnings(source, preview, runs, ids)
     deck = Deck(
         project=project,
         format=source.render_format(preview),

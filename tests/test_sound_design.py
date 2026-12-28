@@ -350,6 +350,20 @@ def test_stage_sounds_without_pictures(tmp_path: Path) -> None:
         assert stage_sounds(off, _slots(off)[0]) == ([], [])
 
 
+def test_stage_actions_in_the_pause_come_before_the_next_line(tmp_path: Path) -> None:
+    """Also when the gap is shorter than the video's pad: the light of the next line stays the last one."""
+    data = {**STAGE, "narration": {"pad": 3.0}, "pacing": {"line": 0.7}, "audio": {"scene_sounds": True}, "scenes": [
+        {"id": "hill", "type": "stage", "params": {"characters": ["pip"], "light": "day"}, "beats": [
+            {"text": "now stop here please", "actions": [{"light": "sunset", "at": "@stop+3.5s"}, {"emote": "pip", "to": "surprised", "at": "@stop+3s"}]},
+            {"text": "and now the morning has come again over all of the quiet hills", "actions": [{"light": "day"}]}]}]}
+    project = Project.load(_write(tmp_path / "p", data))
+    with extensions.project_session(project):
+        (hill,) = plan_audio(project).scenes
+    following = hill.beats[1].start
+    assert [(e.sound, e.time) for e in hill.events] == [("pop", pytest.approx(following - 0.1))]
+    assert [(a["bed"], a["end"]) for a in hill.ambience][-1] == ("birdsong", pytest.approx(hill.duration))
+
+
 @pytest.mark.slow
 def test_stage_sounds_in_the_render(tmp_path: Path) -> None:
     data = {**STAGE, "audio": {"scene_sounds": True}}
@@ -380,9 +394,10 @@ def test_clip_sound(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
         {"id": "s", "type": "video_clip", "params": {"path": "assets/a.mp4"}, "duration": 2.0}]}
     project = Project.load(_write(tmp_path / "p", data))
     slots = [SceneSlot(spec, 0.0, 4.0) for spec in project.config.scenes]
+    slots[0].beats.append(BeatSlot(project.config.scenes[0].beats[0], 0.0, 2.0, 2.0))
     assert clip_sound(project, slots[1], tmp_path / "clips") is None
     assert clip_sound(project, slots[0], tmp_path / "clips") == tmp_path / "clips" / "c.wav"
-    assert calls[0]["timing"].speed == pytest.approx(1.0) and calls[0]["volume"] == 0.25 and calls[0]["timing"].start == 1.0
+    assert calls[0]["timing"].speed == pytest.approx(4 / 2.3) and calls[0]["volume"] == 0.25 and calls[0]["timing"].start == 1.0
     clip_sound(project, slots[2], tmp_path / "clips")
     assert calls[1]["volume"] == 1.0                                                                                    # a silent scene: as recorded
     _voice_all(project)

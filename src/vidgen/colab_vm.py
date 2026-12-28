@@ -8,7 +8,11 @@ Actions (``--env`` values stay set in the kernel, so every call passes all the k
 - ``state``: the installed vidgen's hash, whether its setup runs, the arguments the running
   ComfyUI was started with (:func:`comfy_args`) and its and its VRAM sampler's PIDs (:func:`comfy_pids`), and with ``VIDGEN_PROJECT`` the project's files
   (path -> SHA-256, ``VIDGEN_EXCLUDE`` top folders left out) and its run;
-- ``begin``: once per run id ``VIDGEN_RUN`` (a repeat only reports the run): with ``VIDGEN_HASH``,
+- ``leftover``: the ``leftover`` results of the project's last run when they never came back (its id
+  and their tar, :func:`leftover`); an error while that run is still going on;
+- ``returned``: note that the results of run ``VIDGEN_RUN`` are on the local side;
+- ``begin``: once per run id ``VIDGEN_RUN`` (a repeat only reports the run): stop with the
+  ``leftover`` results, before anything in the project changes; with ``VIDGEN_HASH``,
   stop unless the installed vidgen has that hash; extract ``VIDGEN_ARCHIVE`` (.tar or .tar.gz)
   into the project ``VIDGEN_PROJECT``; with ``VIDGEN_CHECK``, stop with the ``missing`` files
   when the project's files differ from the archive's ``.vidgen-remote/want.json`` (path ->
@@ -16,11 +20,9 @@ Actions (``--env`` values stay set in the kernel, so every call passes all the k
   ``KEY=VALUE`` lines of ``/content/vidgen.env`` (written by ``setup_vidgen.sh``, e.g.
   ``VIDGEN_WEBGL=gpu``) added to its environment, and ``VIDGEN_WEBGL`` set to ``VIDGEN_RUN_WEBGL``
   when that is given (``vidgen remote`` passes this computer's ``VIDGEN_WEBGL``, :func:`child_env`);
-- ``poll``: the run's log from byte ``VIDGEN_OFFSET``, and when it is done its exit code and
-  stdout; with ``VIDGEN_PACK``, also the project's files after the run and, when it succeeded, one
-  ``.vidgen-remote/result.tar`` of the files to bring back (:func:`bring_back`); with
-  ``VIDGEN_NAMED`` (the rsync sync), when it succeeded, only the files its JSON document names
-  (:func:`named_files`);
+- ``poll``: the run's log from byte ``VIDGEN_OFFSET``, and when it is done its exit code, its
+  stdout and, whatever the exit code, one ``.vidgen-remote/result.tar`` of the files to bring back
+  (:func:`results`); with ``VIDGEN_LIST``, also the project's files after the run;
 - ``fetch`` (files up, :mod:`vidgen.colab_transfer`): ``curl`` in a detached job gets the files
   ``VIDGEN_FILES`` (``name``, ``dest``, ``sha256``) from ``VIDGEN_URL`` (this computer's tunnel
   and secret path); a repeat waits for it, a new ``VIDGEN_ATTEMPT`` starts it again; a file is put
@@ -55,7 +57,11 @@ ENV_FILE = CONTENT / "vidgen.env"
 RUN_DIR = ".vidgen-remote"
 WANT = RUN_DIR + "/want.json"
 RESULT = "result.tar"
-ALWAYS_SKIPPED = ("__pycache__", ".git", RUN_DIR)
+# The last run's id, its left-out folders and the size and mtime of every other file as it started.
+BEFORE = "before.json"
+# The id of the last run whose results are on the local side.
+RETURNED = "run.returned"
+ALWAYS_SKIPPED = ("__pycache__", ".git", ".takes", RUN_DIR)
 LOG_CHUNK = 64_000
 OUT_LIMIT = 4_000_000
 # Runs the command with stdout and stderr in files, then writes its exit code (argv: out log rc cmd...).
@@ -422,17 +428,23 @@ def log_info(path, tail_lines=15, max_bytes=200_000):
     return {"exists": True, "milestones": [ln for ln in lines if ln.startswith("###")], "tail": lines[-tail_lines:]}
 
 
-def file_hashes(root, exclude):
-    """Relative POSIX path -> SHA-256 of every file under ``root``, top folders in ``exclude`` left out."""
-    hashes = {}
-    if not root.is_dir():
-        return hashes
-    for path in root.rglob("*"):
+def project_files(root, exclude):
+    """``(relative POSIX path, path)`` of every file under ``root``, top folders in ``exclude`` left out."""
+    for path in root.rglob("*") if root.is_dir() else ():
         rel = path.relative_to(root)
-        if rel.parts[0] in exclude or any(part in ALWAYS_SKIPPED for part in rel.parts) or not path.is_file():
-            continue
-        hashes[rel.as_posix()] = hashlib.sha256(path.read_bytes()).hexdigest()
-    return hashes
+        if rel.parts[0] not in exclude and not any(part in ALWAYS_SKIPPED for part in rel.parts) and path.is_file():
+            yield rel.as_posix(), path
+
+
+def file_hashes(root, exclude):
+    """Relative POSIX path -> SHA-256 of :func:`project_files`."""
+    return {rel: hashlib.sha256(path.read_bytes()).hexdigest() for rel, path in project_files(root, exclude)}
+
+
+def file_stamps(root, exclude):
+    """Relative POSIX path -> ``[size, mtime_ns]`` of :func:`project_files`."""
+    stats = ((rel, path.stat()) for rel, path in project_files(root, exclude))
+    return {rel: [stat.st_size, stat.st_mtime_ns] for rel, stat in stats}
 
 
 def pid_alive(pid, proc=Path("/proc")):
@@ -502,6 +514,28 @@ def missing_files(project, want):
     return missing
 
 
+def leftover(env, proc=Path("/proc")):
+    """``{"leftover": {"run": id, **pack}}`` when the project's last run made files that never came
+    back, else ``{}``; ``{"error": ...}`` while that run is going on."""
+    project = Path(env["VIDGEN_PROJECT"])
+    status = run_status(project, proc)
+    if status["running"]:
+        return {"error": f"run {status['id']} is still going on in {project}; wait for it (no project file was sent)"}
+    marker = project / RUN_DIR / RETURNED
+    if status["id"] is None or (marker.is_file() and marker.read_text(encoding="utf-8") == status["id"]):
+        return {}
+    packed = pack(project, results(project))
+    if not packed["files"]:   # noted now: the files sent next are not that run's results
+        returned({**env, "VIDGEN_RUN": status["id"]})
+        return {}
+    return {"leftover": {"run": status["id"], **packed}}
+
+
+def returned(env, proc=Path("/proc")):
+    (Path(env["VIDGEN_PROJECT"]) / RUN_DIR / RETURNED).write_text(env["VIDGEN_RUN"], encoding="utf-8")
+    return {"returned": env["VIDGEN_RUN"]}
+
+
 def begin(env, proc=Path("/proc")):
     if env.get("VIDGEN_SECRET") and CLOUDFLARED.is_file():
         serve_start(env["VIDGEN_SECRET"], proc=proc)   # the results' tunnel starts while the run goes on
@@ -509,8 +543,9 @@ def begin(env, proc=Path("/proc")):
     status = run_status(project, proc)
     if status["id"] == env["VIDGEN_RUN"]:
         return {"started": False, "run": status}
-    if status["running"]:
-        return {"error": f"run {status['id']} is still going on in {project}; wait for it"}
+    unreturned = leftover(env, proc)
+    if unreturned:
+        return {"started": False, **unreturned}
     if env.get("VIDGEN_HASH"):
         vidgen = vidgen_state(proc)
         if vidgen["hash"] != env["VIDGEN_HASH"]:
@@ -558,6 +593,9 @@ def start(env, proc=Path("/proc")):
     run.mkdir(parents=True, exist_ok=True)
     for name in ("run.rc", "run.out", "run.log", "run.pid", RESULT):
         (run / name).unlink(missing_ok=True)
+    exclude = excluded(env)
+    before = {"run": run_id, "exclude": sorted(exclude), "files": file_stamps(project, exclude)}
+    (run / BEFORE).write_text(json.dumps(before), encoding="utf-8")
     (run / "run.id").write_text(run_id, encoding="utf-8")
     command = [env["VIDGEN_BIN"], *json.loads(env["VIDGEN_ARGS"])]
     child = subprocess.Popen([sys.executable, "-c", WRAPPER, str(run / "run.out"), str(run / "run.log"),
@@ -584,17 +622,21 @@ def poll(env, proc=Path("/proc")):
         cut = data.rfind(b"\n") + 1
         data = data[:cut] if cut else data
     reply = {"run": status, "log": data.decode("utf-8", "replace"), "offset": offset + len(data), "done": done}
-    if done and (run / "run.out").is_file():
-        reply["out"] = (run / "run.out").read_bytes()[:OUT_LIMIT].decode("utf-8", "replace")
-    if done and env.get("VIDGEN_NAMED") and status["rc"] == 0:
-        reply["named"] = named_files(reply.get("out", ""), project)
-    if done and env.get("VIDGEN_PACK"):
-        reply["files"] = file_hashes(project, excluded(env))
-        if status["rc"] == 0:
-            want_file = project / WANT
-            want = json.loads(want_file.read_text(encoding="utf-8")) if want_file.is_file() else {}
-            reply["result"] = pack(project, bring_back(reply.get("out", ""), project, reply["files"], want))
+    if done:
+        reply["out"] = run_out(project)
+        if env.get("VIDGEN_LIST"):
+            reply["files"] = file_hashes(project, excluded(env))
+        try:
+            reply["result"] = pack(project, results(project))
+        except OSError as exc:   # e.g. a full disk: the local side still gets the exit code
+            reply["result"] = {"problem": f"{type(exc).__name__}: {exc}"}
     return reply
+
+
+def run_out(project):
+    """The last run's stdout ("" without one)."""
+    out = project / RUN_DIR / "run.out"
+    return out.read_bytes()[:OUT_LIMIT].decode("utf-8", "replace") if out.is_file() else ""
 
 
 def pack(project, relpaths):
@@ -604,7 +646,7 @@ def pack(project, relpaths):
     target = project / RUN_DIR / RESULT
     target.parent.mkdir(parents=True, exist_ok=True)
     partial = target.with_suffix(".tmp")
-    with tarfile.open(partial, "w") as tar:
+    with tarfile.open(partial, "w", dereference=True) as tar:
         for rel in relpaths:
             tar.add(project / rel, arcname=rel)
     os.replace(partial, target)
@@ -638,20 +680,26 @@ def named_files(out, project):
     named = []
     for text in _strings(doc):
         rel = text[len(prefix):] if text.startswith(prefix) else ""
-        if rel and (not rel.startswith("build/") or text == timings) and rel not in named and Path(text).is_file():
+        if not rel or ".." in Path(rel).parts:   # e.g. <project>/../shared/logo.png is not in the project
+            continue
+        if (not rel.startswith("build/") or text == timings) and rel not in named and Path(text).is_file():
             named.append(rel)
     return named
 
 
-def bring_back(out, project, after, want):
-    """What a run sends back: the files its JSON document names, then the files outside the
-    left-out folders (``after``, path -> SHA-256) that differ from what was sent (``want``)."""
-    changed = [rel for rel, digest in sorted(after.items()) if want.get(rel) != digest]
-    return list(dict.fromkeys(named_files(out, project) + changed))
+def results(project):
+    """What the last run sends back: the files its JSON document names and the files outside the
+    left-out folders, without those unchanged since it started ([] when :data:`BEFORE` is not of that run)."""
+    before = _read_json(project / RUN_DIR / BEFORE)
+    if not before or before["run"] != run_status(project)["id"]:
+        return []
+    after = file_stamps(project, before["exclude"])
+    made = dict.fromkeys(named_files(run_out(project), project) + sorted(after))
+    return [rel for rel in made if rel not in after or after[rel] != before["files"].get(rel)]
 
 
-ACTIONS = {"state": state, "begin": begin, "poll": poll, "fetch": fetch, "serve": serve, "unserve": unserve,
-           "cloudflared": install_cloudflared}
+ACTIONS = {"state": state, "leftover": leftover, "returned": returned, "begin": begin, "poll": poll, "fetch": fetch,
+           "serve": serve, "unserve": unserve, "cloudflared": install_cloudflared}
 
 
 def main(env):

@@ -63,7 +63,7 @@ class Metabolism(NarratedScene):
     mid_still_actions = frozenset({"advance"})
 
     class Params(SceneParams):
-        title: TranslatableStr = ""
+        title: TranslatableWords = ""
         """Title (in the header band at the top)."""
         process: str
         """glycolysis, link_reaction, tca (the citric acid cycle), etc (electron transport chain and ATP synthase), light_reactions."""
@@ -178,7 +178,7 @@ class Metabolism(NarratedScene):
             self.target(name, mob)
 
         def first() -> list[Animation]:
-            return ([FadeIn(title)] if title is not None else []) + [FadeIn(self.everything)]
+            return self.entrance("title") + [FadeIn(self.everything)]
 
         self.reveal([first], fraction=0.8, cap=1.2)
         self.finish()

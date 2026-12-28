@@ -41,6 +41,8 @@ if TYPE_CHECKING:
 IMAGEGEN_PROVIDERS: tuple[str, ...] = ("openai", "openrouter")
 #: Where generated pictures are stored, relative to the project.
 GENERATED_DIR = Path("assets") / "generated"
+#: The folder of the pictures a new one replaced (``<stem>-<sha1[:12]>``), in the folder of that picture.
+REPLACED_DIR = ".replaced"
 #: Version of the cache key's inputs (bumped if they change: every picture would be "missing").
 KEY_VERSION = 1
 
@@ -199,6 +201,9 @@ class SceneImage:
     request: ImageRequest
     #: The scene's validated params (``simplify`` of a vector picture is read from them).
     params: Any = None
+    #: The key of the same request in the other ``format`` (``None``: another model makes that one, or
+    #: the provider has one format).
+    other_format_key: str | None = None
 
     @property
     def location(self) -> str:
@@ -229,7 +234,10 @@ class PriceQuote:
 class ImageProvider(Protocol):
     """What ``vidgen imagegen`` needs from an image-generation provider. Constructing one needs
     no key. A provider may also have ``check_requests(requests)``: called once before the first
-    paid request, it raises ``VidgenError`` for options the model does not take."""
+    paid request, it raises ``VidgenError`` for options the model does not take; and both
+    ``request_picture(request) -> bytes`` (the paid reply as received, without the key) and
+    ``parse(body, request) -> GeneratedPicture``: vidgen then keeps the reply in a file before
+    ``parse`` can refuse it (:mod:`vidgen.imagegen.received`)."""
 
     name: str
 
@@ -406,7 +414,10 @@ def find_images(project: Project) -> list[SceneImage]:
         for name in type(params).model_fields:
             value = getattr(params, name)
             if isinstance(value, GenerateImage):
-                found.append(SceneImage(spec.id, i, name, value, image_request(project, value, cartoon=cartoon), params))
+                request = image_request(project, value, cartoon=cartoon)
+                other = image_request(project, value.model_copy(update={"format": "png" if value.format == "svg" else "svg"}), cartoon=cartoon)
+                same_model = request.provider == "openrouter" and other.model == request.model
+                found.append(SceneImage(spec.id, i, name, value, request, params, other.key if same_model else None))
     return found
 
 
@@ -550,17 +561,18 @@ def images_summary(images: list[SceneImage]) -> str:
 # ----- the provider ------------------------------------------------------------------------------
 
 
-def get_image_provider(project: Project) -> ImageProvider:
-    """The provider of the project's ``imagegen:`` section."""
+def get_image_provider(project: Project, *, retries: int = 3) -> ImageProvider:
+    """The provider of the project's ``imagegen:`` section, sending a request that failed again at most
+    ``retries`` times."""
     cfg = project.config.imagegen
     if cfg.provider == "openai":
         from vidgen.imagegen.openai import OpenAIImageProvider
 
-        return OpenAIImageProvider()
+        return OpenAIImageProvider(retries=retries)
     if cfg.provider == "openrouter":
         from vidgen.imagegen.openrouter import OpenRouterImageProvider
 
-        return OpenRouterImageProvider()
+        return OpenRouterImageProvider(retries=retries)
     raise VidgenError(f"unknown imagegen provider {cfg.provider!r}; available: {', '.join(IMAGEGEN_PROVIDERS)}")
 
 

@@ -303,8 +303,8 @@ def _texts(spec: SceneConfig, params: Any) -> list[tuple[str, str, bool]]:
             out.append((f"objects[{k}].label", obj.label, False))
     for beat in spec.beats:
         for act in beat.actions:
-            label = act.options.get("label")
-            if isinstance(label, str):
+            label = act.own_text
+            if label is not None:
                 out.append((f"beat '{beat.id}' {act.action} label", label, False))
     return out
 

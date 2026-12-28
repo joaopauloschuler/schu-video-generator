@@ -11,7 +11,7 @@ from pydantic import Field, field_validator, model_validator
 
 from vidgen.cellworld.model import did_you_mean
 from vidgen.scene import SceneParams, ThemeColor
-from vidgen.translation import TranslatableStr
+from vidgen.translation import TranslatableStr, TranslatableWords
 
 #: Shapes an object can have (``group`` draws nothing: its children move with it; ``standin`` is a
 #: character stand-in: a capsule with a nose showing where it faces, and a name above it).
@@ -251,7 +251,7 @@ class Object3D(SceneParams):
 class Scene3DParams(SceneParams):
     """Params of the ``3d`` scene type."""
 
-    title: TranslatableStr = ""
+    title: TranslatableWords = ""
     """Heading over the 3D picture (on a plate at the top)."""
     background: ThemeColor | None = None
     """Colour behind the objects (theme token or #hex; default: the theme's background)."""

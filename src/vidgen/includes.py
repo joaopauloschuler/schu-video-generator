@@ -1,7 +1,7 @@
 """Shared casts and sets: ``include:`` files and named ``sets:``. No manim.
 
 A project's config may start from other files: ``include: [cast.yaml, ../shared/sets.yaml]``
-(paths relative to the file that names them) holding ``characters``, ``voices``, ``sets``,
+(paths relative to the file that names them) holding ``vars``, ``characters``, ``voices``, ``sets``,
 ``variants`` (e.g. the Shorts ``vidgen shorts suggest`` writes) and their own ``include``. :func:`read_project_config` reads them and merges them with
 :func:`merge_config`: a file's includes first, then the file; the project's own keys last, so they
 win. Mappings merge key by key, ``characters`` entries by name (an entry of a later file changes
@@ -31,9 +31,10 @@ import yaml
 
 from vidgen.cartoon.stage import numbered_names, prop_default_name
 from vidgen.errors import Problem, VidgenError
+from vidgen.yamlload import unshared_copy
 
 #: Top-level keys an included file may hold.
-INCLUDABLE_KEYS: tuple[str, ...] = ("include", "characters", "voices", "sets", "variants")
+INCLUDABLE_KEYS: tuple[str, ...] = ("include", "vars", "characters", "voices", "sets", "variants")
 #: Set params that are one choice: a stage that gives any of them drops all of the set's.
 BACKGROUND_KEYS = frozenset({"image", "generate", "background"})
 #: A stage's indoor set: another choice of backdrop, see :func:`apply_set`.
@@ -63,13 +64,15 @@ class Origin:
 class ConfigSource:
     """A project's config as read with its includes: the merged raw mapping (``include`` kept,
     ``set`` not yet applied), the included files in the order merged, the :class:`Origin` of
-    each location written in an included file or moved by a merge, and the files the included
-    files name (SVGs, pictures; for fingerprints)."""
+    each location written in an included file or moved by a merge, the files the included
+    files name (SVGs, pictures; for fingerprints), and the CSV files its ``vars:`` were read from
+    (:func:`vidgen.data_files.expand_variables`) with the first config location of each."""
 
     data: Any
     files: tuple[Path, ...] = ()
     origins: dict[str, Origin] = field(default_factory=dict)
     named_files: tuple[Path, ...] = ()
+    data_files: dict[Path, str] = field(default_factory=dict)
 
 
 # ----- locations ------------------------------------------------------------------------------------
@@ -117,7 +120,7 @@ def attributed(problems: Iterable[Problem], origins: Mapping[str, Origin]) -> li
     for problem in problems:
         if origins and problem.location and problem.file is None:
             origin = origin_of(problem.location, origins)
-            problem = replace(problem, location=origin.location, file=origin.file)
+            problem = replace(problem, location=origin.location, file=origin.file, merged_location=problem.location)
         if problem not in out:
             out.append(problem)
     return out
@@ -416,7 +419,7 @@ def project_relative(path: Path, root: Path) -> str:
 def _rebased(body: dict[str, Any], folder: Path, root: Path, named: list[Path]) -> dict[str, Any]:
     """``body`` (an included file in ``folder``) with its file paths made relative to the project
     ``root`` (``named`` collects them)."""
-    body = copy.deepcopy(body)
+    body = unshared_copy(body)
 
     def walk(node: Any, path: Sequence[str]) -> None:
         if not path:

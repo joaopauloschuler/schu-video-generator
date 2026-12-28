@@ -99,8 +99,8 @@ def _screen_texts(spec: Any, params: Any) -> list[tuple[str, str]]:
         out.append(("title", title))
     for beat in spec.beats:
         for act in beat.actions:
-            label = act.options.get("label")
-            if isinstance(label, str):
+            label = act.own_text
+            if label is not None:
                 out.append((f"beat '{beat.id}' {act.action} label", label))
     return out
 

@@ -1,0 +1,51 @@
+#workbench #yardCinema, #workbench #flightCinema { color:var(--cyan) }
+#workbench #bay .viewbar { container-type:inline-size }
+@container (max-width:435px) {
+  #workbench #hint { display:none }
+  #workbench #out { margin-left:auto }
+}
+@container (max-width:290px) {
+  #workbench #interior svg, #workbench #yardCinema svg { display:none }
+}
+#cinemaDialog {
+  width:min(940px,96vw);
+  max-height:96dvh;
+  padding:14px;
+}
+#cinemaDialog .row { margin-bottom:9px }
+dialog#cinemaDialog[open] .row button { flex:none; white-space:nowrap }
+#cinemaDialog #cinemaScreen {
+  display:block;
+  width:100%;
+  max-height:max(100px,calc(94dvh - 200px));
+  object-fit:contain;
+  background:#040e19;
+  border-radius:7px;
+  margin-bottom:9px;
+}
+#cinemaDialog #cinemaPlay { width:70px }
+#cinemaDialog #cinemaSeek {
+  flex:1;
+  margin:0;
+  padding:0;
+  border:none;
+  background:transparent;
+  accent-color:var(--amber);
+  cursor:pointer;
+  touch-action:none;
+}
+#cinemaDialog time { font:13px var(--mono); color:var(--cyan); text-align:right; min-width:13ch }
+#cinemaDialog #cinemaView { margin-right:0 }
+#cinemaDialog #cinemaAspect { margin-right:auto }
+#cinemaDialog #cinemaStatus { font-size:13px }
+@media (max-width:500px) {
+  #cinemaDialog { padding:10px }
+  #cinemaDialog .row { flex-wrap:wrap; gap:5px }
+  dialog#cinemaDialog[open] .row :is(button,select) { flex:1 1 40%; min-height:40px; margin:0 }
+  #cinemaDialog #cinemaScreen { max-height:max(105px,calc(94dvh - 280px)) }
+  #cinemaDialog .row :is(#cinemaClose,#cinemaPlay) { flex:none }
+  #cinemaDialog time { font-size:12px }
+}
+@media(max-width:360px) {
+  #flightDeck.expedition .flight-nav, #flightDeck.expedition .flight-views { justify-content:center; width:100% }
+}

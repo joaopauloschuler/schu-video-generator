@@ -1,0 +1,179 @@
+import { Euler, Quaternion } from '../../src/vidgen/data/three/three.core.js';
+import { CATALOG, PITCH } from './yard-blueprint.mjs';
+import { REACH, evaDistance, inspectFlight, worldDirection } from './yard-flight.mjs';
+import { el, node, number } from './yard-ui.mjs';
+
+const percent = x => Math.round(100*x)+'%';
+const metres = n => Math.abs(n)>=10000 ? number(n/1000,1)+' km' : number(n,1)+' m';
+const velocity = n => n.toFixed(Math.abs(n)<10 ? 2 : 1)+' m/s';
+const degrees = angle => Math.round(angle*180/Math.PI);
+const two = n => String(Math.floor(n)).padStart(2,'0');
+const health = value => value===1 ? 'Intact' : value ? Math.floor(value*100)+'%' : 'Destroyed';
+
+function write(id,text) {
+  const item = el(id);
+  if (item.textContent!==text) item.textContent=text;
+}
+
+function measure(f,approach) {
+  const air = f.environment==='air';
+  const {x,y,z} = new Euler().setFromQuaternion(new Quaternion(...f.quaternion),'YXZ');
+  const nose = worldDirection(f,[0,0,-1]);
+  const forward = f.velocity.reduce((n,v,i) => n + v*nose[i],0);
+  write('flightTime',two(f.elapsed/60)+':'+two(f.elapsed%60));
+  write('flightSpeed',velocity(Math.hypot(...f.velocity)));
+  write('flightRangeLabel',approach?.label ?? (air ? 'Altitude' : 'Range'));
+  write('flightRange',approach ? approach.range.toFixed(2)+' m' : metres(air ? f.position[1] : Math.hypot(...f.position)));
+  write('flightRateLabel',approach ? 'Closing' : air ? 'Climb' : 'Forward');
+  write('flightRate',velocity(approach?.closing ?? (air ? f.velocity[1] : forward)));
+  write('flightPitch',degrees(x)+'°');
+  write('flightHeading',((360-degrees(y))%360)+'°');
+  write('flightBank',degrees(-z)+'°');
+  write('flightHeat',percent(f.heat));
+  el('flightHeat').className = f.heat>=1 ? 'error' : f.heat>.8 ? 'warn' : '';
+}
+
+function readings(f,report) {
+  const r = f.readings;
+  const c = report.contra;
+  const rows = [
+    ['Battery',number(f.batteryKWh,2)+' kWh'],
+    ['Draw / supply',number(r?.powerKW ?? 0,1)+' / '+number(report.outputKW,1)+' kW'],
+    ...(c ? [
+      ['Air density',number(c.densityKgM3,3)+' kg/m³'],
+      ['Heat intake',number(c.heatDrawKW,1)+' kW'],
+      ['Generation',number(c.outputKW,1)+' kW'],
+      ['Roller heat',number(c.wasteKW,1)+' kW'],
+      ['Antigravity',number(c.liftN/1000,2)+' kN'],
+    ] : []),
+    ['Drive power',percent(r?.allocation.drive ?? 1)],
+    ['Cooling power',percent(r?.allocation.cooling ?? 1)],
+    ['Systems power',percent(r?.allocation.systems ?? 1)],
+    ['Thrust',number(r?.thrustN ?? 0)+' N'],
+    ['Joint load',percent(r?.loadRatio ?? 0)],
+    ...Object.entries(report.propellant).map(([kind,kg]) => [kind==='mono' ? 'RCS' : kind, number(kg,2)+' kg']),
+  ];
+  el('flightReadings').replaceChildren(...rows.flatMap(([name,value]) => [node('dt',name),node('dd',value)]));
+  write('flightWarning',report.errors[0] || report.warnings[0] || '');
+}
+
+function field(f,c) {
+  el('fieldControl').hidden = !c || !!f.eva;
+  if (!c || f.eva) return;
+  const hover = f.field==='hover';
+  const vacuum = !c.densityKgM3;
+  el('flightHover').setAttribute('aria-pressed',hover);
+  el('flightHover').disabled = el('flightField').disabled = vacuum || !c.intakeKW;
+  el('flightField').value = vacuum || !c.intakeKW ? 0 : Math.round(100*c.level);
+  write('fieldPercent',vacuum || !c.intakeKW ? 'Off' : percent(c.level));
+  write('fieldAir',vacuum ? 'Vacuum' : number(c.temperatureK-273.15,1)+' °C · '+number(c.heatDrawKW)+' kW heat');
+  write('fieldPower','→ '+number(c.outputKW)+' kW electric');
+  write('fieldLift',number(c.liftN/1000,1)+' kN lift · '+percent(c.relief)+' of weight');
+}
+
+function targets(f,selected) {
+  for (const id of ['flightTarget','flightPart']) {
+    const select = el(id);
+    const parts = [...f.blueprint.parts].sort((a,b) => (f.health[a.id]===1) - (f.health[b.id]===1));
+    select.replaceChildren(new Option('Select a block',''),...parts.map(({id,type}) =>
+      new Option((f.health[id]<1 ? '⚠ ' : '')+CATALOG[type].name+' · '+id,id)));
+    select.value = selected ?? '';
+  }
+}
+
+function suit(f,part) {
+  const home = evaDistance(f), distance = part ? evaDistance(f,part.id) : home;
+  const offset = (part ? part.at.map(n => n*PITCH) : f.eva.hatch).map((n,i) => n-f.eva.position[i]);
+  const directions = offset.map((value,i) => {
+    const label = (value<0 ? ['Left','Down','Fwd'] : ['Right','Up','Back'])[i];
+    return Math.abs(value)>.1 ? label+' '+Math.abs(value).toFixed(1) : '';
+  }).filter(Boolean);
+  const damaged = part && f.health[part.id]<1;
+  write('flightReach',(part ? health(f.health[part.id]) : 'Hatch')+' · '+metres(distance));
+  write('flightHatch','Hatch '+metres(home)+' · Tether '+metres(f.eva.tetherM));
+  write('flightDirection',distance>REACH ? directions.join(' · ')+' m' : damaged ? 'In repair range' : 'In reach');
+  el('flightRepair').disabled = !damaged || distance>REACH;
+  el('flightBoard').disabled = home>REACH;
+}
+
+/** Keep the flight window clear of the header, controls and any wide-screen side panels. */
+export function flightInsets() {
+  const window = el('flightWindow');
+  const rect = window.getBoundingClientRect();
+  const {height,top} = el('flightDeck').getBoundingClientRect();
+  const side = id => getComputedStyle(el(id)).position==='absolute' ? 0 : el(id).offsetWidth;
+  const context = el('flightContext');
+  const overlay = getComputedStyle(context).getPropertyValue('--inset-top') ? context.offsetHeight : 0;
+  return { top:rect.top-top+overlay, bottom:height-rect.bottom+top, left:side('flightContext'), right:side('flightSystems') };
+}
+
+export function createHud(s) {
+  const f = s.flight;
+  const pads = [...el('flightDeck').querySelectorAll('[data-hold]')];
+  let blueprint, damage, nextUpdate = 0, blocked;
+  write('flightTitle',s.options.title ?? f.blueprint.name);
+  write('flightLabel',(s.options.label ?? 'Flight')+' · '+(f.environment==='air' ? 'Air' : 'Orbit'));
+  el('flightRetry').hidden = !s.options.retry;
+  el('flightDrill').hidden = el('flightDrillHint').hidden = !s.options.trial || f.environment!=='orbit';
+  el('flightContextToggle').hidden = !s.options.context;
+  write('flightContextToggle',s.options.context ?? '');
+
+  function update(now=0) {
+    if (now && now<nextUpdate) return;
+    nextUpdate=now+90;
+    const eva = !!f.eva, locked = s.locked;
+    const report = inspectFlight(f), air = f.environment==='air';
+    const damaged = f.blueprint.parts.filter(p => f.health[p.id]<1);
+    if (s.selected && !(s.selected in f.health)) s.select(null);
+    if (blueprint!==f.blueprint || damage!==damaged.length) {
+      blueprint=f.blueprint;
+      damage=damaged.length;
+      targets(f,s.selected);
+      write('flightSystemsToggle',damage ? 'Damage '+damage : 'Systems');
+      el('flightSystemsToggle').classList.toggle('warn',!!damage);
+    }
+    const part = blueprint.parts.find(p => p.id===s.selected);
+    measure(f,s.approach);
+    field(f,report.contra);
+    write('flightFuel',number(report.fuelKg,report.fuelKg<100 ? 1 : 0)+' kg');
+    write('flightPercent',percent(s.throttle));
+    el('flightThrottle').value = Math.round(100*s.throttle);
+    write('flightPause',s.paused ? 'Resume' : 'Pause');
+    el('flightPause').classList.toggle('primary',s.paused && !locked);
+    el('flightPause').disabled = locked;
+    if (blocked!==locked) {
+      el('flightBase').inert = locked;
+      el('flightPriority').disabled = el('flightDrill').disabled = locked;
+      blocked=locked;
+    }
+    el('flightEngine').hidden = el('flightTurn').hidden = eva;
+    el('flightSuit').hidden = el('flightTether').hidden = !eva;
+    el('flightAssist').setAttribute('aria-pressed',s.controls.assist);
+    el('flightEVA').hidden = air;
+    el('flightStage').hidden = !report.stage;
+    write('flightStage','Stage '+report.stage);
+    const chute = blueprint.parts.some(p => p.type==='parachute' && f.health[p.id]);
+    el('flightChute').hidden = !air || !chute;
+    el('flightChute').disabled = f.chute;
+    write('flightChute',f.chute ? 'Deployed' : 'Chute');
+    for (const pad of pads) {
+      const code = pad.dataset.hold;
+      pad.classList.toggle('firing',s.controls.active(code));
+      pad.disabled = s.paused || (!eva && !report.rcsN && (pad.parentElement===el('flightMove') || code==='KeyB'));
+    }
+    if (eva) suit(f,part);
+    if (!el('flightSystems').hidden) {
+      el('flightPriority').value = f.priority;
+      write('flightHealth',part ? 'Condition · '+health(f.health[part.id]) : 'Tap a block to inspect it.');
+      readings(f,report);
+    }
+    const state = f.result==='Crashed' ? 'Crashed · Touch down gently on level gear' :
+      f.result || (s.paused && !locked ? 'Paused' : f.heat>1 ? 'Overheating · Reduce thrust' :
+      f.readings?.loadRatio>1 ? 'Joint overload · Reduce thrust' :
+      s.throttle && !f.readings?.thrustN && f.readings ? 'No thrust · Check fuel and power' :
+      eva ? 'EVA · Move within '+REACH+' m' : '');
+    write('flightState',state);
+    el('flightState').hidden = !state;
+  }
+  return update;
+}

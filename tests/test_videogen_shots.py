@@ -6,10 +6,14 @@ provider a stub."""
 
 from __future__ import annotations
 
+import io
 import json
 import shutil
 import subprocess
 import time
+import urllib.error
+import urllib.request
+from email.message import Message
 from pathlib import Path
 from typing import Any
 
@@ -19,6 +23,8 @@ from conftest import minimal_config, write_clip
 
 from vidgen import cli
 from vidgen.errors import VidgenError
+from vidgen.filelock import LOCKS_DIR
+from vidgen.httpapi import NotBilled
 from vidgen.imagegen import GeneratedPicture, ImageRequest
 from vidgen.project import Project
 from vidgen.videogen.inputs import SceneRender, cut_audio, first_frame, make_inputs
@@ -27,6 +33,7 @@ from vidgen.videogen.models import Catalog, parse_models
 from vidgen.videogen.run import ledger_path
 from vidgen.videogen.sheets import character_sheet, project_sheets, run_sheets, style_sheet
 from vidgen.videogen.shots import pick_aspect, plan_shots, project_shots, shot_problems
+from test_run_locks import is_locked
 from test_videogen_host import fake_cloudflared  # noqa: F401 - the fixture
 
 DATA = Path(__file__).parent / "data" / "openrouter_video_models.json"
@@ -242,6 +249,125 @@ def test_pay_makes_pictures_records_them_and_approval_freezes_them(make_project)
     result = run_sheets(Project.load(root), ["ana"], pay=True, provider=stub, out=lambda line: None)
     assert result.blocked and len(stub.made) == 2  # approved: not made again
     assert "set approved: false" in character_sheet(Project.load(root), "ana").status()
+
+
+def test_a_picture_saved_while_a_sheet_is_made_is_kept(make_project) -> None:
+    root = make_project(shot_config(TALK))
+
+    class SavedMeanwhile(StubImages):
+        def generate(self, request: ImageRequest) -> GeneratedPicture:
+            request.path.write_bytes(b"mine")
+            return super().generate(request)
+
+    lines: list[str] = []
+    run_sheets(Project.load(root), ["ana"], pay=True, provider=SavedMeanwhile(), out=lines.append)
+    copies = sorted((root / "assets" / "sheets" / ".replaced").glob("*.png"))
+    assert [copy.read_bytes() for copy in copies] == [b"mine", b"mine"]
+    assert sum(line.startswith("kept a copy of the old ana_") and "assets/sheets/.replaced/" in line for line in lines) == 2
+
+
+@pytest.mark.parametrize("cause", [OSError("disk full"), KeyboardInterrupt()])
+def test_a_paid_sheet_picture_that_cannot_be_stored_counts_once(make_project, monkeypatch, cause: BaseException) -> None:
+    from vidgen.imagegen import run as imagegen_run
+
+    root = make_project(shot_config(TALK, videogen={"provider": "mock", "budget_usd": 0.13}))   # two pictures, not three
+    stub, lines, failures, write = StubImages(), [], [cause], imagegen_run.write_bytes_atomic
+
+    def write_or_fail(path: Path, data: bytes) -> None:
+        if failures:
+            raise failures.pop()
+        write(path, data)
+
+    monkeypatch.setattr(imagegen_run, "write_bytes_atomic", write_or_fail)
+    with pytest.raises(VidgenError, match=r"sheet picture ana_front_.*\n.*\(0 of 2 made" if isinstance(cause, KeyboardInterrupt) else "The paid picture is kept in"):
+        run_sheets(Project.load(root), ["ana"], pay=True, provider=stub, out=lambda line: None)
+    result = run_sheets(Project.load(root), ["ana"], pay=True, provider=stub, out=lines.append)
+    assert len(stub.made) == 2 and result.paid == pytest.approx(0.04)
+    assert any(line.startswith("would store ana_front_") for line in lines) and any(line.startswith("[1/2] stored ana_front_") for line in lines)
+    ledger = Ledger(ledger_path(root, "mock"))
+    assert [j.status for j in ledger.jobs()] == ["completed", "completed"] and ledger.spent() == pytest.approx(0.08)
+
+
+def test_a_refused_sheet_reply_counts_and_blocks_until_it_is_deleted(make_project) -> None:
+    class Refusing(StubImages):
+        """Its first reply holds no picture."""
+
+        def request_picture(self, request: ImageRequest) -> bytes:
+            self.made.append(request.path.name)
+            return b'{"usage": {"cost": 0.05}}' if len(self.made) == 1 else b"a picture"
+
+        def parse(self, body: bytes, request: ImageRequest) -> GeneratedPicture:
+            if body != b"a picture":
+                raise VidgenError("no picture")
+            return GeneratedPicture(png_bytes(request.key))
+
+    root = make_project(shot_config(TALK))
+    stub = Refusing()
+    for _ in range(2):
+        with pytest.raises(VidgenError, match=r"no picture\nThe paid reply \(\$0.050 reported\) is kept in"):
+            run_sheets(Project.load(root), ["style"], pay=True, provider=stub, out=lambda line: None)
+    ledger = Ledger(ledger_path(root, "mock"))
+    assert len(stub.made) == 1 and ledger.spent() == pytest.approx(0.05)
+    next((root / "assets" / "sheets" / ".received").glob("*.json")).unlink()
+    run_sheets(Project.load(root), ["style"], pay=True, provider=stub, out=lambda line: None)
+    assert len(stub.made) == 2 and len(ledger.jobs()) == 2 and ledger.spent() > 0.05   # both replies count
+
+
+class FailingOnce(StubImages):
+    """Its first request ends with ``failure``."""
+
+    def __init__(self, failure: BaseException, lock: Path) -> None:
+        super().__init__()
+        self.failure, self.lock = failure, lock
+
+    def generate(self, request: ImageRequest) -> GeneratedPicture:
+        assert is_locked(self.lock)
+        picture = super().generate(request)
+        if len(self.made) == 1:
+            raise self.failure
+        return picture
+
+
+@pytest.mark.parametrize(("failure", "first_cost", "source"), [
+    (VidgenError("gave no answer"), 0.063, "estimate"), (KeyboardInterrupt(), 0.063, "estimate"), (NotBilled("HTTP 402"), 0.0, "not_billed"),
+], ids=["no answer", "Ctrl+C", "refused"])
+def test_each_request_of_a_retried_picture_is_its_own_job(make_project, failure: BaseException, first_cost: float, source: str) -> None:
+    root = make_project(shot_config(TALK))
+    stub = FailingOnce(failure, root / "build" / LOCKS_DIR / "videogen_paid.lock")
+    with pytest.raises(VidgenError, match="0 of 1 made"):
+        run_sheets(Project.load(root), ["style"], pay=True, provider=stub, out=lambda line: None)
+    run_sheets(Project.load(root), ["style"], pay=True, provider=stub, out=lambda line: None)
+    ledger = Ledger(ledger_path(root, "mock"))
+    first, second = ledger.jobs()
+    assert (first.status, second.status, second.job_id) == ("failed", "completed", f"{first.job_id}-2")
+    assert next(e for e in ledger.events() if e["event"] == "failed")["cost_source"] == source
+    assert first.charged == pytest.approx(first_cost) and ledger.spent() == pytest.approx(first_cost + 0.04)
+
+
+def test_a_request_that_may_be_billed_uses_up_the_budget(make_project) -> None:
+    root = make_project(shot_config(TALK, videogen={"provider": "mock", "budget_usd": 0.1}))   # one picture, not two
+    stub = FailingOnce(VidgenError("gave no answer"), root / "build" / LOCKS_DIR / "videogen_paid.lock")
+    for message in ("gave no answer", "more than the budget has left"):
+        with pytest.raises(VidgenError, match=message):
+            run_sheets(Project.load(root), ["style"], pay=True, provider=stub, out=lambda line: None)
+    assert len(stub.made) == 1
+
+
+def test_a_sheet_request_the_service_fails_is_sent_once(make_project, monkeypatch: pytest.MonkeyPatch) -> None:
+    sent: list[str] = []
+
+    def urlopen(request: urllib.request.Request, timeout: float) -> None:
+        sent.append(request.full_url)
+        raise urllib.error.HTTPError(request.full_url, 500, "", Message(), io.BytesIO(b"server error"))
+
+    monkeypatch.setenv("OPENAI_API_KEY", "sk-test-key")
+    monkeypatch.setattr(urllib.request, "urlopen", urlopen)
+    monkeypatch.setattr("time.sleep", lambda seconds: None)
+    root = make_project(shot_config(TALK))
+    with pytest.raises(VidgenError, match="HTTP 500"):
+        run_sheets(Project.load(root), ["style"], pay=True, out=lambda line: None)
+    ledger = Ledger(ledger_path(root, "openrouter"))
+    assert len(sent) == len(ledger.jobs()) == 1 and ledger.spent() == pytest.approx(0.063)
 
 
 def test_pay_refuses_over_budget(make_project) -> None:
@@ -609,3 +735,27 @@ def test_quick_tunnel_shares_only_the_shots_voice_while_its_job_runs(
     secret = url.split("/")[3]
     assert secret not in ledger.path.read_text(encoding="utf-8") and all(secret not in line for line in lines)
     assert any("at most 20 min" in line for line in lines) and any("quick tunnel closed (done)" in line for line in lines)
+
+
+def test_a_shots_pictures_stay_inside_the_confined_folder(make_project, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from vidgen.project import CONFINE_ENV
+    from vidgen.videogen.pictures import sendable_picture
+    from vidgen.videogen.shots import _picture
+    from vidgen.videogen.subjects import background_picture
+
+    project = Project.load(make_project(shot_config(WIDE)))
+    outside, inside = tmp_path / "secret.png", project.root / "own.png"
+    for picture in (outside, inside):
+        picture.write_bytes(png_bytes(picture.name))
+    problems: list[str] = []
+    assert _picture(project, "../secret.png", "refs", problems) is not None and problems == []
+    monkeypatch.setenv(CONFINE_ENV, str(project.root))
+    assert _picture(project, "own.png", "refs", problems) == inside and problems == []
+    assert _picture(project, "../secret.png", "refs", problems) is None
+    assert len(problems) == 1 and problems[0].startswith("refs: ") and "outside the allowed folder" in problems[0]
+    assert background_picture(project, "own.png") == inside and background_picture(project, "#102030") is None
+    assert sendable_picture(inside, project.root).is_file()
+    with pytest.raises(VidgenError, match="outside the allowed folder"):
+        background_picture(project, "../secret.png")
+    with pytest.raises(VidgenError, match="outside the allowed folder"):
+        sendable_picture(outside, project.root)

@@ -130,9 +130,9 @@ class Detector(NarratedScene):
                        "readout", "legend", "label", "particle:<n>", "particle:<particle>", "jet:<n>", "soft")
 
     class Params(SceneParams):
-        title: TranslatableStr = ""
+        title: TranslatableWords = ""
         """Title above the display."""
-        caption: TranslatableStr = ""
+        caption: TranslatableWords = ""
         """Note under the display."""
         event: str | DetEvent = "z_to_mumu"
         """A preset (z_to_mumu, h_to_gammagamma, h_to_4l, w_to_enu, dijet), {preset, seed, soft} or {particles: [...], seed, products}."""

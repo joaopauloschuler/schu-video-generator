@@ -3,7 +3,7 @@
 # but the pads' random phases and some details differ, so it sounds very like the bed.
 # The most energetic documentary bed: a driving sixteenth-note ostinato accented 3+3+2 over a kick
 # on every beat, off-beat bass, a pumping pad and a riser into the top of the loop.
-# Change one thing at a time and listen: vidgen music render momentum.yaml --out momentum.mp3
+# Change one thing at a time and listen: vidgen music render momentum.yaml --out momentum.wav
 version: 1
 title: Momentum (template)
 description: Driving documentary bed in G minor at 120 BPM - 3+3+2 synth ostinato, four-on-the-floor kick, off-beat bass, pumping pad.

@@ -48,16 +48,16 @@ BUILTIN_ACTIONS = [
     "action_potential", "advance", "alarm", "amplify", "analyse", "annotate", "antiparticles", "birds",
     "blow_away", "boost", "build", "burn", "callout", "camera_dolly", "camera_fly_to", "camera_look_at",
     "camera_move", "camera_orbit", "cap", "checkpoint", "chi_square", "cleave", "close",
-    "coast", "collapse", "compute", "convert", "corotate", "count", "couplings", "cross_over", "deduce",
+    "coast", "collapse", "compute", "connect", "convert", "corotate", "count", "couplings", "cross_over", "deduce",
     "dematerialise", "diffuse", "dim", "drive_to", "drop_fruit", "drug", "effect", "emote", "endocytosis", "enter",
     "exit", "exocytosis", "explode", "export", "fill", "fit", "flow", "flyby", "focus", "fold", "follow",
     "form_gametes", "gesture", "get_in", "get_out", "give", "glycosylate", "grow", "hide", "highlight",
     "hold", "hold_hands", "host_enter", "host_exit", "host_look", "host_move", "host_point", "host_react",
     "inertial", "inhibit", "jump", "keyframes", "kiss", "knock", "knockout", "launch", "lean_on", "let_go",
-    "let_go_hands", "lie_on", "lift_off", "light", "lightning", "look_at", "lower", "materialise", "measure", "meet", "motor_walk",
+    "let_go_hands", "lie_on", "lift_off", "light", "lightning", "look_at", "lower", "mark_as", "materialise", "measure", "meet", "motor_walk",
     "move_along", "mutate", "object_face", "object_hide", "object_highlight", "object_move", "object_path",
     "object_rotate", "object_scale", "object_show", "object_spin", "object_walk", "open", "osmosis", "pan", "particles", "pause", "pick_up", "polyadenylate",
-    "pose", "pour", "put_down", "rainbow", "raise", "ratio", "react", "rearrange", "regional", "relabel",
+    "pose", "pour", "press", "put_down", "rainbow", "raise", "ratio", "react", "rearrange", "regional", "relabel",
     "repair", "resample", "reveal", "ride_to", "risk", "run", "run_to", "sail_to", "say", "scan", "secrete",
     "set_state", "sfx", "shot", "shutters", "signal", "simulate", "sit_on", "splice", "stand_up",
     "step_aside", "substitute", "swap_channel", "sweep", "switch_off", "switch_on", "switch_view",
@@ -182,6 +182,12 @@ def test_match_names_with_wildcards() -> None:
     assert actions.match_names("bar?", names) == ["bar1", "bar2"]
     assert actions.match_names("bar[1]", names + ["bar[1]"]) == ["bar[1]"]  # brackets are literal
     assert actions.match_names("nope*", names) == []
+
+
+def test_match_names_without_thousands_separators() -> None:
+    assert actions.match_names("bin:2,010-2,020", ["bin:2010-2020"]) == ["bin:2010-2020"]
+    assert actions.match_names("row:2,015", ["row:2015", "row:2,015"]) == ["row:2,015"]   # as written first
+    assert actions.match_names("row:1,2", ["row:12"]) == []
 
 
 def test_builtin_target_names() -> None:
@@ -327,6 +333,25 @@ def render(project: Project, scene_id: str, media: Path, size: tuple[int, int] =
             scene.finish = lambda: None
         scene.render()
         return scene
+
+
+def laid_out(project: Project, scene_id: str) -> Any:
+    """One scene with its items built and placed, nothing played."""
+    spec = project.scene(scene_id)
+    theme = extensions.activate(project)
+    scene = registry.get(spec.type).cls(spec, project, theme)
+    scene.reveal = lambda *args, **kwargs: None
+    scene.finish = lambda: None
+    scene.construct()
+    return scene
+
+
+def apply_beat_actions(scene: Any, beat: str, undo: bool = False) -> list[Any]:
+    """Apply (or undo) a beat's actions together, as when they fall due on one frame, without frames;
+    returns their uses."""
+    uses = [use for use in scene._actions.uses if use.beat == beat]
+    scene._actions._run([actions._Due(0, use, undo) for use in uses], instant=True)
+    return uses
 
 
 def beat_total(scene: Any) -> float:

@@ -58,7 +58,7 @@
   }
 
   function build(raw) {
-    const fps = raw.fps, frames = raw.frames, nb = raw.bands, first = raw.first, t0 = raw.t0, from = raw.from, to = raw.to;
+    const fps = raw.fps, nb = raw.bands, first = raw.first, t0 = raw.t0, from = raw.from, to = raw.to;
     const series = {};
     for (const name of ['bands', 'level', 'low', 'onset']) series[name] = unit(raw.series[name]);
     const score = raw.score;
@@ -97,7 +97,7 @@
       return list.filter((e) => e.time >= lo - 1e-6 && e.time < hi - 1e-6);
     };
     const music = {
-      fps, frames, first, from, to, t0, start: raw.start, bandCount: nb, edges: raw.edges.slice(),
+      fps, first, from, to, t0, start: raw.start, bandCount: nb, edges: raw.edges.slice(),
       source: raw.source, score: score ? { tempo: score.tempo, time: score.time, beat: score.beat, bar: score.bar, seconds: score.seconds,
         loop: score.loop, file: score.file, sections: score.sections.map((s) => ({ ...s })) } : null,
       tracks,

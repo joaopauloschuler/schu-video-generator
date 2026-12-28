@@ -177,6 +177,11 @@ class Theme:
         token = FONT_TOKENS.get(setting)
         return str(getattr(self, token)) if token is not None else setting
 
+    def families(self) -> list[str]:
+        """Every font family the theme names, each once: the three tokens' and those set for roles."""
+        named = [setting for setting in self.fonts.values() if setting not in FONT_TOKENS]
+        return list(dict.fromkeys([self.font, self.font_serif, self.font_mono, *named]))
+
     @property
     def scale_setting(self) -> str:
         """The type scale as chosen (``compact``, ``standard``, ``large`` or ``auto``)."""

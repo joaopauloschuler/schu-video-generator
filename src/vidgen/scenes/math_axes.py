@@ -2,8 +2,9 @@
 maths axes (:func:`math_axes`) and their tick labels, labels with live values, label placement
 clear of curves and other labels, and the animations the ``trace`` action plays."""
 
+import re
 import string
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from fnmatch import fnmatchcase
 from dataclasses import dataclass, field
 from typing import Any, Protocol
@@ -25,32 +26,75 @@ MAX_TALL = 1.5
 # ----- labels with live values (no manim) ------------------------------------------------------
 
 
-def _number(value: float, decimals: int, spec: str = "") -> str:
+def small_power(value: float) -> str:
+    """A number too small for its decimals as a power of ten, to 3 significant digits (``4 × 10⁻⁵``)."""
+    return plotcore.sci_number(float(f"{value:.3g}"))
+
+
+def _number(value: float, decimals: int, spec: str = "", powers: bool = False) -> str:
     """``value`` as a label shows it: with ``spec`` (``.3f``) or ``decimals`` places, never
-    ``-0``, a typographic minus."""
+    ``-0``, a typographic minus and the marks of the video. ``powers``: without a ``spec``, a
+    number these places show as 0 is a power of ten."""
     text = format(value, spec) if spec else f"{value:.{decimals}f}"
+    if powers and not spec and value != 0 and float(text) == 0:
+        return localized_number(small_power(value))
     if text.startswith("-") and float(text) == 0:
         text = text[1:]
-    return text.replace("-", "−")
+    return localized_number(text.replace("-", "−"))
 
 
-def fill_label(template: str, values: dict[str, float | str], decimals: int) -> str:
+def ends_places(*values: float, most: int = 3) -> int:
+    """The decimal places (up to ``most``) that show ``values`` exactly: 2 for 2.25."""
+    return max(len(f"{abs(float(v)):.{most}f}".rstrip("0").partition(".")[2]) for v in values)
+
+
+def written_places(values: Iterable[float]) -> int:
+    """The decimal places of a label field that shows numbers of the YAML: enough for each of
+    ``values`` as written (1 to 4)."""
+    return max(1, ends_places(*values, most=4))
+
+
+def computed_places(values: Iterable[float]) -> int:
+    """The decimal places (1 to 4) of a label field that shows computed numbers: each of
+    ``values`` exactly when it ends within 2 places (4 below 1: 0.0625), else with at least two
+    significant digits (2.7, 0.33); 1 for one that 4 places show as 0."""
+    def places(value: float) -> int:
+        if not np.isfinite(value) or round(value, 4) == 0:
+            return 1
+        most = 4 if abs(value) < 1 else 2
+        if abs(value - round(value, most)) < 1e-6:
+            return max(1, ends_places(value, most=most))
+        return min(4, max(1, 1 - int(np.floor(np.log10(abs(value))))))
+
+    return max(places(float(v)) for v in values)
+
+
+def fill_label(template: str, values: dict[str, float | str], decimals: int | Mapping[str, int], *, powers: bool = False) -> str:
     """``template`` with its ``{field}`` / ``{field:.2f}`` replaced from ``values`` (numbers with
-    :func:`_number`)."""
+    :func:`_number`; ``decimals``: one count for all, or one per field; ``powers``: not for
+    computed numbers with float noise, which would become a power of ten)."""
     out = []
     for literal, name, spec, _ in string.Formatter().parse(template):
         out.append(literal)
         if name is None:
             continue
         value = values[name]
-        out.append(_number(value, decimals, spec or "") if isinstance(value, float) else format(value, spec or ""))
+        if isinstance(value, float):
+            out.append(_number(value, decimals if isinstance(decimals, int) else decimals[name], spec or "", powers))
+        else:
+            out.append(format(value, spec or ""))
     return "".join(out)
+
+
+def label_fields(template: str) -> list[str]:
+    """The names of the ``{field}`` in ``template`` (``ValueError`` when its braces are wrong)."""
+    return [name for _, name, _, _ in string.Formatter().parse(template) if name is not None]
 
 
 def label_problem(template: str, fields: Sequence[str]) -> str | None:
     """Why ``template`` is not a label with ``fields`` (``None`` when it is)."""
     try:
-        names = [name for _, name, _, _ in string.Formatter().parse(template) if name is not None]
+        names = label_fields(template)
     except ValueError as exc:
         return f"label {template!r}: {exc} (write {{ and }} as {{{{ and }}}})"
     bad = [n for n in names if n not in fields]
@@ -126,9 +170,15 @@ def thinned_labels(positions: list[float], extents: list[float], gap: float, kee
     return [anchor]
 
 
-def tick_label(value: float, label: Callable[[str], Mobject]) -> Mobject:
-    """A tick's number made by ``label``, negative ones with a typographic minus."""
-    return label(tick_texts([value])[0].replace("-", "−"))
+def tick_labels(ticks: Sequence[float], label: Callable[[str], Mobject]) -> dict[float, Mobject]:
+    """The number of each of an axis' ``ticks`` made by ``label``: as :func:`~vidgen.api.tick_texts`
+    writes them together, but without trailing zeros (``0.5``, ``5k``) and with a typographic minus."""
+
+    def written(text: str) -> str:
+        decimal = "." in text and plotcore.TIMES not in text   # the 0 of "1.2 × 10⁻¹⁰" is not a trailing one
+        return (re.sub(r"\.?0+(\D*)$", r"\1", text) if decimal else text).replace("-", "−")
+
+    return {t: label(localized_number(written(text))) for t, text in zip(ticks, tick_texts(ticks, years=True, marks=ENGLISH_MARKS))}
 
 
 def _shaped(region: Region, x_range: tuple[float, float], y_range: tuple[float, float], aspect: str) -> Region:
@@ -171,8 +221,8 @@ def math_axes(
     ox = min(max(0.0, x_range[0]), x_range[1])
     oy = min(max(0.0, y_range[0]), y_range[1])
     both_inside = x_range[0] < 0 < x_range[1] and y_range[0] < 0 < y_range[1]
-    x_texts = {t: tick_label(t, label) for t in x_ticks if not (both_inside and t == 0) and not (t == ox and oy != 0 and y_range[0] < 0 < y_range[1])}
-    y_texts = {t: tick_label(t, label) for t in y_ticks if not (t == oy and x_range[0] < 0 < x_range[1])}
+    x_texts = {t: m for t, m in tick_labels(x_ticks, label).items() if not (both_inside and t == 0) and not (t == ox and oy != 0 and y_range[0] < 0 < y_range[1])}
+    y_texts = {t: m for t, m in tick_labels(y_ticks, label).items() if not (t == oy and x_range[0] < 0 < x_range[1])}
     gap = 0.14
     tick_w = max((m.width for m in y_texts.values()), default=0.0)
     tick_h = max((m.height for m in x_texts.values()), default=0.0)
@@ -429,8 +479,8 @@ class Trace(Action):
     x = `to` (its value label, guides and tangent following), an area's right end (area<N>) to
     `to`, a point (point<N>) to [x, y] = `to`, a vector's tip (vector<N>) to `to` or the vector
     scaled by `scale`; on a number_line a point to `to`; on a line_chart a cursor dot along a
-    series (series<N>) to x = `to` (on categories, the position from 1), with the line's value.
-    Everything drawn from them follows.
+    series (series<N>) to x = `to` (on dates and categories, the position from 1),
+    with the line's value. Everything drawn from them follows.
     `until: <beat>` moves it back."""
 
     class Options(ActionOptions):
@@ -489,3 +539,14 @@ class Trace(Action):
         """Back to where they were."""
         saved, self.saved = self.saved, []
         return [a for item, state in saved for a in self._moves(scene, item, state)]
+
+
+def traces_item(trace: Trace, names: Sequence[str]) -> bool:
+    """Whether ``trace`` moves the item with the target ``names``."""
+    return any(fnmatchcase(name, pattern) for pattern in trace.config.targets() for name in names)
+
+
+def stops_on_line(scene: NarratedScene, names: Sequence[str], start: float) -> list[float]:
+    """Where the item with the target ``names`` rests: ``start``, then the ``to`` of each
+    ``trace`` that moves it."""
+    return [start, *(float(t.options.to) for t in scene.action_uses("trace") if traces_item(t, names))]

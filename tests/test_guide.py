@@ -531,7 +531,10 @@ def test_yaml_snippet_validates(name: str, body: str, tmp_path: Path) -> None:
     for rel in asset_paths(data):
         target = tmp_path / rel
         target.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(asset_file(rel), target)
+        if rel.endswith(".csv"):   # the columns the `data` snippet names
+            target.write_text("Month,Revenue,Cost,Region\n2024-01,12,9,EU\n2024-02,15,10,US\n", encoding="utf-8")
+        else:
+            shutil.copyfile(asset_file(rel), target)
     for scene in data.get("scenes", []):
         if scene.get("type") == "web":   # the page or script a web scene names: any file passes validate
             rel = scene["params"].get("page") or scene["params"]["script"]

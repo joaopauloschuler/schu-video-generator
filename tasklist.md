@@ -9,7 +9,7 @@ one commit `Step N: <summary>`). When a step is finished, its items are removed 
 if only part is done, the item stays as `[~]` with a note on what is left. Work that downloads
 or calls a paid or remote service stays optional and is mocked in tests.
 
-**Next step number: 482** (the last completed step is 481). Each step raises this number in its commit.
+**Next step number: 723** (the last completed step is 722). Each step raises this number in its commit.
 
 ## Phase E — Outputs, extras, guidance
 
@@ -166,7 +166,11 @@ or calls a paid or remote service stays optional and is mocked in tests.
 
 ### Step 338 — Another font with no internet: the project's `fonts/` folder; the Google Fonts warning
 - [~] `.woff2`: not read (fontTools needs `brotli`, which a plain install does not bring; no dependency added); `vidgen validate` warns; a page's own `@font-face` still uses such a file
-- [ ] Not tried: Windows and macOS; `.ttc`; the `imagegen` placeholders, PDF slides and contact sheets keep their bundled fonts; no check that a theme family exists anywhere
+- [ ] Not tried: Windows and macOS; `.ttc`; the `imagegen` placeholders, PDF slides and contact sheets keep their bundled fonts
+
+### Step 650 — A theme font that is not installed
+- [ ] A font list (`Comic Neue, sans-serif`) with one name found gets no warning, and installing its first font on the system later does not render the scenes again (a file in `fonts/` does)
+- [ ] A font in `fonts/` named with its weight (`Lato Black` instead of `Lato`) draws in built-in scenes, but not in `web` pages or the designed thumbnail
 
 ### Step 339 — `design_width`: a `web` page built in fixed pixels needs no rewrite
 - [ ] Not verified: `web_clipped` / `text_overlap` on a real `design_width` page; scales outside 0.125–2.77; Windows and macOS. Found, not fixed: `examples/web`'s `cycle.html` at 160x90 gives one of two pictures for some frames from run to run (also before this step)
@@ -277,7 +281,7 @@ or calls a paid or remote service stays optional and is mocked in tests.
 - [ ] Looks seen as approximations: the real Milky Way is the algorithm's band on the real plane; dust does not dim point stars; the desert's canyon is one trough and a giant's bands painterly close up; no rotating black hole, jets or thick disc; hole and wormhole bend only the sky; the wormhole's skies are cube pictures (soft stars); the automatic exposure meters bodies and the sun only — each a design step's worth
 - [ ] Thin struts shimmer a little at middle distances (no FXAA); no ground for a lander; a moon beside a fly-by at its true distance is a point at best — choices of a shot more than faults
 - [ ] The contact sheet has no tiles of space-scale's modes or the craft views (no orbit data or `SpaceView` on the sheet's shared renderer)
-- [ ] `music:` track names are checked against `music_data.tracks`, not the score file; page warnings print only when a clip is drawn (not when a stored clip is reused)
+- [ ] `music:` track names are checked against `music_data.tracks`, not the score file
 - [ ] Outbound was never rendered at full size and nobody has listened to its score; no space film has run on Windows or macOS or a real GPU
 
 ## Phase AO — Air, planes and giant ships (owner's request, 2026-11-17)
@@ -334,12 +338,10 @@ with real rules (no manim), a renderer, actions timed to beats and words, valida
 errors, an accuracy lint, docs, a gallery section, an example and a review.
 
 ### Top picks
-- [ ] **Video studio (notes on whole videos).** Like the music studio's listening notes: open the
-  rendered video in a local page, pause anywhere and pin a note ("too fast here", "this label is
-  hard to read", "I want a close-up of the ribosome"); "Ask an agent" sends the notes with the
-  scene, beat and frame each points to; the agent edits the YAML, re-renders only the affected
-  scenes, and the new version plays side by side with the old one (A/B, keep/discard). Reuse the
-  studio's session/version design and MCP hand-off.
+- [~] **Video studio (notes on whole videos).** `vidgen review` writes the page to pin notes on and
+  reads them back. Left: "Ask an agent" sends the notes from the page (reuse the music studio's
+  session/version design and MCP hand-off); re-rendering only the affected scenes from the notes;
+  the new version beside the old one (A/B, keep/discard).
 - [ ] **Paper to video.** From a PDF of a paper: an outline, chapters and plain-language narration,
   the key figures (with credit) and equations as equation scenes, references collected
   automatically; run validate, lint (incl. the science rules) and a storyboard for review.
@@ -379,7 +381,28 @@ errors, an accuracy lint, docs, a gallery section, an example and a review.
 - [ ] Split music and sound into their own package, with schu-video-generator depending on it
 
 ### Reach and polish
-- [ ] Brand kits: a theme, fonts, intro/outro and music saved once and reused across videos
+- [ ] For the owner: `thumbnail.MAX_BYTES` is still 2 MB (JPEG copies aim at it, and `vidgen thumbnail` names it as YouTube's limit) while YouTube takes thumbnails up to 50 MB, which `vidgen publish` checks: raise it, or keep small files? (YouTube Movies still have 2 MB)
+- [ ] A level per voice (`voices: {guest: {gain: 3}}`, in dB, applied in the mix), so that two voices are equally loud without new recordings
+- [ ] The same without measuring by hand: `audio: {match_voices: true}` brings each voice to the median loudness, and a lint warning names a voice much quieter or louder than the others
+- [ ] Chart `data`: an edit of a CSV file under `assets/` that only another variant reads makes every scene of this variant render again
+- [ ] `subtitles: {embed: true}`: subtitle tracks inside the MP4 (`mov_text`, one per language), for films sent without their `.srt`
+- [ ] Scene type `algorithm`: searching and sorting computed from `values` (linear and binary search; bubble, insertion, selection sort), one probe or pass per beat, with pointers, swaps and a count of comparisons
+- [ ] Scene type `quadrant`: a 2 x 2 matrix (SWOT, urgent / important, effort / impact) with axis names, items per cell, one cell or item per beat, and a closing `highlight` (`scatter` needs invented coordinates, `table` has no axes or coloured cells)
+- [ ] Audio description for blind viewers: `describe:` on a beat, voiced by `vidgen tts --descriptions`; `vidgen describe` plays it in the pauses of the finished MP4, freezes the picture when the pause is too short, and writes a `_described.mp4` and a descriptions `.vtt`
+- [ ] `vidgen status [DIR]`: one row per film and variant (length, voiced and stale beats, whether the final render is current) with the next command to run
+- [~] Keep the take that `--force` replaces (narration: `audio/.rejected/`, pictures: `.replaced/` beside them) — left: a free command that restores it
+- [ ] Scene type `venn`: two or three overlapping sets with items in each region, one set per beat, and a region that lights up (`comparison` cannot show what both sides share)
+- [ ] `vidgen validate` reports unknown keys (`voise:`) together with unknown params and scene types, instead of stopping at the keys
+- [ ] `lyrics` over several music cues or a looping song; the next line shown dimmed below the current one
+- [ ] `reference_lines` with `series` in `bar_chart` (a target line across grouped bars); today they are refused together
+- [ ] `vidgen article`: an optional `alt:` text per scene (today a picture's alt text is the scene type and its title)
+- [ ] `vidgen player`: captions (the browser's CC button, from the film's subtitle cues, and other languages with `--subtitles pt`, from `translated_cues`), and the speaker's name in the transcript of a dialogue
+- [ ] `subtitles: {files: [srt, vtt, txt]}`: WebVTT and a plain transcript timed to the film in its own language, for web pages (`vidgen subtitles` writes `.vtt` only for translations; `format_vtt` and `plain_text` in `transcripts.py` exist)
+- [ ] `vidgen player lesson_1 lesson_2 --course course/index.html`: the lessons of a course on one page, with previous and next links on each lesson's page
+- [ ] `vidgen plan`: a list of 2 to 4 options with one ticked (`- [x]`) after a question becomes a `quiz` scene (today the tick is dropped and it becomes `bullets`)
+- [ ] Scene type `bar_race`: a ranking whose bars grow and overtake each other over the years, with a date counter and the top N (`bar_chart` with `changes` moves step by step)
+- [ ] `picture_in_picture`: the clip's own sound, one clip across several scenes, trim and speed, rendering only the scene whose clip changed; `lower_third` and `lyrics` making way for it
+- [ ] Brand kits: a theme, fonts, intro/outro and music saved once and reused across videos. First part: `include:` also accepts the settings that name no files (`theme`, `format`, `preview`, `voice`, `narration`, `auto_direct`, `pronunciation`, `terms`, `language`; `INCLUDABLE_KEYS` in `includes.py`), so `episode_1` and `episode_2` of `examples/cartoon_series` share a `show.yaml`
 - [ ] Faster renders: smarter caching and parallel scenes for long videos
 
 ---
@@ -390,8 +413,99 @@ Not done in the roadmap; each is one line, with where it came from. Bugs first, 
 then nice-to-have.
 
 Bugs / correctness
-- [ ] `scenes/video_clip.py` imports `vidgen.clip_join` (`MatchPrevious`, `match_previous_problem`, `opening_treatment`), `vidgen.clips` (`FrameTreatment`, `clip_timing`) and `vidgen.videoplan` (`VideoPlan`) directly (Steps 325–326), so a built-in uses what an extension cannot import from `vidgen.api`. Fix: export those names from `vidgen.api` (as Step 157 did for the level layers), or move the join into a helper `vidgen.api` already exports; then remove `PRIVATE_IMPORTS` in `tests/test_builtin_scenes.py` (`test_builtins_use_only_the_public_api[video_clip.py]` is `xfail(strict=True)` until then; found in Step 327, left to the owner in Step 335 because it changes the public interface)
-- [ ] Word anchors (Step 156): with `overlap` / `interrupt` the runner scales `at` by the beat's shorter body, so a word-timed action lands a little early; an offset like `@mid-20s` reads as the word `mid` minus 20 s (write `"@mid-20s+0s"`)
+- [ ] `connect`: with three arrows in one full code window, a label can sit on the window's edge, away from its arrow
+- [ ] `narration: {pad_from: speech}`: a quiz `pause:` just above 1 s can lose its countdown when the answer's MP3 starts with silence
+- [ ] `scatter`: labels of nearby points are printed over each other (13 labelled countries: "South KoreaFrance", "UK" under "Netherlands"). `_place_label` (`scenes/scatter.py`) tries only the 8 places touching the marker and prefers covering a label to leaving the plot: try places further away with a thin leader line, make covering a label cost most, place the most crowded points first
+- [ ] `box_plot`: with `explain` and a very narrow first box, the lines from "median" and "outlier" nearly coincide when the two labels stand close together
+- [ ] A chart whose values reach from about -1e308 to 1e308 stops with an `OverflowError` in `value_axis` (`charts.py`)
+- [ ] `carry`: when the move starts later in its step, the carried target shows at its final place, vanishes, then moves in (`carry_move`; seen in `diagram` and `sequence`)
+- [ ] `carry:` cannot name a `diagram` edge (`edge:a->b`) as its destination, because the entry is split at `->`
+- [ ] `overlap: 0` on a line of the same voice as the beat before makes `vidgen validate` warn that both lines would sound at once (`overlap_warnings`, `overlap.py`), although `docs/CONFIG.md` describes 0 as a tight reply that starts when the speech ends
+- [ ] Kokoro with `emotion: {pauses: ...}` above 1 can put the added silence inside the end of a word ("goal!" with 1.4 was heard as "goal for"): `scale_pauses` (`tts/prosody.py`) inserts it at the middle of the punctuation token's time, where the word can still be sounding. Move it to the quietest point nearby
+- [ ] `translate-template`: translating an `x` name of a `line_chart` (`Q2` to `T2`) renames the action target `point:<name>@Q2`, so the variant fails with an unknown target: only the series name is recorded as a reference, not the x name. The same for a translated label in `bar:<name>@<label>` of a `bar_chart` with `series`
+- [ ] `bar_chart`: after the closing `highlight` step the dimmed value labels are not equally dim (`0.6` brighter than `14.2`), and a label already dimmed gets brighter. While a label counts up from 0, `format_value` shows a power of ten for a frame (`3.46 × 10⁻² min`); `become` in `_relabel` keeps the extra glyphs as transparent copies, and `set_opacity(0.4)` shows them on top of the others
+- [ ] An `image` scene shows an animated GIF as its first frame, without a warning, and `video_clip` refuses `.gif`. Accept `.gif` in `video_clip` (`ClipReader` reads it; loop by default) and warn in `image`
+- [ ] The `highlight` action paints every part of an SVG picture (`image`, `end_card` logo) in one colour, so a logo on a plate becomes a solid block; `docs/CONFIG.md` says it tints the picture, as it does for a PNG
+- [ ] `feynman`: after `swap_channel` to another diagram and back (`top_decay`: `leptonic`, `W`, `leptonic`) the reaction line stands lower than before and crosses the diagram (`swap` in `feynman.py`)
+- [ ] `vidgen split-sheet --out FILE` (a file, not a folder) ends in a `FileExistsError` traceback instead of a clear message
+- [ ] A photo with an EXIF orientation stays sideways in the subjects' stylesheet (`videogen/sheet_layout.py`, `subjects.py`), in `vidgen split-sheet` (`split_sheet.py`), and, as a PNG or WebP, wherever FFmpeg reads it (the opening picture in a guide, ComfyUI inputs; FFmpeg turns only JPEGs): open them with `vidgen.pictures.open_upright`, which also keeps 16-bit greys from turning white there
+- [ ] An SVG whose `<use>` repeats itself, or nests repeats to millions of shapes, passes `vidgen validate` and then ends the render in a `RecursionError` or never finishes (`svgclean.py` counts repeats only in files with `opacity` or `visibility`)
+- [ ] Manim 0.19 to 0.22.0 with Pillow 13 stops every picture and clip scene with `ValueError: Invalid mode for data type` (`Image.fromarray(..., mode=...)`); Manim 0.22.1 with Pillow 13.0 renders them. An environment that keeps an older Manim still meets it: require `manim>=0.22.1` on Python 3.11 and later
+- [ ] `bar_chart`, `icon_grid`, `photos`, `pie`, `timeline`: `highlight: true` (and `now: true` in `timeline`) counts as index 1. In `bar_chart`, `icon_grid` and `photos` a repeated label makes `bar:<label>` or `item:<label>` name two things. Refuse them with a clear message, as `quiz` refuses a boolean `answer`
+- [ ] `load_yaml` does not limit nested YAML aliases enough: 20 doubling levels in an included cast take about 10 s to load. Count the expanded nodes and refuse the file above a limit
+- [ ] `thumbnail: {scene: X, beat: B, overlays: false}` with a `web` scene draws all its frames a second time after the video is joined (a 36 s three.js Short: 15 more minutes); one still of the page would do
+- [ ] `vidgen render --scene ID` promises to join the other scenes' existing renders as they are, but after the join it draws the whole `thumbnail: {scene: X}` scene again when X is out of date (`_frame_thumbnail` in `thumbnail.py`; a three.js scene: 10 more minutes), and stopping it there leaves X without its clip. With `--scene`, take the frame from X's existing clip and say that it is out of date
+- [ ] After `vidgen tts --force`, an older recording of the same line under another or unused beat id in `audio/` can come back when beats are moved
+- [ ] `vidgen tts --force` together with a newly added emotion or effect whose step fails: the next run can put a needless copy in `audio/.replaced/`
+- [ ] The error for an OpenRouter speech reply without audio (`as_wav`) quotes the reply without removing the API key; use `no_audio_error` of `tts/audio_reply.py`
+- [ ] `vidgen readback` (and lint's `readback`) counts a spelling variant as a misheard word: the text says "gray", faster-whisper writes "grey", and the beat is flagged. Treat US and UK spellings (gray/grey, color/colour) as the same word when comparing
+- [ ] Kokoro clips keep the silence around the speech (about 0.45 s before and 0.67 s after, in each beat): short beats sound slow, and a Short of 8 to 13 beats grows by several seconds. Trim it to a small margin and shift the word times, or document it in `vidgen guide audio`
+- [ ] `vidgen validate` prints `theme contrast: palette[0..4] ... too low` for a project with only `web` scenes, which never draw the palette: check the palette only when a scene uses it
+- [ ] `tests/test_tts.py::test_changed_voice_is_voiced_and_timings_move_along` fails when `ELEVENLABS_API_KEY` is not set, although its provider is a fake: set a dummy key with `monkeypatch`
+- [ ] `tests/test_schema.py::test_examples_validate_against_their_schema` (slow) fails for `outbound` and `gallery`: the `space` scene accepts one `camera` move written as a mapping, but the JSON schema allows only a list
+- [ ] A bad action target gives `storyboard --json` an empty `problems` list, with the place only in the message: `plan_actions` (`actions.py`) raises without `problems=`
+- [ ] A label of `function_plot` or `plane_geometry` with a grouped field (`{y:,.1f}`) stops with a `ValueError` at −1000 and below: `float(text)` in `_number` (`scenes/math_axes.py`) reads the text back
+- [ ] Numbers still with English marks in every language: `calculation` (LaTeX needs `{,}`, and its term matching reads the TeX), the scenes that write English sentences (`orbit`, `gwas`, `population`, `mass_spectrum`: `local_numbers = False`; other science scenes format their own), `web` pages with their HUD. Not done either: Indian 2-digit groups, no group mark below 10 000 (es, it, pl, pt-PT), a space before `%` (de, fr)
+- [ ] Axis and bin settings of the charts (`y_min`, `y_max`, `x_min`, `x_max`, `baseline`, `bin_range`, `bin_width`, `scale_min`, `scale_max`, `center`) still take an unquoted `1:45` as 105: use `UnchangedFloat` (`scenes/chart_numbers.py`)
+- [ ] `comparison` draws mirrored text out of the frame when very little height is left (9:16 with captions and a `side_picture` of `width: 0.5`); it only logs "do not fit"
+- [ ] 9:16 captions can leave one word alone on a line ("Wait / while the coffee swells."): the line-break costs in `cues.py`
+- [ ] `vidgen imagegen --scene` cannot leave out a finished picture of a scene with several, so going on after a failed `--force` pays for it again (the message says so)
+- [ ] `vidgen tts`: after a `--force` whose voice effect failed in ffmpeg, a new variant voiced before the retry can copy the old take from a third variant (from reading `find_recordings`)
+- [ ] `vidgen plan`: `prose.compress` capitalises a label's leading code name (`x_y` → `X_y`) and drops its parentheses (`main()` → `Main`): it gets plain text, so it cannot tell code from words
+- [ ] `vidgen plan`: a version such as `3.10` in a table column beside text (`beta`, `3.9.1`) is drawn as `3.1`; the column rule compares decimal cells only
+- [ ] `vidgen plan`: a stat's label is only the time when a verb with an object stands before "to" ("The government increased spending to $40 million in 2020" → "in 2020"), when that object has over six words, and after a change verb outside English
+- [ ] `vidgen plan`: in a sentence over 15 words, a negation in another beat than its number is not seen (`narration_beats` cuts the sentence before `amounts.py` reads it)
+- [ ] `calculation`: a sum, difference or logarithm that rounds up to the next power of ten shows one decimal too few (`log10(9.9)` shows 1.0, not 1.00; `9.46 + 0.5` shows 1.0 × 10¹, not 10.0). A higher figure count alone is wrong (it shows 0.996 and gives later steps a finer last place): keep the last decimal place in `Quantity`
+- [ ] `calculation`: whole numbers ending in zero count few figures (`100 m / 9.58 s` shows 1 × 10¹ m/s); `vidgen validate` could suggest writing `sig: 3`
+- [ ] `translate-template`: a text reworded and then changed back keeps `stale: true` although its source matches again; and with the same source text twice in a scene, an item can keep a stale translation while a finished one sits in `removed` or `obsolete`
+- [ ] `build/<quality>/audio/timings.json` (`vidgen render --audio-only`) is shared by the configs of a folder: `vidgen audio check` can read another config's sound (`delivery.rendered_files`)
+- [ ] `vidgen audio check film.yaml` treats the config as a sound file: `cmd_audio` (`cli.py`) knows only the names in `CONFIG_NAMES`; `cmd_motion` uses `CONFIG_SUFFIXES`
+- [ ] `vidgen remote` (exec route) brings an MP4 back without updating the local `build/outputs.json`, so it can replace another config's video, and a later `vidgen render` can name the wrong config (seen by reading the code)
+- [ ] `vidgen remote` (`place_file` in `remote.py`) replaces a text file in `output/` that was edited before the run started, without a copy or a warning
+- [ ] A bottom `lower_third` makes way for bottom captions but not for bottom `lyrics`
+- [ ] `vidgen animatic` can be silent: `stills_current` (`storyboard.py`) ignores whether the scenes were rendered with sound, so it reuses those of `render --preview --no-audio --frames`
+- [ ] A very short caption cue ("Hi." before a long sentence) stays on screen for about 0.3 s: `caption_cues` has no minimum duration
+- [ ] `population`: with equal fitnesses (`s: 0`) the card says "AA is fittest: A rises towards fixation"; with fitnesses 0.8/1/1 it says "Aa is fittest" although aa is equal (`_with_notes`, `genetics/population.py`)
+- [ ] The calculation lint reports correct narration: "50 kilowatt-hours" is read as "50 kilowatt", "half a million joules" as "a million joules", "ten to the minus nine metres" and `10^-9 metres` as "nine metres". It also misses wrong values with "trillion" and "three quarters of a second" (`said_values`, `_numbers`, `spoken_unit` in `quantities/accuracy.py`)
+- [ ] Science lints report correct sentences: "The proton is made of two up quarks and one down quark, so its charge is plus one" (`charge_claims`, an error, so `vidgen lint` fails), "Meiosis has two divisions, and the first one makes two cells" (`count_claims`), "If q squared is one in ten thousand, carriers are one in fifty" (`hw_claims`). Other correct sentences that end as an error: "An atom that loses an electron is positively charged", "An atom with eleven protons and ten electrons has a charge of plus one", "The deuteron is a proton and a neutron, and its spin is one", "The up quark is lighter than the down quark, and its charge is plus two thirds": judge a charge or spin only when its subject is clear
+- [ ] `narration: {pad: .inf}` or `duration: .inf` stops `vidgen validate` with an `OverflowError` traceback: refuse numbers that are not finite in `config.py`
+- [ ] `vidgen export clip --width 121` stops with libx264's "width not divisible by 2": round the width to even, or refuse it clearly (`export_clip`)
+- [ ] `number_line`: a very short jump that overlaps an earlier one is drawn as a huge circle across the frame (`_jump`: the stacked rise over a chord near 0, stretched by the arrow tip); the label of a point at an end of the line can run off a 9:16 frame
+- [ ] `number_line`: the labels of nearby points (1.4142 and 1.5708) are drawn on top of each other (lint reports it); stagger them as `lift_clear` does for jump labels
+- [ ] `mass_spectrum` with `seed: {}` stops `vidgen validate` with a raw Python error instead of a clear message
+- [ ] `vidgen plan`: in a list of short nouns the prose around the list becomes the beats of the items, also when it is unrelated ("Wash them first." after the list is spoken on an item) and the nouns are never spoken
+- [ ] `vidgen plan`: a sentence made from a list item capitalises a brand name ("iPhone" becomes "IPhone.")
+- [ ] `vidgen plan`: footnote and link definitions inside a blockquote, or indented four or more spaces in a list, are still spoken; code fences and task lists inside a blockquote are read as text
+- [ ] `vidgen plan`: Pandoc `^[inline note]` and `[@key]`, and Obsidian `[[Page]]`, stay in the voice and on screen
+- [ ] `vidgen plan`: a table column of postcodes or ranks becomes a bar chart
+- [ ] `vidgen plan`: the step "Heat to 90 °C for 5 minutes" becomes the stage "Heat to 90", without the unit
+- [ ] `vidgen plan`: the bullet "Unlike viruses, bacteria can be killed by antibiotics" becomes the item "Unlike viruses"
+- [ ] `calculation`: an unquoted YAML number loses its written figures (`2.50` counts 2, `6.0e+5` counts 7); `vidgen validate` could ask for quotes
+- [ ] `calculation`: `5.00 m - 4.996 m` shows 0.004 m, finer than the inputs allow
+- [ ] `vidgen plan`: a table column of years ("Founded": 1976, 1998) becomes a bar chart
+- [ ] `vidgen plan`: a list item `1914 to 1918: war` gets the date `1914` and the title `To 1918`
+- [ ] `vidgen plan`: "A maximum of 40%" shows a plain 40%, without its limit
+- [ ] `vidgen tts`: speech kept as `audio/.takes/<hash>.wav` after a failed conversion is never removed once the beat's text changes
+- [ ] `vidgen slides --separate` shows no pictures when the output name has `#` or `%`: `make_slides` does not URL-quote the picture and MP3 links
+- [ ] `function_plot`: a curve with very small values (`1e-10 x`) looks flat, because `auto_y_range` has absolute limits
+- [ ] A cut keeps `match_previous` and `continues: true` of a `video_clip` scene whose scene before is left out, so the variant fails validation or matches the wrong clip: `apply_cut` (`cuts.py`) drops only `transition` and `carry`
+- [ ] `cut: {end_card: ""}`, and a `mutation` scene with `variant: ""`, make `vidgen validate` print a traceback
+- [ ] `vidgen plan`: `> "..." — Author` on one line keeps the author inside the quote
+- [ ] Translated subtitles (`vidgen subtitles`) can be too fast to read, with no warning
+- [ ] `video_clip.pointer_sounds` is missing from its section of docs/CONFIG.md (the slow `test_every_builtin_scene_and_param_is_documented` fails)
+- [ ] Curve labels: `pretty_expression` and the custom fit label leave a name written right after a number (`2pi`, `2tau`) as it is; `2*pi` becomes `2π`
+- [ ] `histogram` with `mean` and `median` close together: the median's dashed line runs through the mean's label
+- [ ] `histogram` with unequal bin widths draws raw counts, so wide bins look too large: a `density` option and a warning from `vidgen validate`
+- [~] Scripts with combining marks (Hindi, Tamil, Thai, decomposed accents): whole-word matching is done; left: `textnorm` splits words at vowel signs, so readback misses wrong words; `।`, `؟`, `،` are not sentence or clause ends in `speech.py` and `cues.py`
+- [ ] A variant whose scene or beat ids differ from the base's only in letter case is not reported (they share narration files on Windows and macOS)
+- [ ] `output: con` (or `lpt1`), a variant `con` or beat ids `con` / `nul` pass `vidgen validate`, though they are reserved device names on Windows; so do names Windows cannot keep, ending in a dot or a space (`"film."`)
+- [ ] The narration warnings in `vidgen validate` miss `__bold__`, `[INSERT NAME]`, `{{name}}` and `FIXME:`
+- [ ] `vidgen validate` does not say that a designed thumbnail's font lacks a symbol of its text (⇒ in Source Serif 4); only `vidgen thumbnail` and `vidgen render` do
+- [ ] A designed thumbnail draws letters its heading font lacks (Hebrew, Chinese with Inter) as empty boxes without a `glyphs` check, which covers only emoji and symbols
+- [ ] `vidgen translate-template` writes YAML into a new `translations: x.json` file, which vidgen then refuses as invalid JSON
+- [ ] Edits to an extension package linked into `extensions/` (a symbolic link) do not change the render fingerprint
+- [ ] `scenes/video_clip.py` imports `vidgen.clip_join` (`MatchPrevious`, `match_previous_problem`, `opening_treatment`), `vidgen.clips` (`FrameTreatment`, `clip_timing`), `vidgen.clip_pace`, `vidgen.redact` (`ClipRedaction`) and `vidgen.videoplan` (`VideoPlan`) directly, so a built-in uses what an extension cannot import from `vidgen.api`. Fix: export those names from `vidgen.api` (as Step 157 did for the level layers), or move the join into a helper `vidgen.api` already exports; then remove `PRIVATE_IMPORTS` in `tests/test_builtin_scenes.py` (`test_builtins_use_only_the_public_api[video_clip.py]` is `xfail(strict=True)` until then; found in Step 327, left to the owner in Step 335 because it changes the public interface)
+- [ ] Word anchors (Step 156): an offset like `@mid-20s` reads as the word `mid` minus 20 s (write `"@mid-20s+0s"`)
 - [ ] MCP: large documents (a long video's `lint` / `storyboard` JSON, `schema full=true`) are not trimmed and can exceed a client's tool-output limit (Step 59) — page or summarise them
 - [ ] MCP on Windows: process-tree kill on cancel is untested; no session with a real client (Claude Desktop / Code) was possible here (Step 59)
 - [ ] `equation_derivation`: a `highlight` colour on a step is not carried into its dimmed copy; `code`'s own highlight steps reset opacities a `dim` action set (Step 37)
@@ -403,8 +517,34 @@ Bugs / correctness
 - [ ] An SVG character or SVG prop outside `assets/` is not in the scene fingerprint; `use` elements pointing into a part are not followed when splitting an SVG character (Steps 69, 75)
 - [ ] `vidgen mcp`: files found by scanning a folder (`assets/sfx/`, `assets/icons/`, `audio/`) are not confined to the root; a link there can point outside (Step 102)
 - [ ] Lint `facing_away` takes the nearest character as the listener, so a speaker turned to the one it addresses farther away is reported (seen on a seated speaker in the Step 102 showcase draft) (Step 102)
+- [ ] `theme.fonts.body` has no effect on text drawn without a font role, captions among them: `fit_text_sized` in `layout.py` falls back to `theme.font`, while docs/CONFIG.md ("Fonts") lists subtitles and captions under the role `body`. Seen with `fonts: {heading: Jost, body: Jost}`: the captions stay Inter; `font: Jost` works
+- [ ] `web` scenes: `ctx.duration` and `ctx.frames` count the 2 spare frames (`SPARE_FRAMES`, `scenes/web.py`) that the video cuts off, though the guide calls them the frames drawn; a page that loops back to its first picture at `ctx.duration` jumps by 2 frames. Orbit and flight data already get `frames - SPARE_FRAMES`
+- [ ] Changing `voice.voice_id` marks every scene out of date, also without new narration: `voices` is left out of the scene fingerprint, `voice` is not (`fingerprint_inputs`). Captions read the voice's colour, so keep what is drawn
+- [ ] `redact: [0.1, 0.1, 0.2, 0.2]` (the outer list is missing) prints the same error four times; say once that `redact` is a list of areas
+- [ ] The "shown elsewhere without `redact`" warning cannot be silenced when the other scene plays a harmless part of the same recording
+- [ ] `ctx.music.t0` leaves out a scene theme's `start` and `section` (`score.themes`): `_cue_entry` in `web/music.py` reads them from the placed cue, which `plan_score` (`mix.py`) makes without them
+- [ ] Composed music (`compose:`) rendered again from the same score sometimes differs by up to 0.009 of full scale between processes, so a cleared `build/music` can draw `music_data` scenes again (`synth.render_score`)
+- [ ] `screenshot`: `dim: step<N>` on a step with typed text makes that text nearly invisible on its field
+- [ ] A `type` text of a `screenshot` step, or a narration text, made only of invisible characters (zero-width space) is accepted by `vidgen validate`: the first stops the render with a traceback, the second is sent to the voice as a paid request (so are `...` alone and an emoji alone)
+- [ ] `music_data`: a custom `t0` above about 89 000 s on a looping score stops with an `OverflowError`
+- [ ] `pronunciation: {word: ""}` drops the word from the voice, and `vidgen validate` says nothing
+- [ ] A `callout` with `kind: circle` around a wide `table` cell cuts through the text of the next cell; on a `pie` slice the mark is the slice's bounding box, so it also frames its neighbours
+- [ ] A later callout avoids only the label of an unnamed kept callout, not its mark or its line
+- [ ] `line_chart` in 9:16: a callout on the last point covers the legend's last entry and part of the curve
+- [ ] `line_chart` with `stops`: the grid is drawn over the end labels, and lint then reports `covered_text` (also for the guide's own example): put the grid below the lines and a plate behind labels inside the plot
+- [ ] `diagram`: a hub with five labelled arrows, `LR` in 9:16, stacks its labels over neighbouring arrows
+- [ ] `diagram`: a plain word wider than the wrap width shrinks inside a box of its full width; `measure_text` of plain text is 4 to 16 % short, so a node can get a line more than planned
+- [ ] `bullets` in 9:16: a long heading becomes three lines about half the size of the bullets, and lint says nothing
+- [ ] `process` with `layout: circle` in 16:9 with captions: stage texts of 2 to 4 words fall below the readable size while much of the width stays empty; widen the cards
+- [ ] Subtitle and caption lines can split a time ("at 9 / a.m.")
+- [ ] `output: {path: out.mp4}` gets the misleading hint "quote text that contains ': '"; it should say `output: out.mp4`
+- [ ] `tests/test_guide.py::test_scene_chooser_names_every_type_and_real_params` (slow) fails: it takes the step key `click` of `screenshot` for a param
 
 Quality (what an agent's video looks like)
+- [ ] The true peak printed by `vidgen render` is that of the mix before the AAC encode, so a delivered MP4 can stand over `audio.true_peak` without a word: a dense Short (`target_lufs: -14`, `true_peak: -1.5`, `bitrate: 256k`) printed -1.9 dBTP and its MP4 measured -0.6; docs/CONFIG.md tells of 192k only. Measure the joined MP4 as well, and warn when it is over the limit. One cause: the temporal noise shaping of ffmpeg's AAC encoder adds clicks to a mix with sharp transients. One mix at -2.9 dBTP became +2.4 at 192k and +4.7 at 256k (ffmpeg 6.1), and -2.5 / -2.4 with `-aac_tns 0`, so pass that option wherever `aac` is encoded (`render/ffmpeg.py`, `export.py`, `audio_encode.py`)
+- [ ] A changed sound draws every `web` scene again: for page types (and in any project with extension code) `unused_assets` (`render/asset_use.py`) counts each file under `assets/` as a possible picture, so a new `assets/sfx/ping.wav` gives "files changed: assets/sfx/ping.wav" although the page never loads it. In a three.js Short whose sounds are tuned last, each change costs a full render (half an hour or more). The same happens with a Python helper in `assets/` that only makes or checks things (edit `assets/prove_green.py`, then `vidgen render --dry-run`: "files changed: assets/prove_green.py" for every `web` scene). The page server knows which files a page asked for: leave out `sfx/` files and `.py` files that the last render did not load
+- [ ] The Manim pass of a scene with `music_data` still repeats after a music edit elsewhere in the video (its browser clip is reused), because `_web_music` (`render/fingerprint.py`) hashes the whole video's music: hash the computed gain curve per scene
+- [ ] `vidgen lint --final` after an unchanged `vidgen render` draws every scene again, because `render` does not write the layout and stills that lint reads (a 34 s three.js Short: stopped after 9 minutes). Let `render` record them, or let lint draw only its stills
 - [ ] Charts that change (Step 162): no caption or title per change; bars cannot enter or leave a race (labels fixed), `x` cannot change; no guide line from a line chart's cursor to the axes; `pie` / `heatmap` / `scatter` do not change; no example re-sorts bars (`examples/gradient-descent` shows a line chart's changes and cursor); a rescaled axis' ticks keep the decimals of the unlabelled ticks (`5.0`, `10.0`)
 - [ ] `function_plot` (Step 160): a function of a parameter animated over beats (`a` in `a x^2`); parametric / polar curves; LaTeX labels; a dot's label plate does not avoid other curves; `trace` moves in x only
 - [ ] `terminal` (Step 159): no general split with another scene type (only the `code` pane); a long session does not scroll (`clear` starts a new page); one colour per output (`code_morph`'s `reveal` uses `entrance_time` since Step 164)
@@ -415,7 +555,10 @@ Quality (what an agent's video looks like)
 - [ ] 9:16 stills: `code_walkthrough` listing small (a 5-line file wraps a line), `image` `fit: contain` leaves bands, a `world` map view spanning most longitudes is a strip (Step 57)
 - [ ] `reserve` is per whole scene: several reserving overlays + captions shrink content until `min_font` fires (Step 48)
 - [ ] A frame thumbnail's text is not measured (`min_font` / `contrast` at 320x180 from a `--frames` render or lint stills) (Step 50)
-- [ ] Locale: number formats, `map` English country names, `"A -> B"` arcs naming translated pins, `lint_ignore` / `point:` targets do not follow translations; no-space languages cut cues only at punctuation (Step 51)
+- [ ] `translate-template`: translating the label of a `diagram` or `iso_diagram` node written as a shorthand or without a label renames the action target (`node:Data` -> `node:Dados`) while the id stays, so the variant fails validation (`_scene_texts` in `translation.py`)
+- [ ] `translate-template`: a label named in `carry:` (`carry: ["item:Speed"]`) is not renamed with its text, so the variant fails with an unknown target; `into:` of `transform` looks the same from reading (`_scene_texts` visits only an action's main target)
+- [ ] `shorts suggest`: two files both written by the command (`shorts.yaml` and a second `--out`) reuse `short1`, and the variants merge
+- [ ] Locale: `map` English country names, `"A -> B"` arcs naming translated pins, `lint_ignore` / `point:` targets do not follow translations; no-space languages cut cues only at punctuation (Step 51)
 - [ ] A storyboard / lint view of the frames around each transition and carry (Steps 47–48)
 - [ ] Cartoon lint: a speaker wholly out of view (the camera still on a flying prop, a pan not yet back) is not reported; no `depth` in the layout dump (characters at different depths overlap like same-depth ones); boxes, not pixels, decide what hides a face; keyed moves and jumps count as standing (Steps 84, 88)
 - [ ] `examples/cartoon` with real Kokoro audio: three beats still read at 3.54–3.68 words/s (`narration_speed`) at `speed: 0.8` / `0.85` (Step 88)
@@ -440,7 +583,7 @@ Quality (what an agent's video looks like)
 - [ ] Random casts: the contrast score compares look parameters, not drawn pixels; `vidgen cast` has no `--theme`; a screenplay's random looks ignore `--seed` until the 11 built-in looks are used; `look_alike` skips SVG characters (Step 115)
 - [ ] Stage fades and props: a stage whose next scene carries a target out still fades each thing on its own in its outro (`clear_all(keep=)`; otherwise the fade in and out are one picture since Step 127); `prop_overlap` sees only beat-end stills (a prop put down on another mid-beat is not checked) and compares boxes, not drawn pixels (a tall thin prop beside a wide low one may be reported) (after Step 116)
 - [ ] Voice sounds: one face per beat (the first sound's); a `[gasp]`'s surprised face also plays the foley `pop`; a beat of sounds only is impossible; the face of a sound at a line's start waits for the speaker's earlier actions (a `[laugh]` while entering shows after the walk) (Steps 99, 102)
-- [ ] Overlaps: no per-beat dip / fade settings; an interrupted line's caption shows its whole text until the cut; no overlap across scenes; never tried with ElevenLabs audio (Step 100); Kokoro's stored times stretch a line's last word over its quiet tail ("normal?" 3.01–4.78 s, heard 3.0–3.62 s), so an interrupt without `overlap` starts ~0.6 s after the word is heard (Step 102 follow-up)
+- [ ] Overlaps: no per-beat dip / fade settings; the caption on screen at an interruption keeps its words after the cut; no overlap across scenes; never tried with ElevenLabs audio (Step 100); Kokoro's stored times stretch a line's last word over its quiet tail ("normal?" 3.01–4.78 s, heard 3.0–3.62 s), so an interrupt without `overlap` starts ~0.6 s after the word is heard (Step 102 follow-up)
 - [ ] Voice kinds: only Kokoro voices are chosen by kind (OpenRouter models list no gender; ElevenLabs has no list here, the `# TODO:` names the kinds); declared characters' looks are not read for a kind (Step 102 follow-up)
 - [ ] Includes: unused sets are not validated on their own; no set based on another set (Step 101)
 - [ ] Phase I narration was not transcribed (Whisper check skipped in Step 102); Kokoro still reaches the 2500 MB cap during `vidgen tts` (page cache counted) and reads above 3.5 words/s at `speed: 0.85` (Step 102)
@@ -482,8 +625,41 @@ Quality (what an agent's video looks like)
 - [ ] `web` scenes (Phase AK, Steps 328–333): no hard cut (`fade: false`) on `web`; `vidgen storyboard` and `vidgen lint` render the whole scene at preview size (no still-only path, Steps 331–332; `vidgen still` draws single frames of the page since Step 342, but lint and the storyboard do not use it); text inside pictures, WebGL or a canvas is not read unless declared with `layout()`, nor `text-shadow` / strokes, text covered by a later page element, or contrast over a gradient or picture (Step 332); only a chosen set of three.js add-ons is served (Step 334: no 3D text, Draco / KTX2 / Meshopt, HDR loaders, other controls; a page copies others into the project), and a page with its own import map (two maps) was not tried (Step 330); a file a page stopped loading stays in the fingerprint while the other quality's record lists it (Step 330); `<audio>`, GIF / WebP animation, workers, iframes, XHR / dynamic `import()` and observers are not on vidgen's clock (Step 329); of the shipped libraries (anime.js, Motion, D3, Chart.js, lottie-web) and GSAP only the calls in a measured table were run under the clock; Motion's `controls.time = t` in `frame` shows one frame late; a Motion, lottie-web or GSAP (without `lagSmoothing(0)`) animation playing by itself depends on the frames drawn before it (Step 336); build clips with alpha are about 1.5x larger at 1080p (Step 331; since Step 348 `render.intermediate: compact` keeps them about 4.6x smaller and `keep_intermediates: false` deletes them once used); a `region: bleed` page is not told where a Short's covered parts are (Step 331); nothing tried on Windows (renderer kill by `TerminateProcess`, content types, paths)
 - [ ] `web` render speed (Step 349 measured it; the quick PNG, the frames clip written in a thread and a progress line are done): what is left of a WebGL page's frame is its own GL work in SwiftShader (about 1.1 of 1.24 s for the film page at 720p); a worker imports every scene type (`vidgen.scenes`, about 2.6 s a scene: lazy imports not done); `3d` scenes have no progress line and still use Playwright's screenshot path; canvas read-back, WebP / JPEG, screencast, `beginFrame`, two pages and split scenes were measured and rejected; on a machine with more cores `--jobs N` is the way to draw in parallel (10 % on 2 cores)
 - [ ] `web` pages that are not repeatable (found in Step 349): a page with CSS transitions or animations that run on the compositor (`examples/web`'s `cycle`) gives 4 to 9 of 92 frames that differ between two screenshots of the same page state (by up to 25 alpha levels: the compositor moves them in real time between screenshots; `tests/test_scene_web.py::test_the_page_is_given_theme_data_beats_and_three` is flaky for this reason, 8 of 15 runs failed on Step 348's code and 4 of 15 after Step 349); a page drawn at a device scale other than 1 (`design_width`) differed in a few pixels (at most 6 levels) in 1 to 3 of 92–302 frames between two renders of the same code
+- [ ] `ISBN-13: 978-0-306-40615-7` is refused: `normal_isbn` (`references.py`) strips the hyphen its next test looks for
+- [ ] `vidgen schema` allows only a list for a `space` scene's `camera`, which vidgen also takes as one mapping (as in `examples/gallery/video.yaml`); the slow test `test_overlays.py::test_schema_checks_overlay_types_and_options` fails for it
+- [ ] A clip with transparency (VP9 WebM) is drawn opaque (`ClipReader`, `clips.py`)
+- [ ] A cut may lose the `ambience` that a left-out scene started (`ambience_entries`, `sound_design.py`); a music cue that names a scene added by `credits` or `cold_open` keeps every cue of the cut from being fitted (`_cut_cues`, `cuts.py`)
+- [ ] Captions: a `terms:` name typed with combining accents gets no colour (`term_spans`, `terms.py`); Thai without spaces counts as one long word and shrinks
+- [ ] Captions: a beat of only an emoji shows an empty box (the font's missing-glyph sign)
+- [ ] `line_chart`: an end label with a letter below the line (`Groups`) stands about 5 px (1080p) above its value; use `text_baseline` (`scenes/baselines.py`)
+- [ ] `line_chart`, `scatter`: the first x label stands about 5 px (1080x1920) under the lowest y tick label and beside it, so "0" and "Jan" nearly touch (`chart_axes`, `charts.py`)
+- [ ] A generated shot's voice check (`videogen/freshness.py`) suggests `vidgen tts` for a beat whose WAV waits for `vidgen narration import`; that run pays nothing and names the import
+- [ ] `vidgen tts --force` that fails on the first of two beats with the same line: running the second printed command first replaces the first beat's kept speech (`audio/.takes/` holds one take per text and voice); an MP3 reply is also lost while `audio/.written.json` is locked (`tts/run.py`)
+- [ ] Two slow tests fail: `test_cli_models_from_cache_and_ledger` (`tests/test_videogen.py`) expects 33 listed models and gets 34; `test_an_earlier_job_is_not_blocked_either` (`tests/test_videogen_input_freshness.py`) deletes the cached clip and expects the ledger's job, but the clip comes back from its take
+- [ ] Two `pytest` runs side by side in one folder share Manim's `media/` cache; an empty SVG left there makes later tests fail until it is deleted. Give each test run its own media folder (`tests/conftest.py`)
+- [ ] `icon_array`: after `hide: rest`, the next group's step brings the unlit icons back; three panels with four long labels each take about 20 s to lay out
+- [ ] A crossfade longer than the scene it leads into (1 s into a 0.6 s silent scene) is shortened at the join, with the advice to render again, which cannot help (`_overlaps`, `render/pipeline.py`)
+- [ ] `also_rendered_note` (`render/pipeline.py`) does not name "another WebGL backend" as a reason, although `_unusable_reason` has it
+- [ ] A value format with no number field passes: `value_format: "0.0"` writes `0.0` on every label and `",.1f"` writes `,.1f` (`check_format`, `layout.py`). Refuse such patterns
+- [ ] Narration with sound effects but no music and no normalisation has no limiter: `mix_audio` (`mix.py`) writes no mix and `_audio_inputs` adds the tracks with `normalize=0`, so loud effects can clip
+- [ ] `{type: highlight, target: "item3"}` gets the advice to remove `target` (`config.py`), which leads to "unknown action 'type'"; suggest `{highlight: "item3"}`
+- [ ] The guide's entry page says a bar appears at beat *i*, but `bar_chart` shows all its bars at once unless `reveal` is set
+- [ ] `vidgen translate-template` leaves out `publish.tags`, `publish.hashtags` and link labels without saying so
+- [ ] `*italic*` in on-screen text is drawn with its asterisks, and `vidgen validate` says nothing
+- [ ] One long label shrinks alone beside normal ones: `icon_grid` in 1:1, category labels of a `bar_chart` (also the highlighted one of only five bars)
+- [ ] `end_card`: a long web address shrinks to an unreadable size instead of breaking at a slash
+- [ ] A required value emptied by a ` #` (`text: #1 in the world`, `primary: #ff0000`) stops with "the value is empty" and no word about the `#`; `[One #1, Two]` gives only PyYAML's error (`Project.load`, `read_config_file`)
+- [ ] `vidgen plan`: `**Check** the output file now` is spoken as "The output file now." (`_step_sentence`); comparison and pros / cons lists drop the description of an item without a TODO (`plan.py`)
+- [ ] `test_changed_voice_is_voiced_and_timings_move_along` (`tests/test_tts.py`) fails where `ELEVENLABS_API_KEY` is not set: give it a fake key
+- [ ] With `cold_open: [beat ids]`, config errors name `scenes[N+1]` instead of the scene as written (`_cold_open`, `delivery.py`)
+- [ ] `open_upright` (`pictures.py`) copies a whole photo before it is cropped: 96 megapixels take about 1 GB and 2.7 s per scene
+- [ ] Possible: `bar_chart` values flash scientific notation for a frame while the bars grow (values below 1)
+- [ ] `excerpt`: the title is off centre, or hidden in 9:16, beside a host or `side_picture`: `Excerpt.construct` calls `chart_title` without `area`
 
 Nice-to-have / performance
+- [ ] Placing one `connect` arrow or `callout` label in a long code listing takes 1 to 2.5 s, nearly all in `label_avoid` (`callout_action.py`)
+- [ ] Short large numbers on charts and `stat`: `value_format: short` writes `1.45B`, `345M`, `$990M` with the letters the axis uses (`tick_texts`); two different values must not read alike
+- [ ] `table` in 9:16: a stacked layout, one card per row, when five columns shrink the text below the readable size
 - [ ] Tests left out of the default run (`@pytest.mark.slow`, Step 327): make each faster and remove its mark, keeping the default run (`python -m pytest -q`) under 5 minutes (owner's request, 2026-11-08). 1926 of 8184 tests are left out, about 10719 s of test time measured file by file on the owner's 1-CPU machine (per-file table in HANDOFF Step 327, `git show f5525a2^:HANDOFF.md`; `python -m pytest -q -m slow --collect-only` lists them). Seconds saved (tests left out) by file: `test_schema.py` 634 s (74), `test_music.py` 615 s (65), `test_builtin_scenes.py` 531 s (132), `test_studio_stems.py` 477 s (26), `test_molecular.py` 359 s (3), `test_cycle_energy.py` 355 s (6), `test_music_templates.py` 336 s (23), `test_presets.py` 291 s (9), `test_phase_l_review.py` 231 s (4), `test_chapter_export.py` 175 s (5), `test_pedigree.py` 168 s (3), `test_actions_coverage.py` 165 s (99), `test_mcp.py` 159 s (13), `test_expression.py` 137 s (6), `test_icon_scenes.py` 136 s (20), `test_cartoon_outfits.py` 134 s (55), `test_frames.py` 133 s (4), `test_music_check.py` 124 s (12), `test_population.py` 113 s (3), `test_cell_scene.py` 107 s (9), `test_cartoon_robots.py` 107 s (36), `test_cartoon_wind.py` 105 s (9), `test_comparison_table.py` 104 s (24), `test_overlays.py` 100 s (13), `test_cross.py` 96 s (4), `test_chromosomes.py` 91 s (3), `test_transport.py` 89 s (6), `test_studio_ui.py` 86 s (18), `test_phase_i_review.py` 86 s (15), `test_cell_world.py` 86 s (29), `test_phase_t_review.py` 85 s (14), `test_orbit.py` 83 s (9), `test_render.py` 81 s (10), `test_push_wipe_carry.py` 74 s (17), `test_charts.py` 71 s (25), `test_storyboard.py` 69 s (5), `test_orbit_many.py` 67 s (6), `test_custom_scene_example.py` 67 s (3), `test_phase_h_review.py` 66 s (3), `test_spectrum.py` 65 s (10), `test_cartoon_directing.py` 60 s (5), `test_callout_action.py` 59 s (9), `test_tts_kokoro.py` 53 s (4), `test_studio.py` 50 s (12), `test_cartoon_moving.py` 50 s (3), `test_json_output.py` 49 s (4), `test_sfx.py` 48 s (11), `test_stat_chapter.py` 46 s (36), `test_review4.py` 45 s (3), `test_music_pieces.py` 45 s (5), `test_cuts_shorts.py` 45 s (5), `test_cartoon_more_animals.py` 45 s (13), `test_molecules.py` 44 s (17), `test_cartoon_snail.py` 44 s (10), `test_arms_front.py` 41 s (19), `test_emotions.py` 40 s (3), `test_standard_model.py` 39 s (3), `test_plot_live.py` 39 s (3), `test_timeline.py` 38 s (16), `test_thumbnail_export.py` 38 s (7), `test_process_network.py` 38 s (23), `test_phase_f_review.py` 38 s (4), `test_world_map.py` 35 s (7), `test_staging.py` 35 s (8), `test_kphi3_example.py` 33 s (3), `test_draft.py` 33 s (4), `test_cartoon_lighting.py` 33 s (2), `test_scales.py` 32 s (2), `test_phase_s_review.py` 32 s (9), `test_orbit_sky.py` 32 s (4), `test_cartoon_animals.py` 32 s (20), `test_regions.py` 31 s (19), `test_pie_heatmap.py` 30 s (16), `test_cartoon_holding.py` 30 s (6), `test_calculation.py` 30 s (3), `test_transitions.py` 29 s (5), `test_host.py` 29 s (5), `test_studio_check.py` 28 s (9), `test_phase_k_review.py` 28 s (2), `test_introspect.py` 28 s (4), `test_host_acting.py` 27 s (2), `test_chapters_progress.py` 27 s (6), `test_equation_derivation.py` 26 s (11), `test_cartoon_shots.py` 26 s (3), `test_sound_design.py` 25 s (7), `test_cartoon_lint.py` 25 s (3), `test_cartoon_foley.py` 25 s (2), `test_cartoon_acting.py` 25 s (4), `test_slides.py` 24 s (2), `test_scene_3d.py` 24 s (4), `test_gallery.py` 24 s (11), `test_delivery.py` 24 s (3), `test_videogen_input_freshness.py` 23 s (12), `test_scene_3d_passes.py` 23 s (3), `test_cartoon_sounds.py` 23 s (10), `test_cartoon_expressions.py` 23 s (8), `test_join_batches.py` 22 s (2), `test_detector.py` 22 s (6), `test_cartoon_cards.py` 22 s (3), `test_videogen_first_frame_in.py` 21 s (13), `test_video_clip.py` 21 s (12), `test_scene_3d_actions.py` 21 s (9), `test_plot.py` 21 s (5), `test_overlap.py` 21 s (3), `test_composer.py` 21 s (3), `test_icons.py` 20 s (9); and 174 more files under 20 s each (1501 s, 597 tests). Seen while timing (not profiled): most `test_schema.py` tests run `vidgen schema` and validate against the result, 15–25 s each; `test_music.py` timed out at 900 s as one file (timed in four parts).
 - [ ] Platform levels that the camera rises over render at about 2.4x real time at 854x480 (sky of the platform example: 47.9 s in 113 s): most of it is Manim's PIL transform of each tile chunk in view on every frame; draw the chunks in view into one picture per frame, or cut chunks by rows (Step 155)
 - [ ] Drafts: beat starts are rounded to whole frames per beat (a draft drifts up to ~0.2 s from the final over a scene); a light change still redraws the whole draft frame; animatics have no crossfade and no `--final` (Steps 137, 138)
@@ -505,3 +681,154 @@ Nice-to-have / performance
 - [ ] Refresh `src/vidgen/data/openrouter/tts_models.json` (dated 2026-10-08) from the public lists when validate warns wrongly; a small `tools/` script could do it (Step 62)
 - [ ] Kokoro: refresh `src/vidgen/data/kokoro/voices.json` (dated 2026-10-09) when the model repo adds voices; drop the Python < 3.13 marker of the `kokoro` extra once kokoro / misaki declare 3.13; Kokoro v1.1-zh not supported; a custom `.pt` voice file is hashed by path, not content (Step 65)
 - [ ] `vidgen plan` could write an `output:` name from the title (a draft from `outline.md` renders `outline.mp4`); `storyboard --json` lists every still twice (video and scene sheets) — verbose for agents
+- [ ] An ordinary sentence in `text:` that YAML reads as syntax stops with the parser's own words (`text: The answer: use less water.` → `mapping values are not allowed here`; also a leading `*word*`, `[gasp]`, `@`, or a half-quoted text), and `in "<unicode string>"` instead of the file name: `read_config_file` (`project.py`) could print the line correctly quoted. `beats: ["One line."]` could mean `{text: ...}`
+- [ ] `comparison` columns given `items:` get `did you mean 'title'?` although `title` is set (the key is `points`): `unknown_key_message` (`describe.py`) should skip keys already given
+- [ ] `vidgen plan` shortens the label "**Just right**: ..." to `Right`, and "Water pulls flavour out of ground coffee" to "Water pulls flavour out of ground"
+- [ ] "Visit example.com/coffee" in narration gets no "voice may read literally" warning: `_FRAGMENT` (`narration_text.py`) knows only `http(s)://` and `www.`
+- [ ] Before there is audio, lint can report vidgen's own time estimate as too fast ("4.12 words/s") when a text has a number: the estimate counts "2020" as one word, lint as spoken words
+- [ ] Feature: `highlight` (also `timeline.now`, `icon_grid.groups`, `bar_chart.difference`) accepts the scene's target names (`item2`, `bar:Italy`), as actions do. A bare number counts from 0 there and from 1 in actions, so `highlight: 2` lights the third item: `vidgen validate` should name the item it means
+- [ ] Feature: `end_card` with `qr: "https://..."`: a QR code drawn dark on light in every theme (`segno`), with checks of its size on screen and of the time it can be scanned
+- [ ] Feature: `countdown` overlay (thinking time during a beat's `pause:` on any scene; `Quiz._countdown` has the drawing)
+- [ ] `image` `labels:` in 1:1: a column at each side leaves a 3:2 picture about 30% of the width; use rows above and below, as in 9:16 (`image_labels.py`). In 9:16 the lines of about ten labels often still cross (the render warns)
+- [ ] A fully translated video still shows English texts the author never wrote, and `validate` counts all as translated: `now_label` (`timeline`), `mean_label` / `median_label` (`histogram`), the four `explain` labels (`box_plot`), `other_label` (`pie`), `count_format` (`icon_array`), country names (`map`). `_walk_model` (`translation.py`) visits written keys only; list the default texts a scene draws in the template
+- [ ] `map` arc labels cover a country's label or float far from their arc, and the author cannot move them: `_build_items` (`scenes/world_map.py`) tries only the arc's middle with two gaps. Try more points along the arc and both sides; optional `label_at: 0.3`
+- [ ] `quiz` in 9:16 and 1:1 with captions and four options: the option text is about half the size it could be, and `vidgen lint` says nothing. `Quiz._plan` shrinks the fonts but keeps `pad`, `card_gap` and `gap` fixed, so the empty space in the cards takes the height: step the spacing down before the font
+- [ ] A fraction alone in a text (a `quiz` option, a `table` cell) has digits about half as tall as the letters beside it, small in 1:1: `Formula.scale_in` (`inline_text.py`) keeps every formula within the line pitch; let a text that is only one formula be taller
+- [ ] A zero-byte narration MP3 with a valid hash is "ok" in `validate` and "up to date" in `tts`; only `render` fails
+- [ ] Uncaught exceptions in validation on odd input: a non-string action target or `sfx` (`ActionConfig.resolved`), an empty `signal:` in `pathway`, an empty `variant` in `mutation`
+- [ ] `pie` shows all slices at once although the guide says item i comes at beat i; lint then reports `dead_air`
+- [ ] Feature: `end_card` with `end_screen: {videos: 2, subscribe: true, side: right}`: room for YouTube's clickable end-screen elements, no fade-out under them, and `vidgen publish` prints when they start (last scene, 5–20 s, not in 9:16). Lint's `dead_air` must accept the final hold such a scene needs: it flags an `end_card` with `pause: 8` today
+- [ ] Two configs in one folder: a backup copy (`video_old.yaml`) counts as another film, so editing a line moves `video.yaml` to its own audio folder; `tts --force` on a line both configs share in `audio/` replaces it for both; the author's own recording of a beat id serves both configs, and importing one for a config replaces the other's (a copy stays in `audio/.replaced/`) (`audio_owner`, `tts/cache.py`)
+- [ ] A heading in 9:16 can leave its last word alone ("Where buyers drop / out"): when the drawn line is wider than estimated, `fit_text` (`layout.py`) wraps again without `balance`
+- [ ] `carry: ["item:Two"]` by a label fails validation in a variant that translates the label ("unknown target"), in every scene type with label targets; actions map such names, `carry` does not (`translation.py`)
+- [ ] `carry` into a `timeline` event (`"event2 -> event1"`) leaves the carried copy standing beside the new event: `_reveal` ignores carried targets
+- [ ] `timeline` in 1:1: when about six dated events do not fit, single texts shrink until unreadable while others stay large (the render warns); shrink them together or put the axis upright. With alternating sides, a stem can cross another event's `until` bar
+- [ ] Icon search: some Lucide tags mislead (`wool`, `yarn`, `thread` find volleyball, `lead` finds guitar, `mouse` finds hand): a `drop_tags` option in `tools/icon_set.json`; and `strategy`, `family`, `window`, `airport`, `change`, `system`, `analysis`, `tax`, `population` find nothing
+- [ ] `vidgen animatic` stops with FFmpeg's "No such file" when the project path contains `%d`: the concat list lets FFmpeg read the PNG path as a number pattern
+- [ ] `output: ".."` passes `vidgen validate` (the file would be `...mp4`), and so does `overlap: .inf` on a beat, although `pause: .inf` is refused
+- [ ] `vidgen validate` does not warn when the voice's provider needs an API key that is not set (`tts_warnings`)
+- [ ] `vidgen guide workflow`: its list of MCP tools leaves out `motion_check`, `music_plan`, `parts`, `space_page`, `story_draft` and `shorts_suggest`
+- [ ] Feature: `vidgen publish --all-languages`: one upload pack for one film in several languages (title, description, SRT, audio track per variant). Today `publish` does not mention the `<film>.<lang>.srt` files beside the film, and `publish --variant pt` calls a variant that has only translated subtitles unrendered (`publish.py`, `translated_video` in `translated_subtitles.py`)
+- [ ] Feature: `vidgen doctor [PROJECT] [--json]`: one list of what this machine has and lacks (FFmpeg, LaTeX, Chromium, the voice's key or model), with the install hint, and what the project needs of it. Reuse the hints `validate` has
+- [ ] Feature: scene type `size_compare`: things side by side at true scale (`size: "30 m"` with an icon or a picture), the view widening for each new item
+- [ ] `vidgen remote --exclude DIR NAME ...`: a file the run makes or changes in `DIR` without naming it in its JSON document is not brought back, and the next command without that `--exclude` deletes it on the VM (rsync `--delete`). Let `colab_vm.results` cover the user's own excluded folders, or keep them excluded until fetched
+- [ ] `vidgen remote NAME imagegen`: a kept picture reply (`.received/`) that was brought back stays on this computer after the VM stored its picture, so each later remote `--force` stores the same picture again instead of asking for a new one. Skip `.received` in the upload once its picture is here, or delete it when the picture comes back
+- [ ] An MP3 of the author's put beside a valid `.hash` is not marked as the author's: after an edit of that beat's text, a plain `vidgen tts` voices the line (a copy stays in `audio/.replaced/`)
+- [ ] `line_chart`: a series dimmed before a `reveal: forecast` action gets its dashed part undimmed
+- [ ] `line_chart` in 9:16: the most marks allowed (four events, three periods, a forecast) with long labels take about 11 s to lay out (`scenes/chart_marks.py`)
+- [ ] `line_chart` at 5 fps with four steps in a beat under 1 s: the axes stay invisible (at 30 fps they show)
+- [ ] `vidgen narration import reading.m4a` finds no beat in Thai, Lao, Khmer or Burmese: the text without spaces is one word and never equals the shorter words speech to text gives (`closest_windows`, `narration_cut.py`); compare letters there
+- [ ] `vidgen narration import`: a click in a pause that speech to text does not hear can end up at the start of the next beat, which is still `ok` (`narration_cut.py`)
+- [ ] `vidgen narration import`: a beat of only symbols (`...`) is always `not found`, so the exit code is 1
+- [ ] `vidgen tts` in a project without `audio/.written.json`: an MP3 that lost its `.hash` counts as the author's own, so an old synthetic line stays after a text edit without a changed-text warning
+- [ ] `tests/test_guide.py::test_scene_chooser_names_every_type_and_real_params` (slow) fails: the `screenshot` row of the guide's chooser lists `click`, `type` and `at` as params of the scene; they are keys of a step
+- [ ] `vidgen lint` prints one `min_font` warning per cell of a dense `table` (77 for 14 x 6) and per node of a `diagram`, which floods an agent's context: `_group` (`lint/run.py`) merges only objects with a parent in their path. Merge single objects of one scene, beat, rule and severity too, led by the worst one
+- [ ] `vidgen tts --dry-run` counts the placeholder beats of a `vidgen plan` draft without naming its open `# TODO`s, and `vidgen validate` says `ok`
+- [ ] A `lower_third` whose `at` is after its scene's end is left out without a warning (`side_notes` logs one)
+- [ ] `paid_run_lock` works on one machine: a paid `vidgen remote` run and a local one can request the same picture under one job id, which counts once after `remote.py` merges the ledgers
+- [ ] `callout` on a `line_chart` covers the curves although free space exists, and lint is silent: `label_avoid` (`scenes/callout_action.py`) does not know the curves. Let a scene offer thin obstacles, and prefer a place that crosses none
+- [ ] `translate-template` leaves out `terms:`, so a translated variant loses its concept colours without a warning
+- [ ] `vidgen validate --variant pt` answers only "unrecognized arguments" (`lint`, `storyboard` and `tts` take it): say that `validate` checks every variant
+- [ ] Karaoke captions with the theme `warm_editorial` print "highlight highlight is hard to read on the plate surface; using accent" for every scene, although the author set neither
+- [ ] `ranges`: a date axis ends at a tick, so in 9:16 a 13-month plan can span 2026 to 2028 and use about half the width
+- [ ] A `line_chart` with captions, an event, a period, an x label and a caption keeps about a fifth of the frame's height for the plot, and lint says nothing
+- [ ] `diagram` in 9:16: a long node name shrinks inside a mostly empty node instead of wrapping
+- [ ] A reference line's label wraps between a number and its unit ("Best to drink 58 / °C")
+- [ ] Feature: `vidgen export clip --max-mb N`: an MP4 that fits an upload limit (two-pass encoding, a smaller width when the bitrate gets too low), as `export gif` has; round an odd `--width` to even there
+- [ ] With a crossfade, an edit to a picture outside `assets/` that the next scene's own `watermark` names does not make the scene before stale, although that scene's end shows it: `_clip_inputs` (`fingerprint.py`) records such files only with `picture_in_picture` and `side_picture`
+- [ ] Without overlays, an extension scene type that shows other scenes (such as `video_chapters`) is not drawn again after an edit to them: `_scene_overlay_inputs` (`fingerprint.py`) covers it only in videos with overlays. In such videos a long crossfade chain can also show the next scene's citation card (`citations: {show: card}`) at an old time
+- [ ] Two 2 s crossfades around a short scene: the join shortens the second and warns that the scene "ends with only that much silence", also right after `--force` (160x90 at 5 fps, no audio)
+- [ ] MCP `storyboard` with `changes: true` can still answer with a `next_offset`, which the tool then refuses: leave it out and name the sheets' paths
+- [ ] Lint `dead_air` finds nothing in a video with captions: `OverlayLayer.attach` (`overlay_layer.py`) draws the captions into the frame before `MotionTrack.observe` (`activity.py`) compares frames, so each caption word counts as movement. Leave the caption boxes out of the comparison (not `lyrics`), then lint the bundled examples
+- [ ] `line_chart`: a colour `highlight` on a chart point changes only a tiny dot: add a larger one
+- [ ] `vidgen plan` shortens the step "Fold it four times" to "Fold it four", and turns a table `Hours | Height (cm)` into a `bar_chart` without either column heading
+- [ ] A WAV or M4A in `audio/` does not follow when `vidgen tts` renames the MP3 made from it: once file times are lost (git clone), `vidgen validate` keeps asking to import `talk_b2.wav`, an import only skips it, and `--beat talk_b2` puts the old line there. Rename the file with its MP3
+- [ ] `highlight` on a live series (`plot`, `mass_spectrum` `series1`) paints the readout's box and its text one colour: `plot_draw.morph_into` flattens them to plain shapes, so `_plates` (`scenes/actions.py`) finds no text in the box
+- [ ] `highlight` with a low-contrast custom colour (`highlight: comparison`, `color: "#101820"` on a `stat`) paints the change chip and its triangle one colour, so the triangle cannot be seen: marks that are not text or icons get no colour that reads on a painted plate (`Highlight._split_plates`, `scenes/actions.py`)
+- [ ] `docs/gallery` has about 0.12 MB of its `BUDGET` (`tests/test_gallery.py`) left: the next entry needs smaller GIFs, or the owner raises the limit; the `levels`, `ranges`, `waterfall`, `box_plot` and `image_compare` entries wait for that (`GALLERY_PENDING`); `image_compare` also needs a second sample picture (`gallery.sample_asset` gives both sides `picture.png`)
+- [ ] A highlight `box`, `underline` or `fill` held on a target that grows (a `line_chart` series with `stops`) moves with its centre but keeps its old size, and a `callout` box stays put: `_follow` should also follow the size
+- [ ] `line_chart` in 9:16: two end labels can overlap when their lines end at different x with nearly equal values (`_place_notes`)
+- [ ] `vidgen generate sheets --pay` and `frames --pay` do not check for takes that wait for `move-takes`, as `run --pay` does; one unreadable take record in a shot's folder makes `run --pay` refuse every shot, not only that one
+- [ ] With `sections:` and a variant whose `cut:` reorders scenes, a config problem's `location` names the wrong section (its line is right). A value inside a `cut:` entry gets the scene's line instead of the cut's, and a variant's problem gets no line when an included file is JSON (`config_lines.py`)
+- [ ] `vidgen validat` lists all commands without "did you mean validate?"
+- [ ] `map`: pins and arc ends outside a named or boxed `view` are drawn over the panel's edge or out of the frame, and `values` of countries outside it stretch the legend: `vidgen validate` should name them and suggest `view: auto`; cut an arc at the panel's edge
+- [ ] `map` with `view: world`: an arc whose short way crosses the date line (`Japan -> USA`) flies over Europe: draw it in two pieces, or add a Pacific view
+- [ ] `map`: a step with `focus: true` can leave a slice of the title at the frame's top (`_arrive`, `world_map.py`): fade out what the focused view would cut
+- [ ] `map`: a `focus` step fades the labels made for another view and keeps the pins' size, so a focused `route` leg starts at a large pin without its name: rebuild the visible pins and labels for the new view (`_arrive`, `world_map.py`)
+- [ ] `cold_open: [a2]` on a beat with `interrupt: true` or `overlap:` fails, because the copy has no beat before it: `_cold_open` (`delivery.py`) should drop both keys from the copy
+- [ ] `credits: {speak: true}` in a film that is not in English sends English words ("Starring", "Narrated by") to the paid voice (`credit_lines`, `delivery.py`)
+- [ ] `timeline` with `spacing: proportional` asks for `at:` on `753 BC` and `AD 476`: read BC, BCE, AD and CE
+- [ ] MCP: no tool for `vidgen narration import`, which `validate` and `tts` can ask for, nor for `article` and `player`
+- [ ] Feature: `vidgen narration record`: a local page that shows one beat at a time, records it from the microphone, plays it back and keeps it as the author's own recording; only the beats without an up-to-date recording come up
+- [ ] Feature: lint rule `reading_time`: warn when the words that appear together leave before they can be read (a long `quote` in a short scene passes lint); leave out words the beat speaks
+- [ ] Feature: `map` with the author's own regions from a GeoJSON file (`regions: {file, name}`, `region_values`): states, provinces, districts
+- [ ] An audio-only render (`vidgen render --audio-only`) records no `join_inputs`: `vidgen audio check` says nothing when the music, the loudness or a sound file changed since (`render/join_inputs.py`)
+- [ ] `vidgen render` joins and mixes the video again when no scene, no file and no part of `join_inputs` changed: skip the join then
+- [ ] `vars:`: spoken `credits` lines, `cut.hook` and `cut.end_card` lose their `${name}` before translation, so a new value makes their translations stale (`variables.py`, `cuts.py`, `delivery.py`)
+- [ ] `vars:`: the JSON Schema of `vidgen schema` flags `"${price}"` in a number field in editors
+- [ ] Feature: `vars:` with expressions, or a variable that uses another; `vidgen validate` lists the variables and their values
+- [ ] `vars:`, small gaps: a picture's file name written in full inside `vars:` counts as used by every scene (`render/asset_use.py`), so editing that picture draws all scenes again; `vidgen shorts suggest` writes the hook with the value filled in; the check for two configs with the same `output:` does not read `vars` from the other config's `include:` files
+- [ ] `process` with `layout: circle`: no `token_label`; `auto` never picks a circle for `loop: true`; `vidgen plan` never proposes one; no gallery sample (the gallery's size budget is nearly spent)
+- [ ] `process` cards: the detail line sits very close under the label ("Plan" / "choose one"), in every layout
+- [ ] `line_chart` with `stops` and `events` or `periods`: each mark adds its own step after the curve, so the steps outnumber the beats and beat 1 draws two stops, ahead of the voice. Let a mark appear in the step whose stop reaches it (`reveal_steps` in the same way), and let `vidgen validate` warn when a chart with `stops` still has more steps than beats
+- [ ] `vars:` in a variant with a decimal comma: `${growth}` inside a sentence stays "12.5" in the narration, captions and SRT while the chart beside it shows "12,5" (`variables.py`; `${growth:g}` is right)
+- [ ] `vars: {on: true}` fails with "vars.True: ... put it in quotes": say that YAML reads `on`, `off`, `yes` and `no` as true and false
+- [ ] `vidgen script --apply FILE --beat ID` fails with an `IndexError` when the page has no text for that beat and the project's text has a no-break space (`_with_special_spaces`, `narration_apply.py`)
+- [ ] Feature: `vidgen audition --voice A --voice B`: one or two lines of the project in several voices on one page, stored as takes, so `vidgen tts` reuses the chosen voice's lines without paying again
+- [ ] Feature: lint rule `read_aloud`: a beat that says its on-screen text word for word (the guide advises against it, lint finds nothing); leave out captions, `lyrics`, `quiz` and `code`, and compare numbers too
+- [ ] Sentence ends of `build: sentences` (`LanguageRules.sentence_places`): Portuguese "art. 5" splits, and German "Es kostet 3. Danach ..." stays one sentence
+- [ ] `vidgen script --apply` with a translation file that two variants share: the "out of date" line prints once per variant, and writing the translation does not say that the other variant changes too
+- [ ] `vidgen tts --force` that copies two takes of a beat to `audio/.rejected/` prints both, but the JSON `keeps` names only the replaced one
+- [ ] `examples/gps-time-of-flight/README.md` renders its music to an `.mp3`, so repeating the command needs `--force`: use a `.wav`, or name `--force`
+- [ ] In a video without `characters:`, the mouth an extension draws with `beat_visemes` does not follow an edit to `<beat>.visemes.json` alone (`fingerprint_inputs`)
+- [ ] Translations: a beat or list item that moved and was reworded before `vidgen translate-template` ran again loses its translation (`_entry_places` in `translation.py`, and `merge_template`, which must file it the same way)
+- [ ] Feature: `vidgen readback --store-times`: word times for voices and recordings that have none (OpenRouter, an import by beat id, an edited MP3): write `<beat>.align.json` from the transcript `readback` already makes (`narration_cut.character_times`), never over a provider's times, not for a beat heard with too many other words
+- [ ] Feature: `vidgen review --since notes.json`: the page of a second round marks the beats and scenes that changed since the notes, and lists the earlier notes as solved or still open
+- [ ] The narration and a clip's own sound are summed at 16 bits in the scene's WAV: loud ones clip before the limiter, and `render` still reports a safe true peak. Overlapping voices in an audio-only film and in transitions clip the same way (both `write_voice_track`)
+- [ ] The default test run (`python -m pytest -q`) passed its limit of 5 minutes on a 4-core cloud machine: find the slowest test files and make them cheaper or mark them `slow`
+- [ ] Feature: scene type `sankey`: where an amount goes, split and split again (`flows: ["Salary -> Tax: 900"]`)
+- [ ] Shipyard replay export drops frames on slow WebGL renderers (6 frames in 2.17 seconds in Chromium with software rendering). Encode frames at fixed intervals in replay time to keep clips smooth.
+- [ ] Replacing a picture that only one scene's `overlays:` shows (a `cutaways` item under `assets/`) draws every scene again: `unused_assets` (`render/asset_use.py`) counts the overlays of all scenes for each scene
+- [ ] A folder at a video's output path ends the join in an `IsADirectoryError` traceback and leaves a `.partial.mp4` (`fileio.replace_file`)
+- [ ] `cutaway_hides` finds nothing in `web` and `3d` scenes: they log no steps
+- [ ] Three slow tests fail: `test_cartoon_acting.py::test_say_starts_and_stops_lip_sync` run alone (the built-in scene types are not loaded), `test_draft.py::test_a_draft_never_reuses_a_preview_render_nor_a_preview_a_draft` (compares a `PreviewConfig` with a `FormatConfig`), `test_mcp.py::test_server_parts_lists_and_returns_the_sheet`
+- [ ] `mark_as` ignores parts of the scene not shown yet: in a `flowchart`, the mark and stamp of node 1 end up on the arrow to node 2 (`connect` keeps clear of them: `coming_boxes`)
+- [ ] In a full `code_walkthrough` window, a `mark_as` stamp can cover the scrollbar
+- [ ] A `highlight` box or a `mark_as` mark on a `bar_chart` bar does not fade when the bar is dimmed: `_follow`'s `_alpha` counts the bar's empty wrapper group as opaque
+- [ ] Repeated recorded lines (the same text at two beats): `vidgen tts --dry-run` can bill a line that the real run copies free, and a second `tts` can bill a reworded line that the first run left alone (`own_moves`, `tts/cache.py`)
+- [ ] A WAV for a new line, saved in a shared `audio/` folder, stays there after the import into the config's own folder: `vidgen validate video_old.yaml` then suggests importing it over that config's line
+- [ ] `vidgen publish` says `ok` for a thumbnail made with an older title: `make_thumbnail` should record the title, theme and background it used, and `publish` and `render` warn when they changed (not for a picture the author drew or edited)
+- [ ] `timeline` with even spacing accepts dates out of order, and `now:` then draws a past event as planned: `vidgen validate` should warn when known dates decrease
+- [ ] Feature: lint rule `chart_numbers`: the voice says another number than the chart, `stat` or table beside it (`calc_numbers` does this for `calculation` only)
+- [ ] MCP `thumbnail` with more than 8 pictures names a `next_offset`, but the tool has no `image_offset` parameter (all paths are in the document)
+- [ ] `vidgen plan` with a table over 8 columns or 30 rows writes a draft that `vidgen validate` refuses: split the table or shorten it with a TODO
+- [ ] `vidgen plan deck.pptx`: speaker notes go to a slide's first block only, so a picture before the list takes them all; on a first slide that also has a list they become separate scenes
+- [ ] A YAML alias inside itself (e.g. in `sets:`) ends in a `RecursionError` when the project is confined to its folder (`confinement_problems`)
+- [ ] The MCP server's own provider checks load the project without the folder limit (no file content is returned)
+- [ ] A `callout` with a `name` and an action on that name due at the same moment pass `vidgen validate`, then the render stops with an unknown target: `_phases` (`actions.py`) resolves every target before it applies the callout
+- [ ] A `stat` percent change too large for a float (1e308 against 1e-308) shows `inf%`
+- [ ] Feature: `data:` (a CSV file) for `scatter`, `histogram` and `heatmap`, as `bar_chart`, `pie`, `line_chart` and `table` have (`DATA_FILE_KEYS`, `data_files.py`)
+- [ ] Feature: `stat` with `changes:`: one big number that counts on to a new value and label at each beat
+- [ ] Feature: `vidgen slides --format pptx`: one picture per slide with its alt text, the narration as speaker notes, chapters as sections
+- [ ] `callout` and `zoom` with an `area` on a `video_clip` that `fit: cover` crops measure the part shown; the scene's own `steps` measure the whole clip
+- [ ] A `zoom` made during a `shot`, with an `until` beyond the shot's end, returns the camera to the ended shot's view
+- [ ] The action shorthand `{x: [1, 2], zoom: axes}` fails validation when its keys are sorted: `x` is read as the action
+- [ ] Translation check of `vidgen validate`: numbers up to 20 are not compared when neither language is English or Portuguese; a text with "25 thousand", "4K" or a number above twenty in words is not checked for numbers (`translation_check.py`)
+- [ ] Feature: `vidgen plan talk.m4a`: a draft from a spoken recording: transcribed on this computer, planned as prose, and the recording cut into the beats' narration (`import_narration`)
+- [ ] Feature: `chapter` with `agenda: true`: the list of all chapters, finished ones ticked and the current one lit, from `chapter_marks` (`chapters.py`)
+- [ ] Feature: `change_labels:` for `bar_chart` and `line_chart` with `changes:`: a large label (a year, "Before") that says which state is on screen (`chart_changes.py`)
+- [ ] Feature: `vidgen watch`: a local page with every beat's still, words and lint findings, drawn again when the YAML is saved
+- [ ] YAML that does not load says how to repair it, with file and line (also in `--json`): a colon or quotes inside an unquoted or quoted text, a tab, a text that starts with `@` or a backtick; `{text: Hello, my friend.}` and a top-level `description:` or `tags:` (they belong under `publish:`) get a hint too (`read_config_file`, `config._config_problems`)
+- [ ] Feature: `line_chart` series with `range: {low: [...], high: [...]}`: a shaded band around the line for forecasts and uncertainty, with the target `range:<name>`
+- [ ] Feature: `photos` items with `scene: <id>` and an optional `beat:`: small pictures of the video's own earlier scenes for a recap. Overlays are drawn into the scene clips, so decide first how to keep captions out of these pictures
+- [ ] Feature: `thumbnail.alternatives` and `publish.alternative_titles` for YouTube's "Test & compare": up to three thumbnails, and one sheet that shows them side by side at the small size
+- [ ] Number params of type `UnchangedFloat` (`scenes/chart_numbers.py`) accept `true` as 1 (`{label: Tax, change: true}` in a `waterfall`): refuse it
+- [ ] `transform` with `into: "node:Cache"` breaks in a translated variant: `extract_texts` (`translation.py`) maps labels only in an action's main target, not in its `target_options`
+- [ ] In a translated variant, the source line that a word anchor is timed on is estimated with the variant's language, so the action's moment shifts by about 0.1 s
+- [ ] CONFIG.md says of the `vidgen review` page to move page and video together, but the page links to `../output/`: say to keep the two folders, as the `vidgen player` section does
+- [ ] `vidgen player`: the transcript search finds the "No narration" row of a silent scene
+- [ ] A diverging colour scale (`map`, `heatmap`) whose values all lie beyond one fixed end is lopsided (30 and 40 with `scale_max: 20` give -30 to 20; `color_scale`, `charts.py`)
+- [ ] `waterfall` in 9:16: a zero line that crosses numbers shows its gaps before those numbers appear
+- [ ] `ranges`: the `highlight` action (`style: color`) paints the unseen edge of a row's label and values too, so the texts look smeared; give the row target a `recolor` as `box_plot` does
+- [ ] In a video, `at: 0.5` of a beat's `ambience` on a line the next beat overlaps or interrupts counts over the whole line, in an audio-only render until the next beat starts (`_add_designed_ambience` in `render/pipeline.py`)
+- [ ] A short line laid over a long one (`overlap: 3` with one second of speech, then a plain beat): the plain beat starts while the long line still speaks, because `beat_windows` (`overlap.py`) looks only at the beat before

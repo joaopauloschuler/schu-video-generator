@@ -6,7 +6,9 @@ by :func:`~vidgen.render.fingerprint.scene_fingerprint`), then composes with
 :mod:`vidgen.sheets`:
 
 - ``<render_dir>/storyboard/video-<p>.png``: the whole video (only without ``scenes``);
-- ``<render_dir>/storyboard/scenes/<scene>-<p>.png``: one sheet per scene, larger stills.
+- ``<render_dir>/storyboard/scenes/<scene>-<p>.png``: one sheet per scene, larger stills;
+- ``<render_dir>/storyboard/changes-<p>.png``: with ``changes``, before/after pairs of the stills
+  that differ from the last storyboard's (:mod:`vidgen.storyboard_changes`).
 
 ``<p>`` is the page number (1, 2, ...): long videos are split into pages of bounded size.
 """
@@ -32,14 +34,19 @@ from vidgen.render.worker import (
     scene_timings_path,
 )
 from vidgen.sheets import DEFAULT_WIDTH, MAX_WIDTH, MIN_WIDTH, SheetPage, SheetScene, SheetStill, compose_pages
+from vidgen.storyboard_changes import StoryboardChanges, change_scenes, compare_stills, keep_stills, previous_dir
 from vidgen.transitions import join_overlaps
+
+
+SheetKind = Literal["video", "scene", "changes"]
 
 
 @dataclass(frozen=True)
 class Sheet:
-    """One written page: ``kind`` ``video`` (the whole video) or ``scene`` (``scene`` is its id)."""
+    """One written page: ``kind`` ``video`` (the whole video), ``scene`` (``scene`` is its id) or
+    ``changes`` (before/after pairs)."""
 
-    kind: Literal["video", "scene"]
+    kind: SheetKind
     scene: str | None
     page: int
     pages: int
@@ -52,8 +59,9 @@ class Sheet:
 @dataclass
 class StoryboardResult:
     """What :func:`make_storyboard` did: the sheets (video pages first, then scenes in config
-    order), the scenes rendered for it and those whose stills were reused, and the
-    ``(scene_id, message)`` warnings of the workers."""
+    order; when it compared with kept stills, only the ``changes`` pages, then the sheets of the
+    scenes that had none), the scenes rendered for it and those whose stills were reused, the
+    ``(scene_id, message)`` warnings of all these renders and what changed (``None``: not asked)."""
 
     folder: Path
     format: FormatConfig
@@ -63,6 +71,7 @@ class StoryboardResult:
     rendered: list[str] = field(default_factory=list)
     reused: list[str] = field(default_factory=list)
     warnings: list[tuple[str, str]] = field(default_factory=list)
+    changes: StoryboardChanges | None = None
 
 
 def storyboard_dir(project: Project, preview: bool) -> Path:
@@ -200,7 +209,7 @@ def _has_mid(sections: list[SheetScene]) -> bool:
     return any(still.mid is not None for section in sections for still in section.stills)
 
 
-def _write_pages(pages: list[SheetPage], folder: Path, stem: str, kind: Literal["video", "scene"], scene: str | None) -> list[Sheet]:
+def _write_pages(pages: list[SheetPage], folder: Path, stem: str, kind: SheetKind, scene: str | None) -> list[Sheet]:
     sheets = []
     for number, page in enumerate(pages, start=1):
         path = folder / f"{stem}-{number}.png"
@@ -214,12 +223,13 @@ def _write_pages(pages: list[SheetPage], folder: Path, stem: str, kind: Literal[
 
 
 def _clear_old_sheets(folder: Path, scene_ids: list[str] | None) -> None:
-    """Remove sheets that could be stale: everything, or (for ``scene_ids``) the video sheets and
-    those scenes' sheets."""
+    """Remove sheets that could be stale: everything, or (for ``scene_ids``) the video sheets, the
+    change sheets and those scenes' sheets."""
     if scene_ids is None:
         remove_tree(folder)
         return
-    old = list(folder.glob("video-*.png"))
+    remove_tree(folder / "changes")
+    old = [*folder.glob("video-*.png"), *folder.glob("changes-*.png")]
     for sid in scene_ids:
         old.extend(p for p in (folder / "scenes").glob(f"{sid}-*.png") if p.stem.rsplit("-", 1)[0] == sid)
     for path in old:
@@ -235,14 +245,16 @@ def make_storyboard(
     width: int = DEFAULT_WIDTH,
     jobs: int = 1,
     force: bool = False,
+    changes: bool = False,
 ) -> StoryboardResult:
     """Render what is needed and write the contact sheets of ``project`` (loaded with its variant).
 
     ``scenes``: only these scenes' sheets (no whole-video sheet); ``per_beat``: stills per beat;
     ``width``: page width in px; ``jobs``: scenes rendered in parallel; ``force``: render the
-    selected scenes even if their stills are current.
+    selected scenes even if their stills are current; ``changes``: also compare with the stills of
+    the last storyboard at this ``per_beat`` and write before/after sheets.
     """
-    from vidgen.render.pipeline import render_scenes
+    from vidgen.render.pipeline import add_reused_warnings, render_scenes
 
     if per_beat < 1:
         raise VidgenError("--per-beat must be at least 1")
@@ -258,6 +270,7 @@ def make_storyboard(
 
     to_render = [sid for sid in selected if force or not stills_current(project, preview, sid, per_beat)]
     runs = render_scenes(project, preview, to_render, jobs=jobs, frames=per_beat)
+    add_reused_warnings(project, preview, runs, selected)
     fmt = project.render_format(preview)
     folder = storyboard_dir(project, preview)
     result = StoryboardResult(
@@ -292,4 +305,20 @@ def make_storyboard(
             video_times=False,
         )
         result.sheets.extend(_write_pages(pages, folder / "scenes", section.id, "scene", section.id))
+    kept = previous_dir(project, preview, per_beat)
+    if changes:
+        result.changes = compare_stills(kept, sections, frame_size, not scenes, folder / "changes")
+        if result.changes.baseline:
+            result.sheets = [sheet for sheet in result.sheets if sheet.scene in result.changes.uncompared]
+        if result.changes.changed:
+            subtitle = "  ·  ".join([
+                f"{'preview' if preview else 'final'} {fmt.width}x{fmt.height}", *([f"variant {project.variant}"] if project.variant else []),
+                "before: the last storyboard", "after: now, with the share of pixels that changed",
+            ])
+            pages = compose_pages(
+                f"{project.config.title} — storyboard changes", subtitle, change_scenes(result.changes, sections), frame_size,
+                width=width, detail=True,
+            )
+            result.sheets = _write_pages(pages, folder, "changes", "changes", None) + result.sheets
+    keep_stills(kept, sections, frame_size, not scenes)
     return result

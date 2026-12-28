@@ -8,14 +8,16 @@ moves a dot (or an area's right end) to a new x.
 """
 
 from collections.abc import Callable
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
 import numpy as np
 
 from vidgen.api import *
 
 from .line_chart import LineChart
-from .math_axes import ChainedTargets, LiveLabel, MathAxes, clip_segment, fill_label, label_plate, label_problem, math_axes, place_label
+from .math_axes import (
+    ChainedTargets, LiveLabel, MathAxes, clip_segment, computed_places, fill_label, label_fields, label_plate, label_problem, math_axes, place_label, stops_on_line, written_places,
+)
 from .plane_geometry import PlaneFigure, PlaneGeometry, PlotMark, PlotPoint, PlotVector, check_figure, geometry_range, mark_numbers
 
 #: Names given to functions written without one, in order.
@@ -48,7 +50,7 @@ class PlotFunction(SceneParams):
     """The label by the curve; default: 'f(x) = x²' from the name and expr; '' for none."""
     color: ThemeColor | None = None
     """Curve colour; default: the colour of the video's term the name or label is (terms:), else the theme palette in order."""
-    domain: tuple[float, float] | None = None
+    domain: tuple[Annotated[float, Field(allow_inf_nan=True)], Annotated[float, Field(allow_inf_nan=True)]] | None = None
     """[from, to]: draw it only there (default: the whole x range)."""
     dashed: bool = False
     """Draw the curve dashed (e.g. an approximation)."""
@@ -66,7 +68,7 @@ class PlotFunction(SceneParams):
         self.expr = body
         if named is not None:
             self.name = named
-        if self.domain is not None and self.domain[1] <= self.domain[0]:
+        if self.domain is not None and not self.domain[0] < self.domain[1]:   # also refuses NaN
             raise ValueError(f"domain {list(self.domain)}: the second end must be greater than the first")
         return self
 
@@ -93,8 +95,8 @@ class PlotDot(SceneParams):
     """Dot colour."""
     tangent_color: ThemeColor = "accent"
     """Tangent colour."""
-    decimals: int = Field(1, ge=0, le=4)
-    """Decimal places of the numbers in its label."""
+    decimals: int | None = Field(None, ge=0, le=4)
+    """Decimal places of the numbers in its label; default: what each needs where the dot rests: {x} as written; {y} and {slope} exact when it ends within 2 places (4 below 1), else at least two significant digits."""
 
     @field_validator("label")
     @classmethod
@@ -120,8 +122,8 @@ class PlotArea(SceneParams):
     """Fill colour; default: the colour of the function above it."""
     opacity: float = Field(AREA_OPACITY, gt=0.0, le=1.0)
     """Fill opacity."""
-    decimals: int = Field(2, ge=0, le=4)
-    """Decimal places of the numbers in its label."""
+    decimals: int | None = Field(None, ge=0, le=4)
+    """Decimal places of the numbers in its label; default: 2, or up to 4 when {from}, {to} or a small {area} needs them where the area rests; an {area} that 4 places show as 0 is a power of ten."""
 
     @field_validator("label")
     @classmethod
@@ -136,6 +138,11 @@ class PlotArea(SceneParams):
         if self.between[1] <= self.between[0]:
             raise ValueError(f"between {list(self.between)}: the second end must be greater than the first")
         return self
+
+
+def area_height(top: MathExpression, bottom: MathExpression | None) -> Callable[[np.ndarray], np.ndarray]:
+    """What an area's integral sums: ``top``, or its difference to ``bottom``."""
+    return top if bottom is None else lambda xs: top(xs) - bottom(xs)
 
 
 def _outside(x: float, y: float, x_range: tuple[float, float], y_range: tuple[float, float]) -> str | None:
@@ -189,7 +196,7 @@ class FunctionPlot(NarratedScene):
     )
 
     class Params(SceneParams):
-        title: TranslatableStr = ""
+        title: TranslatableWords = ""
         """Title (in the header band at the top)."""
         functions: list[PlotFunction] = []
         """The functions: 'x^2', 'f(x) = sin(x)' or {expr, name, label, color, domain, dashed}; a later one may use an earlier one (g(x) = f(x) + 1)."""
@@ -252,12 +259,18 @@ class FunctionPlot(NarratedScene):
                 where = f"dots[{k}]"
                 fn = self.function_of(dot.on, where)
                 self.check_x(fn, dot.x, f"{where}.x")
+                problem = self.slope_problem(dot, dot.x)
+                if problem:
+                    raise ValueError(f"{where}.x: {problem}")
             for k, area in enumerate(self.areas):
                 where = f"areas[{k}]"
                 bounding = [self.function_of(area.under, where)] + ([self.function_of(area.over, where)] if area.over is not None else [])
                 for name in bounding:
                     for end in area.between:
                         self.check_x(name, end, f"{where}.between")
+                problem = self.area_problem(area, area.between[1])
+                if problem:
+                    raise ValueError(f"{where}.between: {problem}")
             return self
 
         def figure(self) -> PlaneFigure:
@@ -333,6 +346,27 @@ class FunctionPlot(NarratedScene):
                 return f"{name} has no value at x = {x:g}"
             return None
 
+        def slope_problem(self, dot: PlotDot, x: float) -> str | None:
+            """Why ``dot`` cannot show a tangent or ``{slope}`` at ``x`` (``None`` when it can, or shows neither)."""
+            if not dot.tangent and "slope" not in label_fields(dot.label or ""):
+                return None
+            name = self.function_of(dot.on, "")
+            lo, hi = self.plot_ranges()[0]
+            problem = slope_problem(self.expressions()[name], x, hi - lo)
+            return f"{name} {problem}, so it has no slope there; move the dot, or leave out tangent and {{slope}}" if problem else None
+
+        def area_problem(self, area: PlotArea, end: float) -> str | None:
+            """Why ``area`` cannot show its ``{area}`` up to ``end`` (``None`` when it can, or does not show it)."""
+            if "area" not in label_fields(area.label):
+                return None
+            expressions, name = self.expressions(), self.function_of(area.under, "")
+            height = area_height(expressions[name], None if area.over is None else expressions[area.over])
+            problem = integral(height, area.between[0], end).problem
+            if problem is None:
+                return None
+            curve = name if area.over is None else f"{name} − {area.over}"
+            return f"{curve} {problem}, so {{area}} has no reliable value; choose bounds on one side of it, or leave {{area}} out of the label"
+
         def check_x(self, name: str, x: float, where: str) -> None:
             problem = self.x_problem(name, x)
             if problem:
@@ -398,11 +432,12 @@ class FunctionPlot(NarratedScene):
         labels = self._curve_labels(axes, names, expressions, curves, colors, size)
         obstacles = [MathAxes.label_box(m) for m in [*axes.labels, *(x for x in labels if x is not None)]]
         areas = [
-            _Area(self, axes, spec, expressions[p.function_of(spec.under, "")], None if spec.over is None else expressions[spec.over],
+            _Area(self, axes, spec, f"area{k}", expressions[p.function_of(spec.under, "")], None if spec.over is None else expressions[spec.over],
                   p.function_of(spec.under, ""), self._area_color(spec, color_of[p.function_of(spec.under, "")]), size, obstacles)
-            for spec in p.areas
+            for k, spec in enumerate(p.areas, start=1)
         ]
-        dots = [_Dot(self, axes, spec, expressions[p.function_of(spec.on, "")], p.function_of(spec.on, ""), size, obstacles) for spec in p.dots]
+        dots = [_Dot(self, axes, spec, f"dot{k}", expressions[p.function_of(spec.on, "")], p.function_of(spec.on, ""), size, obstacles)
+                for k, spec in enumerate(p.dots, start=1)]
         curve_points = [c.get_all_points() for c in curves if len(c)]
         avoid = np.vstack([*curve_points, axes.line_points()] if p.axes else [*curve_points, np.zeros((0, 3))])
         geometry = PlaneGeometry(self, axes, p, size, obstacles, avoid, len(names))
@@ -472,12 +507,14 @@ class FunctionPlot(NarratedScene):
             if not isinstance(to, float):
                 return ("to", f"{name}: to is an x (a number) for a {kind}, e.g. to: 2")
             if kind == "dot":
-                problem = params.x_problem(params.function_of(params.dots[number].on, ""), to)
+                dot = params.dots[number]
+                problem = params.x_problem(params.function_of(dot.on, ""), to) or params.slope_problem(dot, to)
             else:
                 area = params.areas[number]
                 problem = params.x_problem(params.function_of(area.under, ""), to)
                 if problem is None and area.over is not None:
                     problem = params.x_problem(area.over, to)
+                problem = problem or params.area_problem(area, to)
             return ("to", f"{name}: {problem}") if problem else None
         if to is not None and not isinstance(to, tuple):
             return ("to", f"{name}: to is a position [x, y] for a {kind}, e.g. to: [2, 1]")
@@ -526,7 +563,7 @@ class FunctionPlot(NarratedScene):
         out: list[Mobject | None] = []
         for k, name in enumerate(names):
             spec = self.params.functions[k]
-            text = spec.label if spec.label is not None else f"{name}(x) = {pretty_expression(expressions[name].text)}"
+            text = spec.label if spec.label is not None else f"{name}(x) = {localized_formula(pretty_expression(expressions[name].text))}"
             if not text or not len(curves[k]):
                 out.append(None)
                 continue
@@ -647,7 +684,8 @@ class _Dot:
     """A dot on a curve with its live value label, guides and tangent; :meth:`place` moves them."""
 
     def __init__(
-        self, scene: FunctionPlot, axes: MathAxes, spec: PlotDot, expr: MathExpression, name: str, size: float, obstacles: list[tuple[float, float, float, float]]
+        self, scene: FunctionPlot, axes: MathAxes, spec: PlotDot, target: str, expr: MathExpression, name: str, size: float,
+        obstacles: list[tuple[float, float, float, float]],
     ) -> None:
         self.scene, self.axes, self.spec, self.expr, self.name, self.size = scene, axes, spec, expr, name, size
         self.obstacles = obstacles
@@ -661,6 +699,7 @@ class _Dot:
         self.tangent = Line(ORIGIN, RIGHT, color=theme.color(spec.tangent_color), stroke_width=4).set_z_index(1) if spec.tangent else None
         self.group = VGroup(*([self.guides] if self.guides is not None else []), self.dot, *([self.label] if self.template else []))
         self.x = spec.x
+        self.decimals = spec.decimals if spec.decimals is not None else self._places(stops_on_line(scene, [target], spec.x))
         self.driver = self.dot
         self.placed = False
         self.place(spec.x)
@@ -687,6 +726,15 @@ class _Dot:
             parts.append(Create(self.tangent))
         return LaggedStart(*parts, lag_ratio=0.3)
 
+    def _slope(self, x: float) -> float:
+        lo, hi = self.axes.x_range
+        return float(self.expr.slope(x, 1e-6 * (hi - lo)))
+
+    def _places(self, stops: list[float]) -> dict[str, int]:
+        """The decimal places of each label field, the same all along its way: what the values
+        where the dot rests need."""
+        return {"x": written_places(stops), "y": computed_places(self.expr.at(x) for x in stops), "slope": computed_places(self._slope(x) for x in stops)}
+
     def place(self, x: float) -> None:
         """Move the dot to ``x`` on its curve; the label, guides and tangent follow."""
         y = self.expr.at(x)
@@ -696,7 +744,7 @@ class _Dot:
         axes = self.axes
         point = axes.point(x, y)
         self.dot.move_to(point)
-        slope = self.expr.slope(x, 1e-5 * (axes.x_range[1] - axes.x_range[0]))
+        slope = self._slope(x)
         ux, uy = axes.units
         direction = np.array([ux, (slope if np.isfinite(slope) else 0.0) * uy, 0.0])
         direction /= np.linalg.norm(direction)
@@ -713,7 +761,7 @@ class _Dot:
                     new.set_stroke(opacity=old.get_stroke_opacity())
                 old.become(new)
         if self.template:
-            self._label(fill_label(self.template, {"x": float(x), "y": float(y), "slope": float(slope), "name": self.name}, self.spec.decimals), point, direction)
+            self._label(fill_label(self.template, {"x": float(x), "y": float(y), "slope": slope, "name": self.name}, self.decimals), point, direction)
 
     @property
     def shown_text(self) -> str | None:
@@ -731,7 +779,7 @@ class _Area:
     :meth:`place` moves its right end."""
 
     def __init__(
-        self, scene: FunctionPlot, axes: MathAxes, spec: PlotArea, top: MathExpression, bottom: MathExpression | None, name: str, color: str, size: float,
+        self, scene: FunctionPlot, axes: MathAxes, spec: PlotArea, target: str, top: MathExpression, bottom: MathExpression | None, name: str, color: str, size: float,
         obstacles: list[tuple[float, float, float, float]],
     ) -> None:
         self.scene, self.axes, self.spec, self.top, self.bottom, self.name, self.size = scene, axes, spec, top, bottom, name, size
@@ -741,6 +789,12 @@ class _Area:
         self.label = self.live.group
         self.group = VGroup(self.shape, *([self.label] if spec.label else []))
         self.start, self.end = spec.between
+        self.shows_area = "area" in label_fields(spec.label)
+        stops = stops_on_line(scene, [target], self.end)
+        sizes = [self._size(x) for x in stops]
+        ends = max(2, written_places([self.start, *stops]))
+        self.decimals = spec.decimals if spec.decimals is not None else {"area": max(2, computed_places(sizes)), "from": ends, "to": ends}
+        self.powers = spec.decimals is None and any(size != 0 and round(size, 4) == 0 for size in sizes)
         self.driver = self.shape
         self.placed = False
         self.place(self.end)
@@ -760,6 +814,10 @@ class _Area:
     def parts(self) -> list[Mobject]:
         """Everything that changes with the area."""
         return [self.shape, *([self.label] if self.spec.label else [])]
+
+    def _size(self, end: float) -> float:
+        """The signed area up to ``end`` (0 when the label does not show it)."""
+        return integral(area_height(self.top, self.bottom), self.start, end).value if self.shows_area else 0.0
 
     def entrance(self) -> Animation:
         """The area fades in from the axis, then its label."""
@@ -787,11 +845,8 @@ class _Area:
             self.shape.set_z_index(-1)
         if not self.spec.label:
             return
-        heights = self.top(xs) - (self.bottom(xs) if self.bottom is not None else 0.0)
-        size = float(np.sum((heights[1:] + heights[:-1]) / 2 * np.diff(xs))) if len(xs) >= 2 else 0.0
-        size = size if end >= self.start else -size
-        content = fill_label(self.spec.label, {"area": size, "from": float(self.start), "to": float(end), "name": self.name}, self.spec.decimals)
-        self.live.show(content)
+        values = {"area": self._size(end), "from": float(self.start), "to": float(end), "name": self.name}
+        self.live.show(fill_label(self.spec.label, values, self.decimals, powers=self.powers))
         if len(xs) >= 2:
             edges = np.column_stack([[axes.x_pos(float(x)) for x in xs], [axes.y_pos(float(y)) for y in bottom], [axes.y_pos(float(y)) for y in top]])
             self.label.move_to(area_label_spot(edges, self.label.width, self.label.height, axes.plot, self.obstacles))

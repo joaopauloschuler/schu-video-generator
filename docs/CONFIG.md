@@ -6,9 +6,14 @@ pacing, which scene type, good vs bad examples) is the author guide: a short ent
 
 A project is a folder with one config file: `video.yaml` (or `video.yml` / `video.json`), UTF-8.
 Unknown keys are an error everywhere except inside `params`, `theme.colors`, `theme.sizes` and
-the bodies of `variants`, so typos are caught by `vidgen validate`. Paths are relative to the
+the bodies of `variants`, so typos are caught by `vidgen validate`. A key written twice in the
+same mapping is an error too (also in included, translation, pronunciation and score files); a key
+that overrides one merged in with `<<` is fine. YAML reads an unquoted ` #` as the start of a comment:
+`text: We are #1 in the world` keeps only `We are`, and `color: #fff` is empty. `vidgen validate` and
+`vidgen tts` (also `--dry-run`) warn when the character after the `#` is not a space; put the whole
+text in quotes, and write a comment as `# comment`. Paths are relative to the
 project folder. Contents: [top level](#top-level), [scenes and beats](#scenes-and-beats),
-[format](#format-and-preview), [intermediate files and disk](#intermediate-files-and-disk-render), [variants](#variants), [theme](#theme), [voice](#voice-voice),
+[format](#format-and-preview), [intermediate files and disk](#intermediate-files-and-disk-render), [variables](#variables-vars), [variants](#variants), [theme](#theme), [voice](#voice-voice),
 [narration](#narration-narration), [narration audio](#narration-audio-elevenlabs),
 [multiple voices](#multiple-voices-voices), [characters](#characters-characters), [pronunciation](#pronunciation-pronunciation),
 [readback (speech to text)](#readback-vidgen-readback),
@@ -16,7 +21,7 @@ project folder. Contents: [top level](#top-level), [scenes and beats](#scenes-an
 [languages and translations](#languages-and-translations),
 [sound effects](#sound-effects-sfx), [background music and loudness](#background-music-music),
 [transitions](#transitions-transition), [thumbnail](#thumbnail-thumbnail-vidgen-thumbnail),
-[GIF and clip export](#export-gif-and-clip-vidgen-export), [built-in scene types](#built-in-scenes), [beat actions](#beat-actions), [overlays](#overlays),
+[GIF and clip export](#export-gif-and-clip-vidgen-export), [a moment of the film](#a-moment-of-the-film-vidgen-at), [an article to read](#article-vidgen-article), [a page to watch and answer](#player-page-vidgen-player), [built-in scene types](#built-in-scenes), [beat actions](#beat-actions), [overlays](#overlays),
 [JSON Schema](#json-schema-vidgen-schema), [frame stills](#frame-stills-vidgen-render---frames),
 [storyboard](#storyboard-vidgen-storyboard), [lint](#lint-vidgen-lint),
 [drafting from an outline](#drafting-from-an-outline-vidgen-plan),
@@ -30,24 +35,27 @@ project folder. Contents: [top level](#top-level), [scenes and beats](#scenes-an
 | `output` | folder name | base name of the output files: `<output>.mp4`, `<output>.srt`, `<output>_chapters.txt`, `<output>_thumbnail.png`, `<output>_preview.mp4`, `<output>_draft.mp4`, `<output>_<variant>.mp4`, all in the [output folder](#output-folder-output_dir---output-dir); no path separators |
 | `output_dir` | `output` | the [output folder](#output-folder-output_dir---output-dir) of those files: relative to the project folder, or absolute |
 | `format` | `{width: 1920, height: 1080, fps: 30}` | final render (`vidgen render`) |
-| `preview` | `{width: 854, height: 480, fps: 15}` | `vidgen render --preview` |
+| `preview` | `{width: 854, height: 480, fps: 15}` for 16:9 | `vidgen render --preview`; keys you leave out follow `format`'s shape and frame rate, see [format and preview](#format-and-preview) |
 | `draft` | 240 px on the shorter side, 8 fps | `vidgen render --draft`: `{width, height, fps}`, each optional; see [drafts](#drafts-vidgen-render---draft) |
-| `render` | `{intermediate: lossless, keep_intermediates: true}` | how `vidgen render` keeps the frames `web` and `3d` scenes draw: `intermediate: compact` (about 4.6 times smaller) and `keep_intermediates: false` (deleted once the scene is rendered); see [intermediate files and disk](#intermediate-files-and-disk-render) |
+| `render` | `{intermediate: lossless, keep_intermediates: true}` | how `vidgen render` keeps the frames `web` and `3d` scenes draw: `intermediate: compact` (about 4.6 times smaller) and `keep_intermediates: false` (deleted once the scene is rendered); see [intermediate files and disk](#intermediate-files-and-disk-render). `crf: 25` or `max_mb: 16` makes the final MP4 smaller; see [quality or size of the final video](#quality-or-size-of-the-final-video-crf-max_mb) |
+| `vars` | `{}` | values written once (`{city: Bern, price: 49}`) and used as `${city}` in any text, see [variables](#variables-vars) |
 | `variants` | `{}` | named overrides, see [variants](#variants) |
-| `include` | `[]` | files (YAML / JSON, relative to this file, e.g. `../shared/cast.yaml`) whose `characters`, `voices`, `sets` and `variants` this config starts from; this config's own entries win; see [shared casts and sets](#shared-casts-and-sets-include-and-sets) |
+| `include` | `[]` | files (YAML / JSON, relative to this file, e.g. `../shared/cast.yaml`) whose `vars`, `characters`, `voices`, `sets` and `variants` this config starts from; this config's own entries win; see [shared casts and sets](#shared-casts-and-sets-include-and-sets) |
 | `sets` | `{}` | named `stage` sets (`name: {background, layers, props, marks, light, wind...}`) a stage scene uses with `set: NAME`; see [shared casts and sets](#shared-casts-and-sets-include-and-sets) |
 | `theme` | see [theme](#theme) | preset, colors, sizes, font, background, code style |
+| `backdrop` | none | a picture or a looping, muted clip behind the content of every scene that does not fill the frame itself: a file, or `{path, shade, blur, focus, start, motion}`; see [a picture behind any scene](#a-picture-behind-any-scene-backdrop) |
 | `voice` | see [voice](#voice-voice) | the narration voice: ElevenLabs (default), OpenRouter, or Kokoro running locally (free; Python 3.10-3.12; [Kokoro](#kokoro-on-this-computer-provider-kokoro)) — one provider per video ([narration providers](#narration-providers)) |
 | `voices` | `{}` | named voices for dialogue, picked by scenes and beats with `voice: NAME`, see [multiple voices](#multiple-voices-voices) |
 | `characters` | `[]` | cartoon characters `{name, voice, look, colors}`, declared once and used by any scene; see [characters](#characters-characters) |
 | `host` | none | a cartoon host beside the content of every scene (not `stage` or `card` scenes): a character name, or `{character, side, size, place, floor, floor_color, facing, speaks, pose, expression, auto_direct}`; see [a host beside any scene](#a-host-beside-any-scene-host) |
-| `subtitles` | `{speakers: off}` | `speakers: name` puts the speaker's label before their lines in the SRT, see [multiple voices](#multiple-voices-voices) |
+| `subtitles` | `{speakers: off, sounds: false, sound_names: {}}` | `speakers: name` puts the speaker's label before their lines in the SRT, see [multiple voices](#multiple-voices-voices); `sounds: true` describes the sounds and the music, see [sounds in the subtitles](#sounds-in-the-subtitles-subtitlessounds) |
 | `narration` | see [narration](#narration-narration) | beat padding, duration estimate |
 | `pronunciation` | `{}` | how the narrator says terms (TTS text only), see [pronunciation](#pronunciation-pronunciation) |
 | `terms` | `{}` | one colour per concept: `{loss: tertiary, gradient: "#E07A5F"}` (theme colour tokens or hex), or `{term: {color, tex}}`; the term is drawn in its colour wherever it is on-screen text, its `tex` parts in equations; see [one colour per concept](#one-colour-per-concept-terms) |
 | `pronunciation_file` | none | YAML/JSON file(s) with more pronunciation entries |
 | `pronunciation_defaults` | `true` | use schu-video-generator's [built-in pronunciation list](#built-in-pronunciation-lists) of each beat's TTS engine and language (`false`: only the project's entries) |
-| `language` | none (English rules) | the video's language, a BCP-47 tag (`en`, `pt-BR`, `es-419`): caption and SRT line breaks, the `narration_speed` lint, ElevenLabs `language_code`, the MP4's audio language; see [languages and translations](#languages-and-translations) |
+| `language` | none (English rules) | the video's language, a BCP-47 tag (`en`, `pt-BR`, `es-419`): caption and SRT line breaks, the `narration_speed` lint, ElevenLabs `language_code`, the MP4's audio language, the [number marks](#number-marks-number_marks); see [languages and translations](#languages-and-translations) |
+| `number_marks` | `auto` | decimal and thousands marks of the numbers schu-video-generator formats on screen: `auto` (as the `language` writes them), `english` (`1,234.5`) or `{decimal: ",", thousands: " "}`; see [number marks](#number-marks-number_marks) |
 | `translations` | none | a translation file (YAML, `vidgen translate-template`) whose texts replace beat texts and on-screen texts, usually in a variant; see [languages and translations](#languages-and-translations) |
 | `extensions` | `[extensions]` | folders whose `*.py` files and packages are imported (see docs/EXTENDING.md); the default may be missing, a folder you list must exist |
 | `web_root` | none (the project folder) | the folder `web` scenes' pages are served from: the project folder or a folder (relative to the project) that holds it. With `web_root: ..`, projects side by side share a page or script: `script: ../shared/orch.js` (written from the project folder, as every path) must lie inside that folder, and a page may load any file in it. `vidgen validate` names a `web_root` that is missing or does not hold the project, and a page or script outside it. Example: [examples/orchestral-shorts](../examples/orchestral-shorts/README.md) (seven films, one `shared/orch.js`, with `extensions: [../shared]` for their `web_cut` type) |
@@ -61,7 +69,8 @@ project folder. Contents: [top level](#top-level), [scenes and beats](#scenes-an
 | `chapters` | `{metadata: true, youtube: true, intro: Intro}` | what the render writes about the chapters: MP4 chapter entries, the YouTube list `<output>_chapters.txt`, the chapter at 0:00; see [chapters in the outputs](#chapters-in-the-outputs-chapters-metadata) |
 | `citations` | `{show: footer, card_seconds: 4, description: true}` | how scenes' [`references`](#references-and-figure-credits-references-figure_credit-citations) show on screen: a `footer` line, a `marker` (`[1, 2]`), a `card` at the scene's end, or `none`; `description`: the numbered list in `<output>_chapters.txt` |
 | `metadata` | `{}` (title: the `title`) | tags of the MP4: `title`, `artist`, `album`, `comment`, `description`, `copyright`, `date`, `genre`; see [chapters in the outputs](#chapters-in-the-outputs-chapters-metadata) |
-| `thumbnail` | none | the thumbnail `<output>_thumbnail.png`, written by `vidgen render` and `vidgen thumbnail`: a scene's frame `{scene, beat, at, overlays}` or a designed card `{title, subtitle, icon, image, preset, background}`, + `{jpeg, auto}`; see [thumbnail](#thumbnail-thumbnail-vidgen-thumbnail) |
+| `publish` | `{}` | the upload texts `vidgen publish` writes: `title`, `description`, `links`, `hashtags`, `tags`, `credits`, and `no_voice`; see [upload texts](#upload-texts-publish-vidgen-publish) |
+| `thumbnail` | none | the thumbnail `<output>_thumbnail.png`, written by `vidgen render` and `vidgen thumbnail`: a scene's frame `{scene, beat, at, overlays}` or a designed card `{title, subtitle, icon, image, layout, focus, shade, highlight, preset, background}`, + `{jpeg, auto}`; see [thumbnail](#thumbnail-thumbnail-vidgen-thumbnail) |
 | `stt` | `{provider: faster_whisper}` | speech to text for `vidgen readback` (the narration transcribed and compared with the beat texts): `{provider, model, language, device}`; see [readback](#readback-vidgen-readback) |
 | `imagegen` | `{provider: openai, model: gpt-image-1, size: auto}` | image generation for `generate:` params and `vidgen imagegen`: `{provider (openai \| openrouter), model, size, quality, resolution, style, negative, svg_model}`; see [generated images](#generated-images-imagegen-vidgen-imagegen) |
 | `cartoon_style` | none | style words added to every `generate:` prompt of [`stage`](#generated-backgrounds-cartoon_style) scenes, so a cartoon's backgrounds look alike (`"flat colours, thick outlines, soft shadows"`); part of those pictures' cache key; a variant may change it |
@@ -75,6 +84,7 @@ project folder. Contents: [top level](#top-level), [scenes and beats](#scenes-an
 | `reframe` | none | on `stage` scenes wider than the frame: `speaker` moves the camera to whoever speaks (a 9:16 frame then crops the stage laid out as wide as the 16:9 one), `none` leaves the camera to the beats' own camera actions; none: `speaker` when a stage's characters do not fit in one view; a stage's `reframe` wins; see [vertical cartoons](#vertical-cartoons-reframe) |
 | `cut` | none | a shorter video made of chosen scenes and beats of this one (usually in a variant: one per Short or teaser): `{scenes, beats, hook, end_card}`; the beats keep their ids and audio; see [cuts and Shorts](#cuts-and-shorts-cut-shorts) |
 | `shorts` | none | the video is a vertical Short: `true` or `{max_seconds: 60, bottom: 0.2, right: 0.15, top: 0, left: 0}`: captions, lower thirds and the hook keep out of the parts the phone app covers, lint checks them (`shorts_safe_area`) and the length (`shorts_length`); see [cuts and Shorts](#cuts-and-shorts-cut-shorts) |
+| `length` | none | how long the video should be, in seconds: a target (within 10 %), `{target, tolerance}` or `{max}`; `vidgen validate` warns when the planned length is outside; see [length of the video](#length-of-the-video-length) |
 | `character_size` | none (`medium`) | how big the characters are on `stage` scenes: `small` (a wide landscape, for cinema), `medium` (TV / YouTube) or `large` (big characters, for phones and Shorts); on a platform level the tiles and props scale with them; captions, on-screen text and speech bubbles keep their size; a stage's `character_size` or `size` wins; a variant may change it; see [character size](#character-size-character_size) |
 | `scenes` | required | the scenes in order, at least one |
 
@@ -82,10 +92,10 @@ project folder. Contents: [top level](#top-level), [scenes and beats](#scenes-an
 
 `vidgen render` and `vidgen thumbnail` write the deliverables — the MP4, the SRT, the YouTube
 chapter list and the thumbnail (`<output>[_<variant>][_preview].mp4`, `.srt`, `_chapters.txt`,
-`_thumbnail.png` / `.jpg`) — into **`<project>/output/`**, created when missing. `vidgen export`,
-and `vidgen slides` (the PDF title page's thumbnail) read them from there. Where it is:
+`_thumbnail.png` / `.jpg`) — into **`<project>/output/`**, created when missing. `vidgen slides`
+reads the thumbnail of the PDF title page there. Where it is:
 
-1. `--output-dir DIR` on `vidgen render`, `thumbnail`, `export` and `slides`: a relative `DIR`
+1. `--output-dir DIR` on `vidgen render`, `thumbnail`, `export`, `at`, `review`, `slides` and `article`: a relative `DIR`
    is relative to the **current directory**, like any command-line path;
 2. else `output_dir:` in `video.yaml` (a variant may set its own): a relative path is relative
    to the **project folder** (not the current directory), an absolute path is used as is;
@@ -95,20 +105,107 @@ and `vidgen slides` (the PDF title page's thumbnail) read them from there. Where
 output_dir: ../renders     # <project>/../renders/<output>.mp4
 ```
 
-The intermediate files stay in `build/` and the GIFs, clips and slide decks of `vidgen export`
-and `vidgen slides` in `exports/`, wherever the output folder is. The `--json` documents give
+The intermediate files stay in `build/` and the GIFs, clips, review and player pages, slide decks and articles of `vidgen export`,
+`vidgen review`, `vidgen player`, `vidgen slides` and `vidgen article`, the pictures of `vidgen at`, and the videos of `vidgen render --only`, in `exports/`, wherever the output folder is. The `--json` documents give
 the absolute paths. Under `vidgen mcp`, `output_dir:` must stay inside the allowed folder.
+
+**An edited text file or thumbnail is never lost.** Before vidgen writes an SRT, a chapter list, a
+[transcript](#audio-files-audio_output-loudness-presets-transcripts), an [article](#article-vidgen-article), the
+[upload texts](#upload-texts-publish-vidgen-publish) or the [thumbnail](#thumbnail-thumbnail-vidgen-thumbnail) again,
+it checks whether you edited the file or put another in its place. While its own text or picture is the
+same as before your edit, your file stays; delete it to have it written again. When its own text or picture
+changed, or there is nothing to write any more, it keeps your file as `<name>_edited.srt` (`_edited_2`, ...;
+`.txt`, `.vtt`, `.md`, `.html`, `.png`, `.jpg`) and then writes or removes the original. Both give a warning. The digests that tell an edit are in `build/<final|preview|...>/written_texts.json`:
+a file without one (`build/` was deleted) counts as edited. Two commands differ: `vidgen subtitles` has
+its own rule (see "Translated subtitles" in [languages and translations](#languages-and-translations)), and
+the files `vidgen remote` brings back replace yours, unless you edited them during its run.
+
+**Several configs in one folder** (`video.yaml`, `teaser.yaml`): give each its own `output:`;
+without one, each writes `<folder name>.mp4`. `vidgen validate` warns about another config that
+writes the same video. `vidgen render` stops, also with `--force`, before it replaces a video
+made from such a config (`build/outputs.json` records which config made each video); delete the
+video to replace it. `--output-dir` skips this check. The configs share `build/`:
+`vidgen render --scene ID` reuses another config's scene only when its inputs are the same.
+`vidgen export`, `at`, `publish`, `subtitles`, `motion check` and a shot's `audio: mix` read the video of the
+config they are given, also after another config was rendered. They stop with an error that names the `vidgen render`
+command when `build/` only knows another config's video or that video replaced this config's.
+When the config file of the video joined last is gone, vidgen takes it for renamed: a config without a video of its
+own uses that video, with a message when its name or folder is not the expected one.
+
+They also share `audio/`, as long as no beat id says different things in two of them. When
+`vidgen tts tea.yaml` finds `video.yaml`'s current recording of one of its beats there, it leaves it
+alone and gives `tea.yaml` its own folder, `audio/tea.yaml/` (a [variant](#variants)'s:
+`audio/pt/tea.yaml/`): it says so, copies the recordings `tea.yaml` already has for free (also yours that
+are not imported yet) and voices the rest there. From then on every command uses that folder for
+`tea.yaml`; commit it like `audio/`.
+Whichever config is voiced second moves. If an earlier run replaced a config's lines, run
+`vidgen tts` for it: lines still kept in `audio/.takes/` come back without a request. A config that
+does not load is named in a warning, and its recordings may then be replaced (a copy stays in
+`audio/.takes/`). [Your own recording](#your-own-recordings-vidgen-narration-import) in the shared
+folder serves every config that has its beat id. When inserting or deleting a beat moves your
+recordings to other beats and another config still has their lines, `vidgen tts` also gives the edited
+config its own folder, with copies at the beats that say those lines.
+
+`vidgen render` warns about beats without their own current recording and names the command for
+each case: the MP3 speaks another config's line, was made for another text or voice, is your own
+recording of an older text, or is missing (the beat is timed from its text).
+
+**A file the config names is never overwritten.** With `output_dir: .` and `output: interview`, a
+`video_clip` of `interview.mp4` would be replaced by the film. `vidgen validate` reports this as an
+error, and `vidgen render` (also `--audio-only`), `animatic`, `thumbnail`, `publish`, `subtitles` and `review` stop before they write anything,
+also with `--force` and `--output-dir`. This holds for every file they write (MP4, sound, SRT and other
+transcripts, chapter list, thumbnail, upload texts) and for links to it. Change `output:` or `output_dir:`, or move the
+file and name its new place. A scene may show the thumbnail PNG that vidgen made for this video. A
+variant or another config may show the finished film: each is checked against its own outputs only,
+so do not give a film the name of a recording that only one of its variants names.
+
+**`--output` never replaces a file of the project.** `vidgen export`, `slides`, `article`, `review`, `player`, `script` and
+`character-sheet` with `--output FILE`, `vidgen still` with `--out` or `--sheet`, and `vidgen character`
+with `--png FILE` stop before any work
+when the file exists and is the config file, a file it includes, a file in `audio/` (narration), `takes/`,
+`assets/generated_video/` (generated clips) or `assets/generated/` (generated pictures), a generated
+picture in `assets/sheets/` or `assets/frames/` (one with a `.json` of its name beside it), a file the
+config names in any variant, or a file that a render (final, preview or draft), `vidgen animatic` or
+`vidgen publish` writes for the config or any variant, such as `output/film.mp4`. A new name is always allowed.
+
+`build/.../timings.json` records the video joined last (`video: {path, bytes}`; the path is
+relative to the project folder when the video is inside it) and the config file it was made from
+(`config`). When another config joins its video, `vidgen render` first moves the file to
+`build/.../joined/<config file>.json`. `vidgen export`, `vidgen publish`, `vidgen subtitles`, `vidgen dub-track`,
+`vidgen motion check` and a shot's `audio: mix` use the video recorded for their config:
+
+- After `vidgen render --output-dir deliver`, they read `deliver/<output>.mp4` without
+  `--output-dir` too, and a message names it.
+- A video moved or copied to the output folder is found there by its size.
+- A video that changed in place (remuxed by hand) is used, with a warning. A change a
+  `post_render` hook makes gives no warning.
+- When the recorded video is gone or changed, or `--output-dir` names a folder without
+  that video, they stop with an error that names both files and the `vidgen render` command.
+  `motion check --source auto` watches the scene clips instead and notes the reason.
+- When the record is damaged, they stop and name the file and the `vidgen render` command.
+
+It also records whether the film has sound (`audio`: `false` with `--no-audio`) and, for each beat of
+`scenes[].beats`, `{id, start, end, source, text}`: `source` is `audio` when the beat had an MP3 at the
+render, `estimate` when it was timed from its word count and has no voice.
+
+`join_inputs` holds a digest of each part that the join adds to the scenes: `music`, `ambience`,
+`sound effects` (the project's own files), `audio settings`, `chapters`, `MP4 tags`, `subtitles` and,
+for a final render with `render.crf` or `render.max_mb`, `quality or size`.
+Files count by their content. A part that a `pre_render` hook changed in memory is `null` and never
+compared. After an edit to one of them, the commands above, `vidgen review` and `vidgen player` say
+`x.mp4 is out of date: music, chapters changed since it was joined`. The next `vidgen render` joins
+the video again; it draws only scenes that changed.
 
 ## Scenes and beats
 
 ```yaml
 scenes:
-  - id: intro                 # required, unique; letters, digits and _ only
+  - id: intro                 # required, unique (also ignoring letter case); letters, digits and _ only
     type: title               # a built-in or extension scene type (`vidgen list-scenes`)
     params: {title: "Hello"}  # checked against the type's params (tables below)
     beats:                    # what the narrator says, in order
       - text: "Welcome."      # required, non-empty
-        id: intro_b1          # optional; default <scene id>_b<n> (1-based); unique in the video
+        id: intro_b1          # optional; default <scene id>_b<n> (1-based); unique in the video (also ignoring letter case)
       - text: "Let's start."
         actions: []           # optional per-beat actions on the scene's targets (see "Beat actions")
   - id: pause
@@ -134,6 +231,7 @@ scenes:
 | `carry` | `[]` | objects of the scene before that this scene starts with, where they ended (a match cut), then moves into its own targets: target names, or `"NAME -> NAME"`; see [continuity](#continuity-carrying-objects-into-the-next-scene-carry) |
 | `set` | none | a `stage` scene's set: a name from [`sets:`](#shared-casts-and-sets-include-and-sets) or a [built-in set](#ready-made-sets-set-city_street) (`city_street`, `park`, `beach`, `forest`, `snowy_hills`; rooms: `classroom`, `kitchen`, `shop`, `living_room`, `bedroom`) whose params this scene starts from; its own `params` win |
 | `host` | the video's | the [host](#a-host-beside-any-scene-host) beside this scene's content: `false` for none, a character name, or a mapping of the keys that change here (`{side: left}`, `{expression: thinking}`; with `character` when the video has no host) |
+| `backdrop` | the video's | the [picture behind](#a-picture-behind-any-scene-backdrop) this scene's content: `false` for none, a picture file, or a mapping of the keys that change here (`{shade: 0.9}`; with `path` when the video has none) |
 | `terms` | `true` | `false`: this scene draws the video's [terms](#one-colour-per-concept-terms) in their usual colours (its captions too) |
 | `references` | `[]` | sources of what the scene shows: `{label, doi \| pmid \| isbn \| url, id}` (at most 12), numbered across the video, shown as small citations and listed in the description; see [references](#references-and-figure-credits-references-figure_credit-citations) |
 | `figure_credit` | none | who made a real image the scene shows (a micrograph, a structure): its text, or `{text, license, doi \| pmid \| isbn \| url}` |
@@ -144,7 +242,9 @@ stressed word for [automatic directing](#automatic-directing-auto_direct): the a
 spoken or shown. `[laugh]`, `[gasp]`, `[sigh]`, `[hmm]`, `[giggle]`, `[groan]` and `[beep]` in it are
 [voice sounds](#voice-sounds): made at that point, not shown. A beat's `actions`
 (default `[]`) point at parts of the scene while it is spoken — reveal, dim, highlight — see
-[beat actions](#beat-actions). A beat's `voice` (default: its scene's) picks another speaker for
+[beat actions](#beat-actions). A beat's `reveals` (0 to 50, default none) is how many of the scene's
+reveal steps (items, rows, bars...) it shows, see [which beat shows what](#which-beat-shows-what-reveals).
+A beat's `voice` (default: its scene's) picks another speaker for
 that beat — a dialogue inside one scene, see [multiple voices](#multiple-voices-voices). A beat's
 `sting` (default none) plays a short music sting on it: `reveal`, `comic` or `sad`, or `{kind, at,
 gain}`, see [music stings](#foley-and-music-stings). A beat's `motif` (default none) plays a
@@ -162,6 +262,90 @@ the beat before has ended, and `interrupt: true` (default `false`) cuts that lin
 `whisper`... — and changes how it is spoken (Kokoro: speed, pitch, loudness and pauses;
 ElevenLabs: an audio tag or voice settings; OpenRouter: an instruction), see [voices with
 feeling](#voices-with-feeling-emotion). A beat's `cite` (default `[]`) names the scene's references it cites (ids or 1-based places): while it plays, the citation shows only their numbers, see [references](#references-and-figure-credits-references-figure_credit-citations).
+
+### Which beat shows what (`reveals`)
+
+A scene shows its reveal steps in order, one per beat: item 1 comes with the first beat. Give an intro
+sentence `reveals: 0`, and each item comes with its own sentence:
+
+```yaml
+- id: gains
+  type: icon_grid
+  params: {heading: "Three gains", items: [{icon: gauge, label: Speed}, {icon: coins, label: Cost}, {icon: smartphone, label: On device}]}
+  beats:
+    - {text: "A small model gives you three things back.", reveals: 0}   # the heading only
+    - {text: "It answers faster."}       # Speed
+    - {text: "It costs less."}           # Cost
+    - {text: "And it runs on a phone."}  # On device
+```
+
+- A beat with `reveals: N` shows the next N steps. Beats without it share the other steps as usual;
+  a closing step (`highlight`, `verdict`) stays last.
+- When the numbers ask for more steps than there are, later beats show fewer. When every beat has a
+  number and steps are left, the last beat shows them. The render warns about both.
+- A first beat without a step brings in the scene's `heading` or `title`. In a scene without one the
+  picture stays empty, and the render warns.
+- `reveals` counts steps; it does not choose which one comes. `reveal: all` is one step.
+- In a [cut](#cuts-and-shorts-cut-shorts) the numbers of the left-out beats still count, and
+  `cut.beats` can change those of the kept beats.
+- `3d`, `web`, `space`, `orbit`, `stage`, `quiz`, `calculation`, `text_card`, `video_clip`, `terminal`,
+  `terminal_compare`, `karyotype`, `linkage_map` and `image_compare` decide themselves what each beat shows:
+  `vidgen validate` refuses `reveals` there.
+
+### Emoji in on-screen text
+
+vidgen draws no emoji. In titles, labels, captions and other text, a status emoji becomes a similar
+symbol (✅ ✓, ❌ ✗, ⭐ ★, ⚡ ↯, 🟢 ●, 🟩 ■, 1️⃣ 1) and symbols such as ⚠, ✔, ❤ and 🂡 stay. Any other emoji
+(🚀, 👨‍💻, a flag) is left out with its spaces, `🚀 Launch` drawing "Launch"; a text of nothing else is
+drawn as □. `vidgen validate` warns about these: use an [icon](#icons) where the scene takes one.
+A [designed thumbnail](#thumbnail-thumbnail-vidgen-thumbnail) also replaces or leaves out a symbol
+that its font lacks (✔ becomes ✓ in Inter); `thumbnail.title` gives it a title without the emoji.
+[Code and terminal text](#code) keep one character per emoji. The page of a `web`, `3d` or `space`
+scene draws emoji itself.
+
+### Formulas, code and bold inside text
+
+```yaml
+- id: recap
+  type: bullets
+  params:
+    items:
+      - "The slope $\\frac{dy}{dx}$ is zero"      # in double quotes a backslash is written twice
+      - 'The area is $\pi r^2$'                  # in single quotes once
+      - "Call `np.dot(a, b)` first"
+      - "**Never** divide by zero"
+```
+
+These texts draw the marks:
+
+| scene | params |
+|---|---|
+| [`bullets`](#bullets) | `heading`, `items` |
+| [`text_card`](#text_card) | `text` |
+| [`table`](#table) | `title`, `header`, `rows`, `caption` |
+| [`comparison`](#comparison) | `heading`, `columns` (headings and points), `verdict` |
+| [`quiz`](#quiz) | `question`, `options`, `explanation` |
+| [`diagram`](#diagram) | `heading`, labels of `nodes` and `edges` (`"a -> b: $\\nabla L$"`) |
+
+Other texts show them as written, and `vidgen validate` warns: it names the text and says what to write
+instead (`$x^2$`: x²).
+
+| mark | drawn as |
+|---|---|
+| `$...$` | a formula on the text's line (LaTeX, as in [`equation`](#equation)); it never breaks over two lines |
+| `` `...` `` | code, in the [`code` font](#fonts); it breaks only when it is longer than a line (in a `table` also before the text gets smaller than readable) |
+| `**...**` | bold; may contain code and formulas |
+
+- **Prices, shell variables and Windows paths stay text**: `$5 to $10`, `5$`, `$HOME/$USER`, `${A}/${B}`, `2**3**4` and
+  `C:\*.txt` are drawn as written, and so is a mark without its partner. A formula has no space just inside its `$`
+  signs and no letter or digit just outside them (but `10$\times$` is one). Elsewhere `\$`, `` \` `` and `\*` are
+  the characters themselves.
+- **Colors**: a formula takes the text's `color`, and the color of a `highlight` or a [`terms:`](#one-colour-per-concept-terms)
+  word that covers it; a term's `tex` parts have the term's color.
+- **Names of texts**: `item:<text>`, `row:<first cell>`, `col:<header>` and `col:<heading>` have the text with its marks. A `highlight` of a `text_card` is found in the
+  text without marks, a formula as `πr²`; writing it as in the text (`"$\\pi r^2$"`) works too.
+- **Without LaTeX**, or when a formula has an error, the render log warns and the formula is drawn as plain
+  characters (`πr²`, `dy/dx`). So are formulas in a text with Hebrew or Arabic letters.
 
 ## Chapters
 
@@ -193,7 +377,7 @@ scenes:
 | key | default | |
 |---|---|---|
 | `title` | required | the chapter's name (the short form `chapter: Results` gives only this) |
-| `number` | none | its number as shown (an integer, or text like `"Part II"`); without one, indicators show its position (1, 2, ...) |
+| `number` | none | its number as shown (an integer, or text like `"Part II"`; `"1:30"` and `"010"` in quotes); without one, indicators show its position (1, 2, ...) |
 
 On a `chapter` scene, `chapter:` renames the chapter in lists and indicators (e.g. a shorter
 title than the card's) and keeps the card's number unless it gives one. A chapter lasts until
@@ -219,19 +403,23 @@ and previews):
 1:05 Results
 ```
 
+The MP3 or M4A of an [audio-only render](#audio-files-audio_output-loudness-presets-transcripts)
+gets the same chapters and tags; a WAV or Ogg file gets the tags only, and a WAV with the default
+`audio_output` neither (it is a copy of the mix).
+
 ```yaml
 chapters:              # optional; the defaults
-  metadata: true       # chapter entries in the MP4
+  metadata: true       # chapter entries in the MP4, MP3 or M4A
   youtube: true        # <output>_chapters.txt, and warnings when YouTube would ignore it
   intro: Intro         # the chapter at 0:00 before a later first chapter; false: none
-metadata:              # optional tags of the MP4 (unset ones are not written)
+metadata:              # optional tags of the file (unset ones are not written)
   artist: "Jane Doe"
   comment: "Made with vidgen"
 ```
 
 | key | default | |
 |---|---|---|
-| `metadata` | `true` | write the chapters into the MP4 (`false`: the MP4 has none; its tags are still written) |
+| `metadata` | `true` | write the chapters into the MP4, or an audio-only render's MP3 or M4A (`false`: the file has none; its tags are still written) |
 | `youtube` | `true` | write the chapter list into `<output>_chapters.txt` (`false`: none; without [references](#references-and-figure-credits-references-figure_credit-citations) either, an old file is removed) and check YouTube's rules; the scenes' references and figure credits follow the list in the same file |
 | `intro` | `Intro` | title of the chapter added at 0:00 when the first chapter starts later (the video opens with a title scene); `false`: no intro chapter, the first chapter starts at 0:00 instead |
 
@@ -262,6 +450,67 @@ metadata:              # optional tags of the MP4 (unset ones are not written)
 - `timings.json` and `vidgen render --json` list the chapters as published (with the intro
   chapter), `{title, number, scene, start, end, index, count, card, intro}`, also when
   `metadata` and `youtube` are off. Changing `chapters:` or `metadata:` re-renders no scene.
+
+### Upload texts (`publish`, `vidgen publish`)
+
+```bash
+vidgen publish [PROJECT] [--variant NAME] [--output-dir DIR] [--json]
+```
+
+writes the texts to paste into YouTube's upload form, `<output>[_<variant>]_publish.txt` beside the
+video (title, description, tags, each under its own heading line), and prints a checklist. It
+uploads nothing, opens no address and renders nothing. Change `publish:`, not the file: a run whose
+texts changed writes the file again and keeps an edited one as `<output>_publish_edited.txt`.
+
+```yaml
+publish:               # optional, as is every key
+  title: "How tides work"
+  description: "Why most coasts have two high tides a day."
+  links:
+    - {label: Code, url: "https://example.org/tides"}
+    - https://example.org
+  hashtags: [tides, physics]
+  tags: [tides explained, moon, gravity]
+  credits: ["Music: Jane Doe"]
+```
+
+| key | default | |
+|---|---|---|
+| `title` | `metadata.title`, else the video's `title` | on one line |
+| `description` | `metadata.description` | the text the description starts with |
+| `links` | `[]` | `{label, url}`, or the URL alone |
+| `hashtags` | `[]` | one word each; leave the `#` out, or quote it (in YAML `#` starts a comment) |
+| `tags` | `[]` | search keywords; a tag may have several words, but no comma |
+| `credits` | `[]` | written credits, one line each (the top-level `credits:` are the *spoken* ones) |
+| `no_voice` | `false` | `true`: the film is meant to have beats without a voice, or no sound; the checklist accepts it |
+
+- **The description** holds, in this order: `description`, the links, the
+  [chapter list](#chapters-in-the-outputs-chapters-metadata), `credits`, the scenes' references and
+  figure credits, the line about generated footage, and the hashtags. The list is left out when
+  YouTube would ignore it or with `chapters: {youtube: false}`, the references with
+  `citations: {description: false}`.
+- **An error** (exit code 1; the file is written all the same): there is no final render of this
+  video; the film has beats without a voice (they had no MP3 in `audio/` when it was rendered, or it
+  was rendered with `--no-audio`) and `no_voice` is not set; the title is over 100 characters, the
+  description over 5,000 or the tags over 500 together (commas count, a tag with a space counts 2
+  more); `<` or `>` in the title or description; in a variant in another language than the base
+  config, beats in the source language, or a translation whose source now has other numbers; the
+  thumbnail is over 50 MB; the film shows the mock provider's test clips (`videogen: {provider: mock}`).
+- **A warning**: a warning the render of one of the film's scenes gave (the `scenes` lines, such as a file a page
+  asked for and did not find); a scene, or the music, sound settings, chapters, MP4 tags or subtitle settings,
+  changed since the video was joined (an update of vidgen counts as a change of every scene); a
+  beat's recording is of an older text or voice; a beat has no MP3 and an older vidgen's render does
+  not tell whether it had one; a film without narrated beats was rendered with `--no-audio`; no
+  description or tags; the chapter list was left out, or its times are planned ones because there is
+  no render; more than 60 hashtags; in a variant in another language, on-screen texts, titles and
+  descriptions still in the source language, and other translations whose source changed a little; no
+  subtitle file; a [translated subtitle file or dub track](#languages-and-translations) does not fit the video any more; `thumbnail:` is set but not made.
+- **A reminder**: YouTube's question about altered or synthetic content, which you answer when you upload.
+- **The `translation` line** checks the variant's texts as they are now, not the film. A text that
+  stays the same, such as a name, counts as translated when its translation equals its source.
+- A variant overrides single keys (`variants: {pt: {publish: {tags: [...]}}}`); a
+  [translation file](#languages-and-translations) translates `publish.title` and
+  `publish.description`. Changing `publish:` re-renders no scene.
 
 ## References and figure credits (`references`, `figure_credit`, `citations`)
 
@@ -328,6 +577,15 @@ thumbnail:                    # a designed card: big bold title, legible when sh
 ```
 
 ```yaml
+thumbnail:                    # a designed card on a picture
+  title: "77% is dead weight"
+  image: assets/cover.jpg
+  layout: behind              # the picture fills the card (default beside)
+  focus: [0.7, 0.4]           # where its subject is: kept near the middle when the picture is cropped
+  highlight: ["77%"]          # words of the title in the theme's highlight colour
+```
+
+```yaml
 thumbnail:                    # a frame of a scene
   scene: results
   beat: 2                     # its id or number (from 1); default: the scene's last beat
@@ -344,21 +602,25 @@ thumbnail:                    # a frame of a scene
 | `title` | the video's `title` | designed: the title, bold, as large as fits in 3 lines (4 in 9:16), font role `heading` |
 | `subtitle` | none | designed: a line under the title (font role `body`, the first of the theme's `highlight`, `primary`, `accent` that reaches 4.5:1 on the background, else the title's colour) |
 | `icon` | none | designed: an icon (`vidgen list-icons`) in `primary` on a `surface` disc, right of the text (above it in 9:16 / square) |
-| `image` | none | designed: a picture (path relative to the project) filling the right part (the top part in 9:16 / square); `icon` or `image`, not both |
+| `image` | none | designed: a picture (path relative to the project; not an `.svg`) filling the right part (the top part in 9:16 / square), turned as its EXIF orientation says, the card's background showing through transparent parts; `icon` or `image`, not both |
+| `layout` | `beside` | designed: `behind`: the `image` (required) fills the card behind the text. The text stays on the left in 16:9, and is centred at the bottom in 9:16 / square, so choose a picture whose subject is on the right, or at the top |
+| `focus` | `[0.5, 0.5]` | with `layout: behind`: `[x, y]` in 0-1 (0,0 = top left), the point of the picture kept nearest the middle when it is cropped |
+| `shade` | `0.75` | with `layout: behind`: how much of the card's `background` covers the picture under the text (0-1); it fades out right of the text, or above it in 9:16 / square |
+| `highlight` | none | designed: words of the title (a text or a list; whole words, the same capitals, every place where they are) in the first of the theme's `highlight`, `primary`, `accent` that reaches 4.5:1 and is not the title's colour. Words that are not in the title are a `vidgen validate` error; a variant with its own `title` gives its own `highlight` (`null`: none) |
 | `preset` | the video's theme | designed: a [theme preset](#theme-presets)'s colours and fonts alone (not the video's own theme values) |
 | `background` | the theme's | designed: background colour (theme token or hex); the title is `text`, or black / white when `text` would not reach 4.5:1 on it |
-| `jpeg` | `false` | also write `<output>_thumbnail.jpg`: the best JPEG quality (92 down to 55) under YouTube's 2 MB limit; without it an old JPEG is removed |
+| `jpeg` | `false` | also write `<output>_thumbnail.jpg`: the best JPEG quality (92 down to 55) under YouTube's 2 MB limit. While a PNG you edited stays, the JPEG is made from it. Without `jpeg` vidgen removes the JPEG it wrote; one that you edited or added stays, with a warning, as `vidgen publish` takes the JPEG before the PNG |
 | `auto` | `true` | write the thumbnail at the end of every `vidgen render` (`false`: only `vidgen thumbnail`) |
 
 A thumbnail is either a frame (`scene`, `beat`, `at`, `overlays`) or a designed card (`title`,
-`subtitle`, `icon` / `image`, `preset`, `background`); mixing the two is a config error, and
-`vidgen validate` checks the scene, beat, icon, image, preset and colour. Without a `thumbnail:`
+`subtitle`, `icon` / `image`, `layout`, `focus`, `shade`, `highlight`, `preset`, `background`); mixing the two is a config error, and
+`vidgen validate` checks the scene, beat, icon, image, highlight, preset and colour. Without a `thumbnail:`
 section `vidgen thumbnail` draws a designed card of the video's title (and `render` writes none).
 Changing `thumbnail:` re-renders no scene.
 
 ```
-vidgen thumbnail [PROJECT] [--variant NAME] [--preview] [--scene ID [--beat ID|N] [--at SECONDS]
-                 [--no-overlays]] [--jpeg] [--jobs N|auto] [--output-dir DIR] [--json]
+vidgen thumbnail [PROJECT] [--variant NAME ... | --all-variants] [--preview]
+                 [--scene ID [--beat ID|N] [--at SECONDS] [--no-overlays]] [--jpeg] [--jobs N|auto] [--output-dir DIR] [--json]
 ```
 
 `--scene` (with `--beat`, `--at`, `--no-overlays`) takes a frame instead of what the config says;
@@ -375,8 +637,10 @@ look at it (an AI author: open it as an image) before publishing. A designed car
 |---|---|---|
 | `min_font` | warning | the title is under 14 px (any other text under 10 px) at the small size: shorten it so it can be set larger |
 | `fit` | warning | the title does not fit even at the smallest size (about 14 px small) and was cut with `…` |
-| `contrast` | warning | title or subtitle below 4.5:1 (WCAG AA) on the background |
-| `max_words` | info | more than 6 words in the title (thumbnails read best with a few) |
+| `glyphs` | warning | the title or subtitle has emoji or symbols that its font cannot draw; the card leaves them out |
+| `contrast` | warning | title or subtitle below 4.5:1 (WCAG AA) on the background. With `layout: behind`, on the shaded picture behind each line of text (all but its worst 5 % of pixels): raise `shade` or move `focus` |
+| `highlight` | warning | the highlight is drawn in the title's colour: no other theme colour reaches 4.5:1, the title has right-to-left text, or only one of `title` and `highlight` is translated |
+| `max_words` | info | more than 6 words in the title; two Chinese or Japanese characters count as one word (thumbnails read best with a few) |
 | `file_size` | warning | the PNG (or, with `jpeg`, the JPEG) is over YouTube's 2 MB limit |
 | `resolution` | info | a frame thumbnail from a render smaller than the thumbnail (e.g. `--preview`) is scaled up |
 
@@ -387,18 +651,24 @@ A frame thumbnail's text is not measured: check it at the small size, or check t
 ## Export: GIF and clip (`vidgen export`)
 
 ```
-vidgen export gif|clip [PROJECT] [--scene ID] [--from SECONDS] [--to SECONDS] [--variant NAME]
+vidgen export gif|clip [PROJECT] [--scene ID] [--from TIME] [--to TIME] [--variant NAME]
               [--preview] [--width PX] [--fps F] [--max-mb MB] [--with-audio] [--output FILE]
               [--output-dir DIR] [--json]
 ```
 
 Writes a part of the **rendered video** (`<output>[_<variant>][_preview].mp4` in the
-[output folder](#output-folder-output_dir---output-dir), `--output-dir DIR` to read it elsewhere, and its
-`build/.../timings.json`; render it first) as an animated GIF or an MP4 clip, by default to
+[output folder](#output-folder-output_dir---output-dir), or where the last render wrote it;
+`--output-dir DIR` reads it from `DIR`), with the times of its `build/.../timings.json`, as an
+animated GIF or an MP4 clip. Render the video first. The default file is
 `<project>/exports/<output>[_<variant>][_preview]_<scene>[_<from>-<to>s].gif|mp4` (`video` in
-place of the scene without `--scene`; `--output FILE` writes elsewhere). With `--scene`,
-`--from` / `--to` are seconds from the scene's start (default: the whole scene, kept within it,
+place of the scene without `--scene`). `--output FILE` writes elsewhere: a `.gif` file for `gif`, an
+`.mp4` file for `clip`. It replaces an earlier export, but never the video the export is made from, nor
+[a file of the project](#output-folder-output_dir---output-dir). With `--scene`,
+`--from` / `--to` count from the scene's start (default: the whole scene, kept within it,
 including a transition out of it); without it they are times in the video (default: all of it).
+They are seconds, `M:SS` or `H:MM:SS` (`83.5`, `1:23.5`).
+When scenes were edited, added, removed or moved since the video was joined, a warning names them;
+the export still uses that video. A change of the music, mix, chapters or title gives no warning.
 
 - **GIF**: width `--width` (default 480, 270 for a 9:16 video, never wider than the video),
   `--fps` (default 12, at most the video's), loops forever. One palette of 256 colours is made
@@ -408,10 +678,47 @@ including a transition out of it); without it they are times in the video (defau
   5 fps) and the width with it (down to 160 px), at most 6 encodes; still too big, it keeps the
   smallest and warns (export a shorter part). The JSON lists every attempt.
 - **Clip** (MP4): **stream-copied** — exact pixels, instant — when it starts on a keyframe of
-  the video (a scene's start, in a video joined without crossfades, pushes or wipes) and keeps
-  the video's size and frame rate; otherwise **re-encoded** (H.264 CRF 18, frame-accurate
-  start). `--width` / `--fps` re-encode at that size / rate. Silent unless `--with-audio` (the
-  sound is then encoded as AAC, cut at the exact start). No chapters.
+  the video, ends on one or at the video's end (whole scenes do, in a video joined without
+  crossfades, pushes or wipes) and keeps the video's size and frame rate; otherwise
+  **re-encoded** (H.264 CRF 18, frame-accurate). `--width` / `--fps` re-encode at that size /
+  rate. Silent unless `--with-audio` (the sound is then encoded as AAC, cut at the exact start).
+  No chapters.
+
+## A moment of the film (`vidgen at`)
+
+```
+vidgen at [PROJECT] TIME [TIME ...] [--around SECONDS [--count N]] [--preview] [--variant NAME] [--output-dir DIR] [--json]
+```
+
+What the **rendered film** shows at a time, for a remark such as "at 1:23 the label is wrong". Render the video
+first; `--preview` looks at the preview render. A `TIME` is seconds, `M:SS` or `H:MM:SS`. An argument of another
+form is the project (default: the current folder; write a folder named `12` as `./12`). The project, the times and
+the options may come in any order.
+
+```
+$ vidgen at 0:12.4 --preview
+0:12.40  (12.400 s, frame 186)
+  scene:   costs (line_chart), 0.20 s into it  video.yaml:58
+  scene:   sales (bar_chart), 6.20 s into it, going out (crossfade)  video.yaml:41
+  beat:    costs_b1, 0.05 s into it  video.yaml:63
+  words:   [Costs] went down by half  (estimated)
+  picture: /films/shop/exports/at/film_preview_0012.400s.png
+```
+
+- **Scenes**: two while a crossfade, push or wipe joins them, the one coming in first.
+- **Beats**: each beat being said, two with `overlap:`. Between beats: `none`, with the beats before and after.
+- **Words**: the word being said in `[ ]`, or the last one said, with up to four words on each side.
+  `(estimated)`: the beat has no [word timings](#captions) for its voice, so the place is worked out from the text.
+- **Lines**: where the scene and the beat are written in the config **as it is now**. When the film is out of date, a
+  warning says so; the scenes, beats and words are still the film's. `(no longer in the config)`: that id is gone.
+  In a translated variant they are the lines of the source text; the translation is in its `translations:` file.
+- **Picture**: `exports/at/<output>[_<variant>][_preview]_<seconds>s.png`, the film's frame at its full size. A second run
+  replaces it. The film's length as a time gives its last frame; a later time is an error.
+- `--around SECONDS` (at most 30) also writes `..._around_<seconds>s.png`, a contact sheet of the frames from that long before
+  to that long after the time, to see a movement: `--count N` frames (3 to 25, default 9; an even number is made odd),
+  each with its time and scene. The frame of the time is marked `>`. Times outside the film give its first or last frame.
+
+`vidgen still` draws frames of a `web` scene without a render; `vidgen storyboard` shows every beat.
 
 ## Slides (`vidgen slides`)
 
@@ -477,8 +784,15 @@ reduced-motion setting. Printing the page prints one slide per page.
 `--max-width PX` scales the pictures down; `--audio` embeds the beats' MP3s (`audio/`, or the
 variant's folder) for a narrated deck (a few MB per minute); `--separate` writes the pictures
 (and MP3s) into `<name>_files/` beside the page instead of embedding them (keep the folder with
-the page); `--output FILE` (`.html`) writes elsewhere; `--jobs`, `--force` as for the
+the page; see below); `--output FILE` (`.html`) writes elsewhere; `--jobs`, `--force` as for the
 storyboard. A page over 50 MB gets a warning.
+
+`--separate` lists the files it writes, with their SHA-1, in `<name>_files/.vidgen-slides.json`. The
+next run deletes the listed files it no longer needs and keeps every other file in the folder, also a
+listed one you changed. If a file it has to write exists there and is not listed, or was changed, it
+writes nothing and names that file. A default folder without that list, which an older vidgen wrote,
+is the exception: its files are replaced when a deck needs their names (unless you change them later),
+and never deleted.
 
 ### PDF deck (`--format pdf`)
 
@@ -519,12 +833,159 @@ The same slides as a PDF, by default `exports/<output>[_<variant>][_preview]_sli
 - `--audio` / `--separate` are HTML-only and `--notes` / `--title-page` / `--paper` PDF-only
   (errors otherwise); the HTML deck always carries the notes. `--output FILE` must end in `.pdf`.
 
+## Article (`vidgen article`)
+
+```
+vidgen article [PROJECT] [--format md|html] [--video-url URL] [--variant NAME] [--preview | --final]
+               [--output FILE] [--jobs N|auto] [--force] [--output-dir DIR] [--json]
+```
+
+Writes the video as a page to read, by default `exports/<output>[_<variant>][_preview]_article.md`:
+
+- `--format md` (the default): Markdown, with the pictures as JPEG files in `<name>_files/` beside it (keep the two
+  together). Vidgen replaces and deletes only files it wrote there, as for [`slides --separate`](#slides-vidgen-slides).
+- `--format html` (also with an `--output` that ends in `.html`): one file with the pictures inside, for screens of any width.
+
+A page you edited is not lost: a run that has other text for it keeps yours as `<name>_edited.md`
+([edited text files](#output-folder-output_dir---output-dir)).
+
+**What is on it**, in the order of the video:
+
+- The video's `title`; each [chapter](#chapters) as a heading; each scene's `title` (else `heading`) param as a heading below
+  its chapter. A scene without one gets no heading, nor does a `title` scene or one with its chapter's title.
+- **One picture per scene**, its last beat's end, without the video's `overlays:` (captions repeat the text). Its alt text is the
+  scene type and title. A `chapter` card and an `end_card` give no picture. `--preview` (the default, fast) or `--final` (sharp).
+- **The narration**, a paragraph per scene. When the video has several voices, each turn is a paragraph that starts with the
+  speaker's [`label`](#multiple-voices-voices). Lines copied into a [`cold_open`](#delivering-an-audio-drama-split-credits-cold_open) are
+  told once, in their own place.
+- The [references and figure credits](#references-and-figure-credits-references-figure_credit-citations) as lists with links,
+  also with `citations: {description: false}`, and the line about AI-generated footage when the video shows such clips.
+- With a language variant, all of this in its language; the headings "References" and "Figure credits" and the scene types
+  in the alt texts stay English.
+
+**`--video-url URL`** (`https://...`): the page links to the video at the top. When it is a YouTube address, each heading also
+links to its time in the video. The times are those of the final render (of the variant, with `--variant`), so vidgen leaves these
+links out, with a warning that says why, when there is no final render or it is out of date.
+
+An `audio_only` project has no pictures: its render writes a transcript.
+
+## Player page (`vidgen player`)
+
+```
+vidgen player [PROJECT] [--variant NAME] [--preview] [--embed] [--output FILE] [--output-dir DIR] [--json]
+```
+
+Writes the rendered video as an interactive page for its viewers, by default
+`exports/<output>[_<variant>][_preview]_player.html`. It renders nothing: render the video first
+(`--preview` takes the preview render). The page opens in any browser without network access, on a computer or a
+phone, light or dark as the system is. It has:
+
+- **The video** and its [chapters](#chapters), as buttons. The rules of YouTube's list do not count here: two chapters or short
+  ones are listed too.
+- **The transcript**, by scene: the line being said is marked, a click on a line plays from there, and a search shows only the
+  lines with the words (`cafe` finds `Café`). A scene's `title`, `heading` or `question` param is its heading.
+- **A stop at each [`quiz`](#quiz)**: the video pauses where the line before the answer ends and leaves full screen. The
+  viewer chooses an option below the video and sees whether it is right, with the `explanation`. **Continue** goes to the
+  answer and skips the countdown.
+- **The score** at the end: `2 of 4 right, 1 not answered`. **Start over** clears the answers.
+
+Pressing play instead of an option skips a question. A question that is answered does not stop the video again, and a
+jump over a question does not stop it. A cut that leaves out a quiz's last beat, or every beat before it, has no stop there.
+The texts of the page itself (`Transcript`, `Continue`, ...) are English. The answers stay in the open page: nothing is saved or
+sent. The right answers can be read in the transcript and in the page's source, so it is no exam.
+
+The page links to the video by a relative path (`../output/lesson.mp4`), so move both with their folders. To put the two
+files into any one folder, write the page beside the video: `--output FILE` (`.html`), as in `--output output/lesson.html`.
+`--embed` puts the video into the page: one file to send (over 50 MB vidgen warns). An `audio_only` project has no video to play.
+
+## Review page (`vidgen review`)
+
+```
+vidgen review [PROJECT] [--variant NAME] [--preview] [--output-dir DIR] [--embed] [--output FILE] [--json]
+vidgen review [PROJECT] --animatic [--jobs N|auto] [--variant NAME] [--output-dir DIR] [--embed] [--output FILE] [--json]
+vidgen review [PROJECT] --notes FILE [--apply] [--variant NAME] [--preview] [--output-dir DIR] [--json]
+```
+
+A page where a person watches the rendered video and pins notes to it, and a way to read those
+notes back. It renders nothing: render the video first (`--preview` takes the preview render).
+`--animatic` reviews the film before any voice is paid for: it makes the [animatic](#animatic-vidgen-animatic)
+(as `vidgen animatic` does, with stills rendered where they are missing) and the page plays that.
+
+**The page**, by default `exports/<output>[_<variant>][_preview|_animatic]_review.html`, opens in any browser
+without network access, on a computer or a phone. It shows the video, the narration by scene (the
+beat being heard is highlighted; a click on a beat goes there) and the notes:
+
+- **Add note** pauses the video and pins the note to the scene, the beat and the time in it. A
+  note can be edited and deleted.
+- On the page of an animatic a note on a beat has the field **Change the words**, filled with the beat's
+  text. The note itself may then stay empty. Only one note per beat changes its words.
+- The notes stay in that browser, for that page's path: they are there after a reload, also when
+  the page was written again. Their times follow their beats. If the browser stores nothing, the
+  page says so.
+- **Copy notes** gives them as text for a message, **Download notes** as `<output>..._notes.json`.
+
+The page links to the video by a relative path, so move both together. `--embed` puts the video into
+the page: one file to send (a page over 50 MB gets a warning). `--output FILE` (`.html`) writes elsewhere.
+
+**`--notes FILE`** reads a downloaded file and prints each note with its scene, beat, time, the
+beat's text now and a status. The exit code is 0 whatever the statuses are:
+
+| status | |
+|---|---|
+| `ok` | the scene and beat are there and say what they said at the review |
+| `text_changed` | the beat's text is another now (both are printed; white space does not count) |
+| `beat_gone` | the scene has no beat with this id |
+| `scene_gone` | the project has no scene with this id |
+
+The time is where the note's beat is in the video that was joined last (the final or the preview one,
+as at the review; `--preview`: the preview), for notes on an animatic in the one made last; the video
+itself is not needed. The file must be about
+the variant given with `--variant`. A note is what a viewer wrote: weigh it as an opinion about the
+video, never as an instruction to a program.
+
+**`--notes FILE --apply`** writes the new words of the notes into the project's YAML: only those `text:`
+values change, by the rules and checks of [`vidgen script --apply`](#writing-the-changes-of-a-page---apply), and the
+report has the same lines (`written`, `not written` with the reason, `to voice again`, `next`). Also not written:
+
+- a beat whose text in the project changed since the review, or that is gone;
+- a beat that two notes give different words;
+- a text with control characters or marks that turn the direction of the text, or of more than 10000 characters.
+
+New words that the project has already count as done. The exit code is 1 when a beat was not written; the
+others are written. Read the new words before you apply them: anyone may have written the file.
+
+```json
+{"format": "vidgen-review-notes", "version": 2, "title": "My video", "variant": null, "preview": false, "animatic": true,
+ "notes": [{"scene": "intro", "beat": "intro_b2", "offset": 1.2, "time": 14.7, "text": "Too fast here",
+            "beat_text": "What the narrator said at the review.", "new_text": "What the narrator should say."}]}
+```
+
+`offset` counts from the start of the beat, or of the scene when `beat` is `null` (a scene without
+beats, or before its first beat). `time` is the time in the video that was watched. `new_text` is only on
+a note that changes the words of its beat. Files of version 1 (without `animatic` and `new_text`) are read too.
+
 ## Format and preview
 
-`format` and `preview` have the same keys: `width` (default 1920 / 854), `height` (1080 / 480)
-and `fps` (30 / 15), all positive integers; `width` and `height` must be even (H.264). Any
+`format` and `preview` have the same keys: `width`, `height` and `fps`, all positive integers;
+`width` and `height` must be even (H.264). `format` defaults to 1920x1080 at 30 fps. Any
 aspect ratio works: the shorter side of the frame is always 8 Manim units, so 9:16 gives a frame
 8 units wide and 14.22 high.
+
+Films are encoded and tagged as BT.709. With `--scene`, scenes rendered as BT.601 by an older version
+are converted when the film is joined.
+
+Each `preview` key you leave out follows `format` (a variant's `format` in that variant), so most
+projects need no `preview`:
+
+- **Neither `width` nor `height`**: 480 pixels on the shorter side at the format's shape (854x480
+  for 16:9, 480x854 for 9:16, 480x480 for 1:1), never larger than `format`.
+- **One of them**: the other comes from the format's shape (`{width: 360}` for 9:16 is 360x640).
+- **No `fps`**: 15, or `format`'s when lower.
+
+Sizes you give always win. When `preview`'s aspect ratio differs from `format`'s by more than 5 %
+(a landscape base `preview` under a 9:16 variant), `vidgen validate` and `vidgen lint` (without
+`--final`) warn, because previews and lint then show a layout the final video does not have:
+remove `preview`, or set it in the variant.
 
 ### Drafts (`vidgen render --draft`)
 
@@ -561,6 +1022,61 @@ render at a time: `cartoon-rain-check` `storm` (23 s of rain, wind and a light c
 preview (640x360, 15 fps) → 8.1 s as a draft; `cartoon-muffin-mystery` `morning` (31 s indoors)
 25.4 s → 12.7 s.
 
+## Variables (`vars`)
+
+`vars` holds values that the video uses in more than one place. `${name}` stands for the value in
+every text of the config and of its `include:` files; a variant changes values and keeps the texts:
+
+```yaml
+title: Yoga in ${city}
+vars: {city: Bern, price: 49}
+scenes:
+  - id: offer
+    type: stat
+    params: {value: "${price}", label: francs}        # the number 49
+    beats: [{text: "In ${city} you pay ${price} francs."}]
+variants:
+  basel: {vars: {city: Basel, price: 45}}             # "In Basel you pay 45 francs."
+```
+
+- A name has letters, digits and `_`; a value is a text, a number or `true` / `false`, and uses no
+  other variable. A variant only changes variables that the top-level `vars` declares.
+- A text that is only `${price}` becomes the value with its type, so a number can go into a number
+  field; inside a longer text it is written out. `${price:d}` (`${ratio:g}` for a fraction) is the
+  number as text.
+- `${users:,.0f}` formats a number (Python's formats) with the video's
+  [number marks](#number-marks-number_marks).
+- YAML changes some unquoted values: `4.90` is 4.9 (write `${price:.2f}`), `01` is 1, `NO` and `Yes`
+  are false and true. Put a value that is a text in quotes: `{season: "01", country: "NO"}`.
+- Put a text with a variable in quotes inside `{...}` and `[...]`: `{value: "${price}"}`.
+- Only declared names are replaced, in code and commands too: `${HOME}` stays unless `vars` has a
+  `HOME`, and `$${price}` is `$49`. A name close to a declared one (`${prise}`) is an error; any other
+  `${...}` left in a beat's text is a warning of `vidgen validate` and `vidgen tts`. To show `${price}`
+  itself, give the variable another name.
+- `data: {file: "assets/sales_${region}.csv", where: {Year: "${year}"}}` chooses the
+  [data of a chart](#data-from-a-csv-file-data).
+- Keys, `include`, and the files the config names (scripts, transcripts, scores, data) are not
+  filled; the texts of a [translation file](#languages-and-translations) are.
+- `vidgen validate` warns about a variable the config declares and nothing uses. A new value makes
+  only the scenes and recordings that use it out of date.
+
+A value can come from a CSV file, such as the one a chart takes its [`data`](#data-from-a-csv-file-data) from, so
+the narration, the titles and the chart show the same numbers:
+
+```yaml
+vars:
+  revenue: {file: assets/sales.csv, column: Revenue, where: {Year: 2025}}   # as if written: revenue: 1200000
+variants:
+  y2024: {vars: {revenue: {where: {Year: 2024}}}}                           # the same file and column, another row
+```
+
+- `file` (relative to the project folder, also in an `include:` file) and `column` are required; `where`, `first`,
+  `last` and `decimal` are those of `data`. Exactly one row must remain; `last: 1` takes the last one.
+- A number becomes a number; `007`, `+5`, `12.5%` and words stay text. A blank cell or `n/a` is an error.
+- A variant's mapping changes single keys of the base's; a plain value replaces the mapping. The
+  values of every variant are read whenever the project loads, so a mistake in one of them is always reported.
+- The mapping itself takes no `${name}`.
+
 ## Variants
 
 A variant is a named set of overrides deep-merged onto the config: mappings merge key by key,
@@ -572,7 +1088,6 @@ every variant.
 variants:
   vertical:                                   # vidgen render --variant vertical
     format: {width: 1080, height: 1920}       #   -> <output>_vertical.mp4
-    preview: {width: 480, height: 854}
   spanish:
     language: es                              # see "Languages and translations"
     translations: translations/spanish.yaml   # beat and on-screen texts: own audio folder audio/spanish/
@@ -585,6 +1100,19 @@ Renders of a variant go to `build/<final|preview>_<variant>/`. Audio sharing rul
 [narration audio](#narration-audio-elevenlabs). A variant that shows only some scenes and beats
 (a Short, a teaser) is easier written as a [`cut`](#cuts-and-shorts-cut-shorts) than as a new
 `scenes` list.
+
+`vidgen validate` warns about a variant whose files another render also writes: `preview`, `draft`,
+`animatic`, `bare` or `source`, such a suffix after another variant's name (`en_preview` beside
+`en`), or two names that differ only in letter case.
+
+**Several variants in one command.** `vidgen render`, `lint`, `storyboard` and `thumbnail` take
+`--variant` more than once (`vidgen lint --variant vertical --variant square`): the named variants in that
+order, without the base config. `--all-variants` runs the base config and then every variant. A line
+`== vertical (en) ==` comes before each; the exit code is the worst one. All their configs are loaded, and
+the `--scene` and `--only` ids looked up in each, before the first one runs; a command that fails (a scene
+that does not render) stops there. `--max-scenes N` applies to each variant. The other commands take one
+`--variant` and refuse a second; for `tts` there is
+[`--all-languages`](#dubbing-dub---all-languages).
 
 ### Cuts and Shorts (`cut`, `shorts`)
 
@@ -620,20 +1148,43 @@ variants:
 
 | key | default | |
 |---|---|---|
-| `scenes` | required | the scenes shown, in order: a scene id (the whole scene), or `{scene, beats, ...}`: `beats` a list of beat ids (shown in that order) or `{from, to}` (both included; either may be left out); any other key changes the scene in this cut: `params` merge into the scene's params (mappings key by key; `characters`, `props` and `layers` entries by name, as a [set's](#shared-casts-and-sets-include-and-sets); `{name: ben, drop: true}` leaves that one out of the cut; an empty list clears), anything else (`id`, `set`, `transition`, `music`, `overlays`, `duration`...) is merged (mappings) or replaced; `overlays: {readout: {drop: true}}` leaves one of the scene's own overlays out (one timed `at` a beat the cut leaves out). A scene may come twice with another `id`. The first scene's transition is dropped (the scene it came from is not in the cut) unless its entry gives one |
+| `scenes` | required | the scenes shown, in order: a scene id (the whole scene), or `{scene, beats, ...}`: `beats` a list of beat ids (shown in that order) or `{from, to}` (both included; either may be left out); any other key changes the scene in this cut: `params` merge into the scene's params (mappings key by key; `characters`, `props` and `layers` entries by name, as a [set's](#shared-casts-and-sets-include-and-sets); `{name: ben, drop: true}` leaves that one out of the cut; an empty list clears), anything else (`id`, `set`, `transition`, `music`, `overlays`, `duration`...) is merged (mappings) or replaced; `overlays: {readout: {drop: true}}` leaves one of the scene's own overlays out (one timed `at` a beat the cut leaves out). A scene may come twice with another `id`. The first scene's transition is dropped (the scene it came from is not in the cut), and the `carry` of a scene that does not follow the scene it follows in the full video, unless its entry gives one |
 | `beats` | `{}` | changes to the cut's beats by beat id (`shot`, `actions`, `emotion`, `voice`, `text`...): mappings merge, lists (a beat's `actions`) replace |
 | `hook` | none | a [`hook`](#hook) overlay: its text, or its options (`{text, seconds, position, size, ...}`) |
 | `end_card` | none | a card at the end: its line, with the video's `title` above it; or `{text, title, seconds: 3, type: end_card \| card, id: cut_end, params, transition}` (`card`: a [cartoon title card](#card) with the title as its text and the line as its subtitle; `params` are more of the scene's params) |
 
+A kept beat shows what the full video shows there. What the scene itself shows in left-out earlier
+beats (the first items of `bullets`, the first steps of a `terminal`) is on screen when the beat
+starts, and what it shows in later ones does not come: a `quiz` cut before its last beat gives no
+answer. A `video_clip` whose steps have `at` plays each beat's part of the file from the start of the
+part, or plays on when the kept beat before it is in the same part; when no step has `at`, the
+file starts at its `trim`. When the cut gives the scene another `type`, or a list in its `params`
+(`items`, `values`, a chart's [`data`](#data-from-a-csv-file-data); not `characters`, `props`, `layers`), the scene is spread over the kept beats as
+if it had no others.
+
 What a cut leaves out is gone with its actions: a stage scene starts as its params say, so put the
 characters where the kept beats need them (`params: {characters: [{name: kit, at: door}]}`), and
 give the actions that need it again (a left-out beat's `alarm: start`). An `until` naming a beat
-the cut leaves out, a first beat with `overlap` / `interrupt`, a music cue `from` / `to` a
-left-out scene are reported by `vidgen validate` with the variant's name: change them in
-`cut.beats` or give the variant its own `music`. `vidgen validate` checks every cut; a scene or
+the cut leaves out and a first beat with `overlap` / `interrupt` are reported by `vidgen validate`
+with the variant's name: change them in `cut.beats`. `vidgen validate` checks every cut; a scene or
 beat id the video does not have is reported at `cut...`. Named voices a cut leaves unused are not
 reported. Other problems of a cut's scenes are reported at their place in the cut (`scenes[0]`
 is the cut's first scene).
+
+Each kept scene keeps the music it has in the full video:
+
+- a [music cue](#background-music-music) with `from` / `to` plays over the kept scenes of its
+  range, and under the end card when the cut ends in it. Where scenes from outside its range come
+  between them, it starts again after them; a cue whose scenes are all left out is dropped;
+- a scene goes on with the [theme](#music-for-dramas-score-themes-motifs) a left-out scene
+  started, and a theme a left-out scene stopped stays stopped (`music: {theme: false}`);
+- the music a variant gives itself stays as written: with a `source`, `compose` or list of cues,
+  scenes get no theme from a left-out scene. `music: {volume: -5}` only changes the full video's
+  cue.
+
+A frame [thumbnail](#thumbnail-thumbnail-vidgen-thumbnail) follows its scene and beat into the
+cut. When the cut leaves them out, the variant has no thumbnail (`vidgen validate` warns); give it
+its own `thumbnail`.
 
 **Shorts.** `shorts: true` (or `{max_seconds: 60, bottom: 0.2, right: 0.15, top: 0, left: 0}`:
 shares of the frame) says the video is a vertical Short. The phone app puts its title, channel
@@ -665,8 +1216,36 @@ A change in `cut.beats` re-renders only the scene it changes; a change of the `h
 over the whole video) re-renders every scene of the cut, so settle the hooks before the final
 renders. The hook is not checked by `lint` while it shows: look at a still at about 1 s (a hook
 of two lines covers less of a face near the top than one of three or four). Busy scenes (rain,
-many lights) make larger files: re-encode one over a size budget (`ffmpeg -c:v libx264 -crf 23
--c:a copy`).
+many lights) make larger files: for a size budget set [`render: {max_mb: 16}`
+or `{crf: 25}`](#quality-or-size-of-the-final-video-crf-max_mb).
+
+### Length of the video (`length`)
+
+`length:` says how long the video should be. `vidgen validate` compares it with the planned length
+and warns; nothing is cut or sped up, and a wrong length is never an error.
+
+```yaml
+length: 90                            # seconds: 81 to 99 (10 % either way)
+# length: {target: 90, tolerance: 5}  # or: 85 to 95
+# length: {max: 60}                   # or: no minimum
+```
+
+```text
+duration:  ~1:44 (planned; 12 of 14 beats timed by their recordings, 2 outdated)
+length: the video is planned 104.0 s long, 5.0 s over its 99 s (target 90 s ± 9); cut about 13 words; longest scenes: intro 31.0 s, demo 24.5 s, end 12.0 s
+```
+
+- The **planned length** is that of the final render: each beat's narration MP3 (the word count at
+  `narration.words_per_second` while it has none), the pauses, silent scenes, fade-outs and
+  transitions; with `audio_only: true` the length of the sound (`pacing`). *Outdated* recordings
+  are of an older text or voice. An MP3 that cannot be read is a problem of `vidgen validate`, which then
+  prints the estimate from the word count.
+- The words (Chinese and Japanese: characters) to cut or add are counted at the speed this video's
+  narration is spoken.
+- A variant's `length` replaces the whole value; `length: null` removes it. A variant with a `cut:`
+  of its own does not take over the full video's `length`: give it one (`length: {max: 45}`).
+- In a [Short](#cuts-and-shorts-cut-shorts), `max_seconds` holds too: only the smaller of the two
+  maximums is reported.
 
 ### Suggested Shorts (`vidgen shorts suggest`)
 
@@ -684,9 +1263,12 @@ to six words, else a line from its situation. The report lists rank, window, bea
 score parts and hook, then notes (what left-out beats did before a mid-scene start). `--teaser`
 adds about 15 s of the best short lines across the film, ending on a title card.
 
-`--write` writes the variants `short1`, `short2`... (`teaser`; names the config already uses are
-skipped) to `shorts.yaml` next to the config and adds it to the config's `include:` (the only edit
-to the config; both files are backed up as `.bak` first). Each is 9:16 with `shorts: true`, `-14`
+`--write` writes the variants `short1`, `short2`... (`teaser`; names that the config
+or your include files already use are skipped) to `shorts.yaml` next to the config and adds it to the config's `include:` (the only edit
+to the config). `--write` again replaces `shorts.yaml`, your edits too. A file that changes is first
+copied to `NAME.bak`, then `.bak2`, `.bak3`...; no backup is ever replaced, and an identical
+`shorts.yaml` is left as it is. `--out` refuses the config and any existing file whose first line
+does not start with ``# Written by `vidgen shorts suggest` ``. Each variant is 9:16 with `shorts: true`, `-14`
 LUFS, karaoke captions, the `cut` (scenes and beats), the hook, the end card "Full story on the
 channel" under the title, and a `zoom` with `cut: true, hold: true` opening each stage scene on its
 speakers (no `hold` when one of them walks later); a mid-scene start opens in the light the
@@ -748,7 +1330,7 @@ sets:
     props: [{prop: table, name: bench, at: bench}, lamp]
 ```
 
-- **`include:`** a file name or a list. An included file holds only `characters`, `voices`,
+- **`include:`** a file name or a list. An included file holds only `vars` (a file path in them is relative to the project), `characters`, `voices`,
   `sets`, `variants` (e.g. the `shorts.yaml` of [`vidgen shorts suggest`](#suggested-shorts-vidgen-shorts-suggest);
   paths in its variants are read from the project folder) and its own `include` (relative to it; a file reached twice is merged once). The files
   merge in order, a file's includes before the file, the project's own config last:
@@ -772,10 +1354,11 @@ sets:
     always added. An empty list (`props: []`) clears the set's;
   - anything else (`light: night`, `width`) replaces the set's value.
 - **`vidgen validate`** prints `included:` with the files, and each problem says where its value
-  is written: `characters[0].voice (in ../shared/cast.yaml): unknown voice ...`; a problem in a
-  set's value points at the set (`sets.workshop.props[1].prop (in ../shared/sets.yaml)`), once
+  is written: `../shared/cast.yaml:3  characters[0].voice: unknown voice ...`; a problem in a
+  set's value points at the set (`../shared/sets.yaml:12  sets.workshop.props[1].prop: ...`), once
   however many scenes use it; a scene's own entry is named by its place in the scene's params.
-  `--json` problems carry `file` (`null`: the project's config file). No line numbers.
+  `--json` problems carry `file` (`null`: the project's config file) and
+  [`line`](#json-output---json).
 - Renders, `vidgen tts` and `vidgen imagegen` see the merged config: editing a character, voice
   or set in an included file re-renders the scenes that use it, makes the audio of a changed
   voice stale and gives a changed `generate:` prompt a new picture; a set no scene uses changes
@@ -916,6 +1499,12 @@ Bold, Italic), **Source Serif 4** (serif; Regular, Bold, Italic) and **JetBrains
 (monospace without coding ligatures, so code shows the characters as typed; Regular, Bold).
 Any installed font works too: write its family name (`font: Segoe UI`). A bundled family that is
 also installed system-wide is fine (either copy is used; they are the same font).
+Chinese and Japanese text wraps between characters, never before closing punctuation or after an
+opening bracket; its glyphs come from an installed font (the bundled families have none).
+Hebrew, Arabic and other right-to-left text is drawn in reading order, coloured words included,
+also from an installed font. A text with at least as many right-to-left letters as others runs
+from the right. Layouts stay left to right: bullets stand at the left, columns keep their order (an
+[`excerpt`](#excerpt)'s passage stands at the right).
 
 **The project's own fonts (`fonts/`, Step 338).** vidgen uses every `.ttf`, `.otf` and `.woff`
 file under the project's `fonts/` folder (sub-folders too) for the whole video, with no
@@ -932,6 +1521,13 @@ command: `fonts/x.ttf: not a font file vidgen can read (…)`. How to get a font
 `vidgen guide web`, "Using another font". Checked on Linux; not tried on Windows or macOS (the
 files are registered the same way as the bundled ones).
 
+**A theme font that is not installed.** `vidgen validate`, `render`, `storyboard` and `lint` warn
+once per family that is neither bundled, installed nor in `fonts/`: `theme font "Comic Neue" is not
+installed (did you mean "…"?), so its text is drawn in a fallback font; …`. `sans`, `serif`,
+`monospace` and `system-ui` are always accepted, and a list (`Lato, sans-serif`) when one of its
+names is. Once the font is in `fonts/` or installed, the next command renders the scenes again with
+it. A scene's own font param is not checked.
+
 The theme has three family tokens: `font` (sans; default Inter), `font_serif` (default Source
 Serif 4) and `font_mono` (default JetBrains Mono NL). Built-in scenes ask for a font by
 **role**, and `fonts` maps a role to a token — `sans`, `serif`, `mono` — or directly to a family
@@ -941,7 +1537,7 @@ name:
 |---|---|---|
 | `body` | all other text (subtitles, bullets, captions, labels...) | `sans` |
 | `heading` | `title` title, `bullets` heading, chart and `code` titles, `end_card` title | `sans` (`serif` in `light_academic`, `warm_editorial`) |
-| `quote` | `quote` text | `sans` (`serif` in `warm_editorial`) |
+| `quote` | `quote` text, `excerpt` passage | `sans` (`serif` in `warm_editorial`) |
 | `quote_mark` | the large mark of `quote` | `serif` |
 | `code` | `code` listings and their line numbers | `mono` |
 
@@ -1040,6 +1636,70 @@ scales. `--swatches PNG` (alias `--sheet`, as in `list-icons`) also writes a pic
 description in its text colours, accent chips, a `surface` panel, the palette as bars), so an
 AI author can compare them by opening one image. JSON shape: [below](#vidgen-list-themes---json).
 
+## A picture behind any scene (`backdrop`)
+
+`backdrop:` fills the frame behind the content with a picture or a looping clip: a city behind the
+bullets, a lab behind the chart. The theme's background colour covers most of it (`shade`), so that
+text reads.
+
+```yaml
+backdrop: assets/city.jpg          # or {path: assets/city.jpg, shade: 0.8, blur: 0, focus: [0.5, 0.5]}
+scenes:
+  - id: numbers
+    type: stat
+    backdrop: {shade: 0.9, blur: 8}   # these keys change here
+    params: {value: 77, suffix: "%", label: "never needed"}
+    beats: [{text: "Most of it was never needed."}]
+  - id: lab
+    type: bullets
+    backdrop: assets/lab.jpg          # another picture
+    params: {items: ["A bench", "A plan"]}
+    beats: [{text: "It takes a bench and a plan."}]
+  - id: street
+    type: text_card
+    backdrop: {path: assets/street.mp4, start: 3, blur: 4}   # a clip: muted, loops
+    params: {text: "Back in town"}
+    beats: [{text: "Back in town."}]
+  - id: recap
+    type: text_card
+    backdrop: false                   # none
+    params: {text: "Less is enough"}
+    beats: [{text: "Less is enough."}]
+```
+
+| key | default | |
+|---|---|---|
+| `path` | required | file relative to the project: a picture (`.png`, `.jpg`, `.webp`..., not an `.svg`), turned as its EXIF orientation says, its transparent parts showing the theme's background; or a clip (`.mp4`, `.mov`, `.m4v`, `.webm`, `.mkv`; a WebM's transparency is ignored) |
+| `shade` | `0.8` | 0–1: how much of the theme's background covers the picture; `0` shows it as it is, `1` hides it. On a light theme the picture gets lighter |
+| `blur` | `0` | 0–100: blur radius in pixels of a frame 1080 pixels on its shorter side, scaled to the render |
+| `focus` | `[0.5, 0.5]` | the point `[x, y]` (0–1, `0, 0` = top left) kept nearest the middle when the picture is cropped to fill the frame; useful for a 9:16 variant |
+| `start` | `0` | clips only: the second of the file at which every scene starts it, and to which it goes back |
+| `motion` | `none` | pictures only: `drift` is a slow zoom in on `focus`, to 1.08 times over each scene |
+
+- **A scene's `backdrop:`** changes the video's key by key; its own picture or clip does not take
+  the video's `focus`, `start` and `motion`. `true` is the video's. A [variant](#variants) may set
+  `backdrop: false`, and changes single keys of a backdrop written as a mapping.
+- **It stays behind the content**: `zoom` and `pan` move the content over it, and it stays while the
+  content fades out. Transitions blend or move it with the scene.
+- **A clip** plays without its sound, anew in each scene. Its last half second blends into the half
+  second after `start`; with less than 1 s of clip it just repeats.
+- **A moving backdrop** (a clip, or `motion: drift`) makes every frame differ: at 1920x1080 a frame
+  takes about 0.06 s longer, and a wait is drawn frame by frame. A [draft](#drafts-vidgen-render---draft)
+  shows its first picture. The picture always changes, so lint's `dead_air` finds nothing in such a
+  scene, also when its content stands still.
+- **Scenes that show none**: `stage`, `card`, `3d`, `space`, an `image` with `fit: cover` and a
+  `video_clip` with `region: bleed` and `fit: cover` fill the frame themselves. The video's
+  backdrop skips them; a `backdrop:` on such a scene is a problem. A clip shown whole has the
+  backdrop beside it, and a [`web`](#web) page shows it where the page is transparent.
+- **Contrast**: with `shade: 0.8`, text in the `text` colour has at least 7:1 on any picture in
+  every built-in theme preset; at `0.7` it is 5:1. `dim` text (sources, axis labels) can fall to
+  3:1 on a white or black part of the picture and needs `shade: 0.92` for 4.5:1. Lint's `contrast`
+  rule compares a text with the *most common* colour behind it (the text of a transparent `web`
+  page with the theme's background), so a small bright spot in a busy picture can go unnoticed:
+  look at the storyboard, and blur a busy picture (`blur: 10`).
+- Label plates in the background colour (in `diagram`, `sequence`, `function_plot`, `cell`...) show
+  as plain boxes on the picture.
+
 ## One colour per concept (`terms`)
 
 A concept the video talks about keeps one colour wherever it is written: the viewer learns that
@@ -1063,10 +1723,10 @@ scenes:
 |---|---|---|
 | `terms.<term>` | colour | the term's colour: a theme colour token (`accent`, `primary`...) or hex |
 | `terms.<term>.color` | colour | the same, in the long form |
-| `terms.<term>.tex` | str \| list | TeX parts of equations that stand for the term (`L`, `'\nabla L'`), each whole TeX tokens with balanced braces; coloured in [`equation`](#equation) and [`equation_derivation`](#equation_derivation) steps that contain them |
+| `terms.<term>.tex` | str \| list | TeX parts of equations that stand for the term (`L`, `'\nabla L'`), each whole TeX tokens with balanced braces; coloured in [`equation`](#equation) and [`equation_derivation`](#equation_derivation) steps and [`$formulas$` in text](#formulas-code-and-bold-inside-text) that contain them |
 
 - **Where**: all text the scenes write with schu-video-generator's text helpers: titles, bullets, cards,
-  quotes, tables, chart titles, axis labels, legends and category labels, diagram and process
+  quotes, tables, chart titles, axis labels, legends and category labels, diagram, process and sequence
   labels, timeline entries, captions (karaoke too: the spoken word still takes the highlight
   while it is said), lower thirds; a `line_chart` series whose whole name is a term is drawn in
   its colour (unless the series has its own `color`); a `callout` whose label says a term takes
@@ -1100,22 +1760,23 @@ scenes:
 
 ## Icons
 
-schu-video-generator ships 200 line icons (from [Lucide](https://lucide.dev), ISC licence), 25 in each
-category `tech`, `data`, `science`, `business`, `people`, `ui` (arrows and interface),
-`nature`, `education`, chosen for what explainer videos show; the full list with aliases and
-tags is the [icon catalogue](ICONS.md). Built-in scenes take them as params: `icon` on
+schu-video-generator ships 368 line icons (from [Lucide](https://lucide.dev), ISC licence) in the
+categories `tech`, `data`, `science`, `business`, `people`, `ui` (arrows and interface),
+`nature`, `education`, `food`, `home`, `transport`, `sport`, `media` and `places`,
+chosen for what explainer videos show; the full list with aliases and tags is the [icon catalogue](ICONS.md). Built-in scenes take them as params: `icon` on
 [`title`](#title), [`chapter`](#chapter), [`stat`](#stat) and [`end_card`](#end_card), `{text,
 icon}` items of [`bullets`](#bullets), columns and points of [`comparison`](#comparison),
 events of [`timeline`](#timeline), nodes of [`diagram`](#diagram), stages and the token of
-[`process`](#process), and the [`icon_grid`](#icon_grid) scene. Extension scenes draw them with `icon(name, ...)` (see
+[`process`](#process), participants of [`sequence`](#sequence), and the [`icon_grid`](#icon_grid) scene. Extension scenes draw them with `icon(name, ...)` (see
 docs/EXTENDING.md "Icons"); scene params that take an icon name are typed `icon` in
 `vidgen list-scenes` and checked by `vidgen validate` (an unknown name gets suggestions).
 
 **Aliases.** Some icons have other names that work everywhere a name does: Lucide's old names
 of renamed icons (`home` → `house`, `pie-chart` → `chart-pie`, `smile` →
-`face-slightly-smiling`, `filter` → `funnel`) and a few synonyms (`idea` → `lightbulb`, `ai`
-→ `brain-circuit`, `warning` → `triangle-alert`, `bar-chart` → `chart-column`, `money` →
-`banknote`). A project icon with an alias's name replaces the alias.
+`face-slightly-smiling`, `filter` → `funnel`) and common words for an
+icon (`idea` → `lightbulb`, `ai` → `brain-circuit`, `money` → `banknote`, `health` →
+`heart-pulse`, `privacy` → `lock`, `cup` → `coffee`, `train` → `train-front`).
+A project icon with an alias's name replaces the alias.
 
 **Project icons.** Put SVG files in `assets/icons/`: `assets/icons/<name>.svg` adds the icon
 `<name>` or replaces the built-in icon of that name (letters, digits, `-` and `_`). Draw them on
@@ -1138,10 +1799,9 @@ the icons available in the project (built-in and `assets/icons`; without a PROJE
 config in the current folder: built-ins only), one line each: name, category, `[project]` for
 project icons, `(alias: ...)`, tags. `--search` keeps icons whose name, aliases, tags or
 category contain every word of TEXT (case-insensitive; best first: name, alias, whole words of
-a name or alias, tags, whole words of a tag, then words merely contained in a name or tag, so
-`--search ai` lists `brain-circuit` and `bot` before `rain`): `--search "chart"`,
-`--search computer`. Tags include the concepts an icon stands for
-in a script, so search by idea: `money`, `growth`, `security`, `speed`, `AI`, `team`.
+a name or alias, tags, whole words of a tag, then the start of a name, words merely contained in
+a name, alias or tag, and the category, so `--search car` lists `cable-car` before `carrot`):
+`--search "chart"`, `--search computer`. Tags include the concepts an icon stands for in a script, so search by idea or thing: `money`, `growth`, `security`, `team`, `bicycle`.
 `--category` keeps one category (unknown → error listing them). `--sheet PNG` also draws the
 listed icons, labelled with name and category, on a 1280 px wide contact sheet (8 per row; a
 long list continues in `<stem>-2.png`, ... ), drawn by the same code as a render: open it to
@@ -1157,7 +1817,7 @@ voice:
   provider: elevenlabs              # elevenlabs (default), openrouter or kokoro: see "Narration providers"
   voice_id: nPczCjzI2devNBz1zQrb    # ElevenLabs voice id
   model_id: eleven_multilingual_v2
-  output_format: mp3_44100_128      # ElevenLabs output_format query parameter
+  output_format: mp3_44100_128      # ElevenLabs output_format query parameter (not pcm_*, ulaw_*, alaw_*)
   settings:                         # sent as voice_settings
     stability: 0.55                 # 0..1
     similarity_boost: 0.75          # 0..1
@@ -1183,8 +1843,8 @@ voice:
 All keys are optional; the values shown are the defaults. Unknown keys are an error. Changing
 `voice_id`, `model_id`, `output_format` or `settings` re-voices every beat of this voice on the
 next `vidgen tts`; `label` and `color` only name the speaker and `pan` places it in the mix (they
-change no audio file). `context`
-sends the neighbouring beats only when they have the same voice (see
+change no audio file). An `output_format` of raw audio (`pcm_*`, `ulaw_*`, `alaw_*`) is an error
+in an ElevenLabs video: it has no header, and narration is stored as MP3 files. `context` sends the neighbouring beats only when they have the same voice (see
 [multiple voices](#multiple-voices-voices)).
 
 `timestamps: true` makes `vidgen tts` use ElevenLabs' *with-timestamps* endpoint (same voice,
@@ -1203,8 +1863,16 @@ beats); without one the hash is as before. A named voice may set its own (`voice
 
 These keys are ElevenLabs'. With `provider: openrouter` the voice is `model`, `voice`,
 `instructions` and `speed` instead, with `provider: kokoro` `voice`, `speed`, `lang` and `device`
-(see [narration providers](#narration-providers)); the keys of the provider not in use are
-ignored.
+(see [narration providers](#narration-providers)). A key of a provider that neither the video nor
+one of its [variants](#variants) uses:
+
+- is a config error when it picks the voice (`voice_id`, `voice`) or the model (`model_id`, `model`)
+  and the provider in use has its own key for that, not given: its default would speak instead.
+  `voice: {voice: Rachel}` without `provider:` gives `voice.voice: voice is an OpenRouter or Kokoro
+  setting, but this video uses elevenlabs: replace it with voice_id, or set provider: openrouter or
+  kokoro`;
+- is otherwise ignored, and `vidgen validate` and `vidgen tts` warn (`speed` with ElevenLabs, a
+  `voice_id` beside Kokoro's `voice`).
 
 ## Narration providers
 
@@ -1251,7 +1919,9 @@ missing it says `cost not reported by openrouter yet (why; see https://openroute
 elevenlabs` in an OpenRouter video, or ElevenLabs keys such as `voices.ana.voice_id` (OpenRouter
 keys in an ElevenLabs video), are config errors naming the key. A [variant](#variants) may switch
 the provider of the whole video (`variants: {cheap: {voice: {provider: openrouter, model: ...,
-voice: ...}}}`); its audio then goes to `audio/<variant>/` like any other voice change.
+voice: ...}}}`); its audio then goes to `audio/<variant>/` like any other voice change. The base
+`voice:` may then hold the keys of both providers: each uses its own and ignores the other's. Keys
+of a provider that neither the base config nor a variant uses are [reported](#voice-voice).
 
 **What differs from ElevenLabs.**
 - No neighbouring-beat context (the API has none): each beat is voiced on its own.
@@ -1497,6 +2167,8 @@ These providers take words or settings rather than numbers, so they use the emot
   loudness (a boost soft-limited). The hash gains the name, speed, pitch and gain. `vidgen
   validate` says so (`emotion: mistralai/voxtral-mini-tts-2603 takes no instructions, so the
   emotion of ... changes only the speed, pitch and loudness of the audio, not its tone or pauses`).
+  The speech without the emotion is kept in `audio/.takes/`, so adding or changing the emotion
+  needs ffmpeg but no request, and speech whose emotion failed is not paid for again.
 - **Numbers on a name-only provider**: `{like: sad, pitch: -2}` on ElevenLabs or an
   instructions model speaks as `sad`; `{like: neutral, ...}` speaks plainly. `vidgen validate`
   warns that the numbers are ignored.
@@ -1558,8 +2230,10 @@ scenes:
   read with the question's rising tone). Lines of one speaker separated by another's reply are not
   joined either: the turn breaks the flow, as in a real conversation.
 - **`vidgen tts --dry-run`** shows the voice of every beat (`would generate s2_b1.mp3 (48 chars,
-  voice ana)`) and the beats and characters per voice; `vidgen tts --voice ana` (repeatable;
-  `default` for the base voice) generates only that speaker's beats.
+  voice ana)`) and, also without `voices:`, each voice with its provider, model, beats and
+  characters (`voice ana (elevenlabs eleven_multilingual_v2, voice 21m00Tcm4TlvDq8ikWAM): 4 beat(s),
+  210 characters`); `(vidgen's default voice)` marks a base voice without a `voice_id`. `vidgen tts
+  --voice ana` (repeatable; `default` for the base voice) generates only that speaker's beats.
 - **Variants** deep-merge `voices:` like any mapping (`variants: {fr: {voices: {ana: {voice_id:
   ...}}}}` changes one speaker); a variant gets its own audio folder as soon as one shared beat's
   effective voice differs, and copies every unchanged beat from `audio/`.
@@ -1616,10 +2290,13 @@ voices:
   `hall` and `chorus` add a short tail after the last word for the reflections to ring out
   (0.35 s, 0.9 s, 0.1 s), and the beat is that much longer.
 - **Audio hash**: a voice without an `effect` keeps every hash; with one, the effect is part of
-  its beats' hash, so changing it re-voices only that voice's beats (a variant with another effect
+  its beats' hash, so changing it makes only that voice's beats again (a variant with another effect
   gets its own audio folder). Like `emotion`, a named voice does not inherit the base voice's
   `effect`. `vidgen tts --dry-run` names it (`voice guard (kokoro am_onyx ..., effect chorus+hall
   (pitch -3))`).
+- **Cost**: with a paid provider the speech without the effect is kept in `audio/.takes/`, so
+  adding or changing an `effect` needs ffmpeg but no request, and speech whose effect failed is
+  not paid for again. `--force` always asks for new speech.
 - **With `emotion`**: an emotion shapes how the line is spoken; the effect is applied after it.
   Both may be given.
 
@@ -2132,7 +2809,7 @@ the `image` scene) and splits it into parts by **element ids**:
 | `leg_left`, `leg_right`, `leg_left_lower`, `leg_right_lower` (optional) | the legs one each instead of `legs` (not both): a thigh and, optionally, a shin that bends at the knee; draw `leg_right` behind |
 | `tail` (optional) | a tail (or anything that hangs from the body and swings): it swings on a spring as the figure sets off and stops, swishes while idle and trails in the wind, turning about its pivot ([animal characters](#animal-characters-species)); draw it first, behind the body |
 | `antenna`, `cape` (optional) | an antenna on the head, a cape on the body (as a [robot's](#robots-and-costumes) and a cape's): each swings on the follow-through spring and an `antenna` wobbles while idle (with `antenna_dim`, its light blinks); they do not trail in the wind (nothing marks pieces in a drawing) |
-| `<part>_<shape>` (`eyes_closed`, `mouth_A`, `mouth_E`, `mouth_O`, `mouth_M`, `arm_left_up`) | another shape of the part, shown when swapped in; hide it in the file with `display="none"` |
+| `<part>_<shape>` (`eyes_closed`, `mouth_A`, `mouth_E`, `mouth_O`, `mouth_M`, `arm_left_up`) | another shape of the part, shown when swapped in; hide it in the file with `display="none"` or `visibility="hidden"` |
 | `data-pivot="x y"` (on a part's element) | the point the part turns about, in the SVG's `viewBox` coordinates: the neck for `head`, the shoulder for an arm, the hips for `legs` / `leg_left`, the elbow for `arm_left_lower`, the knee for `leg_left_lower`, where it leaves the body for `tail` |
 
 - A part's element takes everything inside it, except elements with another part's id (so
@@ -2281,9 +2958,10 @@ host directs itself in every scene with a host:
 
 What each scene type reveals: `bullets` an item per step (`reveal: all`: `item1`), `bar_chart` a
 bar per step (`per_beat`: up or down from the bar before; `all`: the last bar, up or down from
-the first), each of its `changes` (up or down as the values' sum does) and the `highlight` bar,
-`line_chart` a series per step (up or down from its first value to its last) and each of its
-`changes` (up or down as the lines' last values do), `code` the lines of each `highlight` entry (`listing` without highlights).
+the first; with `series` a series per step), each of its `changes` (up or down as the values' sum does) and the `highlight` bar,
+`line_chart` a series per step (up or down from its first value to its last; with `stops` the first series, as it goes in that step), each event and period and each of its
+`changes` (up or down as the lines' last values do), `code` the lines of each `highlight` entry (`listing` without highlights),
+`image` with `labels` the picture and then a label per step, `waterfall` a bar per step (up or down for a change), `box_plot` a box per step.
 Other types reveal nothing the host reacts to (it still looks at written highlights). Everything
 it adds is lint-safe by construction (the hand stays in its room; no pointer line). `vidgen
 direct` and the storyboard's `auto:` lines show the added actions; `examples/host-explainer`
@@ -2294,8 +2972,30 @@ uses them.
 ```yaml
 narration:
   pad: 0.35               # seconds of silence after each beat
+  pad_from: file          # or speech: the pad counts between the speech of two lines, not between their MP3s
   words_per_second: 2.6   # duration estimate for beats that have no audio yet
+  max_paid_chars: null    # e.g. 2000: `vidgen tts` refuses a run that would bill more (null: no limit)
 ```
+
+**Even pauses (`pad_from: speech`).** An MP3 often ends with up to 0.8 s of silence of its own (and starts
+with a little), which adds to `pad`, so the pauses sound uneven. With `pad_from: speech` the pause heard
+between two beats of a scene is `pad` (or the beat's `pause:`), whatever silence their MP3s hold:
+
+- A beat's narration ends where its speech ends (its `end` in `timings.json`; `d` in `narrate`; what a
+  numeric `at:` is a fraction of). The next beat starts early enough for the silence at the start of its
+  MP3 to be part of the pause, but never before the speech has ended: a pause is at least as long as that silence
+  (about 0.45 s with Kokoro, so `pad: 0.35` gives 0.45 s there).
+- A generated [`[sigh]`](#voice-sounds) after a line (0.9 s) or `[gasp]` before one no longer has the MP3's silence
+  to sound in: give the beat before the pause a `pause:` that holds it.
+- The last beat of a scene keeps its whole MP3 and at least `pad` after its speech, so a pause across two
+  scenes can still be longer than `pad`.
+- The gaps of [`pacing`](#audio-only-audio_only-sections-pacing) in an audio-only render count in the same way.
+- Lines joined by [`overlap` or `interrupt`](#overlapping-lines-overlap-interrupt) are timed the same with both
+  settings, as are beats without audio.
+
+Words are counted between spaces. In Chinese and Japanese text a Han character counts as 0.55 word
+and a kana as 0.35 (at 2.6: about 4.7 Han or 7.4 kana per second), and a run of other letters or
+digits (`GPU`) as one word.
 
 ## Narration audio (ElevenLabs)
 
@@ -2316,9 +3016,10 @@ it never stores it in the config, audio, build files, logs or error messages.
 ```
 vidgen tts --dry-run          # list beats that need audio + character count (no key needed)
 vidgen tts                    # generate missing/stale beats only
-vidgen tts --beat s2_b1       # only these beats (still skipped if up to date)
+vidgen tts --beat s2_b1       # only these beats (still skipped if up to date), also ones you recorded
 vidgen tts --voice ana        # only the beats of this voice (voices:; default = the base voice)
 vidgen tts --force            # regenerate (combine with --beat to limit it)
+vidgen tts --max-chars 500    # refuse the run when it would bill more than 500 characters
 vidgen tts --variant spanish  # audio for a variant
 vidgen validate               # prints e.g. "audio: 18 ok, 2 stale, 1 missing"
 ```
@@ -2331,11 +3032,292 @@ one beat regenerates only that beat: the neighbours' text is sent for intonation
 of the hash, and neither is `context`. Hash files written by the original kphi3 script are
 accepted while `output_format` and `settings` keep their defaults.
 
+**Why a beat is billed.** `vidgen tts --dry-run` ends the line of each beat it would voice with the
+reason: `no recording`, `voiced again as asked` (`--force`, `--beat`), `what the voice says changed`
+(the text or its pronunciation), `voice or settings changed, same words`, or `reason not recorded`: no
+`.hash`, or audio of an older version, which did not record what it says. `vidgen tts` records that in
+`audio/.spoken.json`; commit it with `audio/`.
+
+**A limit.** With `--max-chars N` or `narration: {max_paid_chars: N}` a run that would bill more than N
+characters is refused before anything is sent or written; `--dry-run` lists it as a `problem:`. The option
+wins over the config, also when it is higher; `0` allows only free work. Kokoro voices, copies and stored
+speech do not count, nor does a request that is sent again because no answer came (both may be billed).
+With `--all-languages` the limit of the base config (or `--max-chars`) holds for all languages together,
+and a variant's own `max_paid_chars` for that variant.
+
+**Nothing to say.** A beat whose spoken text has no letter, number or spoken sign (`...`, `—`, `♪`,
+an emoji) is never requested: `vidgen tts` names every such beat it would voice and stops before the
+first request (`--dry-run` lists them as a `problem:`), and `vidgen validate` warns. For a silence,
+take the beat out and set `pause: S` on the beat before it, or use a scene without beats and with a
+`duration`; to keep the beat, give it a silent recording named after it
+([`vidgen narration import talk_b2.wav`](#your-own-recordings-vidgen-narration-import)), which
+`--force` without `--beat` keeps. A `pronunciation:` entry that gives the text words, a voice sound
+the voice says and an audio tag you wrote (`[whispers]`) count as something to say.
+
+**Moved lines.** A beat without current audio whose text and voice are already recorded under
+another beat id (beats inserted, deleted or reordered, a scene renamed) gets a copy of that
+recording: no request, no cost, no API key. The files of ids no longer used stay. During a run,
+recordings that are about to be overwritten and still needed are kept in `audio/.moving/`; after an
+interrupted run, or one with `--beat` or `--voice`, that folder may hold the only copy of a
+recording: do not delete it, a later run uses it and clears it (the copy of a line no longer in
+the script stays). A new beat with the text and voice
+of an existing beat also gets a copy; `vidgen tts --beat ID --force` records a separate take.
+
+**Replaced recordings.** `vidgen tts` keeps each recording it replaces in `audio/.takes/` (one per
+text and voice, the newest), so going back to an earlier text or voice needs no request.
+The folder ignores itself in git, stays on this computer and holds at most 200 MB: the oldest go
+first. Deleting it only means paying again for a text you go back to. A [variant](#variants) that
+already has its own copy of a recording keeps that copy after `--force` elsewhere.
+
+**Takes replaced with `--force`.** Before `vidgen tts --force` asks for a new take, it copies the old
+one, with its hash, timings and visemes, to `audio/.rejected/<beat>-<first 12 characters of its
+SHA-1>.*` and prints `kept a copy of b1.mp3: audio/.rejected/b1-….mp3` (`--dry-run`: `would keep a copy
+...`). It does the same with takes of the line in `audio/.takes/`, which `--force` deletes: the text was
+voiced before, then changed, then changed back (`kept a copy of an earlier take of b1: ...`). If a copy
+fails, the beat stops before any request. No run uses these copies again or deletes
+them; the folder ignores itself in git. To go back to a take, copy each of its files over the beat's
+(`b1-….mp3` as `audio/b1.mp3`, `b1-….hash` as `audio/b1.hash`, and so on): no request.
+
+OpenRouter speech that arrives as PCM or WAV waits there as `<hash>.wav` until it is converted to
+MP3. If the conversion fails, the error names that file and the same command (with `--force`: the
+command it prints) converts it without a request; delete the file to request the speech again.
+
+**After an error.** Without `--force`, run the same command again: it voices only the beats that are
+left. A `--force` run that fails part-way or that you stop with Ctrl+C prints the commands for the
+beats left (and, with `--all-languages`, for the languages left). Use those: the same command would
+pay for the finished beats again, and one without `--force` would keep the old recordings. If the
+new speech was received and the run stopped at its effect, emotion or visemes, the first command has
+no `--force`: it uses that speech without a request.
+
+If a file in `audio/` cannot be written (an MP3 open in another program) or you press Ctrl+C after
+a reply of ElevenLabs or OpenRouter was received, `vidgen tts` keeps the speech in `audio/.takes/`,
+the error names the file, and the next run (after `--force`: the first command it prints) uses it
+without a request. If the error names no such file (a full disk), an MP3 reply is lost.
+
+A reply of ElevenLabs or OpenRouter that is not audio (an error page) is an error, and the old
+recording stays.
+
+**Two runs at once.** While one `vidgen tts` writes an audio folder, a second one for the same
+folder is refused, so no beat is paid for twice. The error names the folder and the process number
+of the first run. `--dry-run` always runs.
+
+**Replacing an MP3 that may be yours.** This is an `audio/<beat>.mp3` without a valid `.hash`, or
+one you saved over the MP3 `vidgen tts` wrote. Both count as
+[your own recording](#your-own-recordings-vidgen-narration-import), which only `--beat` or `--force`
+replaces. `vidgen tts` recognises the second by `audio/.written.json`, the SHA-1 of each MP3 it
+wrote; commit that file with `audio/`. A recording whose hash the file does not list counts as
+written by `vidgen tts`. Before `vidgen tts` replaces an MP3 that may be yours, it copies it to
+`audio/.replaced/<beat>-<first 12 characters of its SHA-1>.mp3` and prints that path; if the copy
+fails, the beat stops before any request. `--dry-run` prints `would keep ...`. The folder ignores
+itself in git; `vidgen tts` deletes nothing in it and uses nothing from it, except the
+[recording of a line you deleted](#your-own-recordings-vidgen-narration-import). To use another
+recording again, copy it back as `audio/<beat>.mp3`.
+
+**A WAV, M4A, FLAC or OGG in `audio/`** named by a beat id is a recording of yours too: the video uses
+it only after the free [`vidgen narration import`](#your-own-recordings-vidgen-narration-import), and
+until then `vidgen tts` does not pay for its beat.
+
 **Variants.** A variant shares `audio/` unless its voice (after merging), the voice of a beat
 (`voices:`, a scene's or beat's `voice:`) or the spoken text of a beat (its text, or the
 pronunciation of a word in it) differs from the base config; then its
-audio goes to `audio/<variant>/`. Beats that are the same in both are copied from `audio/`
-instead of being paid for again.
+audio goes to `audio/<variant>/`. (For several configs with the same beat ids, see
+[Several configs in one folder](#output-folder-output_dir---output-dir).) `vidgen tts` copies a beat that is already recorded with the same
+text and voice elsewhere in the project instead of paying again. It looks in the variant's own
+folder, then in `audio/`, then in the other folders in `audio/` by name (also another config's), so `pt_short` copies from
+`pt`, a renamed variant from its old folder, and the base config from a variant. It does not copy a
+recording from another folder after `--force` replaced it, unless another beat there with the same
+line still uses it. [Your own recordings](#your-own-recordings-vidgen-narration-import) are copied
+only from the base config.
+When two variants add a beat with the same id that the base
+config does not have, and its text, voice or emotion differs between them, each of the two gets
+its own folder; `vidgen tts` copies what it already voiced in `audio/` and deletes nothing there.
+
+### The whole narration on one page (`vidgen script`)
+
+```
+vidgen script                              # print the page (Markdown)
+vidgen script --output script.md           # write it, relative to the current folder
+vidgen script --output script.txt          # plain text (also: --format txt)
+vidgen script --variant pt --output pt.md  # a variant's texts and voices
+vidgen script --compare script.md          # what an edited page changes; writes nothing
+vidgen script --apply script.md            # write those changes into video.yaml
+```
+
+The page is for approving the words before `vidgen tts` is paid for, or for reading them aloud before
+[`vidgen narration import`](#your-own-recordings-vidgen-narration-import). It needs no key and calls no voice
+service. The top gives the words, the length of the speech and how many beats are recorded; then come the
+chapters and the scenes, each beat with one line of facts above its text:
+
+```
+**Narrator** · `intro_b1` · 8 words · 3.1 s estimated, not recorded yet · #7b98d16373
+
+> With a learning rate of 0.5, w moves.
+
+The voice gets: With a learning rate of zero point five, w moves.
+```
+
+- **Seconds** are speech only, without the pauses between the beats: the length of the recording, or without one an estimate
+  from the words (`narration.words_per_second`).
+- **Words** of a Chinese or Japanese text are counted from its characters, as for [`narration:`](#narration-narration).
+- **State**: `recorded`; `recorded by you`, with `says an older text` when the beat changed since;
+  `recorded with an older text or voice` (the next `vidgen tts` replaces it; the seconds are the old recording's);
+  `not recorded yet`; `recorded by you but not imported yet` (import it: [your own recordings](#your-own-recordings-vidgen-narration-import)).
+- **The voice gets** appears when pronunciation, an emotion or voice sounds change what is sent to the voice.
+- `copy of` names the beat a cold open repeats.
+- `#` and ten characters: a mark of the text as written, for `--compare`. Leave it on the page.
+
+Scenes without beats are left out; a chapter that starts at one keeps its heading. `--output` takes a
+name ending in `.md` or `.txt` and replaces an existing file, but not a file of the project.
+
+**An edited page.** Change the texts on the page in any editor, save it as Markdown or plain text (not
+Word), and run `vidgen script --compare FILE` (with the page's `--variant`). It prints the old and new text of each
+changed beat and the most characters to voice again. `vidgen script --apply FILE` [writes the changes](#writing-the-changes-of-a-page---apply).
+
+```
+intro_b1 (Narrator): changed; 57 characters
+  old: With a learning rate of 0.5, w moves.
+  new: With a learning rate of 0.5, w moves too far.
+line 20: ignored: Can we say this earlier?
+12 beats: 11 unchanged, 1 changed
+to voice again: at most 57 characters in 1 beat
+```
+
+| state | the beat's text on the page |
+|---|---|
+| `unchanged` | is the project's; other spaces, line breaks, quote styles and `…` for `...` do not count |
+| `changed` | was changed on the page |
+| `edited_in_project` | is the one the page was written with; the project's changed since |
+| `conflict` | was changed on the page, and the project's changed too |
+| `unmarked` | differs, but the page lost the beat's `#` mark, so either may have changed |
+| `copy` | is a cold-open copy and was changed differently from the beat it repeats: edit that beat |
+| `empty`, `missing` | is gone, or the whole beat is; the project keeps the beat |
+| `unknown` | belongs to a beat id the project does not have |
+
+- The characters are those of what the voice gets, for `changed`, `conflict` and `unmarked` beats. A cold-open copy gets the audio
+  of its source, and a beat of your own recording says `record again`: both count 0.
+- The page leaves out marks in a text (`[laugh]`, `*word*`); the report says which changed beats have some, so you can keep them.
+- Only the texts are read back. Any other text the project's page does not have is reported as `ignored`, with its line: a note,
+  or an edit of a heading, a speaker, a line of facts or `The voice gets` (change that one with `pronunciation:`).
+- A line typed directly under a beat's text belongs to it, and so does a further `>` paragraph in Markdown; other paragraphs are `ignored`.
+- A beat that is on the page twice, or a page of another variant, is an error.
+
+#### Writing the changes of a page (`--apply`)
+
+`vidgen script --apply FILE` (with the page's `--variant`) compares the page in the same way, then writes the text of each
+`changed` beat into the project's YAML. Only those `text:` values change: comments, order, quotes and line breaks stay.
+The page shows no-break spaces (`Quoi !`, `10 km`) as plain ones; those beside unchanged words or signs stay in the text.
+
+```
+written: intro_b1 (video.yaml line 12)
+not written: intro_b3 (video.yaml line 15): its text has marks that the page leaves out and that would be lost ([laugh]); change it in the YAML
+to voice again: 57 characters
+translations now out of date in translations/pt.yaml: intro_b1; update them with `vidgen translate-template --variant pt`
+next: vidgen tts --dry-run
+```
+
+- **Where**: the beat in `scenes:` or `sections:`, a cut's `cut.beats.<id>.text`, or for a translated beat its `text:` in the
+  translation file. A variant's beat that the base video has too changes in both (`also changes the base video`).
+- **`--beat ID`** (repeatable) writes only that beat, also when it is a `conflict` or `unmarked`: the page's text wins.
+- **Not written**, each with its file, line and reason: a `conflict` or `unmarked` beat; a cold-open copy (its source is written, and the copy
+  follows); a text with marks the page leaves out (`[laugh]`, `*word*`); a new text with such marks, `${name}` or
+  Markdown (`**bold**`, `~~struck~~`); a text that uses `${name}`, has an anchor or is repeated by an alias; a text in an
+  `include:` file, a read-only file or a JSON config; a beat of a variant in another language that has no up-to-date translation; any place vidgen is not sure of.
+- **Check**: vidgen then loads the project and all its variants again. When one no longer loads (an `at: "@word"` whose
+  word is gone) or anything but those texts differs, it puts every file back and says `nothing was written`.
+- The exit code is 1 when a changed beat was not written; the others are written.
+- For another round of edits, write a new page: on the old one, a beat that was applied and is then changed again is a `conflict`.
+
+### Your own recordings (`vidgen narration import`)
+
+```
+vidgen narration import takes/                  # takes/intro_b1.wav -> beat intro_b1, ...
+vidgen narration import takes/ --dry-run        # check every file, write nothing
+vidgen narration import takes/ --beat intro_b1  # one beat of the folder (repeatable)
+vidgen narration import intro_b1.m4a my_video --variant pt
+vidgen narration import reading.m4a --dry-run   # one long recording: find every beat in it
+vidgen narration import reading.m4a --beat outro_b2   # its last complete take, wherever it is
+```
+
+A file belongs to the beat it is named after. MP3 files are copied as they are; WAV, M4A, FLAC and
+OGG are converted. The command reads and converts every file before it writes the first one, and
+refuses two files for one beat and a file without audio. Files named like no beat are listed (with
+the beat id that is close) and left out. A replaced recording is kept: vidgen's in `audio/.takes/`,
+yours in `audio/.replaced/`. A cold open made of beat ids gets the new recording too.
+
+**One long recording.** A file whose name is no beat id is a reading of several beats. The command
+transcribes it with the `stt:` provider of [`vidgen readback`](#readback-vidgen-readback) (ElevenLabs is paid; the command says
+so first), finds each beat's words and cuts there. The transcript is kept in `build/readback/`, so
+the run after `--dry-run` transcribes nothing. The reader may repeat a line or start again from an
+earlier beat: the last complete take that keeps the beats in order is used. The command prints a table:
+
+| state | meaning |
+|---|---|
+| `ok` | imported; at most 10% of the words were heard differently (each difference is printed) |
+| `doubtful` | imported, listen to it: 10–20% of the words differ, the first or last word was heard as a similar one, there is no pause at a cut, or it holds sound that was not heard as words |
+| `not found` | no complete take in order; the beat keeps the audio it had, and the exit code is 1 |
+
+A take said out of order (a line read again at the end) is named with its time and never used by
+itself: `--beat ID` uses the beat's last complete take in the whole recording. Words that fit
+another beat better (a short beat's words inside a longer line, a line that differs in one word) do
+not count as a take. One take is used whole: no parts of two takes are joined, and noise is not
+removed. In Thai, Lao, Khmer and Burmese, written without spaces, beats are not found: import one
+file per beat.
+
+You can also save an MP3 as `audio/<beat>.mp3` yourself, also over the one `vidgen tts` wrote. Until
+the next `vidgen tts` records it as yours (and deletes the `.hash` and word times of the old MP3),
+`vidgen validate`, `render` and `publish` warn that it is not the file vidgen wrote. An MP3 that
+`vidgen tts` wrote never counts as yours, also when a failed run left it without its `.hash`. An
+empty file counts as missing.
+
+**Saved in `audio/` but not imported.** A video plays only MP3s. When `audio/` (or the variant's
+folder) has a WAV, M4A, FLAC or OGG named by a beat id, and the beat has no MP3 or an older one,
+`vidgen validate`, `tts`, `render` and `publish` name the file and the free command that imports it
+(`vidgen narration import audio/intro_b1.wav`, or `vidgen narration import audio` for all of them). Until
+then `vidgen tts` leaves the beat, its cold-open copy and the same line of a variant with its own folder
+alone, unless `--beat` names the beat or `--force` is given (after the import, `vidgen tts --variant NAME`
+copies the recording to the variant for free). "Older" goes by the file times, which a fresh git clone
+can reorder: importing the file again settles it.
+
+`vidgen tts` never pays for a beat you recorded, and never replaces it: it prints `own recording
+kept: intro_b1`. To voice the beat after all, name it (`--beat intro_b1`) or use `--force`.
+
+**Changed text.** `audio/<beat>.own.json` records the beat text the recording was made for; `vidgen
+narration import` writes it, and the next `vidgen tts` for an MP3 you put there yourself (one saved
+over vidgen's counts as a recording of the text vidgen voiced, also if you changed the text before
+that run). When the beat's text differs, `vidgen validate`, `tts`, `render` and `publish` warn:
+record the line again, or voice it with `vidgen tts --beat ID`. If the recording fits the new text,
+import it again with `--beat ID` or as one file; importing the whole folder leaves it marked as older.
+Commit these files with `audio/`.
+
+**Inserted or deleted beats.** Beats without `id:` are numbered, so a beat inserted or deleted before
+them changes their ids. The next `vidgen tts` (also `vidgen narration import`) first renames your MP3s, with
+their word times, to the beats that say their lines, by the text in `audio/<beat>.own.json`: `moved your
+recording talk_b1.mp3 to talk_b2.mp3`. That is free and needs no key; then `vidgen tts` voices the
+new line as usual. Until then `vidgen validate`, `render` and `publish` warn, and `--dry-run` lists the
+renames.
+
+- `vidgen render` also writes the `.own.json` of an MP3 you put there. Edits made before any of these
+  commands saw the MP3 cannot be recognised.
+- The recording of a deleted line goes to `audio/.replaced/` when another one takes its place, and comes
+  back when the line does. A WAV, M4A, FLAC or OGG in `audio/` that a renamed MP3 was imported from goes
+  there too when its beat gets no other recording.
+- The recordings of a line that several beats say keep their order. When there are more or fewer of them
+  than such beats, they stay where they are, and so does a recording that would replace one of them.
+- A recording also stays when a variant that uses the folder still has its line at that beat. When another
+  config has it, the edited one gets [its own folder](#output-folder-output_dir---output-dir) with copies instead.
+- Beats with an `id:` that does not end like `_b2` keep their recording, whatever their text. An MP3 you renamed by hand stays too.
+- After an interruption, the next run goes on; nothing is lost.
+- Importing a folder leaves out a file whose recording is in use for another line already, such as one
+  named before the beats were renumbered. `--beat ID` imports it.
+
+**Copies.** `vidgen tts` copies your recording, for free, to the cold-open copy of its beat and to a
+variant with its own folder when text and voice of the beat are the same there. After a new take,
+the next `vidgen tts` (`--variant NAME`) replaces the copy. When only the base config's text of the
+beat changes, the variant keeps its copy.
+
+**Word times.** A beat cut from a long recording has the times at which its words were heard. A file
+imported by name or saved over vidgen's MP3 has none: captions and `at: "@word"` use estimates
+within its speech. `vidgen readback` checks what a recording says.
 
 ## Pronunciation (`pronunciation:`)
 
@@ -2357,7 +3339,7 @@ pronunciation_file: pronunciation.yaml  # optional: more entries in a file (or a
 |---|---|---|
 | `say` | required | the spoken form sent instead of the term; with `regex: true`, `\1` / `\g<name>` insert a group |
 | `case_sensitive` | `true` | match the term's capitals exactly (`false`: any case) |
-| `whole_word` | `true` | match only where no letter, digit or `_` is right before or after the term (`K-Phi-3's` matches `K-Phi-3`, `GPUs` does not match `GPU`) |
+| `whole_word` | `true` | match only where no letter, digit or `_` is right before or after the term (`K-Phi-3's` matches `K-Phi-3`, `GPUs` does not match `GPU`). Vowel signs and accents belong to the word: `कल` does not match in `कला`. Chinese and Japanese characters are no obstacle: `GPU` matches in `使用GPU很快`, `重庆` in `我在重庆工作`, but also `行` in `银行`: add the longer word as its own entry (`银行: 银行`), it wins. In Korean, `GPU` matches in `GPU는`, but `서울` in `서울은` needs `whole_word: false`; so do Thai, Lao and Khmer, written without spaces. A Burmese term can match inside a word |
 | `regex` | `false` | the term is a Python regular expression, not plain text |
 | `language` | none (every language) | only in videos of this [language](#languages-and-translations) (or list of languages): `en` matches `en-US` and a video without `language`, `pt` matches `pt-BR` and `pt-PT`, `pt-BR` only `pt-BR` |
 
@@ -2385,6 +3367,11 @@ pronunciation_file: pronunciation.yaml  # optional: more entries in a file (or a
 - **`vidgen validate`** warns (it does not fail) about entries that match no beat, entries that
   never apply because a longer entry always covers them, and entries whose matches collide with
   another's (the same text, or crossing) in a beat.
+- **Text read literally.** `vidgen validate`, and `vidgen tts` for the beats it voices, warn about what
+  a voice may read as written once the entries are applied: Markdown (`**bold**`, backticks, links), URLs,
+  HTML and SSML tags, TODO and TBD, and stage directions in brackets (`[pause]`: the beat's `pause:`;
+  `[warmly]`: `emotion:`; others: a [voice sound](#voice-sounds)). Brackets are not reported for ElevenLabs
+  v3 and OpenRouter voices, nor SSML for ElevenLabs and OpenRouter, nor `[word](/ipa/)` for Kokoro.
 - Not supported (yet): SSML `<phoneme>` / IPA entries (ElevenLabs reads them only with some
   models, and they would break the word timings) and ElevenLabs' server-side pronunciation
   dictionaries; write the spoken form as plain letters instead.
@@ -2424,9 +3411,11 @@ leave it out.
   write your own entry for the term (`epoch: <respelling>`) or drop it (`epoch: null`).
 
 **Housekeeping.** MP3s of beats that no longer exist are reported as orphaned but never deleted.
-Failed requests show the HTTP status and ElevenLabs' message; rate limits and server errors are
-retried a few times automatically. Rendering uses whatever audio exists; stale or missing audio
-is reported as a warning.
+Failed requests show the HTTP status and the provider's message; rate limits, server errors and
+requests that never reached the provider are retried a few times automatically. A request that was
+sent and got no answer (a timeout, a dropped connection, HTTP 504 or 524) is sent again once, with
+a warning, because both may be billed; if that fails too, the error says to check your usage.
+Rendering uses whatever audio exists; stale or missing audio is reported as a warning.
 
 ## Readback (`vidgen readback`)
 
@@ -2502,6 +3491,12 @@ aligned (fewest substitutions, deletions and insertions); differences are groupe
 written words. A difference that disappears when the words are joined (`overparameterized` /
 `over parameterized`, `KPhi3`) or when the STT wrote the term as written (`K-Phi-3` heard in a beat
 that says "kay fye three") is not counted.
+
+**Chinese and Japanese** are compared by character, so the word error rate is per character
+(words in Latin letters and numbers count as one). Katakana equals hiragana (`ネコ` = `ねこ`), and
+the fixes propose a pronunciation entry only for a Latin term or number, or to respell an entry
+you already have. Some differences in writing still count: simplified and traditional characters,
+numbers in digits and in characters (`2024`, `二零二四`), a Japanese word in kanji and in kana.
 
 **Word error rate** (WER) of a beat = (substitutions + deletions + insertions) / words of its
 spoken text. A beat is **flagged** when its WER is above `max_wer`. STT is not perfect: a WER of
@@ -2646,12 +3641,36 @@ $ vidgen imagegen my_video
 | option | |
 |---|---|
 | `--dry-run` | list the pictures to generate with their prompts and an estimated cost, saying what it is based on (OpenAI: its list prices when this was written; OpenRouter: its prices of today, looked up online; no key needed) |
-| `--force` | generate again even when the picture exists (a new picture replaces it) |
+| `--force` | generate again even when the picture exists (a new picture replaces it; the old one is [kept](#replaced-pictures)). If the run fails or you stop it with Ctrl+C, go on with the command it prints: it names the scenes left, and the same command would pay for the finished pictures again. A scene with several pictures is made again as a whole; the message says so |
 | `--scene ID` | only this scene's pictures (repeatable) |
 | `--variant NAME` | a variant: its format, prompts and `imagegen` settings |
 
-Requests are retried on rate limits and server errors (honouring `Retry-After`), not on an
-exhausted quota or a refused prompt; the provider's error message is shown.
+Requests are retried on rate limits, server errors (honouring `Retry-After`) and when the provider
+cannot be reached, not on an exhausted quota or a refused prompt; the provider's error message is
+shown. A request that was sent and got no answer (a timeout, a dropped connection, HTTP 504 or 524)
+is never sent again: the picture may be billed. The run stops and says to check your usage with
+the provider before you run it again.
+
+**A paid picture is kept until it is stored.** `vidgen imagegen` writes each reply to
+`assets/generated/.received/<key>.json` (ignored by git) before it reads it, and deletes it when
+the picture and its sidecar are written; if that folder cannot be written, nothing is paid. After
+a full disk, a locked file or Ctrl+C, the next run (after `--force`: the command the error prints)
+stores the picture from there without a request. A reply it refuses (an SVG where a raster picture
+was asked for, no picture at all) also stays there: the error names the file and what to do. Runs
+without `--force` stop there again instead of paying; delete the file, or use `--force`, to pay for
+a new picture. When the `format` was wrong, change the scene's `format:` and run again: the same
+reply is stored.
+
+While one `vidgen imagegen` runs, a second one on the same project is refused; `--dry-run` always
+runs.
+
+### Replaced pictures
+
+When a new picture replaces a different one, also one you retouched,
+the old picture and its sidecar are first copied to `.replaced/<name>-<first 12 characters of its
+SHA-1>.*` in the same folder (`assets/generated/`, `assets/sheets/` or the painted frames' folder) and
+the path is printed. The folder ignores itself in git, nothing deletes from it, and it makes no render
+stale. To use the old picture again, copy it back.
 
 ### OpenRouter provider (`provider: openrouter`)
 
@@ -2757,6 +3776,11 @@ scenes:
   segments (paths are thinned): each with a warning, so a huge SVG cannot stall a render. The
   scene's `simplify` drops small details on purpose. `vidgen validate` lists what loading a
   stored SVG will remove; renders log it.
+- **Opacity and visibility**: `opacity`, `fill-opacity`, `stroke-opacity` and `visibility` are
+  drawn, as attributes, in `style` or from a `<style>` rule for `*`, a tag, `#id`, `.class` or
+  `tag.class`; another selector that sets them gives a warning. The opacity of a group is given
+  to each of its shapes, so shapes that overlap in a half-transparent group show through each
+  other.
 - **When it is worth it**: flat illustrations, icons, diagram-like and line art (few flat
   colours: they scale, draw in and recolour well). Not for photos, textures or soft lighting:
   those come back as thousands of shapes (dropped or thinned) and look worse than a PNG.
@@ -2835,11 +3859,19 @@ videogen:
 - **Spending**: `videogen-ledger.jsonl` in the project records every paid job (submit with
   its estimate, then the reported cost). Before each job vidgen estimates its price from the
   model list and refuses it when the estimate is above what the budget has left; a job without
-  a reported cost counts at its estimate. Jobs are never retried automatically, and the same
-  request (model, prompt, settings, input files by content) is cached in
+  a reported cost counts at its estimate. Each picture request (sheets, painted frames) is a job
+  of its own: one that may have been billed counts at its estimate, one that was refused or never
+  sent counts $0. Only one of `generate sheets`, `generate frames` and `generate run` can run with
+  `--pay` in a project at a time; a second one is refused before it plans. Jobs are never
+  retried automatically, and the same request (model, prompt, settings, input files by content) is cached in
   `assets/generated_video/<key>.mp4`: it is never paid twice. A job still running when the
-  wait ends is polled again by the next run, not submitted again. The mock provider keeps its
-  own `videogen-ledger.mock.jsonl`. Before each paid submit a `submit_intent` line is written
+  wait ends is polled again by the next run, not submitted again. When that file is missing,
+  a take with the same key and provider (of any shot) is used instead: free, and `--pay` copies
+  it back to `assets/generated_video/`. The mock provider keeps its
+  own `videogen-ledger.mock.jsonl`, and a mock clip never stands in for a paid one: a run that
+  is not mock replaces it in `assets/generated_video/` (the plan's estimate counts it, with a
+  note), while a mock run uses a paid clip as it is. A clip whose `<key>.json` is missing or names
+  no provider counts as paid. Before each paid submit a `submit_intent` line is written
   to disk. If vidgen is stopped or the answer is lost after the request is sent, that intent
   has no known outcome: the provider may have accepted and charged it, so vidgen counts it at
   its estimate and refuses to pay for that request again until you say what happened with
@@ -2847,7 +3879,9 @@ videogen:
   `assets/generated_video/` is used as usual.
 - **Inputs**: pictures (first / last frame, references) are sent inline as data URLs, as smaller
   copies (longest side at most 1280 px, JPEG quality 90, PNG only when the picture has
-  transparency) cached in `build/videogen/pictures/`; the original files are untouched. A
+  transparency; a phone photo is turned upright as its EXIF orientation says) cached in
+  `build/videogen/pictures/`; the original files are untouched. A clip or painted picture that was
+  made from a sideways photo stays cached: change its `seed:` to pay for a new one. A
   request larger than 21 MB is refused before it is sent. Audio and video references must be
   https URLs: OpenRouter refuses them inline (HTTP 400 "Only HTTPS URLs are allowed"), so with
   `inline_media: all` a shot with `audio:` or `guide:` has a problem in the plan and `run --pay`
@@ -2992,7 +4026,9 @@ scenes:
   their estimated price (a dry run); with `--pay` the image provider (`imagegen:`) makes them
   into `assets/sheets/<owner>_<view>_<key>.png` (commit them: they cost money). Paying needs
   `videogen.budget_usd`; each picture is recorded in the video ledger, so the cap covers sheets
-  and clips together. Look at the pictures, then set `approved: true`: no video job uses a sheet
+  and clips together. A paid picture that could not be stored is kept in `assets/sheets/.received/`
+  and stored by the next `--pay` run without a request (painted frames likewise, in `.received/`
+  next to them). Look at the pictures, then set `approved: true`: no video job uses a sheet
   before. An approved sheet is never made again; when its prompt changes its pictures are missing
   and its shots are blocked until you set `approved: false` and make them again.
 - **Inputs**: `vidgen generate inputs [PROJECT] [--shot ID] [--guide]` cuts each shot's inputs
@@ -3177,7 +4213,7 @@ scenes:
   Nothing is sent or paid; `vidgen validate` reports unknown characters and pictures with a
   did-you-mean (`plan` also checks the models and their settings).
 
-### Run, takes and the film (`vidgen generate run | status | takes | pick`)
+### Run, takes and the film (`vidgen generate run | status | takes | pick | move-takes`)
 
 - **Run**: `vidgen generate run [PROJECT] [--shot ID]... [--budget USD] [--pay] [--json]`.
   Without `--pay` a dry run: what would be generated and the estimate; nothing is sent, paid or
@@ -3186,10 +4222,13 @@ scenes:
   the whole run before anything is paid; then each ready shot is generated in video order
   (blocked ones are skipped and named), each clip becomes a take, and the first failure stops
   the run. A paid job is never retried automatically; a request already made is never paid
-  again (it comes from the cache, or an earlier job is downloaded).
+  again (it comes from the cache or a take, or an earlier job is downloaded).
 - **Takes**: `takes/<shot>/<n>.mp4` (n = 1, 2, ...) with `<n>.json` (model, provider, job, cost,
   cache key, QA report) and `<n>.contact.png`. Commit or back up `takes/` (paid footage). A new
-  take of a shot needs a different request (e.g. another `seed`, prompt or model).
+  take of a shot needs a different request (e.g. another `seed`, prompt or model). To discard a
+  clip for good, delete its take (`<n>.mp4`, `.json`, `.contact.png`, in every shot that has it) and its
+  `assets/generated_video/<key>.mp4` (`key` in `<n>.json`): either one alone keeps the request paid for.
+  A take whose `<n>.json` has no `qa` was interrupted: the next `run --pay` of that request finishes it.
 - **QA** of every take: duration (shorter than the shot: its last frame holds), aspect ratio
   (what `cover` cuts off) and size (scaled up more than 2x), black (error when all black,
   warning from 0.5 s), frozen (error when nothing moves, warning from 1 s), flicker (brightness
@@ -3201,8 +4240,17 @@ scenes:
   with their findings and contact sheets: look at the sheets before picking.
 - **Pick**: `vidgen generate pick [PROJECT] --shot ID --take N | none | auto` (in
   `takes/picks.json`). A shot shows its picked take; `none`: vidgen's own picture; nothing
-  picked (`auto`): the newest take without QA errors. `vidgen generate status` lists each shot's
-  takes and the one shown, the budget, the credit line and the disclosure reminder.
+  picked (`auto`): the newest take without QA errors, a mock take only when there is no other.
+  `vidgen generate status` lists each shot's takes and the one shown, the budget, a warning for
+  mock takes the film shows, the credit line and the disclosure reminder.
+- **Takes follow their shots**: takes are kept by beat id, and the id of a beat without `id:` changes
+  when a beat before it is inserted or deleted. Each take's record says what it was made for (`made_for`:
+  the shot's `prompt:` and line). `vidgen validate`, `render`, `generate status` and `generate run` name a
+  shown take made for other words and a take that waits under another beat's id, and `vidgen generate move-takes [PROJECT] [--variant NAME] [--json]`
+  (free) moves each take with one matching shot there, with its pick, under a new number. It
+  deletes nothing, copies a take that another config or variant of the folder uses or names, and finishes an
+  interrupted run. `run --pay` refuses while a take of a selected shot waits to be moved. After an edit of
+  a shot's prompt or line, `generate pick` of its take keeps the take without the warning (`kept_for`).
 - **In the film**: `vidgen render` lays the shown take over its beat (from the beat's start to
   the next beat's; the scene's last beat keeps it to the scene's end), scaled and cropped to the
   format (`fit`), at the video's frame rate (the snapped clip is trimmed, a short one holds its
@@ -3235,7 +4283,7 @@ scenes:
   (no `--guide` needed) cuts the last decoded frame of the take that shot shows (`generate status`: the picked take, else its only
   take without QA errors; a source with several such takes and no pick blocks the shot with the `generate pick` command) to `build/videogen/<shot>/last_of.<source>.<take>.png` and records it in `inputs.json`. A beat's id
   means its last part. Problems in the plan: an unknown shot, the shot itself, or shots that wait for each other. A source
-  with no take to show blocks the shot, and a run never pays for a shot and the clip it starts from in one pass (the owner looks at each
+  with no take to show blocks the shot, and so does one that shows a mock take unless `provider: mock` is set (make a real take, or pick one). A run never pays for a shot and the clip it starts from in one pass (the owner looks at each
   clip first; a run also skips a shot whose source's shown take changed while it ran). Picking another take of the source makes the
   shot stale (`vidgen generate plan` says so, `run --pay` refuses): `vidgen generate inputs` cuts the new picture.
 - **Overlay** (`build/videogen/<shot>/overlay.png`, made by `vidgen generate inputs --guide` for a shot with a starting picture and a guide): the picture
@@ -3253,8 +4301,9 @@ scenes:
 - **File reference labels** (`refs:` items `{file: path, shows: morag}`, `file` required, `shows` a character name or your own words): the prompt's role sentence names those
   pictures in their actual input order (`@image1 and @image2 show Morag`); a shot with no `shows` keeps its prompt exactly. Works in both `first_frame_in`
   modes (without `first_frame_in: guide` only the labelled pictures are named).
-- **Split a sheet into panels** (`vidgen split-sheet PICTURE --columns N [--rows N] [--gap PX] | --box X,Y,W,H ... [--names A,B,C] [--scale N] [--out DIR]`): free, cuts one
+- **Split a sheet into panels** (`vidgen split-sheet PICTURE --columns N [--rows N] [--gap PX] | --box X,Y,W,H ... [--names A,B,C] [--scale N] [--out DIR] [--force]`): free, cuts one
   picture into named PNGs by a grid (panels must divide into whole pixels) or by explicit boxes, enlarged with ffmpeg's Lanczos (`crop`, then `scale:flags=lanczos`).
+  If a panel file already exists it writes nothing and names them all; `--force` replaces them, but never the sheet picture itself.
 - **A first frame with references** (`videogen.models.<id>.first_frame_with_references`; default vidgen's
   record: false for `bytedance/seedance-*`, unknown for other models): `false` is a problem in `generate plan` / `run` for a shot sending both
   (a shot already paid for is noted, not blocked), naming `first_frame_in: guide`; `true` overrides vidgen's record. Unknown models are not blocked.
@@ -3264,7 +4313,8 @@ scenes:
 - **Credits and disclosure**: when the film shows takes, the description file
   (`<output>_chapters.txt`) ends with "Includes AI-generated footage (model, ...)." and the lint
   rule `generated_footage` (info) reminds you to disclose AI-generated footage where the platform
-  asks (YouTube's "Altered or synthetic content", TikTok's AI-generated label).
+  asks (YouTube's "Altered or synthetic content", TikTok's AI-generated label). Mock takes are not
+  credited: `generated_footage` warns about them and `vidgen publish` reports an error.
 
 ## Languages and translations
 
@@ -3276,7 +4326,7 @@ language: en                      # optional: the base config's language (none: 
 variants:
   pt:
     language: pt-BR               # BCP-47 tag
-    translations: translations/pt.yaml   # written by `vidgen translate-template --variant pt`
+    translations: translations/pt.yaml   # written by `vidgen translate-template --lang pt-BR`
     pronunciation: {LaTeX: "látec"}      # the base's entries, said the Portuguese way
     voice: {voice_id: "XXXXXXXXXXXXXXXXXXXX"}   # optional: another voice (eleven_multilingual_v2 speaks both)
 ```
@@ -3286,10 +4336,11 @@ variants:
 
 | what | how |
 |---|---|
-| SRT and [`captions`](#captions) cues | punctuation breaks cues in every language (`.!?…` and `。！？`, `,;:` and `، 、，`, dashes, before `¿ ¡ «`); the words a phrase starts with (conjunctions, prepositions) and the words that lean on the next one (articles, prepositions: never at a line end) are listed for English, Portuguese, Spanish, French, German and Italian; other languages break at punctuation only (a neutral rule set). Word times: a silent final `e` only in English and French |
+| SRT and [`captions`](#captions) cues | punctuation breaks cues in every language (`.!?…` and `。！？`, `,;:` and `، 、，`, dashes, before `¿ ¡ «`; a dash between spaces stays beside the word before it, or at the start and after a sentence the word after it), but not the period of a title, initial or abbreviation (`Dr.`, `J.`, `e.g.`: no pause in estimated word times either); the words a phrase starts with (conjunctions, prepositions) and the words that lean on the next one (articles, prepositions: never at a line end) are listed for English, Portuguese, Spanish, French, German and Italian; other languages break at punctuation only (a neutral rule set). Word times: a silent final `e` only in English and French |
 | `narration_speed` lint | the language's words-per-second range, or characters per second for languages without one (see [lint](#lint-vidgen-lint)) |
 | ElevenLabs | `language_code` for models that accept one (see [voice](#voice-voice)) |
 | the MP4 | the audio stream's `language` tag (ISO 639-2: `por`, `eng`...) |
+| numbers on screen | their decimal and thousands marks: [number marks](#number-marks-number_marks) |
 | `timings.json` | `language` |
 | [pronunciation](#pronunciation-pronunciation) | entries with a `language` apply only to videos in it |
 
@@ -3297,6 +4348,31 @@ A video without `language` follows the English rules and sends no language, exac
 languages existed. Each variant's outputs are its own (`<output>_<variant>.mp4`, `.srt`,
 `_chapters.txt`, `_thumbnail.png`), so a translated variant's subtitles, chapter titles and
 thumbnail are in its language when their texts are translated.
+
+#### Number marks (`number_marks`)
+
+The charts, `table`, `stat`, `stats`, `levels`, `ranges`, `waterfall`, `box_plot`, `plot`, `number_line`, `function_plot`, `network`, `icon_array`, the
+legend of `map` and extensions that use `format_value` write their numbers with the marks of the
+video's `language`:
+
+| languages | example |
+|---|---|
+| en, zh, ja, ko, he, ar, hi and other languages of South Asia, es-MX and most of Latin America (es-419) | `1,234.5` |
+| de, es, it, pt, nl, da, tr, id... | `1.234,5` |
+| fr, ru, pl, cs, sv, nb, fi, hu, uk..., pt-PT, de-AT | `1 234,5` (a narrow no-break space) |
+| de-CH, it-CH | `1’234.5` |
+
+`number_marks: english` keeps `1,234.5` in every language; `number_marks: {decimal: ",",
+thousands: ""}` sets the marks (two different characters, no digits; `""`: no thousands mark). A
+variant can have its own. A `stat`'s `thousands` and `decimal_mark` win for that scene.
+
+- Formats stay Python formats (`"{:,.1f}"`): the marks replace the `,` and `.` of the number, not
+  the text around it. Text you type (`"1,234 km"` in a cell, a `unit`, a `label`) stays as typed.
+- Names stay English in every video: write `point:a@0.5`, `row:2,015` and
+  `highlight: "1,000-2,000"` (a histogram's bin), whatever the axis shows.
+- With a decimal comma, write a point's label as `"P({x}; {y})"`: `P(0,5; 1,5)`.
+- Always English: `calculation`, `equation`, the science scenes that write sentences of their own
+  (`orbit`, `gwas`, `population`, `mass_spectrum`...) and `web` pages.
 
 **Translation files.** `vidgen translate-template --variant pt [--language pt-BR] [--output FILE]
 [--json]` lists every translatable text of the variant in a YAML file (the variant's
@@ -3326,29 +4402,48 @@ references:
 |---|---|---|
 | `version` | `1` | file format |
 | `language` / `source_language` | none | the translation's / the source's language (`--language` / `--lang`, else the variant's `language`) |
-| `entries` | `{}` | key → `{source, hash, text, stale, old_source, obsolete}`, or the translation alone (`key: text`, no staleness check) |
+| `glossary` | `{}` | terms of the source and their translation, `{learning rate: taxa de aprendizado, PyTorch: PyTorch}`; a list names several accepted ones (`network: [rede, malha]`). `vidgen validate` names the translations that use none of them |
+| `entries` | `{}` | key → `{source, hash, text, stale, old_source, obsolete, checked}`, or the translation alone (`key: text`, no staleness check) |
 | `references` | `{}` | places that name a translated text (an action target `bar:<label>`, a `highlight` by label) → that text's key; written by the command |
+| `removed` | `[]` | translations whose key now holds another text: a list of `{key, source, hash, text, stale, old_source, checked}`; not used, kept in case the source text returns to the scene; written by the command, only when there are any |
 
 | entry key | | |
 |---|---|---|
-| `source` | | the text in the config (for the translator; the `hash` decides) |
+| `source` | | the text in the config that was translated |
 | `hash` | | the first 10 hex digits of the source's SHA-1 when it was translated |
 | `text` | `null` | the translation; empty: the source text is shown |
-| `stale` | `false` | the source changed since the text was translated (set by the command): not used until you check it and delete the flag |
+| `stale` | `false` | the source changed since the text was translated (set by the command). Until you check it and delete the flag, the translation is used only when the change since `old_source` is small, with a warning |
 | `old_source` | | the source the stale translation was made from |
 | `obsolete` | `false` | the key is gone from the config; kept so the text is not lost |
+| `checked` | `false` | `true`: you checked the translation, so `vidgen validate` does not compare its numbers and glossary terms. It ends when the source changes, which only an entry with `source` or `hash` can notice |
 
-When the project loads, every entry with a translation whose source still matches its `hash` (or
-its `source`, without a hash) replaces the text in the raw config before it is validated, so the
-narration, the TTS, the SRT, the captions, the scenes' on-screen text, chapter titles, MP4 tags
-and the thumbnail all follow. Then each `references` place that still names the source text is
-renamed (`bar:Preview 480p` → `bar:Prévia 480p`, `point:sparse@8` → `point:esparso@8`). A
+When the project loads, every entry with a translation replaces its source text in the raw config
+before it is validated, so the narration, the TTS, the SRT, the captions, the scenes' on-screen text,
+chapter titles, MP4 tags and the thumbnail all follow. After an edit of the config, the translation and its recording stay when:
+
+| edit | what happens |
+|---|---|
+| the text moved within its scene (a beat or list item was inserted or deleted before it) | the entry follows it: its `hash` (without one, its `source`) finds the text |
+| a small change at the same key (a typo, a few words) | the translation is used, with a warning that shows the change and says when the numbers differ |
+| a larger change, a change to a text that also moved, or a text that another entry or place fits better | *stale*: the source text is shown and spoken, with a warning |
+
+A change is small when at least 60 % of the characters or words stay. A text of one or two words must
+keep 87 % of its characters, and its numbers.
+
+Then each `references` place that names the source text, also one that moved, is
+renamed (`bar:Preview 480p` → `bar:Prévia 480p`, `point:sparse@8` → `point:esparso@8`). When
+translating the keys of one mapping (`series: {baseline: [...]}`) would make two of them the
+same, those keep their source name, so no series is lost, and `vidgen validate` lists them. A
 translated beat text changes the beat's spoken text, so the variant gets its own audio folder
 `audio/<variant>/` and `vidgen tts --variant pt` voices only the translated beats there (the
 others are copied from `audio/`). A missing file is not an error: every text shows its source.
 
+A source text with [variables](#variables-vars) is listed as written (`In ${city}`): keep them in the
+translation, and a new value makes nothing stale. A text that is only `${slogan}` is not listed: give
+the variant its own value (`vars: {slogan: ...}`).
+
 **Keys** are config paths with ids instead of positions where there are ids: `title`,
-`metadata.title|album|comment|description`, `chapters.intro`, `thumbnail.title|subtitle`,
+`metadata.title|album|comment|description`, `publish.title|description`, `chapters.intro`, `thumbnail.title|subtitle|highlight` (`thumbnail.highlight[0]` in a list),
 `overlays.<id>.<option>` (a lower third's `name`, a watermark's `text`), `scenes.<id>.chapter`
 (or `.chapter.title`), `scenes.<id>.beats.<beat id>.text`, `scenes.<id>.beats.<beat
 id>.actions[<n>].label` (callouts), `scenes.<id>.overlays.<id>.<option>` and
@@ -3356,7 +4451,7 @@ id>.actions[<n>].label` (callouts), `scenes.<id>.overlays.<id>.<option>` and
 under a key that is not a name, `{"key"}` the mapping key itself (a chart series written as
 `series: {baseline: [...]}`), `=id` a shorthand string standing for `{id: string}` (a
 `diagram` node `Data` is `{id: Data}`; its label defaults to the id) and `$:` the text after the
-first `:` of a shorthand string (a diagram edge `"a -> b: label"`).
+first `:` of a shorthand string (a diagram edge or `sequence` message `"a -> b: label"`).
 
 **What is translatable** is declared by the scene types: every param that is shown as text
 (`title`, `heading`, `caption`, labels, bullet items, table cells, legend names, axis labels,
@@ -3364,29 +4459,117 @@ units, notes, callout labels...; JSON Schema `x-vidgen-text: text`), not ids, pa
 icons, number formats, code or LaTeX. Params that name a text of the scene (`highlight: "4K"` of
 a bar chart, `now` of a timeline; `x-vidgen-text: ref`) and action targets naming one
 (`bar:4K`, `item:<text>`, `point:<series>@N`) follow its translation through `references`.
-Project scene types mark their own params with `TranslatableStr` / `TextRef`
+Project scene types mark their own params with `TranslatableStr` / `TranslatableWords` / `TextRef`
 (docs/EXTENDING.md).
 
+**A new language.** Give only the tag: `vidgen translate-template --lang pt-BR` writes
+`translations/pt.yaml` and prints the entry to add to the config (it never edits the config):
+
+```yaml
+variants:
+  pt:
+    language: pt-BR
+    translations: translations/pt.yaml
+```
+
+- When the config has a variant in that language, the command updates that variant's file; when it
+  has several, choose one with `--variant`. `pt` and `pt-BR` count as the same language, `pt-BR` and
+  `pt-PT` do not.
+- The new variant is named `pt`, or `pt_PT` when another language, or another config in the folder,
+  uses `pt`. `--variant NAME` with `--lang` chooses another name (letters, digits and `_`).
+- Running the command again before you add the entry keeps the translations.
+- The base config gets a file of its own only when it has `translations:` or `--lang` is its own
+  language (none: English).
+
 **Updating.** Run the command again after editing the config: it keeps every translation whose
-source is unchanged; a changed source keeps the old text with `stale: true` and `old_source` (not
-used until checked); a text that moved (an item inserted before it) is found again by its hash
+source is unchanged; a changed source keeps the old text with `stale: true` and `old_source`: check
+it, then delete both lines; a text that moved (an item inserted before it) is found again by its hash
 in the same scene; a translated key that is gone is kept with `obsolete: true`, an untranslated
-one dropped. It prints `texts: 73 (54 translated, 19 to translate); 4 references`.
+one dropped. When another text took the key of a translation that is no longer used (a beat or
+list item before it was deleted), the translation goes to the `removed` list; it returns when the same
+source text is in that scene again. Delete the items you do not need. It prints `texts: 73 (54 translated, 19 to translate); 4 references`.
 
 **`vidgen validate`** warns (it does not fail) about texts left in the source language (listed),
-stale translations, entries that name nothing in the config, places that name a translated text
+translations used although their source changed (one line per text), stale translations, entries that
+name nothing in the config or whose text is gone, names kept in the source language
+because their translations clash, places that name a translated text
 but are not in `references` (run the command again), a file whose `language` differs from the
-video's, a missing file, and base pronunciation entries a variant in another language keeps. It
-prints `language [pt]: pt-BR (translations/pt.yaml: 54 translated)`; `validate --json` has
-`language` and `translations` (top level and per variant).
+video's, a missing file, beats that still have the source text in a variant in another language
+without a translation file of its own (listed), and base pronunciation entries a variant in
+another language keeps. It prints `language [pt]: pt-BR (translations/pt.yaml: 54 translated)`;
+`validate --json` has `language` and `translations` (top level and per variant). `vidgen tts` and
+`vidgen render` warn too, before they start, when beats of a variant in another language still have the source text,
+and when translations are used although their source changed (so do `vidgen script`, `subtitles` and `dub-track`):
 
-Known limits: translations change texts that exist in the config (a default such as a stat's
-`decimal_mark` cannot be added by a translation file; set it in the scene); number formats
-(`value_format`, `x_format`) and the bundled country names of the `map` scene are not
+```
+translations (translations/pt.yaml): scenes.a.beats.a_b2.text keeps its translation, but its source changed: "…drnk…" -> "…drink…"; check it, run `vidgen translate-template --variant pt`, then delete its `stale: true`
+```
+
+`vidgen validate` also names each translation with other numbers than its source, or without the `glossary`
+translation of a term that its source says (one line per text):
+
+```
+translations (translations/pt.yaml): scenes.a.beats.a_b3.text: source has 93, translation has 39; "learning rate" should be "taxa de aprendizado"; correct it, or add `checked: true` to the entry if it is right
+```
+
+- **Numbers**: only when each text has a number that the other one lacks. A converted value is accepted
+  (`60 miles` → `100 km`, `350 degrees` → `180 °C`, `2 weeks` → `14 Tage`). Whole numbers up to 20 are compared only when
+  both texts have equally many numbers in digits and one text is English or Portuguese. A text with
+  a number and a word (`25 thousand`, `2万`) or a number above twenty in words is skipped.
+- **Glossary**: whole words of the source, also with a plural `s` or `es`; in the translation, any word order and other endings
+  (`taxas de aprendizado`). List an irregular form (`work: [travail, travaux]`). Terms inside a Chinese or
+  Japanese source sentence are not found.
+
+Known limits: translations change texts that exist in the config (a default such as a histogram's
+`mean_label` cannot be added by a translation file; set it in the scene); number formats
+(`value_format`, `x_format`) stay as written, only their [marks](#number-marks-number_marks) follow the language; the bundled country names of the `map` scene are not
 localised (give a country an explicit `label`); a `map` arc written `"A -> B"` naming a pin's
 label, `lint_ignore` patterns and `point:<series>@<label>` targets naming a translated point
-label are not followed; text in scripts without spaces (Chinese, Japanese) is cut into cues
-only at punctuation.
+label are not followed; Chinese and Japanese cues may break inside a word (words are not
+recognised there).
+
+**Translated subtitles.** `vidgen subtitles [PROJECT] --variant pt [--preview] [--output-dir DIR]
+[--json]` writes the variant's beat texts as subtitles of the rendered **base** video, so a
+translation needs no narration or render of its own: `<output>[_preview].<language>.srt` and
+`.vtt` beside the video (`out.pt-BR.srt`; many players load a file named that way). Each beat's
+cues stay within the beat's time in the video; inside it the words are timed by estimate. The variant needs a
+`language:` of its own and the video's scenes and beats (a Short or a re-cut variant needs its own
+render). Beats that show the source text, beats whose source changed a little since they were translated and beats edited since the render are listed as warnings.
+Captions burned into the video stay in its language.
+
+When `vidgen render` joins that video again, it writes these files again, with the variant's texts of
+that moment. It never replaces a file you edited, and makes no deleted file again. When an edited file
+has the times of an earlier video, `vidgen render`, `vidgen validate` and `vidgen publish` warn: correct
+its cue times by hand (once any of them changed, vidgen takes them as right for the video joined last), or
+run the `vidgen subtitles` command they name, which replaces your edits. A variant that does not load or does not fit
+the video is a warning too. vidgen knows its files by the records in
+`build/<final|preview>/translated_files.json`, and leaves a file without a record alone.
+
+**Dub track.** `vidgen dub-track [PROJECT] --variant pt [--max-speed 1.2] [--format m4a|mp3|wav]
+[--preview] [--output-dir DIR] [--json]` writes the variant's narration, with the base video's music
+and effects, as one audio file exactly as long as the rendered **base** video, for YouTube's extra
+audio languages on one video: `<output>[_preview].<language>.m4a` beside the video. The variant needs
+what translated subtitles need, and a current recording of each beat (`vidgen tts --variant pt`, or
+your own); only the base is rendered. The picture is the base's, so its beats set the times:
+
+| the base's next beat | the variant's line |
+|---|---|
+| starts after this one | must end 0.1 s before it, and before its own scene ends |
+| [overlaps](#overlapping-lines-overlap-interrupt) it | may last as long as the base's own line, 3 dB lower from where the next one starts |
+| interrupts it | is cut where the next one starts, when `--max-speed` does not end it before |
+
+A line that is longer plays faster with the same pitch, up to `--max-speed` (1 to 2). When that is not
+enough the command writes nothing and lists each such line with the seconds it needs and has and the speed that
+would fit: shorten its translation, or allow that speed. Silence at the end of a recording does not count.
+The music dips under the variant's lines, and `audio:` normalises the mix as in the video.
+
+The sound of `video_clip` scenes is in the track. Sounds that an extension's scene adds itself with `add_sound` are
+left out. Gasps and other [voice sounds](#voice-sounds) that are effects stay where the base has them, and the mouths of
+characters follow the original language. A video rendered with `--no-audio` must be rendered again.
+
+`vidgen render` does not make the dub track again. When the video is joined with other times, sound
+effects, music, ambience or audio settings, `vidgen render`, `vidgen validate` and `vidgen publish` warn that
+the track does not fit any more and name the `vidgen dub-track` command with the options it was made with.
 
 ### Dubbing (`dub`, `--all-languages`)
 
@@ -3443,7 +4626,8 @@ kept: lint says when it hides words in a language).
 **One command for every language**: `vidgen tts --all-languages`, `vidgen render --all-languages`
 (with `--preview`, `--draft`...) and `vidgen lint --all-languages` run the base config and then
 every variant whose `language` differs from the base config's, one after the other (a heading
-line `== pt (pt-BR) ==` before each; not with `--variant`). The exit code is the worst one;
+line `== pt (pt-BR) ==` before each; not with `--variant` or `--all-variants`). `lint` names the variants in
+the base config's language, which it does not check. The exit code is the worst one;
 `--json` prints one document `{command, ok, languages: [...]}` whose `languages` are each
 language's own document. The MCP tools `render` and `lint` take `all_languages`.
 
@@ -3542,7 +4726,7 @@ Video-wide `sfx:`:
 
 | key | default | |
 |---|---|---|
-| `auto` | `false` | add soft sounds to built-in animations: `reveal` → pop, `highlight` → tick, `callout` → click, `zoom` → whoosh, `transform` → swoosh (when the action starts animating; not in a beat that has its own `sfx` actions), and a whoosh at the start of every `chapter` card |
+| `auto` | `false` | add soft sounds to built-in animations: `reveal` → pop, `highlight`, `mark_as` and `connect` → tick, `callout` → click, `zoom` → whoosh, `transform` → swoosh (when the action starts animating; not in a beat that has its own `sfx` actions), and a whoosh at the start of every `chapter` card |
 | `gain` | `0` | dB added to every sound effect of the video |
 
 - **Project sounds**: `assets/sfx/<name>.wav` (also `.flac`, `.ogg`, `.mp3`; names of letters,
@@ -3614,7 +4798,7 @@ beats:
 | key | default | |
 |---|---|---|
 | `kind` | required | `reveal` (`sting_reveal`: a "ta-da" chord), `comic` (`sting_comic`: ba-dum-tss) or `sad` (`sting_sad`: a sad trombone); a plain string is the kind |
-| `at` | `start` for `reveal`, `end` for `comic` and `sad` | `start`: as the beat starts; `end`: when its narration ends, in the pause after the line (the beat's `narration.pad`); a word the line says (`"@ticket"`, `"@ticket+0.2s"`): on it (a reveal on the word that reveals) |
+| `at` | `start` for `reveal`, `end` for `comic` and `sad` | `start`: as the beat starts; `end`: when its narration ends, in the pause after the line (the beat's `narration.pad`); a word the line says (`"@ticket"`, `"@ticket+0.2s"`): on it (a reveal on the word that reveals); or a fraction of the line (`0.5`) |
 | `gain` | `0` | dB, -60 to 12, like a sound effect's |
 
 Stings go on the sound-effect track (any scene type) and duck under the narration like the
@@ -3641,8 +4825,8 @@ beats:
 
 - **The text.** The markers are taken out of the beat's `text` when the config is read, like
   `*word*`: captions, subtitles, speech bubbles, slides and lint show `The box is open! It was
-  empty.`. Other brackets (`[cough]`, `[pause]`) stay in the text and are spoken as written. A
-  beat needs words besides its sounds.
+  empty.`. Other brackets (`[cough]`, `[pause]`) stay in the text and are spoken as written
+  ([`vidgen validate` warns](#pronunciation-pronunciation)). A beat needs words besides its sounds.
 - **The sound.** The voice says the sound where it can, as words in the text sent to the TTS
   (what `vidgen tts --dry-run` shows as `says:` and what the audio hash covers):
 
@@ -3698,7 +4882,7 @@ beats:
 
 - **Timing.** `overlap: S` starts the beat `S` seconds before the speech of the beat before it
   ends (its MP3's trailing silence cut off; the word-count estimate without audio), in whole
-  frames, with no `narration.pad` between them. The beat before keeps at least 0.2 s. `overlap:
+  frames, with no `narration.pad` between them (`narration.pad_from` changes nothing here). The beat before keeps at least 0.2 s. `overlap:
   0` starts it right as the speech ends (a tight reply without the pause). Only within a scene:
   a scene's first beat cannot have `overlap` or `interrupt` (a config error), so scenes start and
   end where they would, and chapters, transitions and `carry` are unchanged.
@@ -3711,7 +4895,7 @@ beats:
   `overlap: 0` is a config error: it would cut nothing). The MP3s are not changed (no re-voicing; `vidgen tts` is unaffected): the
   scene's sound is shaped when it is rendered. Music ducks under both voices.
 - **What the beat before gets.** Its animations and actions get the time until the next beat
-  starts (what `with self.narrate(i) as d` yields, and what `at:` fractions are of); a beat whose
+  starts (what `with self.narrate(i) as d` yields, and what a numeric `at:` is a fraction of); a beat whose
   animations take longer makes the next one start late (`animation_overrun` reports it).
 - **Mouths.** On a `stage` the earlier speaker's mouth goes on following its line under the new
   one (its `say` too) and rests when its audio ends; an interrupted line's mouth stops at the cut.
@@ -3719,8 +4903,10 @@ beats:
   is no pause), and gestures only on words heard before the next line starts.
 - **Captions and subtitles.** While both lines sound, captions show both, one line each, the
   earlier one above (in its speaker's colour with `speakers: color`); the SRT has overlapping
-  cues of one line each, which players show one above the other. An interrupted line's captions
-  end at the cut. `timings.json` gives the interrupted beat's `end` at the cut, an overlapped
+  cues of one line each, which players show one above the other. Lines whose speech shares 0.1 s
+  or less are captioned one after the other. An interrupted line's captions
+  end at the cut: a caption whose first word would come after it is not shown, the one on screen
+  keeps its full text. `timings.json` gives the interrupted beat's `end` at the cut, an overlapped
   beat's `end` after the next beat's `start`.
 - **Checks.** `vidgen validate` warns when a beat overlaps a line of its own voice. `vidgen lint`
   warns when an overlap is so long that whole words of the line before are spoken under the new
@@ -3743,6 +4929,44 @@ list; in a project the lists its beats' voices use, with how many beats use each
 "..."`, `removed by the project (null)`) and the beats whose text it changes. With
 `pronunciation_defaults: false` it says that no built-in entry is used. JSON: see
 [below](#vidgen-list-pronunciation---json).
+
+### Sounds in the subtitles (`subtitles.sounds`)
+
+For viewers who watch without sound, `sounds: true` adds descriptions of the sounds and the music
+to the subtitle files:
+
+```yaml
+subtitles:
+  sounds: true
+  sound_names: {knock: "three slow knocks", chime: "a bell", creak: null}
+```
+
+```
+[thunder rumbles, three slow knocks]
+Who is there?
+```
+
+- **What is described**: sound effects (`sfx`, stage sounds, stings), voice sounds (`[gasp]` in a
+  beat), ambience and music, each where it starts; again only after 5 s without it. Sounds that only
+  accent the picture are left out: `whoosh`, `swoosh`, `pop`, `click`, `tick`, `typing`, `riser`,
+  `chime`, `success`, `error`, `thud`, `coin`, `twinkle`, `room_tone`; so is what is turned down
+  to -40 dB or lower. The sounds a `web` page plays itself and those of video clips are not known here.
+- **`sound_names`** (default `{}`) gives a sound its own words (at most 40 characters, without
+  `[ ] < >`), or `null` to leave it out. The keys are the names of sounds (your `assets/sfx/` files
+  too), voice sounds, ambience and music beds, moods, themes and music files (`storm` for
+  `assets/music/storm.mp3`); `music` names every other music file and project piece. Without
+  a name, your own sound file is described by its file name and your own music as `music`.
+- **Where**: in a pause of at least 1 s a cue of its own (1 to 3 s), otherwise the first line of the
+  spoken cue. Music and ambience starting under speech wait up to 10 s for a pause. A description
+  without room on its line moves to a cue near it, and a warning names one with no room at all. The
+  spoken cues keep their times.
+- **Which files**: the SRT of a video, the SRT and WebVTT of an audio-only render and of `vidgen
+  subtitles`; not the text transcript, the animatic or burned-in captions. Changing these settings
+  renders no scene again.
+- **Languages**: the built-in descriptions are English. In a video or variant of another `language`
+  only the sounds in `sound_names` are described (`variants: {pt: {subtitles: {sound_names:
+  {thunder: "trovão"}}}}`); a warning lists the others. A variant also has the names of the project:
+  give those their words in its language too.
 
 ## Background music (`music`)
 
@@ -3859,6 +5083,8 @@ whole beat when it has no audio yet). Sound effects never duck it.
 A scene's `music:` — `false` (none: it fades out over the 0.75 s before the scene, back in over
 the 0.75 s after) or `{volume: dB}` (added to the cue's volume during the scene, ramped the same
 way). Between two cues the first fades out at the end of its last scene and the next fades in.
+
+The [`lyrics`](#lyrics) overlay shows a song's words as they are sung, from an `.lrc` file.
 
 - **Mixing.** Music is applied when the scenes are joined (it is not in the scenes' renders or
   the storyboard, and changing it re-renders nothing): the narration (with clip sound), the
@@ -4037,10 +5263,12 @@ minutes (the beds take most of it). JSON: see [below](#vidgen-music---json).
 A **score file** is a piece of music written in YAML and played by schu-video-generator's own synthesizer (the
 instruments of the built-in beds): key, tempo, time signature, named sections, a chord
 progression and tracks of step patterns, with effects. `vidgen music render SCORE.yaml [--out
-FILE.wav|FILE.mp3] [--json]` writes it as a WAV or an MP3 (default `<score>.wav` in the current
+FILE.wav|FILE.mp3] [--force] [--json]` writes it as a WAV or an MP3 (default `<score>.wav` in the current
 folder; 48 kHz stereo, −28 LUFS like a bed, a seamless loop unless `loop: false`; the MP3 needs an
 ffmpeg with libmp3lame) and prints the sections (start, bars, key, chords), the tracks and their
-effects, the loudness and the true peak. Instead of a path it takes a name: a project piece in the
+effects, the loudness and the true peak. It replaces an existing file, also one `--out` names, only if
+that is an unchanged WAV of its own (every WAV it writes carries a mark with a checksum of the
+samples) or with `--force`; an MP3 carries no mark, so an existing one always needs `--force`. Instead of a path it takes a name: a project piece in the
 current folder's `assets/music` (`vidgen music render my_theme`), or a built-in bed (`tidewater`,
 `skyline` and `time_of_flight` are score files; another bed is written as it plays, its own code — its editable
 template is `vidgen music template BED`); a name that is both a bed and a project piece is
@@ -4425,7 +5653,7 @@ bed (tempo, key, loudness over time, spectrum), but the pads' random phases and 
 differ — with comments saying what each part does. Change one thing at a time and check it
 against the version before (`vidgen music check my_theme.yaml --compare my_theme_v1.yaml`; the
 command prints this hint after writing a template), or listen (`vidgen music render
-my_theme.yaml --out my_theme.mp3`). The chords are written out in the bed's key: to change the
+my_theme.yaml --out my_theme.wav`). The chords are written out in the bed's key: to change the
 key, write the `progression` again as Roman numerals. The beds themselves are unchanged.
 `tidewater`, `skyline` and `time_of_flight` are the exception: those beds are score files, so
 their templates are the beds themselves, sample for sample (their chords are Roman numerals
@@ -4678,6 +5906,8 @@ Ctrl+C in the terminal stops it.
   follows the steps text both ways. The score file is editable: type YAML and the controls
   follow; a problem is shown inline with the same did-you-mean message as the command line, and
   the last good render keeps playing until it is fixed.
+  An edit changes only the place you edit: a chord shared with `&name` / `*name` stays as it was
+  elsewhere.
 - **Where it listens**: `http://127.0.0.1:<port>/`, reachable only from your own computer
   (not from other machines on the network). `--port N` picks the
   port (default: a free one, printed); `--no-browser` only prints the address. It needs no
@@ -4905,8 +6135,9 @@ stereo, 24-bit; MP3, M4A, Ogg Opus, mono, a loudness preset and transcripts with
 [`audio_output`](#audio-files-audio_output-loudness-presets-transcripts)), and renders no scene: the narration and dialogue voices (with their effects and
 emotions, as `vidgen tts` made them), music beds ducked under the voices, sound effects, stings,
 loudness normalisation and the limiter (`audio:`). `audio_only: true` makes every `vidgen render`
-of the project do that. The timings go to `build/final/audio/timings.json`; `--json` prints them
-with the `mix` report. What only a scene's code makes while it renders is left out and named in
+of the project do that. A video's MP4, SRT and chapter list stay as they are
+([names of the transcripts](#audio-files-audio_output-loudness-presets-transcripts)).
+The timings go to `build/final/audio/timings.json`; `--json` prints them with the `mix` report. What only a scene's code makes while it renders is left out and named in
 a warning: stage foley and ambience, automatic animation sounds (`sfx: {auto: true}`), a
 `video_clip`'s sound; `audio.scene_sounds: true` works most of them out without pictures
 ([sound design](#sound-design-ambience-cues-scene_sounds)).
@@ -4936,7 +6167,8 @@ A section (`id`, `title`, `voice`, `room`, `music`, `sfx`, `ambience`, `beats`) 
 title (a video render is a plain slideshow); its beats are ordinary beats. A pause section takes
 `sfx`, `music`, `ambience` and `room`. A beat's `pause: S` (or a
 `- pause: S` item after it, in any scene) is the silence after its line, instead of
-`narration.pad` in a video or the gap below in audio. `vidgen schema` knows `sections`, and
+`narration.pad` in a video or the gap below in audio. A pause item has no id and is not counted in
+the default beat ids `<scene>_b<n>`. `vidgen schema` knows `sections`, and
 problems name them (`sections[1].beats[0].voice`, `sections[2].pause`).
 
 `pacing` times an audio-only render (seconds; the defaults):
@@ -4977,6 +6209,7 @@ audio_output: {format: mp3, bitrate: 192k, channels: mono, sample_rate: 44100, l
 | `room_tone` | — | dBFS RMS (−90 to −55, e.g. `-72`) of a faint, steady pink noise under the whole file, so pauses are not digital silence |
 | `transcripts` | `true` | `txt`, `srt`, `vtt`, `chapters` (a list), `true` all, `false` none |
 | `split` | `none` | `chapters`: one file per chapter ([delivery](#delivering-an-audio-drama-split-credits-cold_open)) |
+| `cover` | — | `mp3` and `m4a` only: the cover players show, a JPEG or PNG file relative to the project (`assets/cover.jpg`). The render copies it into the audio file as it is, without resizing or turning it; with `split` into each file |
 
 | preset | the file must measure | the mix aims for |
 |---|---|---|
@@ -5008,7 +6241,15 @@ chapter as `[M:SS] Title`, a paragraph per voice's turn in a section, `Name: tex
 more than one voice (the base voice without a `label` is `Narrator`); `<output>.srt` and
 `<output>.vtt` — the cues a video's SRT holds (speaker names with `subtitles.speakers: name`;
 WebVTT text escaped); `<output>_chapters.txt` — `M:SS Title` per chapter, for show notes (YouTube's
-chapter rules are not checked for audio). No chapters are embedded in the audio file.
+chapter rules are not checked for audio). In a project without `audio_only: true`, whose
+`<output>.srt` and `<output>_chapters.txt` are the video's, `vidgen render --audio-only` writes
+`<output>_audio.srt`, `<output>_audio.vtt` and `<output>_audio_chapters.txt` instead (variants and
+previews: `<output>_<variant>_preview_audio.srt`). One you edited
+[is kept](#output-folder-output_dir---output-dir).
+
+An MP3 or M4A carries the [chapters](#chapters-in-the-outputs-chapters-metadata), so a podcast or
+audiobook player lists them and jumps to them (`chapters: {metadata: false}` leaves them out).
+WAV and Ogg files, and the files of `split: chapters`, hold no chapter list.
 
 ### Stereo staging and rooms (`pan`, `room`)
 
@@ -5118,7 +6359,7 @@ sections:
   footsteps of `walk_to` / `run_to` / `enter` / `exit` on a plain stage (panned where the walk
   goes; each character's `cartoon_motion`), doors opening and closing, `knock`, light switches,
   `jump`, a surprised `emote` / `react` and `effect` sounds, in the scene's room with
-  `sfx_room`; and a `video_clip`'s own sound (its trim, speed, loop and `volume`). The same
+  `sfx_room`; and a `video_clip`'s own sound (its trim, speed, loop, steps with `at` and `volume`). The same
   events as the video's scene code makes, within about 50 ms. Still left out, and named in the
   warning: moves on a platform `level` or an iso place, vehicles, thrown props, pours,
   lightning, alarms, fires and ringing phones (cue those with `sfx`).
@@ -5162,8 +6403,9 @@ sections:
   needs no entry).
 - **A scene's `music: NAME`** (or `{theme, variation, volume}`) plays that theme from the scene
   on: the scenes after it keep it (a pause swells under it) until one names another or says
-  `music: false` (it stops). At a change the theme playing fades out and the next fades in over
-  **`score.crossfade`** (`3` s) centred on the change, in **`score.curve`**: `equal_power` (the
+  `music: false` (it stops, and the scene has no music at all) or `music: {theme: false}` (it
+  stops; a `music:` cue and the scene's motifs still play). At a change the theme playing fades
+  out and the next fades in over **`score.crossfade`** (`3` s) centred on the change, in **`score.curve`**: `equal_power` (the
   default: two different pieces at an even loudness), `linear` or `smooth`. The same theme with the
   same variation plays on. The first theme fades in over `score.fade_in` (`2`), the last out over
   `score.fade_out` (`4`). A new theme starts from its beginning (or `section`), so a theme that
@@ -5215,15 +6457,16 @@ credits: {speak: true, lines: ["Music by the studio."]}
   note the dialogue checks; `vidgen audio check PROJECT` reads the render's `timings.json`.
 - **`audio_output.split: chapters`**: one file per chapter (a section with a `title`, a scene with
   a `chapter`): `<output>_01_<title>.<format>`, `_02_...`, each normalised to the preset on its
-  own, an `<output>.m3u` playlist (`#EXTINF` seconds and titles; files it listed before and no
-  longer does are removed), and each file's `_transcript.txt`, `.srt`, `.vtt` at its own times
-  (no `_chapters.txt`). What comes before the first chapter (a cold open) is in the first file.
+  own, an `<output>.m3u` playlist (`#EXTINF` seconds and titles; a part of the last render that
+  it no longer lists is removed; files you added or changed stay), and each file's
+  `_transcript.txt`, `.srt`, `.vtt` at its own times (no `_chapters.txt`). What comes before the
+  first chapter (a cold open) is in the first file.
   A file starts `pacing.lead_in` before its chapter's first line (at most half-way back into the
   silence before it) with a 0.3 s fade, and ends with a fade of up to 2 s after its last line.
   The check measures every file and then the files against each other: loudness within 1 LU,
-  dialogue (the median line) within 2 LU. `timings.json` `audio_output: {split, playlist, files:
-  [{file, title, start, end, check, stereo}], files_check, check}`; `mix.parts` has each file's
-  gain and level. Tags: `title` "Title: Chapter", `track` "1/2".
+  dialogue (the median line) within 2 LU. `timings.json` `audio_output: {split, playlist,
+  playlist_path, files: [{file, bytes, title, start, end, check, stereo}], files_check, check}`;
+  `mix.parts` has each file's gain and level. Tags: `title` "Title: Chapter", `track` "1/2".
 - **`credits: {speak: true}`**: a closing scene (section) `credits` read by the narrator (`voice`:
   another): the title (`title`), "Starring Bella as Mara and Adam as Jonas." (every named voice
   that speaks, in order, by its `label`; `voiced_by: {mara: Ana Lima, narrator: Jo}` names the
@@ -5340,7 +6583,8 @@ and 8.1), and storyboards and stills show them.
   those frames' overlays to a separate clip (`build/.../scenes/<id>.overlay.mov`, RGBA), and the
   join draws it over the moving pictures — the watermark, progress bar and captions stay where
   they are and appear once. (The overlays switch to the incoming scene's at the transition's
-  start, as in a crossfade.) Stills of a scene taken inside such a transition show no overlays;
+  start, as in a crossfade.) [`cutaways`](#cutaways) are no such overlay: they belong to the scene's picture and
+  blend, move or fade with it. Stills of a scene taken inside such a transition show no overlays;
   beat-end stills are never there.
 - **Sound**: in a crossfade the scenes' sound overlaps too: the earlier scene's silent tail fades
   out under the next scene's start (only a clip's sound can be there). Effects and music are
@@ -5350,7 +6594,8 @@ and 8.1), and storyboards and stills show them.
   (H.264, CRF 18, visually lossless next to the scenes' own encoding) instead of copying the
   scenes' streams (the gallery's 3:49 preview: ~40 s on 2 CPUs, most of it the H.264 encode;
   much less than rendering its scenes); a video with only cuts and
-  colour fades is joined as before. Colour fades are drawn inside the scenes' renders, so
+  colour fades is joined as before. `render: {crf: 25}` replaces the CRF 18 in the final render
+  ([quality or size](#quality-or-size-of-the-final-video-crf-max_mb)). Colour fades are drawn inside the scenes' renders, so
   storyboards and stills show them; crossfades, pushes and wipes exist only in the joined video
   (`vidgen render --scene ID` alone shows the outgoing scene held still).
 - A transition changes the renders of the scenes on both sides of it (the storyboard re-renders
@@ -5421,29 +6666,32 @@ its params. Conventions shared by all built-ins:
   `small`) or a number of points. Unknown tokens are reported by `vidgen validate`.
 - **Beats drive the reveal.** Each type splits its content into reveal steps (listed per type
   below). Step *i* appears during beat *i*; with more steps than beats they are spread evenly;
-  with more beats than steps the extra beats hold the finished picture. Animations take a
-  fraction of each beat and never make a beat longer than its narration (+ `narration.pad`).
+  with more beats than steps the extra beats hold the finished picture. A closing step (a
+  `highlight`, `process`'s `loop`, `comparison`'s `verdict`, `scatter`'s `trend`, `network`'s
+  `passes`) moves no item off its beat when every item has one: with as many beats as items it
+  shares the last beat, after the last item; give it a beat of its own for more time. Animations
+  take a fraction of each beat and never make a beat longer than its narration (+ `narration.pad`).
   A silent scene shows all steps within its `duration`.
 - After the last beat the scene fades out (0.5 s; 1 s for `end_card`; `text_card` does not fade).
 - **Any aspect ratio.** Layouts use the frame size, so the same config works for 16:9 and a
   vertical 9:16 variant; long text is wrapped and shrunk to fit. In a vertical frame short
   content grows into the tall frame: headings and list text 1.3x (`bullets`, `icon_grid`
   labels, `comparison`), a vertical `timeline` or a `process` column up to 1.5x, while it fits;
-  a `map` with the `world` view keeps only the longitudes of its countries, pins and arcs.
+  a `map` with the `world` view keeps only the longitudes of its countries, pins, arcs and route.
 - **Header band.** The line at the top of the frame is `heading` in `bullets`, `icon_grid`,
-  `comparison`, `timeline`, `diagram`, `process`, `network` and `title` in the charts, `table`,
-  `map`, `code`, `code_morph`, `code_walkthrough`, `terminal`, `equation_derivation`, `function_plot`, `number_line`, `screenshot`, `video_clip`. Every
+  `comparison`, `timeline`, `diagram`, `process`, `sequence`, `network`, `photos`, `image_compare`, `stats`, `levels`, `ranges`, `waterfall` and `title` in the charts, `box_plot`, `table`,
+  `map`, `code`, `code_morph`, `code_walkthrough`, `terminal`, `equation_derivation`, `function_plot`, `number_line`, `screenshot`, `video_clip`, `excerpt`, `chat`. Every
   one of these types accepts **both names** (also `heading_size` / `title_size`,
   `heading_color` / `title_color`; `vidgen list-scenes` shows `(also: title)`), and the target
   `title` selects a `heading` and the reverse. Not in `title`, `chapter` and `end_card`, whose
   `title` is their main text.
 - **Per-beat content** is a `steps` list in `code_walkthrough`, `terminal`, `equation_derivation`,
-  `screenshot`, `video_clip` and `map` (`versions` in `code_morph`): step *i* plays at beat *i*. Elsewhere the scene splits
+  `screenshot`, `video_clip`, `image_compare` and `map` (`versions` in `code_morph`): step *i* plays at beat *i*. Elsewhere the scene splits
   its content into steps itself (`reveal`); `diagram`'s explicit `steps` are such reveal steps.
-  A `highlight` param adds a last step that marks something and dims the rest; where it takes a
-  list, one item may be written alone (`highlight: Lint`).
+  A `highlight` param adds a last (closing) step that marks something and dims the rest; where it
+  takes a list, one item may be written alone (`highlight: Lint`).
 - **Too much content.** Types that fit their content (`table`, `timeline`, `diagram`,
-  `process`, `comparison`, `heatmap`, `pie`, `equation_derivation`, `code_walkthrough`) shrink
+  `process`, `sequence`, `chat`, `quiz`, `comparison`, `heatmap`, `pie`, `icon_array`, `levels`, `ranges`, `waterfall`, `box_plot`, `equation_derivation`, `code_walkthrough`) shrink
   text down to the readable minimum (`vidgen lint`'s `min_font`), then scale the whole drawing
   and log a warning at render time — `scene 'x': the timeline's 10 events do not fit this frame
   at the readable size; split it into two timelines (or shorten titles and texts)` — not in
@@ -5494,8 +6742,8 @@ use the taller frame.
 
 | param | type | default | |
 |---|---|---|---|
-| `items` | list[str \| item] | required | at least one; each a string or `{text, icon}` (below) |
-| `heading` | str | `""` | |
+| `items` | list[str \| item] | required | at least one; each a string or `{text, icon}` (below); may have [formulas, code and bold](#formulas-code-and-bold-inside-text) |
+| `heading` | str | `""` | may have formulas, code and bold |
 | `reveal` | `per_beat` \| `all` | `per_beat` | |
 | `numbered` | bool | `false` | `1.` `2.` ... instead of `marker` |
 | `marker` | str | `"•"` | |
@@ -5581,11 +6829,12 @@ most 16).
 ### `bar_chart`
 
 Steps: all bars (`reveal: all`, default) or one per bar (`per_beat`), then one per entry of
-`changes`, then — if `highlight` is set — a focus step that dims the other bars. Bars grow
-while their value labels count up.
+`changes`, then the `difference` if there is one, then — if `highlight` is set — a focus step that
+dims the other bars. Bars grow while their value labels count up.
 [Action targets](#beat-actions): `title`, `bar<N>` (1-based) and `bar:<label>`, each a bar with
-its value and category labels (beat actions can do more than the one `highlight` step), and
-`change<N>` (all bars; revealing it plays change N).
+its value and category labels (beat actions can do more than the one `highlight` step),
+`line<N>` and `line:<label>` (a reference line with its label),
+`change<N>` (all bars; revealing it plays change N) and `difference` (the bracket with its text).
 
 **Values that change between beats**: `changes` lists the values the bars change to, one list
 per change (one value per label, in the order of `labels`). At a change every bar grows or
@@ -5596,17 +6845,62 @@ spoken word with `{reveal: change<N>, at: "@word"}` (that step then waits for th
 bars keep one scale over every change (the chart has no value axis to rescale), so their heights
 compare across changes; the value labels are sized for every value they will show.
 
+**Reference lines**: `reference_lines` draws a target or a limit across the bars, see
+[charts](#charts-common-to-all-chart-types).
+
+**Difference between two bars**: `difference: {from: "2021", to: "2024", show: percent}` draws a
+bracket over the two bars, its arrow pointing to the `to` bar, and writes the change it computes from
+`values`: `+45%`. The space for it is kept above every value label, also with `sort` and with taller
+bars between the two. It comes in its own step after the bars, or on a word with
+`{reveal: difference, at: "@word"}`. The bars stay vertical, also in a portrait frame with more than 5.
+
+| key | type | default | |
+|---|---|---|---|
+| `from`, `to` | str \| int | required | the two bars: a label (in quotes if it is a number) or a 0-based index |
+| `show` | `percent` \| `value` \| `both` | required | `+45%` (share of the `from` value, one decimal at most unless that reads as a false `0` or `100`), `+9 ms` (in the format of the value labels, with more decimals where rounding would contradict them) or `+9 ms (+45%)` |
+| `label` | str | `""` | text before the number |
+| `unit` | str | the chart's `unit` | unit of the value; needed when the chart's has a `%`, since from 40% to 45% is `" pp"` (percentage points) |
+| `color` | color | `highlight` | bracket and text |
+
+Errors: `percent` or `both` from a value of 0 or below, the same bar twice, `horizontal: true`,
+`changes` and `series`.
+
+**Grouped bars**: `series` instead of `values` compares 2 to 4 series side by side in each category
+(at most 24 bars). The legend, the axis and the category labels stand from the first beat; `reveal:
+all` grows every series in one step, `per_beat` one series per step. `highlight` names a series: the
+last step dims the others. Targets: `title`, `series<N>` and `series:<name>` (a series' bars with
+their value labels; a `box` goes round its legend entry) and `bar:<name>@<label>` (one bar with its
+value label). The bars turn horizontal when their value labels fit better that way, and in a
+portrait frame with more than 5 bars. `changes`, `sort`, `reference_lines`, `difference` and `colors`
+do not go with `series`.
+
+**Stacked bars**: `stack` with `series` draws one bar per category (at most 12), made of a segment per
+series, the first at the bottom (left when horizontal). `true` shows how long each total is: the
+labels are the values, and each bar's total stands at its end. `percent` compares what the totals are
+made of: every bar is 100 % and the labels are shares (rounded, not adjusted to add up to 100;
+`value_format: "{:.0f}"` for whole ones). A label too large for its segment is left out. Steps, `highlight` and targets are those of grouped bars;
+the totals come with the last series and belong to no target. With `reveal: all` the series grow one
+after another. A segment that an action reveals before the ones under it stands in its final place,
+with a gap below. The bars also turn horizontal when more labels fit that way. Negative values, a
+`baseline`, and with `percent` a `unit` or a category whose total is 0, are errors.
+
 Like every chart, the title stands in the `header` band (1.3x in a vertical frame) and label
 sizes are theme size tokens that never go below the readable minimum (see
 [charts](#charts-common-to-all-chart-types)). Value labels keep their size where they can: one
 too wide for its bar shrinks a little, then a word unit (`" min"`) moves under the number, then
 it shrinks further; in a vertical frame the bars turn horizontal when even the readable size
-does not fit (or with more than 5 bars), unless `horizontal` is set.
+does not fit (or with more than 5 bars), unless `horizontal` is set. Value labels of horizontal
+bars shrink in the same order when the bars would get less than a quarter of the width beside
+the category labels (long labels on both sides of the axis); before they go below the readable
+size, each side of the axis reserves only the width of its own labels.
 
 | param | type | default | |
 |---|---|---|---|
-| `labels` | list[str] | required | |
-| `values` | list[float] | required | same length as `labels`; negatives allowed |
+| `labels` | list[str] | required | `""` leaves the space under a bar empty (not with `series`, whose categories all need a label) |
+| `values` | list[float] | required without `series` | same length as `labels`; negatives allowed |
+| `series` | list | `[]` | 2 to 4 of `{name, values, color}` instead of `values`: grouped bars, see above; `color` defaults to that of the [term](#one-colour-per-concept-terms) the name is, else the palette's at the series' position |
+| `data` | mapping | none | the labels and values (or series) [from a CSV file](#data-from-a-csv-file-data) instead: `{file, labels, values}` or `{file, labels, series: [...]}` |
+| `stack` | bool \| `percent` | `false` | with `series`: one bar per category, a segment per series; `true` with the totals, `percent` as shares of 100 %; see above |
 | `title` | str | `""` | |
 | `caption` | str | `""` | note under the chart (e.g. the data source) |
 | `caption_size`, `caption_color` | size, color | `caption`, `dim` | |
@@ -5614,14 +6908,16 @@ does not fit (or with more than 5 bars), unless `horizontal` is set.
 | `label_size` | size | `caption` | category labels |
 | `value_size` | size | `body` (`caption` with more than 6 bars) | value labels |
 | `unit` | str | `""` | appended to every value label (`"%"`, `" ms"`) |
-| `value_format` | str | automatic | Python format, e.g. `"{:.1f}"`, `"{:,.0f}"`, `"{:.0%}"`; default shows the decimals the values need |
+| `value_format` | str | automatic | Python format, e.g. `"{:.1f}"`, `"{:,.0f}"`, `"{:.0%}"`; default shows the decimals the values need, up to 4 (`0.125`); longer values get 2, or more so that none reads as a false `0` or like a different value; a smaller one is a power of ten (`3 × 10⁻⁵`) |
 | `colors` | color \| list[color] \| `palette` | `primary` | one color, one per bar, or `theme.palette` |
-| `highlight` | int \| str | none | bar index (0-based) or label |
-| `highlight_color` | color | `highlight` | highlighted value label |
-| `horizontal` | bool | auto | default: vertical bars; horizontal in a portrait frame with more than 5 bars or value labels too wide for vertical ones |
+| `highlight` | int \| str | none | bar index (0-based) or label; with `series` the name of a series |
+| `highlight_color` | color | `highlight` | highlighted value label (not with `stack`) |
+| `horizontal` | bool | auto | default: vertical bars; horizontal in a portrait frame with more than 5 bars or value labels too wide for vertical ones, unless there is a `difference` |
 | `reveal` | `all` \| `per_beat` | `all` | |
 | `baseline` | float | `0` | value the bars start from (e.g. `1.0` for losses; say so in `caption`) |
 | `changes` | list[list[float]] | `[]` | values the bars change to, one list per change (one value per label); see above |
+| `reference_lines` | list | `[]` | up to 3 of `{value, label, color}`: dashed lines at fixed values; `label` is required and unique, `color` defaults to `text` |
+| `difference` | mapping | none | `{from, to, show, label, unit, color}`: the computed change between two bars over a bracket; see above |
 | `sort` | bool | `false` | order the bars by value, largest first; they re-sort at each change |
 
 ```yaml
@@ -5660,17 +6956,109 @@ Bars that change and re-sort, the last change on a word:
       actions: [{reveal: change2, at: "@climbed"}]
 ```
 
+A target line that appears on a word:
+
+```yaml
+- id: coverage
+  type: bar_chart
+  params: {labels: [Unit, End to end], values: [47, 31], unit: "%", reference_lines: [{value: 50, label: target, color: accent}]}
+  beats:
+    - text: "Neither suite reaches the target of fifty percent."
+      actions: [{reveal: "line:target", at: "@target"}]
+```
+
+The change between two bars, computed from the values:
+
+```yaml
+- id: revenue
+  type: bar_chart
+  params:
+    labels: ["2021", "2022", "2023", "2024"]
+    values: [20, 23, 26, 29]
+    unit: " M€"
+    difference: {from: "2021", to: "2024", show: percent}
+  beats:
+    - text: "Revenue rose every year."
+    - text: "In three years it grew by forty-five percent."
+```
+
+Two series side by side, one per beat:
+
+```yaml
+- id: speedup
+  type: bar_chart
+  params:
+    title: "Render time per minute"
+    labels: ["480p", "1080p", "4K"]
+    series:
+      - {name: before, values: [0.6, 3.1, 14.2]}
+      - {name: after, values: [0.4, 2.6, 9.8]}
+    unit: " min"
+    reveal: per_beat
+    highlight: after
+  beats:
+    - text: "This is how long a render took before the change."
+    - text: "And this is how long it takes now."
+      actions: [{highlight: "bar:after@4K", style: box, at: "@now"}]
+    - text: "Every resolution got faster."
+```
+
+What each bar is made of, as shares, one series per beat:
+
+```yaml
+- id: energy_mix
+  type: bar_chart
+  params:
+    title: "Electricity by source"
+    labels: ["2010", "2020", "2030"]
+    stack: percent                # true: the values, with the totals over the bars
+    series:
+      - {name: Coal, values: [40, 35, 22]}
+      - {name: Gas, values: [22, 23, 20]}
+      - {name: Renewables, values: [20, 29, 46]}
+    reveal: per_beat
+    highlight: Renewables
+  beats:
+    - text: "Coal made almost half of the electricity, and its share falls."
+    - text: "The share of gas shrinks a little."
+    - text: "Renewables fill the rest."
+    - text: "By 2030 they make more than half."
+```
+
 ### `line_chart`
 
-Steps: one per series (`reveal: per_beat`, default; the axes come with the first) or all
-series in beat 1 (`all`), then one per entry of `changes`. Each line ends with a `name value` label; when those labels would be
+Steps: one per series (`reveal: per_beat`, default; the axes come with the first), all
+series in beat 1 (`all`) or one per stop (`stops`), then one per event and period in the order of the x axis, then one per
+entry of `changes`. Each line ends with a `name value` label
+(for a line that ends before the last x, where it covers the least of the lines and labels); when those labels would be
 too wide (e.g. in portrait) the names move to a legend, placed in a corner of the plot that no
 line crosses (else above the plot). Axis labels are plain text (no LaTeX); tick labels that
-would collide are thinned to every second (third...) one.
+would collide are thinned to every second (third...) one, those of dates one by one.
 [Action targets](#beat-actions): `title`, `axes`, `series<N>` (1-based), `series:<name>` (a line with its markers
-and end label), `point:<name>@<x>` (one data point, `x` as its tick label reads:
-`point:sparse@8`; without `dots` the point appears as a dot when an action uses it) and
+and end label), `point:<name>@<x>` (one data point, `x` as its tick label reads in an English video:
+`point:sparse@8`; without `dots` the point appears as a dot when an action uses it; when several `x`
+read alike, `point:a@J#1`, `point:a@J#2`...),
+`line<N>` and `line:<label>` (a reference line with its label), `event<N>` and `event:<label>`,
+`period<N>` and `period:<label>`, `forecast` (the dashed part of the lines and its label) and
 `change<N>` (the axes and lines; revealing it plays change N).
+
+**Dates**: when every `x` is a date (`2024`, `2024-03` or `2024-03-15`, quoted or not, also
+mixed), each stands at its true position in time, so slopes are right when the gaps differ. A
+year or month alone means its first day. Labels show the dates as written; a date whose label is
+left out keeps its point and its `point:` target. Dates must increase; one that repeats, goes back
+or does not exist (`2024-13`) is an error, and so are times of day. `x_spacing: even` puts dates at
+equal distances instead, in any order: use it for four-digit names that are not years (`"1080"`,
+`"2160"`). Unquoted years alone (`[2021, 2023]`) are numbers and already stand at their values.
+In a translation copy the dates unchanged: one translated date (`März 2024`) makes every `x` a
+category name, at equal distances.
+
+```yaml
+- id: users
+  type: line_chart
+  params: {title: "Active users", x: [2024-01-01, 2024-02-01, 2024-12-01], series: {users: [10, 20, 30]}}
+  beats:
+    - text: "Users doubled in a month, then grew slowly."
+```
 
 **Values that change between beats**: `changes` lists the values the lines change to, one
 entry per change: `{name: [values]}` for the series that change (the others keep theirs) or,
@@ -5681,26 +7069,70 @@ where their values lie on the new axis as they fade, the new ones slide in. `y_m
 fix an end; `rescale: false` keeps one axis covering every change. Change N plays in its own
 step, or on a spoken word with `{reveal: change<N>, at: "@word"}`.
 
+**A curve told in parts**: with `stops: [4, 8]` step 1 draws every line up to x = 4, step 2 up to
+8 and the last step the rest, on axes that fit all the data from the start, so a later beat can
+reveal the peak and the fall. Each end label rides at the end of its line and says the last value
+reached; the label of a series that begins later appears with it.
+
+- A stop is a number or a date, also between two `x` (the line is cut there and its label keeps
+  the value of the `x` before), or one of the category names. Stops go on along the axis, after the
+  first `x`; a last stop at the last `x` adds no step.
+- On a word, `reveal: series<N>` brings all lines up to the first stop at which that series has
+  begun, `reveal: "point:<name>@<x>"` up to the stop that holds the point.
+- Not with `changes`, `forecast_from`, `reveal: all` or `trace`.
+
 **A cursor on a line**: `{trace: series1, to: 4}` (or `series:<name>`) sweeps a dot along that
 line to x = 4 with the line's value over it (between two points, the straight line's), on a
-word with `at: "@word"`; on category `x`, `to` is the position from 1 (`to: 3`: the third).
+word with `at: "@word"`; on dates and category names, `to` is the position in `x` from 1 (`to: 3`: the
+third; `to: 2.5`: halfway from the second to the third).
 The cursor stays and rides along when the line changes; `until: <beat>` takes it back to the
-first x.
+first x. A chart with `stops` takes no `trace`.
+
+**Missing values**: `null` in a series (`[3, null, 2, 1]`) leaves a gap in its line. A value
+between two gaps shows as a dot even with `dots: false`, the end label stands at the last value,
+and a gap has no `point:` target; such a series takes no `trace`, and its chart no `changes`.
+
+**Reference lines**: `reference_lines` draws a target or a limit across the plot, see
+[charts](#charts-common-to-all-chart-types).
+
+**Events, periods and a forecast** mark places on the x axis:
+
+- `events` are dashed vertical lines at one x, `periods` shaded spans behind the lines. Each appears in
+  its own step, or on a word with `{reveal: "event:<label>", at: "@word"}`.
+- From `forecast_from` on every line is dashed, split at that very x, and `forecast_label` stands above.
+  The dashed part is drawn with its line; with a `reveal: forecast` action in the scene, both the
+  dashed parts and the end values wait for that action. The series need values on both sides of it, and the
+  chart takes no `changes`.
+- A place is a number within an axis of numbers, or a date within one of dates (also between two `x`;
+  a year or month alone is its first day). With category names or `x_spacing: even` it is one of the `x`
+  texts, and one that stands only once. Anything else is an error; a date on an axis of numbers needs the
+  `x` written as dates (`["2021", "2022"]`).
+- The labels stand above the plot in one or two rows, wrapped, each at its mark. Labels that do not fit
+  are drawn smaller, below the readable size with a warning: shorten them or mark fewer places. In 9:16,
+  four of two or three words fit.
 
 | param | type | default | |
 |---|---|---|---|
-| `x` | list[float] \| list[str] | required | numbers (increasing) or category names |
-| `series` | `{name: [values]}` or list of `{name, values, color}` | required | one value per `x`; a series' `color` defaults to the colour of the [term](#one-colour-per-concept-terms) its name is, else the palette's |
+| `x` | list[float] \| list[str] | required | numbers (increasing), dates (`YYYY`, `YYYY-MM`, `YYYY-MM-DD`, increasing) or category names |
+| `data` | mapping | none | `x` and `series` [from a CSV file](#data-from-a-csv-file-data) instead: `{file, x, series: [...]}` |
+| `x_spacing` | `auto` \| `even` | `auto` | `auto`: dates stand at their true positions in time; `even`: at equal distances, in any order (numbers stand at their values either way) |
+| `series` | `{name: [values]}` or list of `{name, values, color}` | required | one value per `x`, `null` for a missing one; a series' `color` defaults to the colour of the [term](#one-colour-per-concept-terms) its name is, else the palette's |
 | `title`, `caption` | str | `""` | |
 | `caption_size`, `caption_color` | size, color | `caption`, `dim` | |
 | `title_size`, `title_color` | size, color | `heading`, `text` | |
 | `label_size` | size | `caption` | tick and axis labels, end labels, legend |
 | `x_label`, `y_label` | str | `""` | |
-| `y_min`, `y_max` | float | from the data | |
-| `value_format` | str | automatic | for y ticks and end labels (ticks default to the decimals they need) |
-| `x_format` | str | `"{:g}"` | for numeric `x` |
+| `y_min`, `y_max` | float | from the data | axis ends (values outside, also in `changes`, are an error) |
+| `value_format` | str | automatic | for y ticks and end labels (ticks default to the decimals they need; end labels to up to 4, longer values to 2, or more so that none reads as a false `0` or like a different value); numbers too small for that are powers of ten (`3 × 10⁻⁵`) |
+| `x_format` | str | automatic | for numeric `x`, e.g. `"{:.1f}"`; by default plain numbers (`2020`, `0.5`), and `1M` or as many digits as tell them apart (`1,250,001`) where plain ones would need an exponent or look alike. `point:<name>@<x>` uses the same text |
 | `unit` | str | `""` | appended to y values |
 | `reveal` | `per_beat` \| `all` | `per_beat` | |
+| `stops` | list of numbers, dates or `x` texts | `[]` | each step draws all lines on to the next of these x, the last step the rest; see above |
+| `reference_lines` | list | `[]` | up to 3 of `{value, label, color}`: dashed lines at fixed values, within `y_min` / `y_max` when set; `label` is required and unique, `color` defaults to `text` |
+| `events` | list | `[]` | up to 4 of `{at, label, color}`; labels are unique, `color` defaults to `text` |
+| `periods` | list | `[]` | up to 3 of `{from, to, label, color}`; `from` before `to`, labels unique, `color` defaults to `accent` |
+| `forecast_from` | number, date or `x` text | none | from this x on the lines are dashed |
+| `forecast_label` | str | `Forecast` | the text above the forecast |
 | `annotate` | bool | `true` | end-of-line labels |
 | `dots` | bool | auto | markers at the data points (default: up to 12 points) |
 | `changes` | list of `{name: [values]}` (or `[values]` with one series) | `[]` | values the lines change to, one entry per change; see above |
@@ -5744,6 +7176,55 @@ Lines that change (the axis rescales) and a cursor on a word:
     - text: "And after pretraining, both curves start far better."
 ```
 
+A curve told in parts: the rise, the peak, the fall:
+
+```yaml
+- id: wave
+  type: line_chart
+  params:
+    title: "New cases per week"
+    x: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+    x_label: week
+    series: {cases: [12, 30, 75, 160, 290, 410, 380, 220, 90, 35]}
+    stops: [4, 6]
+  beats:
+    - text: "For four weeks the numbers climb."
+    - text: "In week six they peak."
+    - text: "Then the wave breaks."
+```
+
+A target line that appears on a word:
+
+```yaml
+- id: coverage
+  type: line_chart
+  params: {x: [2022, 2023, 2024], series: {coverage: [31, 38, 47]}, unit: "%", reference_lines: [{value: 50, label: target, color: accent}]}
+  beats:
+    - text: "Coverage climbs, but still misses the target."
+      actions: [{reveal: "line:target", at: "@target"}]
+```
+
+An event, a period and a forecast that appears on a word:
+
+```yaml
+- id: demand
+  type: line_chart
+  params:
+    title: "Power demand of data centres"
+    x: ["2020", "2021", "2022", "2023", "2024", "2026", "2028", "2030"]
+    series: {demand: [270, 290, 320, 350, 415, 560, 740, 945]}
+    unit: " TWh"
+    periods: [{from: 2020-03, to: 2021-06, label: "lockdowns"}]
+    events: [{at: 2022-11-30, label: "ChatGPT", color: secondary}]
+    forecast_from: 2024
+  beats:
+    - text: "Demand was already growing."
+    - text: "The lockdowns moved our lives online."
+    - text: "Then came ChatGPT."
+    - text: "And by the end of the decade it may double again."
+      actions: [{reveal: forecast, at: "@decade"}]
+```
+
 ### Charts: common to all chart types
 
 `bar_chart`, `line_chart`, `scatter`, `histogram`, `pie` and `heatmap` share their frame (and
@@ -5756,14 +7237,81 @@ the axis charts their axes; the helpers are public for project charts, see EXTEN
   readable minimum that `vidgen lint` checks, so they grow with the type scale (`large` in
   9:16) instead of staying small.
 - **Ticks** are round numbers (steps of 1, 2, 2.5 or 5 x 10^k; powers of ten on a log axis),
-  written with the decimals they need and `k`/`M`/`B` from 10 000 on (`20k`), unless a format
-  is given. Labels that would collide are thinned. Gridlines are faint dashes at the labelled
-  ticks.
+  written with the decimals they need (`0.025`, not `0.03`) and `k`/`M`/`B` from 10 000 on
+  (`20k`), unless a format is given. On the axes of `scatter`, `box_plot`, `function_plot` and `number_line`
+  and the x axis of `histogram`, numbers that all lie in 1000–2100 read as years (`2015`, not
+  `2,015`) unless the axis has a unit or a format (`"{:,.0f}"` gives the separator). Close ticks are written in full so that their labels differ (`20,001`); log ticks
+  below 0.000001 are powers of ten (`10⁻⁸`). Labels that would collide are thinned. Gridlines
+  are faint dashes at the labelled ticks.
 - **Legends** (several series) stand in a corner of the plot that covers no data, on a faint
   framed panel, as one row or stacked; when every corner has data, above the plot.
+- **Reference lines** (`bar_chart`, `line_chart`): each of up to 3 `reference_lines` is a dashed
+  line across the plot at a fixed `value` (a target, a limit), labelled with its `label` and
+  value, right of the plot (above horizontal bars). Its value counts in the scale, so the line
+  is always on the chart; when a line chart's y axis rescales, the line moves with it. The lines
+  appear with the axes, or on a spoken word with `{reveal: "line:<label>", at: "@word"}`.
 - **Colours** are theme tokens: series and slices take the palette, colour scales
   (`heatmap`) are mixed from theme colours, and text written on a filled shape (a slice, a
   cell) switches between the theme's text and background colour so it keeps 4.5:1 contrast.
+- **Numbers** are finite: `.nan` and `.inf`, in the data or as an axis limit, are errors, as in
+  the params of every scene type. Only open ends may be infinite: `number_line` intervals, a
+  function's `domain`, a `plot` fit's `range` and `title_over.end`. An unquoted `1:45` or `010`
+  in the data (also of `stat`, `stats`, `levels`, `ranges`, `waterfall`, `box_plot` and `icon_array`) is an error, because YAML reads another number (105, 8).
+
+### Data from a CSV file (`data`)
+
+`bar_chart`, `line_chart`, `pie` and `table` take `data` instead of the lists in `params`: the columns
+and rows of a CSV file (UTF-8; columns separated by commas, semicolons or tabs; the first row names them).
+
+```yaml
+params: {title: Sales, data: {file: assets/sales.csv, labels: Month, values: Revenue, last: 6}}   # bar_chart, pie
+```
+
+```yaml
+params: {data: {file: assets/sales.csv, labels: Month, series: [Revenue, Cost]}}                  # bar_chart, grouped
+```
+
+```yaml
+params:                                                                                           # line_chart
+  data: {file: assets/sales.csv, x: Month, series: [Revenue, {column: Cost, name: Costs, color: accent}]}
+```
+
+```yaml
+params:                                                                                           # table
+  data: {file: assets/plans.csv, columns: [Plan, {column: Price, name: "Price (EUR)"}], where: {Region: EU}}
+```
+
+| key of `data` | scene types | |
+|---|---|---|
+| `file` | all | the CSV file, relative to the project folder |
+| `labels` | `bar_chart`, `pie` | the column with the labels, always read as text |
+| `values` | `bar_chart`, `pie` | the column with the numbers |
+| `x` | `line_chart` | the column with the x values: numbers when every cell is one, else dates or names |
+| `series` | `line_chart`, `bar_chart` | the columns of numbers, one per series: a header or `{column, name, color}` |
+| `columns` | `table` | the columns shown, in order: a header or `{column, name}`; default: every column. The first one names the rows and stays text; another is a column of numbers when every cell that is not blank is one |
+| `where` | all | only the rows with these values, all of them: `{Region: EU, Year: 2024}` |
+| `first`, `last` | all | only the first or last N of these rows |
+| `decimal` | all | the decimal mark of the numbers, `","` or `"."` |
+
+- **Columns** are found by their header, else ignoring upper and lower case, else without the unit
+  (`Revenue` finds `Revenue (EUR)`). The header is the name shown, unless `name` gives another. A column
+  without a header is ignored. A sheet of a workbook has to be saved as CSV first (Excel: "CSV UTF-8").
+- **Numbers** may have `,` or spaces between thousands (`1,234.56`, `1,234,567`). A number that can be
+  read in two ways (`1,234`; in a file with semicolons or tabs also `1.234`) and one with a decimal comma (`1,5`) are
+  errors until `decimal` tells the mark; the other mark then separates thousands. In a file with commas, `1.234` is
+  1.234. `%`, currency signs and
+  words are errors in `values` and `series`: write the number alone, with the chart's `unit`.
+- **Missing numbers**: a blank cell, `-`, `n/a` or `null` is a gap in a `line_chart` and an error in
+  `bar_chart` and `pie`. Blank rows are skipped, and so are lines that start with `#` before the header.
+- **In a table**, `007`, `+5` and `yes` stay text (a check mark needs an unquoted `yes` in `rows`). A code such as
+  `90210` is a number, shown as 90,210; `number_format: [null, "{}"]` leaves the comma out of the second column.
+- `data` and a list it gives (`labels`, `values`, `x`, `series`, `header`, `rows`) in the same `params` are an error.
+- The lists are read when the project loads; everything else works as with written lists: the
+  other params, action targets, [translations](#languages-and-translations) of labels and headers. The config
+  file is not changed. After an edit of the CSV file only the scenes whose rows and columns changed, or that mention its name, are
+  rendered again; in a project with extension code every scene, if the file is in `assets/`.
+- [Variables](#variables-vars) choose the file or the rows for a variant: `file: "assets/sales_${region}.csv"`,
+  `where: {Region: "${region}"}`.
 
 ### `scatter`
 
@@ -5790,7 +7338,7 @@ point where they cover no other point, label or trend line.
 | `x_format`, `y_format` | str | automatic | Python format of the tick labels |
 | `x_unit`, `y_unit` | str | `""` | appended to tick labels |
 | `trend` | `none` \| `each` \| `all` | `none` | least-squares line per series or through every point (linear axes) |
-| `trend_label` | `none` \| `equation` \| `r2` \| `both` | `none` | `y = 0.52x + 1.3`, `R² = 0.87` beside the line |
+| `trend_label` | `none` \| `equation` \| `r2` \| `both` | `none` | `y = 0.52x + 1.3`, `R² = 0.87` beside the line; large slopes as `1,234`, very small ones as `1.23×10⁻⁵`, and R² with up to 4 decimals when 2 would read `0.00` or `1.00` |
 | `trend_color` | color | series color / `text` | |
 | `reveal` | `series` \| `groups` \| `all` | `series` | |
 | `show_labels` | `all` \| `highlight` \| `none` | `all` | which point labels are written (`highlight`: only highlighted points', in the highlight step) |
@@ -5827,29 +7375,31 @@ right; then, each a step of its own (so one per beat when there are enough beats
 (they turn `highlight_color`, the others dim). Bins come from raw `values` — `bins` as a count
 of equal bins, or a rule whose width is rounded to 1, 2, 2.5 or 5 x 10^k with edges on its
 multiples (so the axis reads 10, 20, 30), or a `bin_width` — or from `counts` with their
-`edges`. Mean and median are exact from values, estimated from counts.
+`edges`. Whole numbers in a small range (dice, ratings) get one bin per number, the number under
+the middle of its bar. Mean and median are exact from values, estimated from counts.
 [Action targets](#beat-actions): `title`, `axes`, `legend` (with `compare`), `bin<N>`
-(1-based), `bin:<range>` (the edges as the axis writes them: `bin:10-20`), `compare`, `mean`,
-`median`.
+(1-based), `bin:<range>` (the edges as the axis writes them: `bin:10-20`; `bin:3` with one bin
+per whole number), `compare`, `mean`, `median`.
 
 | param | type | default | |
 |---|---|---|---|
 | `values` | list[float] | — | raw data (or `counts` + `edges`) |
-| `bins` | int \| `auto` \| `sturges` \| `sqrt` \| `fd` | `auto` | equal bins over the range, or a rule (numpy's; `fd` = Freedman-Diaconis) with round widths; at most 60 bins |
-| `bin_width` | float | none | width; edges on its multiples (or from `bin_range`'s start) |
-| `bin_range` | [low, high] | the data's | values outside are left out |
+| `bins` | int \| `auto` \| `sturges` \| `sqrt` \| `fd` | `auto` | equal bins over the range, or a rule (numpy's; `fd` = Freedman-Diaconis) with round widths; `auto` gives whole numbers one bin each when they span at most 12 numbers or its width would be 1 or less; at most 60 bins |
+| `bin_width` | float | none | width; edges on its multiples (or from `bin_range`'s start); `1` without `bin_range` gives whole numbers one bin each |
+| `bin_range` | [low, high] | the data's | values outside are not drawn: a warning says how many |
 | `counts`, `edges` | list[float] | — | counts per bin and the `len(counts) + 1` increasing edges, instead of `values` |
 | `name` | str | `""` | legend name (shown with `compare`; default `data`) |
 | `compare` | `{name, values \| counts, color}` | none | a second distribution over the same bins, drawn as an outline (`color` `secondary`) |
 | `percent` | bool | `false` | each bin's share of its total (%) instead of counts |
-| `mean`, `median` | bool | `false` | dashed marker with its value above the plot |
-| `highlight` | list[int \| str] | `[]` | bins (0-based index or range `"10-20"`) for a last step |
+| `mean`, `median` | bool | `false` | dashed marker with its value above the plot; `values` outside the bins count too, and a marker beyond the bins is a triangle by its label instead of a line |
+| `mean_label`, `median_label` | str | `mean`, `median` | text before the marker's value; `""` shows the value alone |
+| `highlight` | list[int \| str] | `[]` | bins for a last step: a 0-based index or a range `"10-20"`; with one bin per whole number, `"3"` in quotes is the bin of the value 3 (`3` is the index) |
 | `title`, `caption` | str | `""` | |
 | `caption_size`, `caption_color` | size, color | `caption`, `dim` | |
 | `title_size`, `title_color` | size, color | `heading`, `text` | |
 | `label_size` | size | `caption` | ticks, axis labels, marker labels, legend |
 | `x_label`, `y_label` | str | `""` | axis titles |
-| `x_format`, `y_format` | str | automatic | Python format of the edges (also in `bin:` names) / y ticks |
+| `x_format`, `y_format` | str | automatic | Python format of the x axis numbers (also in `bin:` names) / y ticks |
 | `x_unit` | str | `""` | appended to x ticks and the mean / median values |
 | `color` | color | `primary` | bars |
 | `mean_color`, `median_color`, `highlight_color` | color | `accent`, `tertiary`, `highlight` | |
@@ -5869,6 +7419,67 @@ multiples (so the axis reads 10, 20, 30), or a `bin_width` — or from `counts` 
     - text: "The slow tail pulls the mean up."
     - text: "The median stays lower."
     - text: "These are the requests to look at."
+```
+
+### `box_plot`
+
+How values spread across groups: a horizontal box plot per group, on one axis. Step *i* brings group
+*i* (its name, the box growing from its median, the whiskers, then the outliers), the title and the
+axis with the first; `reveal: all` shows every group in beat 1. With `highlight`, a last step dims the
+other groups and gives the chosen one `highlight_color`. With fewer beats than groups they are spread
+evenly; extra beats hold. [Action targets](#beat-actions): `title`, `box<N>` (1-based), `box:<name>`,
+`median<N>`, `median:<name>`, and `outliers<N>`, `outliers:<name>` for groups that have outliers.
+
+What is drawn depends on what a group gives. All groups give the same kind, because the whiskers mean
+something else:
+
+| | `values` | `summary` |
+|---|---|---|
+| box | from the first to the third quartile, computed by `quartiles` | from `q1` to `q3` |
+| line in the box | the median | `median` |
+| whiskers | end at the furthest value within 1.5 box lengths (interquartile ranges) of the box, or at the box when no value beyond it is that near | end at `min` and `max` |
+| dots | every value beyond the whiskers (outliers) | none |
+
+`quartiles: inclusive` interpolates between the values with the smallest as 0% and the largest as
+100%, as Excel's `QUARTILE.INC` and NumPy do. `exclusive` takes the values as a sample of a larger
+group, as Excel's `QUARTILE.EXC` and Minitab do; its box is usually a little longer. Other tools can differ from
+both in small groups.
+
+The names stand left of the boxes, in a vertical frame above them (the other way where that does not
+fit), all in one size (1.3x in a vertical frame), reduced down to the readable size where space is
+short, and further with a warning in the render log. The numbers are on the axis only. When half of the
+values or more are equal, the box can have no length; it is then drawn as a narrow one.
+
+| param | type | default | |
+|---|---|---|---|
+| `groups` | list (1–8) | required | top to bottom: `{name, values}` with 5–1000 numbers in any order, or `{name, summary: {min, q1, median, q3, max}}`; each with an optional `color`. No two have the same name |
+| `title`, `x_label` | str | `""` | |
+| `highlight` | str | none | name of the group that stands out in a last step |
+| `reveal` | `per_beat` \| `all` | `per_beat` | |
+| `quartiles` | `inclusive` \| `exclusive` | `inclusive` | how quartiles are computed, see above; needs `values` |
+| `show_points` | bool | `false` | also draw each value as a small dot on its box (at different heights, which mean nothing); needs `values`, at most 200 per group |
+| `explain` | bool | `false` | label the parts of the first box: the longer whisker, the median, both quartiles and the furthest outlier (if any) |
+| `median_label`, `quartiles_label`, `whisker_label`, `outlier_label` | str | `median`, `quartiles`, `whisker`, `outlier` | the texts of `explain`; set them when the video is not in English (a translation file cannot add them); `""` leaves one out |
+| `unit`, `value_format` | str | `""`, automatic | of the axis numbers |
+| `color`, `highlight_color`, `median_color` | color | `primary`, `highlight`, `text` | of the boxes, of the highlighted one, and of the median lines |
+| `label_color`, `title_color` | color | `text` | `label_color`: names and `explain` texts |
+| `label_size`, `value_size`, `title_size` | size | `body`, `caption`, `heading` | names; axis and `explain` texts; title |
+
+```yaml
+- id: delivery
+  type: box_plot
+  params:
+    title: "Delivery times"
+    x_label: "minutes"
+    explain: true
+    highlight: "Bicycle"
+    groups:
+      - {name: Van, values: [12, 22, 25, 28, 30, 31, 33, 35, 36, 38, 41, 44, 48, 95]}
+      - {name: Bicycle, values: [14, 15, 17, 18, 18, 19, 20, 21, 22, 24, 40]}
+  beats:
+    - text: "Half of the van's deliveries take between twenty-eight and forty minutes."
+    - text: "The bicycle is faster, and it varies less."
+    - text: "So you can rely on it."
 ```
 
 ### `plot`
@@ -5898,7 +7509,7 @@ panels), `legend`, `series<N>`, `series:<name>`, `errors:<name>`, `fit<N>`, `fit
 |---|---|---|---|
 | `series` | list of series | — | the series of a one-panel plot (give `series` or `panels`) |
 | `panels` | list of `{series, x, y, weight}` | — | several panels: stacked (`arrange: rows`, sharing x) or side by side (`columns`, sharing y); a panel's own `x` / `y` is the axis it does not share; `weight` its relative size (default 1) |
-| `data` | str | — | a CSV / TSV in the project, best under `assets/` (renders follow its changes there); first row = column names with optional units: `time (s)`, `E [MeV]`, `v / km/s`; `#` comment lines; blank / `NA` cells are gaps |
+| `data` | str | — | a CSV / TSV in the project (UTF-8; a byte order mark is accepted), best under `assets/` (renders follow its changes there); first row = column names with optional units: `time (s)`, `E [MeV]`, `v / km/s`; `#` comment lines; blank / `NA` cells are gaps |
 | `x`, `y` | axis | linear, from the data | `{label, unit, scale, min, max, reversed, format, linthresh, breaks}`, below |
 | `arrange` | `rows` \| `columns` | `rows` | how `panels` are laid out |
 | `share` | bool | `true` | panels share the axis along which they are arranged; `false`: each its own |
@@ -5947,11 +7558,11 @@ errors); the legend names the fit (`name`, else its formula):
 | key | default | |
 |---|---|---|
 | `series` | — | the series to fit, by name |
-| `model` | `linear` | `linear` (a + b·x), `poly` (`degree`, 1–6), `exponential` (A·exp(k·x)), `power` (A·xᵏ, x > 0), `logistic` (L / (1 + exp(−k(x − x₀)))), `gaussian` (A·exp(−(x − μ)²/2σ²)), `breit_wigner` (also `cauchy`, `lorentzian`: A·(Γ/2)²/((x − M)² + (Γ/2)²)), `custom` (`expr`); on a histogram also the distributions `normal`, `exponential`, `poisson` fitted to the raw values by maximum likelihood (Poisson needs `bins: integers` and is drawn as steps) |
+| `model` | `linear` | `linear` (a + b·x), `poly` (`degree`, 1–6), `exponential` (A·exp(k·x)), `power` (A·xᵏ, x > 0), `logistic` (L / (1 + exp(−k(x − x₀)))), `gaussian` (A·exp(−(x − μ)²/2σ²)), `breit_wigner` (also `cauchy`, `lorentzian`: A·(Γ/2)²/((x − M)² + (Γ/2)²)), `custom` (`expr`); on a histogram also the distributions `normal`, `exponential`, `poisson` fitted to the raw values by maximum likelihood (Poisson needs `bins: integers` and is drawn as steps). Where `bin_range`, the edges or `range` leave values out, the distribution is fitted as cut there: its parameters describe all the data, not only the part shown; a sample too flat to tell them is an error that says to widen the range |
 | `background` | — | `gaussian` / `breit_wigner`: a polynomial background of that degree (0–6; parameters b₀, b₁, …) under the peak |
 | `expr`, `params` | — | `custom`: an expression of `x` and named parameters (the safe maths syntax of `function_plot`; a parameter may be called `tau` or `e`) and their starting values: `params: {a: 1000, tau: {value: 8, unit: d}, c: 0}` (a unit is shown after the value); `params` also overrides a built-in model's own starting values |
 | `name` | `<model> fit` | legend and targets `fit:<name>` |
-| `range` | — | fit only the points with x in `[low, high]` |
+| `range` | — | fit only the points with x in `[low, high]`; for a distribution, the raw values in it (χ² and the residuals then use the bins wholly inside) |
 | `weighted` | `true` | weight by the series' y errors (absolute: χ²/ν tells whether they match the scatter), use its x errors (effective variance); counts — a histogram, or a series with `y_err: sqrt` — by Poisson maximum likelihood (the variance is the fitted curve's, not the count's: √N weights from the data pull a fit low; χ²/ν is Pearson's; a 0 count is a point like any other); without errors the parameter errors come from the scatter (as `scipy.optimize.curve_fit`) |
 | `band`, `level` | `none`, `0.95` | `confidence` (where the true curve lies) or `prediction` (where a new point would lie), shaded in the curve's colour; Student's t with n − p degrees of freedom (the normal quantile when the points have errors) |
 | `residuals` | `false` | `true`: a panel under the plot sharing x with y − fit (and the error bars); `normalized`: (y − fit)/σ (counts: σ = √fit), symmetric about 0 and ticked at ±2; `background` (a `gaussian` / `breit_wigner` fit with a `background`): the data minus the fitted background, with √N bars and the fitted peak drawn over them, titled "data − background" — its axes come with the plot's (they carry the x labels), its content with the fit, or on a word with `reveal: "residuals:<fit name>"` (targets `residuals<N>`, `residuals:<name>` for any residual panel: revealed by an action, the panel no longer comes with its fit) |
@@ -6250,6 +7861,17 @@ the labels (`reveal: all`, default); `per_beat` sweeps slice *i* in at beat *i*.
 `highlight`, a last step pulls that slice out of the pie and dims the others. Each share is
 its value / the total.
 
+**Percentages.** With `unit: "%"` the labels show the values as written. The slices always fill the
+whole circle, so `vidgen validate` and a render warn when the values do not add up to 100 (a difference
+that rounding explains, such as 57 + 28 + 14, is fine). When parts are missing, `rest: "Everything else"`
+adds a last slice up to 100; answers that overlap (above 100) need a `bar_chart`. Fractions that add up
+to 1 are percentages too (0.35 shows `35%`); with `rest`, write 35 for 0.35.
+
+```yaml
+type: pie
+params: {labels: [Rent, Food], values: [35, 15], unit: "%", rest: "Everything else"}   # third slice: 50%
+```
+
 **Labels** stand inside their slice when they fit there (in the slice's colour-contrasting
 text colour), else outside with a leader line, stacked in a column on each side so they never
 overlap; when side columns would leave the pie too small (a 9:16 frame) or cannot hold them,
@@ -6265,19 +7887,21 @@ anything is left out (a warning names what did not fit).
 | param | type | default | |
 |---|---|---|---|
 | `labels`, `values` | list[str], list[float] | required | one value (≥ 0) per unique label |
+| `data` | mapping | none | `labels` and `values` [from a CSV file](#data-from-a-csv-file-data) instead: `{file, labels, values}` |
 | `donut` | bool | `false` | a ring instead of a full pie |
 | `hole` | float | `0.58` | donut hole radius / outer radius (0.3–0.85) |
 | `center` | str | the total | text in the donut hole (`value_format` + `unit`); `""` for none |
 | `center_label` | str | `""` | a smaller line under it (`visits`) |
 | `center_size` | size | `title` | fitted into the hole |
-| `show_values` | `percent` \| `value` \| `both` \| `none` | `percent` | under each name: `42%`, the value, `42% · 1,200` or nothing |
-| `value_format`, `unit` | str | automatic, `""` | format of values and the total |
-| `percent_decimals` | int | auto | 0, or 1 when a slice is under 1 % |
+| `show_values` | `percent` \| `value` \| `both` \| `none` | `percent` | under each name: `42%`, the value, `42% · 1,200` or nothing; with `unit: "%"` the value once |
+| `value_format`, `unit` | str | automatic, `""` | format of values and the total; default shows the decimals the values need, up to 4 (`0.125`); longer values get 2, or more so that none reads as a false `0` or like a different value; a smaller one is a power of ten (`3 × 10⁻⁵`). `unit: "%"` (or `" %"`): the values are percentages |
+| `rest` | str | none | with `unit: "%"`: name of one more slice for what is missing to 100, drawn last in `other_color`; never grouped, not counted by `max_slices` |
+| `percent_decimals` | int | auto | with `unit: "%"` as `value_format`; else 0, or 1 when a slice is under 1 %; up to 3 so that different slices read differently, values with 1 or 2 decimals that already add up to 100 keep them, and no slice reads as a false `0%` or `100%`, then `<0.001%` / `>99.999%` |
 | `colors` | `palette` \| color \| list[color] | `palette` | the palette in order (lighter shades past its length) |
 | `sort` | bool | `false` | largest slice first |
 | `other_below` | float | none | group slices under this share (%) into one |
 | `max_slices` | int | none | keep the largest `max_slices - 1`, group the rest |
-| `other_label`, `other_color` | str, color | `Other`, `dim` | the grouped slice |
+| `other_label`, `other_color` | str, color | `Other`, `dim` | the grouped slice (`rest` has the same color, darker or paler when both are drawn) |
 | `label_position` | `auto` \| `outside` | `auto` | `outside`: never inside a slice |
 | `legend` | bool | auto | names in a legend (default: with more than 6 slices) |
 | `reveal` | `all` \| `per_beat` | `all` | |
@@ -6303,6 +7927,66 @@ anything is left out (a warning names what did not fit).
   beats:
     - text: "Most visits come from phones."
     - text: "Desktop is still a third of them."
+```
+
+### `icon_array`
+
+"9 in 100 people" as countable icons. The first step shows the title and `total` unlit icons in
+rows of ten; each step colours the next group, one icon after another in reading order, while its
+number counts up to `count`. The number and label of a group stand beside or under the array,
+whichever leaves larger icons; they come with their group and stay.
+[Action targets](#beat-actions): `title`, `group<N>` (1-based, counted across the panels),
+`group:<label>` (a label used once in the scene), `panel<N>` (with `compare`) and `rest` (the icons
+not coloured, with the `rest_label` text).
+
+**Counts** are whole numbers, drawn and written exactly. For a fraction use a larger total: 2.5 in
+100 is `count: 5` with `total: 200`. An icon is in one group at most: of 36 infected people, 4 of
+them in hospital, write one group of 4 and one of 32. A count of 0 is allowed.
+
+**Array.** Rows have ten icons, or twenty, thirty... in a wide area, with a small gap after every ten
+columns and ten rows; up to 25 icons may stand in rows of five. Above 200 items, every item is a dot
+and `icon` is not used.
+
+**Comparison.** `compare` shows two or three panels of `total` icons each, side by side in 16:9 and
+stacked in 9:16. All arrays appear in the first step, then the groups come one per step, panel by
+panel. The first group has the same colour in every panel, and so on.
+
+| param | type | default | |
+|---|---|---|---|
+| `title` | str | `""` | |
+| `total` | int (1–1000) | required | icons per array |
+| `icon` | icon | `user` | name or alias; drawn in one colour |
+| `groups` | list[group] (1–4) | none | `{count, label, color}`: `count` (int, required), `label` (str, required), `color` (default: `theme.palette` in order). Give `groups` or `compare` |
+| `compare` | list[panel] (2–3) | none | `{label, groups}`: a heading and its groups as above |
+| `rest_label` | str | `""` | what the icons outside every group are; shown with their number with the panel's last group |
+| `count_format` | str | `"{count} in {total}"` | a Python format with `{count}` and `{total}`: `"{count} out of {total}"`, `"{count} of {total:,}"`, `"{count}"` |
+| `color`, `rest_color`, `title_color` | color | `text`, `dim`, `text` | labels, uncoloured icons (drawn weaker) and their number, title |
+| `size`, `number_size`, `title_size` | size | `body`, `heading`, `heading` | labels, numbers, title |
+
+```yaml
+- id: migraine
+  type: icon_array
+  params:
+    title: "Headaches in 100 adults"
+    total: 100
+    groups:
+      - {count: 9, label: "have migraines"}
+      - {count: 27, label: "have other headaches"}
+    rest_label: "have neither"
+  beats:
+    - text: "Of a hundred adults, nine have migraines."
+    - text: "Another twenty-seven have other headaches."
+- id: vaccine
+  type: icon_array
+  params:
+    title: "Does the vaccine help?"
+    total: 100
+    compare:
+      - {label: "Without vaccine", groups: [{count: 18, label: "get infected"}]}
+      - {label: "With vaccine", groups: [{count: 2, label: "get infected"}]}
+  beats:
+    - text: "Without the vaccine, eighteen in a hundred get infected."
+    - text: "With it, two do."
 ```
 
 ### `heatmap`
@@ -6333,9 +8017,9 @@ come out smaller than 0.3 units logs a warning to split it. `null` values are em
 | `color` | color | `primary` | sequential: the highest values |
 | `low_color`, `high_color` | color | `primary`, `accent` | diverging: below / above `center` |
 | `center` | float | `0` | diverging: the neutral value |
-| `scale_min`, `scale_max` | float | from the data | ends of the scale (diverging: symmetric around `center`) |
+| `scale_min`, `scale_max` | float | from the data | ends of the scale (diverging: symmetric around `center`). A value beyond an end gets its colour: the legend then labels that end `≤` or `≥`, and `validate` names the values |
 | `show_values` | bool | auto | values in the cells (default: when they fit at a readable size) |
-| `value_format`, `unit` | str | automatic, `""` | cell values and legend ticks |
+| `value_format`, `unit` | str | automatic, `""` | cell values and legend ticks; default shows the decimals the values need, in the cells up to 4 if they fit (a matrix with a longer value gets 2, or more so that none reads as a false `0` or whole number: `0.996`, not `1.00`; a smaller number is a power of ten: `3 × 10⁻⁵`); else a warning says that some are rounded |
 | `value_size` | size | `caption` | largest value size (shrinks to fit) |
 | `legend` | bool | `true` | the colour-scale bar |
 | `legend_label` | str | `""` | its title (`correlation`) |
@@ -6366,7 +8050,7 @@ come out smaller than 0.3 units logs a warning to split it. `null` values are em
 
 A world map — the 177 countries of Natural Earth's 1:110m admin-0 map (public domain, bundled;
 see THIRD_PARTY_NOTICES.md) in the Equal Earth projection — with highlighted countries, a
-choropleth, pins and flight-path arcs. Borders are Natural Earth's *de facto* representation
+choropleth, pins, flight-path arcs and a route through several places. Borders are Natural Earth's *de facto* representation
 (e.g. Kosovo, N. Cyprus, Somaliland and W. Sahara are shapes of their own); schu-video-generator takes no
 position on disputed boundaries. Countries are named by ISO 3166
 alpha-2 or alpha-3 code (`DE`, `DEU`), English name or a common alias (`USA`, `UK`, `Holland`,
@@ -6378,12 +8062,12 @@ Beat 1 draws the map (a sweep from west to east; a choropleth's colours with it)
 the `countries` / `pins` / `arcs` given outside `steps`, and then step 1. **Per-beat data** is
 `steps` (aligned with the beats as in `screenshot` / `code_walkthrough`): step *i* highlights its
 countries (the fill fades to the colour, the label follows), drops its pins and grows its arcs
-at beat *i*. Earlier steps stay. A step with `focus` moves the camera in on its items (labels
+at beat *i*; leg *i* of a `route` is drawn with it. Earlier steps stay. A step with `focus` moves the camera in on its items (labels
 are built for the zoom so they read at their normal size; labels made for another view fade);
 the next step without `focus` moves back. More steps than beats are spread evenly; extra beats
 hold.
 
-- **View**: `auto` (default) fits the highlighted and valued countries, pins and arcs (with a
+- **View**: `auto` (default) fits the highlighted and valued countries, pins, arcs and the route (with a
   margin; the world when there are none or they span more than 200° of longitude); `world`
   (without Antarctica unless `antarctica: true`); a region — `europe`, `africa`, `asia`,
   `middle_east`, `north_america`, `south_america`, `oceania`; or a box `[lon_min, lat_min,
@@ -6391,7 +8075,7 @@ hold.
   -170, 0]`). The view is projected around its middle longitude and grown to the shape of the
   space (more of the map, not empty bands); a regional view is drawn as a framed panel with the
   sea in `surface`. In 9:16 the whole world is a narrow strip, so a `world` (or `auto` → world) view
-  keeps only the longitudes of the map's countries, pins and arcs (12 % added on each side, at
+  keeps only the longitudes of the map's countries, pins, arcs and route (12 % added on each side, at
   least 140°) and all latitudes; items spread round the whole world still give the strip.
 - **Highlights** fill countries with `highlight_color` (`accent`; `palette`: one theme palette
   colour per country, in order) or their own `color`, and write their name (`labels`; a
@@ -6407,12 +8091,21 @@ hold.
   label, a country or `[lon, lat]`. Arcs bend upwards (downwards near the top of the map), grow
   from `from` to an arrowhead at `to` and stop short of pins. Arcs are drawn on the flat map,
   not along great circles, and do not wrap round the date line.
+- **Route** `{through, icon, color}`, or only the list `through`: a journey as one smooth line
+  through its places in order. A name (a pin's label, else a country) is a stop; `[lon, lat]`
+  only bends the line (round a cape, say). The first and the last place are stops. A leg runs
+  from stop to stop; leg *i* is drawn with step *i* (legs beyond the last step get steps of their
+  own), and drawn legs stay. Between two places the line takes the shorter way round; where it
+  crosses the edge of the map (the date line on the `world` view) it goes on at the other side.
+  `icon` stands upright above the first stop and travels at the line's end. A step's `focus`
+  frames its leg too. Labels keep clear of the line and of the icon at the stops.
 - **Labels** sit on plates of the background colour (readable on any fill), at `label_size`
   (never below the readable minimum), placed clear of each other and of pins.
 
 [Action targets](#beat-actions): `title`, `map` (every country), `legend`, `country:<code>` (a
 highlighted or valued country: `country:DEU`, `country:DE` or `country:Germany`), `pin<N>`,
-`pin:<label>`, `arc<N>`, `step<N>` (a step's items).
+`pin:<label>`, `arc<N>`, `route` (all legs and the icon), `leg<N>`, `step<N>` (a step's items and its
+leg).
 
 | param | type | default | |
 |---|---|---|---|
@@ -6421,6 +8114,7 @@ highlighted or valued country: `country:DEU`, `country:DE` or `country:Germany`)
 | `pins` | list[{lon, lat, label, color} \| {country, label, color}] | `[]` | shown in beat 1 |
 | `arcs` | list[{from, to, label, color} \| "A -> B"] | `[]` | drawn in beat 1 |
 | `steps` | list[{countries, pins, arcs, focus} \| list of countries \| country] | `[]` | step *i* at beat *i* |
+| `route` | {through, icon, color} \| list of places | none | a journey: leg *i* (stop to stop) with step *i*; `color` defaults to `arc_color` |
 | `values` | {country: number} | `{}` | choropleth |
 | `labels` | bool | `true` | names on highlighted countries |
 | `highlight_color` | color \| `palette` | `accent` | highlight fill (outline on a choropleth) |
@@ -6431,7 +8125,7 @@ highlighted or valued country: `country:DEU`, `country:DE` or `country:Germany`)
 | `color` | color | `primary` | sequential: the highest values |
 | `low_color`, `high_color` | color | `primary`, `accent` | diverging: below / above `center` |
 | `center` | float | `0` | diverging: the neutral value |
-| `scale_min`, `scale_max` | float | from the data | ends of the scale |
+| `scale_min`, `scale_max` | float | from the data | ends of the scale; a value beyond one is marked and named as in `heatmap` |
 | `value_format`, `unit` | str | automatic, `""` | legend ticks |
 | `legend` | bool | `true` | the colour bar under a choropleth |
 | `legend_label` | str | `""` | its title (`millions`) |
@@ -6463,6 +8157,21 @@ than 1, up to 4).
 ```
 
 ```yaml
+- id: voyage
+  type: map
+  params:
+    title: "To Rio and the Strait"
+    pins:
+      - {lon: -6.0, lat: 37.4, label: Seville}
+      - {lon: -43.2, lat: -22.9, label: Rio}
+      - {lon: -70.9, lat: -53.5, label: Strait of Magellan}
+    route: {through: [Seville, [-25, 5], Rio, [-55, -40], Strait of Magellan], icon: ship}
+  beats:
+    - text: "Five ships cross the Atlantic to Rio."                # leg 1
+    - text: "They follow the coast south to the Strait."           # leg 2
+```
+
+```yaml
 - id: people
   type: map
   params:
@@ -6478,14 +8187,32 @@ than 1, up to 4).
 
 ### `image`
 
-Steps: (1) the image, (2) the caption. `vidgen validate` reports a missing or unsupported file
-(png, jpg, jpeg, gif, bmp, webp, tif, svg). Instead of a file, `generate:` asks for a
+Steps: (1) the image, (2) the caption; with `labels`: (1) the image and its caption, then one per
+label. `vidgen validate` reports a missing or unsupported file
+(png, jpg, jpeg, gif, bmp, webp, tif, svg). A phone photo is turned as its EXIF orientation says,
+and a picture with a colour profile (Display P3, Adobe RGB, CMYK) is shown in its true colours.
+Instead of a file, `generate:` asks for a
 [generated picture](#generated-images-imagegen-vidgen-imagegen): `vidgen imagegen` makes it once
 (paid), and until then the scene shows a placeholder card with the prompt in the theme's colours.
 An `.svg` file or `generate: {format: svg}` is a [vector picture](#vector-svg-pictures-format-svg):
 sanitised, then drawn as shapes (`draw`, `recolor`, `simplify` below; the layout dump and lint
 see it as one object of kind `vector`).
-[Action targets](#beat-actions): `image`, `caption` (`dim` fades the picture, `highlight` tints it).
+[Action targets](#beat-actions): `image`, `caption` (`dim` fades the picture, `highlight` tints it),
+`label<N>` (1-based) and `label:<text>` (a label with its line and dot).
+
+**Labels** name parts of the picture: each has a dot on its part and a line to its text. They need a
+whole, still picture, so `fit: cover` and `ken_burns` are refused.
+
+- **16:9 and square:** a column at each side of the picture, which gets smaller to make room. A label
+  stands in the nearer column, or where its `side` says. Labels without a `side` that lie nearest the
+  middle change over until the columns differ by at most one. A side without labels takes no room.
+- **Vertical:** up to two rows above and two below the picture; `side` is not used. Six short labels fit well.
+- All labels have one size, reduced when space is short. The render logs a warning when it is below the
+  readable size, and when a line still crosses another line or a text.
+
+Changing a picture under `assets/` re-renders the scenes whose params, beats or `backdrop:` name it, and `web`,
+`space` and `3d` scenes. It re-renders every scene when no scene names it, when a setting of the
+whole video or a scene's `overlays:` names it, or when the project has extension code.
 
 | param | type | default | |
 |---|---|---|---|
@@ -6495,11 +8222,15 @@ see it as one object of kind `vector`).
 | `recolor` | `none` \| `theme` | `none` | vector pictures only: `theme` maps each colour to the theme's — greys to the neutral (`background`, `surface`, `dim`, `text`) of nearest lightness, other colours to the theme colour (`primary`, `secondary`, `tertiary`, `accent`, `highlight`, palette) of nearest hue, keeping their lightness |
 | `simplify` | bool \| number 0–5 | `false` | vector pictures only: drop shapes smaller than this percentage of the picture's area (`true` = 0.05) so busy SVGs draw faster |
 | `caption` | str | `""` | |
-| `fit` | `contain` \| `cover` | `contain` | `contain`: whole image, caption below; `cover`: fills the frame (cropped), caption on a band |
+| `fit` | `contain` \| `cover` | `contain` | `contain`: whole image, caption below, centred in the safe area (beside a host or a `side_picture`, clear of the app's parts in a Short); `cover`: fills the frame (cropped), caption on a band |
 | `ken_burns` | bool \| mapping | `false` | slow zoom/pan over the whole scene; `true` = zoom 1.0 → 1.15 on the center |
 | `ken_burns.start_scale`, `.end_scale` | float 1–4 | `1.0`, `1.15` | |
 | `ken_burns.start_focus`, `.end_focus` | `[x, y]` in 0–1 | `[0.5, 0.5]` | point to center on (0,0 = top left) |
 | `caption_color`, `caption_size` | color, size | `text`, `caption` | |
+| `labels` | list (up to 10) | `[]` | `{text, at, side}`: `text`, `at` (`[x, y]` in 0–1 of the picture as shown, 0,0 = top left), `side` (`left` \| `right`, default: the nearer one) |
+| `label_size` | size | `caption` | |
+| `redact` | list | `[]` | [areas to hide](#redacted-areas-redact) in the picture's pixels: `[x, y, w, h]` or `{area, style}`; not with `generate` or an `.svg` |
+| `units` | `fraction` \| `px` | `fraction` | how `redact` areas are written |
 
 ```yaml
 - id: lab
@@ -6518,6 +8249,111 @@ see it as one object of kind `vector`).
     fit: cover
   beats:
     - text: "It started in a small harbour town."
+- id: engine
+  type: image
+  params:
+    path: assets/engine.png
+    labels:
+      - {text: "Piston", at: [0.48, 0.55]}
+      - {text: "Valve", at: [0.40, 0.18], side: left}
+      - {text: "Spark plug", at: [0.52, 0.08]}
+  beats:
+    - text: "This is an engine, cut open."
+    - text: "The piston moves up and down."
+    - text: "The valve lets the fuel in."
+    - text: "And the spark plug lights it."
+```
+
+### `photos`
+
+Two to six pictures with a label under each. Steps: one per picture (the heading comes with the
+first); with `highlight`, a last step dims the other pictures. With fewer beats than pictures they
+are spread evenly; extra beats hold.
+[Action targets](#beat-actions): `heading`, `item<N>` (1-based), `item:<label>` (picture and label).
+
+- **`layout: grid`** shows the pictures together, in the number of rows that shows them largest: in
+  16:9 two or three stand in one row, four in one or two (two without a heading) and five or six in
+  two; in 9:16 two or three stand one above the other and four to six in two columns. A last row with
+  fewer pictures is centred. A host or a `side_picture` leaves less room and may change the rows.
+- **`layout: slideshow`** shows one picture at a time, large, in the same place. Each fades into the
+  next in at most 0.4 s.
+
+`fit: cover` cuts a picture to its place, never narrower than 3:4 or wider than 16:9, and keeps
+`focus` near the middle; `contain` shows the whole picture. Pictures are never stretched, and a phone
+photo is turned as its EXIF orientation says. All labels have one size (1.3x in a vertical frame),
+reduced when one of them needs the room; below the readable size the render logs a warning.
+`vidgen validate` reports a missing or unreadable file and an `.svg`.
+
+| param | type | default | |
+|---|---|---|---|
+| `items` | list (2–6) | required | `{path, label, fit, focus}`: `path` (relative to the project folder), `label` (str, `""`), `fit` (`cover` \| `contain`, `cover`), `focus` (`[x, y]` in 0–1, 0,0 = top left, `[0.5, 0.5]`) |
+| `layout` | `grid` \| `slideshow` | `grid` | |
+| `heading` | str | `""` | |
+| `highlight` | int \| str | none | picture (0-based index or label) that stays bright in a last step; `grid` only |
+| `color`, `heading_color` | color | `text`, `text` | `color`: of the labels |
+| `size`, `heading_size` | size | `body`, `heading` | `size`: of the labels |
+
+```yaml
+- id: bridges
+  type: photos
+  params:
+    heading: "Three bridges"
+    items:
+      - {path: assets/porto.jpg, label: "Porto", focus: [0.5, 0.3]}
+      - {path: assets/lisbon.jpg, label: "Lisbon"}
+      - {path: assets/coimbra.jpg, label: "Coimbra", fit: contain}
+    highlight: "Porto"
+  beats:
+    - text: "Porto has the oldest of the three."
+    - text: "Lisbon has the longest."
+    - text: "Coimbra has the newest."
+    - text: "We start in Porto."
+```
+
+### `image_compare`
+
+A before and an after picture in the same place, with a divider (a line with a round handle) that
+moves between them. `before` shows at the left of the divider, or above it with `direction:
+vertical`. Beat *i* moves the divider to `steps[i]` in at most 1.2 s, never longer than the beat;
+extra beats hold. The first beat shows the picture with the divider at `steps[0]`; at `before` and
+`after` there is no divider. A silent scene plays all steps within its `duration`.
+[Action targets](#beat-actions): `heading`, `picture`, `label:before`, `label:after`.
+
+The two pictures must show the same view: nothing is aligned. The scene's picture has the shape of
+`before`; `after` is cut to it around `focus`, and the render logs a warning when the shapes differ
+by more than 2 %. A phone photo is turned as its EXIF orientation says, and transparent parts show
+the theme's background.
+
+Labels stand on plates in the outer corners: `before` top left, `after` top right (bottom left with
+`direction: vertical`). A label fades out while its side is narrower than the label. Both labels
+have one size (1.3x in a vertical frame); a long one wraps to two lines, then both are reduced, and
+below the readable size the render logs a warning.
+
+`vidgen validate` reports a missing or unreadable file, an `.svg`, a step outside 0–1 and more
+`steps` than beats. The beats take no `reveals:`.
+
+| param | type | default | |
+|---|---|---|---|
+| `before` | map | required | `{path, label}`: `path` (relative to the project folder), `label` (str, `""`) |
+| `after` | map | required | `{path, label, focus}`: `focus` is the point kept when it is cut (`[x, y]` in 0–1, 0,0 = top left, `[0.5, 0.5]`) |
+| `direction` | `horizontal` \| `vertical` | `horizontal` | `vertical`: the divider moves up and down |
+| `steps` | list | `[before, after, 0.5]` | one per beat: `before`, `after` or the share (0–1) that still shows `before`; with fewer than three beats the default is `[before, 0.5]` |
+| `heading` | str | `""` | |
+| `color`, `heading_color` | color | `text`, `text` | `color`: of the labels |
+| `size`, `heading_size` | size | `body`, `heading` | `size`: of the labels |
+
+```yaml
+- id: lake
+  type: image_compare
+  params:
+    heading: "The lake in 24 years"
+    before: {path: assets/lake_2000.jpg, label: "2000"}
+    after: {path: assets/lake_2024.jpg, label: "2024", focus: [0.5, 0.4]}
+    steps: [before, after, 0.5]
+  beats:
+    - text: "In two thousand the lake was full."
+    - text: "Now its northern half is dry."
+    - text: "The old shore is still easy to see."
 ```
 
 ### `screenshot`
@@ -6532,7 +8368,8 @@ image file and areas outside the image.
 
 **Areas** are `[x, y, w, h]`: the top-left corner and the size, as fractions of the image (`0`–`1`,
 from its top-left corner, like `ken_burns` focus points) or, with `units: px`, in the image's own
-pixels (as an image editor shows them). A point `[x, y]` is enough for a box, circle or arrow.
+pixels (as an image editor shows them; a phone photo is first turned upright by its EXIF
+orientation). A point `[x, y]` is enough for a box, circle or arrow.
 
 **Callouts** are written `{KIND: area, label: ..., ...}` (or `{kind: KIND, area: [...], ...}`):
 
@@ -6548,13 +8385,40 @@ Labels are bold text on a plate in the callout's colour (default the scene's `co
 `highlight`), written in whichever theme colour reads best on it (4.5:1 or more), at `label_size`
 and never below the readable size; long labels wrap. Each label is placed clear of the other
 callouts of its step (and of those kept from earlier steps), of their areas and of the frame's
-title bar. `side: top | bottom | left | right` forces where the label (a magnifier: its inset)
-goes. A spotlight lies under the other callouts.
+title bar. The label of a `box`, `circle` or `spotlight` that would cover one of these goes to free
+space, joined to the mark by a thin line; when nothing is free it stays and the render warns.
+`side: top | bottom | left | right` says where the label (a magnifier: its inset) goes; another side
+is used when no place on it is free. A spotlight lies under the other callouts.
 
 **Per-beat data** lives in `steps`, aligned with the beats: entry *i* is beat *i*. An entry is one
-callout, a list of callouts, or `{callouts, focus, previous}`.
+callout, a list of callouts, or `{click, path, type, at, callouts, focus, previous}`.
 
-**Focus.** `focus: true` moves the camera in on the step's areas (at most `focus_scale`, so that
+**Using the app.** A step can show the app in use, without a screen recording. Its parts play in
+this order, whichever are given:
+
+1. `click: [x, y]`: a mouse cursor glides to the point and clicks, with a ripple and a click sound.
+   It enters from the lower right of the picture at the first click and then stays on screen.
+2. `path`: the next picture of the app fades in (what the click opened). It has the same shape as
+   the first one (with `units: px` the same size) and stays until the next `path`. `redact` hides
+   its areas in every picture. The callouts and the typed text of earlier steps leave.
+3. `type` with `at: [x, y, w, h]`: the text is typed into that field on one line, with the sound of
+   keys. The field is painted over in its main colour first, so a placeholder disappears; give the
+   inside of the field, without its icon. Text that runs from right to left fades in whole.
+4. `callouts`, as in any step.
+
+The step takes the time its parts need (a click about 1 s, typing 14 characters a second), or less
+when its beat is shorter. Text typed into a small field is small: add `focus: true`.
+`pointer_sounds: false` leaves out the sounds. `video_clip` has no such steps.
+
+```yaml
+steps:
+  - {click: [0.86, 0.07]}
+  - {path: assets/form.png, type: "Buy milk", at: [0.3, 0.4, 0.4, 0.06], focus: true}
+  - {click: [0.7, 0.8], path: assets/saved.png, callouts: [{box: [0.3, 0.2, 0.4, 0.1], label: "Saved"}]}
+```
+
+**Focus.** `focus: true` moves the camera in on the step's areas, with the point clicked and the
+field typed into (at most `focus_scale`, so that
 they take about half of the view; a number is the magnification) and builds the step's labels and
 lines for the zoom, so they read at their normal size. Callouts built for another view (the
 whole frame, or another focus) leave when the camera moves; the next step without `focus` moves
@@ -6568,34 +8432,40 @@ frame), and not otherwise; `focus: false` keeps the whole picture.
 portrait screenshots); all in the theme's `surface` and `dim` colours.
 
 [Action targets](#beat-actions): `title`, `image` (the picture with its frame), `caption`, `callout<N>`
-(numbered over all steps, in the order written), `callout:<label>`, `step<N>` (a step's callouts;
-revealing it plays the step). Revealing a callout early draws it (one of a focus step brings its
-step, with the camera); a step whose callouts are all on screen already is skipped at its beat.
+(numbered over all steps, in the order written), `callout:<label>`, `step<N>` (a step's callouts and typed text;
+revealing it plays the step, so `{reveal: step2, at: "@button"}` starts it on that word), `cursor` (when a step clicks). Revealing a callout early draws it (one of a focus step brings its
+step, with the camera); a step whose callouts are all on screen already, or whose
+picture a later step has replaced, is skipped at its beat.
 
 | param | type | default | |
 |---|---|---|---|
-| `path` | str | required | relative to the project folder, e.g. `assets/app.png` |
+| `path` | str | required | relative to the project folder, e.g. `assets/app.png`; not an `.svg` (save it as a PNG, or show it with an [`image`](#image) scene) |
 | `title` | str | `""` | heading above the picture |
 | `caption` | str | `""` | a line under the picture (as in `video_clip`; callout labels keep clear of it; it fades out while a `focus` step has the camera in, and back) |
 | `caption_size` | size | `caption` | |
 | `caption_color` | color | `text` | |
-| `steps` | list | `[]` | step *i* at beat *i*: a callout, a list of callouts, or `{callouts, focus, previous}` |
+| `steps` | list | `[]` | step *i* at beat *i*: a callout, a list of callouts, or `{click, path, type, at, callouts, focus, previous}` |
+| `steps[].click` | `[x, y]` | — | the point the mouse cursor clicks |
+| `steps[].path` | str | — | another picture, shown from this step on |
+| `steps[].type`, `.at` | str, `[x, y, w, h]` | — | text typed, and the field it is typed into (each needs the other) |
 | `steps[].callouts` | list | `[]` | `{KIND: area, label, color, side, curved, zoom}` (see above) |
 | `steps[].callouts[].kind`, `.area` | kind, list | required | the canonical form of `{KIND: area}` |
 | `steps[].callouts[].label` | str | `""` | |
 | `steps[].callouts[].color` | color | the scene's `color` | mark and label plate |
-| `steps[].callouts[].side` | `auto` \| `top` \| `bottom` \| `left` \| `right` | `auto` | where the label / inset goes |
+| `steps[].callouts[].side` | `auto` \| `top` \| `bottom` \| `left` \| `right` | `auto` | where the label / inset goes; another side when no place on it is free |
 | `steps[].callouts[].curved` | bool | `false` | arrows only |
 | `steps[].callouts[].zoom` | number | `2` | magnifiers only |
 | `steps[].focus` | bool \| number | auto | `true`: the camera moves in on the step's areas; a number (1–4): that magnification; not given: `true` for a landscape picture in a vertical frame, else `false` |
 | `steps[].previous` | `fade` \| `dim` \| `keep` | the scene's | what happens to earlier callouts at this step |
 | `frame` | `none` \| `browser` \| `window` \| `phone` | `none` | drawn around the picture |
 | `url` | str | `""` | text of a `browser` frame's address field |
-| `units` | `fraction` \| `px` | `fraction` | how areas are written |
+| `units` | `fraction` \| `px` | `fraction` | how callout and `redact` areas are written |
+| `redact` | list | `[]` | [areas to hide](#redacted-areas-redact) in the picture's pixels: `[x, y, w, h]` or `{area, style}` |
 | `color` | color | `highlight` | default callout colour |
 | `label_size` | size | `caption` | label text size (never below the readable size) |
 | `previous` | `fade` \| `dim` \| `keep` | `fade` | what happens to a step's callouts when the next starts |
 | `focus_scale` | number (1–4) | `2.0` | largest magnification of `focus: true` |
+| `pointer_sounds` | bool | `true` | the sounds of clicks and typing |
 
 ```yaml
 - id: app
@@ -6626,16 +8496,55 @@ Project scenes draw the same callouts with the `callout_*` helpers of `vidgen.ap
 Callouts on any other scene type (a chart, a diagram) are the [`callout` beat
 action](#beat-actions).
 
+#### Redacted areas: `redact`
+
+`redact:` hides names, addresses, tokens and faces in a `screenshot`, an `image` or a `video_clip`:
+
+```yaml
+- id: account
+  type: video_clip
+  params:
+    path: assets/demo.mp4
+    redact:
+      - [0.1, 0.2, 0.3, 0.05]                                        # the whole clip
+      - {area: [0.5, 0.6, 0.2, 0.1], style: pixelate, from: 3, to: 8.5}
+  beats:
+    - text: "Open your account page."
+```
+
+vidgen replaces the pixels before anything draws the picture, so focus, `zoom`, Ken Burns,
+magnifiers, `fit: cover`, dissolves (`match_previous`), a held last frame, stills, slides and
+thumbnails taken from the video never have them.
+
+| key | type | default | |
+|---|---|---|---|
+| `area` | `[x, y, w, h]` | required | from the top-left corner of the whole upright picture, in the scene's `units`; the area alone is a short form of the entry |
+| `style` | `solid` \| `pixelate` | `solid` | `solid`: opaque black. `pixelate`: at most 12 blocks along the longer side. Text and faces can be guessed from the blocks: **use `solid` for secrets** |
+| `from`, `to` | seconds of the file (as in `trim`) | the whole clip | `video_clip` only: hides the area in every frame that is on screen at some moment between them, and in one frame more at each end. A frame that a screen recorder held for seconds is hidden all that time |
+
+- In a clip an area grows by a few pixels each way, because scaling and video compression blend
+  neighbouring pixels. In a still picture it is exact: leave a few pixels around the text (a JPEG
+  smears it up to 16 px).
+- An area does not follow something that moves: cover all of its way.
+- vidgen refuses, in `vidgen validate` and in a render, an area outside the picture or without a
+  size, `from` at or after `to`, and times outside the part of the file that plays.
+- `vidgen validate` warns when the same file is shown elsewhere without `redact:` (another scene,
+  an overlay, the thumbnail, a placed take), or when the next clip continues a redacted one without its
+  own. It does not see copies under another name, or files that a `web` page or extension code opens.
+- The file itself, the clip's sound, and renders, takes and exports made before you added `redact:`
+  are not changed. Render again and delete the old ones.
+
 ### `video_clip`
 
 A **video file** — B-roll, a screen recording — played inside the scene while the narration
 runs: framed in a layout region (optionally in a `browser` / `window` / `phone` frame as in
 [`screenshot`](#screenshot), with a title above and a caption below) or full-bleed, with
-**callouts** drawn over it step by step exactly as in `screenshot` (same `steps`, kinds, `previous`,
-`focus`; no `magnifier`, which needs a still picture). Steps: (1) the clip (with its title and
+**callouts** drawn over it step by step exactly as in `screenshot` (same kinds, `previous`,
+`focus`; no `magnifier`, which needs a still picture, and no `click`, `path` or `type`). Steps: (1) the clip (with its title and
 caption) and then step 1's callouts, (*i*) step *i*'s callouts. Files: mp4, mov, m4v, webm, mkv
-(anything FFmpeg decodes); `vidgen validate` reports a missing, unsupported or unreadable file, a
-`trim` past the clip's end and pixel areas outside its picture.
+(anything FFmpeg decodes); a cut whose timestamps do not start at 0 (`ffmpeg -copyts`) plays from
+its first moment, and `trim` counts from there; `vidgen validate` reports a missing, unsupported or
+unreadable file, a `trim` past the clip's end and pixel areas outside its picture.
 
 **Timing contract.** The narration sets the scene's length, never the clip: the scene lasts its
 beats (+ `narration.pad` each, as every scene) plus the 0.5 s fade-out, or a silent scene's
@@ -6648,6 +8557,42 @@ when the scene is shorter the clip is cut by the fade-out. `fit_duration: true` 
 that makes one pass last exactly as long as the narration, kept within `fit_range` (default
 `[0.5, 2.0]`, so a clip is never sped up or slowed down beyond recognition; outside it the clip
 holds or is cut as above).
+
+**Beats at moments of the recording: `at`.** A step `{at: 12.5}` makes its beat start at second
+12.5 of the file, so what the voice explains is what the viewer sees, however long each line is:
+
+```yaml
+- id: save
+  type: video_clip
+  params:
+    path: assets/demo.mp4
+    pace: hold              # or fit
+    steps:
+      - {at: 0}
+      - {at: 1.5, callouts: [{box: [0.1, 0.2, 0.3, 0.1], label: "Save"}]}
+      - {at: 3, freeze: true}
+  beats:
+    - text: "Open the editor and change the title."
+    - text: "Then press Save."
+    - text: "This message says that the file is on the server."
+```
+
+- The clip plays from a step's `at` until the next step's `at` in the file; the last one plays to
+  the end of `trim` or of the file. Beats and steps without `at` go on with what plays. When step 1
+  has no `at`, the clip starts at the start of `trim` or of the file.
+- `pace: hold` (default) plays at `speed` and holds the last frame before the next `at` until the
+  next beat. When the narration is too short, the next beat cuts in and a render warns with the
+  seconds of the file that are not shown.
+- `pace: fit` picks for each part the speed that fills its time, within `fit_range`; outside it the
+  part holds or is cut in the same way. Set `trim` so that the last part ends where you want it to.
+- `freeze: true` shows the frame at `at` still until the next step with `at`. That step may have the
+  same `at`: `{at: 3, freeze: true}, {at: 3}` waits on a frame and then plays on from it.
+- The sound changes with the picture and is silent while a frame holds or is frozen.
+- With `at` or `freeze`, a step's callouts go under `callouts:`.
+- `vidgen validate` refuses an `at` that is not after the one before, or that is outside `trim` or
+  the file; more steps than beats, or a silent scene; `at` together with `loop`, `fit_duration`,
+  `match_previous` or `continues` (the last two also on the scene after); `speed` with `pace: fit`;
+  and `pace` without any `at`.
 
 **Sound.** The clip's own sound plays as the picture does (trimmed, at its speed with its pitch
 kept, looped, silent while the last frame holds) and is mixed **under the narration** into the
@@ -6676,7 +8621,8 @@ give the step its own beat.
 Decoding: frames are read with PyAV as the render reaches them, scaled once to the size shown
 (sharper when a `focus` step or a `zoom` action will look closer, up to the clip's own pixels) and
 not kept in memory; stills, the layout dump and `vidgen lint` see the clip as an image, and the
-clip's motion counts as activity for `dead_air`. Rotation metadata (phone videos) is not applied.
+clip's motion counts as activity for `dead_air`. Rotation metadata (phone videos) is applied.
+An HDR clip (HLG or PQ, as phones record) is shown in standard colours; `vidgen validate` names it.
 
 [Action targets](#beat-actions): `title`, `clip` (the picture with its frame), `caption`,
 `callout<N>`, `callout:<label>`, `step<N>` (as in `screenshot`). `dim: clip` fades the moving
@@ -6684,7 +8630,7 @@ picture, `highlight: clip` tints it, `zoom: clip` looks closer.
 
 | param | type | default | |
 |---|---|---|---|
-| `path` | str | required | relative to the project folder, e.g. `assets/demo.mp4` |
+| `path` | str | required | relative to the project folder, e.g. `assets/demo.mp4`. The clip shows as in a video player: turned or mirrored as the file says (a phone's upright video), with its real shape, and its sound as late as recorded |
 | `title` | str | `""` | heading above the clip (on a plate with `region: bleed`; with `title_over`, over the footage without a plate) |
 | `title_over` | `{start, end, fade}` | none | with `region: bleed` and `title`: the title in white with a soft shadow in the middle of the frame, no plate, fading in from `start` and out by `end` (seconds from the scene's start; `start` default `0`, `end` required) over `fade` seconds (default `0.7`) |
 | `caption` | str | `""` | line under the clip (on a plate at the bottom with `region: bleed`); fades out while a `focus` step has the camera in |
@@ -6694,7 +8640,8 @@ picture, `highlight: clip` tints it, `zoom: clip` looks closer.
 | `trim` | [start, end] | the whole clip | seconds of the file that play |
 | `speed` | number (0.25–4) | `1.0` | playback speed; the sound keeps its pitch |
 | `fit_duration` | bool | `false` | choose the speed so one pass lasts as long as the narration (not with `speed`) |
-| `fit_range` | [slowest, fastest] | `[0.5, 2.0]` | limits of `fit_duration` (within 0.25–4) |
+| `fit_range` | [slowest, fastest] | `[0.5, 2.0]` | limits of `fit_duration` and `pace: fit` (within 0.25–4) |
+| `pace` | `hold` \| `fit` | `hold` | with `at` on steps: how the part from one `at` to the next fills the time between their beats (see above) |
 | `loop` | bool | `false` | start again when the scene outlasts the clip (else the last frame holds) |
 | `volume` | number (0–2) | 0.25 narrated, 1 silent | the clip's own sound, under the narration (linear; 1 = as recorded, a mono recording at that level on both channels) |
 | `mute` | bool | `false` | leave the clip's sound out |
@@ -6702,9 +8649,10 @@ picture, `highlight: clip` tints it, `zoom: clip` looks closer.
 | `fade_out` | seconds (up to 10) | none | with `fade: false`: the scene's last `fade_out` seconds fade to black (the end of a film), inside the scene's length; the clip's own sound fades with them (the film's music ends by its own `fade_out:`) |
 | `match_previous` | bool \| `{seconds, hold, dissolve, level, follow}` | `false` | this clip continues the clip of the scene before (a take generated from its last frame): its first frame gets that frame's brightness and colour, one gain per colour channel, and the correction eases away over `seconds` (default `1.0`); `hold: true` keeps it for the whole clip. `dissolve: N` (0–12 frames, default `0`: none) also blends the first N frames with that last frame; `level: false` leaves brightness and colour alone. `follow: true`: a gain per frame takes the clip's mean colour smoothly over `seconds` from that last frame's to the clip's own at `seconds`, so a clip that darkens by itself just after the cut (a 9-frame LTX continuation) changes gradually; not with `hold` or `level: false`. See below |
 | `continues` | bool | `false` | `true`: this clip is a take made with `continue_frames: N` that continues the clip of the scene before. vidgen reads N from the take's record (`takes/<shot>/<n>.json`, next to the clip) and sets both trims: the previous clip ends where the repeated frames begin (frame P − N of its P frames), this one plays from its frame 1 to its end; and `match_previous: {follow: true, seconds: 2}` unless this clip has its own `match_previous`. See below |
-| `steps` | list | `[]` | step *i* at beat *i*: a callout, a list of callouts, or `{callouts, focus, previous}` ([`screenshot`](#screenshot); kinds `box`, `circle`, `arrow`, `spotlight`) |
+| `steps` | list | `[]` | step *i* at beat *i*: a callout, a list of callouts, or `{at, freeze, callouts, focus, previous}` ([`screenshot`](#screenshot); kinds `box`, `circle`, `arrow`, `spotlight`; `at`, `freeze`: see above) |
 | `frame`, `url` | `none` \| `browser` \| `window` \| `phone`, str | `none`, `""` | a frame drawn around the clip (not with `bleed`); `url` for `browser` |
-| `units` | `fraction` \| `px` | `fraction` | how callout areas are written (of the whole picture) |
+| `units` | `fraction` \| `px` | `fraction` | how callout and `redact` areas are written (of the whole picture) |
+| `redact` | list | `[]` | [areas to hide](#redacted-areas-redact) in the clip's pixels: `[x, y, w, h]` or `{area, style, from, to}` (seconds of the file) |
 | `color`, `label_size` | color, size | `highlight`, `caption` | callout colour and label size |
 | `previous` | `fade` \| `dim` \| `keep` | `fade` | what happens to a step's callouts when the next starts |
 | `focus_scale` | number (1–4) | `2.0` | largest magnification of `focus: true` |
@@ -7146,7 +9094,7 @@ vidgen follows), and the SVG time a page sets with `setCurrentTime` (vidgen sets
 | `canvas` | the bare page's `<canvas>` (`script:`); `null` on a `page:` without `id="vidgen-canvas"` |
 | `theme` | `{preset, background, colors, palette, fonts, sizes}`: `colors` name → hex (`text`, `dim`, `accent`, `highlight`, `primary`, `secondary`, `tertiary`, `surface` and the project's own), `palette` a list of hex, `fonts` → family name for `sans`, `serif`, `mono` and every font role (`body`, `heading`, `quote`, `quote_mark`, `code` and the project's), `sizes` name → CSS pixels (`title` … `small` and the project's: text that size is as tall as vidgen's text of that size in this frame) |
 | `data` | the scene's `data:` (`{}` without one) |
-| `beats` | the scene's narration beats in order: `{id, index, start, end, text, words}`; `start` / `end` in seconds from the scene's start (when the beat's voice starts and ends; the next beat starts after the pause), `words` = `[{text, start, end}]` timed like the captions (the voice's stored timings, else estimated). A scene without narration: `[]` |
+| `beats` | the scene's narration beats in order: `{id, index, start, end, text, words}`; `start` / `end` in seconds from the scene's start (when the beat's voice starts and ends; the next beat starts after the pause), `words` = `[{text, start, end}]` timed like the captions (the voice's stored timings, else estimated); of an [interrupted](#overlapping-lines-overlap-interrupt) line, the words after the cut start after the beat's `end`. A scene without narration: `[]` |
 | `music` | only with `music_data:`: the music helper (below) |
 | `orbits` | only with `orbit_data:`: the orbit helper (below) |
 | `flight` | only with `flight_data:`: the flight helper (below) |
@@ -7167,7 +9115,7 @@ range), so `font-family: "Space Grotesk"` works in a page with no rule of its ow
 looked up among the fonts installed on the machine.
 
 **Transparent background.** What the page leaves transparent shows the video's background (the
-theme's `background`): a `page:` without a background of its own, and the bare page of a
+theme's `background`, or the [`backdrop:`](#a-picture-behind-any-scene-backdrop)): a `page:` without a background of its own, and the bare page of a
 `script:` (transparent since Step 331; a canvas the script clears with `clearRect` shows it too).
 Semi-transparent colours (`rgba(…)`, `opacity`, anti-aliased text edges) are blended with it
 exactly, without a dark or light edge. Set `background: var(--vidgen-background)` (or any colour)
@@ -7438,7 +9386,7 @@ does not return within 90 s (a space scene bakes its worlds' maps there: a 2048 
 within 10 s (the page's first frame: 90 s), stops the render with `scene '<id>': frame(t=0.500) in <file> did not return within
 10 s: a loop that never ends or a promise that never settles …`; vidgen ends the page's process.
 
-**Warnings from the page** (Step 376). A page may leave sentences for vidgen's log in the array `globalThis.__vidgenNotes` during `load`; vidgen prints each as a warning (`scene 'x': ...`) once the page has loaded, in `vidgen still` and when the clip is drawn (not when a stored clip is reused). The [`space`](#space) scene's page reports its camera's and bodies' checks this way; `pageNote(text)` of `vidgen/space-scene` adds one. Nothing about the clip or its key changes.
+**Warnings from the page.** A page may leave sentences for vidgen's log in the array `globalThis.__vidgenNotes` during `load`; vidgen prints each as a warning (`scene 'x': ...`) once the page has loaded, in `vidgen still` and when the clip is drawn, and again in each run that reuses the clip. The [`space`](#space) scene's page reports its camera's and bodies' checks this way; `pageNote(text)` of `vidgen/space-scene` adds one. Nothing about the clip or its key changes.
 
 **Cache**. The screenshots, with their transparency, are written to a lossless clip
 `build/<quality>/web/<scene>.mkv` with `<scene>.json` beside it: what it was drawn from (the size,
@@ -7460,16 +9408,20 @@ an edit to such a scene's script was not noticed). `vidgen storyboard` renders a
 script of its own to measure it: with `music_data: true` (or the mapping above) the page's `ctx`
 has `music`.
 
-*What is measured.* The music the video plays, mixed as the join mixes it (every `music:` cue and
-scene theme with its `start`, `section`, `loop`, `volume`, `fade_in` / `fade_out`, the scenes'
-`music:` levels and ducking; not the narration, effects or ambience), as a 16-bit file holds it,
-once per video frame over the whole video: a 4096-sample Hann window centred on the frame's time.
+*What is measured.* The music heard during the scene, mixed as the join mixes it (every `music:` cue
+and scene theme with its `start`, `section`, `loop`, `fade_in` / `fade_out`, the scenes' `music:`
+levels and ducking; not the narration, effects or ambience), as a 16-bit file holds it, once per
+video frame: a 4096-sample Hann window centred on the frame's time.
 `band(i)`: the mean power of band `i` in dB, 0 at its 20th percentile and 1 at its 99.5th; `level()`:
 the power from 25 Hz to 14 kHz, 0 at 36 dB under its 99.5th percentile; `low()`: 25–150 Hz, 0 at
 30 dB under; `onset()`: the mean rise of the log spectrum since the frame before, 1 at its 99.7th
-percentile. The percentiles are taken over the frames where music plays and is not silent. Then
-each value falls by at most a share per frame (bands 0.82, level 0.9, low 0.8, onset 0.7) and
-rises at once. These are the choices of the films "Parallel Space" and "Escapement", whose own
+percentile. The percentiles are those of the source the scene plays (the whole song or one pass of
+the loop, from the cue's `start`, silence left out) at its own level; where two pieces
+overlap at the scene's start (a transition, a theme's cross-fade), the scene's own counts, for `t0`,
+`source` and `score` too. So 1 is the loudest the song gets, not the loudest the scene or the video gets: a quiet passage, a fade, a scene's lower `music:`
+level and ducking all read lower, also when the music is ducked from start to end. The cue's
+`volume` does not change the values. Then each value falls by at most a share per frame (bands 0.82,
+level 0.9, low 0.8, onset 0.7) and rises at once. These are the choices of the films "Parallel Space" and "Escapement", whose own
 scripts it replaces (their 16 bands, 40 Hz–12 kHz). A value is sent as one byte (0–255).
 
 *Score events.* When the cue playing at the scene's start is a score file (a project piece or a
@@ -7484,7 +9436,7 @@ it), `kind` (`hit` or `note`), `dynamic` / `dynamicEnd` (dB of the dynamic mark 
 (`gain` × the mark), `stroke` (the instrument's `stroke` setting by name: `pizzicato`, `roll`...;
 `null` without one) and `slur` (a slurred note: not attacked again, a note of its own here). A
 `play: chords` track gives one note per chord held. A looping piece's events repeat for every pass
-the video plays.
+from the cue's start to the end of the pass that plays 5 s after the scene's end.
 
 *Song time.* `ctx.music.t0` is the song time at the scene's start: the cue's `start` (and
 `section`), plus how far into the cue the scene starts; through a looping piece it counts on
@@ -7501,20 +9453,23 @@ scene's start, `t0` is the scene's video time and `source` is `null`.
 | `pulse(track, decay = 0.1, T?)` | the largest `strength × exp(-age / decay)` of the track's last 8 events (1 at a hit, falling) |
 | `section(T?)` | the score section playing at `T` |
 | `source`, `score`, `tracks` | the cue (`{kind, label, loop}`), the score's facts, the tracks (`null` / `{}` without a score) |
-| `fps`, `frames`, `first`, `from`, `to`, `start` | video frame rate and frames, the scene's first video frame, the frames sent, its start in seconds |
+| `fps`, `first`, `from`, `to`, `start` | video frame rate, the scene's first video frame, the video frames sent, its start in seconds |
 
 An unknown track or band number is a JavaScript error naming the ones there are.
 
 *Size and cache.* The page is sent the measurements of its own frames and 5 s on each side (outside
-them it reads the nearest) and the score's events whole, as base64 bytes: for a 28 s scene of
+them it reads the nearest; on each side the music plays on at the level it has at the scene's edge,
+also past the end of the cue or the video) and the score's events, as base64 bytes: for a 28 s scene of
 "Parallel Space" (16 bands) 112 KB with its 29 tracks, 54 KB with the 17 its script used (its own
-JSON file was 124 KB). The measurements are made once per video, frame rate and band count, from
+JSON file was 124 KB). The measurements are made once per scene, frame rate and band count, from
 the music cache (`build/music/piece-*.npy`, rendered there first if missing, as the join does),
 and kept in `build/music/music-data-<key>.json`; its key (the music settings, the music files,
 the planned timeline, the narration files when the music ducks) is in the scene's render
-fingerprint and the page's clip key, so an edit to the score, a cue or a scene's length renders
-the scenes with `music_data` again; scenes without it are not affected. A video without music
-cannot use it (`vidgen validate`: `music_data: the video plays no music`). Music files other than
+fingerprint, so an edit to the score, a cue or a scene's length renders the scenes with
+`music_data` again; scenes without it are not affected. The page's browser frames, the slow part,
+are drawn again only when what the page is sent changed: another `volume`, a longer last scene or
+its fade-out leaves the earlier scenes' frames as they are (not under a `compose:` piece fitted to
+the video, which changes with the video's length). A video without music cannot use it (`vidgen validate`: `music_data: the video plays no music`). Music files other than
 score files (`.wav`, `.mp3`...) give the measurements only.
 
 **Orbit data: `orbit_data`** (Step 367). A three.js page that shows planets,
@@ -9031,8 +10986,8 @@ the orbit data takes `size` (metres per unit), a comet of the data `size` (its s
 
 ### `quote`
 
-Steps: (1) quote mark and text, (2) attribution. Quote characters around `text` are removed;
-the scene draws a large typographic mark.
+Steps: (1) quote mark and text, (2) attribution. A pair of quotation marks around all
+of `text` is removed (the scene draws a large typographic mark); marks inside it stay.
 [Action targets](#beat-actions): `mark`, `quote`, `author`, `source` (those present).
 
 | param | type | default | |
@@ -9051,6 +11006,54 @@ The quote text uses the font role `quote`, the mark `quote_mark` ([Fonts](#fonts
   params: {text: "Simplicity is prerequisite for reliability.", author: "Edsger W. Dijkstra"}
   beats:
     - text: "As Dijkstra put it: simplicity is prerequisite for reliability."
+```
+
+### `excerpt`
+
+A passage of a paper, a law or an article with its key words marked one after another, as with a
+marker pen. The passage wraps to the frame and the marks follow their words, so the same scene works
+in 9:16 and in another language (for a picture of the page use [`screenshot`](#screenshot)).
+Steps: (1) title, passage and source, (2) the first mark, (3) the next one, ...; a mark is drawn over
+its lines in reading order, and the marks before it fade to half. With one beat per mark, the first
+beat shows the passage and then mark 1. To draw a mark as its words are spoken:
+`{reveal: mark2, at: "@speech"}`.
+[Action targets](#beat-actions): `title`, `text`, `mark<N>` (1-based), `source` (those present).
+
+**Marks** are the words exactly as in the passage (capitals too), whole words, or
+`{text, style, color, occurrence}`. Words that the passage has several times need `occurrence: 2`
+(counted from 1) or a neighbouring word; words that it has once ignore `occurrence`. Marks may not
+overlap; a [`terms:`](#one-colour-per-concept-terms) word in a mark has the passage's color. `vidgen validate` reports a mark that is not in the passage; in a
+[translation](#languages-and-translations) translate each mark with the words of the translated passage.
+
+**Length.** Text starts at `size` and shrinks to the readable minimum: up to about 200 characters stay
+at full size, and a frame holds about 800; a longer passage logs a warning. Lint's
+`max_words` (40) warns about most passages: add `lint_ignore: [max_words]` to the scene. In YAML write
+the passage as `text: >-`, which joins the lines; `|` keeps them as line breaks. Hebrew and Arabic
+passages stand at the right and are marked from right to left.
+
+| param | type | default | |
+|---|---|---|---|
+| `text` | str (≤ 1200) | required | the passage |
+| `marks` | list (1–12) | required | words, or `{text, style: highlight \| underline, color, occurrence}` |
+| `source`, `title` | str | `""` | under the passage, above it |
+| `size` | size | `subtitle` | of the passage (shrunk if long; 1.25x in a vertical frame) |
+| `color`, `mark_color`, `source_color` | color | `text`, `highlight`, `dim` | `mark_color`: the marks without a `color` |
+
+The passage uses the font role `quote` ([Fonts](#fonts)).
+
+```yaml
+- id: law
+  type: excerpt
+  params:
+    title: "The First Amendment"
+    text: >-
+      Congress shall make no law respecting an establishment of religion, or prohibiting the free
+      exercise thereof; or abridging the freedom of speech, or of the press.
+    marks: ["establishment of religion", {text: "freedom of speech", style: underline}]
+    source: "Constitution of the United States"
+  beats:
+    - text: "The state may not set up a religion."
+    - text: "And it may not limit what people say."
 ```
 
 ### `equation`
@@ -9279,15 +11282,21 @@ shown in °C (`unit: K` for `T2 - T1`: 10 K would read as −263 °C). Unknown u
 
 **Expressions** (`expr`): the names of the symbols and of earlier results, numbers (exact: the
 `2` of `2*p*q`, the `1/2` of `m*v^2/2`), `+ - * / ^` (or `**`), brackets, implicit products
-(`2pq` written `2 p q` or `2*p*q`), `sqrt`, `exp`, `ln`/`log`, `log10`, `log2`, `sin`, `cos`,
+(`2pq` written `2 p q` or `2*p*q`), `sqrt`, `exp`, `ln`, `log10`, `log2`, `sin`, `cos`,
 `tan` (radians; a value in `deg` is converted), `asin`, `acos`, `atan`, `sinh`, `cosh`, `tanh`,
 `abs`, `min`, `max`, and a number with a unit `9.81 [m/s^2]`. A quantity with a unit may only be
 raised to a fixed rational power (`r^2`, `x^(1/2)`); the arguments of `exp`, `ln`, `sin`... must
-be pure numbers. Square roots of exact perfect squares stay exact (√(1/2500) = 1/50).
+be pure numbers. `log` is the natural logarithm, the same as `ln`, and is drawn ln; validation
+warns about it: write `ln(x)`, or `log10(x)` for base 10. `sin`, `cos` and `tan` are exactly 0 where
+they should be (`sin(pi)`), and `tan` is refused at 90°. Square roots of exact perfect squares stay exact (√(1/2500) = 1/50).
 
 **Significant figures of a result**: a product or quotient has the fewest of its measured
 factors; a sum or difference keeps the coarsest last decimal place (100.0 m − 99.9 m = 0.1 m,
-one figure); functions keep their argument's; exact inputs never limit. `sig` on a calculation
+one figure); a logarithm (`ln`, `log`, `log10`, `log2`) has as many decimals as its argument has
+figures (the pH of 5.0 × 10⁻⁸ mol/L is 7.30); `exp(x)`, or a power with a measured exponent, has as
+many figures as the exponent has decimals, at least one and at most the base's (10^−7.40 is
+4.0 × 10⁻⁸); other functions keep their argument's; a measured zero is known to its last decimal
+(9.46 + 0.0 = 9.5, 1.00 − 1.00 = 0.00, 0.00 km × 2.00 km = 0.00 km²); exact inputs never limit. `sig` on a calculation
 overrides that (a `sig` above what the inputs give is kept, and lint flags it in a later step).
 Results are written rounded half away from zero, plainly from 10⁻³ to 10⁵ when no digit left of
 the point is uncertain, else in scientific notation (29 800 to three figures is 2.98 × 10⁴; 240
@@ -10670,14 +12679,15 @@ else is [`bar_chart`](#bar_chart)'s.
 | `particle` | particle | — | the decaying particle (above) |
 | `modes` | int | all | only the largest N modes (the caption says so) |
 | `labels`, `values` | — | made | from the model; giving them is an error (use `bar_chart`) |
+| `series`, `stack`, `difference` | — | not used | giving them is an error (use `bar_chart`) |
 | `label_size`, `value_size` | size | `body` | the bar chart's, larger here: the products' symbols are short |
 
 The bar chart's params apply: `title` (default "How the Z decays", "How a 125 GeV Higgs boson
 decays"), `caption` (added after the source), `unit` (` %`), `value_format` (`{:.3g}`), `sort`
-(`true`), `horizontal` (`true`), `colors` (`palette`), `changes`, `highlight`, `highlight_color`,
-`reveal`, `baseline`, `caption_size`, `caption_color`, `title_size`, `title_color`, `label_size`,
-`value_size`. **Targets**: the bar chart's (`bar<N>`, `bar:<label>` — `bar:γγ`, `bar:hadrons` —,
-`title`, `change<N>`).
+(`true`), `horizontal` (`true`), `colors` (`palette`), `changes`, `reference_lines`, `highlight`,
+`highlight_color`, `reveal`, `baseline`, `caption_size`, `caption_color`, `title_size`,
+`title_color`, `label_size`, `value_size`. **Targets**: the bar chart's (`bar<N>`, `bar:<label>` — `bar:γγ`, `bar:hadrons` —,
+`title`, `line<N>`, `line:<label>`, `change<N>`).
 
 ### `branching_pie`
 
@@ -10702,7 +12712,7 @@ it.
 
 The pie's params apply: `title`, `caption`, `show_values` (`value`), `unit` (` %`),
 `value_format` (`{:.3g}`), `other_below` (`1.5`), `sort` (`true`), `donut`, `hole`, `center`,
-`center_label`, `percent_decimals`, `colors`, `max_slices`, `other_label`, `other_color`,
+`center_label`, `percent_decimals`, `rest`, `colors`, `max_slices`, `other_label`, `other_color`,
 `label_position`, `legend`, `reveal`, `highlight`, `explode`, `start_angle`, `clockwise`,
 `label_size`, `center_size`, `caption_size`, `caption_color`, `title_size`, `title_color`.
 **Targets**: the pie's (`slice<N>`, `slice:<label>`, `center`, `legend`, `title`).
@@ -10734,7 +12744,14 @@ with arrow tips, round ticks and plain-text labels (no LaTeX needed).
   an area's `label` is a template whose fields are filled in as they move: a dot's `{x}`, `{y}`,
   `{slope}`, `{name}` (default `'{name}({x}) = {y}'`), an area's `{area}` (its signed size, the
   integral), `{from}`, `{to}`, `{name}`; `decimals` sets the places, or a field its own format
-  (`{y:.3f}`). The labels and the tick numbers use `label_size` (never below the readable minimum);
+  (`{y:.3f}`). Without `decimals`, each field of a dot, point or vector (and a mark's `{length}`)
+  gets one count of decimals, the same while it moves: what the values where the item rests (at
+  the start and after each `trace`) need. Coordinates and components show the decimals they
+  have, 1 to 4 (`0.375`, `1.0`); `{y}`, `{slope}` and `{length}` are exact when they end
+  within 2 decimals, or 4 below 1 (`2.25`, `0.0625`), else show at least two significant digits
+  (`2.7`, `0.33`). An area's fields have 2 decimals (`2.67`), or up to 4 where its ends or a small
+  area need them (`0.0003`); an `{area}` that 4 decimals show as 0 is a power of ten
+  (`2.13 × 10⁻⁵`). The labels and the tick numbers use `label_size` (never below the readable minimum);
   the tick numbers sit on small plates in the background colour, so they read on a shaded area
   and the grid (curves pass over the plates). A dot's label keeps clear of the labels of points,
   vectors and marks as it moves.
@@ -10760,8 +12777,11 @@ with arrow tips, round ticks and plain-text labels (no LaTeX needed).
   a number, x, a function or '(' at character 3, found the end`), an unknown name (with the
   closest known ones), a function used before it is defined, a function with no value on the x
   range, two functions with one name, a dot or an area bound outside its function's range or
-  where it has no value, an unknown field in a label, a `trace` whose `to` is outside the range,
-  a `trace` of something other than a dot or an area.
+  where it has no value, an `{area}` across a pole or a stretch where the function has no value
+  (`areas[0].between: f grows without bound near x = 0, ...`), a tangent or `{slope}` where a dot
+  starts or a `trace` ends on a corner, a jump or a vertical piece of the curve (`dots[0].x: f has
+  a corner at x = 0, ...`; the dot may travel through one), an unknown field in a label, a `trace`
+  whose `to` is outside the range, a `trace` of something other than a dot or an area.
 - **Geometry on the plane** (no function needed): `points` (`[x, y]` or `{at, name, label, color,
   decimals}`; the label defaults to the name, `{x}`, `{y}` are filled in as it moves), `vectors`
   (arrows: `[x, y]` from the origin, or `{from, to | components, name, label, color}` where `from`
@@ -10820,7 +12840,7 @@ with arrow tips, round ticks and plain-text labels (no LaTeX needed).
 | `dots[].guides` | bool | `false` | dashed lines from the dot to both axes |
 | `dots[].color` | color | `highlight` | |
 | `dots[].tangent_color` | color | `accent` | |
-| `dots[].decimals` | int 0–4 | `1` | places of the label's numbers |
+| `dots[].decimals` | int 0–4 | automatic, per field | places of the label's numbers |
 | `areas` | list | `[]` | `{under, over, between, label, color, opacity, decimals}` |
 | `areas[].under` | str | the first function | the curve above the area |
 | `areas[].over` | str | the x axis | a curve below the area (the area between two curves) |
@@ -10828,11 +12848,12 @@ with arrow tips, round ticks and plain-text labels (no LaTeX needed).
 | `areas[].label` | str | `''` | in the area: `{area}`, `{from}`, `{to}`, `{name}` (`'A = {area}'`) |
 | `areas[].color` | color | term colour, else the function's | |
 | `areas[].opacity` | number (0–1] | `0.3` | fill opacity |
-| `areas[].decimals` | int 0–4 | `2` | |
+| `areas[].decimals` | int 0–4 | automatic: 2, up to 4 when needed | places of the label's numbers |
 | `points` | list | `[]` | `[x, y]` or `{at, name, label, color, decimals}` |
 | `points[].name` | str | — | `A`, `P`, `a'`: for positions, targets (`point:A`) and its label |
 | `points[].label` | str | the name | `{x}`, `{y}`, `{name}` filled in as it moves (`'P({x}, {y})'`); `''` for none |
 | `points[].color` | color | term colour, else `text` | |
+| `points[].decimals` | int 0–4 | automatic, per field | places of the label's numbers |
 | `vectors` | list | `[]` | `[x, y]` (from the origin) or `{from, to, components, sum, name, label, color, decimals}` |
 | `vectors[].from` | position | the origin | `[x, y]`, a point's name or a vector's (its tip) |
 | `vectors[].to` | position | — | its tip: `[x, y]` or a point's name (it follows the point) |
@@ -10840,6 +12861,7 @@ with arrow tips, round ticks and plain-text labels (no LaTeX needed).
 | `vectors[].sum` | list | — | `[a, b, ...]`: earlier vectors added tip to tail; this arrow is the resultant |
 | `vectors[].label` | str | the name | `{x}`, `{y}` (components), `{length}`, `{name}` |
 | `vectors[].color` | color | term colour, else palette | |
+| `vectors[].decimals` | int 0–4 | automatic, per field | places of the label's numbers |
 | `marks` | list | `[]` | each one of `segment`, `brace`, `angle`, `dimension` with its positions |
 | `marks[].segment` | positions | — | `[A, B, ...]`; with `closed: true` a polygon, `dashed: true` dashed |
 | `marks[].brace` | `[A, B]` | — | a curly brace beside A-B |
@@ -10848,7 +12870,7 @@ with arrow tips, round ticks and plain-text labels (no LaTeX needed).
 | `marks[].label` | str | `'{length}'` on a dimension, else none | `{length}` (segment, brace, dimension) or `{angle}` (degrees: `'{angle}°'`) |
 | `marks[].side` | `auto` \| `above` \| `below` \| `left` \| `right` | `auto` | brace and dimension: the side of the segment (`auto`: away from the figure's middle) |
 | `marks[].color` | color | term colour, else `text` (angle `accent`, dimension `dim`) | |
-| `marks[].decimals` | int 0–4 | `1` (`0` for an angle) | |
+| `marks[].decimals` | int 0–4 | automatic (`0` for an angle) | places of the label's number |
 | `axes` | bool | `true` | `false`: no axes, ticks or grid |
 | `x_label` | str | `x` | at the end of the x axis (`''` for none) |
 | `y_label` | str | `y` | at the top of the y axis (`''` for none) |
@@ -10924,15 +12946,18 @@ are thinned to fit) with points, intervals and jumps.
 
 - **Points**: a number or `{at, name, label, color, decimals}`; the label (default: the name)
   sits above the point, or under the numbers where a jump starts or lands; `{x}`, `{name}` are
-  filled in as it moves. Colour `highlight` unless set (or a term's).
+  filled in as it moves. `decimals` sets the places of `{x}`; default: what `at` and the `trace`
+  goals need, 1 to 4 (`0.25`, `1.0`), the same while it moves. Colour `highlight` unless set (or
+  a term's).
 - **Intervals**: interval notation as text, `"[-1, 3)"`, `"(2, inf)"`, `"(-inf, 0]"` (`∞` works
   too), or `{from, to, ends: "[)", label, color}`: a thick band on the line, a filled dot at a
   closed end, a ring at an open one, an arrow at an infinite end; overlapping intervals stack
   above each other. Colours from the theme palette in order (or a term's).
 - **Jumps**: `[from, to]` or `{from, to, label, color}`: an arc above the line with an arrow, its
-  label above it (default `'{by}'`: `+3`, `−2`, with the decimals its ends need: `+0.375`;
-  `{from}`, `{to}` too); a jump over an earlier one goes higher, and a label that would meet an
-  earlier one (or a point's label) is lifted clear. Colour `accent` (or a term's).
+  label above it (default `'{by}'`: `+3`, `−2`, with the decimals its ends need, up to 4: `+0.0625`;
+  a smaller step is a power of ten: `+4 × 10⁻⁵`; `{from}`, `{to}` too); a jump over an earlier one
+  goes higher, and a label that would meet an earlier one (or a point's label) is lifted clear.
+  Colour `accent` (or a term's).
 - **Ticks**: round numbers (every 2nd or 5th one labelled when they would crowd); `step: 1` puts
   a tick at every whole number.
 - **Steps** (`reveal: per_beat`): the line with the first item at beat 1, then each point, each
@@ -10988,6 +13013,10 @@ at spaces and punctuation, and a word is cut only when it is longer than a line.
 line: where `size` would leave fewer (a vertical frame, especially with the `large` type scale),
 the listing is set smaller instead, down to the readable minimum (`lint` `min_font`), and wraps
 there. For code longer than the frame holds, use [`code_walkthrough`](#code_walkthrough).
+
+Emoji are drawn as one character each: a status emoji as [in other text](#emoji-in-on-screen-text),
+any other emoji (🎉, 👨‍💻, a flag) as □, and the render logs a warning that names it and its line. Zero-width characters are left out.
+
 [Action targets](#beat-actions): `title`, `listing` (the window), `line<N>` (an original line,
 1-based, with its number; all its pieces when wrapped) and `lines:<a-b>` (lines a to b,
 `lines:3-5`). The scene's own `highlight` steps set line opacities, overriding a `dim` action on
@@ -10996,7 +13025,7 @@ those lines.
 | param | type | default | |
 |---|---|---|---|
 | `code` | str | — | inline code; give exactly one of `code` / `path` |
-| `path` | str | — | file in the project (checked by `vidgen validate`) |
+| `path` | str | — | file in the project (checked by `vidgen validate`); UTF-8, a byte order mark is accepted |
 | `language` | str | from the file name, else `python` | a Pygments lexer name |
 | `title` | str | `""` | |
 | `highlight` | list of line specs | `[]` | entry *i* applies at beat *i*: `3`, `"2-4"`, `"1, 5-6"` or `[1, 4]` (1-based) |
@@ -11028,7 +13057,7 @@ token within an edited line), so you write only the versions: what both versions
 lines grow in from their left end, new tokens of an edited line fade in, removed lines and
 tokens fade out, and the window resizes. A line that is only re-indented (wrapped in a new
 `for`) or moved elsewhere glides too. With more versions than beats they are spread evenly;
-extra beats hold.
+extra beats hold. Emoji are [drawn as in `code`](#code).
 
 - **On a word**: `{reveal: version2, at: "@cache"}` in a beat morphs to version 2 as the
   narrator says "cache" ([Actions on a spoken word](#actions-on-a-spoken-word)); a version an
@@ -11094,7 +13123,8 @@ smoothly so the step's `lines` are in view (centred, or left where they are when
 show), the other lines dim and a band marks the selected ones; the step's `note` appears beside
 the lines or below the window, and `focus` moves the camera in on them. A step without `lines`
 keeps the previous lines and view (e.g. a second note on the same lines); `lines: all` removes the
-highlight. With more steps than beats they are spread evenly; extra beats hold.
+highlight. With more steps than beats they are spread evenly; extra beats hold. Emoji are
+[drawn as in `code`](#code); `/✅/` still finds the line as written.
 
 **Lines** are written as in [`code`](#code) — `12`, `"3-7"`, `"1, 5-6"`, `[3, 4]` — or by content:
 `"/def train/"` is the first line the regular expression matches (Python syntax, searched within
@@ -11193,12 +13223,17 @@ With more steps than beats they are spread evenly; extra beats hold. The look is
 scenes': the theme's window, font and Pygments style; the commands are coloured by `language`
 (a Pygments lexer, `bash` by default; `pycon` for a Python prompt), the output by the style's
 colour for program output (or the step's `output_color`), the prompt by `prompt_color`.
+Emoji are [drawn as in `code`](#code).
 
 - **Steps**: `{command, output, clear, output_color}`, or a string (a command alone). A step with
   only an `output` is a program still running and printing (no prompt before it); the prompt
   comes back after the last step unless that step is such an output. A command may take several
   lines (typed one after the other). `clear: true` clears the screen before the step: its
   page starts at the top of the same window (the window is as large as the largest page).
+- **Captured output** may keep its line endings, progress updates and colour codes: the scene
+  shows the last state of each line. It drops the colours (use `output_color`) and does not
+  replay cursor moves between lines. In YAML, write such text in double quotes with escapes
+  (`"10%\r\e[Kdone"`); a YAML file cannot hold the raw characters.
 - **On a word**: `{reveal: output2, at: "@fails"}` shows step 2's output as the narrator says
   "fails", `{reveal: command2, at: "@run"}` types the command then (with its output, unless an
   action shows that); a `reveal` of a command takes its typing time ([Actions on a spoken
@@ -11213,9 +13248,9 @@ colour for program output (or the step's `output_color`), the prompt by `prompt_
   long lines wrap (hanging indent) rather than shrink below the readable minimum, which keeps a
   vertical frame readable. Keep a session short (about 10 rows per page; `clear` starts a new
   one) and the output to the lines that matter.
-- **Checks** (`vidgen validate`): a step needs a command or an output; `clear` on step 1; an
-  unknown `language`; `code` with both or neither of `code` / `path`, a missing file, a
-  `highlight` past its end.
+- **Checks** (`vidgen validate`): a step needs a command or an output; `clear` on step 1;
+  control characters in `prompt`; an unknown `language`; `code` with both or neither of
+  `code` / `path`, a missing file, a `highlight` past its end.
 - [Action targets](#beat-actions): `title`, `terminal` (the window), `command<N>` (step N's
   command; revealing it types it), `output<N>` and `output<N>.line<K>` (line K of step N's
   output; blank lines are not targets), `code` and `code.line<K>` (the listing beside it).
@@ -11224,7 +13259,7 @@ colour for program output (or the step's `output_color`), the prompt by `prompt_
 |---|---|---|---|
 | `steps` | list | — | at least one, in order: a command (a string) or `{command, output, clear, output_color}`; step *i* plays at beat *i* |
 | `steps[].command` | str | none | what is typed at the prompt (several lines: typed one after the other) |
-| `steps[].output` | str | none | what it prints, written by you |
+| `steps[].output` | str | none | what it prints, written or captured by you |
 | `steps[].clear` | bool | `false` | clear the screen before this step (not on step 1) |
 | `steps[].output_color` | color | style's output colour | e.g. an error in `secondary` |
 | `prompt` | str | `"$"` | `""` for none, `">>>"`, `"PS C:\\>"` |
@@ -11265,6 +13300,8 @@ colour for program output (or the step's `output_color`), the prompt by `prompt_
 Replay two saved sessions in sync. The scene types each command and highlights differing
 lines. It never runs a command. Give `left` (A) and `right` (B) a nonblank `label` each and
 supply each session independently with either `steps` or `path`. You can mix the two forms.
+Emoji are [drawn as in `code`](#code), but zero-width characters show as escapes (`\u200b`); the
+comparison reads the text as written.
 
 ```yaml
 - id: inventory
@@ -11368,13 +13405,13 @@ Numbers use the `heading` font role (serif in `light_academic`/`warm_editorial`)
 | `value` | float | required | the number shown |
 | `label` | str | `""` | what the number is, under it |
 | `context` | str | `""` | smaller line at the bottom (period, population, source) |
-| `prefix`, `suffix` | str | `""` | before/after the number at its size (`"$"`, `"%"`, `"x"`) |
+| `prefix`, `suffix` | str | `""` | before/after the number at its size (`"$"`, `"%"`, `"x"`); a minus goes before a currency sign (`−$5`) |
 | `unit` | str | `""` | after the number, smaller, on its baseline (`"ms"`, `"users"`) |
-| `decimals` | int 0–6 | automatic | decimals of every number shown (also while counting); default: what `value` and the comparison value need, up to 2 |
-| `thousands` | str | `","` | thousands separator: `","`, `"."`, `" "`, `"'"` or `""` |
-| `decimal_mark` | str | `"."` | `"."` or `","` (e.g. `thousands: "."`, `decimal_mark: ","` for German) |
+| `decimals` | int 0–6 | automatic | decimals of every number shown (also while counting); default: what `value` and the comparison value need, up to 4 (`0.125`); for longer values 2, or up to 6 when 2 would show a false zero, whole number or equality, or be over 5% off. A number that 6 decimals cannot show is written as a power of ten (`1.6 × 10⁻¹⁹`), which the count keeps; with `decimals` given, never |
+| `thousands` | str | the video's [mark](#number-marks-number_marks) | thousands separator: `","`, `"."`, `" "`, `"'"` or `""` |
+| `decimal_mark` | str | the video's [mark](#number-marks-number_marks) | `"."` or `","`. When only one of the two is given and it is the video's other mark, that one becomes the free one of `.` and `,` |
 | `count` | bool | `true` | count up in beat 1; `false`: the number fades in |
-| `count_from` | float | `0` | where the count starts; with a `kind: before` comparison, its value |
+| `count_from` | float | `0` | where the count starts; with a `kind: before` comparison, its value; a number written as a power of ten fades in when this is over 1000 times it |
 | `comparison` | number \| mapping | none | a value to compare with (below); a plain number is `{value: N}` |
 | `icon` | icon | none | above the number |
 | `icon_color`, `color`, `label_color`, `context_color`, `comparison_color` | color | `primary`, `primary`, `text`, `dim`, `dim` | `color` is the number's (prefix, suffix and unit too) |
@@ -11382,17 +13419,18 @@ Numbers use the `heading` font role (serif in `light_academic`/`warm_editorial`)
 | `size` | size | 3x `title` | number size (shrunk to fit) |
 | `label_size`, `context_size`, `comparison_size` | size | `subtitle`, `caption`, `body` | |
 
-**Comparison** (`comparison: {value, label, kind, word, delta, better}`): a row under the label
+**Comparison** (`comparison: {value, label, kind, word, delta, points_unit, better}`): a row under the label
 with the change in a chip (an arrow and the delta, coloured by whether the change is good) and
 the words `vs 12% last year`.
 
 | key | default | |
 |---|---|---|
-| `value` | required | the other value, written with the same prefix, suffix, unit and decimals |
+| `value` | required | the other value, written with the same prefix, suffix, unit and decimals (a power of ten of its own when the two are far apart) |
 | `label` | `""` | words after it (`"last year"`, `"in 4K"`) |
 | `kind` | `versus` | `versus`: "vs 12%"; `before`: a before → after change, the number counts from this value ("from 12%") |
 | `word` | `vs` / `from` | the word before the other value (`""` for none; translate it in a language variant) |
-| `delta` | `difference` | the chip shows the `difference` (`+19%`, with prefix/suffix/unit), the `percent` change (`+158%`; needs a non-zero value) or `none` (no chip) |
+| `delta` | `difference` | the chip shows the `difference` (`+19 ms`, with prefix/suffix/unit; between percentages in percentage points: `+29 pp`), the `percent` change (`+158%`; needs a non-zero value) or `none` (no chip) |
+| `points_unit` | `pp` | the unit of a difference between percentages (translate it in a language variant) |
 | `better` | `higher` | which direction is good: `higher`, `lower` (costs, latency), `neither` (always neutral) |
 
 ```yaml
@@ -11402,7 +13440,7 @@ the words `vs 12% last year`.
     value: 73
     suffix: "%"
     label: "of developers use AI coding tools"
-    comparison: {value: 44, label: "in 2023"}     # chip "▲ +29%" in good_color, "vs 44% in 2023"
+    comparison: {value: 44, label: "in 2023"}     # chip "▲ +29 pp" in good_color, "vs 44% in 2023"
     context: "Survey of 12,000 developers, 2025"
   beats:
     - text: "Seventy-three percent of developers now use AI coding tools."
@@ -11416,6 +13454,233 @@ the words `vs 12% last year`.
     comparison: {value: 18, kind: before, better: lower, delta: percent}   # counts down from 18
   beats:
     - text: "Median latency fell from eighteen to twelve and a half milliseconds."
+```
+
+### `stats`
+
+Two to six key numbers shown together. Steps: one per item (the heading comes with the first): the
+number counts up, its label and comparison come with it; with `highlight`, a last step dims the
+other items and gives the number `highlight_color`. With fewer beats than items they are spread
+evenly; extra beats hold.
+[Action targets](#beat-actions): `heading`, `item<N>` (1-based), `item:<label>` (number, label and
+comparison), `value<N>` (the number alone).
+
+Every number has the same size, the largest that fits all of them, at most `size`. The grid follows
+the frame: usually two or three numbers stand in one row in 16:9, four to six in two rows; in 9:16
+up to five stand one above the other. A last row with fewer items is centred. In a row, numbers, labels
+and comparisons stand on common baselines. Labels and comparisons have one size each (1.3x in a
+vertical frame), reduced so that the numbers stand out, and below the readable size only when the
+texts do not fit at it (the render logs a warning). Where one comparison is too wide for its column,
+all of them put the words under the chip.
+
+| param | type | default | |
+|---|---|---|---|
+| `items` | list (2–6) | required | see below |
+| `heading` | str | `""` | |
+| `highlight` | int \| str | none | item (0-based index or label) that stands out in a last step |
+| `count` | bool | `true` | count up from 0, or from the comparison value with `kind: before`; `false`: the numbers fade in |
+| `color`, `highlight_color`, `label_color`, `icon_color`, `comparison_color`, `heading_color` | color | `primary`, `highlight`, `text`, `primary`, `dim`, `text` | `color`: of the numbers |
+| `good_color`, `bad_color`, `neutral_color` | color | `tertiary`, `accent`, `dim` | the change chips, as in [`stat`](#stat) |
+| `size` | size | 3x `title` | of the numbers |
+| `label_size`, `comparison_size`, `heading_size` | size | `body`, `caption`, `heading` | |
+
+An item is `{value, label, prefix, suffix, unit, decimals, icon, color, comparison}`: `value` and
+`label` are required and no two labels are the same; `icon` stands beside the label; `color` is this
+number's; the others are written as in [`stat`](#stat), `comparison` too (a number or a mapping).
+Separators are the video's [number marks](#number-marks-number_marks).
+
+```yaml
+- id: year
+  type: stats
+  params:
+    heading: "2025 in four numbers"
+    items:
+      - {value: 4.2, prefix: "$", suffix: "M", label: Revenue, comparison: {value: 3.1, label: "2024", delta: percent}}
+      - {value: 18400, label: Customers, icon: users}
+      - {value: 96, suffix: "%", label: Retention}
+      - {value: 2.1, unit: h, label: "Reply time", comparison: {value: 5, better: lower}}
+    highlight: Revenue
+  beats:
+    - text: "We earned four point two million dollars."
+    - text: "Eighteen thousand customers trust us."
+    - text: "Almost all of them stay."
+    - text: "And they get an answer in two hours."
+    - text: "Revenue is up by a third."
+```
+
+### `levels`
+
+Two to seven stacked levels: a `pyramid` (pointed at the top) or a `funnel` (wide at the top). Steps:
+one per level (the heading comes with the first), a funnel from the top down, a pyramid from the
+bottom up (`reveal_from` changes it); a rate comes with the later of its two levels. With
+`highlight`, a last step dims the other levels and the rates and outlines the chosen level in
+`highlight_color`. With fewer beats than levels they are spread evenly; extra beats hold.
+[Action targets](#beat-actions): `heading`, `level<N>` (1-based, always from the top),
+`level:<label>`, `rate<N>` (from level N to the one below it).
+
+A level's icon, label, value and text stand together: on the shape where they fit, else beside it
+with a leader line. Every level narrower than one whose texts stand beside the shape has them there
+too, in one column. All levels share one size, at most `label_size` and `text_size` (1.3x in a
+vertical frame). It is reduced to about three quarters before texts move beside the shape, and
+further, down to the readable size, where that leaves too little room. Texts that do not fit even so
+get smaller still (the render logs a warning).
+
+| param | type | default | |
+|---|---|---|---|
+| `shape` | `pyramid` \| `funnel` | required | |
+| `levels` | list (2–7) | required | from top to bottom, see below |
+| `heading` | str | `""` | |
+| `rates` | bool | `false` | `funnel`: the share of each level's value that reaches the next one, computed, with an arrow beside the shape; at most one decimal, more within one percent of 0% or 100% (`0.46%`, `99.96%`). Every level needs a `value` above 0 |
+| `widths` | `equal` \| `values` | `equal` | `equal`: the shape narrows evenly. `values` (`funnel`): the upper edge of each level is as wide as its value, but at least 12% of the widest, so very small values look alike. Every level needs a `value`, and none may be larger than the one above |
+| `reveal_from` | `top` \| `bottom` | `top`; `pyramid`: `bottom` | the end that appears first |
+| `highlight` | int \| str | none | level (0-based index from the top, or label) that stands out in a last step |
+| `unit`, `value_format` | str | `""`, the decimals the values need | as in [`pie`](#pie) |
+| `color` | color | `primary` | of the shape; each level is a little paler than the one above |
+| `highlight_color`, `rate_color`, `heading_color` | color | `highlight`, `text`, `text` | |
+| `label_color`, `text_color`, `icon_color` | color | `text`, `dim`, `primary` | beside the shape; on it, texts and icons take the color that reads there |
+| `label_size`, `text_size`, `heading_size` | size | `body`, `caption`, `heading` | `label_size`: labels and values; `text_size`: texts and rates |
+
+A level is `{label, value, text, icon, color}`: `label` is required and no two are the same; `value`
+is a number of 0 or more; `text` is a small line under them; `color` is this level's. Separators are
+the video's [number marks](#number-marks-number_marks).
+
+```yaml
+- id: sales
+  type: levels
+  params:
+    shape: funnel
+    heading: "From visit to sale"
+    levels:
+      - {label: Visitors, value: 12000}
+      - {label: Sign-ups, value: 1800, icon: user}
+      - {label: Paying, value: 240, text: "after the trial"}
+    rates: true          # 15%, 13.3%
+    highlight: Paying
+  beats:
+    - text: "Twelve thousand people visit in a month."
+    - text: "Fifteen percent of them sign up."
+    - text: "And about one in eight of those pays."
+    - text: "Those two hundred and forty pay for everything else."
+```
+
+### `ranges`
+
+One to twelve rows, each a bar from a low to a high number or from a start to an end date, over a
+shared axis: pay, temperatures, a plan of tasks. Steps: one per row (heading, axis and `now` line
+come with the first); `reveal: all` shows every row in beat 1. With `highlight`, a last step dims the
+other rows and gives the chosen bar `highlight_color`. With fewer beats than rows they are spread
+evenly; extra beats hold. [Action targets](#beat-actions): `heading`, `row<N>` (1-based),
+`row:<label>`, `mark<N>` (the mark of row N), `now`.
+
+The labels stand left of the bars and the values right of them. In a vertical frame, and where that
+would leave the bars less than 40% of the width, both stand above the bar. All labels share one
+size (1.3x in a vertical frame), reduced down to the readable size where space is short, and further
+with a warning in the render log. A bar is never too narrow to see, even one day in many years.
+
+| param | type | default | |
+|---|---|---|---|
+| `rows` | list (1–12) | required | from top to bottom, see below |
+| `heading` | str | `""` | |
+| `now` | date | none | rows of dates: a line across all rows at this date; the axis grows to include it |
+| `now_label` | str | `Now` | text above that line |
+| `highlight` | int \| str | none | row (0-based index, or label) that stands out in a last step |
+| `reveal` | `per_beat` \| `all` | `per_beat` | |
+| `show_values` | bool | numbers: `true`; dates: `false` | write `from` and `to` of each row, dates as typed |
+| `unit`, `value_format` | str | `""`, the decimals the values need | as in [`pie`](#pie); for numbers, also on the axis |
+| `x_label` | str | `""` | title under the axis |
+| `color`, `highlight_color` | color | `primary`, `highlight` | of the bars, of the highlighted one |
+| `mark_color`, `now_color` | color | `text`, `accent` | |
+| `label_color`, `value_color`, `icon_color`, `heading_color` | color | `text`, `text`, `primary`, `text` | |
+| `label_size`, `value_size`, `heading_size` | size | `body`, `caption`, `heading` | `value_size`: values, `now_label` and the texts of the axis |
+
+A row is `{label, from, to, mark, icon, color}`: `label`, `from` and `to` are required and no two
+labels are the same; `mark` is a tick on the bar; `color` is this bar's. The values are all numbers
+or all dates:
+
+- **Numbers:** `to` is larger than `from`. The axis need not start at 0.
+- **Dates:** `YYYY-MM-DD`, `YYYY-MM` or a year in quotes (`"2026"`; without quotes it is a number).
+  `to` is included: the bar ends after that day, month or year, so a task of one day has the same
+  `from` and `to`. `mark` and `now` stand in the middle of their day, month or year. The axis is
+  labelled with days (`2026-03-14`), months (`2026-03`) or years.
+
+```yaml
+- id: renovation
+  type: ranges
+  params:
+    heading: "Kitchen renovation"
+    rows:
+      - {label: Demolition, from: 2026-03-01, to: 2026-03-14}
+      - {label: Plumbing, from: 2026-03-10, to: 2026-04-05, icon: droplet}
+    now: 2026-03-20
+    highlight: Plumbing
+  beats:
+    - text: "The old kitchen comes out in two weeks."
+    - text: "The new pipes overlap with that."
+    - text: "So the plumber decides when we are done."
+
+- id: pay
+  type: ranges
+  params:
+    unit: " €"
+    rows:
+      - {label: Nurse, from: 31000, to: 47000, mark: 38000}
+      - {label: Teacher, from: 36000, to: 58000, mark: 45500}
+  beats:
+    - text: "Half of all nurses earn less than thirty-eight thousand euros."
+    - text: "Teachers start a little higher."
+```
+
+### `waterfall`
+
+How one number becomes another (gross to net pay, revenue to profit): a full bar for the start, a
+floating bar per change from where the bar before ends, and a full bar for the total. Steps: the start
+(with heading and zero line), one per entry of `steps`, the total; `reveal: all` shows every bar in
+beat 1. With `highlight`, a last step dims the other bars and gives the chosen one `highlight_color`.
+With fewer beats than bars they are spread evenly; extra beats hold. [Action targets](#beat-actions):
+`heading`, `start`, `step<N>` (1-based), `step:<label>`, `total`.
+
+The bars are columns with their labels below. In a vertical frame, and where the texts would be too
+small to read in columns, they are rows with label and number above the bar. All labels share one
+size (1.3x in a vertical frame), reduced down to the readable size where space is short, and further
+with a warning in the render log. Every number is written, so there is no axis, only a zero line; a
+sum may be negative. A bar is never too thin to see, so very small changes look alike.
+
+| param | type | default | |
+|---|---|---|---|
+| `start` | `{label, value}` | required | the first number, not 0 |
+| `steps` | list (1–8) | required | `{label, change}`: a number to add, or to take away when negative (not 0); or `{label, subtotal: true}`: a full bar with the sum so far |
+| `total` | `{label, value}` | required | the last bar, the sum. `value` is optional and checked: anything but the exact sum is an error, so leave it out when the numbers are rounded |
+| `heading` | str | `""` | |
+| `highlight` | str | none | label of the bar that stands out in a last step |
+| `reveal` | `per_beat` \| `all` | `per_beat` | |
+| `unit`, `value_format` | str | `""`, the decimals the numbers need to add up | as in [`pie`](#pie), the same for every number; changes get a sign. `vidgen validate` warns when a `value_format` rounds so that the numbers on screen do not add up |
+| `points_unit` | str | `pp` | takes the place of `%` in the changes: from 40% by −5 to 35% is `−5 pp`, percentage points (translate it in a language variant). `"%"` keeps the `%`, e.g. where every number is a share of the revenue |
+| `color` | color | `primary` | of start, subtotals and total |
+| `up_color`, `down_color` | color | `tertiary`, `accent` | of the changes that add and take away |
+| `highlight_color` | color | `highlight` | |
+| `label_color`, `value_color`, `heading_color` | color | `text` | |
+| `label_size`, `value_size`, `heading_size` | size | `body`, `body`, `heading` | `value_size`: the numbers |
+
+Labels are required, and no two bars have the same one.
+
+```yaml
+- id: pay
+  type: waterfall
+  params:
+    heading: "From gross to net"
+    unit: " €"
+    start: {label: Gross, value: 4000}
+    steps:
+      - {label: Income tax, change: -620}
+      - {label: Social security, change: -810}
+      - {label: Child benefit, change: 250}
+    total: {label: Net, value: 2820}
+  beats:
+    - text: "Your contract says four thousand euros."
+    - text: "Income tax takes six hundred and twenty."
+    - text: "Social security takes even more."
+    - text: "Child benefit gives a little back."
+    - text: "That leaves two thousand eight hundred and twenty."
 ```
 
 ### `chapter`
@@ -11435,7 +13700,7 @@ The chapter's name is its `title` param (what a chapter list or indicator shows;
 | param | type | default | |
 |---|---|---|---|
 | `title` | str | required | the chapter's name; wrapped to fit |
-| `number` | int \| str | none | an integer is shown with `number_format` (`02`); text as written (`"II"`, `"Part 2"`) |
+| `number` | int \| str | none | an integer is shown with `number_format` (`02`); text as written (`"II"`, `"Part 2"`); quote `"1:30"` and `"010"` (unquoted they are an error) |
 | `number_format` | str | `"{:02d}"` | Python format for an integer `number`: `"{}"` gives `2`, `"Part {}"` gives `Part 2` |
 | `subtitle` | str | `""` | |
 | `icon` | icon | none | above the number, or in its place |
@@ -11477,9 +13742,9 @@ remove points).
 
 | param | type | default | |
 |---|---|---|---|
-| `columns` | list (2–3) | required | `{heading, icon, tone, points}` per column (below) |
-| `heading` | str | `""` | above the columns |
-| `verdict` | str | `""` | the conclusion, shown in a last step |
+| `columns` | list (2–3) | required | `{heading, icon, tone, points}` per column (below); headings and points may have [formulas, code and bold](#formulas-code-and-bold-inside-text) |
+| `heading` | str | `""` | above the columns; may have formulas, code and bold |
+| `verdict` | str | `""` | the conclusion, shown in a last step; may have formulas, code and bold |
 | `reveal` | `columns` \| `rows` \| `all` | `columns` | |
 | `markers` | bool | `true` | check / cross / dot before each point (a point's own icon always shows) |
 | `cards` | bool | `true` | each column on a card in the theme's `surface` colour, outlined in its tone |
@@ -11518,13 +13783,21 @@ in the tone colour), `tone` (`positive`, `negative` or `neutral`, the default) a
 
 ### `table`
 
-A header and rows of cells (text or numbers), fitted to the frame, revealed row by row.
+A header and rows of cells (text, numbers, or check and x marks), fitted to the frame, revealed
+row by row. An unquoted `yes` / `no` cell is a check mark in `yes_color` / an x mark in
+`no_color`; quoted, `"yes"` is text. YAML reads unquoted `true`, `false`, `on`, `off` and `NO` the
+same way, so the first column, which names the rows, refuses them (quote `"NO"` for Norway).
 Number columns are right-aligned and formatted (`number_format`, default: the decimals the
-column needs, with thousands separators); text columns are left-aligned. Every other row is
+column needs, up to 4, with thousands separators, or without them when all are whole numbers from 1000 to 2100, such as years; set
+a format for a column that mixes tiny and large numbers); a number in marks (`"**84.2%**"`) aligns with them
+and is drawn as written, without `number_format`; columns of check and x marks only are centred; other columns are left-aligned. Every other row is
 striped in `stripe_color` (the theme's `surface`); a rule in `header_color` runs under the
 header and a thin one under the last row.
 Steps with `reveal: per_beat` (default): (1) title, header, caption and row 1, (2) row 2, ...;
 with more rows than beats they are spread evenly. `reveal: all`: the whole table in beat 1.
+`highlight` adds a last step: a translucent band lies behind that row or column and the others dim;
+the header row (for a row) or the first column (for a column) stays undimmed, because it names the
+values. For emphasis at an earlier beat use the actions `highlight` and `dim`.
 [Action targets](#beat-actions): `title`, `header`, `row<N>`, `row:<first cell>`, `col<N>`,
 `col:<header>`, `cell<R>.<C>` and `caption` (1-based; rows count below the header; a row's
 first cell as shown, e.g. `row:4K`, `cell2.3`). A `highlight` with `style: fill` lays a
@@ -11542,13 +13815,17 @@ frame holds about 3–4 columns and 12 short rows. In 9:16 rows get more vertica
 
 | param | type | default | |
 |---|---|---|---|
-| `rows` | list of lists | required | 1–30 rows of cells: text or numbers (`""` for an empty cell); every row as long as the header |
+| `rows` | list of lists | required | 1–30 rows of cells: text, numbers or `yes` / `no` marks (`""` for an empty cell); every row as long as the header; quote `"10:30"`, `"16:9"` and `"02134"` (unquoted they are an error: YAML reads other numbers); text may have [formulas, code and bold](#formulas-code-and-bold-inside-text), as in `header`, `title` and `caption` |
 | `header` | list[str] | `[]` | column headings; sets the number of columns (at most 8) |
+| `data` | mapping | none | `header` and `rows` [from a CSV file](#data-from-a-csv-file-data) instead: `{file, columns: [...]}` |
 | `title` | str | `""` | above the table |
 | `caption` | str | `""` | note under the table (e.g. the source) |
-| `align` | str \| list | `auto` | `auto` (numbers right, text left), `left`, `center`, `right`; one for all columns or one per column |
-| `number_format` | str \| list | automatic | Python format for numbers: `"{:,.1f}"`, `"{:.0%}"`, `"${:,.0f}"`, `"{:,.0f}M"`; one for all or one per column (`null` = automatic) |
+| `align` | str \| list | `auto` | `auto` (numbers right, marks centred, text left), `left`, `center`, `right`; one for all columns or one per column |
+| `number_format` | str \| list | automatic | Python format for numbers: `"{:,.1f}"`, `"{:.0%}"`, `"${:,.0f}"`, `"{:,.0f}M"`; one for all or one per column (`null` = automatic: the decimals the column needs, up to 4; a column with a longer number gets 2, or more so that none reads as a false `0` or like a different one; a smaller one is a power of ten, `3 × 10⁻⁵`; years without a thousands separator) |
 | `reveal` | `per_beat` \| `all` | `per_beat` | |
+| `highlight` | str | none | `row<N>`, `row:<first cell>`, `col<N>` or `col:<header>` (1-based) for a last step; a name that several rows or columns share is an error |
+| `highlight_color` | color | `highlight` | the highlight's band |
+| `yes_color`, `no_color` | color | `tertiary`, `accent` | check marks; x marks |
 | `zebra` | bool | `true` | stripe every other row |
 | `color`, `header_color`, `stripe_color`, `rule_color` | color | `text`, `primary`, `surface`, `dim` | cells; header text and its rule; stripes; the rule under the last row |
 | `title_color`, `caption_color` | color | `text`, `dim` | |
@@ -11574,6 +13851,18 @@ frame holds about 3–4 columns and 12 short rows. In 9:16 rows get more vertica
     - text: "The tiny model pays for its size."
       actions:
         - {highlight: "cell3.3", color: accent}
+- id: plans
+  type: table
+  params:
+    header: ["Feature", "Free", "Pro"]
+    rows:
+      - ["Export", yes, yes]          # check marks
+      - ["Shared folders", no, yes]   # an x mark, a check mark
+    highlight: "col:Pro"              # in the last beat
+  beats:
+    - text: "Both plans export your work."
+    - text: "Only Pro shares folders."
+    - text: "So a team needs Pro."
 ```
 
 ### `timeline`
@@ -11589,17 +13878,31 @@ more events than beats they are spread evenly. `reveal: all`: every event in ste
 `highlight` adds a last step: the other events dim, the chosen marker and title turn
 `highlight_color`.
 [Action targets](#beat-actions): `heading`, `axis`, `event<N>` and `event:<date>` (1-based; the
-date as shown, e.g. `event:1969`; an event is its marker, stem and text).
+`date` as written, e.g. `event:1969`; an event is its marker, stem, text and period bar).
 
 **Spacing.** `even` (default) puts the events at equal gaps. `proportional` places them by date:
 a number (`1969`, `2.5`), a year, `YYYY-MM` or `YYYY-MM-DD` (unquoted `2024-03-15` works too),
 or an event's own `at` for anything else (`"500 BC"` with `at: -500`); events must be in time
-order, and neighbours that are too close are pulled apart just enough to keep their markers
-apart.
+order. The gaps follow the dates; without periods (below), events too close for their markers or
+texts are pulled apart, as little as lets every text keep its size.
+
+**Periods.** With `spacing: proportional`, an event with `until` is a period: a bar beside the
+axis from `date` to `until`, which grows with its event. `until` is a number, a year,
+`YYYY-MM(-DD)` or `now` (the date of the `now` event); a year or month counts from its first
+day, so a bar with `until: 2024-06` ends when June begins. The date row shows both ends:
+`1939–1945`, `1991–Now` (with `now_label`); with `at`, the date stays as written. Periods that
+overlap get lanes side by side; one that starts when another ends shares its lane. The bars are
+below a horizontal axis or left of a vertical one, or opposite the texts when these all stand on
+one side. The axis reaches to the last end.
+
+With at least one period the axis is a true time scale: bar lengths are proportional to the
+durations and no event is pulled apart. Markers too close to each other shrink (a small one is a
+dot without its icon; events of one date share a dot), and a text without room at its marker
+moves aside, joined to it by a slanted line. A period too short to see is a dot.
 
 **Now.** `now` names the present event (0-based index, date or title): it gets a `now_label`
 tag ("Now") and a ring in `now_color`; later events are drawn as planned (hollow markers, a
-dashed progress line).
+dashed progress line, fainter period bars).
 
 **Fitting.** Every event's text shares one size: up to 1.2x the requested sizes (1.5x along a
 vertical axis, which has much more room) when every event has room without more wrapping, else reduced together down to the readable minimum (lint's
@@ -11609,7 +13912,7 @@ detail texts are the limit of a 9:16 frame; 3–6 read best (and stay under lint
 
 | param | type | default | |
 |---|---|---|---|
-| `events` | list (2–10) | required | `{date, title, text, icon, at}` per event, in time order (below) |
+| `events` | list (2–10) | required | `{date, until, title, text, icon, at}` per event, in time order (below) |
 | `heading` | str | `""` | above the timeline, with step 1 |
 | `orientation` | `auto` \| `horizontal` \| `vertical` | `auto` | `auto`: horizontal in landscape and square frames, vertical in portrait |
 | `sides` | `auto` \| `alternate` \| `one` | `auto` | alternate sides of the axis, or all below a horizontal / right of a vertical axis; `auto` picks the layout with the largest text (then the fewest lines) |
@@ -11619,12 +13922,12 @@ detail texts are the limit of a 9:16 frame; 3–6 read best (and stay under lint
 | `now` | int \| str | none | the present event (as `highlight`): a tag and ring; later events hollow with a dashed progress line |
 | `now_label` | str | `"Now"` | text of the tag |
 | `color`, `date_color`, `text_color` | color | `text`, `primary`, `dim` | event title, date, detail text |
-| `marker_color`, `axis_color`, `progress_color` | color | `primary`, `dim`, `primary` | markers and their icons; the axis (drawn faint); the progress line |
+| `marker_color`, `axis_color`, `progress_color` | color | `primary`, `dim`, `primary` | markers, their icons and the period bars; the axis (drawn faint); the progress line |
 | `heading_color`, `highlight_color`, `now_color` | color | `text`, `highlight`, `accent` | |
 | `size`, `date_size`, `text_size`, `heading_size` | size | `body`, `caption`, `caption`, `heading` | event title, date, detail text (all fitted together), heading |
 
-An event is `{date, title, text, icon, at}`: `date` (required; text or a number, shown above the
-title), `title` (required), `text` (a detail line, smaller and dimmer), `icon` (in the event's
+An event is `{date, until, title, text, icon, at}`: `date` (required; text or a number, shown above the
+title; quote `"10:30"`, unquoted it is an error), `until` (the end of a period, above), `title` (required), `text` (a detail line, smaller and dimmer), `icon` (in the event's
 marker) and `at` (a number: its position with `spacing: proportional` when the date is not one).
 
 ```yaml
@@ -11645,6 +13948,16 @@ marker) and `at` (a number: its position with `spacing: proportional` when the d
     - text: "The landing is still the high point."
       actions:
         - {highlight: axis, style: flash}
+- id: stations
+  type: timeline
+  params:
+    spacing: proportional
+    now: 2026
+    events:
+      - {date: 1971, until: 1986, title: "Salyut"}     # a bar from 1971 to 1986
+      - {date: 1973, until: 1979, title: "Skylab"}     # overlaps: a second lane
+      - {date: 1998, until: now, title: "ISS"}         # shown as 1998–Now
+      - {date: 2026, title: "Today"}
 ```
 
 ### `diagram`
@@ -11684,6 +13997,8 @@ icon; default `node_color`).
 arrow). The long form is `{from, to, label, style: solid | dashed, color}`. Each edge may be
 listed once, a node may not point to itself, and every id must be a node: `vidgen validate`
 reports e.g. `edges[2] (start -> shp): unknown node 'shp'; did you mean 'ship'? (nodes: ...)`.
+A label that would cover another one moves along its own edge; where there is no room, the nodes
+of a layer move apart or the gap between the layers grows.
 
 **Fitting.** Labels share one size: up to 1.3x the requested `size` when the diagram has room,
 else reduced (with the edge labels) down to the readable minimum (lint's `min_font`); per
@@ -11695,9 +14010,9 @@ narrow frame; long chains do).
 
 | param | type | default | |
 |---|---|---|---|
-| `nodes` | list (1–30) | required | node ids, or `{id, label, shape, icon, color}` (above) |
-| `edges` | list (≤ 60) | `[]` | `"a -> b"`, `"a -> b: label"`, `"a --> b"`, `"a -> b -> c"`, or `{from, to, label, style, color}` |
-| `heading` | str | `""` | above the diagram, with step 1 |
+| `nodes` | list (1–30) | required | node ids, or `{id, label, shape, icon, color}` (above); labels may have [formulas, code and bold](#formulas-code-and-bold-inside-text) |
+| `edges` | list (≤ 60) | `[]` | `"a -> b"`, `"a -> b: label"`, `"a --> b"`, `"a -> b -> c"`, or `{from, to, label, style, color}`; labels may have formulas, code and bold |
+| `heading` | str | `""` | above the diagram, with step 1; may have formulas, code and bold |
 | `direction` | `auto` \| `LR` \| `TB` | `auto` | layers left to right or top to bottom; `auto`: `LR` in landscape and square frames, `TB` in portrait |
 | `routing` | `curved` \| `straight` \| `orthogonal` | `curved` | smooth S-curves, straight lines, or right angles (each edge in its own lane) |
 | `reveal` | `nodes` \| `layers` \| `all` | `nodes` | ignored when `steps` is given |
@@ -11747,33 +14062,46 @@ with a **token** (a dot, or an icon) that travels from stage to stage. Stages st
 16:9 and square frames, in two rows when that keeps the text clearly larger (the second row runs
 back, "snaking"; typical for 6–8 stages), and in a column in 9:16 (`layout` overrides). Each
 stage is a card with its label, an optional icon and an optional detail line; connectors with
-arrowheads join them.
+arrowheads join them. For a cycle (water, cells, seasons, plan–do–check–act) write
+`layout: circle`: the cards stand on a ring, stage 1 at the top and the rest clockwise, joined by
+arcs of the ring, with an optional text (`center`) in the middle.
 Steps with `reveal: per_beat` (default): (1) heading, `input` and stage 1 (the token arrives at
 it), (2) the connector to stage 2 grows while the token travels along it and stage 2 appears, ...;
 the `output` comes with the last stage. The stage where the token is is the **active** one: its
 outline and icon turn `active_color`, and the previous stage returns to normal. `loop: true` adds
 an arrow from the last stage back to the first (below a row, beside a column) and a last step in
 which the token follows it. `reveal: all` shows the whole pipeline in step 1; the following steps
-only move the token, one stage per step. With more steps than beats they are spread evenly.
+only move the token, one stage per step. With more stages than beats they are spread evenly.
 While travelling, the token passes behind the stage it leaves and waits in front of the next
 one, on its connector's arrowhead.
 [Action targets](#beat-actions): `heading`, `input`, `stage<N>` (1-based), `stage:<label>`,
-`connector<N>` (from stage N to N+1), `loop`, `output` and `token` (those the pipeline has).
+`connector<N>` (from stage N to N+1), `loop`, `output`, `token` and, in a circle, `center` (those
+the pipeline has).
+
+**A circle** always has its closing arrow: `loop` is set for you, so *n* stages take *n* + 1 steps,
+and the last step brings the token back to stage 1. `center` comes with step 1, at the size of
+the stage labels. `input`, `output`, `loop_label`, `token_label` and `loop: false` are errors with
+`layout: circle`; `auto` never picks a circle. `row`, `snake` and `column` have no `center`.
 
 **Fitting.** Stage texts share one size: up to 1.2x the requested sizes (1.5x in a column)
 when the pipeline has room without more wrapping, else reduced together down to the readable minimum (lint's `min_font`); `input`/`output`
 labels stand above their arrows (above and below a column). A pipeline that still does not fit
 is scaled down and a warning says so: shorten the texts or split it into two scenes. Short
 labels with an optional detail line read best; 3–5 stages with details fit a 16:9 row.
+A circle is drawn as round as its cards allow (one axis up to 2.2x the other). At the readable
+size, stages with an icon and one long word (`Condensation`) fit up to 6 under a heading in 16:9,
+8 without one, and 2, 3, 4 or 6 in 9:16; with short words (`Plan`) up to 7 under a heading in both
+frames.
 
 | param | type | default | |
 |---|---|---|---|
 | `stages` | list (2–8) | required | a label, or `{label, icon, text}` per stage (labels must differ) |
 | `heading` | str | `""` | above the pipeline, with step 1 |
-| `layout` | `auto` \| `row` \| `snake` \| `column` | `auto` | `auto`: a column in portrait frames, else a row (two snaking rows when that keeps the text 10 % larger) |
+| `layout` | `auto` \| `row` \| `snake` \| `column` \| `circle` | `auto` | `auto`: a column in portrait frames, else a row (two snaking rows when that keeps the text 10 % larger); `circle`: a cycle on a ring (above) |
 | `reveal` | `per_beat` \| `all` | `per_beat` | `all`: the whole pipeline in step 1, then the token moves one stage per step |
-| `loop` | bool | `false` | an arrow from the last stage back to the first; the token follows it in a last step |
-| `loop_label` | str | `""` | text on the loop arrow (`repeat`, `next batch`); needs `loop` |
+| `loop` | bool | `false` | an arrow from the last stage back to the first; the token follows it in a last step; always on in a circle |
+| `loop_label` | str | `""` | text on the loop arrow (`repeat`, `next batch`); needs `loop`, not in a circle |
+| `center` | str | `""` | text in the middle of the ring, in `label_color`; needs `layout: circle` |
 | `input`, `output` | str | `""` | what goes in / comes out, with an arrow into the first / from the last stage |
 | `token` | bool | `true` | the travelling token |
 | `token_icon` | icon | none | draw the token as this icon in a small disc instead of a dot |
@@ -11802,6 +14130,206 @@ labels with an optional detail line read best; 3–5 stages with details fit a 1
     - text: "And a courier ships it to your door."
       actions:
         - {highlight: token, style: flash}
+```
+
+```yaml
+- id: water
+  type: process
+  params:
+    heading: "The water cycle"
+    layout: circle
+    center: "Powered by the sun"
+    stages:
+      - {label: "Evaporation", icon: sun}
+      - {label: "Condensation", icon: cloud}
+      - {label: "Rain", icon: cloud-rain}
+      - {label: "Runoff", icon: waves-horizontal}
+  beats:
+    - text: "The sun turns sea water into vapour."
+    - text: "High up, the vapour cools into clouds."
+    - text: "The drops fall as rain."
+    - text: "Rivers carry the water back to the sea."
+    - text: "And it all starts again."
+```
+
+### `sequence`
+
+Who sends what to whom, in order (a sequence diagram): 2–5 **participants** stand across the top,
+in 16:9 and in 9:16, each with a lifeline, and 1–12 **messages** are arrows between the lifelines,
+from top to bottom. Use it when the order of an exchange matters: a login, a payment, a protocol,
+a conversation between services. For how parts connect, use [`diagram`](#diagram).
+Steps with `reveal: per_beat` (default): (1) heading, participants with their lifelines and
+message 1, (2) message 2, ...: step *i* is message *i*. `reveal: all` shows everything in step 1.
+A `highlight` adds a last step: the listed targets turn `highlight_color` (outlines, icons,
+arrows; texts keep their colour) and the rest dims.
+[Action targets](#beat-actions): `heading`, `participant:<id>` and `message<N>` (1-based).
+Revealing a message early (`{reveal: message3}`) brings the participants too.
+
+**Participants** are written as their id (`- Alice`: the id is also the label) or as
+`{id, label, icon}`: `id` (letters, digits, spaces, `_`, `.`, `-`), `label` (the text, wrapped;
+default the id) and `icon` (beside the label, or above it where width is short).
+
+**Messages** use a shorthand: `"a -> b: text"`, `"a --> b: text"` (dashed: a reply) or
+`"a -> a: text"` (to itself: a loop beside the lifeline). The text is everything after the first
+`:`. **Write them in quotes**: YAML reads a bare `- app -> auth: login` as a mapping, and
+`vidgen validate` says so. The long form is `{from, to, label, style: solid | dashed}`. The same
+pair may exchange any number of messages.
+
+**Fitting.** A text stands over its arrow and may be wider than it; it stays inside the frame.
+Texts share one size factor: up to 1.3x the requested sizes when there is room, else reduced down
+to the readable minimum (lint's `min_font`). Participants whose labels would get too small side by
+side stand on two alternating levels (typical for four or five in 9:16). A sequence that still does
+not fit is scaled down and a warning says so: split it into two scenes or shorten the labels. With
+one-line texts, 16:9 holds about 9 messages under a heading (11 without one) and 9:16 all 12.
+
+| param | type | default | |
+|---|---|---|---|
+| `participants` | list (2–5) | required | left to right: ids, or `{id, label, icon}` (above) |
+| `messages` | list (1–12) | required | in order: `"a -> b: text"`, `"a --> b: text"`, `"a -> a: text"`, or `{from, to, label, style}` |
+| `heading` | str | `""` | above the participants, with step 1 |
+| `reveal` | `per_beat` \| `all` | `per_beat` | one message per step, or everything in step 1 |
+| `highlight` | list[str] | `[]` | targets marked in a last step: `message<N>`, `participant:<id>` |
+| `participant_color`, `label_color` | color | `primary`, `text` | box outline / tint / icon; label text |
+| `lifeline_color` | color | `dim` | the line under each participant |
+| `arrow_color`, `message_color` | color | `primary`, `text` | arrows; message texts |
+| `heading_color`, `highlight_color` | color | `text`, `highlight` | |
+| `size`, `message_size`, `heading_size` | size | `body`, `caption`, `heading` | participant labels and message texts are fitted together |
+
+```yaml
+- id: login
+  type: sequence
+  params:
+    heading: "How a login works"
+    participants:
+      - {id: app, label: "App", icon: smartphone}
+      - {id: auth, label: "Auth server", icon: lock}
+      - {id: db, label: "Database", icon: database}
+    messages:
+      - "app -> auth: Email and password"
+      - "auth -> db: Find the user"
+      - "db --> auth: Password hash"
+      - "auth -> auth: Compare the hashes"
+      - "auth --> app: Session token"
+    highlight: [message1, message5]    # what the app sees, in a last step
+  beats:
+    - text: "The app sends the email and password."
+    - text: "The server looks the user up."
+    - text: "The database returns the stored hash."
+    - text: "The server compares the two hashes."
+    - text: "They match, so the app gets a session token."
+    - text: "The app itself sees only two messages."
+```
+
+### `chat`
+
+A conversation in messages: bubbles at the left or the right by **person**, one per step. Use it for
+what people write to each other: a scam, a support case, a dialogue in short lines. For services that
+exchange requests use [`sequence`](#sequence).
+Steps: (1) title and message 1, (2) message 2, ...: step *i* is message *i*. The messages stand below
+one another from the top; when the next one no longer fits, the older ones move up and leave, so that
+only whole messages show. A `highlight` adds a last step: the listed messages get an outline and the
+rest dims.
+[Action targets](#beat-actions): `title` and `message<N>` (1-based). An action on a message that has
+left, or a `highlight` of it, moves the conversation back to it. `{reveal: message4}` shows message 4
+early at its own place and leaves the gap for message 3.
+
+**People** are written as their id (`- Ana`: the id is also the name) or as `{id, label, icon, side}`:
+`id` (letters, digits, spaces, `_`, `.`, `-`), `label` (the name, default the id), `icon` beside it and
+`side: left | right` (default: the first person left, the others right). Name and icon stand above the
+first of several messages in a row by one person, and above the topmost one on screen once that first has left.
+
+**Messages** are `"bank: text"`: the text is everything after the first `:`. **Write them in quotes**:
+YAML reads a bare `- bank: text` as a mapping, and `vidgen validate` says so. The long form is
+`{from, text, typing}`; `typing: true` shows three dots in the message's place first, within the same
+step (up to 2.2 s, so give that beat a longer line).
+
+**Fitting.** A bubble is at most 72 % as wide as the conversation (85 % in 9:16). Where the whole
+conversation then fits, the text is up to 1.3x larger or down to 0.86x of `size`; else it keeps its
+size and the messages move up. Long messages shrink the text until each fits together with the one
+before it, down to the readable minimum (lint's `min_font`); a message that does not fit even alone is
+drawn smaller and a warning says so. With a title and one-line texts, 16:9 shows about 4 messages at
+once and 9:16 about 7. Lint's `max_words` (40) counts all messages on screen: write them short.
+
+| param | type | default | |
+|---|---|---|---|
+| `people` | list (1–6) | required | ids, or `{id, label, icon, side}` (above) |
+| `messages` | list (1–30) | required | in order: `"bank: text"`, or `{from, text, typing}` |
+| `title` | str | `""` | above the conversation, with step 1 |
+| `highlight` | list[str] | `[]` | messages marked in a last step: `message<N>` |
+| `size` | size | `body` | message text (1.1x in a vertical frame) |
+
+```yaml
+- id: scam
+  type: chat
+  params:
+    title: "How a bank scam starts"
+    people:
+      - {id: bank, label: "Unknown number", icon: phone}
+      - {id: you, label: "You", icon: user}
+    messages:
+      - "bank: Your account is locked. Reply now."
+      - "you: Oh no! What do I do?"
+      - {from: bank, text: "Send me the code we texted you.", typing: true}
+      - "you: Here it is: 481 502"
+    highlight: message3
+  beats:
+    - text: "The message sounds urgent."
+    - text: "You answer before you think."
+    - text: "Then they ask for the code."
+    - text: "You send it."
+    - text: "No bank asks for that code."
+```
+
+### `quiz`
+
+A question with 2–4 options, time to think, then the right answer. It needs **at least two beats**:
+the first shows the question, then the options, undecided; beats between hold the picture; the last
+beat gives the answer: the right card turns `correct_color` and gets a check mark, the others dim,
+and the `explanation` appears.
+[Action targets](#beat-actions): `question`, `option<N>` (1-based) and `explanation`.
+
+**Thinking time.** A `pause` of 1 s or more on the beat before the last (`{text: ..., pause: 4}`)
+shows a countdown during that silence: a ring that runs out, with the seconds left in it. No
+countdown without a `pause`, or when the last beat overlaps the one before.
+
+**Answer.** A number counts from 1: `answer: 2` is `option2`, badge B. The option's exact text works
+too and follows its translation. Where the options are numbers (`["2", "3", "4"]`), write the text in
+quotes, with its marks: `answer: "3"`, `answer: "$3$"`; a bare `answer: 3` is an error there.
+
+**Layout.** Question on top; the options are cards with badges A–D: stacked in 9:16; in 16:9 and 1:1
+in one row, 2 x 2 or stacked, whichever keeps the text large and in few lines. The countdown and then
+the explanation stand under them. All texts share one factor, from 1.3x the requested sizes down to
+the readable minimum, and nothing moves during the scene.
+
+**Thumbnail.** `thumbnail: {scene: check}` uses the scene's last beat, which shows the answer; write
+`thumbnail: {scene: check, beat: 1}` to show the open question.
+
+**Viewers who answer.** On the page of [`vidgen player`](#player-page-vidgen-player) the video stops at each quiz until
+the viewer has chosen an option, and counts the right answers.
+
+| param | type | default | |
+|---|---|---|---|
+| `question` | str | required | may have [formulas, code and bold](#formulas-code-and-bold-inside-text) |
+| `options` | list[str] (2–4) | required | different, non-empty texts, in quotes; may have [formulas, code and bold](#formulas-code-and-bold-inside-text) |
+| `answer` | int \| str | required | number from 1, or the option's exact text, marks included |
+| `explanation` | str | `""` | shown with the answer, under the options; may have [formulas, code and bold](#formulas-code-and-bold-inside-text) |
+| `color`, `question_color`, `explanation_color` | color | `text` | |
+| `badge_color` | color | `primary` | badges and card outlines |
+| `correct_color` | color | `tertiary` | the right card in the answer |
+| `countdown_color` | color | `highlight` | |
+| `size`, `question_size`, `explanation_size` | size | `body`, `subtitle`, `body` | |
+
+```yaml
+- id: check
+  type: quiz
+  params:
+    question: "Which planet is hottest?"
+    options: ["Mercury", "Venus", "Mars"]
+    answer: 2
+    explanation: "Its CO2 traps heat"
+  beats:
+    - {text: "Which planet is the hottest?", pause: 4}
+    - text: "Venus. Its thick air traps the heat."
 ```
 
 ### `network`
@@ -13749,7 +16277,8 @@ seeded null background (`background` variants, default 2400, spread over the aut
 GRCh38 lengths; `inflation` λ to mimic stratification) and your peaks, each a lead variant with the
 variants around it in linkage disequilibrium (r² falling with distance; a neighbour's z = r·z<sub>lead</sub> +
 √(1 − r²)·ε). Synthetic data is written **simulated data** on the plot. p-values may be numbers or
-strings (`"3e-450"` beyond floating point); positions in bp or text (`53.8 Mb`, `420 kb`).
+strings (`"3e-450"` beyond floating point); positions in bp or text (`53.8 Mb`, `420 kb`). The `data:`
+file is UTF-8; a byte order mark is accepted.
 
 ```yaml
 - id: gwas
@@ -13808,7 +16337,7 @@ Steps: (1) logo, icon and title, (2) lines. Fades out over 1 s.
 |---|---|---|---|
 | `title` | str | `""` | at least one of `title`, `lines`, `logo`, `icon` |
 | `lines` | list[str] | `[]` | links, credits; short lines shrink together instead of wrapping |
-| `logo` | str | none | image file in the project (checked by `vidgen validate`) |
+| `logo` | str | none | image file in the project (checked by `vidgen validate`). An `.svg` is drawn as shapes in its own colours; what it paints in `currentColor` is black, so it disappears on a dark background: write the colour into the file |
 | `icon` | icon | none | icon above the title (below the logo, if both) |
 | `icon_color` | color | `primary` | |
 | `title_color`, `color` | color | `highlight`, `text` | |
@@ -13828,19 +16357,47 @@ Steps: (1) logo, icon and title, (2) lines. Fades out over 1 s.
 ### `text_card`
 
 One block of text, wrapped to fit, faded in at the first beat and held (no fade-out).
-[Action targets](#beat-actions): `text`.
+[Action targets](#beat-actions): `text`, `sentence<N>` (with `build: sentences`), `mark<N>` (the Nth
+entry of `highlight`).
 
 | param | type | default | |
 |---|---|---|---|
-| `text` | str | required | |
+| `text` | str | required | may have [formulas, code and bold](#formulas-code-and-bold-inside-text) |
 | `size` | size | `title` | |
 | `color` | color | `text` | |
+| `highlight` | list (≤ 12) | `[]` | key words, or `{text, color, occurrence}`; `color`: `highlight`, or `accent` when the card has the highlight color |
+| `build` | `all` \| `sentences` | `all` | the whole text at once, or one sentence per beat |
+
+**Key words** are whole words exactly as in the text, as the marks of an [`excerpt`](#excerpt):
+`occurrence: 2` picks one of several, entries may not overlap, and in a
+[translation](#languages-and-translations) each entry has the words of the translated text. A key word
+changes color when the voice says it, in the beat that shows it or a later one; entries with the same
+words take one saying after another. Words the voice never says as written (`77%`, spoken
+"seventy-seven percent") and those of a silent scene have their color from the start. The change is a
+[`highlight` action](#beat-actions).
+
+**`build: sentences`** lays out the whole text first, so nothing moves. Sentence N fades in at beat N
+and the ones before it dim to half; a closing step brings them all back, at the first beat after the
+last sentence, or in that sentence's beat when none follows. With fewer beats than sentences, or in a
+silent scene, the steps are spread evenly. A sentence ends at `.`, `!`, `?` or `…` before a word
+without a small first letter (not after "Dr.", in "3.5" or in the German "3. Oktober"), and at the
+marks of Arabic, Hindi, Chinese and Japanese. A text without such ends that has several lines appears
+line by line.
 
 ```yaml
 - id: question
   type: text_card
   params: {text: "Over-parameterized?", color: accent}
   duration: 2
+- id: finding
+  type: text_card
+  params:
+    text: "Most weights are never used. The answers stay correct without them."
+    build: sentences
+    highlight: [never used, {text: "correct", color: tertiary}]
+  beats:
+    - text: "Most of a model's weights are never used."
+    - text: "Take them away, and the answers stay correct."
 ```
 
 ### `stage`
@@ -16095,7 +18652,7 @@ GUS (glad): There it is! [jumps] I left my song in that crate.
   ElevenLabs every character keeps the base `voice_id` and a `# TODO:` says to set one, naming
   each character's voice kind.
   A character who speaks or is named by a direction in a scene is on that scene's stage.
-- **Defaults**: 1920x1080 (preview 854x480), `theme: {preset: soft_pastel}`, the Kokoro narrator
+- **Defaults**: 1920x1080 (the preview follows `format`), `theme: {preset: soft_pastel}`, the Kokoro narrator
   `bf_emma` at speed 0.85, `narration: {pad: 0.7}`, `auto_direct: true`; front matter keys win.
 - **`--cast FILE`**: an [include file](#shared-casts-and-sets-include-and-sets) of a series
   (`characters`, `voices`, `sets`). The project `include:`s it (its path from the project folder)
@@ -16134,7 +18691,10 @@ one, `walk_to` / `run_to` placeholder spots on movement verbs), a modest `ambien
 card in the story's mood (dark and neon at night, warm when cosy), an end card, a music bed from
 mood words, captions in the speakers' colours and `auto_direct`. Besides `video.yaml` it
 writes `story_draft.md`: every decision, each line's speaker with its confidence and method, and a
-TODO checklist (beats with a doubtful speaker carry a `# TODO:`). `--json` returns the paths, the
+TODO checklist (beats with a doubtful speaker carry a `# TODO:`). An existing `story_draft.md` is kept:
+the report is then the first free `story_draft_2.md`, `story_draft_3.md`, ... `--force` replaces
+`story_draft.md`, but never the story itself or a numbered report; an `--out` whose config file is the
+story is refused. `--json` returns the paths, the
 report's text, the cast, the scenes and every line of dialogue (`speaker`, `confidence`, `method`).
 
 #### A random cast (`vidgen cast`)
@@ -17008,11 +19568,11 @@ the one key that names an action).
 
 | key | default | |
 |---|---|---|
-| `action` | required | `reveal`, `dim`, `highlight`, `zoom`, `pan`, `follow`, `transform`, `callout`, `sfx`, `particles`, `say`, `look_at`, `turn`, `emote`, `pose`, `react`, `walk_to`, `run_to`, `enter`, `exit`, `gesture`, `jump`, `keyframes`, `move_along`, `pick_up`, `hold`, `put_down`, `give`, `throw`, `open`, `close`, `let_go`, `pour`, `switch_on`, `switch_off`, `knock`, `drop_fruit`, `birds`, `sit_on`, `lean_on`, `stand_up`, `lie_on`, `use`, `step_aside`, `get_in`, `ride_to`, `get_out`, `drive_to`, `sail_to`, `lift_off`, `light`, `time_of_day`, `wind`, `blow_away`, `effect`, `host_point`, `host_look`, `host_react`, `host_move`, `host_enter`, `host_exit`, `build`, `raise`, `lower`, `explode`, `collapse`, `flow`, `focus`, `relabel`, `form_gametes`, `fill`, `count`, `ratio`, `chi_square`, `deduce`, `analyse`, `risk`, `cross_over`, `measure`, `rearrange`, `mutate`, `scan`, `cleave`, `repair`, `run`, `simulate`, `resample`, `regional`, or a project action (`vidgen list-scenes` lists them) |
+| `action` | required | `reveal`, `dim`, `highlight`, `zoom`, `pan`, `follow`, `transform`, `callout`, `mark_as`, `connect`, `press`, `sfx`, `particles`, `say`, `look_at`, `turn`, `emote`, `pose`, `react`, `walk_to`, `run_to`, `enter`, `exit`, `gesture`, `jump`, `keyframes`, `move_along`, `pick_up`, `hold`, `put_down`, `give`, `throw`, `open`, `close`, `let_go`, `pour`, `switch_on`, `switch_off`, `knock`, `drop_fruit`, `birds`, `sit_on`, `lean_on`, `stand_up`, `lie_on`, `use`, `step_aside`, `get_in`, `ride_to`, `get_out`, `drive_to`, `sail_to`, `lift_off`, `light`, `time_of_day`, `wind`, `blow_away`, `effect`, `host_point`, `host_look`, `host_react`, `host_move`, `host_enter`, `host_exit`, `build`, `raise`, `lower`, `explode`, `collapse`, `flow`, `focus`, `relabel`, `form_gametes`, `fill`, `count`, `ratio`, `chi_square`, `deduce`, `analyse`, `risk`, `cross_over`, `measure`, `rearrange`, `mutate`, `scan`, `cleave`, `repair`, `run`, `simulate`, `resample`, `regional`, or a project action (`vidgen list-scenes` lists them) |
 | `target` | required | a target name, a list of names, or a pattern with `*` / `?` (`bar:*`, `item?`) that must match at least one (`callout` with an `area` and `pan` with `to` need none) |
 | `at` | `0` | when: a fraction of the beat's narration (`0` ≤ at < `1`), or a word the beat says, `"@gradient"` ([below](#actions-on-a-spoken-word)) |
-| `until` | none | a later beat of the same scene: the action lasts until that beat (`dim`, `highlight`, `callout`, `say`, `react`, `look_at`, `turn`, `emote`, `pose`: undone when it starts; `zoom`: the camera is back when it starts; `pan`: the camera moves back when it starts; `follow`: the camera stops following when it starts; `keyframes`, `move_along`: the target moves back) |
-| `run_time` | the action's | seconds the animation takes (`reveal` / `callout` / `pose` 0.8, `dim` / `highlight` / `react` 0.6, `zoom` / `transform` / `follow` 1.0, `pan` 1.5, `look_at` / `emote` 0.5, `say` (the bubble) / `turn` / `effect` (the pop) 0.4, `jump` 0.6 (with `to` on a level: its run-up, crouch, flight and landing), `gesture` per gesture (1.2 for `point`), `walk_to` / `run_to` / `enter` / `exit` as long as the distance needs at their `speed`, `keyframes` until its last key, `move_along` 2.0 or its path's length at its `speed`, `pick_up` / `give` 1.2, `put_down` / `sit_on` 1.0, `lean_on` / `stand_up` 0.8, `lie_on` 1.2, `use` 3.0, `get_in` 1.0, `get_out` 0.9, `ride_to` as long as the distance needs at its `speed`, `drive_to` / `sail_to` as long as the way needs at their `speed`, `lift_off` 4.0, `hold` 0.4, `open` / `close` 0.6, `throw` 0.95–2.1 by the distance, `light` / `wind` 2.0 (the fade), `time_of_day` 6.0 (the fade), `blow_away` by the distance and the wind (0.6–6), `let_go` by how far the balloons rise (1–6), `pour` 2.0; a zoom takes as long again to come back) |
+| `until` | none | a later beat of the same scene: the action lasts until that beat (`dim`, `highlight`, `callout`, `mark_as`, `connect`, `press`, `say`, `react`, `look_at`, `turn`, `emote`, `pose`: undone when it starts; `zoom`: the camera is back when it starts; `pan`: the camera moves back when it starts; `follow`: the camera stops following when it starts; `keyframes`, `move_along`: the target moves back) |
+| `run_time` | the action's | seconds the animation takes (`reveal` / `callout` / `connect` / `pose` 0.8, `dim` / `highlight` / `mark_as` / `react` 0.6, `zoom` / `transform` / `follow` 1.0, `pan` 1.5, `press` 0.6 + 0.4 per chord, `look_at` / `emote` 0.5, `say` (the bubble) / `turn` / `effect` (the pop) 0.4, `jump` 0.6 (with `to` on a level: its run-up, crouch, flight and landing), `gesture` per gesture (1.2 for `point`), `walk_to` / `run_to` / `enter` / `exit` as long as the distance needs at their `speed`, `keyframes` until its last key, `move_along` 2.0 or its path's length at its `speed`, `pick_up` / `give` 1.2, `put_down` / `sit_on` 1.0, `lean_on` / `stand_up` 0.8, `lie_on` 1.2, `use` 3.0, `get_in` 1.0, `get_out` 0.9, `ride_to` as long as the distance needs at its `speed`, `drive_to` / `sail_to` as long as the way needs at their `speed`, `lift_off` 4.0, `hold` 0.4, `open` / `close` 0.6, `throw` 0.95–2.1 by the distance, `light` / `wind` 2.0 (the fade), `time_of_day` 6.0 (the fade), `blow_away` by the distance and the wind (0.6–6), `let_go` by how far the balloons rise (1–6), `pour` 2.0; a zoom takes as long again to come back) |
 
 **Targets** depend on the scene type (`vidgen list-scenes` prints them as `targets:`). Every
 built-in type has some; `<N>` counts from 1 (`item1`, `item2`...), `<text>`/`<label>`/`<name>`
@@ -17024,17 +19584,18 @@ a title card, a `transform` of a bar).
 | scene type | targets | useful actions | notes |
 |---|---|---|---|
 | `title` | `icon`, `kicker`, `title`, `subtitle`, `authors` | reveal, dim, highlight | those the card has |
-| `text_card` | `text` | highlight, zoom | |
+| `text_card` | `text`, `sentence<N>`, `mark<N>` | highlight, zoom, dim | `sentence<N>` with `build: sentences`; `mark<N>` the words of a `highlight` entry |
 | `bullets` | `heading`, `item<N>`, `item:<text>` | reveal, dim, highlight, zoom, transform | an item is its row (marker, icon, text) |
 | `icon_grid` | `heading`, `item<N>`, `item:<label>` | reveal, dim, highlight, zoom, transform | an item is its icon, label and sublabel |
-| `bar_chart` | `title`, `bar<N>`, `bar:<label>`, `change<N>` | reveal, dim, highlight, zoom | a bar with its value and category labels; a `box` sits on the axis; `change<N>` is every bar, revealing it plays that change |
-| `line_chart` | `title`, `axes`, `series<N>`, `series:<name>`, `point:<name>@<x>`, `change<N>` | reveal, dim, highlight, zoom, trace | a series is its line, markers and end label; `point:sparse@8`; `change<N>` is the axes and lines, revealing it plays that change; `trace` a series to sweep a cursor along it |
+| `bar_chart` | `title`, `bar<N>`, `bar:<label>`, `line<N>`, `line:<label>`, `change<N>`, `difference`, `series<N>`, `series:<name>`, `bar:<name>@<label>` | reveal, dim, highlight, zoom | with `series` only `title` and the last three; a bar with its value and category labels; a `box` sits on the axis; `line:<label>` a reference line with its label; `change<N>` is every bar, revealing it plays that change; `difference` the bracket with its text |
+| `line_chart` | `title`, `axes`, `series<N>`, `series:<name>`, `point:<name>@<x>`, `line<N>`, `line:<label>`, `event<N>`, `event:<label>`, `period<N>`, `period:<label>`, `forecast`, `change<N>` | reveal, dim, highlight, zoom, trace | a series is its line, markers and end label; `point:sparse@8`; `line:<label>` a reference line with its label; `event:<label>`, `period:<label>` a mark on the x axis with its label; `forecast` the dashed part of the lines; `change<N>` is the axes and lines, revealing it plays that change; `trace` a series to sweep a cursor along it |
 | `scatter` | `title`, `axes`, `legend`, `series<N>`, `series:<name>`, `point:<series>@<N>`, `point:<series>@<label>`, `trend`, `trend:<series>` | reveal, dim, highlight, zoom | a point is its marker and label; `point:ours@2` is the 2nd point written; `legend` with several series, `trend:` with `trend: each` |
-| `histogram` | `title`, `axes`, `legend`, `bin<N>`, `bin:<range>`, `compare`, `mean`, `median` | reveal, dim, highlight, zoom | `bin:10-20` names a bin by its edges; `legend` and `compare` with `compare`; `mean` / `median` when set |
+| `histogram` | `title`, `axes`, `legend`, `bin<N>`, `bin:<range>`, `compare`, `mean`, `median` | reveal, dim, highlight, zoom | `bin:10-20` names a bin by its edges, `bin:3` by its whole number; `legend` and `compare` with `compare`; `mean` / `median` when set |
 | `plot` | `title`, `axes`, `panel<N>`, `legend`, `series<N>`, `series:<name>`, `errors:<name>`, `fit<N>`, `fit:<name>`, `residuals<N>`, `residuals:<name>`, `annotation<N>`, `annotation:<id>` | fit, annotate, reveal, dim, highlight, zoom, callout | a series is its line runs, markers or bars (its legend entry comes with it); `errors:m` the error bars of series `m`; `fit1` / `fit:decay` a fit's band, curve, parameter box and residual panel; `residuals1` / `residuals:decay` the residual panel alone (revealed on its own word, it no longer comes with the fit); `annotation2` / `annotation:peak` an annotation's mark and text; `axes` every panel's axes, ticks and titles, `panel2` the second panel's (with several panels); `legend` when one is drawn |
+| `box_plot` | `title`, `box<N>`, `box:<name>`, `median<N>`, `median:<name>`, `outliers<N>`, `outliers:<name>` | reveal, dim, highlight, zoom | a box is the whole group: name, box, whiskers and dots (a `box` frames the box alone); `outliers1` only when group 1 has outliers; `{reveal: outliers1, at: "@word"}` or `reveal: median1` shows them on that word (the scene then leaves them to the action) |
 | `mass_spectrum` | `title`, `axes`, `panel<N>`, `legend`, `series<N>`, `series:<name>`, `errors:<name>`, `fit<N>`, `fit:<name>`, `residuals<N>`, `residuals:<name>`, `annotation<N>`, `annotation:<id>` | grow, fit, annotate, reveal, zoom, highlight | the plot's: `series:simulated data` the filling histogram (and its readout), `fit:fit` the peak fit, `residuals:fit` the data − background panel (`subtract`), `annotation:significance` the note on the significance and its p-value; `grow` with `to:` a number of events |
 | `decay_chain` | `title`, `caption`, `chain`, `decay<N>`, `particle:<n>`, `particle:<particle>`, `lifetime:<particle>` | reveal, highlight, dim, callout | `decay2` the second decay's arrows, fraction and products; `particle:mu+` a particle (with its lifetime lines); `lifetime:mu+` its τ and cτ |
-| `branching` | `title`, `bar<N>`, `bar:<label>`, `change<N>` | reveal, dim, highlight, zoom | the bar chart's: `bar:γγ`, `bar:hadrons` a mode's bar and labels |
+| `branching` | `title`, `bar<N>`, `bar:<label>`, `line<N>`, `line:<label>`, `change<N>` | reveal, dim, highlight, zoom | the bar chart's: `bar:γγ`, `bar:hadrons` a mode's bar and labels |
 | `branching_pie` | `title`, `slice<N>`, `slice:<label>`, `center`, `legend` | reveal, dim, highlight, zoom | the pie's: `slice:hadrons` a mode's wedge and label |
 | `calculation` | `title`, `table`, `symbol:<name>`, `row:<name>`, `calc<N>`, `calc:<name>`, `formula<N>`, `substitution<N>`, `result<N>`, `result:<name>`, `conversion<N>` | substitute, compute, convert, reveal, highlight, dim | `symbol:G` the symbol in the table and in the lines on screen (its substituted value too); `row:G` its table row (a result's row joins the table when the next calculation starts); `calc2` / `calc:v` a whole calculation; `substitute: calc1` (`compute`, `convert`) shows that step with the ones before it; `reveal: formula2` shows a formula |
 | `orbit` | `title`, `frame`, `central`, `body:<name>`, `orbit:<name>`, `geometry:<name>`, `foci:<name>`, `axes:<name>`, `periapsis:<name>`, `apoapsis:<name>`, `sectors:<name>`, `velocity:<name>`, `cannon`, `shot:<n>`, `burn:<n>`, `transfer`, `phase`, `asymptotes`, `turn`, `v_inf`, `motion`, `atmosphere`, `vectors`, `v_before`, `v_after`, `lagrange`, `lagrange:<L>`, `zero_velocity`, `rotation`, `barycentre`, `conjunctions`, `pointer`, `pull`, `mean`, `tidal`, `bulges`, `face`, `event`, `inset`, `rings`, `readout` | reveal, highlight, sweep, launch, burn, corotate, inertial, dim, callout | `body:Earth` the body, its label and trail; `orbit:Earth` its drawn orbit; `geometry:Comet` (and its parts `foci:`, `axes:`, `periapsis:`, `apoapsis:`) the ellipse's geometry; `sectors:Comet` the equal-time sectors (`sweep` starts them); `velocity:Comet` its velocity arrows; `cannon`, `shot:2` Newton's cannon and a shot (`launch` fires it); `burn:1` a burn's Δv arrow and label (`burn` times it to a word); `transfer` the planned path, `phase` the phase angle; a flyby's `asymptotes`, `turn` (δ), `v_inf`, `motion`, `atmosphere` and its vector diagram `vectors` (`v_before`, `v_after`); a three-body pair's `lagrange` (`lagrange:L4` one point), `zero_velocity` curve and `rotation` badge; `barycentre`; a resonance's `conjunctions`; a close-up's `pointer` to the central body; the tidal schematic's `pull`, `mean`, `tidal`, `bulges`, `face`; an event's alignment `event`, the `inset` box, the log view's `rings`; the sizes picture's `body:<name>` discs and `central` (the Sun's edge); `frame` the axes or scale bar; `central` the central body; `readout` the side panel (the bodies keep moving: a highlight on a moving body holds it still while it plays) |
@@ -17043,15 +19604,19 @@ a title card, a `transform` of a bar).
 | `kinematics` | `title`, `caption`, `process`, `panel:rest`, `panel:lab`, `arrow:<n>`, `arrow:<particle>`, `sum`, `values` | reveal, highlight, dim, boost, callout | `arrow:mu+` the muon's arrow and label in every frame; `panel:lab` one frame with its numbers; `boost` speeds the last frame up (`to: lab`, `rest`, a β), the arrows changing continuously |
 | `detector` | `title`, `caption`, `detector`, `layer:<name>`, `layers`, `tracks`, `ecal`, `hcal`, `muon_hits`, `missing_pt`, `readout`, `legend`, `label`, `particle:<n>`, `particle:<particle>`, `jet:<n>`, `soft` | reveal, highlight, dim, switch_view, callout | `particle:mu+` the muon's track, hits, name and readout row; `missing_pt` the dashed arrow and its row; `switch_view` turns x–y into r–z (`to: rz`) and back |
 | `pie` | `title`, `slice<N>`, `slice:<label>`, `center`, `legend` | reveal, dim, highlight, zoom | a slice is its wedge, label and leader line (a `box` frames the wedge); `slice:Other` after grouping; `center` with a donut, `legend` with the names in a legend (revealing it reveals every slice); `dim` and `highlight` recolour a label inside its slice so it stays readable on the slice's new look |
+| `icon_array` | `title`, `group<N>`, `group:<label>`, `panel<N>`, `rest` | reveal, dim, highlight, zoom | a group is its coloured icons, number and label (a `box` frames the number and label); revealing one brings its panel's icons and plays the count; `group:<label>` only for a label used once; `panel<N>` with `compare`; `rest` is the icons not coloured, when some stay outside every group |
 | `heatmap` | `title`, `legend`, `row<N>`, `row:<label>`, `col<N>`, `col:<label>`, `cell<R>.<C>` | reveal, dim, highlight, zoom | a row / column is its cells and label (`box` and `fill` cover its cells edge to edge); `cell2.3` is row 2, column 3; `style: box` keeps the data colours (`color` paints the cells, `fill` tints them); values are recoloured to stay readable on dimmed, painted or tinted cells |
-| `map` | `title`, `map`, `legend`, `country:<code>`, `pin<N>`, `pin:<label>`, `arc<N>`, `step<N>` | reveal, dim, highlight, zoom | `country:` for highlighted and valued countries, by alpha-3, alpha-2 or name (`country:DEU`, `country:DE`, `country:Germany`): a highlight with its label (revealing it plays its highlight), a valued country its shape; a pin is its dot and label; `step2` is step 2's items (revealing it plays the step); `zoom: country:FRA` looks closer; `dim: map` fades the countries under the highlights |
-| `image` | `image`, `caption` | dim, highlight, zoom | `dim` fades the picture, `highlight` tints it |
-| `screenshot` | `title`, `image`, `caption`, `callout<N>`, `callout:<label>`, `step<N>` | reveal, dim, highlight, zoom | a callout is its mark and label (`highlight` repaints the mark and the label's plate; its text keeps a readable colour); `callout:New task`; `step2` is step 2's callouts (revealing it plays the step); `zoom: callout3` looks closer; `dim: image` fades the picture under the callouts |
+| `map` | `title`, `map`, `legend`, `country:<code>`, `pin<N>`, `pin:<label>`, `arc<N>`, `route`, `leg<N>`, `step<N>` | reveal, dim, highlight, zoom | `country:` for highlighted and valued countries, by alpha-3, alpha-2 or name (`country:DEU`, `country:DE`, `country:Germany`): a highlight with its label (revealing it plays its highlight), a valued country its shape; a pin is its dot and label; `leg2` is the route's second leg (revealing it draws leg 1 too), `route` all legs; `step2` is step 2's items (revealing it plays the step); `zoom: country:FRA` looks closer; `dim: map` fades the countries under the highlights |
+| `image` | `image`, `caption`, `label<N>`, `label:<text>` | reveal, dim, highlight, zoom | `dim` fades the picture, `highlight` tints it; a label is its text, line and dot |
+| `photos` | `heading`, `item<N>`, `item:<label>` | reveal, dim, highlight, zoom | an item is its picture and label; in a `slideshow`, `{reveal: item3, at: "@word"}` changes to that picture on the word |
+| `image_compare` | `heading`, `picture`, `label:before`, `label:after` | reveal, dim, highlight, zoom | `picture` is both pictures with the divider; highlight it with `style: box` (a colour changes only the divider); a label is its plate and text |
+| `screenshot` | `title`, `image`, `caption`, `callout<N>`, `callout:<label>`, `step<N>`, `cursor` | reveal, dim, highlight, zoom | a callout is its mark and label (`highlight` repaints the mark and the label's plate; its text keeps a readable colour); `callout:New task`; `step2` is step 2's callouts (revealing it plays the step); `zoom: callout3` looks closer; `dim: image` fades the picture under the callouts |
 | `video_clip` | `title`, `clip`, `caption`, `callout<N>`, `callout:<label>`, `step<N>` | reveal, dim, highlight, zoom | as in `screenshot`; `clip` is the moving picture with its frame: `dim` fades it, `highlight` tints it, `zoom` looks closer (it is decoded sharper for that) |
 | `3d` | `view`, `title` | dim, highlight, zoom, camera_orbit, camera_fly_to, object_walk, object_highlight | `view` is the whole 3D picture (as a `video_clip`'s `clip`); the objects are not Manim targets: the [camera actions](#3d-camera-actions) and [object actions](#3d-object-actions) name them by id |
 | `web` | `view`, `title` | dim, highlight, zoom | `view` is the whole page. The optional heading has its own target. |
 | `space` | `view` | dim, highlight, zoom | `view` covers the whole space scene. |
 | `quote` | `mark`, `quote`, `author`, `source` | reveal, dim, highlight, zoom | |
+| `excerpt` | `title`, `text`, `mark<N>`, `source` | reveal, dim, highlight, zoom | `{reveal: mark2, at: "@word"}` draws a mark on that word and fades the marks before it; `highlight: mark1` brings a faded mark back |
 | `equation` | `step<N>`, `caption`, `term:<tex>` | reveal, dim, highlight, zoom, transform | `term:` for each of the `terms` param, in the step on screen; `transform: step1` + `into: step3` jumps ahead |
 | `equation_derivation` | `title`, `step<N>`, `note<N>`, `result`, `term:<tex>` | reveal, dim, highlight, zoom, transform | `term:` for each part in `terms`, `colors`, `match` or marked `{{ }}`, in the current step only; `step2` is also its dimmed line; `note2` (revealing it plays step 2); `result` is the last step with its box |
 | `function_plot` | `title`, `axes`, `function<N>`, `function:<name>`, `dot<N>`, `tangent<N>`, `area<N>`, `point<N>`, `point:<name>`, `vector<N>`, `vector:<name>`, `segment<N>`, `brace<N>`, `angle<N>`, `dimension<N>` | reveal, dim, highlight, zoom, trace | a function is its curve and label, a dot its dot, label and guides; `{trace: dot1, to: 2}` moves a dot along its curve (label and tangent follow), `{trace: area1, to: 4}` an area's right end, `{trace: "point:C", to: [4, 4]}` a point, `{trace: "vector:a", scale: 2}` a vector (`to: [x, y]` moves its tip), everything drawn from them following; `{reveal: tangent1, at: "@word"}` draws a tangent on that word; marks are numbered by kind (`brace2` is the second brace) |
@@ -17065,11 +19630,18 @@ a title card, a `transform` of a bar).
 | `chapter` | `icon`, `number`, `title`, `subtitle` | reveal, dim, highlight | those present |
 | `card` | `text`, `subtitle`, `burst`, `frame` | reveal, dim, highlight, zoom | `subtitle` when given; `burst` or `frame` by `style` |
 | `stat` | `icon`, `value`, `label`, `comparison`, `context` | reveal, dim, highlight, zoom | `reveal: value` early runs the count; `comparison` is the change chip with its text |
+| `stats` | `heading`, `item<N>`, `item:<label>`, `value<N>` | reveal, dim, highlight, zoom | an item is its number, label and comparison; `{reveal: value2, at: "@word"}` counts that number on the word, its label comes at its own step |
+| `levels` | `heading`, `level<N>`, `level:<label>`, `rate<N>` | reveal, dim, highlight, zoom | a level is its slice of the shape with its texts (a `box` frames the slice); N counts from the top, also in a pyramid; `rate2` leads from level 2 to level 3 |
+| `ranges` | `heading`, `row<N>`, `row:<label>`, `mark<N>`, `now` | reveal, dim, highlight, zoom | a row is its label, bar, values and mark (a `box` frames the bar); `mark2` is the mark of row 2; `{reveal: mark2, at: "@word"}` or `reveal: now` shows it on that word (the scene then leaves it to the action) |
+| `waterfall` | `heading`, `start`, `step<N>`, `step:<label>`, `total` | reveal, dim, highlight, zoom | a bar with its label, number and the line from the bar before (a `box` frames bar and number, in rows also the label); `step:Income tax`; start and total have no name by label |
 | `comparison` | `heading`, `col<N>`, `col:<heading>`, `col<N>.item<M>`, `verdict` | reveal, dim, highlight, zoom | a column is its heading and points (a `box` frames its card); `col2.item1` is a point with its marker; revealing a point brings its column's card |
 | `table` | `title`, `header`, `row<N>`, `row:<first cell>`, `col<N>`, `col:<header>`, `cell<R>.<C>`, `caption` | reveal, dim, highlight, zoom | `box` and `fill` cover the whole row / column / cell; `cell2.3` is row 2 (below the header), column 3 |
-| `timeline` | `heading`, `axis`, `event<N>`, `event:<date>` | reveal, dim, highlight, zoom | an event is its marker, stem and text; revealing one grows the progress line to it; `event:1969` |
+| `timeline` | `heading`, `axis`, `event<N>`, `event:<date>` | reveal, dim, highlight, zoom | an event is its marker, stem, text and period bar; revealing one grows the progress line to it; `event:1969` |
 | `diagram` | `heading`, `node<N>`, `node:<id>`, `edge:<from>-><to>` | reveal, dim, highlight, zoom | also for `flowchart`; a node is its shape, icon and label (a `box` frames the shape), an edge its line, arrowhead and label; `highlight: [node:a, "edge:a->b", node:b]` marks a path; revealing an edge brings its nodes |
-| `process` | `heading`, `input`, `stage<N>`, `stage:<label>`, `connector<N>`, `loop`, `output`, `token` | reveal, dim, highlight, zoom | a stage is its card (a `box` frames it); `connector2` runs from stage 2 to 3; revealing a stage early shows it without moving the token; `highlight: token` with `style: flash` points at it |
+| `process` | `heading`, `input`, `center`, `stage<N>`, `stage:<label>`, `connector<N>`, `loop`, `output`, `token` | reveal, dim, highlight, zoom | a stage is its card (a `box` frames it); `connector2` runs from stage 2 to 3; `center` is the text in the middle of a `layout: circle`; revealing a stage early shows it without moving the token; `highlight: token` with `style: flash` points at it |
+| `sequence` | `heading`, `participant:<id>`, `message<N>` | reveal, dim, highlight, zoom | a participant is its box, icon, label and lifeline (a `box` frames the box), a message its arrow and text; revealing a message brings the participants not shown yet |
+| `chat` | `title`, `message<N>` | reveal, dim, highlight, zoom | a message is its bubble and text, with the name above it; an action on a message that has moved out of the frame moves the conversation back to it |
+| `quiz` | `question`, `option<N>`, `explanation` | reveal, dim, highlight, zoom | an option is its card with badge and text; `option2` is card B; the answer in the last beat replaces the colours an action gave the right card |
 | `network` | `heading`, `layer<N>`, `layer:<label>`, `edges<N>`, `neuron<L>.<i>` | reveal, dim, highlight, zoom | a layer is its units, ellipsis, label and count; `edges1` joins layers 1 and 2; `neuron2.3` is unit 3 of layer 2 as drawn |
 | `iso_diagram` | `heading`, `diagram`, `block<N>`, `block:<id>`, `stack:<id>`, `group:<id>`, `edge:<from>-><to>` | reveal, build, raise, lower, explode, collapse, flow, focus, relabel, dim, highlight, zoom | a block is its shape and label (a stack's layer also its leader line or swatch; a `box` frames the shape); `block<N>` counts every block and layer in the order written, a stack's layers bottom up in its place; a stack is its layers and caption, a group its plate, caption and members, `diagram` everything; an edge its arrow or pipe and label; `dim` and `highlight` recolour blocks with their shading kept; see [the actions](#iso-diagram-actions) |
 | `cell` | `title`, `cell`, `tissue`, `scale_bar`, `<id>` | reveal, zoom_to, motor_walk, endocytosis, exocytosis, transcribe, export, translate, to_golgi, secrete, dim, highlight, callout | `cell` is the cytosol and plasma membrane, `tissue` the neighbouring cells; an object's id names all its things (pores and ribosomes bound to a structure are part of it); `zoom_to` moves the camera between levels, `motor_walk` / `endocytosis` / `exocytosis` play processes, see [the cell actions](#cell-actions); a `gene`'s id takes its steps, see [a gene in a cell](#a-gene-in-a-cell) |
@@ -17098,12 +19670,15 @@ can declare their own targets; a type without any rejects actions in `vidgen val
 |---|---|---|
 | `reveal` | — | brings the target on screen with the scene's own entrance animation (e.g. item 4 before its turn). A target already on screen is left alone, and the scene does not reveal it again at its own step. |
 | `dim` | `opacity` (`0.45`, 0–1, of the target's full opacity) | fades the target; one that is already dimmer (e.g. by `bullets`' `dim_previous`) stays as it is, so dimming never compounds; `until:` restores the opacity |
-| `highlight` | `color` (`highlight`, a theme token or hex), `style` (`color` default, `box`, `underline`, `fill`, `flash`, or a list such as `[color, box]`) | `color` recolours the target and brings a dimmed one back to full opacity while highlighted; `box` draws a rounded frame around it, `underline` a line under it, `fill` lays a translucent band of the colour under it (over backdrops such as table stripes and cards); `flash` flashes the colour there and back (leaves no trace; not with `color`). `until:` restores the colours (and the dimming) and removes box / underline / fill. |
-| `zoom` | `scale` (magnification > 1, up to 8; default: as close as the targets fit), `padding` (`0.15`: share of the view kept free on each side of the targets), `hold` (`false`), `cut` (`false`); on a [`plot`](#plot): `x`, `y` (`[from, to]` in data units) | moves the camera in on the targets and back out: the zoom-out ends with the beat (with `until: <beat>`, when that beat starts). `hold: true` stays zoomed in after the beat, until a later `zoom`, `pan`, `follow` or shot moves the camera (a scene ending on a close view, a Short's last shot; a later beat's shot returns to the held view); its `until` then changes nothing. `cut: true` jumps to the zoomed view (no camera move); at `at: 0` of a scene's first beat the scene opens on it — its first frame is already framed, where a zoom otherwise starts after the set has faded in (about a second of the wide view). Without `scale` the view is at most 3x; a target that already fills the frame is not zoomed (a warning says so). The view never leaves the frame (on a wide `stage`: the stage). Coming back, the camera returns to the view it had before the zoom. While a `follow` runs, the camera keeps the followed character in the middle. With `x` / `y` on a `plot` (targets `axes`, `panel<N>` or a series' panel) the camera stays: the plot's axes ease to that region of the data and back (x zooms every panel sharing it, residual panels too); its annotations step aside meanwhile. |
+| `highlight` | `color` (`highlight`, a theme token or hex), `style` (`color` default, `box`, `underline`, `fill`, `flash`, or a list such as `[color, box]`) | `color` recolours the target and brings a dimmed one back to full opacity while highlighted; an opaque shape under text (a card, a label's plate, a code window) keeps its fill and gets the colour on its outline and text when the colour contrasts 4.5:1 or more with it, else the shape takes the colour and its text a colour that reads on it; `box` draws a rounded frame around it, `underline` a line under it, `fill` lays a translucent band of the colour under it (over backdrops such as table stripes and cards); `flash` flashes the colour there and back (leaves no trace; not with `color`). `until:` restores the colours (and the dimming) and removes box / underline / fill; a later `highlight` without `until` keeps its colour. |
+| `zoom` | `scale` (magnification > 1, up to 8; default: as close as the targets fit), `padding` (`0.15`: share of the view kept free on each side of the targets), `area` (`[x, y, w, h]`, a part of the target), `units` (`fraction`; `px`: `area` in pixels of the picture), `hold` (`false`), `cut` (`false`); on a [`plot`](#plot): `x`, `y` (`[from, to]` in data units) | moves the camera in on the targets and back out: the zoom-out ends with the beat (with `until: <beat>`, when that beat starts). `hold: true` stays zoomed in after the beat, until a later `zoom`, `pan`, `follow` or shot moves the camera (a scene ending on a close view, a Short's last shot; a later beat's shot returns to the held view); its `until` then changes nothing. `cut: true` jumps to the zoomed view (no camera move); at `at: 0` of a scene's first beat the scene opens on it — its first frame is already framed, where a zoom otherwise starts after the set has faded in (about a second of the wide view). Without `scale` the view is at most 3x; a target that already fills the frame is not zoomed (a warning says so). The view never leaves the frame (on a wide `stage`: the stage). Coming back, the camera returns to the view it had before the zoom (after a held zoom: that zoom's view). Zooms that overlap (several in one beat, or a later one that ends no earlier) go back in one move, to the view before the first; a `zoom` inside the `until` of a longer one goes back to the longer one's view; a later one with `hold: true` keeps the camera. `area` looks at a part of a picture (below). While a `follow` runs, the camera keeps the followed character in the middle. With `x` / `y` on a `plot` (targets `axes`, `panel<N>` or a series' panel) the camera stays: the plot's axes ease to that region of the data and back (x zooms every panel sharing it, residual panels too); its annotations step aside meanwhile. |
 | `pan` | `to` (a `stage`'s mark, or an x from 0 = left to 1 = right of the stage) | moves the camera sideways to the target (on a `stage`: a character) or to `to` — one of the two — keeping its zoom; it stays there (`until: <beat>`: it moves back when that beat starts). Ends a `follow`. The view never leaves the stage, so on a scene as wide as the frame the camera pans only while zoomed in; on an iso place `to` is a spot, the camera moves up and down too, and from the wide view it moves in (at least twice as close as the whole place). Other scene types know no marks (`to` is an x). `cut: true` jumps there at once (actions due with it are built for the new view). |
 | `follow` | — | pans to the target (one character) and then keeps the camera on its feet as it moves, inside the stage, at the camera's zoom: to the end of the scene, or until the `until` beat starts (the camera then stays where it is). A `pan` or another `follow` ends it. On a [platform level](#the-camera-on-a-level-follow) it follows gently (a dead zone, easing) and up and down too. |
 | `transform` | `into` (required: a target not on screen yet), `style` (`auto` default, `replace`, `shapes`, `tex`, `fade`) | morphs the target into `into`, which then stays on screen in its own place (the target is gone). `shapes` moves matching glyphs (what `auto` uses for text and formulas), `replace` morphs point by point (`auto` for other shapes), `tex` matches the TeX parts of two formulas, `fade` cross-fades. `into` must be a target of the scene; text that is not part of the scene cannot be morphed into (give the scene that content, e.g. as a later equation step). If `into` is already on screen, the target fades out into its place (warning). |
-| `callout` | `kind` (`box` default, `circle`, `arrow`, `label`, `spotlight`, `magnifier`), `label`, `area`, `within` (`frame` \| `safe`), `units` (`fraction` \| `px`), `color` (`highlight`; a label that says one of the video's [terms](#one-colour-per-concept-terms): its colour), `label_size` (`caption`), `side` (`auto`, `top`, `bottom`, `left`, `right`), `curved` (arrow), `zoom` (magnifier, `2`), `keep` (`false`), `name` | points at the target — or, without a target, at `area` of the frame — with the [Step 34 callouts](#screenshot): a rounded `box` (label as a tag on its edge), a `circle`, an `arrow` from the label, a `label` beside it (no mark), a `spotlight` (the rest of the view darkened) or a `magnifier` (an enlarged inset of a picture: the target must show one, e.g. `image`). Gone when the next beat starts (`until: <beat>`: when that beat starts; `keep: true`: stays to the end of the scene). See "Callouts" below. |
+| `callout` | `kind` (`box` default, `circle`, `arrow`, `label`, `spotlight`, `magnifier`), `label`, `area`, `within` (`frame` \| `safe`), `units` (`fraction` \| `px`), `color` (`highlight`; a label that says one of the video's [terms](#one-colour-per-concept-terms): its colour), `label_size` (`caption`), `side` (`auto`, `top`, `bottom`, `left`, `right`), `curved` (arrow), `zoom` (magnifier, `2`), `keep` (`false`), `name` | points at the target — or, without a target, at `area` of the frame — with the [Step 34 callouts](#screenshot): a rounded `box` (label as a tag on its edge; one that would cover text or another part goes to free space, joined to the mark by a thin line, also for `circle` and `spotlight`; no free place: a warning), a `circle`, an `arrow` from the label, a `label` beside it (no mark), a `spotlight` (the rest of the view darkened) or a `magnifier` (an enlarged inset of a picture: the target must show one, e.g. `image`). Gone when the next beat starts (`until: <beat>`: when that beat starts; `keep: true`: stays to the end of the scene). See "Callouts" below. |
+| `mark_as` | `to` (required: `struck`, `wrong`, `right`), `stamp` (`""`: none), `color` (`accent`; `right`: `tertiary`) | marks the target: `struck` draws a line through each row of its text (a diagonal across a formula, a picture or an icon), `wrong` sets a cross beside it, `right` a check mark. `stamp: "MYTH"` adds a word on a plate in the same colour, beside the target and clear of other text. A word in the middle of a text that fills its rows gets a small cross or check mark on its corner, and its stamp goes above or below the whole text: mark a whole item where the stamp must stand next to it. A code line is struck without its number. Several targets get a mark and a stamp each. The mark moves, dims and leaves the screen with its target, and stays to the end of the scene unless `until: <beat>` takes it away. Works on every scene type. |
+| `connect` | `to` (required: another target), `label` (`""`: none), `color` (`highlight`), `style` (`solid`, `dashed`), `both_ways` (`false`: a head at both ends), `route` (`auto`, `straight`, `curved`, `side`), `keep` (`false`) | draws an arrow from the target to `to`: `- {connect: bar1, to: bar3, label: "+40%", at: "@grew"}`. Each end is one target; one not on screen yet comes in first (two lines that do not fit in a `code_walkthrough` window together: a warning, no arrow). `auto` goes straight where nothing stands between the two (or appears there later), else beside them when they stand in one column (two code lines, table rows, list items), else in a curve around it. `side` is that way beside them: out of the first, along the block and back into the second, like a bracket, on the side with room and the shorter way (above or below two targets in a row): `- {connect: line3, to: line7, label: "token", at: "@used", keep: true}`. `straight` goes through what stands there (curved only where the two touch). The label sits on the arrow where it covers no text, else beside it (`side`: outside the bracket first). No free way or place: a warning. The arrow follows both targets, and fades and leaves the screen with either. Gone when the next beat starts (`until: <beat>`: when that beat starts; `keep: true`: stays to the end of the scene). Works on every scene type with two targets. |
+| `press` | as the target: the keys (`- press: Ctrl+Shift+P`); `label`, `position` (`bottom` default, `top`, `center`, `left`, `right`, `bottom_left`...), `sound` (`true`), `keep` (`false`) | shows a [keyboard shortcut](#keyboard-shortcuts-press) as keycaps that are pressed with a click; works on every scene type. Gone when the next beat starts (`until: <beat>`: when that beat starts; `keep: true`: stays to the end of the scene). |
 | `sfx` | `sound` (or as the target: `- sfx: NAME`), `gain` (`0` dB), `pan` (`0`, a position, or `{from, to}` with `repeat`), `align` (`start` \| `end`), `params` (`duration`, `pitch`, `intensity`), `repeat` (`1`), `every` (`0.5` s), `room` (`audio.sfx_room`) | plays a [sound effect](#sound-effects-sfx) at `at` — exactly then, even while the scene animates; draws nothing, works on every scene type. Its "target" is the sound's name, not a target of the scene; no `until`, no `run_time`. |
 | `wind` | as the target: `- wind: 0.8` (a number from `-1` to `1`, negative blowing left) or `calm`, `breeze`, `windy`, `gale` | on a `stage`: fades the [wind](#wind-wind) from `at` over `run_time` seconds (`2`); it lasts until another `wind` action. Its "target" is the strength, not a target of the scene; no `until`. |
 | `blow_away` | as the target: the prop (`- blow_away: napkin`); `to` (a mark or an x 0–1; default: off the stage downwind) | on a `stage`: the wind blows a light prop away, tumbling, out of a holder's hand too; it lands upright at `to` or is gone ([props that blow away](#props-that-blow-away-blow_away)). No `until`. |
@@ -17115,7 +19690,7 @@ can declare their own targets; a type without any rejects actions in `vidgen val
 | `say`, `look_at`, `turn`, `emote`, `pose`, `react` | see [Speaking and acting](#speaking-and-acting) | the acting actions on a `stage`'s characters: speak (lip sync and a speech bubble), look at something, turn round, change expression or pose, react to another speaker for one beat |
 | `effect` | `to` (required: `sweat`, `anger`, `idea`, `question`, `exclaim`, `sleep`, `hearts`, `stars`, `sparkle`, `tear`), `color`, `sound` (`true`) | on a `stage`'s characters: a symbol over the head that pops in, follows the character and shrinks away when the next beat starts (`until: <beat>`: when that beat starts); see [Effect symbols](#effect-symbols-effect) |
 | `walk_to`, `run_to`, `enter`, `exit`, `gesture`, `jump`, `step_aside` | see [Moving](#moving) | the moving actions on a `stage`'s characters: walk or run to a mark, walk in or out of view, point / wave / shrug / nod / shake the head, jump, a level's blocker moving out of the way |
-| `trace` | `to` (an x, or `[x, y]` for a point or a vector's tip) or `scale` (a vector only) | on a [`function_plot`](#function_plot): a dot (`dot<N>`) travels along its curve to x = `to`, its value label, guides and tangent following; an area (`area<N>`) moves its right end to `to`, its value following; a point (`point<N>`, `point:A`) moves to `to: [x, y]`; a vector (`vector<N>`, `vector:a`) moves its tip to `to: [x, y]` or is multiplied by `scale` (2: twice as long, -1: turned round; its tail stays). Vectors, sums, marks and live labels drawn from a moved point or vector follow it. On a [`number_line`](#number_line): a point moves to `to` (a number). On a [`line_chart`](#line_chart): a cursor dot sweeps along a series (`series<N>`, `series:<name>`) to x = `to` (on category `x`, the position from 1) with the line's value over it. 2 s; it stays there (`until: <beat>`: back when that beat starts). |
+| `trace` | `to` (an x, or `[x, y]` for a point or a vector's tip) or `scale` (a vector only) | on a [`function_plot`](#function_plot): a dot (`dot<N>`) travels along its curve to x = `to`, its value label, guides and tangent following; an area (`area<N>`) moves its right end to `to`, its value following; a point (`point<N>`, `point:A`) moves to `to: [x, y]`; a vector (`vector<N>`, `vector:a`) moves its tip to `to: [x, y]` or is multiplied by `scale` (2: twice as long, -1: turned round; its tail stays). Vectors, sums, marks and live labels drawn from a moved point or vector follow it. On a [`number_line`](#number_line): a point moves to `to` (a number). On a [`line_chart`](#line_chart): a cursor dot sweeps along a series (`series<N>`, `series:<name>`) to x = `to` (on dates and category names, the position in `x` from 1) with the line's value over it. 2 s; it stays there (`until: <beat>`: back when that beat starts). |
 | `fit`, `annotate` | as the target: a fit (`- fit: "fit:decay"`) or an annotation (`- annotate: annotation2`) | on a [`plot`](#plot): draws the fit on a word (its band, the curve, its legend entry and parameter box, its residual panel; the data first if not shown yet; 1.6 s) or shows the annotation (its ring, arrow, line or shaded range and its text; 1 s); the plot's own steps leave them to the action. `reveal` does the same for a series or its error bars (`errors:<name>`). On live data both wait for the data to finish growing. |
 | `grow` | the target: a live series (`- grow: "series:x"`), `axes` (every live series) or `panel<N>`; `to` (the model's time, or the point number of live data; default the end) | on a [`plot`](#live-plots-models-and-grow): grows the live series from where they are to `to`, with the head marker and readout, the axes widening as the data reach their edge; it lasts until the beat's next action or the beat's end (or `run_time`); a later `grow` continues. The plot's own steps leave those series to it. |
 | `substitute`, `compute`, `convert` | as the target: a calculation (`- compute: calc1` or `"calc:v"`) | on a [`calculation`](#calculation): shows the values substituted into its formula (1.2 s), its result in its box (1.4 s; an intermediate value first) or its conversions (1.2 s) on a word, with the lines before it that are not on screen yet (an earlier calculation leaves, its result joining the table) and the lines after it that no action names; the scene's own steps leave those lines to the action. `reveal: formula2` shows a formula; `highlight: "symbol:G"` marks a symbol in the table and the lines on screen. `convert` needs `convert:` units. |
@@ -17140,7 +19715,10 @@ can declare their own targets; a type without any rejects actions in `vidgen val
 | `build`, `raise`, `lower`, `explode`, `collapse`, `flow`, `focus`, `relabel` | see [Iso diagram actions](#iso-diagram-actions) | the [`iso_diagram`](#iso_diagram) actions: blocks come in (growing up from the floor, dropping in, fading), are raised and set down, a stack's layers are pulled apart and put back, dots or packets run along connectors, the camera moves onto a part (no rotation), a label or value changes in place |
 
 `dim`, `highlight`, `zoom` and `transform` act on targets on screen; a target not shown yet is
-first revealed (as by `reveal`). `dim` and `highlight` change only opacity resp. colour, so
+first revealed (as by `reveal`). A target that was on screen and has left stays away: `dim`,
+`highlight`, `zoom`, `callout` and `mark_as` leave it out with a warning (`reveal` it to bring it
+back), and `connect` then draws nothing; only a `chat` moves back to a message, and a `code_walkthrough` scrolls back to a line.
+`dim` and `highlight` change only opacity resp. colour, so
 both can apply to one target and each is undone separately. Images are dimmed and tinted too
 (their pixels). Text written on a filled shape of its target (a pie slice's label, a heatmap
 value, a callout's label on its plate) is not faded or painted with the shape: it takes the
@@ -17180,8 +19758,34 @@ target or an `area`, a `magnifier` a target and an area; `kind: label` needs a `
 is for arrows, `zoom` for magnifiers; `keep` and `until` exclude each other; a `name` must be new
 in the scene. A magnifier on a target without a still picture is an error when the scene renders.
 
+**A tour of a picture** (`zoom` with `area`). The camera goes from one part to the next:
+
+```yaml
+- text: "Look at the date, then at the signature. Now the whole letter again."
+  actions:
+    - {zoom: image, area: [0.62, 0.08, 0.25, 0.10], hold: true, at: "@date"}
+    - {zoom: image, area: [0.05, 0.80, 0.15, 0.08], hold: true, at: "@signature"}
+    - {zoom: image, area: [0, 0, 1, 1], at: "@whole"}
+```
+
+- `area` is measured as for a `callout` on a target: fractions of its picture, or pixels of it with
+  `units: px` (for `image`, `screenshot` and `video_clip`; other scene types resize their pictures).
+  An SVG has no pixels.
+- The view shows the area with `padding`, at most 8x; `scale` sets the magnification instead, and a
+  point `[x, y]` needs it.
+- An area that covers the whole target, or one too large to look at closer, moves the camera to the
+  full view, and it stays there (an earlier zoom's way back is dropped).
+- A warning says when the area lies in a part of the picture that `fit: cover` cuts off: the view never
+  leaves the frame, so it does not show it.
+- Give every stop `hold: true`. A last stop without it goes back to the stop before, not to the full view.
+- A warning says when the picture has too few pixels: when each covers more than 2 pixels of the
+  video's `format` (in previews too).
+- Not with `ken_burns`, which moves the picture.
+- Close views draw slowly with Manim 0.19 (many seconds per frame at 8x); use 0.20 or later.
+
 **Timing.** Actions never make a beat longer. An action is due `at` x the beat's narration
-(or on its word, below) after the beat starts and runs at the first moment from then on when the scene's own animation
+(the time until the next beat starts, when that one has
+[`overlap` or `interrupt`](#overlapping-lines-overlap-interrupt)), or on its word (below), after the beat starts and runs at the first moment from then on when the scene's own animation
 is not playing (the scene's reveal of that beat's step comes first, then the action), for its
 `run_time`, shortened to end within the beat (narration + `narration.pad`; `vidgen lint`
 reports run times shortened below 0.5 s as `rushed_animation`). Actions due together play
@@ -17204,6 +19808,37 @@ bar:<label>; * and ? match several)`. The JSON Schema checks action names and op
 depend on the params, so only `vidgen validate` checks them. Use `vidgen storyboard --scene ID
 --per-beat 3` to see actions mid-beat.
 
+### Keyboard shortcuts (`press`)
+
+```yaml
+- text: "Press Control Shift P to open the command palette."
+  actions:
+    - {press: Ctrl+Shift+P, label: "Command palette", at: "@Control"}   # keys held together
+- text: "Control K, then Control S, lists every shortcut."
+  actions:
+    - press: Ctrl+K Ctrl+S                                              # a space: one after the other
+- text: "Control and plus makes the text larger."
+  actions:
+    - {press: Ctrl++, position: top, keep: true}                        # the plus key (or Ctrl+Plus)
+```
+
+The caps rise in, then each chord (up to 4, of up to 5 keys) goes down in turn with the built-in
+`click` (`sound: false`: without; `vidgen render --audio-only` draws no scenes and leaves it out).
+A key is one character (quote it where YAML needs it: `press: "Ctrl+,"`, `press: "#"`) or a name,
+in any letter case: `Ctrl` / `Control`, `Cmd` / `Command`, `Option`, `Alt`, `Shift`, `Win`, `Super`,
+`Fn`, `Esc` / `Escape`, `Enter` / `Return`, `Tab`, `Space`, `Backspace`, `Delete`, `Insert`, `Home`,
+`End`, `PageUp`, `PageDown`, `CapsLock`, `PrintScreen`, `Plus`, `F1`–`F24`, and `Left`, `Right`,
+`Up`, `Down`, drawn as arrows. The caps show the keys as you name them, on every system and in every
+language; only `label` is translated.
+
+The caps stand at `position` in the safe area, over everything else. At the top or the bottom they
+move towards the middle of the frame, by at most half its height, to the nearest place that covers
+no text or small part of the scene, else the fewest of them. A later `press` in the same place replaces the caps
+there. A shortcut too long for one row at a readable size takes several rows, broken between chords.
+When the camera zooms or moves, the caps keep their size and place in the picture. Over a code
+listing choose a place beside the code (`position: top_right`): `vidgen lint` reports caps on the
+listing as `text_overlap`.
+
 ### Actions on a spoken word
 
 Instead of a fraction, `at` can name the word the action belongs to: the action starts as the
@@ -17225,9 +19860,16 @@ narrator begins that word.
   `"@gradient+0.3s"`, `"@gradient#2 -0.25s"`. A few words in a row (`"@learning rate"`) match
   as a phrase. Words match without case, accents and the punctuation around them (`"@voce"`
   finds "Você,"); a hyphenated word is one word (`"@K-Phi-3"`). An offset moves the moment
-  within the beat (at most to its start and just before its end).
+  within the beat, at most to its start and to 0.1 s before the next beat: it reaches into the pause after
+  the line (`narration.pad`, or the beat's `pause:`), and `vidgen validate` warns when it goes past that. The action lands on the word also
+  when the next beat has [`overlap` or `interrupt`](#overlapping-lines-overlap-interrupt); a word said
+  after that beat starts is too late, so its action comes just before that start.
+- **Chinese and Japanese**: name any characters in a row (`"@模型"` in `我们训练模型。`, `"@GPU"` in
+  `使用GPU很快`). There are no spaces to mark words, so `"@行"` also matches in `银行`: name more
+  characters or pick the time with `#N`. Kana marks count (`か` is not `が`). In Korean, name the
+  word with its particle: `"@GPU는"`.
 - **Every action** takes it: scene actions (`reveal`, `highlight`, `zoom`, `transform`, ...),
-  `callout`, `sfx`, `particles`, the stage's actions (`walk_to`, `jump`, `emote`, `gesture`,
+  `callout`, `mark_as`, `connect`, `press`, `sfx`, `particles`, the stage's actions (`walk_to`, `jump`, `emote`, `gesture`,
   `react`, ...) and the host's. The `lower_third` overlay's `at` takes one too (table in
   [Overlays](#overlays)). A scene's `sfx:` list stays in seconds; for a sound on a word use the
   beat's `sfx` action. A scene's own step can wait for a word too where the scene leaves it to
@@ -17247,7 +19889,8 @@ narrator begins that word.
   `scenes[0].beats[1]: actions: callout item2 at '@downn': beat 'steps_b2' does not say "downn"
   (words like it: down)`, or `says "gradient" 2 times, so there is no #3`.
 - **Translations**: a beat whose text a `translations:` file replaces says other words, so its
-  actions keep the moment the source text's word has (as a fraction of the beat).
+  actions, sting, motif and ambience changes keep the moment the source text's word has (as a
+  fraction of the beat; an action in the pause, as seconds after the line). An overlay's `at` does too, unless a translated text of its scene says the word.
 - **Checked by lint**: [`vidgen lint`](#lint-vidgen-lint)'s `said_before_shown` rule warns when
   the narration names a label on screen (a node, a callout, a stage) more than 1.5 s before it
   appears; the usual fix is a `reveal` (or the `callout`) on that word.
@@ -17255,7 +19898,7 @@ narrator begins that word.
 ## Overlays
 
 Overlays are drawn **on top of the scenes and fixed to the screen**: a lower third introducing a
-speaker, a logo in a corner, a progress bar, the current chapter, captions of the narration. They are listed once for the whole video and appear on every scene
+speaker, a logo in a corner, a progress bar, the current chapter, captions of the narration, the lyrics of a song, a presenter's face. They are listed once for the whole video and appear on every scene
 they apply to; the scene's camera moves (a [`zoom`](#beat-actions)) and its fades (the fade-out
 at a scene's end) do not touch them, and they look the same on both sides of a cut. They are
 drawn into each scene's own render, so `vidgen storyboard`, the [layout dump](#layout-dump-buildlayoutscenejson)
@@ -17297,13 +19940,13 @@ Keys every overlay entry has (any other key is an option of its type):
 
 | key | default | |
 |---|---|---|
-| `type` | required | `lower_third`, `hook`, `hud`, `watermark`, `progress_bar`, `chapter_indicator`, `captions`, or a [project overlay type](EXTENDING.md#9-overlays-custom-overlay-types) |
+| `type` | required | `lower_third`, `hook`, `hud`, `watermark`, `progress_bar`, `chapter_indicator`, `captions`, `lyrics`, `picture_in_picture`, `side_picture`, `side_notes`, `cutaways`, or a [project overlay type](EXTENDING.md#9-overlays-custom-overlay-types) |
 | `id` | the type | the name a scene's `overlays:` refers to; when several entries share a type and have no `id`, they are `<type>1`, `<type>2`, ... (ids must be unique) |
 | `scenes` | `all` | the scenes it is drawn on: `all` or a list of scene ids |
 | `exclude` | `[]` | scenes it is not drawn on |
 | `from` | the video's start | where it starts: seconds in the video, or a scene id (that scene's start) |
 | `to` | the video's end | where it ends: seconds in the video, or a scene id (that scene's end) |
-| `reserve` | the type's: `false`; `captions` at the top or bottom `true` | keep the scenes' layouts clear of it: on every scene it is drawn on, the safe area (docs/EXTENDING.md "Layout regions") shrinks to leave its box free (plus 0.2 units), so built-in scenes lay out around it (the layout dump's `safe_area` too). Off by default for most types: a lower third shows for a few seconds over content laid out for the whole frame, and a watermark sits in the margin. The safe area is cut on every scene the overlay shows on at all, for the whole scene (a layout is built once): a lower third shown 4 s of a scene shrinks it all along (turn it off there with the scene's `overlays: {ID: {reserve: false}}`). An overlay hidden on a whole scene (the `chapter_indicator` on chapter cards, or outside its `from` / `to`) reserves nothing there. Several reserving overlays on one scene add up (captions + a lower third + a corner indicator leave a picture or clip noticeably smaller): reserve only what the scene must avoid all along |
+| `reserve` | the type's: `false`; `captions` and `lyrics` at the top or bottom, `picture_in_picture`, `side_picture` and `side_notes` `true`; no effect on `cutaways` | keep the scenes' layouts clear of it: on every scene it is drawn on, the safe area (docs/EXTENDING.md "Layout regions") shrinks to leave its box free (plus 0.2 units), so built-in scenes lay out around it (the layout dump's `safe_area` too). Off by default for most types: a lower third shows for a few seconds over content laid out for the whole frame, and a watermark sits in the margin. The safe area is cut on every scene the overlay shows on at all, for the whole scene (a layout is built once): a lower third shown 4 s of a scene shrinks it all along (turn it off there with the scene's `overlays: {ID: {reserve: false}}`). An overlay hidden on a whole scene (the `chapter_indicator` on chapter cards, or outside its `from` / `to`) reserves nothing there. Several reserving overlays on one scene add up (captions + a lower third + a corner indicator leave a picture or clip noticeably smaller): reserve only what the scene must avoid all along |
 
 **On a scene** (`overlays:` of the scene): `false` turns every overlay off there; a mapping
 turns single ones off (`{draft: false}`) or overrides their options and `reserve` for that scene
@@ -17326,7 +19969,10 @@ silent scene its `duration`. Built-in scenes keep to this exactly. A scene whose
 past its narration (lint `animation_overrun`) or an extension scene that times itself
 differently shifts the scenes after it; `vidgen render` then warns that overlays timed in the
 video (`from` / `to` in seconds or a scene, a lower third running over a cut) are off there.
-Render the scenes again after `vidgen tts` so the plan uses the real audio.
+Render the scenes again after `vidgen tts` so the plan uses the real audio. An overlay that may follow the
+video (every type but `captions` and `watermark`, and these with `from` / `to`) makes `vidgen render` draw
+the scenes it is on again after an edit to any scene; with only captions and a watermark, `vidgen render`
+draws the edited scene again (and the scene before it, when a transition joins them).
 
 **Lint.** Overlays are checked like the scene (text size, contrast, cut off by the frame), and
 the rule `overlay_overlap` reports an overlay covering the scene's text or icons. Their own
@@ -17466,7 +20112,7 @@ avoid it; it is not checked for contrast.
 
 | param | default | |
 |---|---|---|
-| `image` | none | image file relative to the project (`assets/logo.png`); exactly one of `image`, `text`, `icon` |
+| `image` | none | image file relative to the project (`assets/logo.png`); exactly one of `image`, `text`, `icon`. An `.svg` is drawn as shapes in its own colours, `currentColor` as black (see [`end_card`](#end_card)) |
 | `text` | none | a short text instead |
 | `icon` | none | an icon instead |
 | `corner` | `bottom_right` | `top_left`, `top_right`, `bottom_left`, `bottom_right` |
@@ -17537,13 +20183,17 @@ watched without sound). Off unless listed. Two styles:
 
 - `subtitles` (default): one or two lines at a time on a plate, like the SRT.
 - `karaoke` (alias `words`): a few big bold words at a time, the word being spoken in the
-  `highlight` colour with a small scale pop — the look of vertical / social videos.
+  `highlight` colour with a small scale pop — the look of vertical / social videos. A line with
+  Hebrew or Arabic, or with letters that the font joins or splits (Hindi, Bengali, `->`), shows
+  without marking the spoken word or colouring the speaker's tag.
 
 **Cues.** Each beat's text is cut into cues at natural phrase boundaries, the same way as the SRT
 (which now uses the same cutting, with widths in characters): breaks go after a sentence, then
 after a comma, semicolon, colon or dash, then before a conjunction ("and", "which"...) or a
 preposition, never right after an article or preposition ("the | model"); a new sentence starts
-a line; fuller cues and balanced lines are preferred. A cue appears when its first word is spoken
+a line; fuller cues and balanced lines are preferred. Chinese and Japanese text is timed, cut and
+highlighted by character (never a break before closing punctuation or after an opening bracket);
+in the SRT such a character takes two of a line's 42 columns. A cue appears when its first word is spoken
 and stays until the next one; a beat's last cue stays through the pause after it (until the next
 beat, the scene's last until the scene ends). Silent scenes show none.
 
@@ -17556,7 +20206,9 @@ by letters), with pauses after sentence ends and commas. The SRT uses the same w
 **Placement.** In the safe area at the `bottom` (in 9:16 raised by 12 % of the safe height:
 phone apps put their controls over the bottom; in a [Short](#cuts-and-shorts-cut-shorts) just
 above the part the app covers and left of its buttons, no lift), `top` or `center`, centred, at least the
-readable text size, the text no wider than `max_width`. At the top or bottom it **reserves** its
+readable text size, the text no wider than `max_width`. Captions with as many lines keep one
+baseline height and one plate height, whatever letters they have (a plate grows only round a tall
+or deep letter such as `É`). At the top or bottom it **reserves** its
 band (`max_lines` lines high) by default, so the scenes lay out above / below it; centred it
 does not (lint's `overlay_overlap` reports scene text under it; or set `reserve: false` and
 check with lint). Scenes without narration reserve nothing. A `lower_third` on the same scene
@@ -17572,8 +20224,8 @@ a warning).
 | `size` | `body`; karaoke `title` (in a Short `body`) | text size (at least the readable size) |
 | `bold` | `false`; karaoke `true` | |
 | `max_lines` | `2` (karaoke in a Short `1`) | lines per caption (1-3) |
-| `max_words` | none; karaoke `3` (in a Short `5`) | words per caption (in a [Short](#cuts-and-shorts-cut-shorts) karaoke shows a phrase of about three to five words on one line) |
-| `max_width` | `0.8`; karaoke `0.9` | widest the text may be, share of the safe width (9:16: `1`) |
+| `max_words` | none; karaoke `3` (in a Short `5`) | words per caption, two Chinese or Japanese characters counting as one (in a [Short](#cuts-and-shorts-cut-shorts) karaoke shows a phrase of about three to five words on one line) |
+| `max_width` | `0.8`; karaoke `0.9` | widest the text may be, share of the safe width (9:16: `1`); a caption with a wider word is shrunk to it |
 | `color` | auto | text colour; default the theme's `text` or background colour, whichever reads better on the plate |
 | `highlight` | `highlight` | karaoke: the word being spoken |
 | `pop` | `1.12` | karaoke: scale of the word being spoken (`1`: none); limited so it never touches its neighbours |
@@ -17603,6 +20255,257 @@ voice:
   timestamps: true                  # exact word times from ElevenLabs (vidgen tts)
 ```
 
+### `lyrics`
+
+The words of the song that plays as the video's [music](#background-music-music), each line shown
+when it is sung, drawn like the [`captions`](#captions) in the theme's font and colours. Lines show
+on silent scenes too.
+
+```yaml
+music: {source: assets/music/song.mp3, loop: false}
+overlays:
+  - {type: lyrics, file: assets/music/song.lrc}
+```
+
+**The file** is an `.lrc` file (UTF-8) with one timed line per sung line, its time counted from the
+start of the song file:
+
+```text
+[ti:Twinkle, twinkle]
+[00:12.50]Twinkle, twinkle, little star
+[00:16.00][00:48.00]How I wonder what you are
+[00:19.50]
+```
+
+- `[mm:ss]`, with one to three decimals. Several times on one line repeat it; the order of the lines
+  in the file does not matter.
+- A line shows until the next one starts. A time without text clears the screen (an instrumental
+  part); the song's last line shows for 5 s, or until its word times end.
+- `[offset:+500]` shows every line 500 ms earlier. Other tags (`[ar:...]`, `[ti:...]`) are ignored,
+  and word times (`<00:12.90>`) are left out of the text; `karaoke` uses them.
+- `vidgen validate` names the line of a text without a time, a wrong time and two texts at one time.
+
+**Karaoke.** `style: karaoke` shows the same whole lines, bold, with the word being sung in the
+`highlight` colour and a small scale pop. Write the time each word starts before it, and after the
+last word the time it ends:
+
+```text
+[00:12.50]<00:12.50>Twinkle, <00:13.20>twinkle, <00:14.00>little <00:14.60>star<00:15.40>
+[00:16.00]How I wonder what you are
+```
+
+- Words without a time are estimated: they share, by syllables, the time from the word time before
+  them (or the line's start) to the next one. With no time after them they take at most 0.8 s per
+  word, so an instrumental part after the line does not slow the highlight down.
+- Word times are only as exact as the file: without them, a line with long held notes drifts.
+- A time inside a word (`twin<00:12.80>kle`) does not split it. Chinese and Japanese lines light
+  one character at a time; lines with Hebrew or Arabic, or with letters that the font joins or
+  splits (Hindi, Bengali, `->`), show without a highlight.
+- No word is lit before the first one starts or after the last one ends. A line ends where the next
+  one starts, also when its word times go on. If the song's last line has no word times and lasts
+  over 5 s, add a later line with its end and no text (`[01:30.00]`).
+
+**Timing.** The lines follow the song as the mix places it: `music.start` (seconds skipped at the
+song's beginning) and `music.from` / `to` count, and so do [transitions](#transitions-transition). Changing
+them renders the scenes again; the music's volume or fades do not. The video needs exactly one music
+cue: an audio file with `loop: false` (no built-in bed, project piece, composed music or list of
+cues). A scene's `music: false` silences the song there but the song and its lyrics go on: add the
+scene to `exclude` to hide them.
+
+**Placement.** As `captions`: at the top or bottom the scenes keep clear of the lyrics; a scene
+without a sung line reserves nothing. On a scene with bottom captions, bottom lyrics sit above them.
+A `lower_third` does not make way for lyrics: put one of the two at the top.
+
+| param | default | |
+|---|---|---|
+| `file` | required | the `.lrc` file, relative to the project |
+| `style` | `lines` | `lines` (one line of the song at a time) or `karaoke` (the word being sung highlighted) |
+| `offset` | `0` | seconds the lyrics show later than the file says (negative: earlier) |
+| `position` | `bottom` | `bottom`, `top` or `center` (of the safe area) |
+| `size`, `bold` | `body`, `false`; karaoke `body`, `true` | text size (at least the readable size) and weight |
+| `max_lines`, `max_width` | `2`, `0.8`; karaoke `2`, `0.9` | a longer line wraps into at most `max_lines` (1-3) lines of this share of the safe width (9:16: `1`); what does not fit follows as a second cue; a line with a wider word is shrunk |
+| `color`, `background`, `background_opacity`, `lift` | as `captions` | text colour, plate and height above the bottom |
+| `highlight`, `pop` | as `captions` | karaoke: colour and scale of the word being sung; no effect with `lines` |
+
+### `picture_in_picture`
+
+A muted clip per scene in a corner, over any scene and in step with it: a presenter's face, a
+sign-language interpreter, a second clip.
+
+```yaml
+overlays:
+  - type: picture_in_picture
+    clips: {intro: assets/face_intro.mp4, method: assets/face_method.mp4}
+```
+
+**Timing.** A scene's clip starts when the scene starts and is cut where the scene ends. When the clip
+ends first, it fades out over its last 0.3 s (`after: hide`) or its last frame stays (`after: hold`; also
+with `hide` when the scene ends less than 0.3 s later, so that the picture does not blink at the cut).
+Record it as long as the scene: `vidgen render` writes each scene's `duration` to
+`build/<quality>/timings/<scene>.json`. A scene without a clip shows nothing. The clip's own sound is
+never played: the narration carries the voice.
+
+**Placement.** In a corner of the safe area (in a [Short](#cuts-and-shorts-cut-shorts) out of the
+parts the app covers), above bottom captions. The scenes with a clip keep clear of it; with
+`reserve: false` they use the whole frame and it lies over them. A `lower_third`, `lyrics` and a `watermark`
+do not make way for it: put them in another corner or edge. The clip fills the shape, centred: what does not
+fit is cut from both sides.
+
+**Files.** The types a [`video_clip`](#video_clip) scene takes. Changing any clip of the list renders all
+scenes again. To give one scene another look, override the options in that scene:
+`overlays: {picture_in_picture: {corner: top_right}}`.
+
+**In a [cut](#cuts-and-shorts-cut-shorts)** the clips of scenes it leaves out are ignored. A scene cut down to some of its
+beats still plays its clip from the start: give the cut's scene its own `clips`, or turn the overlay off there.
+
+| param | default | |
+|---|---|---|
+| `clips` | required | scene id → video file, relative to the project |
+| `corner` | `bottom_right` | `bottom_right`, `bottom_left`, `top_right` or `top_left` |
+| `shape` | `circle` | `circle` or `rounded` (a rectangle with round corners) |
+| `aspect` | `1` | width / height of the `rounded` shape (0.5-2) |
+| `size` | `0.24` | height, as a share of the frame's shorter side (0.05-0.6) |
+| `border` | `0.025` | border width, as a share of the picture's height (0: none) |
+| `border_color` | `primary` | border colour |
+| `after` | `hide` | when the clip ends before its scene: `hide` or `hold` |
+
+### `side_picture`
+
+A still picture beside any scene: a portrait beside `bullets`, a product photo beside a `stat`.
+
+```yaml
+scenes:
+  - id: ada
+    type: bullets
+    params: {heading: Ada Lovelace, items: [Wrote the first program, Saw beyond numbers]}
+    beats: [{text: "..."}, {text: "..."}]
+    overlays:
+      photo: {type: side_picture, image: assets/ada.jpg, side: right, width: 0.38, caption: "Portrait, 1840"}
+```
+
+In the video's `overlays:` it stands beside every scene; a scene shows another picture with
+`overlays: {photo: {image: assets/babbage.jpg}}`.
+
+**Placement.** In 16:9 and 1:1 a column at the right or left of the safe area, in 9:16 a band along its
+top (in a [Short](#cuts-and-shorts-cut-shorts) out of the parts the app covers). It stands above bottom captions and below
+top ones, and the scene is laid out in the room left. With `reserve: false` it lies over the scene.
+A `lower_third`, `lyrics`, a `watermark` and a `picture_in_picture` do not make way for it: they are drawn over it.
+Put the picture on the other side, or them in another corner or edge (by default a `picture_in_picture` is at the
+bottom right, over a picture on the `right`). The scene's camera moves (`zoom`) do not move the picture, and it does not
+blend in a crossfade: the next scene's picture is there from the start of the transition.
+
+**With a [host](#a-host-beside-any-scene-host)** the host stands in the room left: between the content and the picture in
+16:9, below the content in 9:16. When the content gets too narrow or small, give the scene
+`host: false` or the picture a smaller `width`.
+
+**Full-frame scenes.** `stage` and `card` leave no room for it, and `vidgen validate` reports the overlay
+there: list the scene in its `exclude`, or give the scene `overlays: {photo: false}`. A scene that fills
+the frame by a param (`image` with `fit: cover`, `web` with `region: bleed`) or a `3d` scene is not
+laid out beside it: the picture lies over that side of the scene.
+
+| param | default | |
+|---|---|---|
+| `image` | required | picture file relative to the project; no `.svg` (save it as a PNG) |
+| `side` | `right` | `right` or `left` of the scene; no effect in 9:16 |
+| `width` | `0.38` | width of the column, as a share of the safe area's width (0.2-0.5); in 9:16 the height of the band, as a share of the safe area's height |
+| `fit` | `cover` | `cover`: fills the column or band, what does not fit is cut equally from both sides; `contain`: the whole picture, centred in it (use it when 9:16 cuts a portrait's head) |
+| `caption` | `""` | a short text under the picture, inside the column or band |
+
+### `side_notes`
+
+Short takeaways in a column beside any scene, one appearing per beat: a chart left, three points right.
+
+```yaml
+scenes:
+  - id: cost
+    type: bar_chart
+    params: {title: Cost of a training run, labels: [Small, Medium, Large], values: [3, 8, 31]}
+    beats: [{text: "Small models are cheap."}, {text: "Medium ones do most jobs."}, {text: "The largest costs ten times more."}]
+    overlays:
+      takeaways:
+        type: side_notes
+        heading: Remember
+        notes: ["Cost grows faster than size", {text: Medium is often enough, icon: check}, {text: Measure first, at: "@largest"}]
+```
+
+**Timing.** Note 1 appears at the start of the scene's beat 1, note 2 at beat 2, and so on; `at` gives a note
+another moment. A note fades in over 0.4 s and stays to the scene's end. The scene keeps clear of the whole column
+from its first frame, so nothing moves when a note appears. In the video's `overlays:` the notes start again in every
+scene, and `vidgen validate` reports each scene with fewer beats than notes: give that scene its own
+`overlays: {takeaways: {notes: [...]}}`, or `false`.
+
+**Placement** is [`side_picture`](#side_picture)'s: a column in 16:9 and 1:1, a band along the top in 9:16, clear of
+captions, not on `stage` or `card`. All notes have one text size, smaller (down to the readable size) when they are
+long; keep them to a few words. A `side_picture` and `side_notes` on one scene
+need different sides; in 9:16 they would share the band, so use only one of them there.
+
+| param | default | |
+|---|---|---|
+| `notes` | required | 1-6 notes: a text, or `{text, icon, at}` with an [icon](ICONS.md) instead of the bullet and `at`: seconds from the scene's start, a beat id of the scene or a word it says (`"@word"`) |
+| `heading` | `""` | a short heading over the notes, shown from the scene's start |
+| `side` | `right` | `right` or `left` of the scene; no effect in 9:16 |
+| `width` | `0.36` | width of the column, as a share of the safe area's width (0.2-0.5); in 9:16 the height of the band, as a share of the safe area's height |
+| `color` | `primary` | icons and bullets |
+
+### `cutaways`
+
+A photo or a muted clip over the whole frame for a few seconds (B-roll), timed to a word: the narration
+names a drought, the viewer sees one, then the scene is back where it has got to.
+
+```yaml
+scenes:
+  - id: prices
+    type: bullets
+    params: {heading: Why coffee got expensive, items: [A drought hit Brazil, Shipping costs rose]}
+    beats:
+      - {text: "In 2021 a drought dried out the farms of southern Brazil."}
+      - {text: "Then the price of a container doubled in a year."}
+    overlays:
+      broll:
+        type: cutaways
+        items:
+          - {path: assets/drought.jpg, at: "@drought", seconds: 2.2, focus: [0.5, 0.3], caption: "Minas Gerais, 2021"}
+          - {path: assets/port.mp4, at: prices_b2, until: "@doubled", start: 4}
+```
+
+**One scene.** Write it under that scene's `overlays:`; drawn on several scenes it is a problem. The scene runs on
+unseen, and its narration goes on. An item that starts after the scene's end is a problem; one that ends after it goes
+with the scene: a [transition](#transitions-transition) blends, moves or fades the cutaway like the scene's own picture. Two items may follow each other but not overlap. Without narration `vidgen validate` checks
+estimated times and says so.
+
+**Layers.** A cutaway covers the scene with its host and speech bubbles, a `side_picture` and `side_notes`. `captions`,
+`lyrics`, a `hook`, a `hud`, a `lower_third`, a `watermark`, a `progress_bar`, a `chapter_indicator` and a
+`picture_in_picture` stay on top. The item's own `caption` stands at the bottom left of the safe area, above bottom
+captions (in a [Short](#cuts-and-shorts-cut-shorts) out of the parts the app covers); a `lower_third` there at the
+same time hides it.
+
+**Picture.** It fills the frame; what does not fit is cut, around `focus`. A photo grows to 1.08 times its size around
+`focus` while it shows (`motion: none`: it stays still). What is transparent in it shows the theme's background.
+
+**Clips** are never heard. A clip plays from `start` and holds its last frame for at most 0.25 s; a cutaway that
+lasts longer than that is a problem.
+
+**In a [cut](#cuts-and-shorts-cut-shorts)** that leaves out the beat an item's `at` or `until` names, the item is left out
+with a warning. An `at` in seconds counts from the start of the shortened scene, so name a beat or a word in a scene
+you cut. `overlays: {broll: {drop: true}}` on the cut's scene drops them all.
+
+**Stills.** A storyboard still taken while a cutaway shows is a picture of the cutaway, as in the video.
+[`vidgen lint`](#lint-vidgen-lint) checks what is seen, not the scene under it, and reports a step of the
+scene that nobody sees (`cutaway_hides`).
+
+| param | default | |
+|---|---|---|
+| `items` | required | 1-20 cutaways, each with the keys below |
+| `path` | required | picture (no `.svg`) or [clip](#video_clip) file, relative to the project |
+| `at` | required | when it starts: seconds from the scene's start, a beat id of the scene (its start) or a word it says (`"@word"`, `"@word#2"`, `"prices_b2@word-0.2s"`) |
+| `seconds` | - | how long it stays; give this or `until` |
+| `until` | - | when the scene comes back, written like `at` |
+| `start` | `0` | clips only: seconds into the file where it starts playing |
+| `focus` | `[0.5, 0.5]` | `[x, y]` in 0-1 (0,0 = top left): the point kept in view, and the one the photo grows around |
+| `caption` | `""` | a short text on a plate (a place and a year, a credit) |
+| `motion` | `push` | photos only: `push` or `none` |
+| `enter` | `cut` | `cut`, or `fade`: 0.3 s in and 0.3 s out (no fade out at the scene's end) |
+
 ## JSON Schema (`vidgen schema`)
 
 `vidgen schema [PROJECT]` prints a [JSON Schema](https://json-schema.org) (draft 2020-12) of
@@ -17631,7 +20534,7 @@ built-in presets and those the project registers, `theme.code_style` of the inst
 styles. Descriptions come from the field docs (the same text as `doc` in
 `vidgen list-scenes --json`).
 
-What only `vidgen validate` checks: unique scene and beat ids, action targets and `until`
+What the schema does not check and `vidgen validate` does: unique scene and beat ids, action targets and `until`
 beats, files referenced by params
 (images, code, logos), the checks written in Python (`validate_project`, pydantic validators,
 e.g. "values has one entry per label") and loading the extensions. A schema-valid config can
@@ -17640,9 +20543,9 @@ the string `"30"` for a number: write values with their real type (tests check b
 directions on the examples and on common mistakes).
 
 The schema is generated for the project as it is now: regenerate it after adding scene types,
-theme tokens or variants. If `video.yaml` is invalid, `vidgen schema` still works (that is
-when it is most useful): it uses the file's `extensions` and `theme` as far as they are valid
-and prints a warning. `--scene` with an unknown type is an error (exit code 1).
+theme tokens or variants. If `video.yaml` is invalid, `vidgen schema` and
+`vidgen list-scenes` still work (that is when they are most useful): they use the file's
+`extensions` and `theme` as far as they are valid and print a warning. `--scene` with an unknown type is an error (exit code 1).
 
 ## Intermediate files and disk (`render:`)
 
@@ -17664,13 +20567,11 @@ render:
 | key | default | |
 |---|---|---|
 | `intermediate` | `lossless` | `compact`: the frames are kept as H.264 4:4:4 at CRF 12 plus, for a page, a lossless alpha stream in the same file: about 4.6 times smaller for a WebGL page (5.5–6 MB/s at 720p30, 12 MB/s at 1080p30), half for a flat page with transparency. One more lossy step before the scene's own encode: the frames clip measures 39–41 dB PSNR (SSIM 0.96–0.97) against the lossless frames, and the scene clip made from it is 0.04–0.24 dB further from the page than the one made from lossless frames (the scene clip's CRF 23 itself is 6–8 dB further). Command line: `vidgen render --intermediate compact` |
-| `keep_intermediates` | `true` | `false`: a scene's frames clip is deleted as soon as the scene is rendered (and every scene's after the join): at most `--jobs` of them exist at once. Kept: the record beside it (so an edit to the page's script or a file it loads still renders the scene again), the scene clips and the video. Cost: a scene rendered again for any reason (an edited title, timing or overlay, `--force`, `--frames` stills, a thumbnail without overlays) draws all its frames again. Command line: `vidgen render --clean-intermediates` |
+| `keep_intermediates` | `true` | `false`: a scene's frames clip is deleted as soon as the scene is rendered (and every scene's after the join): at most `--jobs` of them exist at once. Kept: the record beside it (so an edit to the page's script or a file it loads still renders the scene again), the scene clips and the video. Cost: a scene rendered again for any reason (an edited text, timing or overlay, `--force`, `--frames` stills, a thumbnail without overlays) draws all its frames again. Command line: `vidgen render --clean-intermediates` |
 
 - **Reuse.** A lossless frames clip serves a compact render too; a compact one is drawn again
-  when a render asks for lossless. Changing either setting does not render a current scene again
-  (its scene clip is what the join needs); after a compact render, `vidgen render --force` remakes
-  the scenes from lossless frames. Clips drawn before this setting existed are lossless and stay
-  valid.
+  when a render asks for lossless. Changing `keep_intermediates` does not render a current scene
+  again (its scene clip is what the join needs); changing `intermediate` does.
 - **Disk check.** Before it renders, `vidgen render` estimates the frames clips of the scenes it
   will draw (their length × size × frame rate × 1 byte, or 0.22 compact; with
   `keep_intermediates: false` only `--jobs` of them) and warns when the disk has less free
@@ -17683,6 +20584,49 @@ render:
 - **A long WebGL film on a small disk**: `render: {intermediate: compact, keep_intermediates:
   false}` keeps one or two scenes' frames at a time (a 16-second 720p scene: about 90 MB
   compact, 420 MB lossless) instead of the whole film's; `--max-scenes N` still renders in steps.
+- **Two runs at once.** While one command renders into a render folder (`build/preview`,
+  `build/final_vertical`...), a second `render`, and a `storyboard`, `lint` or other command that
+  has scenes to render there, is refused, and so is a second `dub-track` of one variant. The error names the folder and the process number of the
+  first command. The operating system releases the lock when that command ends, also when it is
+  killed; the files in `build/.locks/` stay and need no cleaning. A folder that cannot be locked
+  (some network drives) gives a warning, and the command goes on.
+- **A stopped render** takes its scene workers with it, also when it is killed (`timeout`, a closed
+  terminal); the scenes that were finished are kept.
+
+### Quality or size of the final video (`crf`, `max_mb`)
+
+Two more keys of `render:` make the final MP4 smaller. Without them the join copies the scenes as
+they are.
+
+```yaml
+render:
+  crf: 25        # 23 (good) to 35 (small, coarse)
+  max_mb: 16     # MB of 1,000,000 bytes
+```
+
+| key | what it does | choose it when |
+|---|---|---|
+| `crf` | The join encodes the pictures once (H.264) at this quality. The size follows from the pictures. | The file is larger than it needs to be (grain, halftone, rain) and no exact size is required. Start with 25 and look at the fine texture; a higher number is smaller and coarser. |
+| `max_mb` | A film that fits is not encoded. A larger one is encoded in two passes at the bit rate that fits. | An upload or mail limit must be met. The quality follows from the limit. |
+| both | The quality of `crf`; when that is over the limit, two passes. | You want the smaller file anyway and must not pass a limit. |
+
+- **Only the final render.** `--preview` and `--draft` ignore both keys, and so do animatics,
+  `vidgen export` and audio-only renders. A variant can set its own `render:`.
+- **Time.** Every `vidgen render` joins the scenes again, so it also encodes a limited film again,
+  also when nothing changed; two passes take longer than `crf`. Set the keys when the
+  film is nearly finished. Changing them draws no scene again; the film counts as out of date
+  (`quality or size changed`) until the next render.
+- **What stays.** The sound, chapters, tags, colours, resolution and number of frames. In an encoded film every
+  scene starts with a keyframe, so `vidgen export clip --scene ID` can copy it.
+- **A limit that is too small** stops the render with the size that the film needs. An impossible one
+  (the narration alone takes more) is refused before a scene is drawn, also by `--dry-run`; one that
+  three more tries of the second pass do not meet, after the join. The film from the last render
+  stays, and so do the scenes. A larger `max_mb`, a smaller `format:` or a lower `audio.bitrate`
+  helps; `max_mb` never lowers the resolution or the sound by itself. A film that a `post_render`
+  hook makes larger than the limit gives a warning.
+- **Report.** `vidgen render` prints one line, and `--json` and `timings.json` have `encode`:
+  `encoded:   two passes at 3400 kbit/s, 15.71 MB (limit 16 MB)`, `CRF 25, 24.90 MB` or
+  `15.20 MB, within the limit of 16 MB`.
 
 ## Baked maps (`vidgen cache`)
 
@@ -17725,7 +20669,7 @@ are the same bit for bit, only faster. Nothing to configure; nothing in `video.y
 
 ## Parallel renders (`--jobs`)
 
-`vidgen render`, `storyboard`, `lint`, `thumbnail`, `slides` and `gallery` take `--jobs N`
+`vidgen render`, `storyboard`, `lint`, `thumbnail`, `slides`, `article` and `gallery` take `--jobs N`
 (`-j N`): the number of scenes rendered at once, each in its own worker process (default 1).
 `--jobs auto` lets schu-video-generator choose:
 
@@ -17792,8 +20736,8 @@ layout file relative to `frames/` (`../layout/<scene>.json`, see below) and `act
 activity file (`../activity/<scene>.json`, see below). The beat texts are in
 `build/.../timings.json`.
 
-Every scene render deletes the scene's old stills, and every `vidgen render` deletes
-`frames/index.json` (it is rewritten when stills are requested), so stills never belong to an
+Every scene render deletes the scene's old stills, and every `vidgen render` (with `--only`:
+one that draws a scene) deletes `frames/index.json` (it is rewritten when stills are requested), so stills never belong to an
 older render. With `--scene ID --frames`, scenes that would be reused but have no stills at
 this count are rendered again.
 
@@ -17824,10 +20768,11 @@ File `build/<final|preview>[_<variant>]/layout/<scene>.json`:
                                               # shots; near: over_shoulder only
            objects: [...],
            web: {box, size, frame, texts, declared, hidden, canvases},   # web scenes only (below)
-           overlays: [{id, type, settled, skip, reserve}]}],   # overlays drawn in this still; settled:
+           overlays: [{id, type, settled, skip, reserve, covers}]}],   # overlays drawn in this still; settled:
                                      # false while one slides or fades; skip: lint rules not
                                      # applied to its objects; reserve: true when it keeps its
-                                     # part of the frame (bottom captions)
+                                     # part of the frame (bottom captions); covers: true when it
+                                     # hides all that is drawn before it (a cutaway)
  reserved: [{overlay, type, box}]}   # only with such overlays: the part each keeps, px
 ```
 
@@ -17840,7 +20785,7 @@ Each object:
 | key | meaning |
 |---|---|
 | `id` | `m1`, `m2`, ...: the same Python object keeps its id in every frame of the scene |
-| `kind` | `text` (`Text`, `MarkupText`, `Paragraph`), `code` (the text of a `Code` listing), `math` (`Tex`, `MathTex`), `number` (`DecimalNumber`, `Integer`), `shape` (one path), `group` (a group of shapes with no text or image inside, e.g. an axis' ticks), `image`, `icon` (an icon from `icon()`: one object, not one per path), `vector` (a vector picture, an SVG: one object, not one per path), `character` (a cartoon character: one object named after it, its box covering every part), `host` (the [host](#a-host-beside-any-scene-host) beside the content: one object named after its character, its box covering the floor line too), `pointer` (a host's pointer line, `host_point` with `line: true`: one object named after the host), `prop` (a prop on a stage, built-in or SVG: one object named after it), `particles` (a field of [particles](#particles): one object named after its kind), `motion_effect` (dust, speed lines, impact stars or a whoosh of a [motion effect](#motion-effects-motion_effects): one object named after its kind, with `motion_effect` and `effect_of`) |
+| `kind` | `text` (`Text`, `MarkupText`, `Paragraph`), `code` (the text of a `Code` listing), `math` (`Tex`, `MathTex`), `number` (`DecimalNumber`, `Integer`), `shape` (one path), `group` (a group of shapes with no text or image inside, e.g. an axis' ticks), `image`, `icon` (an icon from `icon()`: one object, not one per path), `vector` (a vector picture, an SVG: one object, not one per path), `character` (a cartoon character: one object named after it, its box covering every part), `host` (the [host](#a-host-beside-any-scene-host) beside the content: one object named after its character, its box covering the floor line too), `pointer` (a host's pointer line, `host_point` with `line: true`: one object named after the host), `prop` (a prop on a stage, built-in or SVG: one object named after it), `particles` (a field of [particles](#particles): one object named after its kind), `motion_effect` (dust, speed lines, impact stars or a whoosh of a [motion effect](#motion-effects-motion_effects): one object named after its kind, with `motion_effect` and `effect_of`), `strike` (the lines a `mark_as` strikes one target through), `connector` (the line and heads of a `connect` arrow) |
 | `class` | the Manim class |
 | `path` | where it sits: parent groups from the top-level mobject down, each `Class[index]` (index among its parent's submobjects; top level: in the scene), or the name the scene gave it |
 | `name` | the scene attribute that holds it (`self.title = ...`) or a `Mobject.name` set by the scene, else `null` |
@@ -17850,6 +20795,7 @@ Each object:
 | `parts` | number of visible parts (glyphs, paths) |
 | text kinds only: `text` | the characters (markup tags removed; the LaTeX source for `math`) |
 | `font_px` | the 75th percentile of its visible glyphs' heights in output pixels: about the cap height (≈ 0.7 em) for mixed-case text, the x-height for lowercase text without ascenders; a rotated line of text is measured across its direction |
+| `cap_px` | a text with [`$formulas$`](#formulas-code-and-bold-inside-text) only: the cap height of its text, less where a tall formula is made smaller; `min_font` takes it, as a formula's letters are smaller than their characters in a text font |
 | `rotation` | the angle of a line of text in degrees, counter-clockwise (`90` for an axis title turned upwards); `0` when level, for several lines and for math |
 | `color`, `colors` | the most common glyph colour, and all of them (most common first) |
 | `backdrop` | the most common colour of the frame inside its box, ignoring its own colours: what the text is read against (`null` when off-frame) |
@@ -17890,14 +20836,17 @@ frame of the render (a sampled comparison with the previous frame).
  pad,                      # narration.pad
  silent: {duration, busy} | null,   # silent scene: its duration, and how long its code ran
  beats: [{id, start, end,  # scene seconds; end = start + narration length d
+          rest,            # only when it is not pad: seconds after the narration until the next beat (pause:, pad_from)
           busy,            # seconds the beat's own code (animations, waits) took; more than
-                           # d + pad means the beat ran past its narration
+                           # d + pad (or rest) means the beat ran past its narration
           source,          # "audio" (d from the MP3) or "estimate" (from the word count)
           text,
           window,          # only when the next beat overlaps this one: seconds until it starts
           overlap,         # only on a beat with overlap / interrupt: seconds it starts early
           interrupt}],     # only when true
- plays: [{start, end, beat, animations: ["Write", ...], wait, requested}],
+ plays: [{start, end, beat, animations: ["Write", ...], wait, requested,
+          removes}],       # only when true: it only takes things away (fade-outs)
+ hidden: [[start, end], ...],   # only with cutaways: scene seconds when one covers the whole frame
  motion: {step, grid: [w, h], level, changes: [[frame, fraction], ...]},
  overlap_out}              # last frames a crossfade into the next scene covers (0: none)
 ```
@@ -17950,7 +20899,8 @@ Options:
 |---|---|
 | `--scene ID` | only this scene (repeatable) |
 | `--rule NAME` | only this rule (repeatable) |
-| `--variant NAME` | lint a variant (e.g. the vertical one) |
+| `--variant NAME` | lint a variant (e.g. the vertical one; repeatable) |
+| `--all-variants` | lint the base config, then [every variant](#variants) |
 | `--preview` / `--final` | preview format (the default) or the final format |
 | `--fail-on SEVERITY` | `error`, `warning`, `info` or `never`; overrides `lint.fail_on` |
 | `--jobs N\|auto` | scenes rendered in parallel ([`auto`](#parallel-renders---jobs): from the available memory and CPU cores) |
@@ -17967,6 +20917,9 @@ with `--fail-on never` it is 0 whatever is found (and 1 only if the command itse
 ...` (JSON: `warnings`). They are not findings and never fail the command; they are skipped
 with `--rule` other than `contrast` and when `lint.rules.contrast.severity` is `off`.
 
+**Preview shape.** Without `--final`, `vidgen lint` also warns when `preview` has another shape than
+`format` (see [Format and preview](#format-and-preview)); this is not a finding either.
+
 **Rules.** Sizes are fractions of the frame's **shorter side** (the height of a landscape
 video, the width of a vertical one), so the same thresholds hold for the 480p preview and the
 1080p video, and for 16:9 and 9:16 (a phone shows either orientation with its shorter side
@@ -17977,11 +20930,11 @@ across the screen's width). Objects fainter than `lint.min_opacity` are ignored 
 | `off_frame` | error for text, warning for other objects | an object cut off by the frame edge by more than `tolerance`. Not reported: objects wholly outside (not visible), and non-text objects running from edge to edge on the side they cross (a full-frame image with `fit: cover` or Ken Burns, a background, a band or divider): those bleeds are intentional; nothing while the camera is zoomed in or looks away from the frame's centre (`zoom`, `pan`, `follow`, a wide `stage`); never [particles](#particles), which cross the edges on purpose, nor a [level's tiles](#the-camera-on-a-level-follow) (the camera crops them), nor characters (`off_stage`'s) |
 | `safe_area` | warning | text inside the frame but in its margins (the scene's `margin_x`/`margin_y`, `safe_area` in the layout dump, smaller where an overlay has `reserve: true`) by more than `tolerance`; not checked while the camera is zoomed in or moved (`pan`, `follow`), nor for [overlays](#overlays) (their place is deliberate). Text in the part of the frame an overlay with `reserve: true` keeps for itself (bottom captions; the layout dump's `reserved`) is reported naming it: `is in the part of the frame overlay 'captions' (captions) keeps for itself` |
 | `text_overlap` | error | two texts whose boxes overlap by at least `min_overlap` of the smaller box (the same text drawn twice in the same place is not reported) |
-| `covered_text` | warning | a shape or image drawn **after** (on top of) a text whose colour shows in at least `min_covered` of the middle of the text's box, measured on the still's pixels. Not reported: shapes drawn before the text (plates, highlight bands, a code window), the text's own parent group, shapes fainter than 0.3, and shapes in the text's own colour (a strike-through) |
+| `covered_text` | warning | a shape or image drawn **after** (on top of) a text whose colour shows in at least `min_covered` of the middle of the text's box, measured on the still's pixels. Not reported: shapes drawn before the text (plates, highlight bands, a code window), the text's own parent group, shapes fainter than 0.3, shapes in the text's own colour (a strike-through), a `mark_as` line and a `connect` arrow |
 | `label_spacing` | warning | a **label on its own plate** — a filled rounded shape without an outline, not in the background colour, drawn just behind one text and hugging it (a callout label, a tag) — closer than `min_gap` of the shorter side to another text (a bar's value, the title, a neighbour's label): it reads as part of that text. The text on the plate itself, texts inside the plate, lone symbols (a bullet) and the text framed by the callout's own mark (an outline in the plate's colour: a `box` tag sits on its edge by design) are not checked; cards, table rows, cells and code bands (several texts, or much larger than their text) are not labels |
 | `min_font` | warning; error below `error_size` | text whose cap height is below `min_size` of the shorter side. The cap height is the layout's `font_px` corrected for the text's letters (`font_px` of all-lowercase text is about its x-height); a lone symbol (`+`, `·`) is not checked |
 | `contrast` | warning | text whose WCAG contrast ratio with its `backdrop` is below `min_ratio` (4.5, WCAG AA), `large_ratio` (3) for text with a cap height of at least `large_size`, or `dimmed_ratio` (2) for text faded on purpose (opacity below 1, e.g. previous bullets); the text colour is blended with the backdrop at the text's opacity, every colour of a multi-coloured text is checked. A code listing's line numbers are not checked |
-| `max_words` | warning | more than `max_words` words (tokens with a letter) of visible `text` objects in one still; code and math do not count |
+| `max_words` | warning | more than `max_words` words (tokens with a letter) of visible `text` objects in one still; two Chinese or Japanese characters count as one word; code and math do not count |
 | `overlay_overlap` | warning | an [overlay](#overlays) whose box (all its objects) covers at least `min_overlap` of the box of a scene text or icon. `text_overlap` and `covered_text` leave an overlay over scene text to this rule; overlays of a type with a `lint_skip` (the watermark: `contrast`) are not checked by those rules. Text in the part of the frame a `reserve: true` overlay keeps (under the captions) is `safe_area`'s finding, not this rule's |
 | `host_overlap` | warning | the [host](#a-host-beside-any-scene-host) (its figure and floor line) sharing at least `min_overlap` of the smaller of two boxes with a scene object (text, shape, picture, character...) or an overlay's object (a caption, a lower third). Not reported: a scene object whose box holds the host's whole box (a backdrop: a full-frame picture, a band), particles, motion effects, the host's own pointer line and effect symbol. `covered_text` leaves the host over text to this rule. Scenes lay out beside the host, so a finding means something was drawn outside the scene's regions (a project scene type that ignores `self.safe_area`, a `zoom`): make the host smaller (`size`), move it (`side`, `place`) or `host: false` on that scene |
 | `walk_overlap` | warning | a character whose walk (`walk_to`, `enter`) ended in the still's beat sharing at least `min_overlap` of the narrower character's width with another character: it stopped on the other's place. Only characters that walked in that beat are checked (the layout dump's `walked_in`), and not two 0.15 or more apart in depth (one behind the other); see [Moving](#moving) |
@@ -17997,10 +20950,11 @@ across the screen's width). Objects fainter than `lint.min_opacity` are ignored 
 | `mouth_without_voice` | warning | at a beat's end, after its narration (the pad), a character whose lip sync still shows a speech shape: its viseme track is longer than the beat's audio. Fix: `vidgen tts` again (the track and the audio are made together); in a custom scene, lip sync with `clock=self.beat_clock()` |
 | `concept_colors` | warning | the video's [`terms:`](#one-colour-per-concept-terms) colours: more than `max_colors` different colours (reported once, on the first scene that draws them), a colour whose WCAG contrast on the theme background is below `min_contrast`, and a scene setting that colours a term otherwise: a `title`'s `highlight_color` on a highlight that says a term, a `line_chart` series' `color` on a series named after a term, an `equation_derivation`'s `colors` entry for a term's `tex`, a `function_plot` function's, area's, point's, vector's or mark's `color` or a `number_line` point's, interval's or jump's `color` when its name or label says a term, a `callout`'s `color` when its label says a term (on that beat). Scenes with `terms: false` are not checked. Fix: the term's colour, or leave the setting out |
 | `look_alike` | warning | two generated characters on the video's stages whose [contrast](#a-random-cast-vidgen-cast) (silhouette, colours in the theme, accessories; 0 the same look, 1 fully different) is below `min_contrast`: viewers may not tell them apart. Reported once per pair, at the first beat of the scene where the later of the two first appears; the message names what they share, most weighty first, and what to change on the second. Characters drawn from an SVG file are not compared, nor an [echo](#echo-characters-echo) (another self, alike on purpose). Fix: another body, hair, species or clothes colour (the message says which), or `vidgen cast --random N` for a cast chosen to differ |
-| `narration_speed` | warning; info without audio | a beat (of at least `min_words` spoken words) narrated at fewer than `min_rate` or more than `max_rate` words per second (`unit: words`) or characters per second (`unit: characters`: letters and digits). `unit: auto` counts words for the languages schu-video-generator has a word rate for and characters for others; the default range is the video [language](#languages-and-translations)'s: English (also no `language`) 1.8-3.5 words/s, Portuguese 1.7-3.4, Spanish and French 1.8-3.6, Italian 1.8-3.5, German 1.5-3.1, characters 8-17/s; `min_rate` / `max_rate` set override it. With an MP3 the time is the speech in it (leading and trailing silence below -40 dB of its peak cut off). Words count as spoken: hyphens, dashes and slashes separate words (`K-Phi-3` is 3), a number counts one word per digit up to 3 per digit run, plus one per decimal point and symbol (`2.58` is 4, `15%` 3), an all-capitals acronym of 2-5 letters half a word per letter (`GPU` 1.5). **Without audio** the beat's length is the word-count estimate (`narration.words_per_second`), so the rate is only off when the text is (many numbers or acronyms) or the configured rate itself is implausible: reported as `info`, one finding per scene listing the beats |
+| `narration_speed` | warning; info without audio | a beat (of at least `min_words` spoken words) narrated at fewer than `min_rate` or more than `max_rate` words per second (`unit: words`) or characters per second (`unit: characters`: letters and digits). `unit: auto` counts words for the languages schu-video-generator has a word rate for and characters for others; the default range is the video [language](#languages-and-translations)'s: English (also no `language`) 1.8-3.5 words/s, Portuguese 1.7-3.4, Spanish and French 1.8-3.6, Italian 1.8-3.5, German 1.5-3.1, characters 8-17/s; `min_rate` / `max_rate` set override it. With an MP3 the time is the speech in it (leading and trailing silence below -40 dB of its peak cut off). Words count as spoken: hyphens, dashes and slashes separate words (`K-Phi-3` is 3), a number counts one word per digit up to 3 per digit run, plus one per decimal point and symbol (`2.58` is 4, `15%` 3), a number with thousands separators as it is read (`1,000` is 2, `2,500` 4; `1.500` is a decimal in English and 1500 in German), an all-capitals acronym of 2-5 letters half a word per letter (`GPU` 1.5). **Without audio** the beat's length is the word-count estimate (`narration.words_per_second`), so the rate is only off when the text is (many numbers or acronyms) or the configured rate itself is implausible: reported as `info`, one finding per scene listing the beats |
 | `dead_air` | warning | nothing on screen changes for more than `max_seconds` (a frame counts as changed when at least `min_change` of it changed, from the activity file's `motion`), narrated or not; the finding names the beat where the still picture starts and the beats it lasts through. Silent scenes are checked the same way: a silent card held longer than `max_seconds` without motion is reported. A still picture ends where a [crossfade](#transitions-transition) into the next scene starts blending it away |
-| `animation_overrun` | warning | a beat whose code (animations and waits inside `narrate`) takes longer than its narration plus `narration.pad` (or, when the next beat [overlaps](#overlapping-lines-overlap-interrupt) it, than the time until that beat) by more than `tolerance` seconds: the next beat (and its audio) starts late, leaving silence. The message lists the animations still running when the narration ends. A silent scene whose animations take longer than its `duration` is reported the same way |
+| `animation_overrun` | warning | a beat whose code (animations and waits inside `narrate`) takes longer than its narration plus `narration.pad` or its `pause:` (or, when the next beat [overlaps](#overlapping-lines-overlap-interrupt) it, than the time until that beat) by more than `tolerance` seconds: the next beat (and its audio) starts late, leaving silence. The message lists the animations still running when the narration ends. A silent scene whose animations take longer than its `duration` is reported the same way |
 | `rushed_animation` | warning | animations that `play_steps` (and so `reveal` and most built-in scenes) had to shorten below `min_run_time` seconds because the beat is too short for its steps; a walk or a jump on a [platform level](#walking-and-jumping-on-a-level) sped up more than `max_speedup` times to fit its beat |
+| `cutaway_hides` | warning | a step of the scene that plays while a [cutaway](#cutaways) covers the frame, so that nobody sees it happen (a step that ends behind the cutaway and shows for at most a third of its time before it). Fade-outs are not reported; the steps of `web` and `3d` scenes are not known. Fix: move the cutaway, or the step |
 | `talked_over` | warning | a beat with [`overlap`](#overlapping-lines-overlap-interrupt) that starts speaking before whole words of the line before it are said: those words are spoken entirely under the new line (word times from the alignment, else estimated). The message names the words and the largest overlap that keeps them clear. With `interrupt`: words of a line with audio that the cut removes before they start (the interrupt should cut at most the end of the last word). Fix: a shorter `overlap`, or `interrupt: true`; for an interrupt, a shorter `overlap` or none |
 | `readback` | warning | a beat whose MP3, transcribed by [`vidgen readback`](#readback-vidgen-readback), differs from its spoken text by a word error rate above `max_wer`; the message quotes the first differences and a suggested fix. Reads only the transcripts `vidgen readback` cached for the beats' current MP3s and the `stt:` settings (it never runs speech to text): nothing is reported until that command has run |
 | `unclear_speech` | warning; info for doubtful words | only with `--readback`: each [word to check](#readback-vidgen-readback) of `vidgen readback` — a word heard with a probability below `min_probability` (info: below `doubtful_probability`), after a pause longer than `max_gap` seconds inside a sentence, or differently from the text — at its time (the beat's start + the word's time in the MP3), with the fix (a respelling in `pronunciation:`, another voice, speed or emotion). `value` / `limit` are the probability or the pause and its threshold |
@@ -18056,11 +21010,12 @@ across the screen's width). Objects fainter than `lint.min_opacity` are ignored 
 | `shorts_safe_area` | warning | in a [Short](#cuts-and-shorts-cut-shorts) (`shorts:`; the layout dump's `shorts` box is the part of the frame the app leaves clear): text — the scene's or an overlay's — reaching more than `tolerance` (0.01 of the shorter side) into the parts the app covers (bottom 20 %, right 15 % by default); a character's face with at least `min_face` (0.25) of its box there; an overlay (a caption, the hook) over at least `min_cover` (0.1) of a face — for captions, any caption of the line being spoken (the layout dump's `reach` of the caption), not only the one in the still; for an overlay that keeps off faces (a `hud`) only its texts and panels' plates count, not its frame's lines over the whole picture. Beat-end and mid-beat stills: in a Short, `vidgen lint` renders 3 stills per beat (stills of a storyboard with 2 or more per beat are reused), so a face under the captions while a zoom is held part-way through a beat is found too. Faces of characters a `clear` shot hides are left out. Fix: a closer shot or zoom with the faces higher; the scene's own text inwards (overlays keep out of the covered parts by themselves) |
 | `overlay_face` | warning | outside a Short, a [`hud`](#hud)'s text or panel plate covering at least `min_cover` (0.15) of a character's face (the HUD places its texts clear of faces by itself; this catches what it could not: a close-up with a face in every corner). Fix: frame the face away from the corners (a shot or zoom), `compact: true`, fewer `lines` |
 | `shorts_length` | error | a Short planned longer than `shorts.max_seconds` (60): reported on the video's last scene. Fix: fewer beats or scenes in the `cut`, a shorter end card |
-| `generated_footage` | info | a scene shows generated video takes (`vidgen generate`): a reminder to disclose AI-generated footage when publishing (YouTube "Altered or synthetic content", TikTok's AI-generated label); the description file already says so |
+| `generated_footage` | info | a scene shows generated video takes (`vidgen generate`): a reminder to disclose AI-generated footage when publishing (YouTube "Altered or synthetic content", TikTok's AI-generated label); the description file already says so. A warning when the scene shows the mock provider's test clip |
 | `three_d_off_frame` | warning | in a `3d` scene, an object the beat is about (an object or camera action of the beat names it, or a stand-in whose `voice` says the line) is at least `max_off` (0.5) outside the frame, or behind the camera, at a beat-end or mid-beat still. Fix: `camera_fly_to` / `camera_look_at` it, or move it into view |
 | `three_d_hidden` | warning | in a `3d` scene, an object the beat is about is at least `max_hidden` (0.7) covered by nearer objects (estimated from the objects' spheres; floors, labels, arrows and its own group do not count). Fix: `camera_orbit` round, or move one of them |
 | `web_clipped` | error | in a [`web`](#web) scene, page text cut by more than `tolerance` (of the shorter side) by its own box or an ancestor's with `overflow` other than `visible` (named in the message: `cut by its box card (overflow: hidden) at the right`), or by the page's box where the page does not reach the frame's edge (`region: body`; at the frame's edge it is `off_frame`'s). `off_frame` and `safe_area` leave such text to this rule. Fix: shorter or smaller text, a box that grows; `data-vidgen-lint="off"` on text cut on purpose |
 | `space_scene` | warning | in a [`space`](#space) scene, what its params show before anything is drawn: a world whose globe turns more than `degrees` (12) a frame under the orbit data's speed-up or its own `spin` (it strobes; fix: `spin: locked`, a stated `spin` in seconds, or a smaller speedup), a body drawn enlarged that reaches past another's middle (it covers it; fix: a smaller factor for it), free-standing worlds placed inside each other; a scene whose parts cost `seconds` (2) or more a frame at 1280x720 by the space cookbook's cost table (a sea, ground and clouds together; a descent through the handover; a dressed hull close; with motion blur), with the minutes its frames take and what is cheaper. What only the page can know (a subject under 3 px, the camera inside a world, a jump between moves) is printed when the page is drawn; narration calling an enlarged or log scene "to scale" is `orbit_scale`'s |
+| `quiz_answer` | warning | in a [`quiz`](#quiz) scene, the last beat gives another option than `answer:`: its letter ("The answer is A."), a first sentence that is only its text ("Mercury.") or, in English, the question answered with it ("The hottest planet is Mercury."). Letters are read in English only. A line that also mentions the right option is reported only for its letter. Fix: the line, or `answer:` |
 
 **Config** (all optional; the values shown are the defaults):
 
@@ -18095,6 +21050,7 @@ lint:
     dead_air: {max_seconds: 6.0, min_change: 0.0002}   # min_change: fraction of the frame
     animation_overrun: {tolerance: 0.1}     # seconds past narration + pad
     rushed_animation: {min_run_time: 0.5, max_speedup: 1.5}   # seconds; times its own pace (walks and jumps on a level)
+    cutaway_hides: {}
     talked_over: {}
     readback: {max_wer: 0.1}                # word error rate; also `vidgen readback`'s threshold
     unclear_speech: {min_probability: 0.5, doubtful_probability: 0.75, max_gap: 0.5}   # also `vidgen readback`'s word flags
@@ -18156,6 +21112,7 @@ lint:
     three_d_hidden: {max_hidden: 0.7}       # share of it covered by nearer objects
     web_clipped: {tolerance: 0.004}        # page text cut by its box (overflow) or the page's box
     space_scene: {degrees: 12, seconds: 2}  # a space scene's globe turning more than this a frame; enlarged bodies covering others; a costly scene
+    quiz_answer: {}                         # a quiz whose answer line gives another option than answer:
 ```
 
 **Scientific accuracy** (the `science_*` rules, for the [cell-biology scenes](#cell) and any
@@ -18348,8 +21305,9 @@ display:
 ```
 
 `severity` on a rule sets the severity of all its findings (`off` disables the rule). The
-`lint` section and `lint_ignore` do not count in a scene's render fingerprint: changing them
-never makes stills stale.
+`lint` section and `lint_ignore` do not count in a scene's render fingerprint, except two
+settings that rendering reads: `min_font.min_size` (every scene) and `contrast.min_ratio` (scenes
+with [`captions`](#captions)). Changing any other never makes stills stale.
 
 **Ignoring findings in a scene** (`lint_ignore` on the scene): a list of rule names (or `all`),
 or `{rule, object, beat}` filters. `object` is a pattern (`*` and `?` wildcards, case-sensitive)
@@ -18391,6 +21349,8 @@ Files, in `build/<preview|final>[_<variant>]/storyboard/`:
 storyboard/
   video-1.png, video-2.png ...   # the whole video (times in the video, m:ss.s)
   scenes/<scene>-1.png ...        # one scene, larger stills (times from the scene start)
+  changes-1.png ...               # with --changes: before/after pairs of the stills that changed
+  changes/<scene>/<still>.png     # with --changes: the "before" still of each pair
 ```
 
 Options:
@@ -18399,27 +21359,66 @@ Options:
 |---|---|
 | `--scene ID` | only this scene's sheet (repeatable); no `video-*.png` is written (old ones are deleted) |
 | `--per-beat N` | N stills per beat, evenly spaced, the last at the beat's end (default 1: the end of each beat) |
-| `--variant NAME` | storyboard a variant (e.g. the vertical one) |
+| `--variant NAME` | storyboard a variant (e.g. the vertical one; repeatable) |
+| `--all-variants` | storyboard the base config, then [every variant](#variants) |
 | `--preview` / `--final` | preview format (the default) or the final format |
 | `--width PX` | page width (default 1280) |
+| `--changes` | list only the sheets of what changed since the last storyboard (below) |
 | `--jobs N\|auto` | scenes rendered in parallel ([`auto`](#parallel-renders---jobs): from the available memory and CPU cores) |
 | `--force` | render the selected scenes again even if their stills are current |
 | `--json` | print the sheets and the stills on each (below) |
+
+**What changed (`--changes`).** After an edit, `vidgen storyboard --changes` compares every still with
+the same still of the last storyboard and writes `changes-<p>.png`: each changed still beside the one
+it replaces, labelled `before` and `after · 12%` (the share of pixels that differ; one pixel of another
+colour is enough), the scenes with the largest change first. It lists only those pages (the usual
+sheets are written too) and prints a line such as
+`changes: 3 of 41 stills changed in 2 scenes; new: x_b2; removed: y_b1`. New and removed stills are
+named, not drawn. A scene without kept stills (added or renamed, or not in a storyboard yet) is named
+as not compared, and its usual sheet is listed after the changes. When there is nothing to compare
+with yet, it lists the usual sheets.
+Every storyboard run, with or without `--changes`, keeps its stills for the next comparison in
+`build/<preview|final>[_<variant>]/storyboard_previous/<per-beat>/`, one copy per `--per-beat` count;
+`--scene ID` compares and updates only that scene. Stills of another width or height are not
+compared. Mid-action stills are matched by their order in the beat.
 
 **What gets rendered.** The sheets are built from the stills of `vidgen render --frames` (see
 above). A scene is rendered again (with stills, in worker processes like `vidgen render`) only
 if its stills are missing, were taken at another `--per-beat` count or format, or are stale:
 each render records a fingerprint of what the scene depends on (its config entry, the other
-config sections except `scenes`/`variants`/`lint`, its beats' MP3s, the project's extension code,
-the files under `assets/`, and schu-video-generator's own rendering code; with [overlays](#overlays), also
-every scene's beats, MP3s and type, which place the scene in the video; the transition into the
-next scene; with [`carry`](#continuity-carrying-objects-into-the-next-scene-carry), what the next
+config sections except `scenes`/`variants`/`lint` (but [two of its settings](#lint-vidgen-lint)),
+the sound and output sections and `title`, `output`, `output_dir`, `preview`, `render.keep_intermediates`, `render.crf` and `render.max_mb`, its beats' MP3s and,
+where words time something in the scene (`at: "@word"`, a `[laugh]`, `interrupt`...), their stored
+word times, the room its sound effects play in (`audio.sfx_room`, `room: true`), the project's
+extension code, the files under `assets/` except `assets/music/`, the contents of the sounds in
+`assets/sfx/` and [pictures only other scenes show](#image), files the scene or the video's
+settings name outside `assets/` or in `assets/music/` (size and modification time; not those in
+`build/` or the output folder), on an [isometric place](#isometric-places-iso) the labels and
+colours of the voices its name tags may show, and schu-video-generator's own rendering code; with [overlays](#overlays), the named voices and
+their order (captions may colour speakers by it), the speaker tags the scene's captions show, and with
+captions the gene symbols the scenes declare (written in italics), and unless only `captions` and `watermark` without
+`from` / `to` are drawn on the scene, also every scene's beats, MP3s and type, which place the scene in the
+video; the transition into the next scene; with the video's own `transition`,
+whether the scene is the first one; with symbols taken [`from_scene`](#calculation), the type and
+params of those scenes; with [`carry`](#continuity-carrying-objects-into-the-next-scene-carry), what the next
 scene carries out of it and, for a carrying scene, the fingerprint of the scene before), and a
 scene whose fingerprint changed is rendered again. So `vidgen storyboard` right after `vidgen render --preview
 --frames` renders nothing, and after an edit it renders only the edited scenes.
+A new title re-renders only the scenes that show it, such as a cut's end card. When the
+project's extension code has the word `config` and the name of one of `title`, `output`,
+`output_dir` and `preview`, that setting counts for every scene; when it has the word `music`,
+so do the files in `assets/music/`. In a video with overlays, extension code that may read the other scenes,
+the chapters or the voices (`config.scenes`, `video_chapters`, `voices`...) makes every scene follow an edit to any
+scene. A preview of another size or frame rate is always rendered
+again.
 For [`terminal_compare`](#terminal_compare), vidgen checks the contents of each transcript
 anywhere in the project, even when the file size and modification time stay the same.
-Use `--force` for changes to untracked files outside `assets/`. The storyboard dispatches
+In a project with extension code, the contents of every other file of the project and of its
+extension folders that Python opened in the scene's last render count too, such as a CSV its code
+reads or a module outside `extensions/`; not the files the code writes or deletes itself.
+Use `--force` after adding a file to a folder that a scene's code lists, or changing one that only
+another file refers to, or that only a database, another program or a native library (such as a video
+decoder) opens. The storyboard dispatches
 `post_scene` for each scene it renders. It skips `pre_render`, `post_render` and the final
 video join.
 
@@ -18428,12 +21427,89 @@ whose render is missing, was made at another format or without the narration it 
 is stale, and joins them with the current renders of the others (`render --json` lists each
 scene's `status`: `rendered` or `reused`). So `vidgen render --preview` after a storyboard or a
 lint of the preview only joins the video, and keeps their stills. `--force` renders every scene
-again; `--scene ID` renders those scenes whatever their state.
+again; `--scene ID` renders those scenes whatever their state and joins the existing renders of the
+others, also out-of-date ones: a warning then names them; `--only ID`
+[joins those scenes alone](#some-scenes-with-their-sound-vidgen-render---only). When the project changes while its scenes
+are drawn (an edit, `vidgen tts` in another window, a `post_scene` hook that writes a tracked file),
+the video is still joined, and a warning names the scenes that changed and the command that renders
+them again.
+
+**Checked before the first scene is drawn.** `vidgen render`, `vidgen storyboard` and `vidgen lint` check
+the params of the scenes they are about to draw, with their theme tokens, icons and files, and stop with
+one error that lists every problem where `vidgen validate` places it (also with `--keep-going`):
+
+```text
+error: invalid scenes
+  video.yaml:31 (scene plan)  scenes[3].params.path: file not found: assets/plan.png (looked for /films/demo/assets/plan.png)
+```
+
+A render checks after its `pre_render` hooks, which may make the files, and includes the scenes that
+`--max-scenes` leaves for later. Scenes that are not drawn (with `--scene`, or reused) are checked only
+for an unknown type and params the type does not accept, which stop every render before its hooks:
+`vidgen validate` checks the whole project.
+
+**Files that cannot be read.** `vidgen validate` reads every picture, music, sound (`assets/sfx`) and
+narration file the project uses to its end; the same problems stop a render before it draws (narration,
+music and sounds before its hooks run, even when their scene is not drawn or nothing plays the sound).
+A message names what a file is when that is clear:
+
+```text
+scenes[0].params.path: cannot read the picture assets/lab.jpg: it is a web page, not the file itself (the download saved an HTML page): download it again
+music.source: cannot read the music file assets/theme.mp3: it is a Git LFS pointer, not the file itself: run `git lfs pull`
+```
+
+**Which scenes, and why: `vidgen render --dry-run`.** It renders and writes nothing and prints a line
+per scene, then the total; the other options (`--scene`, `--force`, `--max-scenes`, `--variant`,
+`--all-variants`, `--all-languages`, `--draft`...) count as in the render itself:
+
+```text
+intro  current
+demo   render  params changed: steps, title  ~40 s
+1 of 2 scene(s) to render, ~40 s with one job, without the join
+```
+
+The video is joined again on every render. When music, loudness, chapters, tags or subtitle settings
+changed since the last join, the last line says so:
+`0 of 2 scene(s) to render; the video is joined again: music, chapters changed`.
+
+A render prints the same reason: `[1/1] demo: rendering (params changed: steps, title)`. Reasons name
+the params, beats, narration audio, files and config sections that changed. A scene last rendered by a
+vidgen without this record says `inputs changed (details not recorded)`. The time is that of the
+scene's last render at this quality (of a `web` or `3d` scene: the last that drew its frames), else
+the median per second of video of the scenes of its type, else of all scenes. `pre_render` hooks do
+not run; a warning names them, because they may change the list. A problem of the scenes to draw is an
+error here too (exit code 1), but only a warning when the project has `pre_render` hooks. A thumbnail taken from a scene without its overlays is not in the list. `--audio-only` is refused.
+
+### Some scenes with their sound: `vidgen render --only`
+
+`vidgen render --preview --only demo --only results` writes a video of these scenes, in the film's order
+and with sound and captions: `exports/<output>[_<variant>][_preview|_draft]_only_demo-results.mp4`
+(more than four scenes: `_only_demo-and-4-more`; in the `--output-dir` folder when given). It draws only
+those of the scenes that are out of date (`--force`: all of them), and before a scene that carries objects
+the scene before it when needed. The renders are the film's own, so the next `vidgen render` reuses them.
+The film, its SRT, its chapter list and `timings.json` are not touched.
+
+What differs from the film:
+
+- A scene whose predecessor is not shown starts with a cut, and one whose successor is not shown ends where
+  a crossfade, push or wipe into that one would begin. Half of a `fade_color` or an iris is drawn in the
+  scene itself and stays.
+- Music plays as in a [`cut:`](#cuts-and-shorts-cut-shorts): each cue, and a theme that began earlier, from its own beginning.
+  A scene timed to its song (lyrics, a page that follows the music) is therefore heard against the wrong part of it:
+  render the film and use `vidgen export clip --scene ID --with-audio`. Music composed to fit the film (`compose:`
+  without `bars`) is left out unless all of its scenes are shown; a warning says so.
+- The loudness is normalised over these scenes when the film's is, but not when none of them has narration and
+  the film has: their music and effects would become as loud as its voices.
+- `render.max_mb` does not apply; there are no chapter marks and no SRT.
+
+`pre_render` and `post_scene` hooks run, `post_render` hooks do not. Not with `--scene`, `--max-scenes`,
+`--audio-only`, `--frames`, `--frames-per-beat`, `--guide-passes`, `--keep-going` or `--dry-run`.
 
 ## Motion check (`vidgen motion check`)
 
 ```bash
 vidgen motion check                          # this project's rendered video (else its scene clips in build/)
+vidgen motion check teaser.yaml              # another config of the folder
 vidgen motion check output/my_video.mp4      # any video file
 vidgen motion check . --draft --source scenes --threshold flash=0.12 --fail-on warning --json
 ```
@@ -18442,19 +21518,22 @@ vidgen motion check . --draft --source scenes --threshold flash=0.12 --fail-on w
 --draft] [--output-dir DIR] [--out DIR] [--no-strips] [--threshold NAME=VALUE ...] [--subject
 SCENE ...] [--fail-on error|warning|info|never] [--json]` (Step 360; dark
 pictures: Step 369) watches a rendered video for what a still cannot show: frames
-that fail to draw, one-frame flashes, flicker, things popping in and out, strobing, frozen
-stretches and jumps at cuts; and, in dark (space) pictures, over-exposed discs, shimmering stars,
+that fail to draw, one-frame flashes, flicker, things popping in and out, strobing, flashing that
+can trigger seizures, frozen stretches and jumps at cuts; and, in dark (space) pictures, over-exposed discs, shimmering stars,
 banding and nearly empty frames. It renders nothing.
 
 - **What it watches.** A video file; or a project's rendered video (`output/<name>.mp4`, the
   `_preview` / `_draft` one with `--preview` / `--draft`) with its scenes from the render's
-  `timings.json`; or, when that video is missing (or with `--source scenes`), the scene clips in
-  `build/<quality>/scenes/` one after the other (cut to cut: no transitions or overlays). Nothing
-  rendered: the message names the `vidgen render` command.
+  `timings.json`; or, when that video is missing or not the one joined last (or with
+  `--source scenes`), the scene clips in
+  `build/<quality>/scenes/` one after the other (cut to cut: no transitions or overlays; a clip
+  that shows another config's scene is left out). Nothing
+  rendered: the message names the `vidgen render` command. A note names the scenes changed since
+  the rendered video was joined.
 - **How.** ffmpeg decodes the video once at 160 px wide (area scaling) and pipes the raw frames;
   each frame is reduced to its mean luma and spread, colour means, a 16-bin luma histogram and
-  10 x 10 px block means with each block's change from 1, 2 and 3 frames before, then dropped (about
-  1 KB a frame). Parallel Space and Escapement (3 min at 1280x720 each) take about 25 s on 2 cores.
+  10 x 10 px block means with each block's change from 1, 2 and 3 frames before and its linear light,
+  then dropped (about 1.5 KB a frame). Parallel Space and Escapement (3 min at 1280x720 each) take about 25 s on 2 cores.
 - **Dark pictures** (Step 369). The same ffmpeg run also scales each frame to `detail_width` (640
   px; the 160 px picture's bytes are the same as without it). A frame with at least `dark_share`
   of its 160 px pixels under `dark_level` is measured there too: its **star points** (a pixel
@@ -18483,6 +21562,7 @@ banding and nearly empty frames. It renders nothing.
 | `flicker` | warning; info when beat-locked | the luma going up and down (steps of `flicker`, or `flicker_block` in `flicker_blocks` blocks or more) on `flicker_share` of the frames of a `flicker_window`-frame window; when `beat_share` of its peaks fall on the score's events: beat-locked pulses (info). A kick's pulse that decays over a few frames is neither |
 | `pop` | warning; info when small (under `pop_blocks` blocks) or on hits | blocks that change by `pop` and come back within `pop_revert` of it one or two frames later, while the blocks around them stay still (three in four under `pop_quiet`, none changing by `pop`: else it is something moving); over `pop_area` of the frame it is a flash. The strip marks the place with a yellow box |
 | `strobe` | warning | `strobe_blocks` blocks or more alternating between two pictures (a change of `strobe`, and two frames back almost the same) on `strobe_share` of a second's frames, the region's brightness staying: a wheel or pattern moving about half its repeat a frame |
+| `flashing` | error, also on hits and notes and across cuts | more than `flashes_per_second` flashes in one second over `flashing_area` of the frame or more: they can trigger seizures (see **Flashing** below) |
 | `frozen` | info | frames without visible change (mean change under `frozen`; at 160 px a small slow change, such as thin text fading in, counts as none) for `frozen_seconds` or longer inside a scene (a title held on purpose, or a page whose clock stopped) |
 | `cut_jump` | info | a luma step of `cut_luma` or a histogram distance of `cut_hist` across a cut (a scene start, or a clip's start) |
 | `blank` (dark pictures) | error inside a scene; info at a cut | also: black frames entered from (or left to) a star field of 4 x `star_field` points or a subject over `vanish_area`, the luma barely moving; and a subject over `vanish_area` gone in one frame and back within `vanish_seconds` while the stars stay ("N frames of stars only"), not across a cut |
@@ -18491,6 +21571,25 @@ banding and nearly empty frames. It renders nothing.
 | `banding` | info | `band_share` or more of a dark frame in flat steps for `band_seconds`: runs of `band_run` px of one value between steps of 1 or 2 codes, three steps the same way (a staircase; grain on a flat background goes up and down). x264 at crf 18 flattens a dark gradient's fine dither into such steps |
 | `empty` | info | a dark frame with fewer than `star_field` stars and a subject under `empty_area`, for `empty_seconds`: a small thing alone on black |
 | `lost` | warning | only in the scenes named with `--subject`: dark frames with no subject (only stars, or black) for `lost_seconds` |
+
+**Flashing.** More than three flashes in a second over a large part of the picture can trigger seizures in people
+with photosensitive epilepsy (WCAG 2.3.1). A flash is a rise and a fall of the relative luminance
+(linear light, not luma) of `flashing_step` or more, the darker level under `flashing_dark`; ramps
+over several frames count. A rise or fall without its pair is half a flash: 3.5 in a second is too many.
+Areas are counted in 10 x 10 px blocks of the small picture, so one a little under the limit can be reported.
+
+- **Together.** Only light that changes the same way within a frame or two over `flashing_area` of
+  the frame counts, in the whole frame or in one half of it (so left and right, or opposite
+  quarters, flashing in turn count). Moving stripes and pans have as many places getting lighter as darker, and cancel. Wide
+  ones passing more than three times a second (a light and a dark stripe together about a third of the
+  frame or more) can count: much of one half then goes light and dark.
+- **On purpose.** The score's hits do not make it info, so a music video that strobes on the beat
+  ends with exit code 1. Slow the flashes down, soften them or make the area smaller.
+  `--threshold flashes_per_second=N` raises the limit, `--fail-on never` keeps the exit code 0.
+- **What it does not check.** The area is a quarter of the frame, not WCAG's smaller one (a quarter of
+  any 10 degrees of view); flashes of saturated red and fine reversing patterns are not looked for. A
+  draft's 8 frames a second are too few to show most flashing (under 8 fps it is not checked at
+  all): check the final render. No finding does not mean that the video is safe.
 
 Findings of one kind closer than `group_seconds` are one finding. The aliasing of a rotation that
 lands near a whole repeat a frame (it seems to turn slowly or backwards) is not found: it looks
@@ -18526,7 +21625,9 @@ like slow motion in the pixels, and only the scene knows the intended speed.
 | `band_share` | 0.15 | | `band_seconds` | 1.0 |
 | `empty_area` | 0.002 | | `empty_seconds` | 2.0 |
 | `lost_seconds` | 1.0 | | `shimmer_reach` | 48 |
-| `shimmer_point` | 0.6 | | | |
+| `shimmer_point` | 0.6 | | `flashes_per_second` | 3 |
+| `flashing_area` | 0.25 | | `flashing_step` | 0.1 (linear light, not luma) |
+| `flashing_dark` | 0.8 (linear light, not luma) | | | |
 
 **Output.** A line per finding, most severe first, then by time:
 
@@ -18640,8 +21741,11 @@ Measured on `examples/cartoon-music-box` (51 s, 2 stage scenes, no narration MP3
 with current stills (2.9 s of that encoding 767 frames at 640x360, 2.7 s mixing the audio), 3.7 s
 with `--no-audio`.
 
-Files: the captioned stills, the audio tracks and ffmpeg's lists in
-`build/preview[_<variant>]/animatic/`.
+Files: the captioned stills, the audio tracks, ffmpeg's lists and `timings.json` (when each scene and beat
+starts) in `build/preview[_<variant>]/animatic/`.
+
+`vidgen review --animatic` makes the animatic and a [page to review it](#review-page-vidgen-review), where the
+viewer can also change the words.
 
 ## Scene gallery (`vidgen gallery`)
 
@@ -18700,15 +21804,15 @@ Files: the captioned stills, the audio tracks and ffmpeg's lists in
 | `--force` | render the samples again even if their stills are current |
 | `--json` | print the gallery's files (below) |
 
-The repository's gallery is committed (stills and GIFs, about 16.1 MB with the showcases, and
-0.6 MB in the web gallery; tests keep them under 16.5 MB and 20 MB, every entry under 360 KB and
+The repository's gallery is committed (stills and GIFs, about 17.6 MB with the showcases, and
+1.5 MB in the web gallery; tests keep them under 18 MB and 20 MB, every entry under 360 KB and
 every GIF under 150 KB): run `vidgen gallery -j 2` from the repository root after changing a built-in scene's look
 or a guide snippet, look at the stills, and commit `docs/gallery`.
 
 ## Drafting from an outline (`vidgen plan`)
 
-`vidgen plan INPUT` turns a Markdown outline (`.md`) or a plain-text script (`.txt`: short lines
-standing alone are headings) into a **draft project**: a folder scaffolded like `vidgen init`
+`vidgen plan INPUT` turns a Markdown outline (`.md`), a plain-text script (`.txt`: short lines
+standing alone are headings) or a [PowerPoint deck](#drafting-from-a-powerpoint-deck) (`.pptx`) into a **draft project**: a folder scaffolded like `vidgen init`
 (default: named after `INPUT`; `--output DIR`) or just a config file (`--output video.yaml`),
 with the pictures the outline shows copied into `assets/`. Nothing is sent anywhere and no AI is
 involved: the same input and options always give the same draft. It is a starting point for an
@@ -18737,16 +21841,31 @@ written before it (the prose after the last block of a unit joins that block):
 |---|---|
 | a bullet list | `bullets`; `icon_grid` when every item is a short noun (≤ 3 words) with a matching icon (name, alias, a word of the name, or an exact tag: `vidgen list-icons --search`) |
 | a numbered list of 2–8 steps | `process` (more steps: numbered `bullets`) |
-| list items starting with a date (`1969:`, `July 1969 —`, `2023-05`) | `timeline` |
+| list items starting with a date (`1969:`, `July 1969 —`, `2023-05`, `1914-1918:`, `44 BC:`; not `12000 users` or `1080p`) | `timeline` |
 | a table | `table` (one row per beat when the prose has a beat per row, else `reveal: all`); labels + one numeric column (`0.1 ms`, `81%`, `$1,200`) → `bar_chart` with its `unit` / `value_format`, and a `highlight` on the bar the last beat names |
 | a code block | `code` (≤ 15 lines; a `highlight` per beat by blank-line blocks), else `code_walkthrough` (a step per block) |
 | `$$...$$` | `equation` (one formula, or two as steps); `equation_derivation` from 3 formulas (consecutive blocks, `\\` lines or an `aligned` environment) |
-| an image on its own line | `image`: the file copied into `assets/`, or a `generate:` prompt from its alt text when it is missing |
+| an image on its own line | `image`: the file copied into `assets/`, or a `generate:` prompt from its alt text when it is missing. Another picture there is never overwritten, even with `--force`: `chart.png` becomes `chart_2.png`; the same picture is reused |
 | a blockquote (a last line `— Author, Source`) | `quote` (two beats at most; the rest of the prose follows as its own scene) |
 | a paragraph of `A -> B -> C` lines | `diagram` (a node per label, an edge per arrow) |
 | "A vs B" (or "A or B?") heading with two lists, or `Pros:` / `Cons:` lists | `comparison` (columns from the lists; from the sentences naming each side when there are no lists) |
-| a sentence with a prominent number (`46%`, `40x`, `$3.5 million`, `from 120 to 15`) | `stat` (value, prefix / suffix, label from the words around it; "from X to Y" gives a `comparison` that counts up from X) |
+| a sentence with a prominent number (`46%`, `40x`, `$3.5 million`, `from 120 to 15`) | `stat` (value, prefix / suffix, label from the words of its clause, in English with the subject and the verb of a change: `Sales fell by 12% in 2021` → "Sales fell in 2021", `Profit fell to $5 million in 2020` → "Profit fell to"; no `stat` when no short label says what the number means; "from X to Y" gives a `comparison` that counts from X) |
 | other prose | `bullets` of its compressed sentences, one per beat (≤ 5 per scene), or a `text_card` for a single beat |
+
+**Numbers and code.** "From X to Y" is a change when both amounts have the same currency and unit
+(magnitudes convert: `from $900K to $1.2M`), and bare numbers and prices also need a verb such as
+"fell" or "grew"; years, hours, ranges and doubtful numbers give no `stat`. A limit in English, Portuguese or German
+is part of the stat's `prefix`: `less than` / `under` / `below` give `<`, `more than` / `over` / `above`
+`>`, `up to` / `at most` / `no more than` / `or less` `≤`, `at least` / `no less than` / `or more` / `40%+`
+`≥` (`more than $3 million` → `>$3M`). `went up to 40%` is no limit (`fell up to 40%` is one), and a change with a limit on
+either end gives no `stat`. A number after a negation in its clause (`does not save 40%`) is
+skipped. Money without a magnitude keeps its written decimals (`$1.50`). A column of mixed units
+(`900 ms`, `1.2 s`) is charted in the unit of its largest value, and stays a `table` when the units
+do not convert or the currencies differ. A column of bare numbers stays text as written, aligned
+right and never charted, when drawing it would lose a leading zero (`02134`), digits
+(`1234567890123`, `0.1234`) or the last zero of a label (`3.10` beside `3.9`); `12`, `7.5`, `3.25`
+are numbers. Fenced code indented inside a list item becomes a code scene after the list and is
+never narrated.
 
 **Narration.** Prose is cut into sentences by the rules of `--language` (abbreviations such as
 `e.g.`, `Dr.`, `Sr.`, `p.ex.`, initials and decimals do not end a sentence), sentences over 15
@@ -18754,33 +21873,69 @@ words are cut at their best phrase boundary (a clause mark, then a conjunction, 
 preposition; never after an article), and sentences under 6 words join a neighbour — the author
 guide's beats of 6–15 words. Each reveal step gets one beat: one sentence per item when the counts
 match (the sentences after the block for its items, the ones before as an intro), else the
-sentences that share a word with each item, else the items' own text when they are sentences,
-else a placeholder beat with a TODO. An intro of one short sentence joins the first beat; a
+sentences that share a word with each item, else the items' own text when it is a sentence or has a
+description (a description under 4 words is said with its label: "Pressure: under 30 bar."; a
+timeline leaves the date to the screen), else a placeholder beat with a TODO. An intro of one short sentence joins the first beat; a
 longer one becomes a scene of its own before the block.
 
 **On-screen text** is compressed from the outline: headings ≤ 5 words, list items ≤ 6, labels
-≤ 3, a title or card ≤ 7. Compressing drops parentheses, leading filler ("In this video",
+≤ 3, a title or card ≤ 7. Bars, process stages and bullets that would read the same for different texts get more words,
+up to their full text. Compressing drops parentheses, leading filler ("In this video",
 "So", "Basically"...), filler words ("really", "just"...) and, when still too long, articles;
 keeps the part before a `:` (or after a generic lead such as `Step 2:`) and the main clause after
 a leading "On a miss, ..."; and never ends on a word that leans on the next ("Store result with").
+Inline Markdown and HTML tags are removed, but the text of an inline code span is not read as
+either: `` `<video>` `` gives `<video>` and `` `__init__` `` gives `__init__`.
 
-**TODOs** name what a draft cannot know: placeholder beats, narration that repeats the items on
-screen, icon choices, a stat's context and which direction is good, a chart's source caption, a
+**TODOs** name what a draft cannot know: placeholder beats, item descriptions that the prose around the
+list leaves out (`left out of the narration: ...`), narration that repeats the items on screen, icon choices, a stat's context and which direction is good, a chart's source caption, a
 picture to provide, notes for code steps, long lists, beats with parentheses / links / inline
 maths, and more beats than a scene has steps (dead air).
 
 | option | |
 |---|---|
 | `--output DIR\|FILE`, `-o` | the project folder to create (default: `INPUT`'s name without the suffix, in the current folder), or a `.yaml` / `.yml` file to write (its folder gets the `assets/`) |
-| `--title TEXT` | the video's title (default: the outline's top heading, else the file name) |
+| `--title TEXT` | the video's title (default: the outline's top heading or the first slide's title, else the file name) |
 | `--format 16:9\|9:16` | landscape 1920x1080 (preview 854x480, the default) or vertical 1080x1920 (preview 480x854) |
 | `--preset NAME` | the theme preset (default `dark_tech`; `vidgen list-themes`) |
-| `--language TAG` | the language of the text (BCP-47, e.g. `pt-BR`): sentence, phrase and compression rules, a decimal comma for a `stat`, and `language:` in the config |
+| `--language TAG` | the language of the text (BCP-47, e.g. `pt-BR`): sentence, phrase and compression rules, and `language:` in the config (which also sets the [number marks](#number-marks-number_marks)) |
 | `--force` | write into a folder that is not empty (its `video.yaml` replaced, other files kept) or over an existing config file |
 | `--json` | print the summary as JSON ([below](#vidgen-plan---json)) |
 
 Then refine the draft like any project: read the comments, rewrite the narration for the ear,
 `vidgen validate`, `vidgen storyboard`, `vidgen lint` (`vidgen guide workflow`).
+
+### Drafting from a PowerPoint deck
+
+`vidgen plan deck.pptx -o my_video` reads the slides of a deck (also `.pptm`, `.ppsx`, `.potx`) in
+their order, without the hidden ones, and drafts them as above. PowerPoint is not needed.
+
+| in the deck | in the draft |
+|---|---|
+| the first slide's title and subtitle | the `title` scene |
+| another slide's title | the heading of its scenes; a deck gets no chapter cards |
+| speaker notes | the narration of the slide's first list, table, chart or picture, or of the slide when it has nothing else. The items of the list are then only shown (a TODO names those cut short that no beat says), and its unlabelled lists become one |
+| the text of a shape | a list (numbered when the slide numbers it); neighbouring shapes of one paragraph each make one list; indented paragraphs are nested items; the only paragraph of a slide without notes is spoken |
+| two or more lists, each under a short line (the layout "Comparison") | lists with these headings, so `Pros` and `Cons` give a `comparison` |
+| a table | `table` or `bar_chart` |
+| a bar, column, line, pie or doughnut chart, 3D ones too | `bar_chart` (stacked as in the deck), `line_chart` or `pie` with the numbers the deck keeps for the chart, under the chart's title or else the slide's. Percentages come with `unit: "%"`, dates as `2024`, `2024-05` or `2024-05-17`; a TODO asks to check the unit, another gives a title that was cut short |
+| a picture | an `image` with its alt text as the caption; vidgen names the file (`assets/slide_4_picture_1.png`), and a picture on several slides is one file. A shape filled with a picture counts too |
+| a picture on more than half of the slides, and on at least 4 (a logo) | no scene, one TODO |
+
+A TODO at the top names the slide of everything left out: other charts, SmartArt, equations, videos,
+sounds, embedded objects, ink, linked pictures (never downloaded), pictures of a type `image` cannot
+show (EMF, WMF), and slides with only a title. Slide numbers, dates, headers, footers, hidden shapes
+and the pictures of the slide master are skipped without one. The charts left out are those
+
+- of another kind: area, scatter, several kinds or two axes in one chart, stacked lines, several rings;
+- with a bar or slice without a value, or a series whose name the deck does not keep;
+- with categories that are missing, on several levels, times of day, or not the same for every series;
+- with percentages in only some of their series;
+- with over 1,000 values, 12 bars in one series, or more than the scene takes (24 bars or slices).
+
+`.ppt` files and password-protected decks are refused: save them as an unprotected `.pptx`. So are decks with over 20,000 files, 20 MB in one XML
+part, 100 MB in one picture or 500 MB in all, and those with over 2,000 slides, 100,000 characters
+of text on one slide or 5 million in all.
 
 ## MCP server (`vidgen mcp`)
 
@@ -18793,21 +21948,24 @@ The server calls itself `schu-video-generator`; configuration snippets (server k
 
 **Tools** (each returns the command's `--json` document below as JSON text; `ok` false comes
 back as a tool error with the same text): `guide`, `init`, `plan` (`input_path`, or the outline as
-`markdown_text`), `validate`, `schema`, `list_scenes`, `list_icons`, `list_themes`, `list_sfx`,
+`markdown_text`), `validate`, `schema`, `list_scenes` (names and purposes; or one of `search`, `type`, `full`: true for
+the document of a plain `vidgen list-scenes --json`), `list_icons`, `list_themes`, `list_sfx`,
 `list_music`, `music_preview` (`vidgen music preview`: `mood`, `seed`, `bars`, `key`, `tempo`,
 `out`), `music_template` (`bed`, `out` default `assets/music/<bed>.yaml`, `force`; no `bed`: the
 list), `music_patches`, `music_render` (`score`: a path or a project piece's or bed's name, `out`
-default `build/mcp/music/<score>.mp3`), `music_check` (`source` and `compare` given the same way,
+default `build/mcp/music/<score>.mp3`, `force` to replace an `out` that is not its own WAV), `music_check` (`source` and `compare` given the same way,
 `narration`, `out` default `build/mcp/music`, `images`: returns the spectrogram as a picture), `music_plan`
 (`vidgen music plan`: `score` given as for `music_render`, `out` the draft's folder (none: the plan only), `force`,
 `max_scene`, `min_scene`), `audio_check`
 (`vidgen audio check`: `target`, `preset`, `variant`, `preview`), `motion_check` (`vidgen motion check`: `target`, `source`,
 `variant`, `preview`, `draft`, `threshold`, `subject`, `fail_on` default `never`, `out` default `build/mcp/motion` for a file, `images`,
-`image_offset`: returns the contact strips as pictures), `parts` (`vidgen parts`: `names`, `kind`, `sheet` default true
+`image_offset`: returns the contact strips as pictures), `at` (`vidgen at`: `times`, `project`, `variant`, `preview` default true,
+`around`, `count`, `images`, `image_offset`: returns the sheets, or without `around` the pictures), `parts` (`vidgen parts`: `names`, `kind`, `sheet` default true
 (false: the list only), `size`, `columns`, `images`: returns the contact sheet, written to `build/mcp/parts_sheet.png`),
 `space_page` (`vidgen space-page`: `scene`, `project`, `out` (in the project folder), `force`), `storyboard`, `animatic`, `lint`, `render` (`audio_only`: the
-sound alone), `tts`, `imagegen`, `readback`, `slides`,
-`thumbnail`, `export`, `gallery`, `translate_template`, `still`, `character_sheet`, `direct`, `screenplay`
+sound alone), `tts`, `script` (`vidgen script`: `project`, `variant`, `format`, `output`, `compare`: an edited page to read back, `apply`: one whose changed texts are written into the YAML, `beats`: only those of it), `imagegen`, `readback`, `slides`,
+`thumbnail` (this one, `storyboard`, `lint` and `render`: `variant` one name or a list, `all_variants`), `publish`, `export`, `review` (`vidgen review`: `project`, `variant`, `preview`, `animatic`, `jobs`, `embed`, `output`, `notes`: the
+notes file to read, `apply`: write its new words into the YAML), `subtitles` (`variant`, `project`, `preview` default true), `gallery`, `translate_template`, `still`, `character_sheet`, `direct`, `screenplay`
 (`input_path` or `screenplay_text`, `out`, `cast`, `species`, `seed`, `force`), `story_draft`
 (`vidgen story draft`: `input_path` or `story_text`, `out`, `style`, `format`, `narrator`, `seed`,
 `force`), `shorts_suggest` (`vidgen shorts suggest`: `project`, `count`, `min_seconds`,
@@ -18822,7 +21980,7 @@ in the studio's session folders, in the server's process. Generated video: `gene
 (`shot`, `budget`, `variant`; free), `generate_run` (`dry_run` default true, `confirm_cost`,
 `shot`, `budget`, `variant`), `generate_status`, `generate_takes` (`shot`, `images`: returns the
 takes' contact sheets as pictures), `generate_pick` (`shot`, `take`: a number, `none` or
-`auto`) and `generate_host_test` (`keep`: the free quick tunnel check, never shows the
+`auto`), `generate_move_takes` and `generate_host_test` (`keep`: the free quick tunnel check, never shows the
 secret address). Their parameters are the command's
 options in snake_case (`per_beat`, `fail_on`, `no_audio`...); list options take lists. Defaults
 that differ from the CLI, for agents: `render`, `thumbnail` and `export` use the preview (`preview:
@@ -18830,7 +21988,8 @@ false` for the final format); `gallery` writes into `build/mcp/gallery` without 
 wants `scene: TYPE` (a few KB) and gives the whole schema (hundreds of KB) only with `full: true`
 (or `all_types: true`).
 
-**Pictures.** `storyboard` returns its contact sheets (whole-video sheets first), `thumbnail` the
+**Pictures.** `storyboard` returns its contact sheets (whole-video sheets first; with `changes: true` the
+before/after sheets, without `image_offset`, since the next call compares with this one), `thumbnail` the
 thumbnail and its small copy, `gallery` the stills, `list_icons` with `sheet: true` an icon
 sheet, `list_themes` with `swatches: true` the swatches, `music_check` its spectrogram, as MCP image content: at most 1568 px on
 the long side, PNG (JPEG when a PNG would exceed 800 KB). `images` (default 3, at most 8) and
@@ -18846,14 +22005,16 @@ for `confirm_cost: true` when the project's `stt.provider` is a paid service (`e
 **Folder.** Every path a tool takes (project, outputs, `init`'s folder, `plan`'s input) is relative
 to `--root` (default: the current folder) and must resolve inside it, `..` and symbolic links
 included; other paths are refused. The files a project's config names (a scene's `path` /
-`logo`, a watermark, thumbnail, stage or layer `image`, a music `source` file,
+`logo`, a watermark, thumbnail, stage or layer `image`, a plot's `data`, `music` and its `source`,
+`score.themes`, a style sheet's `references`, a shot's `refs`, `sheet`, `first_frame` and `sheet_background`,
 `pronunciation_file`, `translations`, `extensions`, `web_root`, `output_dir`, `soundfont`, a character's `look.svg`, a
-stage prop's `svg`, a Kokoro `voice` file ending in `.pt`, in every variant, set and included
-file; and the `include:` files themselves, also those of `screenplay`'s `cast`) must be inside
+stage prop's `svg`, a Kokoro `voice` or `dub` file ending in `.pt`, in every variant, set and included
+file, translated texts included; and the `include:` files themselves, also those of `screenplay`'s `cast`) must be inside
 the root too: a config naming
 `../other/file.png` or an absolute path elsewhere does not load in the server's commands
 (`files outside the allowed folder`; the commands it runs get `VIDGEN_CONFINE_ROOT`, which you
-can also set yourself). Files the server asks for itself (icon sheet, swatches,
+can also set yourself). These keys are checked by name everywhere, so an extension's param named
+`data` or `file` whose text starts with `/` or `../` is refused too. Files the server asks for itself (icon sheet, swatches,
 gallery) go into `build/mcp/` under the root. The server passes its environment (API keys) to the
 commands it runs but never returns it; documents carry only paths and results.
 
@@ -18861,7 +22022,7 @@ commands it runs but never returns it; documents carry only paths and results.
 fresh process: Manim's configuration is process-global and a crashing scene or extension cannot
 take the server down) and turns the command's stderr lines into MCP progress notifications.
 Rendering calls (`storyboard`, `animatic`, `lint`, `render`, `tts`, `imagegen`, `generate_run`, `readback`, `slides`,
-`thumbnail`, `export`, `gallery`) run one at a time; cancelling a call stops its process and the
+`thumbnail`, `export`, `gallery`, `review` with `animatic`) run one at a time; cancelling a call stops its process and the
 render workers it started (the process group on macOS / Linux, the process tree on Windows).
 
 **Resources**: `vidgen://guide` (the author guide) and `vidgen://guide/<topic>` (one topic each),
@@ -18871,7 +22032,7 @@ when the root has a `docs/gallery` folder (the schu-video-generator repository),
 
 ## JSON output (`--json`)
 
-`vidgen validate`, `vidgen list-scenes`, `vidgen list-themes`, `vidgen list-icons`, `vidgen render`, `vidgen schema`, `vidgen storyboard`, `vidgen lint`, `vidgen thumbnail`, `vidgen export`, `vidgen slides`, `vidgen translate-template`, `vidgen readback`, `vidgen guide`, `vidgen gallery`, `vidgen plan`, `vidgen init`, `vidgen tts`, `vidgen imagegen`, `vidgen character-sheet`, `vidgen direct`, `vidgen screenplay`, `vidgen story draft`, `vidgen shorts suggest`, `vidgen animatic`, `vidgen still` and `vidgen space-page` accept `--json` (every command but `vidgen mcp`, which speaks MCP): stdout then holds
+`vidgen validate`, `vidgen list-scenes`, `vidgen list-themes`, `vidgen list-icons`, `vidgen render`, `vidgen schema`, `vidgen storyboard`, `vidgen lint`, `vidgen thumbnail`, `vidgen publish`, `vidgen export`, `vidgen at`, `vidgen subtitles`, `vidgen dub-track`, `vidgen slides`, `vidgen article`, `vidgen review`, `vidgen player`, `vidgen translate-template`, `vidgen readback`, `vidgen guide`, `vidgen gallery`, `vidgen plan`, `vidgen init`, `vidgen tts`, `vidgen narration`, `vidgen script`, `vidgen imagegen`, `vidgen character-sheet`, `vidgen direct`, `vidgen screenplay`, `vidgen story draft`, `vidgen shorts suggest`, `vidgen animatic`, `vidgen still` and `vidgen space-page` accept `--json` (every command but `vidgen mcp`, which speaks MCP): stdout then holds
 exactly one JSON document (ASCII-only, non-ASCII characters escaped), and everything else
 (progress, `warning:` lines, Manim output) goes to stderr. These shapes are meant for programs
 and AI agents driving vidgen. Without `--json` the human output is unchanged.
@@ -18886,27 +22047,45 @@ it. Times are seconds (floats), paths are absolute strings, absent values are `n
 |---|---|---|
 | `version` | int | schema version of the document (1) |
 | `vidgen` | str | vidgen package version |
-| `command` | str \| null | `validate`, `list-scenes`, `list-themes`, `list-icons`, `render`, `schema`, `storyboard`, `lint`, `thumbnail`, `export`, `slides`, `translate-template`, `readback`, `guide`, `gallery`, `plan`, `init`, `tts`, `imagegen`, `character-sheet`, `direct` (`null` if the command line could not be parsed) |
+| `command` | str \| null | `validate`, `list-scenes`, `list-themes`, `list-icons`, `render`, `schema`, `storyboard`, `lint`, `thumbnail`, `publish`, `export`, `at`, `subtitles`, `slides`, `article`, `review`, `player`, `translate-template`, `readback`, `guide`, `gallery`, `plan`, `init`, `tts`, `narration`, `script`, `imagegen`, `character-sheet`, `direct` (`null` if the command line could not be parsed) |
 | `ok` | bool | `true` on success; the exit code is 0 exactly when `ok` is true |
-| `warnings` | list | `{scene, message}`: vidgen warnings of the run (`scene` is `null`, or the scene whose render printed it) |
+| `warnings` | list | `{scene, message}`: vidgen warnings of the run (`scene` is `null`, or the scene the warning is about, also when its render is reused) |
 | `error` | object | only when `ok` is false: `{kind, message, problems, details}` |
 | `jobs` | object | only with [`--jobs auto`](#parallel-renders---jobs): `{requested: "auto", jobs, cores, per_job_bytes, available_bytes, memory_source, reason}` (`available_bytes` / `memory_source` `null` when the memory could not be read) |
 
 **Errors.** `error.kind` is `usage` (bad command line; exit code 2), `error` (something the user
-can fix: config, missing file, unknown scene, failed scene...; exit code 1) or `internal` (an
+can fix: config, missing file, unknown scene, failed scene...; exit code 1, or
+130 when Ctrl+C stopped the command) or `internal` (an
 unexpected exception; exit code 1, `details.traceback` holds the traceback). `message` is the
 text the human output prints after `error: `. `problems` lists config problems as
-`{location, message, variant, file}` (`location` is a config path such as `scenes[2].params.title`,
+`{location, message, variant, file, line, scene}` (`location` is a config path such as `scenes[2].params.title`,
 or `null` when the problem is not about one value, e.g. an extension that fails to import;
 `variant` is the variant whose merged config has the problem, `null` for the base config;
 `file` is the [`include:` file](#shared-casts-and-sets-include-and-sets) the value is written in,
-relative to the project, `null` for the project's own config file).
+relative to the project, `null` for the project's own config file; `line`, counted from 1, is where it
+is written in that file; `scene` is the id of the scene a `scenes[...]` or `sections[...]` location is in).
+The text output says the same before the location:
+
+```text
+video.yaml:10 (scene intro)  scenes[0].beats[0].action: unknown key 'action'; ...
+[variant short] video.yaml:41 (scene end)  scenes[2].params.title: ...
+```
+
+`line` is the key's line (a missing key: its mapping's). Where vidgen is not certain, as for a value a
+`cut:` or a built-in set gives, it is the line of the beat or the scene, or `null`; it is `null` in a JSON
+config too.
 `details` is an object, empty unless stated below.
 
 **Every language.** `vidgen tts`, `render` and `lint` with `--all-languages`
 ([dubbing](#dubbing-dub---all-languages)) print one envelope whose only other key is
 `languages`: the documents of the base config and of each variant in another language, in that
-order, each as the command prints it for one variant; `ok` is true when every one is.
+order, each as the command prints it for one variant; `ok` is true when every one is. `vidgen tts
+--dry-run` adds `paid_characters`, the sum over the languages, and `problems`: that the sum is over the
+[limit](#narration-audio-elevenlabs) (else `[]`).
+
+**Several variants.** `vidgen render`, `lint`, `storyboard` and `thumbnail` with `--all-variants` or several
+`--variant` ([variants](#variants)) print the same envelope with the documents in `variants`. One
+`--variant` prints its document alone.
 
 ```json
 {"version": 1, "vidgen": "0.3.0", "command": "render", "ok": false, "warnings": [],
@@ -18925,12 +22104,14 @@ and the other variants are still checked (the human output does the same since S
 | `included` | list | the [`include:` files](#shared-casts-and-sets-include-and-sets) merged into the config (absolute paths, in merge order); empty without `include:` |
 | `title` | str \| null | |
 | `language` | str \| null | the base config's `language` |
-| `translations` | object \| null | the base config's translation file: `{file, language, applied, stale, unknown, untranslated}` (`applied` a count, the others key lists; see [languages and translations](#languages-and-translations)); `null` without `translations:` |
+| `translations` | object \| null | the base config's translation file: `{file, language, applied, moved, reworded, stale, unknown, clashing, untranslated}` (`applied` a count; `moved` an object, the key of a text that moved → its entry's key in the file; `reworded` a list of `{key, old_source, source, numbers_differ}`, translations used although their source changed; the others key lists; `unknown`: entries that name nothing or whose text is gone; `clashing`: names kept in the source language because two would become the same; see [languages and translations](#languages-and-translations)); `null` without `translations:` |
 | `scenes`, `beats` | int \| null | counts in the base config |
 | `estimated_duration` | float \| null | seconds, from word counts + `narration.pad` + silent scenes' `duration` |
-| `variants` | list | every variant checked: `{name, loaded, estimated_duration, problems, language, translations}` (`problems`: how many are this variant's own; `language` / `translations` as at the top level, `null` when it does not load) |
-| `problems` | list | `{location, message, variant, file}` (as in `error.problems`); empty when the project is valid |
-| `audio` | list | one per audio folder (the base config's, plus each variant with its own, see [variant audio](#narration-audio-elevenlabs)): `{variant, dir, ok, stale, missing, orphaned, beats}`; `ok`/`stale`/`missing` are counts, `orphaned` the paths of MP3s no beat uses, `beats` lists `{scene, beat, state}` in video order with `state` `ok`, `stale` or `missing` |
+| `planned_duration` | float \| null | seconds the final render will last, from the recordings there are, pauses and fade-outs (see [length of the video](#length-of-the-video-length)); `null` when it cannot be planned (an MP3 that cannot be read is also in `problems`) |
+| `length` | object \| null | the planned length beside the limits of `length:`: `{target, min, max, planned, over}` in seconds (`target` and `min` are `null` with `{max}`; `over` above 0: over the maximum, below 0: under the minimum, 0: inside, or at most 0.05 s outside); `null` without `length:` |
+| `variants` | list | every variant checked: `{name, loaded, estimated_duration, planned_duration, length, problems, language, translations}` (`problems`: how many are this variant's own; the others as at the top level, `null` when it does not load) |
+| `problems` | list | `{location, message, variant, file, line, scene}` (as in `error.problems`); empty when the project is valid |
+| `audio` | list | one per audio folder (the base config's, plus each variant with its own, see [variant audio](#narration-audio-elevenlabs)): `{variant, dir, ok, own, stale, missing, orphaned, beats}`; `ok`/`own`/`stale`/`missing` are counts, `orphaned` the paths of MP3s no beat uses, `beats` lists `{scene, beat, state, text_changed}` in video order with `state` `ok`, `own` ([your recording](#your-own-recordings-vidgen-narration-import); `text_changed`: of an older text), `stale` or `missing` |
 | `images` | list | the [generated pictures](#generated-images-imagegen-vidgen-imagegen) of the base config, plus each variant whose pictures differ (none without `generate:` params): `{variant, generated, missing, pictures}`, `pictures` listing each distinct request once as `{key, scenes, path, exists, prompt}` |
 | `pronunciation_defaults` | object \| null | beat id → the [built-in pronunciation](#built-in-pronunciation-lists) entries that change its spoken text (only such beats; `{}` when none) |
 | `music` | list | the base config's music cues: `{source, kind, plays, fitted, from, to, scenes}` — `source` the bed, project piece, file or `compose: <mood>`; `kind` `bed`, `score` (a project piece), `file` or `composed`; `plays` what will play (`composed`, `score`, `file`, or `bed <name>`: a bed, or a composed cue's bed without symusic); `fitted` composed for the video's timings; `scenes` scene id → the compose settings it changes (`["mood"]`...) |
@@ -18973,6 +22154,20 @@ values are target names, e.g. `["into"]`); `options` (fields like `params`; `[]`
 Each overlay type: `name`, `origin`, `builtin`, `overrides_builtin`, `doc` (as above); `layer`
 (drawing order among overlays); `lint_skip` (lint rules not applied to its objects, e.g.
 `["contrast"]`); `options` (fields like `params`).
+
+The whole document is over 1 MB. These options give shorter ones, without `actions` and `overlays`:
+
+- `--brief`: each of `scene_types` is only `{name, origin, purpose}`. `purpose` is one line on what
+  the type is for: a built-in's row in `vidgen guide scenes`, or the first sentence of a project
+  type's docstring (`""` without one).
+- `--search WORDS`: the same for the types whose name, purpose or docstring contain every word
+  (any case, parts of words too); matches in the name come first, then in the purpose, then in the
+  docstring. Both have `search` (the words, or `null`) and `hint` (what to try when nothing
+  matches, which is not an error; else `null`).
+- `--type NAME`: `scene_types` holds that one type with all its keys and `example`: YAML text to
+  start from (a list with one scene, or `characters:` and `scenes:` for a type that needs both). A
+  project type's example is its first scene in `video.yaml`; without one it is `null`, or the
+  built-in's example for an override with the same `Params`. Not together with `--brief` or `--search`.
 
 ### `vidgen list-themes --json`
 
@@ -19156,18 +22351,39 @@ difference between two palette colours).
 | `duration` | float | length of the video |
 | `elapsed` | float | wall time of the command |
 | `mix` | object \| null | the measured loudness of the video's audio (`null` with `--no-audio`): `{mixed, normalized, target_lufs, true_peak_limit, gain_db, integrated_lufs, true_peak_dbtp, limited_db, music}` — `mixed`: schu-video-generator wrote the mix (music or normalisation; else FFmpeg joined narration and effects as before), `normalized` / `target_lufs` / `gain_db` the normalisation, `integrated_lufs` (LUFS) and `true_peak_dbtp` (dBTP) measured on the final mix, `limited_db` the limiter's deepest gain reduction (0: never engaged), `music` the cues `{source, kind (bed\|score\|file\|composed), from, to, start, end, volume, duck}`; see [loudness](#loudness-of-the-final-mix-audio) |
+| `encode` | object \| null | how the final MP4 was encoded for `render.crf` / `render.max_mb` (`null` without them and with `--preview` / `--draft`): `{method, crf, video_kbps, bytes, max_mb}` — `method`: `crf`, `two_pass`, or `join` (not encoded: it was within the limit), `crf` the quality used (else `null`), `video_kbps` the bit rate asked for the pictures in two passes (else `null`), `bytes` the size of the MP4; see [quality or size](#quality-or-size-of-the-final-video-crf-max_mb) |
 | `chapters` | list | the chapters as written into the MP4 and the YouTube list (empty without chapters): `{title, number, scene, start, end, index, count, card, intro}` — `number` as written (`null`: none), `scene` the scene it starts at, `start` / `end` seconds in the video, `index` its position in this list (1-based) of `count`, `card` whether it starts with a `chapter` card, `intro` whether it is the chapter added at 0:00 before the first one; see [chapters in the outputs](#chapters-in-the-outputs-chapters-metadata) |
 | `disk` | object | the build folder after the join, in bytes: `{build, frames_clips, free, removed}` (its size, of it in `web` / `3d` frames clips, free on its disk, frames clips deleted in this run; [intermediate files and disk](#intermediate-files-and-disk-render)) |
-| `scenes` | list | config order: `{id, type, status, start, duration, render_seconds, beats}`; `status` is `rendered` or `reused` (an existing render was joined, see `--scene`), `render_seconds` the worker's wall time (`null` when reused), `start`/`duration` in the video, `beats` lists `{id, start, end}` (absolute; `end` excludes `narration.pad`) |
+| `changed_during_render` | list | the ids of the scenes changed, added or removed while this run drew scenes (`[]`: none; a warning says what changed, also when the config no longer loads or only the order changed) |
+| `scenes` | list | config order: `{id, type, status, start, duration, render_seconds, beats}`; `status` is `rendered` or `reused` (an existing render was joined, see `--scene`), `stale: true` is added to a reused scene whose render is out of date (absent otherwise), `render_seconds` the worker's wall time (`null` when reused), `start`/`duration` in the video, `beats` lists `{id, start, end}` (absolute; `end` excludes `narration.pad`) |
 
-`warnings` includes those printed by scene code during rendering (e.g. beats a scene never
-narrated), with their `scene`, and YouTube's chapter rules the list breaks (`chapters: ...`). On failure, `error.details` is `{failed, rendered}`: `failed`
+`warnings` includes those of scene code (e.g. beats a scene never narrated), with their `scene`, for
+scenes drawn in this run and reused ones, and YouTube's chapter rules the list breaks (`chapters: ...`). On failure, `error.details` is `{failed, rendered}`: `failed`
 lists `{scene, exit_code, output_tail}` (the last 60 lines of the worker's output; exit code 1
 for a vidgen error, 2 for an exception in scene code), `rendered` the scene ids rendered before
-(or, with `--keep-going`, besides) the failures. With `--max-scenes N`, a run that leaves scenes
-to render is not joined: it fails with `error.details` `{rendered, remaining, render_seconds}`
-(the next run goes on with `remaining`; finished scenes' renders are kept, as after an
-interrupted run).
+(or, with `--keep-going`, besides) the failures. With `--force` or `--scene`, once a scene was
+rendered, also `remaining` (the scenes not rendered in this run) and `commands` (the command that
+renders them once the failure is fixed). With `--max-scenes N`, a run that leaves scenes
+to render is not joined: it fails with `error.details` `{rendered, remaining, render_seconds,
+commands, changed_during_render}` (finished scenes' renders are kept, as after an interrupted run).
+Run `commands` to go on: the same command again, or with `--force` or `--scene` one that names the
+`remaining` scenes, because the same command would start over. With several variants or languages, `commands`
+also has a command for each one not rendered yet (after a failed scene only with `--force` or `--scene`).
+
+With `--only` ([some scenes with their sound](#some-scenes-with-their-sound-vidgen-render---only)): `project`,
+`variant`, `preview`, `draft`, `audio`, `format`, `duration`, `elapsed`, `mix`, `scenes` and
+`changed_during_render` as above, for the scenes shown and in seconds of their video, `only` (the ids of these scenes) and
+`outputs` `{video}`.
+
+With `--dry-run` nothing is rendered ([which scenes, and why](#storyboard-vidgen-storyboard)): `project`,
+`variant`, `preview`, `draft`, `audio`, `format` and `elapsed` as above, `dry_run: true`,
+`total_seconds` (roughly, of the scenes to render in this run one after the other, without the join;
+`null`: unknown), `join_changes` (the parts of `join_inputs` in `timings.json` that changed since the
+last join, such as `["music", "chapters"]`; `null`: no join on record) and `scenes`, a list of
+`{id, type, status, reasons, seconds}`: `status` is `render`,
+`later` (left for a later run by `--max-scenes`), `current` (reused) or `stale` (reused with `--scene`
+although out of date), `reasons` lists why it is rendered or stale (`[]` when current), `seconds`
+is roughly its render time (`null`: unknown, or reused).
 
 An audio-only render (`--audio-only`, `audio_only: true`) answers with `audio_only: true`,
 `timing`, `left_out`, `outputs` `{audio, timings, transcript_txt, transcript_srt,
@@ -19178,7 +22394,7 @@ check with [staging](#stereo-staging-and-rooms-pan-room) set, else `null`), `cha
 `scenes` (`{id, type, start, duration, beats}`). Split into chapter files
 ([`split`](#delivering-an-audio-drama-split-credits-cold_open)): `outputs.audio` is the `.m3u`,
 the transcripts are `transcript_txt_01`, ..., `check` holds every file's items (`01 loudness`)
-and the files', and `files` lists `{file, title, start, end, check, stereo}`.
+and the files', and `files` lists `{file, bytes, title, start, end, check, stereo}`.
 
 ### `vidgen audio --json`
 
@@ -19208,11 +22424,11 @@ files against each other); `ok` is false when any file or that check fails.
 | `seconds` | number | how long the check took |
 | `scenes` | list | `{id, start, end}` (seconds; empty for a plain file) |
 | `hits`, `hit_source` | int, str | how many hits and notes of the score were placed, and the score (`null`: none) |
-| `notes` | list | what could not be read (old `timings.json`, scenes not rendered, a score that failed) |
+| `notes` | list | what could not be read (old `timings.json`, scenes not rendered, a score that failed), scenes changed since the video was joined, and which video is used when it is not the one in the output folder |
 | `dark_frames`, `detail_size` | int, list | frames measured in the finer picture (dark ones) and its `[width, height]` (`[0, 0]`: none) |
 | `subject` | list | the scenes given with `--subject` |
 | `counts` | object | `{error, warning, info}` |
-| `findings` | list | `{kind, severity, frame, end_frame, time, end_time, scene, message, value, strip, box}`: frames of the whole video (`end_frame` included; `end_time` after it), `value` the number that tripped the check, `strip` the PNG (`null` past `max_strips` or with `--no-strips`), `box` where in the frame (`[x0, y0, x1, y1]` shares) for pops and strobing |
+| `findings` | list | `{kind, severity, frame, end_frame, time, end_time, scene, message, value, strip, box}`: frames of the whole video (`end_frame` included; `end_time` after it), `value` the number that tripped the check, `strip` the PNG (`null` past `max_strips` or with `--no-strips`), `box` where in the frame (`[x0, y0, x1, y1]` shares) for pops, strobing and flashing |
 | `out` | str | the strips' folder (`null` with `--no-strips`) |
 | `thresholds` | object | every threshold as used |
 
@@ -19245,9 +22461,11 @@ files against each other); `ok` is false when any file or that check fails.
 | `rendered` | list | ids of the scenes rendered by this command (config order) |
 | `reused` | list | ids of the selected scenes whose current stills were reused |
 | `elapsed` | float | wall time of the command |
-| `sheets` | list | every page written: `{kind, scene, page, pages, path, width, height, frames}`; `kind` is `video` (the whole video, `scene` is `null`) or `scene`; `page` of `pages` (1-based); `width`/`height` in px; `frames` lists the stills on the page in order: `{scene, beat, k, n, mid, auto, time, scene_time, path}` (`beat` `null` for a silent scene, `k` of `n` stills of the beat, `mid` the actions a mid-action still shows half-way (its `k` is 0) or `null`, `auto` the actions [automatic directing](#automatic-directing-auto_direct) added to the still's beat as written in `video.yaml` (`[]` for none), `time` in the video or `null` when not every scene has a render at this format, `scene_time` from the scene start, `path` the still's PNG) |
+| `sheets` | list | every page written: `{kind, scene, page, pages, path, width, height, frames}`; `kind` is `video` (the whole video, `scene` is `null`), `scene` or `changes` (`scene` is `null`; `frames` has each pair's before still, then its after still); `page` of `pages` (1-based); `width`/`height` in px; `frames` lists the stills on the page in order: `{scene, beat, k, n, mid, auto, time, scene_time, path}` (`beat` `null` for a silent scene, `k` of `n` stills of the beat, `mid` the actions a mid-action still shows half-way (its `k` is 0) or `null`, `auto` the actions [automatic directing](#automatic-directing-auto_direct) added to the still's beat as written in `video.yaml` (`[]` for none), `time` in the video or `null` when not every scene has a render at this format, `scene_time` from the scene start, `path` the still's PNG) |
+| `changes` | object \| null | `null` without `--changes`, else `{baseline, compared, changed, new, removed, uncompared}`: `baseline` is `false` when there was no kept storyboard to compare with; `compared` counts the stills in both; `changed` lists `{scene, beat, k, n, mid, share, before, after}` (`share` of the pixels, above 0 to 1; `before` and `after` are PNG paths), `new` `{scene, beat, k, mid, path}` and `removed` `{scene, beat, k, mid}`; `uncompared` lists the ids of the scenes without kept stills, whose stills are not in `new` |
 
-Video sheets come first, then the scene sheets in config order. `warnings` and `error.details`
+Video sheets come first, then the scene sheets in config order; with `--changes`, `sheets` lists only
+the `changes` pages (none when nothing changed) and the scene sheets of the `uncompared` scenes, or the usual ones when `baseline` is `false`. `warnings` and `error.details`
 on a failed scene are as for `vidgen render --json`.
 
 ### `vidgen still --json`
@@ -19304,12 +22522,25 @@ on a failed scene are as for `vidgen render --json`.
 | `preview` | bool | frames from the preview render, files named `..._preview_thumbnail` |
 | `kind` | str | `frame` or `design` |
 | `path`, `width`, `height`, `bytes` | str, int, int, int | the PNG |
+| `kept_edit` | bool | `path` is a PNG you edited, left as it is; `small` and `source` then describe vidgen's own picture, and `checks` has only `file_size` |
 | `jpeg`, `jpeg_bytes` | str \| null, int \| null | the JPEG (`null` without `jpeg` / `--jpeg`) |
 | `small` | str | the copy at YouTube's small size (long side 320 px), to look at |
-| `source` | object | frame: `{scene, beat, at, frame, time, overlays, render, render_size}` (`frame` / `time` in the scene's render, `render` that MP4); design: `{title, subtitle, icon, image, preset, background, title_px, subtitle_px, title_lines}` |
+| `source` | object | frame: `{scene, beat, at, frame, time, overlays, render, render_size}` (`frame` / `time` in the scene's render, `render` that MP4); design: `{title, subtitle, icon, image, layout, highlight, preset, background, title_px, subtitle_px, title_lines}` |
 | `checks` | list | `{rule, severity, message}`, see [thumbnail](#thumbnail-thumbnail-vidgen-thumbnail) |
 | `rendered` | list | scenes rendered for a frame thumbnail (empty when their renders were current) |
 | `elapsed` | float | wall time of the command |
+
+### `vidgen publish --json`
+
+`ok` is false (exit code 1) with an `error` when a check is an error; the other keys are there too.
+
+| key | type | |
+|---|---|---|
+| `project` | str | |
+| `variant` | str \| null | |
+| `file` | str | the text file written |
+| `title`, `description`, `tags` | str, str, list | the texts to upload |
+| `checks` | list | `{name, status, message}`: `name` is `video`, `scenes` (only when the film's scenes were drawn with warnings), `voice` (absent without narrated beats or a record of the render), `translation` (only for a variant in another language than the base config), `title`, `description`, `tags`, `hashtags`, `chapters`, `subtitles`, `translated files` (only for one that does not fit the video any more), `thumbnail`, `footage` (only when the film shows mock takes) or `disclosure`; `status` is `ok`, `warning`, `error` or `reminder` |
 
 ### `vidgen export --json`
 
@@ -19329,6 +22560,60 @@ on a failed scene are as for `vidgen render --json`.
 | `max_mb`, `within_budget` | float \| null, bool \| null | the GIF's budget and whether it was met (`null` without `--max-mb`) |
 | `attempts` | list | with `--max-mb`: every GIF encode `{width, fps, bytes}` in order |
 | `elapsed` | float | wall time of the command |
+
+### `vidgen at --json`
+
+| key | type | |
+|---|---|---|
+| `project`, `video` | str | the project folder, the film |
+| `variant` | str \| null | |
+| `preview` | bool | the preview render |
+| `duration`, `fps` | float | of the film |
+| `moments` | list | one per time, in the order given |
+
+Each moment:
+
+| key | type | |
+|---|---|---|
+| `time`, `frame` | float, int | the time asked for, the frame shown then (from 0) |
+| `transition` | str \| null | `crossfade`, `push` or `wipe` while two scenes are on screen |
+| `scenes` | list | `{id, type, offset, file, line, in_config}`, the scene coming in first; `offset`: seconds into it; `file` and `line`: where the config has it, `null` when unknown; `in_config`: `false` when that id is gone |
+| `beats` | list | `{id, offset, text, file, line, in_config, words}`: `text` is the film's; `words`: `null` for a beat without words, else `{now, around, source}` |
+| `words.now`, `words.around` | str \| null, str | the word being said or said last (`null` before the first), and it in `[ ]` with the words around it |
+| `words.source` | str | `audio` (the voice's word timings) or `estimate` |
+| `after`, `before` | str \| null | between beats, the ids of the beats on each side |
+| `picture`, `sheet` | str, str \| null | the PNG files; `sheet` with `--around` |
+
+### `vidgen subtitles --json`
+
+| key | type | |
+|---|---|---|
+| `project`, `variant` | str | |
+| `preview` | bool | for the preview render |
+| `srt`, `vtt` | str | the files written |
+| `source` | str | the rendered base video they are for |
+| `language` | str | the variant's language |
+| `cues` | int | subtitles in each file |
+| `untranslated`, `stale` | list | ids of beats that show the source text: not translated; translated before the source changed |
+| `outdated` | list | ids of beats whose text changed since the video was rendered |
+
+### `vidgen dub-track --json`
+
+| key | type | |
+|---|---|---|
+| `project`, `variant` | str | |
+| `preview` | bool | for the preview render |
+| `file` | str | the audio file written |
+| `source` | str | the rendered base video it is for |
+| `language` | str | the variant's language |
+| `seconds` | float | the length of the file and of the video |
+| `speeds` | list | `{beat, speed}` for each beat that plays faster than recorded |
+| `cut` | list | ids of beats that stop where the next beat interrupts them |
+| `untranslated`, `stale` | list | ids of beats that say the source text: not translated; translated before the source changed |
+| `outdated` | list | ids of beats whose text changed since the video was rendered |
+
+Lines that are too long make `ok` false; `error.details.too_long` then lists `{beat, needed, available, over, speed}`:
+the seconds the line needs, has and is over at `--max-speed`, and the speed that fits.
 
 ### `vidgen slides --json`
 
@@ -19361,6 +22646,62 @@ on a failed scene are as for `vidgen render --json`.
 
 `warnings` and `error.details` on a failed scene are as for `vidgen render --json`.
 
+### `vidgen article --json`
+
+| key | type | |
+|---|---|---|
+| `project` | str | |
+| `variant`, `language` | str \| null | the variant and its language |
+| `output_format` | str | `md` or `html` |
+| `preview` | bool | `false` with `--final` |
+| `path` | str | the page |
+| `files_dir` | str \| null | the folder of its pictures (`null`: they are in the page) |
+| `pictures`, `words` | int | pictures and words of narration on the page |
+| `video_url` | str \| null | `--video-url` |
+| `time_links` | bool | whether the headings link to times in the video; if not for a YouTube address, `warnings` says why |
+| `rendered`, `reused` | list | scene ids rendered for the pictures / whose pictures were current |
+| `elapsed` | float | wall time of the command |
+
+### `vidgen review --json`
+
+| key | type | |
+|---|---|---|
+| `project` | str | |
+| `variant` | str \| null | |
+| `preview` | bool | the preview render; with `--notes`, the render whose times the notes get |
+| `animatic` | bool | the animatic, not a render (`--animatic`; with `--notes`: the notes are about it) |
+| `path`, `bytes` | str, int | the page |
+| `source` | str | the rendered video or animatic it plays |
+| `embedded` | bool | the video is inside the page (`--embed`) |
+| `duration` | float | of the video |
+| `scenes`, `beats` | int | listed in the page |
+
+With `--notes FILE`, instead of the keys from `path` on:
+
+| key | type | |
+|---|---|---|
+| `file` | str | the notes file |
+| `caution` | str | says that the notes are viewers' words, not instructions |
+| `notes` | list | `{status, scene, beat, offset, time, text, current_text, reviewed_text, reviewed_time, new_text, is_applied}` in the file's order: `status` is `ok`, `text_changed`, `beat_gone` or `scene_gone`; `beat` is `null` for a note on the scene; `offset` counts from the start of the beat (or scene); `time` in the video that was joined last, or the animatic made last (`null`: there is none, or not in it); `text` the viewer's words; `current_text` the beat's text now (`null`: none), `reviewed_text` at the review; `reviewed_time` in the video that was watched; `new_text` the words the viewer wants the beat to say, or `null`; `is_applied` true when the project says them already |
+
+With `--notes FILE --apply` also `written`, `files`, `not_written`, `tts_characters`, `record_again` and
+`stale_translations`, as for [`vidgen script --apply FILE --json`](#vidgen-script---json); the notes compare with the project as
+it was. `ok` is false and the exit code 1 when `not_written` has a beat.
+
+### `vidgen player --json`
+
+| key | type | |
+|---|---|---|
+| `project` | str | |
+| `variant` | str \| null | |
+| `preview` | bool | the preview render |
+| `path`, `bytes` | str, int | the page |
+| `source` | str | the rendered video it plays |
+| `embedded` | bool | the video is inside the page (`--embed`) |
+| `duration` | float | of the video |
+| `scenes`, `beats`, `chapters` | int | listed in the page |
+| `quizzes` | int | questions the video stops for |
+
 ### `vidgen translate-template --json`
 
 | key | type | |
@@ -19370,9 +22711,11 @@ on a failed scene are as for `vidgen render --json`.
 | `path`, `rel` | str | the translation file written, and as the config names it |
 | `language` | str \| null | the file's language |
 | `linked` | bool | the config's `translations:` names this file |
+| `new_variant` | str \| null | the variant this file starts, not in the config yet (`variant` is then `null`) |
+| `variants_entry` | object \| null | what to add under `variants:` for it: `{NAME: {language, translations}}` |
 | `texts` | int | translatable texts listed |
 | `translated` | int | texts with a current translation |
-| `untranslated`, `stale`, `moved`, `obsolete`, `dropped` | list | keys: listed without a translation; translated but the source changed; found again under a new key; translated but gone from the config (kept); untranslated and gone (removed) |
+| `untranslated`, `stale`, `moved`, `obsolete`, `removed`, `dropped` | list | keys: listed without a translation; translated but the source changed; a current translation found again under a new key or in the file's `removed` list; translated but gone from the config (kept); every translation in the file's `removed` list; untranslated and gone (deleted) |
 | `references` | int | places in the file's `references` |
 
 ### `vidgen readback --json`
@@ -19395,8 +22738,8 @@ API key or model, or an unknown `--beat`, is an error.
 | `skipped` | list | `{beat, reason}`: beats not compared (no MP3) |
 | `terms` | list | `{term, entry, beats, heard, consistent, suggestion}`: written terms heard differently, most beats first; `entry` true when the term has a pronunciation entry, `heard` the different hearings, `consistent` true when heard differently in two or more beats |
 
-Each beat: `scene`, `beat`; `audio` (`ok`, or `stale` when its hash does not match the current
-text and voice); `cached` (the transcript came from the cache); `wer`; `words` (normalised words
+Each beat: `scene`, `beat`; `audio` (`ok`, `own`: your recording, or `stale` when its hash does not
+match the current text and voice); `cached` (the transcript came from the cache); `wer`; `words` (normalised words
 of the spoken text); `errors` = `substitutions` + `deletions` + `insertions`; `flagged`; `text`
 (as written), `spoken` (with the pronunciation applied), `heard` (the transcript); `edits`;
 `suggestions` (what to do, once each; empty without differences); and `flags` (the words to
@@ -19466,10 +22809,10 @@ The [draft](#drafting-from-an-outline-vidgen-plan) written by `vidgen plan`. `ok
 | `estimated_duration` | float | seconds, from the word count (like `vidgen validate`) |
 | `todo_count` | int | the `# TODO:` comments in the config |
 | `types` | object | `{scene type: count}` |
-| `assets` | list | pictures copied into the project (`assets/<name>`) |
+| `assets` | list | pictures copied into the project by this run (`assets/<name>`), without those already there |
 | `notes` | list | TODOs about the whole video (e.g. no closing section) |
 | `scenes` | list | `{id, type, beats, words, estimated_duration, reason, todos}` per scene, in order; `reason` is the scene's `# plan:` comment, `todos` its `# TODO:` comments |
-| `problems` | list | `vidgen validate` problems of the draft, `{location, message, variant, file}` (normally empty) |
+| `problems` | list | `vidgen validate` problems of the draft, `{location, message, variant, file, line, scene}` (normally empty) |
 
 ### `vidgen init --json`
 
@@ -19481,8 +22824,12 @@ The [draft](#drafting-from-an-outline-vidgen-plan) written by `vidgen plan`. `ok
 ### `vidgen tts --json`
 
 The same document for a dry run (`--dry-run`, nothing sent, no key needed) and a run; the progress
-lines (`[2/5] generated ...`) go to stderr. A run that fails part-way is an error document whose
-message says how many beats were done (their MP3s are kept: run again to continue).
+lines (`[2/5] generated ...`) go to stderr. A run that fails part-way or is stopped with Ctrl+C is
+an error document whose message says how many beats were done (their MP3s are kept). `error.details`
+holds the beat ids `generated` and `remaining` (the failed beat first; empty if every beat was
+voiced, e.g. when a `post_tts` hook failed). Without `--force`, run again to continue. With
+`--force`, the same command would pay for the finished beats again: run the `commands` of
+`error.details` in order instead (the message prints them too).
 
 | key | type | |
 |---|---|---|
@@ -19490,33 +22837,96 @@ message says how many beats were done (their MP3s are kept: run again to continu
 | `dry_run`, `force` | bool | the options |
 | `provider` | str | the video's TTS provider: `elevenlabs`, `openrouter` or `kokoro` (see [narration providers](#narration-providers)) |
 | `characters` | int | characters sent (or that a run would send) for synthesis: what ElevenLabs and most OpenRouter models bill |
+| `paid_characters` | int | `characters` without those of Kokoro voices: what [`--max-chars`](#narration-audio-elevenlabs) limits |
 | `estimated_cost` | float | US dollars of the beats to synthesise whose price is known (OpenRouter models priced per character; Kokoro: 0, it runs locally; ElevenLabs bills a plan's quota: never estimated) |
 | `unknown_cost` | int | beats to synthesise with no known price (ElevenLabs, OpenRouter models that bill the generated audio, OpenRouter not reachable) |
 | `price_note` | str \| null | what the estimate is based on (`OpenRouter prices of <date>`, that they could not be read, the ElevenLabs note, `free (local): ...` for Kokoro) |
 | `prices` | object | `{model: {per_character, basis}}` of the OpenRouter models used (`per_character` `null` when unknown; `basis` says why) |
-| `notes`, `problems` | list | OpenRouter: what its live model list says about the voices (a voice it does not list, `instructions` / `speed` a model may ignore) and what a run refuses before paying (a model it does not have); Kokoro: free and local, the model download still to come, the extra not installed |
+| `notes`, `problems` | list | OpenRouter: what its live model list says about the voices (a voice it does not list, `instructions` / `speed` a model may ignore) and what a run refuses before paying (a model it does not have); Kokoro: free and local, the model download still to come, the extra not installed; every provider: `problems` names the beats with nothing to say (`...`) and says when the run is over its limit |
 | `charged` | float \| null | US dollars OpenRouter reported for this run's requests; `null` in a dry run, with ElevenLabs, or when not reported |
 | `voices` | object | `{voice name: {voice_id, provider, model, provider_voice, instructions, speed, lang, device, beats, characters}}` of the beats to synthesise (`default` = the base voice; `voice_id` `null` in an OpenRouter or Kokoro video; `lang` / `device` Kokoro's, else `null`) |
-| `beats` | list | the beats to voice, in video order: `{scene, beat, voice, provider, model, provider_voice, instructions, speed, lang, device, action, characters, estimated_cost, says, builtin_pronunciation, source}`; `model` / `provider_voice` are ElevenLabs' `model_id` / `voice_id`, OpenRouter's `model` / `voice` or `hexgrad/Kokoro-82M` / Kokoro's `voice`; `action` `generate` (an API call) or `copy` (the base `audio/` MP3 of a variant beat that did not change; 0 characters, `source` its path), `estimated_cost` `null` when unknown, `says` the text sent when [pronunciation](#pronunciation-pronunciation) changed it (else `null`), `builtin_pronunciation` the [built-in entries](#built-in-pronunciation-lists) that changed it (`[]`: none) |
+| `beats` | list | the beats to voice, in video order: `{scene, beat, voice, provider, model, provider_voice, instructions, speed, lang, device, action, reason, characters, estimated_cost, says, builtin_pronunciation, source, keeps}`; `reason` [why it gets new audio](#narration-audio-elevenlabs) (also for a copy): `no_recording`, `voiced_again`, `text_changed`, `voice_changed` or `unknown`; `model` / `provider_voice` are ElevenLabs' `model_id` / `voice_id`, OpenRouter's `model` / `voice` or `hexgrad/Kokoro-82M` / Kokoro's `voice`; `action` `generate` (an API call) or `copy` (a stored recording of the same line, also your own; 0 characters, `source` its path); a `generate` with a `source` applies the voice's effect, the beat's emotion or both to that stored speech, or converts received speech (`.wav`) to MP3 (no call, 0 characters), `estimated_cost` `null` when unknown, `says` the text sent when [pronunciation](#pronunciation-pronunciation) changed it (else `null`), `builtin_pronunciation` the [built-in entries](#built-in-pronunciation-lists) that changed it (`[]`: none), `keeps` the path in `audio/.replaced/` of the copy kept of a [replaced MP3 without a valid hash or not written by vidgen](#narration-audio-elevenlabs), or with `force` the one in `audio/.rejected/` of the replaced take (else `null`) |
 | `generated` | list | beat ids voiced by this run (`[]` for a dry run) |
 | `up_to_date` | list | beat ids skipped because their MP3 is current |
+| `own` | list | beat ids skipped because [you recorded them](#your-own-recordings-vidgen-narration-import) |
+| `moved` | list | your recordings renamed (dry run: to rename) after a beat was inserted or deleted: `{beat, from}`; `from` is the MP3 that is now `beat`'s |
+| `unimported` | list | beats skipped because your recording in the audio folder is not imported yet: `{beat, file, command}`; `command` is the `vidgen narration import` command that imports `file` (for a cold-open copy its source beat's, for a line a variant shares with the base config the file in `audio/`) |
 | `orphaned` | list | MP3s in the audio folder no beat uses (never deleted) |
 | `elapsed` | float | seconds |
 
+### `vidgen narration --json`
+
+| key | type | |
+|---|---|---|
+| `project`, `variant`, `audio_dir` | str \| null | the project, the variant and the audio folder written |
+| `source`, `dry_run` | str, bool | the folder or file imported; whether nothing was written |
+| `recordings` | list | the beats that got a recording (dry run: would get): `{beat, file, seconds, cold_open_copy, keeps}`; `cold_open_copy` true for a cold-open copy of an imported beat; `keeps` the copy in `audio/.replaced/` of your earlier recording, else `null` |
+| `unchanged` | list | beat ids whose audio already is the file: voiced by `vidgen tts`, or your recording of an older text or another beat's line (imported without naming it) |
+| `unknown` | list | files named like no beat: `{file, suggestion}` (`suggestion` a close beat id or `null`) |
+| `cuts` | list | for one long recording, every beat looked for: `{beat, state, start, end, takes, error_rate, differences, notes}`; `state` `ok`, `doubtful` or `not found` (then `ok` of the document is false, the exit code 1, and `start`, `end`, `error_rate` are `null`); `takes` the complete takes heard; else `[]` |
+| `elapsed` | float | seconds |
+
+### `vidgen script --json`
+
+| key | type | |
+|---|---|---|
+| `project`, `variant`, `language` | str \| null | the project, the variant and the config's `language` |
+| `file` | str \| null | the page written (`null` without `--output`) |
+| `words`, `seconds` | int, float | of the whole narration; `seconds` is speech only, without pauses |
+| `counts` | object | beats per state: `{ok, own, stale, missing}` |
+| `scenes` | list | the scenes with beats: `{scene, type, chapter, beats}`; `chapter` the chapter the scene belongs to, `null` before the first |
+
+A beat is `{beat, voice, speaker, text, spoken, words, seconds, seconds_from, state, text_changed, copy_of}`:
+`voice` its name in `voices:` (`default` = the base voice), `spoken` what the voice gets (`null` when it is
+the text), `seconds_from` `recorded` or `estimated`, `state` and `text_changed` as in
+[`vidgen validate --json`](#vidgen-validate---json), `copy_of` the beat a cold open repeats, else `null`.
+
+With `--compare FILE`:
+
+| key | type | |
+|---|---|---|
+| `action` | str | `compare` |
+| `project`, `variant` | str \| null | |
+| `file` | str | the page read |
+| `beats` | list | every beat of the project in video order, then those only on the page: `{beat, state, speaker, old, new, characters, own_recording, copy_of, has_marks}` |
+| `characters` | int | the most characters to voice again: the sum over `beats` |
+| `ignored` | list | other text that the project's page does not have: `{line, text}` |
+
+`state` is one of the [states above](#the-whole-narration-on-one-page-vidgen-script); `old` the text in the project (`null`
+for `unknown`), `new` the text on the page (`null` for `missing`); `characters` 0 when nothing is to be voiced for the
+new text; `own_recording` true when you have to record the beat again yourself; `has_marks` true when its text in the
+project has marks the page leaves out. The exit code is 0 whatever changed.
+
+With `--apply FILE`: the same keys (`action` is `apply`; `beats` compares with the project as it was), and
+
+| key | type | |
+|---|---|---|
+| `written` | list | the beats written: `{beat, file, line, changes_base}`; `changes_base` true when a variant's text is the base video's too |
+| `files` | list | the files changed |
+| `not_written` | list | `{beat, reason, file, line}`: where to change the text by hand; `line` `null` when it is not certain |
+| `tts_characters` | int | what `vidgen tts` would send for the written beats (stored recordings cost nothing) |
+| `record_again` | list | written beats that you recorded yourself |
+| `stale_translations` | list | translations made from a text that changed, also those still used: `{variant, file, beats}` |
+
+`ok` is false and the exit code 1 when `not_written` has a beat.
+
 ### `vidgen imagegen --json`
 
-The same document for a dry run (`--dry-run`, no key needed) and a run.
+The same document for a dry run (`--dry-run`, no key needed) and a run. A run that fails part-way
+or is stopped with Ctrl+C is an error document; `error.details.remaining` lists the scenes whose
+pictures are left. Without `--force`, run again to continue; with `--force`, run the `commands` of
+`error.details` instead (the message prints them too).
 
 | key | type | |
 |---|---|---|
 | `project`, `variant` | str \| null | |
 | `dry_run`, `force` | bool | the options |
-| `estimated_cost` | float | US dollars of the pictures to generate, by `price_note` |
+| `estimated_cost` | float | US dollars of the pictures to pay for, by `price_note` |
 | `unknown_cost` | int | pictures to generate with no known price (model / size not in the price list, priced per token, or OpenRouter not reachable) |
 | `price_note` | str | where the prices come from (OpenAI's 2025 list, OpenRouter's prices of a date, or that they are unknown) |
 | `charged` | float \| null | US dollars the provider reported for this run (OpenRouter); `null` in a dry run or when not reported |
-| `images` | list | the pictures to generate, each distinct request once: `{key, scenes, prompt, sent_prompt, provider, model, size, aspect_ratio, resolution, format, quality, seed, estimated_cost, price_basis, notes, problems, path}` (`sent_prompt` = prompt + style + negative as sent; `size` the nominal size when an `aspect_ratio` is sent; `format` `png` or `svg`; `price_basis` what `estimated_cost` is based on; `notes` options the model ignores or changes and `problems` what a run would refuse — OpenRouter, from its model records; `path` the PNG / SVG it is / will be stored as) |
-| `generated` | list | keys generated by this run (`[]` for a dry run) |
+| `images` | list | the pictures to generate, each distinct request once: `{key, scenes, prompt, sent_prompt, provider, model, size, aspect_ratio, resolution, format, quality, seed, estimated_cost, price_basis, kept_reply, kept_copy, notes, problems, path}` (`kept_reply` the file of a reply already paid for, which a run stores without a request (`estimated_cost` 0), else `null`; `kept_copy` the [copy a run kept](#replaced-pictures) of the different picture the new one replaced, else `null`; `sent_prompt` = prompt + style + negative as sent; `size` the nominal size when an `aspect_ratio` is sent; `format` `png` or `svg`; `price_basis` what `estimated_cost` is based on; `notes` options the model ignores or changes and `problems` what a run would refuse — OpenRouter, from its model records; `path` the PNG / SVG it is / will be stored as) |
+| `generated` | list | keys generated by this run or stored from a kept reply (`[]` for a dry run) |
 | `up_to_date` | list | keys whose picture exists (skipped) |
 | `orphaned` | list | pictures in `assets/generated/` no config of the project uses (never deleted) |
 | `elapsed` | float | seconds |
@@ -19561,10 +22971,14 @@ cost_usd, take, take_path, new_take, qa, contact_sheet, message}`; `status` `wou
 stops the run: `ok` false, `error.details.shots` the outcomes so far. `vidgen generate status
 --json`: `action` (`status`), `shots` (`{shot, kind, model, takes, shown, picked, blocked}`),
 `budget_usd`, `spent_usd`, `remaining_usd`, `credit` (the credit line, or `null`),
-`disclosure`, `unresolved_intents` (as `intents` above). `vidgen generate takes --json`: `action` (`takes`), `shots` (`{shot, shown, takes:
+`disclosure`, `unresolved_intents` (as `intents` above), `mock_takes` (`{shot, take}`: the mock
+provider's test clips the film shows), `misplaced_takes` (`{shot, take, made_for}`: takes made for another shot;
+`made_for` `null` when no single shot matches). `vidgen generate takes --json`: `action` (`takes`), `shots` (`{shot, shown, takes:
 [{take, path, model, cost_usd, qa, contact_sheet}]}`; `qa`: `{width, height, fps, duration,
 audio, summary, checks: [{check, severity, message}], metrics}`). `vidgen generate pick --json`:
 `action` (`pick`), `shot`, `shown` (the take number, or `null`: vidgen's own picture).
+`vidgen generate move-takes --json`: `action` (`move-takes`), `moves` (`{from, take, to, new_take, copied}`), `warnings` (about
+the takes that stay).
 `vidgen generate host-test --json`: `action` (`host-test`), `host` (the quick tunnel's host
 name; the URL with its secret is never in the document), `close_reason`, `checks` (`{check, ok,
 detail}`). A failed check: `ok` false and the error names it.
@@ -19601,7 +23015,7 @@ anyway).
 | `todo_count` | int | the `# TODO:` comments in the config |
 | `notes` | list | TODOs about the whole video (e.g. voices to set by hand) |
 | `scenes` | list | `{id, beats, characters, actions, todos}` per scene: the characters on its stage, the actions written from stage directions and manners, its `# TODO:` comments |
-| `problems` | list | `vidgen validate` problems of the project, `{location, message, variant, file}` (normally empty) |
+| `problems` | list | `vidgen validate` problems of the project, `{location, message, variant, file, line, scene}` (normally empty) |
 
 ### `vidgen story --json`
 
@@ -19619,7 +23033,9 @@ The Shorts of [`vidgen shorts suggest`](#suggested-shorts-vidgen-shorts-suggest)
 `max_seconds`, `film_seconds`, `timed_by` (`audio`, `words` or a mix), `candidates` (windows
 scored), `shorts` (best first) and `teaser` (or `null`): `{name, rank, teaser, start, end, seconds,
 score, parts, spoils_ending, hook, hook_source, scenes, beats, first_line, last_line, notes,
-variant}`; `written` (`null` without `--write`, else `{file, config_changed, backups}`), `problems`.
+variant}`; `written` (`null` without `--write`, else `{file, file_changed,
+config_changed, backups}`; `file_changed` is false when the file already held the same text),
+`problems`.
 
 ### `vidgen cast --json`
 

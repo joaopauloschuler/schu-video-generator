@@ -2,14 +2,19 @@
 shaded, to infinity) and jumps (arcs from a to b with a label such as ``+3``); the ``trace``
 action moves a point along the line."""
 
+import math
 import re
 from typing import Any, Literal
 
 import numpy as np
+from pydantic import ConfigDict
 
 from vidgen.api import *
 
-from .math_axes import TICK, ChainedTargets, LiveLabel, fill_label, label_problem, thinned_labels, tick_label, ticks_within
+from .math_axes import (
+    TICK, ChainedTargets, LiveLabel, ends_places, fill_label, label_problem, small_power, stops_on_line, thinned_labels, tick_labels, ticks_within,
+    written_places,
+)
 from .plane_geometry import POINT_RADIUS, name_problem
 
 #: The fields of a point's, an interval's and a jump's label.
@@ -45,8 +50,8 @@ class LinePoint(SceneParams):
     """Its label: {x} and {name} are filled in as it moves; default: its name; '' for none."""
     color: ThemeColor | None = None
     """Dot colour; default: the colour of the first term its label says, else highlight."""
-    decimals: int = Field(1, ge=0, le=4)
-    """Decimal places of {x}."""
+    decimals: int | None = Field(None, ge=0, le=4)
+    """Decimal places of {x}; default: what at and the trace goals need, 1 to 4."""
 
     @model_validator(mode="before")
     @classmethod
@@ -70,6 +75,7 @@ class LineInterval(SceneParams):
     """An interval: ``"[-1, 3)"`` (interval notation; ``inf``, ``-inf``) or ``{from, to, ends,
     label, color}``."""
 
+    model_config = ConfigDict(allow_inf_nan=True)   # an end may be infinite; _check refuses NaN
     also_accepts = (str,)
 
     start: float | str = Field(alias="from")
@@ -100,6 +106,8 @@ class LineInterval(SceneParams):
 
     @model_validator(mode="after")
     def _check(self) -> "LineInterval":
+        if np.isnan(self.start) or np.isnan(self.to):
+            raise ValueError("an interval's end is a number, inf or -inf, not nan")
         if self.to <= self.start:
             raise ValueError(f"interval from {self.start:g} to {self.to:g}: the right end must be greater than the left")
         if np.isinf(self.start) and self.start > 0 or np.isinf(self.to) and self.to < 0:
@@ -157,16 +165,24 @@ class LineJump(SceneParams):
         return {"anyOf": [{"type": "array", "items": {"type": "number"}, "minItems": 2, "maxItems": 2}, handler(core_schema)]}
 
 
-def ends_places(*values: float, most: int = 3) -> int:
-    """The decimal places (up to ``most``) that show ``values`` exactly: 2 for 2.25."""
-    return max(len(f"{abs(float(v)):.{most}f}".rstrip("0").partition(".")[2]) for v in values)
-
-
 def signed(value: float, decimals: int = 1) -> str:
     """``+3``, ``−2``, ``+0.5``: a step with its sign (whole numbers without decimals; trailing
-    zeros dropped)."""
-    text = f"{abs(value):.0f}" if float(value).is_integer() else f"{abs(value):.{decimals}f}".rstrip("0").rstrip(".")
-    return ("+" if value > 0 else "−") + text
+    zeros dropped; one that ``decimals`` show as 0 as a power of ten: ``+4 × 10⁻⁵``)."""
+    if float(value).is_integer():
+        text = f"{abs(value):.0f}"
+    elif round(value, decimals) == 0:
+        text = small_power(abs(value))
+    else:
+        text = f"{abs(value):.{decimals}f}".rstrip("0").rstrip(".")
+    return ("+" if value > 0 else "−") + localized_number(text)
+
+
+def jump_label(template: str, start: float, to: float) -> str:
+    """A jump's label: ``{by}``, ``{from}`` and ``{to}`` with the decimals its ends were written
+    with (up to 4), or 3 for longer ends (``1 / 3``)."""
+    exact = exact_decimals([start, to])
+    places = ends_places(start, to) if exact is None else exact
+    return fill_label(template, {"by": signed(to - start, places), "from": float(start), "to": float(to)}, places, powers=True)
 
 
 def jump_heights(spans: list[tuple[float, float]], lengths: list[float]) -> list[float]:
@@ -206,7 +222,7 @@ class NumberLine(NarratedScene):
     target_patterns = ("title", "line", "point<N>", "point:<name>", "interval<N>", "jump<N>")
 
     class Params(SceneParams):
-        title: TranslatableStr = ""
+        title: TranslatableWords = ""
         """Title (in the header band at the top)."""
         range: tuple[float, float]
         """[from, to]: the numbers the line shows."""
@@ -294,9 +310,9 @@ class NumberLine(NarratedScene):
         lo, hi = p.range
         self.line_ends = (body.x0 + 0.45, body.x1 - 0.45)
         ticks = self._ticks()
-        tick_texts = {t: tick_label(t, lambda s: self.text(s, size=size, color="dim")) for t in ticks}
-        keep = thinned_labels([self.x_of(t) for t in ticks], [tick_texts[t].width for t in ticks], 0.25, self.x_of(0.0) if 0.0 in ticks else None)
-        number_h = max((m.height for m in tick_texts.values()), default=0.3)
+        tick_numbers = tick_labels(ticks, lambda s: self.text(s, size=size, color="dim"))
+        keep = thinned_labels([self.x_of(t) for t in ticks], [tick_numbers[t].width for t in ticks], 0.25, self.x_of(0.0) if 0.0 in ticks else None)
+        number_h = max((m.height for m in tick_numbers.values()), default=0.3)
 
         jump_frames = [(self.x_of(j.start), self.x_of(j.to)) for j in p.jumps]
         rises = jump_heights([(j.start, j.to) for j in p.jumps], [abs(b - a) for a, b in jump_frames])
@@ -321,7 +337,7 @@ class NumberLine(NarratedScene):
         line.add_tip(**tip)
         line.add_tip(at_start=True, **tip)
         marks = VGroup(*[Line([self.x_of(t), y - TICK * 1.4, 0], [self.x_of(t), y + TICK * 1.4, 0], color=dim, stroke_width=2) for t in ticks])
-        numbers = [tick_texts[ticks[i]].move_to([self.x_of(ticks[i]), y - TICK * 1.4 - 0.14 - tick_texts[ticks[i]].height / 2, 0]) for i in keep]
+        numbers = [tick_numbers[ticks[i]].move_to([self.x_of(ticks[i]), y - TICK * 1.4 - 0.14 - tick_numbers[ticks[i]].height / 2, 0]) for i in keep]
         line_group = VGroup(line, marks, *numbers)
 
         low_y = y - TICK * 1.4 - 0.2 - number_h
@@ -329,7 +345,8 @@ class NumberLine(NarratedScene):
                  for k, (spec, lane) in enumerate(zip(p.intervals, lanes))]
         jumps = [self._jump(spec, jump_frames[k], rises[k], jump_labels[k]) for k, spec in enumerate(p.jumps)]
         jump_ends = {round(v, 9) for j in p.jumps for v in (j.start, j.to)}
-        self.points = [_LinePoint(self, spec, size, round(spec.at, 9) in jump_ends, low_y) for spec in p.points]
+        self.points = [_LinePoint(self, spec, [f"point{k}"] + ([f"point:{spec.name}"] if spec.name else []), size, round(spec.at, 9) in jump_ends, low_y)
+                       for k, spec in enumerate(p.points, start=1)]
         lift_clear([m for m in jump_labels if m is not None], [pt.live.group for pt in self.points if pt.live is not None and not pt.under])
 
         chain = ChainedTargets(self)
@@ -338,7 +355,7 @@ class NumberLine(NarratedScene):
             base.append(chain.add("title", title, lambda: [FadeIn(title)], []))
         base.append(chain.add("line", line_group, lambda: [AnimationGroup(Create(line), FadeIn(marks), *[FadeIn(n) for n in numbers])], list(base)))
         self._point_targets = [
-            chain.add([f"point{k + 1}"] + ([f"point:{pt.spec.name}"] if pt.spec.name else []), pt.group, lambda pt=pt: [pt.entrance()], list(base))
+            chain.add(pt.names, pt.group, lambda pt=pt: [pt.entrance()], list(base))
             for k, pt in enumerate(self.points)
         ]
         interval_targets = [chain.add(f"interval{k + 1}", group, lambda own=own: [own()], list(base)) for k, (group, own) in enumerate(bands)]
@@ -400,10 +417,7 @@ class NumberLine(NarratedScene):
         template = spec.label if spec.label is not None else "{by}"
         if not template:
             return None
-        by = spec.to - spec.start
-        places = ends_places(spec.start, spec.to)
-        content = fill_label(template, {"by": signed(by, places), "from": float(spec.start), "to": float(spec.to)}, places)
-        return self.text(content, size=size, color=self._item_color(spec.color, template, self.theme.color("accent")))
+        return self.text(jump_label(template, spec.start, spec.to), size=size, color=self._item_color(spec.color, template, self.theme.color("accent")))
 
     def _jump(self, spec: LineJump, frames: tuple[float, float], rise: float, label: Mobject | None) -> tuple[VGroup, Any]:
         """A jump's arc (with an arrow tip) above the line and its label; and its entrance."""
@@ -447,8 +461,10 @@ class _LinePoint:
     """A point on the number line with its live label (above it, or under the numbers when a jump
     starts or lands there); :meth:`place` moves it."""
 
-    def __init__(self, scene: NumberLine, spec: LinePoint, size: float, under: bool, low_y: float) -> None:
-        self.scene, self.spec, self.under, self.low_y = scene, spec, under, low_y
+    def __init__(self, scene: NumberLine, spec: LinePoint, names: list[str], size: float, under: bool, low_y: float) -> None:
+        self.scene, self.spec, self.names, self.under, self.low_y = scene, spec, names, under, low_y
+        self.stops = stops_on_line(scene, names, spec.at)
+        self.decimals = spec.decimals if spec.decimals is not None else written_places(self.stops)
         self.template = spec.label if spec.label is not None else (spec.name or "")
         color = scene._item_color(spec.color, self.template, scene.theme.color("highlight"))
         self.dot = Dot(radius=POINT_RADIUS + 0.02, color=color).set_z_index(3)
@@ -479,7 +495,8 @@ class _LinePoint:
         self.dot.move_to([frame_x, self.scene.line_y, 0])
         if self.live is None:
             return
-        self.live.show(fill_label(self.template, {"x": self.x, "name": self.spec.name or ""}, self.spec.decimals))
+        at_rest = self.spec.decimals is None and any(math.isclose(self.x, stop, rel_tol=1e-9) for stop in self.stops)
+        self.live.show(fill_label(self.template, {"x": self.x, "name": self.spec.name or ""}, self.decimals, powers=at_rest))   # on its way past 0 it reads 0.0
         label = self.live.group
         y = self.low_y - label.height / 2 if self.under else self.scene.line_y + 0.24 + label.height / 2
         label.move_to([frame_x, y, 0])

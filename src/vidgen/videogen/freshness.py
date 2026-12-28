@@ -87,7 +87,7 @@ def mix_source(project: Project, shot: Shot) -> dict[str, Any]:
     and the part's start in it (the film and its timings must exist)."""
     from vidgen.videogen.inputs import film_sound
 
-    film, start = film_sound(project, shot)
+    film, start, _ = film_sound(project, shot)
     st = film.stat()
     return {"film": [film.name, st.st_size, st.st_mtime_ns], "film_start": round(start, 6), "length": round(shot.length, 6)}
 
@@ -230,12 +230,11 @@ class InputSources:
         return self._renders[scene_id, made]
 
     def voice_is_outdated(self, beat_id: str) -> bool:
-        """Whether the beat's ``.hash`` says its MP3 was made for another text or voice (an MP3
-        without a ``.hash`` is the owner's own and counts as current)."""
+        """Whether the beat's MP3 is stale (:class:`~vidgen.tts.cache.BeatAudioStatus`): made for another text or voice."""
         if self._outdated_voices is None:
             from vidgen.tts.cache import audio_status
 
-            self._outdated_voices = {s.beat_id for s in audio_status(self.project) if s.state == "stale" and s.hash_file.is_file()}
+            self._outdated_voices = {s.beat_id for s in audio_status(self.project) if s.state == "stale"}
         return beat_id in self._outdated_voices
 
     def stale(self, shot: Shot) -> StaleInputs | None:

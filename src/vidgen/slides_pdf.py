@@ -28,6 +28,7 @@ from vidgen.deck import Deck, DeckMode, DeckSlide, deck_frames
 from vidgen.errors import incomplete_install, VidgenError
 from vidgen.fileio import write_bytes_atomic
 from vidgen.fonts import FONTS_DIR, SANS_FAMILY
+from vidgen.output_guard import refuse_replacing_used_file
 from vidgen.project import Project
 from vidgen.sheets import format_time
 from vidgen.slides import MIN_WIDTH, encode_still
@@ -386,6 +387,8 @@ def make_slides_pdf(
     path = output if output is not None else pdf_path(project, preview, notes)
     if path.suffix.lower() != ".pdf":
         raise VidgenError(f"--output must be a .pdf file, not {path.name}")
+    if output is not None:
+        refuse_replacing_used_file(project, output)
     _fpdf()  # before rendering: say early that fpdf2 is missing
     deck = deck_frames(
         project, preview=preview, mode=mode, per_beat=per_beat, overlays=overlays, dedupe=dedupe, jobs=jobs, force=force

@@ -368,7 +368,7 @@ before sending it. A G4 (`--gpu G4`, about 11.2 units an hour: set `units_per_ho
   creates or stops a session; stops by itself when the session is gone).
 - After a session vanished, an SSH retry can create a new CPU session of the same name: check
   `colab sessions` shows the GPU before you trust the name again. The VM's disk goes with the
-  session; `vidgen remote` brings each run's takes back as it finishes.
+  session; `vidgen remote` brings each run's takes back as it ends, also a failed one's.
 - Run one `vidgen remote` at a time per project.
 
 ### 6.3 One model at a time
@@ -453,8 +453,9 @@ Compute units = GPU seconds x the rate / 3600 (an L4: 1.94 units an hour, vidgen
 in `takes/<shot>/<N>.mp4` (with its `.json` record and contact sheet). Deleting a rejected take
 frees only its copy. After `generate pick` you can delete rejected takes (with their `.json` and
 `.contact.png`) and the `assets/generated_video/` files; keep the picked takes and their records
-(`continues: true` reads them) and `takes/picks.json`. A seed whose clip file is gone is no longer
-`cached`: a run of it asks the video server for that job again. `build/` holds the cut inputs
+(`continues: true` reads them) and `takes/picks.json`. A picked take stays `cached` (a run copies it
+back to `assets/generated_video/`). A seed with neither file left is no longer `cached`: a run of it
+asks the video server for that job again. `build/` holds the cut inputs
 (`generate inputs` makes them again) and the render cache; `starts/` the drawn pictures (keep the
 picked seed's) and `sheets/` the panels.
 

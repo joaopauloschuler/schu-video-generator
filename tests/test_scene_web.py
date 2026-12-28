@@ -13,6 +13,7 @@ import shutil
 import subprocess
 import sys
 import time
+from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
@@ -187,6 +188,7 @@ def test_the_clip_is_reused_until_the_file_changes(tmp_path: Path, monkeypatch: 
 
     class Page:
         loaded: dict[str, str | None] = {}
+        warnings: list[str] = []
         def __init__(self, *_: Any, **__: Any) -> None: ...
         def __enter__(self) -> Page:
             return self
@@ -306,6 +308,7 @@ def test_vidgens_head_goes_first_in_the_page() -> None:
     assert with_head(b"<!doctype html><header>", "<X>") == b"<!doctype html><X><header>"
     assert with_head(b"<p>hi", "<X>") == b"<X><p>hi"
     assert page_head(_theme()).startswith('<style id="vidgen-theme">')
+    assert "\n" not in page_head(_theme(), page_shape((160, 90)))   # the page's lines keep their numbers
     assert "background: transparent;" in canvas_page("g.js", (16, 9))
 
 
@@ -333,14 +336,15 @@ def test_served_vidgen_files() -> None:
     assert served_file(Path("/p"), "../x.css") is None
 
 
-def _fake_page(drawn: list[str], loads: dict[str, str]) -> type:
-    """A WebPage stand-in that 'loads' the files of ``loads`` (path -> file under the root)."""
+def _fake_page(drawn: list[str], loads: dict[str, str], warnings: Sequence[str] = ()) -> type:
+    """A WebPage stand-in that 'loads' the files of ``loads`` (path -> file under the root) and gave ``warnings``."""
 
     class Page:
         def __init__(self, root: Path, *_: Any, **kw: Any) -> None:
             from vidgen.web.loaded import current_loaded
 
             self.loaded = current_loaded(root, loads)
+            self.warnings = list(warnings)
             drawn.append(json.dumps(kw.get("data")))
         def __enter__(self) -> Any:
             return self
@@ -378,8 +382,35 @@ def test_the_clip_follows_every_file_the_page_loaded(tmp_path: Path, monkeypatch
     assert len(drawn) == 5
 
 
+@pytest.mark.parametrize("draw_mode", [None, "depth"])
+def test_a_reused_clip_logs_the_warnings_of_its_page_again(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture, draw_mode: str | None
+) -> None:
+    fake = _fake_page([], {"p.html": ""}, ["the page asked for x.png", "100% of it"])
+    monkeypatch.setattr(fake, "depth_frames", lambda self: 1, raising=False)
+    monkeypatch.setattr(web_clip, "WebPage", fake)
+    (tmp_path / "p.html").write_text("<p>", encoding="utf-8")
+    out = tmp_path / "build"
+
+    def logged() -> list[str]:
+        caplog.clear()
+        web_clip.make_web_clip(tmp_path, out, "p", {"page": "p.html"}, size=(16, 16), fps=5, frames=2, draw_mode=draw_mode)
+        return [record.getMessage() for record in caplog.records if record.levelno == logging.WARNING]
+
+    assert logged() == []   # the stand-in's page logs nothing itself
+    path = out / ("p.json" if draw_mode is None else "p.depth.json")
+    record = json.loads(path.read_text(encoding="utf-8"))
+    assert record["warnings"] == ["the page asked for x.png", "100% of it"] and logged() == record["warnings"]
+    for damaged in (None, "text", 1):
+        path.write_text(json.dumps({**record, "warnings": damaged}), encoding="utf-8")
+        assert logged() == [], damaged
+    del record["warnings"]
+    path.write_text(json.dumps(record), encoding="utf-8")
+    assert logged() == []
+
+
 def test_the_fingerprint_follows_the_files_the_page_loaded(make_project: Any) -> None:
-    from vidgen.render.fingerprint import drawn_fingerprint, fingerprint_inputs, scene_fingerprint
+    from vidgen.render.fingerprint import drawn_inputs, fingerprint_digest, fingerprint_inputs, scene_fingerprint
 
     project = web_project(make_project, {"page": "p.html"}, {"p.html": "<p>", "s.css": "p {}"})
     root = project.root
@@ -389,7 +420,7 @@ def test_the_fingerprint_follows_the_files_the_page_loaded(make_project: Any) ->
     record.parent.mkdir(parents=True)
     loaded = {"p.html": hashlib.sha256(b"<p>").hexdigest(), "s.css": hashlib.sha256(b"p {}").hexdigest()}
     record.write_text(json.dumps({"key": "k", "loaded": loaded}), encoding="utf-8")
-    stored = drawn_fingerprint(before, project, False, "w")   # what the worker records after the first render
+    stored = fingerprint_digest(drawn_inputs(before, project, False, "w"))   # what the worker records after the first render
     assert stored == scene_fingerprint(project, "w")   # the next run: unchanged
     (root / "s.css").write_text("p { color: red }", encoding="utf-8")
     assert scene_fingerprint(project, "w") != stored
@@ -425,6 +456,7 @@ def test_page_and_script_frames_follow_time(tmp_path: Path, caplog: pytest.LogCa
         reds = [int(page.frame(n)[18, 32, 0]) for n in range(3)]
         assert int(page.frame(0)[18, 32, 2]) == 64   # ctx.width
         assert page.refused == ["https://example.org/f.css"]
+        assert page.warnings == [record.getMessage() for record in caplog.records] and "refused https://example.org/f.css" in page.warnings[0]
     assert reds == [0, 50, 100]
     assert "refused https://example.org/f.css" in caplog.text
     with _open(tmp_path, WebEntry("script", "ext/c.js")) as page:
@@ -447,6 +479,8 @@ def test_javascript_errors_name_the_file_and_line(tmp_path: Path, monkeypatch: p
         _open(tmp_path, WebEntry("script", "bad.js")).__enter__()
     with pytest.raises(VidgenError, match=r"in throw\.html line 3 at load: TypeError"):
         _open(tmp_path, WebEntry("page", "throw.html")).__enter__()
+    with pytest.raises(VidgenError, match=r"in throw\.html line 3 at load: TypeError"):   # below the theme's style sheet
+        WebPage(tmp_path, WebEntry("page", "throw.html"), scene_id="w", size=(64, 36), fps=5, frames=1, theme=_theme()).__enter__()
     monkeypatch.setattr(web_page, "READY_TIMEOUT_MS", 1500)
     with pytest.raises(VidgenError, match=r"^scene 'w': never\.js did not become ready within 1\.5 s"):
         _open(tmp_path, WebEntry("script", "never.js")).__enter__()

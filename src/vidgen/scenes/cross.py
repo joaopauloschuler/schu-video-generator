@@ -66,7 +66,7 @@ class CrossScene(NarratedScene):
     mid_still_actions = frozenset(CROSS_ACTIONS)
 
     class Params(SceneParams):
-        title: TranslatableStr = ""
+        title: TranslatableWords = ""
         """Title (in the header band at the top)."""
         preset: str | None = None
         """A textbook system: pea_seed_shape, pea_dihybrid, snapdragon, abo, rabbit_coat, labrador, squash_colour, chicken_feathers, shepherds_purse, sweet_pea, squash_shape, yellow_mouse, drosophila_white, hemophilia_a, drosophila_b_vg."""
@@ -886,7 +886,7 @@ class CrossScene(NarratedScene):
             self.target("notes", self.notes_mob, entrance=lambda: self._show_notes())
 
         def first() -> list[Animation]:
-            anims: list[Animation] = [FadeIn(title)] if title is not None else []
+            anims = self.entrance("title")   # none without a title, or once it is on screen
             if self.p_line_mob is not None:
                 anims.append(FadeIn(self.p_line_mob))
             anims.append(FadeIn(self.parents_group))

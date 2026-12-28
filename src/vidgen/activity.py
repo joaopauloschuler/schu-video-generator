@@ -7,6 +7,7 @@ Written by the worker next to the stills and the layout dump (``<render_dir>/act
   animations and waits) took before the scene waited for ``d + pad``;
 - **plays**: every ``self.play``/``self.wait`` with scene times, beat and animation names
   (:class:`vidgen.scene.PlayRecord`);
+- **hidden**: when an overlay covers the whole frame (:meth:`vidgen.overlays.Overlay.hidden_spans`);
 - **motion**: a cheap per-frame change signal from :class:`MotionTrack`, which sees every frame
   the renderer writes (via :class:`vidgen.capture.FrameCapture`).
 """
@@ -75,15 +76,18 @@ class MotionTrack:
         }
 
 
-def _joined_keys(scene: NarratedScene, beat_id: str) -> dict[str, Any]:
+def _window_keys(scene: NarratedScene, beat_id: str) -> dict[str, Any]:
     """For beats that overlap: ``window`` (seconds until the next beat, which
     starts before this one ends), ``overlap`` (seconds this one starts before the line before it
-    ends) and ``interrupt``; nothing for other beats."""
+    ends) and ``interrupt``. For other beats ``rest``: the seconds after the narration until the next beat, when
+    they are not ``narration.pad``."""
     beat = scene.beat(beat_id)
     keys: dict[str, Any] = {}
     window = scene.beat_window(beat)
     if window.joined:
         keys["window"] = round(window.window, 6)
+    elif window.rest != scene.pad:
+        keys["rest"] = round(window.rest, 6)
     if beat.overlap is not None or beat.interrupt:
         before = scene.beats[[b.id for b in scene.beats].index(beat.id) - 1]
         keys["overlap"] = beat.overlap if beat.overlap is not None else round(scene.beat_window(before).next_lead, 6)
@@ -94,18 +98,15 @@ def _joined_keys(scene: NarratedScene, beat_id: str) -> dict[str, Any]:
 
 def activity_document(scene: NarratedScene, motion: MotionTrack, fps: int) -> dict[str, Any]:
     """The scene's activity file content (see the module docstring)."""
-    sources = {}
-    for beat in scene.beats:
-        sources[beat.id] = "audio" if scene.beat_audio(beat) is not None else "estimate"
     beats = [
         {
             "id": entry.beat_id,
             "start": round(entry.start, 6),
             "end": round(entry.end, 6),
             "busy": round(scene.beat_busy.get(entry.beat_id, 0.0), 6),
-            "source": sources.get(entry.beat_id, "estimate"),
+            "source": entry.source,
             "text": entry.text,
-            **_joined_keys(scene, entry.beat_id),
+            **_window_keys(scene, entry.beat_id),
         }
         for entry in scene.beat_log
     ]
@@ -117,9 +118,12 @@ def activity_document(scene: NarratedScene, motion: MotionTrack, fps: int) -> di
             "animations": list(p.animations),
             "wait": p.wait,
             "requested": p.requested,
+            **({"removes": True} if p.removes else {}),
         }
         for p in scene.play_log
     ]
+    overlays = scene.overlay_layer.overlays if scene.overlay_layer is not None else []
+    hidden = [[round(start, 6), round(end, 6)] for overlay in overlays for start, end in overlay.hidden_spans()]
     return {
         "version": ACTIVITY_VERSION,
         "scene": scene.spec.id,
@@ -134,6 +138,7 @@ def activity_document(scene: NarratedScene, motion: MotionTrack, fps: int) -> di
         "beats": beats,
         "plays": plays,
         "motion": motion.to_json(),
+        **({"hidden": hidden} if hidden else {}),
         # the last frames a crossfade into the next scene covers: they blend away
         "overlap_out": scene.transition_out.overlap if scene.transition_out is not None else 0,
     }

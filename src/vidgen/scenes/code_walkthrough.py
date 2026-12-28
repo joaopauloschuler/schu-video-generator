@@ -17,6 +17,7 @@ from .code import (
     NUMBER_GAP,
     TARGET_COLUMNS,
     Run,
+    build_code,
     lex_code,
     lexer_name,
     line_centers,
@@ -27,6 +28,7 @@ from .code import (
     size_for_columns,
     style_names,
     text_canvas,
+    warn_placeholders,
     wrap_runs,
 )
 from .pie import window as during
@@ -144,7 +146,7 @@ class WalkStep(SceneParams):
     """Lines to highlight and scroll into view: 12, '3-7', '1, 5-6', [3, 4], '/regex/' (the first
     line it matches), '/def fit/-/return/' (a range), or 'all' (no highlight). None: keep the
     previous step's lines and view."""
-    note: TranslatableStr = ""
+    note: TranslatableWords = ""
     """A short annotation shown with this step (beside the lines, or below the window)."""
     focus: bool | float = False
     """Enlarge: the camera moves in on the lines (and the note) during this step; a number is the
@@ -256,7 +258,7 @@ class CodeWalkthrough(NarratedScene):
         """Pygments lexer name; default: from the file name, else python."""
         excerpt: str | None = None
         """Show only lines 'a-b' of the code (they keep their numbers; steps use them too)."""
-        title: TranslatableStr = ""
+        title: TranslatableWords = ""
         """Window title, above it."""
         steps: list[WalkStep] = []
         """Step i plays at beat i: {lines, note, focus}, or just a line spec ('3-7')."""
@@ -348,8 +350,8 @@ class CodeWalkthrough(NarratedScene):
         if params.code is not None:
             return params.code
         try:
-            return current_project().asset(params.path).read_text(encoding="utf-8")
-        except (VidgenError, OSError, UnicodeDecodeError):
+            return current_project().asset_text(params.path)
+        except (VidgenError, OSError):
             return None
 
     @classmethod
@@ -384,8 +386,8 @@ class CodeWalkthrough(NarratedScene):
             if not path.is_file():
                 return problems + [f"path: file not found: {params.path} (looked for {path})"]
             try:
-                params.check_source(path.read_text(encoding="utf-8"))
-            except (ValueError, UnicodeDecodeError) as exc:
+                params.check_source(project.asset_text(params.path))
+            except (ValueError, VidgenError) as exc:
                 problems.append(f"path: {exc}")
         return problems
 
@@ -396,9 +398,11 @@ class CodeWalkthrough(NarratedScene):
         problems = type(self).validate_project(p, self.project)
         if problems:
             raise VidgenError(f"scene '{self.spec.id}': {problems[0]}")
-        text = p.code if p.code is not None else self.project.asset(p.path).read_text(encoding="utf-8")
+        text = p.code if p.code is not None else self.project.asset_text(p.path)
+        picks = p.selections(text)   # on the text as written: /✅/ still matches
+        text, placeholders = drawable_text(text)
         source, first = p.source(text)
-        picks = p.selections(text)
+        warn_placeholders(self.spec.id, [("code", [found for found in placeholders if first <= found[0] < first + len(source)])])
         body = self.safe_area
         title = None
         if p.title:
@@ -493,9 +497,10 @@ class CodeWalkthrough(NarratedScene):
         rows_lexed, groups = wrap_runs(lexed, columns) if columns else (lexed, [[i] for i in range(len(source))])
         shown = ["".join(t for t, _ in row) for row in rows_lexed]
         style = p.style or self.theme.code_style
-        with text_canvas(shown, size):
-            listing = Code(
-                code_string="\n".join(shown),
+
+        def build(text: str) -> Code:
+            return Code(
+                code_string=text,
                 language="text",  # coloured by paint_code: Manim would lex the wrapped pieces apart
                 formatter_style=style,
                 add_line_numbers=p.line_numbers,
@@ -503,6 +508,9 @@ class CodeWalkthrough(NarratedScene):
                 background="rectangle",
                 paragraph_config={"font": font, "font_size": size},
             )
+
+        with text_canvas(shown, size):
+            listing = build_code(self.spec.id, build, shown, groups, first)
         paint_code(listing.code_lines, rows_lexed, style)
         wrapped = len(shown) != len(source)
         if wrapped and p.line_numbers:
@@ -830,6 +838,10 @@ class CodeWalkthrough(NarratedScene):
         self._include(self._showing(view))
         if old_bands is not None and id(old_bands) in {id(m) for m in self.get_mobject_family_members()}:
             self.remove(old_bands)
+
+    def returns_to(self, target: Target) -> bool:
+        """The window scrolls back to a line (``line<N>``, ``lines:<a-b>``) that has left it."""
+        return target.name.startswith("line")
 
     def _bring(self, rows: list[int]) -> list[Animation]:
         """Scroll so ``rows`` are in view (an action revealing a line)."""

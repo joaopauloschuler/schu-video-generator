@@ -242,6 +242,27 @@ def test_cue_inputs_from_the_config_and_timings(tmp_path: Path) -> None:
     assert pauses == [Pause(0.0, 3.0)] and not slots[-1].button
 
 
+def test_a_closing_step_counts_as_a_reveal_in_its_beat(tmp_path: Path) -> None:
+    bars = {"labels": ["a", "b", "c"], "values": [1, 2, 3], "reveal": "per_beat", "highlight": 0}
+    scenes = [{"id": f"s{n}", "type": "bar_chart", "params": bars, "beats": [{"text": "Bar."}] * n} for n in (3, 5)]
+    shared, own = _load(tmp_path, {"title": "t", "scenes": scenes}).config.scenes
+    assert musicfit._type_reveal_beats(shared) == {0, 1, 2}     # the highlight in the last bar's beat
+    assert musicfit._type_reveal_beats(own) == {0, 1, 2, 3}     # the highlight in beat 4, beat 5 holds
+
+
+@pytest.mark.parametrize("join, line_end, next_start", [
+    ({"overlap": 2.0}, 7.0, 5.0),
+    ({"interrupt": True}, 5.0, 5.0),
+    ({"interrupt": True}, 5.0, 6.0),   # long animations made the next beat late: the action still counts to the cut
+])
+def test_a_reveal_before_an_overlapping_beat_counts_to_its_start(tmp_path: Path, join: dict[str, Any], line_end: float, next_start: float) -> None:
+    beats = [{"text": "One.", "actions": [{"reveal": "title", "at": 0.5}]}, {"text": "Two.", **join}]
+    project = _load(tmp_path, _video(scenes=[{"id": "s", "type": "title", "params": {"title": "x"}, "beats": beats}]))
+    timings = {"scenes": [{"id": "s", "start": 1.0, "duration": 9.0, "beats": [{"id": "s_b1", "start": 1.0, "end": line_end}, {"id": "s_b2", "start": next_start, "end": 9.0}]}]}
+    _, reveals, _ = musicfit.cue_inputs(project, timings, project.config.music_cues[0], 0, 0, 1.0, 10.0)
+    assert 2.0 in reveals and 3.0 not in reveals
+
+
 def test_the_last_line_ends_on_the_closing_chord() -> None:
     slots = [Slot("a", 0.0, CURIOUS), Slot("b", 9.0, CURIOUS), Slot("b (end)", 15.2, CURIOUS, button=True)]
     sections = plan_sections(slots, 16.0)

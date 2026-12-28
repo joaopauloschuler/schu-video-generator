@@ -26,6 +26,8 @@ dependencies = [
     # Kokoro narration on this computer. kokoro 0.9.4 (and misaki) declare Python < 3.13; on 3.13
     # the marker leaves it out and `vidgen tts` explains.
     "kokoro>=0.9.4; python_version < '3.13'",
+    # PyTorch 2.16 removed torch.jit.script, which Kokoro's English needs (curated_transformers).
+    "torch<2.16; python_version < '3.13'",
     # Kokoro's Mandarin voices (pure Python). Japanese (misaki[ja]) is left out: its pyopenjtalk
     # has no wheels, so it would make every install need a C++ compiler.
     "misaki[zh]>=0.9.4; python_version < '3.13'",
@@ -55,7 +57,7 @@ vidgen-mcp = "vidgen.mcp_server:main"
 where = ["src"]
 
 [tool.setuptools.package-data]
-vidgen = ["templates/**/*", "data/fonts/**/*", "data/icons/**/*", "data/geo/*", "data/slides/*", "data/guide/*", "data/gallery/**/*","data/openrouter/*", "data/three/**/*", "data/web/*", "data/web/libs/**/*", "data/web/modules/*", "data/web/parts/*", "data/web/starters/*", "data/kokoro/*", "data/sets/*", "data/pronunciation/*", "studio/beds/*.yaml", "studio/data/*", "studio_app/static/*"]
+vidgen = ["templates/**/*", "data/fonts/**/*", "data/icons/**/*", "data/geo/*", "data/slides/*", "data/review/*", "data/player/*", "data/guide/*", "data/gallery/**/*","data/openrouter/*", "data/three/**/*", "data/web/*", "data/web/libs/**/*", "data/web/modules/*", "data/web/parts/*", "data/web/starters/*", "data/kokoro/*", "data/sets/*", "data/pronunciation/*", "studio/beds/*.yaml", "studio/data/*", "studio_app/static/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

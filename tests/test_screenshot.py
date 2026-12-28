@@ -7,25 +7,27 @@ from __future__ import annotations
 import re
 from pathlib import Path
 from collections.abc import Iterator
+from types import SimpleNamespace
 from typing import Any
 
 import numpy as np
 import pytest
-from manim import Arrow, CurvedArrow, Ellipse, ImageMobject, RoundedRectangle, Square, tempconfig
+from manim import Arrow, CurvedArrow, Ellipse, ImageMobject, Line, RoundedRectangle, Square, tempconfig
 from PIL import Image
 from pydantic import ValidationError
 
 from conftest import minimal_config
-from test_actions import beat_total, beats, render
+from test_actions import beat_total, beats, laid_out, render
 from test_builtin_scenes import cls_of
 from test_schema import errors
 from vidgen import api, registry, runtime, schema
-from vidgen.callouts import _crop, connector_lines, tag_spot
+from vidgen.callouts import _clamp, _crop, _overlap, _runs_through, connector_lines, mobject_region, tag_spot
 from vidgen.lint.color import contrast_ratio, hex_rgb
 from vidgen.cli import check_project
 from vidgen.errors import VidgenError
 from vidgen.project import Project
 from vidgen.regions import Region, frame_region, readable_size, safe_area
+from vidgen.scenes.pointer import TypedField
 from vidgen.theme import Theme
 
 FPS = 5
@@ -35,6 +37,8 @@ STEPS = [
     [{"arrow": [0.8, 0.2], "label": "New"}, {"circle": [0.6, 0.6, 0.2, 0.2]}],
     {"callouts": [{"magnifier": [0.1, 0.6, 0.2, 0.2], "label": "Zoom"}, {"spotlight": [0.1, 0.6, 0.2, 0.2]}], "previous": "keep"},
 ]
+#: A step that types into a field in the white quarter of the picture.
+TYPING = {"type": "Buy milk", "at": [0.55, 0.6, 0.4, 0.12]}
 
 
 def quadrants(size: tuple[int, int] = (80, 50)) -> np.ndarray:
@@ -226,6 +230,96 @@ def test_api_exports_the_callout_helpers() -> None:
         assert name in api.__all__ and name in api.VIDGEN_NAMES
 
 
+# ----- labels that would cover other text ------------------------------------------------------------
+
+
+MARKED = Region(-0.5, -0.3, 0.5, 0.3)
+#: Rows of text above, below and beside :data:`MARKED`, as in a table; there is room further out.
+TABLE_CELLS = [Region(x - 0.5, y - 0.25, x + 0.5, y + 0.25) for x in (-1.5, 0, 1.5) for y in (-1.4, -0.7, 0, 0.7, 1.4) if (x, y) != (0, 0)]
+
+
+def is_clear(spot: Region, avoid: list[Region], touch: float = 0.05) -> bool:
+    return not any(min(spot.x1, a.x1) - max(spot.x0, a.x0) > touch and min(spot.y1, a.y1) - max(spot.y0, a.y0) > touch for a in avoid)
+
+
+def test_a_label_that_covers_nothing_stays_on_the_edge(ctx: None) -> None:
+    near = Region(-0.7, 0.8, 0.7, 1.2)
+    for avoid in ([], [near]):
+        box = api.callout_box(MARKED, "Label", avoid=avoid)
+        size, mark = (box.tag.width, box.tag.height), mobject_region(box.mark)
+        assert box.tag.get_center() == pytest.approx(tag_spot(size, mark, avoid=avoid, gap=0.08, clearance=0.2).center, abs=1e-9)
+        assert box.steps == [box.mark] and isinstance(box.mark, RoundedRectangle) and not box.label_blocked
+    edge = mobject_region(api.callout_box(MARKED, "Label").tag)
+    touched = Region(edge.x0, edge.y1 - 0.04, edge.x1, edge.y1 + 3)       # a touch does not move it
+    assert len(api.callout_box(MARKED, "Label", avoid=[touched], side="top").steps) == 1
+
+
+@pytest.mark.parametrize("kind", ["box", "circle", "spotlight"])
+@pytest.mark.parametrize("scale", [1.0, 0.5])
+def test_a_label_that_would_cover_text_goes_to_free_space_with_a_line(ctx: None, kind: str, scale: float) -> None:
+    def small(r: Region) -> Region:
+        return Region(r.x0 * scale, r.y0 * scale, r.x1 * scale, r.y1 * scale)
+
+    avoid, bounds = [small(r) for r in TABLE_CELLS], small(safe_area())
+    made = api.callout(kind, small(MARKED), "A longer label", avoid=avoid, bounds=bounds, scale=scale)
+    tag, (shape, leader) = mobject_region(made.tag), made.steps
+    assert is_clear(tag, avoid, 0.05 * scale) and tag == _clamp(tag, bounds) and not made.label_blocked
+    assert isinstance(leader, Line) and leader.get_stroke_width() == pytest.approx(2 * scale)
+    assert leader.get_fill_opacity() == 0 and list(made.mark) == [shape, leader]
+    start, end = leader.get_start(), leader.get_end()
+    assert not any(_runs_through(start, end, a.inset(0.02 * scale)) for a in avoid)              # between the columns
+    assert _overlap(tag, Region(end[0] - 0.01, end[1] - 0.01, end[0] + 0.01, end[1] + 0.01)) > 0
+    if kind == "circle":                                                 # from the ring, not from the box around it
+        assert (2 * start[0] / shape.width) ** 2 + (2 * start[1] / shape.height) ** 2 == pytest.approx(1)
+    names = [type(a).__name__ for a in made.draw()]
+    assert names == ["FadeIn" if kind == "spotlight" else "Create", "Create", "FadeIn"]
+
+
+def test_a_line_may_cross_a_row_between_its_cells(ctx: None) -> None:
+    rows = [Region(-2, y - 0.25, 2, y + 0.25) for y in (-1.4, -0.7, 0.7, 1.4)]        # as targets of a table
+    cells, with_rows = (api.callout_box(MARKED, "A longer label", avoid=[*TABLE_CELLS, *more]) for more in ([], rows))
+    assert with_rows.tag.get_center() == pytest.approx(cells.tag.get_center())
+
+
+def test_a_callout_keeps_other_labels_off_its_line_but_not_off_the_room_beside_it(ctx: None) -> None:
+    made = api.callout_box(MARKED, "A longer label", avoid=TABLE_CELLS)
+    boxes, (start, end) = made.boxes(), made.leader.get_start_and_end()
+    around = Region(*(f(b[k] for b in ((r.x0, r.y0, r.x1, r.y1) for r in boxes)) for k, f in enumerate((min, min, max, max))))
+    assert [getattr(around, k) for k in ("x0", "y0", "x1", "y1")] == pytest.approx([getattr(made.extent(), k) for k in ("x0", "y0", "x1", "y1")])
+    assert all(any(r.x0 < x < r.x1 and r.y0 < y < r.y1 for r in boxes) for x, y, _ in np.linspace(start, end, 50))
+    assert sum(r.width * r.height for r in boxes) < 0.8 * around.width * around.height
+    plain = api.callout_box(MARKED, "Label")
+    assert plain.leader is None and len(plain.boxes()) == 2
+
+
+def test_an_earlier_callout_is_dimmed_without_the_line_to_its_label(ctx: None) -> None:
+    made = api.callout_box(MARKED, "A longer label", avoid=TABLE_CELLS)
+    scene = SimpleNamespace(on_screen_parts=lambda callout: [*callout.steps, callout.tag])
+    leaving = cls_of("screenshot")._leave(scene, made, "dim")
+    assert [(type(a).__name__, a.mobject) for a in leaving] == [("Transform", made.steps[0]), ("FadeOut", made.steps[1]), ("FadeOut", made.tag)]
+
+
+def test_a_label_keeps_its_side_while_a_place_is_free_there(ctx: None) -> None:
+    left = api.callout_box(MARKED, "Label", avoid=TABLE_CELLS, side="left")
+    assert mobject_region(left.tag).x1 < MARKED.x0 and len(left.steps) == 2
+    wall = Region(-20, -20, -0.7, 20)
+    other = api.callout_box(MARKED, "Label", avoid=[*TABLE_CELLS, wall], side="left")
+    assert mobject_region(other.tag).x0 > -0.76 and is_clear(mobject_region(other.tag), [*TABLE_CELLS, wall])
+
+
+def test_a_label_without_a_free_place_stays_and_warns(ctx: None, make_project, caplog: pytest.LogCaptureFixture) -> None:
+    everywhere = [safe_area()]
+    box = api.callout_box(MARKED, "Label", avoid=everywhere)
+    spot = tag_spot((box.tag.width, box.tag.height), mobject_region(box.mark), avoid=everywhere, gap=0.08, clearance=0.2)
+    assert box.label_blocked and box.tag.get_center() == pytest.approx(spot.center, abs=1e-9) and len(box.steps) == 1
+    steps = [{"box": [0.1, 0.1, 0.3, 0.2], "label": "Free"},
+             {"callouts": [{"box": [0, 0, 1, 0.99]}, {"box": [0.4, 0.4, 0.2, 0.1], "label": "In the box around it"}]},
+             {"callouts": [{"box": [0, 0, 1, 0.44]}, {"box": [0, 0.56, 1, 0.44]}, {"box": [0.45, 0.47, 0.1, 0.06], "label": "A label too wide for the room beside the picture"}]}]
+    laid_out(load(make_project, [shot(steps)]), "s")
+    warnings = [r.getMessage() for r in caplog.records if "no free place" in r.getMessage()]
+    assert warnings == ["scene 's' callout6: no free place for its label; shorten it or use kind: spotlight"]
+
+
 # ----- params -------------------------------------------------------------------------------------------
 
 
@@ -248,7 +342,16 @@ def test_params_forms_of_steps_and_callouts() -> None:
      ([{"box": [0.1, 0.1, 0, 0.2]}], {}, "more than 0"),
      ([{"callouts": [], "focus": 9}], {}, "focus magnification"),
      ([{"star": [0.1, 0.1]}], {}, "star"),
-     ([], {"frame": "tablet"}, "frame")],
+     ([], {"frame": "tablet"}, "frame"),
+     ([{"click": [0.5, 0.5], "box": [0, 0, 0.1, 0.1]}], {}, "box: a step with path:, click:, type: or at: takes its callouts under callouts:"),
+     ([{"type": "x"}], {}, "type: needs at:"),
+     ([{"at": [0, 0, 0.1, 0.1]}], {}, "at: is the field of type:"),
+     ([{"type": " ", "at": [0, 0, 0.1, 0.1]}], {}, "at: is the field of type:"),
+     ([{"type": "x", "at": [0, 0, 0.1, 0]}], {}, "at: the width and height must be more than 0"),
+     ([{"click": [0.5, -0.1]}], {}, "click: coordinates cannot be negative"),
+     ([{"click": [0.5, 0.1, 0.1, 0.1]}], {}, "click"),
+     ([{"click": [1.5, 0.1]}], {}, r"steps\[0\].click: \[1.5, 0.1\] is not inside the image"),
+     ([[], {"type": "x", "at": [0.9, 0, 0.2, 0.1]}], {}, r"steps\[1\].at: .* is not inside the image")],
 )
 def test_params_errors(steps: list[Any], changes: dict[str, Any], message: str) -> None:
     with pytest.raises(ValidationError, match=message):
@@ -262,16 +365,49 @@ def test_pixel_areas_are_checked_against_the_image(make_project) -> None:
     assert check_project(load(make_project, [shot([{"box": [10, 10, 80, 20]}], units="px")])) == []
 
 
+@pytest.mark.parametrize(
+    ("step", "changes", "message"),
+    [({"path": "assets/none.png"}, {}, "steps[0].path: file not found: assets/none.png"),
+     ({"path": "assets/next.svg"}, {}, "steps[0].path: assets/next.svg is an .svg, and screenshot draws pixels"),
+     ({"path": "assets/tall.png"}, {}, "steps[0].path: assets/tall.png (100 x 160 px) has another shape than the first picture (160 x 100 px)"),
+     ({"path": "assets/cut_off.png"}, {}, "steps[0].path: cannot read the picture assets/cut_off.png: "),
+     ({"path": "assets/large.png"}, {"units": "px"}, "with units: px they must have the same size"),
+     ({"click": [170, 20]}, {"units": "px"}, "steps[0].click: [170.0, 20.0] is not inside the image (160 x 100 px)"),
+     ({"type": "x", "at": [10, 90, 20, 20]}, {"units": "px"}, "steps[0].at: [10.0, 90.0, 20.0, 20.0] is not inside the image"),
+     ({"path": "assets/large.png"}, {}, None),
+     ({"path": "assets/app.png", "click": [150, 20]}, {"units": "px"}, None)],
+)
+def test_the_pictures_and_places_of_steps_are_checked(make_project, step: dict[str, Any], changes: dict[str, Any], message: str | None) -> None:
+    project = load(make_project, [shot([step], **changes)])
+    for name, size in (("tall", (100, 160)), ("large", (320, 200))):
+        Image.fromarray(quadrants(size)).save(project.root / "assets" / f"{name}.png")
+    whole = (project.root / "assets" / "app.png").read_bytes()
+    (project.root / "assets" / "cut_off.png").write_bytes(whole[: len(whole) // 2])
+    problems = check_project(project)
+    assert problems == [] if message is None else len(problems) == 1 and message in problems[0]
+
+
+@pytest.mark.parametrize("name", ["assets/app.svg", "assets/APP.SVG"])
+def test_an_svg_is_refused(make_project, name: str) -> None:
+    project = load(make_project, [shot([{"box": [10, 10, 80, 20]}], units="px", path=name)])
+    message = f"path: {name} is an .svg, and screenshot marks areas of pixels; save it as a PNG (or show it with an image scene)"
+    assert check_project(project) == [f"scenes[0].params.{message}"]
+
+
 def test_target_names() -> None:
     cls = cls_of("screenshot")
     assert cls.target_names(params(title="T")) == ["title", "image", "callout1", "callout:Search", "callout2", "callout:New",
                                                     "callout3", "callout4", "callout:Zoom", "callout5", "step1", "step2", "step3"]
     assert cls.target_names(params(steps=[[], {"box": [0, 0, 0.1, 0.1]}])) == ["image", "callout1", "step2"]
+    assert cls.target_names(params(steps=[{"click": [0.5, 0.5]}, {"path": "b.png"}])) == ["image", "step1", "step2", "cursor"]
+    assert cls.target_names(params(steps=[TYPING])) == ["image", "step1"]
 
 
 def test_json_schema_accepts_every_form() -> None:
     doc = schema.params_schema(registry.get("screenshot"), [Theme()])
     assert errors(doc, {"path": "a.png", "steps": STEPS + [{"kind": "box", "area": [0, 0, 1, 1]}, []]}) == []
+    assert errors(doc, {"path": "a.png", "steps": [{"click": [0.1, 0.2], "path": "b.png", **TYPING, "callouts": []}]}) == []
+    assert errors(doc, {"path": "a.png", "steps": [{"click": [0.1, 0.2, 0.3]}]}) != []
     assert errors(doc, {"path": "a.png", "steps": [{"box": [0, 0, 1, 1], "colour": "red"}]}) != []
     assert errors(doc, {"path": "a.png", "steps": [{"kind": "star", "area": [0, 0]}]}) != []
 
@@ -365,6 +501,94 @@ def test_silent_scene_and_no_steps(make_project, media: Path) -> None:
     assert all(scene.is_shown(f"callout{n}") for n in (4, 5))
     plain = render(project, "p", media, (90, 160))
     assert plain.is_shown("image") and float(plain.renderer.time) == pytest.approx(beat_total(plain), abs=1.5 / FPS)
+
+
+APP_STEPS = [
+    {"box": [0.1, 0.1, 0.3, 0.2]},
+    {"click": [0.75, 0.25]},
+    {"path": "assets/next.png", **TYPING, "callouts": [{"circle": [0.2, 0.2]}]},
+    {"click": [0.25, 0.75]},
+]
+
+
+def load_app(make_project, steps: list[Any], *actions: Any, **changes: Any) -> Project:
+    """A project whose ``assets/next.png`` is ``app.png`` turned upside down."""
+    scene = shot(steps, **changes)
+    if actions:
+        scene["beats"] = beats(*actions)
+    project = load(make_project, [scene])
+    Image.fromarray(quadrants((160, 100))[::-1]).save(project.root / "assets" / "next.png")
+    return project
+
+
+@pytest.mark.parametrize(
+    ("words", "size"),
+    [("Buy milk", (4.0, 0.5)), ("x " * 80, (4.0, 0.5)), ("Buy milk", (1.0, 3.0)), ("7", (0.5, 0.5)), ("cafe\u0301", (4.0, 0.5)), ("नमस्ते क्षत्रिय", (4.0, 0.5))],
+    ids=["short", "long", "tall_field", "square_field", "accent", "joined_letters"],
+)
+def test_typed_text_is_one_upright_line_inside_its_field(ctx, words: str, size: tuple[float, float]) -> None:
+    area = Region(0.0, -size[1], size[0], 0.0)
+    field = TypedField(" ".join(words.split()), area, picture(), Theme())
+    x0, x1 = field.text.get_left()[0], field.text.get_right()[0]
+    assert area.x0 < x0 < x1 < area.x1 and field.glyphs[0].get_x() <= field.glyphs[-1].get_x()   # not mirrored
+    middle = np.median([(g.get_top()[1] + g.get_bottom()[1]) / 2 for g in field.glyphs])
+    assert field.text.height < 0.8 * size[1] and abs(middle - area.center[1]) < 0.15 * size[1]
+    assert np.ptp([g.get_bottom()[1] for g in field.glyphs]) < max(g.height for g in field.glyphs)   # one line
+
+
+def test_a_step_about_a_picture_already_replaced_is_left_out(make_project) -> None:
+    scene = laid_out(load_app(make_project, APP_STEPS), "s")
+    scene._arrive(2)   # as {reveal: step3} does
+    assert scene._step(0) == scene._step(1) == [] and scene._step(3) != []
+
+
+def test_a_transparent_picture_leaves_late_under_the_next(make_project) -> None:
+    project = load_app(make_project, APP_STEPS)
+    pixels = quadrants((160, 100))
+    pixels[:5, :5, 3] = 0
+    Image.fromarray(pixels).save(project.root / "assets" / "next.png")
+    scene = laid_out(project, "s")
+    shares = {"picture": (0.0, 1.0)}
+    comes, leaves = scene._use_app(2, shares)[:2]
+    assert leaves.mobject is scene._img and leaves.rate_func(1.0) == 1
+    seen = [1 - (1 - comes.rate_func(a)) * leaves.rate_func(a) for a in np.linspace(0, 1, 21)]
+    assert min(seen) > 0.9
+
+
+@pytest.mark.slow
+@pytest.mark.render
+@pytest.mark.parametrize("size", [(160, 90), (90, 160)], ids=["landscape", "portrait"])
+def test_steps_click_change_the_picture_and_type(make_project, media: Path, size: tuple[int, int]) -> None:
+    scene = render(load_app(make_project, APP_STEPS), "s", media, size)
+    assert float(scene.renderer.time) == pytest.approx(beat_total(scene), abs=1.5 / FPS)
+    assert sorted({n for t in scene.targets for n in t.names}) == sorted(type(scene).target_names(scene.params))
+    click = api.callout_area([0.25, 0.75], scene._img).center
+    assert scene._cursor.tip == pytest.approx(click)
+    assert scene._cursor.height == pytest.approx(0.44 * scene.camera.frame.width / (128 / 9 if size[0] > size[1] else 8), rel=0.05)
+    assert scene.on_screen_parts(scene._later[2]) and not scene.on_screen_parts(scene._img)      # replaced, not covered
+    assert not scene.is_shown("callout1") and not any(scene.on_screen_parts(r) for r in scene._rings.values())
+    field = scene._fields[2]
+    assert scene.on_screen_parts(field) and all(g.get_fill_opacity() == 1 for g in field.glyphs) and field.caret.get_fill_opacity() == 0
+    assert field.cover.get_fill_color().to_hex() == "#00FF00"                                    # of the second picture
+    assert (scene._cameras[1] is not None) == (size[0] < size[1])                                # a click focuses by itself in 9:16
+
+    assert [e.sound for e in scene.sfx_log] == ["click", "typing", "click"]
+    plays = {p.beat: p for p in scene.play_log if "Ripple" in p.animations or "TypeText" in p.animations}
+    first = plays["s_b2"]
+    share = 0.6 if size[0] > size[1] else 1.4 / 1.8                                              # the glide (after the camera in 9:16) before the click
+    assert scene.sfx_log[0].time == pytest.approx(first.start + share * (first.end - first.start), abs=1 / FPS)
+    assert plays["s_b3"].start < scene.sfx_log[1].time < plays["s_b3"].end
+
+
+@pytest.mark.slow
+@pytest.mark.render
+def test_an_action_plays_a_step_early_once_and_sounds_can_be_off(make_project, media: Path) -> None:
+    project = load_app(make_project, APP_STEPS, None, [{"reveal": "step3", "at": 0.6}], None, None, pointer_sounds=False)
+    scene = render(project, "s", media)
+    assert scene.sfx_log == []
+    typed = [p for p in scene.play_log if "TypeText" in p.animations]
+    assert [p.beat for p in typed] == ["s_b2"]
+    assert scene.on_screen_parts(scene._later[2]) and len([p for p in scene.play_log if "Ripple" in p.animations]) == 2
 
 
 @pytest.mark.render

@@ -219,7 +219,7 @@ class ComparisonParams(SceneParams):
         for step, code in value.items():
             if isinstance(step, str) and step.isdecimal():
                 step = int(step)
-            if type(step) is not int or step < 1:
+            if not isinstance(step, int) or isinstance(step, bool) or step < 1:
                 raise ValueError("step numbers must be positive integers starting at 1")
             if step in codes:
                 raise ValueError(f"duplicate step number {step}")

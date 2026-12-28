@@ -4,7 +4,7 @@
 
 **Use it for:** what happened when.
 
-Events along a horizontal axis (16:9, square) or a vertical one (9:16), alternating sides of it. Step 1 draws the heading and the axis, then each step reveals the next event while a progress line grows to it (one event per beat; with more events than beats they are spread evenly). A `highlight` adds a last step that dims the other events. `reveal: all` shows every event in beat 1.
+Events along a horizontal axis (16:9, square) or a vertical one (9:16), alternating sides of it. Step 1 draws the heading and the axis, then each step reveals the next event while a progress line grows to it (one event per beat; with more events than beats they are spread evenly). A `highlight` adds a last step that dims the other events. `reveal: all` shows every event in beat 1. An event with `until` is a period: a bar beside the axis.
 
 Last beat, 16:9 and 9:16:
 
@@ -37,8 +37,9 @@ From the author guide (`vidgen guide scenes`):
 
 | param | type | default | notes |
 |---|---|---|---|
-| `events` | `list[TimelineEvent]` | required | The events in time order, {date, title, text?, icon?, at?} (2-10; 3-6 read best). |
+| `events` | `list[TimelineEvent]` | required | The events in time order, {date, until?, title, text?, icon?, at?} (2-10; 3-6 read best). |
 | `events.date` | `str \| int \| float` | required | The date or label shown above the title ('1969', 'March 2024', 'Phase 1'). |
+| `events.until` | `str \| int \| float \| None` |  | End of a period that starts at the date, drawn as a bar: a number, a year, YYYY-MM(-DD) or now (needs spacing: proportional). |
 | `events.title` | `str` | required | What happened (wrapped to fit). (also: heading) |
 | `events.text` | `str` |  | Optional detail line under the title, smaller and dimmer. |
 | `events.icon` | `icon \| None` |  | Optional icon in the event's marker on the axis. |
@@ -46,7 +47,7 @@ From the author guide (`vidgen guide scenes`):
 | `heading` | `str` |  | Optional heading above the timeline. (also: title) |
 | `orientation` | `'auto' \| 'horizontal' \| 'vertical'` | `'auto'` | auto: a horizontal axis in landscape and square frames, a vertical one in portrait. |
 | `sides` | `'auto' \| 'alternate' \| 'one'` | `'auto'` | Events alternate sides of the axis, or all stand on one side (below / right); auto: the layout that keeps text largest. |
-| `spacing` | `'even' \| 'proportional'` | `'even'` | even: equal gaps; proportional: gaps follow the dates (numbers, years, YYYY-MM(-DD)) or each event's at. |
+| `spacing` | `'even' \| 'proportional'` | `'even'` | even: equal gaps; proportional: gaps follow the dates (numbers, years, YYYY-MM(-DD)) or each event's at; crowded events are pulled apart (with until: only their texts). |
 | `reveal` | `'per_beat' \| 'all'` | `'per_beat'` | per_beat: one event per beat; all: every event in beat 1. |
 | `highlight` | `int \| str \| None` |  | Event emphasised in a last step (0-based index, or its date or title); the others dim. |
 | `now` | `int \| str \| None` |  | The present (0-based index, or date or title): that event gets a now_label tag; later ones are drawn as planned (hollow markers, dashed progress). |
@@ -54,11 +55,11 @@ From the author guide (`vidgen guide scenes`):
 | `color` | `color` | `'text'` | Event title colour. |
 | `date_color` | `color` | `'primary'` | Date colour. |
 | `text_color` | `color` | `'dim'` | Detail text colour. |
-| `marker_color` | `color` | `'primary'` | Markers and their icons. |
+| `marker_color` | `color` | `'primary'` | Markers, their icons and the period bars. |
 | `axis_color` | `color` | `'dim'` | The axis line (drawn faint). |
 | `progress_color` | `color` | `'primary'` | The progress line that grows to each event. |
 | `heading_color` | `color` | `'text'` | Heading colour. (also: title_color) |
-| `highlight_color` | `color` | `'highlight'` | Marker and title colour of the highlighted event. |
+| `highlight_color` | `color` | `'highlight'` | Marker, title and period bar colour of the highlighted event. |
 | `now_color` | `color` | `'accent'` | Colour of the now tag and the ring around the now marker. |
 | `size` | `size` | `'body'` | Event title size (up to 1.2x larger when every event has room; reduced together, not below the readable minimum, when space is short). |
 | `date_size` | `size` | `'caption'` | Date size. |

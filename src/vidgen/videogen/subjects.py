@@ -40,7 +40,7 @@ from typing import Any
 from vidgen.config import Subject, SubjectView
 from vidgen.errors import VidgenError
 from vidgen.fileio import write_text_atomic
-from vidgen.project import Project
+from vidgen.project import Project, require_confined
 from vidgen.soundfont import file_sha256
 from vidgen.videogen.comfyui import DRAW_MODEL
 
@@ -607,7 +607,9 @@ def background_picture(project: Project, background: str) -> Path | None:
     """The picture file of a ``background`` (:func:`sheet_background`) that names one, else ``None``."""
     if background in ("black", "location") or background.startswith("#"):
         return None
-    return project.root / background
+    picture = project.root / background
+    require_confined(picture)
+    return picture
 
 
 def sheet_source(project: Project, panels: Sequence[Panel], width: int, height: int, background: str = "black") -> dict[str, Any]:

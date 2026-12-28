@@ -4,6 +4,7 @@ the variants written to shorts.yaml (included by the config) and the CLI. No ren
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 from typing import Any
 
@@ -14,7 +15,7 @@ from vidgen import cli
 from vidgen.errors import VidgenError
 from vidgen.project import Project
 from vidgen.shorts_suggest import (
-    TEASER_SECONDS, Window, _with_include, candidate_windows, ending_beats, hook_line, pick_windows,
+    TEASER_SECONDS, Window, _raw_actions, _with_include, candidate_windows, ending_beats, hook_line, pick_windows,
     score_window, shorten, suggest_shorts, timed_beats, write_suggestions,
 )
 from vidgen.videoplan import VideoPlan
@@ -92,6 +93,14 @@ def test_beats_are_timed_from_the_plan(tmp_path: Path) -> None:
     assert {b.run for b in beats} == {1}   # one run of narrated scenes (the cards are outside it)
     assert outros["stage"] >= 0
     assert ending_beats(beats) >= {"morning_b2"}
+
+
+def test_raw_actions_after_a_pause_item(tmp_path: Path) -> None:
+    config = _config()
+    config["scenes"][2]["beats"].insert(1, {"pause": 1})
+    project = Project.load(_project(tmp_path, config))
+    beats = [b for b in timed_beats(project)[0] if b.scene == "mill"]
+    assert [_raw_actions(project, b) for b in beats] == [[{"walk_to": "mira", "to": 0.6}], [], [], [], [], [{"run_to": "teo", "to": 0.9}]]
 
 
 def test_windows_lie_between_min_and_max(tmp_path: Path) -> None:
@@ -181,7 +190,7 @@ def test_suggest_write_and_validate(tmp_path: Path) -> None:
     best = found.shorts[0]
     assert "mill_b2" in [b.id for b in best.window.beats] and not best.window.spoils
     result = write_suggestions(project, found)
-    assert result.config_changed and result.file == folder / "shorts.yaml"
+    assert result.file_changed and result.config_changed and result.file == folder / "shorts.yaml"
     text = (folder / "video.yaml").read_text(encoding="utf-8")
     assert text.startswith(HEADER + "include: [shorts.yaml]\n")   # comments kept, the include added after them
     assert (folder / "video.yaml.bak").read_text(encoding="utf-8").startswith(HEADER + "title:")
@@ -210,7 +219,49 @@ def test_suggest_write_and_validate(tmp_path: Path) -> None:
     assert len(ids) == len(set(ids)) and "morning" not in ids   # one entry per scene; no ending
     assert sum(b.seconds for b in found.teaser.window.beats) <= TEASER_SECONDS + 1e-6
     again = write_suggestions(Project.load(folder), found)
-    assert not again.config_changed and again.backups == (folder / "shorts.yaml.bak",)
+    assert not again.config_changed and not again.file_changed and again.backups == ()
+
+
+def _files(folder: Path) -> dict[str, bytes]:
+    return {p.name: p.read_bytes() for p in folder.iterdir() if p.is_file()}
+
+
+def test_write_refuses_the_config_and_the_authors_files(tmp_path: Path) -> None:
+    folder = _project(tmp_path)
+    (folder / "cast.yaml").write_text("# my cast\ncharacters: []\n", encoding="utf-8")
+    os.link(folder / "video.yaml", folder / "linked.yaml")   # the config under another name, as `Video.yaml` is on Windows
+    (folder / "folder.yaml").mkdir()
+    project = Project.load(folder)
+    found = suggest_shorts(project, count=1, min_seconds=20, max_seconds=35)
+    before = _files(folder)
+    for name, message in (("video.yaml", "is the project's config"), ("linked.yaml", "is the project's config"),
+                          ("cast.yaml", "was not written by .* with --out"), ("folder.yaml", "cannot read")):
+        with pytest.raises(VidgenError, match=message):
+            write_suggestions(project, found, name)
+        assert _files(folder) == before
+
+
+def test_write_again_keeps_every_version(tmp_path: Path) -> None:
+    folder = _project(tmp_path)
+    (folder / "video.yaml.bak").write_text("my own backup\n", encoding="utf-8")
+    config_text = (folder / "video.yaml").read_bytes()
+    found = suggest_shorts(Project.load(folder), count=1, min_seconds=20, max_seconds=35)
+    first = write_suggestions(Project.load(folder), found)
+    assert first.file_changed and first.backups == (folder / "video.yaml.bak2",)
+    assert (folder / "video.yaml.bak").read_text(encoding="utf-8") == "my own backup\n"
+    assert (folder / "video.yaml.bak2").read_bytes() == config_text
+    before = _files(folder)
+    unchanged = write_suggestions(Project.load(folder), found)
+    assert not unchanged.file_changed and unchanged.backups == () and _files(folder) == before
+
+    shorts, written = folder / "shorts.yaml", before["shorts.yaml"]
+    for edit, backup in ((b"# edit 1\n", "shorts.yaml.bak"), (b"# edit 2\n", "shorts.yaml.bak2")):
+        shorts.write_bytes(written + edit)
+        again = write_suggestions(Project.load(folder), found)
+        assert again.file_changed and not again.config_changed and again.backups == (folder / backup,)
+        assert shorts.read_bytes() == written
+    assert (folder / "shorts.yaml.bak").read_bytes() == written + b"# edit 1\n"
+    assert (folder / "shorts.yaml.bak2").read_bytes() == written + b"# edit 2\n"
 
 
 def test_a_mid_scene_start_restates_the_light(tmp_path: Path) -> None:
@@ -238,6 +289,26 @@ def test_own_variant_names_are_kept(tmp_path: Path) -> None:
     config["variants"] = {"short1": {"format": {"width": 1080, "height": 1920}}}
     found = suggest_shorts(Project.load(_project(tmp_path, config)), count=2, min_seconds=20, max_seconds=35)
     assert [s.name for s in found.shorts] == ["short2", "short3"]
+
+
+def test_variant_names_of_the_authors_include_files_are_kept(tmp_path: Path) -> None:
+    folder = _project(tmp_path, {"include": "./shorts.yaml", **_config()})
+    (folder / "shorts.yaml").write_text("variants:\n  short1: {title: Mine}\n", encoding="utf-8")
+    found = suggest_shorts(Project.load(folder), count=1, min_seconds=20, max_seconds=35)
+    assert [s.name for s in found.shorts] == ["short2"]
+    write_suggestions(Project.load(folder), found, "more.yaml")
+    again = suggest_shorts(Project.load(folder), count=1, min_seconds=20, max_seconds=35)
+    assert [s.name for s in again.shorts] == ["short2"]   # the file written here does not take names
+
+
+def test_an_include_written_with_a_dot_is_not_added_again(tmp_path: Path) -> None:
+    folder = _project(tmp_path)
+    found = suggest_shorts(Project.load(folder), count=1, min_seconds=20, max_seconds=35)
+    write_suggestions(Project.load(folder), found)
+    config = folder / "video.yaml"
+    config.write_text(config.read_text(encoding="utf-8").replace("[shorts.yaml]", "[./shorts.yaml]"), encoding="utf-8")
+    again = write_suggestions(Project.load(folder), found)
+    assert not again.config_changed and again.backups == ()
 
 
 @pytest.mark.parametrize(("text", "expected"), [
@@ -272,7 +343,10 @@ def test_cli_json(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     assert not (folder / "shorts.yaml").exists()
     assert cli.main(["shorts", "suggest", str(folder), "--min", "20", "--max", "35", "--write", "--teaser", "--json"]) == 0
     doc = json.loads(capsys.readouterr().out)
-    assert doc["written"]["config_changed"] and doc["teaser"]["name"] == "teaser" and doc["problems"] == []
+    assert doc["written"]["file_changed"] and doc["written"]["config_changed"] and doc["teaser"]["name"] == "teaser" and doc["problems"] == []
+    assert cli.main(["shorts", "suggest", str(folder), "--min", "20", "--max", "35", "--write", "--teaser"]) == 0
+    out = capsys.readouterr().out
+    assert f"unchanged: {folder / 'shorts.yaml'}\n" in out and "backup:" not in out
     assert cli.main(["validate", str(folder), "--json"]) == 0
     assert json.loads(capsys.readouterr().out)["ok"]
 

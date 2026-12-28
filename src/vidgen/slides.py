@@ -6,7 +6,8 @@ narration as speaker notes, optionally the beats' MP3s for a narrated play mode,
 CSS / JS (``vidgen/data/slides/``): keyboard, click and swipe navigation, a notes panel, an
 overview grid by chapter, fullscreen, a slide counter and the slide number in the URL hash. No
 network access is needed to open it. ``separate=True`` writes the pictures (and MP3s) into a
-``<name>_files/`` folder beside the page instead.
+``<name>_files/`` folder beside the page instead; :data:`MANIFEST_NAME` there lists them, so that a
+later run replaces and deletes only what vidgen wrote.
 """
 
 from __future__ import annotations
@@ -16,6 +17,7 @@ import html
 import io
 import json
 import logging
+from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -25,9 +27,11 @@ from PIL import Image
 from vidgen import DIST_NAME, __version__
 from vidgen.deck import Deck, DeckMode, DeckSlide, deck_frames
 from vidgen.errors import VidgenError
-from vidgen.fileio import remove_file, write_bytes_atomic
+from vidgen.fileio import remove_file, write_bytes_atomic, write_text_atomic
+from vidgen.output_guard import refuse_replacing_used_file
 from vidgen.project import Project
 from vidgen.sheets import format_time
+from vidgen.speech import audio_digest
 
 log = logging.getLogger("vidgen")
 
@@ -40,6 +44,10 @@ MIN_WIDTH = 160
 LARGE_PAGE_BYTES = 50_000_000
 _MIME = {"webp": "image/webp", "jpeg": "image/jpeg", "png": "image/png"}
 _SUFFIX = {"webp": ".webp", "jpeg": ".jpg", "png": ".png"}
+#: File in ``<name>_files/``: the name of each file vidgen wrote there -> the SHA-1s of what it wrote.
+MANIFEST_NAME = ".vidgen-slides.json"
+#: Before the SHA-1 of a file that was there before the first :data:`MANIFEST_NAME`: replaced, never deleted.
+_FOUND = "found:"
 _ASSETS = Path(__file__).resolve().parent / "data" / "slides"
 
 
@@ -83,7 +91,8 @@ def encode_still(path: Path, image_format: str, quality: int, max_width: int | N
     return buffer.getvalue(), image.width, image.height
 
 
-def _data_uri(mime: str, payload: bytes) -> str:
+def data_uri(mime: str, payload: bytes) -> str:
+    """``payload`` as a ``data:`` URI, to embed it in a page."""
     return f"data:{mime};base64,{base64.b64encode(payload).decode('ascii')}"
 
 
@@ -267,17 +276,55 @@ def slides_html(deck: Deck, images: list[str], size: tuple[int, int], audio: dic
 """
 
 
-def _files_dir(path: Path) -> Path:
+def files_dir_of(path: Path) -> Path:
+    """The folder beside the page ``path`` for its separate files: ``<name>_files``."""
     return path.with_name(f"{path.stem}_files")
 
 
-def _clear_files(folder: Path) -> None:
-    """Remove what an earlier run wrote there (slide pictures and MP3s)."""
-    if not folder.is_dir():
-        return
-    for old in sorted(folder.iterdir()):
-        if old.is_file() and (old.name.startswith("slide-") or old.suffix == ".mp3"):
-            remove_file(old)
+def _read_manifest(folder: Path) -> dict[str, list[str]]:
+    """The :data:`MANIFEST_NAME` of ``folder``; empty when it is missing or damaged."""
+    try:
+        record = json.loads((folder / MANIFEST_NAME).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    if not isinstance(record, dict):
+        return {}
+    return {name: digests for name, digests in record.items() if Path(name).name == name and isinstance(digests, list)}
+
+
+def _write_manifest(folder: Path, record: Mapping[str, list[str]]) -> None:
+    write_text_atomic(folder / MANIFEST_NAME, json.dumps(record, indent=1, sort_keys=True) + "\n")
+
+
+def write_files(folder: Path, payloads: Mapping[str, bytes], keep_unlisted: bool) -> None:
+    """Write ``payloads`` (file name -> content) into ``folder`` and delete what an earlier run wrote
+    there and this one does not. A file vidgen did not write, or that was changed since, is never
+    deleted; one with a name in ``payloads`` raises :class:`VidgenError` before anything is written.
+    With ``keep_unlisted`` false, the files of a folder without a manifest (an older vidgen wrote none)
+    may be replaced, by this run or a later one, but are not deleted."""
+    listed = _read_manifest(folder)
+
+    def is_listed(path: Path, prefix: str = "") -> bool:
+        return path.is_file() and prefix + audio_digest(path.read_bytes()) in listed.get(path.name, [])
+
+    if listed or keep_unlisted:
+        why = "was not written by vidgen, or was changed since" if listed else "is not in a list of files vidgen wrote (an older vidgen made no list)"
+        for path in (folder / name for name in payloads):
+            if path.exists() and not is_listed(path) and not is_listed(path, _FOUND):
+                raise VidgenError(f"{folder.name}/{path.name} {why}; move it or give --output another name")
+    elif folder.is_dir():
+        found = [path for path in folder.iterdir() if path.is_file() and path.name != MANIFEST_NAME]
+        listed = {path.name: [_FOUND + audio_digest(path.read_bytes())] for path in found}
+    written = {name: [audio_digest(data)] for name, data in payloads.items()}
+    # both contents of a name: an interrupted run leaves some files old
+    _write_manifest(folder, listed | {name: [*listed.get(name, []), *digests] for name, digests in written.items()})
+    for name, data in payloads.items():
+        write_bytes_atomic(folder / name, data)
+    for path in (folder / name for name in listed if name not in payloads):
+        if is_listed(path):
+            remove_file(path)
+    still_found = {name: listed[name] for name in listed if name not in payloads and is_listed(folder / name, _FOUND)}
+    _write_manifest(folder, still_found | written)
 
 
 def make_slides(
@@ -314,33 +361,36 @@ def make_slides(
     path = output if output is not None else slides_path(project, preview)
     if path.suffix.lower() not in (".html", ".htm"):
         raise VidgenError(f"--output must be an .html file, not {path.name}")
+    if output is not None:
+        refuse_replacing_used_file(project, output)
     deck = deck_frames(
         project, preview=preview, mode=mode, per_beat=per_beat, overlays=overlays, dedupe=dedupe, jobs=jobs, force=force
     )
-    files_dir = _files_dir(path) if separate else None
-    if files_dir is not None:
-        _clear_files(files_dir)
+    files_dir = files_dir_of(path) if separate else None
+    files: dict[str, bytes] = {}   # what goes into files_dir
     images: list[str] = []
     size = (deck.format.width, deck.format.height)
     for slide in deck.slides:
         payload, w, h = encode_still(slide.still, image_format, quality, max_width)
         size = (w, h)
         if files_dir is None:
-            images.append(_data_uri(_MIME[image_format], payload))
+            images.append(data_uri(_MIME[image_format], payload))
         else:
             name = f"slide-{slide.index:03d}{_SUFFIX[image_format]}"
-            write_bytes_atomic(files_dir / name, payload)
+            files[name] = payload
             images.append(f"{files_dir.name}/{name}")
     sounds: dict[str, str] = {}
     if audio:
         for clip in deck.clips:
             if files_dir is None:
-                sounds[clip.beat] = _data_uri("audio/mpeg", clip.audio.read_bytes())
+                sounds[clip.beat] = data_uri("audio/mpeg", clip.audio.read_bytes())
             else:
-                write_bytes_atomic(files_dir / clip.audio.name, clip.audio.read_bytes())
+                files[clip.audio.name] = clip.audio.read_bytes()
                 sounds[clip.beat] = f"{files_dir.name}/{clip.audio.name}"
         if not deck.clips:
             log.warning("slides: --audio given but no beat has an MP3 in %s (run `vidgen tts`); the deck plays silently", project.audio_dir)
+    if files_dir is not None:
+        write_files(files_dir, files, keep_unlisted=output is not None)
     page = slides_html(deck, images, size, sounds).encode("utf-8")
     write_bytes_atomic(path, page)
     written = len(page)

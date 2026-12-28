@@ -12,7 +12,8 @@ from __future__ import annotations
 import difflib
 import re
 from collections.abc import Collection, Iterable
-from typing import Annotated, Any, Literal, Union
+from dataclasses import dataclass
+from typing import Annotated, Any, Literal, NamedTuple, Union
 
 from pydantic import (
     AfterValidator,
@@ -20,8 +21,10 @@ from pydantic import (
     BeforeValidator,
     ConfigDict,
     Field,
+    GetJsonSchemaHandler,
     ModelWrapValidatorHandler,
     PlainSerializer,
+    NonNegativeFloat,
     NonNegativeInt,
     PositiveFloat,
     PositiveInt,
@@ -36,8 +39,11 @@ from pydantic import (
 from vidgen.errors import Problem, VidgenError
 from vidgen.languages import LANGUAGE_TAG_PATTERN, normalize_language
 from vidgen.references import cite_index, normal_doi, normal_isbn, normal_pmid, normal_url
+from vidgen.text_units import estimated_words, text_columns, timing_units
+from vidgen.validation import format_location, found_errors
 from vidgen.voicesounds import VoiceSound, take_out_sounds
-from vidgen.word_anchors import ACTION_ANCHOR_PATTERN, is_word_anchor, parse_word_anchor, time_beat_anchors, time_config_anchors
+from vidgen.word_anchors import ACTION_ANCHOR_PATTERN, MAX_FRACTION, is_word_anchor, parse_word_anchor, time_beat_anchors, time_config_anchors
+from vidgen.yamlload import refuse_changed_number
 
 ID_PATTERN = r"^[A-Za-z0-9_]+$"
 HEX_COLOR_PATTERN = r"^#(?:[0-9A-Fa-f]{3}|[0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})$"
@@ -90,8 +96,63 @@ def _even_pixels(value: int) -> int:
     return value
 
 
-def _preview_format() -> FormatConfig:
-    return FormatConfig(width=854, height=480, fps=15)
+#: A preview's shorter side in pixels and its frame rate when ``preview:`` does not set them.
+PREVIEW_SHORT_SIDE = 480
+PREVIEW_FPS = 15
+#: How far the shapes of ``preview`` and ``format`` may differ (ratio of the aspect ratios) without a warning.
+PREVIEW_SHAPE_TOLERANCE = 1.05
+
+
+class PreviewConfig(FormatConfig):
+    """Resolution and frame rate of a preview (`vidgen render --preview`); unset keys follow the video's format."""
+
+    width: PositiveInt = Field(default=854, json_schema_extra=_EVEN)
+    """Width in pixels (even); unset: from height at the format's shape, or 480 pixels on the shorter side when height is unset too (854x480 for 16:9, 480x854 for 9:16; never larger than the format)."""
+    height: PositiveInt = Field(default=480, json_schema_extra=_EVEN)
+    """Height in pixels (even); unset: from width at the format's shape, or as width says when both are unset."""
+    fps: PositiveInt = PREVIEW_FPS
+    """Frames per second; unset: 15 (the format's when lower)."""
+
+
+def _nearest_even(pixels: float) -> int:
+    return max(2, 2 * round(pixels / 2))
+
+
+def _scaled_size(video: FormatConfig, short_side: int) -> tuple[int, int]:
+    """Width and height at ``video``'s shape with ``short_side`` pixels on the shorter side (even sizes, never larger than ``video``)."""
+    video_short, video_long = sorted((video.width, video.height))
+    short = min(short_side, video_short)
+    long_side = _nearest_even(short * video_long / video_short)
+    return (long_side, short) if video.width >= video.height else (short, long_side)
+
+
+def _filled_preview(preview: FormatConfig, video: FormatConfig) -> PreviewConfig:
+    """``preview`` with the keys it does not set taken from ``video``'s shape and frame rate; they
+    stay unset in ``model_fields_set``, so filling again (another format) derives them anew."""
+    given = set(preview.model_fields_set)
+    width, height = preview.width, preview.height
+    if not given & {"width", "height"}:
+        width, height = _scaled_size(video, PREVIEW_SHORT_SIDE)
+    elif "width" not in given:
+        width = _nearest_even(height * video.width / video.height)
+    elif "height" not in given:
+        height = _nearest_even(width * video.height / video.width)
+    fps = preview.fps if "fps" in given else min(PREVIEW_FPS, video.fps)
+    return PreviewConfig.model_construct(_fields_set=given, width=width, height=height, fps=fps)
+
+
+def preview_warnings(config: VideoConfig) -> list[str]:
+    """A warning when ``preview`` has another shape than ``format`` (over 5 %): previews and lint
+    then lay out a frame the final video does not have."""
+    video, preview = config.format, config.preview
+    ratio = (preview.width * video.height) / (preview.height * video.width)
+    if max(ratio, 1 / ratio) <= PREVIEW_SHAPE_TOLERANCE:
+        return []
+    return [
+        f"preview is {preview.width}x{preview.height}, another shape than format {video.width}x{video.height}: previews and lint "
+        "show a layout the final video does not have; remove `preview` (it then follows the format), or set it to the format's "
+        "shape (in the variant, when the variant sets `format`)"
+    ]
 
 
 #: A draft's shorter side in pixels and its frame rate when ``draft:`` does not set them.
@@ -129,9 +190,7 @@ def draft_format(video: FormatConfig, draft: DraftConfig | None = None) -> Forma
     fps = draft.fps if draft.fps is not None else min(DRAFT_FPS, video.fps)
     if draft.width is not None and draft.height is not None:
         return FormatConfig(width=draft.width, height=draft.height, fps=fps)
-    short = min(DRAFT_SHORT_SIDE, video.width, video.height)
-    long_side = 2 * int(short * max(video.width, video.height) / min(video.width, video.height) / 2)
-    width, height = (long_side, short) if video.width >= video.height else (short, long_side)
+    width, height = _scaled_size(video, DRAFT_SHORT_SIDE)
     return FormatConfig(width=width, height=height, fps=fps)
 
 
@@ -334,7 +393,8 @@ class AmbienceChange(_Strict):
 
 #: Text-to-speech providers ``voice.provider`` accepts (one per video).
 TTS_PROVIDERS: tuple[str, ...] = ("elevenlabs", "openrouter", "kokoro")
-#: Keys of ``voice:`` used only by some providers (the others ignore them).
+#: Keys of ``voice:`` used only by some providers (:func:`vidgen.voices.ignored_voice_keys` reports
+#: those of a provider the project does not use).
 ELEVENLABS_VOICE_KEYS: tuple[str, ...] = ("voice_id", "model_id", "output_format", "settings", "context", "language_code")
 OPENROUTER_VOICE_KEYS: tuple[str, ...] = ("model", "voice", "instructions", "speed")
 KOKORO_VOICE_KEYS: tuple[str, ...] = ("voice", "speed", "lang", "device")
@@ -434,9 +494,9 @@ class VoiceConfig(_Strict):
 
     @model_validator(mode="after")
     def _provider_options(self) -> VoiceConfig:
-        # Keys of the other provider are ignored (a variant may switch the provider while the
-        # base config's keys are merged in); only openrouter's required model and a Kokoro
-        # voice blend are checked here.
+        # Keys of another provider are accepted here (a variant may switch the provider while the
+        # base config's keys are merged in; `Project` checks them with the variants known); only
+        # openrouter's required model and a Kokoro voice blend are checked.
         if self.provider == "kokoro" and self.voice is not None:
             from vidgen.kokoro_voices import blend_weights
 
@@ -496,11 +556,27 @@ class VoiceEntry(_Strict):
     """Where this speaker sounds in stereo, applied in the mix: -1 (left) to 1 (right), or far_left, left, centre, right, far_right; default centre (not inherited from the base voice)."""
 
 
+def _sound_description(value: str) -> str:
+    """What the subtitles call a sound: one line that fits a subtitle line with its brackets.
+    Players take ``<...>`` as formatting and hide it."""
+    if not value.strip() or len(value.splitlines()) > 1 or any(c in value for c in "[]<>") or text_columns(value) > 40:
+        raise ValueError("write the words on one line, at most 40 characters (20 Chinese or Japanese ones), without [ ] < >; null leaves the sound out")
+    return value.strip()
+
+
+#: The words of a sound in ``subtitles.sound_names``.
+SoundDescription = Annotated[str, AfterValidator(_sound_description)]
+
+
 class SubtitlesConfig(_Strict):
-    """The optional ``subtitles:`` section: what the SRT file shows besides the narration."""
+    """The optional ``subtitles:`` section: what the subtitle files show besides the narration."""
 
     speakers: Literal["off", "name"] = "off"
     """name: put the speaker's label before a beat's first cue when the speaker changes ("Ana: ..."); also the captions' default."""
+    sounds: bool = False
+    """true: describe the sounds and the music in brackets ([thunder rumbles], [calm music]) for viewers who do not hear them; in the SRT and WebVTT files only."""
+    sound_names: dict[str, SoundDescription | None] = Field(default_factory=dict)
+    """What sounds: true calls a sound, voice sound, ambience or music bed, mood, theme or music file ({thunder: "thunder rumbles"}); null: not described; music: music files and project pieces."""
 
 
 #: Default outline and feature colour of a character: a dark ink that reads on light and dark themes.
@@ -906,6 +982,75 @@ class HostOverride(_Strict):
 #: name (the video's host settings with that character), or a mapping of :class:`HostOverride`.
 SceneHost = bool | Identifier | HostOverride
 
+#: A share or a place across a picture, both ends included.
+UnitShare = Annotated[float, Field(ge=0, le=1)]
+#: A picture file relative to the project.
+PictureFile = Annotated[str, Field(min_length=1)]
+#: A blur's radius in pixels of a frame 1080 pixels on its shorter side.
+BackdropBlur = Annotated[float, Field(ge=0, le=100)]
+#: How a picture behind the scenes moves.
+BackdropMotion = Literal["none", "drift"]
+
+
+class BackdropConfig(_Strict):
+    """``backdrop:``: a picture or a looping clip that fills the frame behind the content of every scene."""
+
+    path: PictureFile
+    """File relative to the project: a picture (.png, .jpg, .webp..., not an .svg) or a clip (.mp4, .mov, .m4v, .webm, .mkv), which plays without its sound and starts again when it ends; cropped to fill the frame."""
+    shade: UnitShare = 0.8
+    """How much of the theme's background covers the picture (0-1), so that text reads on it: 0 shows the picture as it is, 1 only the background; a light theme makes the picture lighter."""
+    blur: BackdropBlur = 0.0
+    """Blur radius (0-100) in pixels of a frame 1080 pixels on its shorter side."""
+    focus: tuple[UnitShare, UnitShare] = (0.5, 0.5)
+    """[x, y] in 0-1 (0,0 = top left): the point of the picture kept nearest the middle when it is cropped, and the one motion: drift moves in on."""
+    start: NonNegativeFloat = 0.0
+    """Clips only: where in the file each scene starts it, and where it starts again, in seconds."""
+    motion: BackdropMotion = "none"
+    """Pictures only: none (still), or drift: a slow zoom in to 1.08 times over each scene."""
+
+    @property
+    def is_clip(self) -> bool:
+        """Whether ``path`` is a video file."""
+        from vidgen.media_check import CLIP_SUFFIXES
+
+        return self.path.lower().endswith(CLIP_SUFFIXES)
+
+    @property
+    def moves(self) -> bool:
+        """Whether its picture changes while a scene runs."""
+        return self.is_clip or self.motion == "drift"
+
+    @model_validator(mode="after")
+    def _keys_of_its_kind(self) -> BackdropConfig:
+        if self.start > 0 and not self.is_clip:
+            raise ValueError("start: where a clip starts playing; a picture has none")
+        if self.motion == "drift" and self.is_clip:
+            raise ValueError("motion: drift zooms in on a picture; a clip moves by itself")
+        return self
+
+
+class BackdropOverride(_Strict):
+    """A scene's ``backdrop:`` as a mapping: the keys of the video's ``backdrop:`` that change in
+    this scene (``path`` is required when the video has none)."""
+
+    path: PictureFile | None = None
+    """Another picture or clip; the video's focus, start and motion belong to its own file and do not count for this one."""
+    shade: UnitShare | None = None
+    """How much of the theme's background covers the picture (0-1)."""
+    blur: BackdropBlur | None = None
+    """Blur radius (0-100) in pixels of a frame 1080 pixels on its shorter side."""
+    focus: tuple[UnitShare, UnitShare] | None = None
+    """[x, y] in 0-1: the point of the picture kept nearest the middle when it is cropped."""
+    start: NonNegativeFloat | None = None
+    """Clips only: where in the file it starts, in seconds."""
+    motion: BackdropMotion | None = None
+    """Pictures only: none (still) or drift (a slow zoom in)."""
+
+
+#: A scene's ``backdrop:``: false (none in this scene), true or unset (the video's), a picture
+#: file, or a mapping of :class:`BackdropOverride`.
+SceneBackdrop = bool | PictureFile | BackdropOverride
+
 
 class PronunciationEntry(_Strict):
     """The long form of a ``pronunciation:`` entry: how the narrator says a
@@ -939,8 +1084,12 @@ class NarrationConfig(_Strict):
 
     pad: float = Field(default=0.35, ge=0)
     """Seconds of silence after each beat."""
+    pad_from: Literal["file", "speech"] = "file"
+    """What pad and a beat's pause: count from: the end of the beat's MP3 (file), or the end of its speech (speech), so the silence each MP3 ends and starts with does not add to the pause."""
     words_per_second: PositiveFloat = DEFAULT_WORDS_PER_SECOND
     """Speech rate used to estimate a beat's duration when it has no audio yet."""
+    max_paid_chars: int | None = Field(default=None, ge=0)
+    """`vidgen tts` refuses a run that would bill more characters than this, before it sends anything (Kokoro is free and does not count); --max-chars replaces it for one run; default: no limit."""
 
 
 class SttConfig(_Strict):
@@ -1187,6 +1336,7 @@ LINT_RULES: tuple[str, ...] = (
     "dead_air",
     "animation_overrun",
     "rushed_animation",
+    "cutaway_hides",
     "talked_over",
     "readback",
     "unclear_speech",
@@ -1248,6 +1398,7 @@ LINT_RULES: tuple[str, ...] = (
     "three_d_hidden",
     "web_clipped",
     "space_scene",
+    "quiz_answer",
 )
 RuleName = Literal[
     "off_frame",
@@ -1276,6 +1427,7 @@ RuleName = Literal[
     "dead_air",
     "animation_overrun",
     "rushed_animation",
+    "cutaway_hides",
     "talked_over",
     "readback",
     "unclear_speech",
@@ -1337,6 +1489,7 @@ RuleName = Literal[
     "three_d_hidden",
     "web_clipped",
     "space_scene",
+    "quiz_answer",
 ]
 #: Severity of a lint finding; ``off`` disables a rule.
 Severity = Literal["error", "warning", "info", "off"]
@@ -1736,6 +1889,10 @@ class SpaceSceneRule(RuleConfig):
     """The expected seconds a frame at 1280x720 (2 cores, software GL) from which a scene's combination of parts is reported, with the estimate and the minutes its frames take."""
 
 
+class QuizAnswerRule(RuleConfig):
+    """``quiz_answer``: a ``quiz`` scene whose answer line gives another option than ``answer:``: its letter ("The answer is A."), only its text ("Mercury."), or, in English, the question answered with it ("The hottest planet is Mercury")."""
+
+
 class OrbitConservedRule(RuleConfig):
     """``orbit_conserved``: an n-body orbit run whose energy, angular momentum or Jacobi constant drifts (or a figure-eight that does not close) by more than tolerance: the motion shows the integrator's error; a smaller step, or leapfrog."""
 
@@ -1866,6 +2023,10 @@ class RushedAnimationRule(RuleConfig):
     """Fastest acceptable speed-up of a walk or a jump on a platform level, or a walk on an iso place, squeezed into its beat (its own time over the time it got)."""
 
 
+class CutawayHidesRule(RuleConfig):
+    """``cutaway_hides``: a step of the scene plays while a ``cutaways`` overlay covers the frame."""
+
+
 class TalkedOverRule(RuleConfig):
     """``talked_over``: a beat's ``overlap`` starts so early that whole words of the line before are spoken under it,
     or its ``interrupt`` cuts that line before whole words."""
@@ -1918,7 +2079,7 @@ class ShortsLengthRule(RuleConfig):
 
 
 class GeneratedFootageRule(RuleConfig):
-    """``generated_footage``: a scene shows generated video takes: disclose AI-generated footage where the platform asks."""
+    """``generated_footage``: a scene shows generated video takes: disclose AI-generated footage where the platform asks (a warning for the mock provider's test clip)."""
 
 
 class ThreeDOffFrameRule(RuleConfig):
@@ -1997,6 +2158,8 @@ class LintRules(_Strict):
     """Animations running past the narration (default: warning)."""
     rushed_animation: RushedAnimationRule = Field(default_factory=RushedAnimationRule)
     """Animations shortened to fit a too short beat (default: warning)."""
+    cutaway_hides: CutawayHidesRule = Field(default_factory=CutawayHidesRule)
+    """A step of the scene that plays unseen behind a cutaway (default: warning)."""
     talked_over: TalkedOverRule = Field(default_factory=TalkedOverRule)
     """Whole words of a line spoken under the next beat's overlap (default: warning)."""
     readback: ReadbackRule = Field(default_factory=ReadbackRule)
@@ -2119,6 +2282,8 @@ class LintRules(_Strict):
     """In a web scene, page text cut by its container (overflow: hidden) or by the page's box (default: error)."""
     space_scene: SpaceSceneRule = Field(default_factory=SpaceSceneRule)
     """A space scene's globe turning too fast under its speed-up, an enlarged body covering another, worlds inside each other (default: warning)."""
+    quiz_answer: QuizAnswerRule = Field(default_factory=QuizAnswerRule)
+    """A quiz whose answer line gives another option than its answer: (default: warning)."""
 
 
 class LintConfig(_Strict):
@@ -2177,6 +2342,7 @@ class ActionConfig(BaseModel):
     _shorthand: dict[str, Any] | None = PrivateAttr(default=None)
     _auto: bool = PrivateAttr(default=False)
     _anchor: str | None = PrivateAttr(default=None)
+    _after_line: float | None = PrivateAttr(default=None)
 
     @field_validator("at", mode="before")
     @classmethod
@@ -2204,22 +2370,45 @@ class ActionConfig(BaseModel):
 
     @property
     def fraction(self) -> float:
-        """``at`` as a fraction of the beat (a word anchor not resolved yet: 0)."""
+        """``at`` as a fraction of the beat's narration (a word anchor not resolved yet: 0; 1 or
+        more: in the pause after the line)."""
         return self.at if isinstance(self.at, float | int) else 0.0
 
     def set_fraction(self, fraction: float) -> None:
         """Set ``at`` to the fraction a word anchor resolves to (the anchor is kept)."""
         self.at = fraction
 
+    @property
+    def after_line(self) -> float | None:
+        """Seconds after the end of the line at which it plays, when a translated beat keeps the
+        source's moment in the pause (:meth:`pin_after_line`)."""
+        return self._after_line
+
+    def pin_after_line(self, seconds: float) -> None:
+        """Play it ``seconds`` after the end of the line, however long the line is."""
+        self._after_line = seconds
+
+    @property
+    def follows_line(self) -> bool:
+        """Whether its fraction depends on the line's length and words (:func:`~vidgen.word_anchors.time_beat_anchors` sets it)."""
+        return self._anchor is not None or self._after_line is not None
+
+    @property
+    def written_at(self) -> float | str:
+        """``at`` as a config can say it: the word anchor when there is one, else a fraction below 1."""
+        return self._anchor if self._anchor is not None else self.at if self.fraction < 1 else MAX_FRACTION
+
     @field_serializer("at")
-    def _written_at(self, value: float | str) -> float | str:
-        return self._anchor if self._anchor is not None else value
+    def _serialized_at(self, value: float | str) -> float | str:
+        return self.written_at
 
     @classmethod
-    def automatic(cls, data: dict[str, Any]) -> ActionConfig:
+    def automatic(cls, data: dict[str, Any], together_with: ActionConfig | None = None) -> ActionConfig:
         """An action that automatic directing adds (``auto_direct``), not the
-        config: :attr:`auto` is true."""
-        made = cls.model_validate(data)
+        config: :attr:`auto` is true. ``together_with``: the action whose ``at`` it takes."""
+        made = cls.model_validate(data if together_with is None else {**data, "at": together_with.written_at})
+        if together_with is not None:
+            made.set_fraction(together_with.fraction)
         made._auto = True
         return made
 
@@ -2274,6 +2463,12 @@ class ActionConfig(BaseModel):
         """The action-specific options (every key other than :data:`ACTION_KEYS`)."""
         return dict(self.model_extra or {})
 
+    @property
+    def own_text(self) -> str | None:
+        """The words the action itself puts on screen: its ``label``, a ``mark_as``'s ``stamp``."""
+        text = (self.model_extra or {}).get("stamp" if self.action == "mark_as" else "label")
+        return text if isinstance(text, str) else None
+
     def targets(self) -> list[str]:
         """``target`` as a list (empty when there is none)."""
         if self.target is None:
@@ -2290,7 +2485,7 @@ class ActionConfig(BaseModel):
         data: dict[str, Any] = {self.action: self.target} if self.target is not None else {"action": self.action}
         data.update(self.options)
         if self._anchor is not None or self.at:
-            data["at"] = self._anchor if self._anchor is not None else self.at
+            data["at"] = self.written_at
         for key in ("until", "run_time"):
             if getattr(self, key) is not None:
                 data[key] = getattr(self, key)
@@ -2316,7 +2511,7 @@ class OverlayConfig(BaseModel):
     model_config = ConfigDict(extra="allow", use_attribute_docstrings=True, populate_by_name=True)
 
     type: Identifier
-    """Overlay type: lower_third, watermark, or a project overlay (`vidgen list-scenes`)."""
+    """Overlay type: lower_third, watermark, captions, lyrics, picture_in_picture, side_picture, side_notes, cutaways..., or a project overlay (`vidgen list-scenes`)."""
     id: Identifier | None = None
     """Name for scene overrides (`overlays: {ID: false}` on a scene); default the type, or <type><n> when several entries share a type."""
     scenes: Literal["all"] | list[Identifier] = "all"
@@ -2328,7 +2523,7 @@ class OverlayConfig(BaseModel):
     to: OverlayTime | None = None
     """Where it ends: seconds in the video, or a scene id (that scene's end); default the video's end."""
     reserve: bool | None = None
-    """Keep scene layouts clear of it: the safe area of every scene it is drawn on shrinks to avoid its box (default: the type's choice, false for most; captions at the top or bottom: true)."""
+    """Keep scene layouts clear of it: the safe area of every scene it is drawn on shrinks to avoid its box (default: the type's choice, false for most; captions and lyrics at the top or bottom, picture_in_picture, side_picture and side_notes: true; no effect on cutaways, which cover the frame)."""
 
     @property
     def options(self) -> dict[str, Any]:
@@ -2418,8 +2613,8 @@ class StingCue(_Strict):
 
     kind: StingKind
     """reveal (a "ta-da" chord), comic (ba-dum-tss) or sad (wah wah wah waaah)."""
-    at: Literal["start", "end"] | Annotated[str, Field(pattern=r"^\s*@")] | None = None
-    """start: as the beat starts; end: when its narration ends, in the pause after the line; a word the line says ("@door", "@door+0.2s"): on it; default start for reveal, end for comic and sad."""
+    at: Annotated[float, Field(ge=0, lt=1)] | Literal["start", "end"] | Annotated[str, Field(pattern=r"^\s*@")] | None = None
+    """start: as the beat starts; end: when its narration ends, in the pause after the line; a word the line says ("@door", "@door+0.2s"): on it; or a fraction of the line; default start for reveal, end for comic and sad."""
     gain: float = Field(default=0.0, ge=-60, le=12)
     """Level change in dB (0: about 7 dB under the narration before ducking)."""
 
@@ -2432,9 +2627,9 @@ class StingCue(_Strict):
         return value
 
     @property
-    def placed_at(self) -> str:
+    def placed_at(self) -> float | str:
         """``at``, or the kind's default (reveal: start; comic, sad: end); a word anchor (``@door``) as written."""
-        return self.at or ("start" if self.kind == "reveal" else "end")
+        return self.at if self.at is not None else ("start" if self.kind == "reveal" else "end")
 
 
 def _sting(value: str | StingCue) -> StingCue:
@@ -2570,7 +2765,7 @@ class SfxConfig(_Strict):
     """Video-wide sound effect settings."""
 
     auto: bool = False
-    """Add soft sounds to built-in animations: reveal (pop), highlight (tick), callout (click), zoom (whoosh), transform (swoosh) actions and chapter cards (whoosh)."""
+    """Add soft sounds to built-in animations: reveal (pop), highlight, mark_as and connect (tick), callout (click), zoom (whoosh), transform (swoosh) actions and chapter cards (whoosh)."""
     gain: float = Field(default=0.0, ge=-60, le=12)
     """Level change in dB of every sound effect of the video."""
 
@@ -2793,8 +2988,8 @@ class SceneMusic(_Strict):
         """``music: tension`` is ``{theme: tension}``."""
         return {"theme": data} if isinstance(data, str) else data
 
-    theme: Identifier | None = None
-    """A theme of score.themes (or a built-in bed or project piece by name) this scene plays from its start: it cross-fades from the theme before (score.crossfade) and plays on through the next scenes until one names another (or music: false); the same theme and variation plays on without a break."""
+    theme: Identifier | Literal[False] | None = None
+    """A theme of score.themes (or a built-in bed or project piece by name) this scene plays from its start: it cross-fades from the theme before (score.crossfade) and plays on through the next scenes until one names another (or music: false); the same theme and variation plays on without a break. false: the theme before stops here, while a music: cue and the scene's motifs still play."""
     variation: ThemeVariation | None = None
     """How the theme plays here: {section, start, transpose, tempo, tracks}; another variation cross-fades like another theme."""
     volume: float = Field(default=0.0, ge=-60, le=12)
@@ -2931,6 +3126,8 @@ class AudioConfig(_Strict):
 
 #: Audio file formats of an audio-only render and their default bitrates.
 AUDIO_FORMATS: dict[str, str | None] = {"wav": None, "mp3": "192k", "m4a": "192k", "ogg": "96k"}
+#: Those whose file carries chapters and a cover picture (:mod:`vidgen.audio_encode`).
+PLAYER_FORMATS = ("mp3", "m4a")
 #: Loudness presets of an audio-only render (:mod:`vidgen.audio_check`).
 LOUDNESS_PRESETS = ("podcast", "audiobook", "broadcast", "custom")
 #: Transcript files an audio-only render can write.
@@ -2960,7 +3157,15 @@ class AudioOutputConfig(_Strict):
     room_tone: float | None = Field(default=None, ge=-90, le=-55)
     """A faint steady noise (dBFS RMS, e.g. -72) under the whole file, so pauses are not digital silence; default none."""
     transcripts: list[Literal["txt", "srt", "vtt", "chapters"]] | bool = True
-    """Transcripts written next to the file from the word timings: txt (plain text with speakers and chapter titles), srt, vtt (WebVTT), chapters (<output>_chapters.txt, a timestamp per chapter); true: all, false: none."""
+    """Transcripts written next to the file from the word timings: txt (plain text with speakers and chapter titles), srt, vtt (WebVTT), chapters (a timestamp per chapter); true: all, false: none. The last three are <output>.srt, .vtt and _chapters.txt with audio_only: true, else <output>_audio.srt, ...: a video's own files stay."""
+    cover: str | None = Field(default=None, min_length=1)
+    """mp3 and m4a only: a JPEG or PNG file (relative to the project) that players show as the cover; copied into the file unchanged, with split into each file."""
+
+    @model_validator(mode="after")
+    def _check_cover(self) -> AudioOutputConfig:
+        if self.cover is not None and self.format not in PLAYER_FORMATS:
+            raise ValueError(f"cover: only an mp3 or m4a file carries a cover, not {self.format}; set format: mp3 or m4a, or remove cover")
+        return self
 
     @model_validator(mode="after")
     def _check_opus(self) -> AudioOutputConfig:
@@ -3044,7 +3249,7 @@ class ChaptersConfig(_Strict):
     """What the render writes about the video's chapters."""
 
     metadata: bool = True
-    """Write the chapters into the MP4 (players list them and jump to them)."""
+    """Write the chapters into the MP4, or the MP3 or M4A of an audio-only render (players list them and jump to them)."""
     youtube: bool = True
     """Write <output>_chapters.txt, the chapter list to paste into a YouTube description, and warn when YouTube would ignore it."""
     intro: Annotated[str, Field(min_length=1)] | Literal[False] = "Intro"
@@ -3052,7 +3257,7 @@ class ChaptersConfig(_Strict):
 
 
 class MetadataConfig(_Strict):
-    """Tags of the final MP4; unset tags are not written."""
+    """Tags of the final MP4 or audio file; unset tags are not written."""
 
     title: str | None = Field(default=None, min_length=1)
     """The video's title in players and file browsers (default: the top-level title)."""
@@ -3072,15 +3277,83 @@ class MetadataConfig(_Strict):
     """Genre, e.g. Education."""
 
 
+def _link_from_url(value: Any) -> Any:
+    return {"url": value} if isinstance(value, str) else value
+
+
+def _url_or_link_schema(schema: dict[str, Any]) -> None:
+    """JSON Schema of ``publish.links``: an item may also be a URL alone, which :func:`_link_from_url` reads."""
+    schema["items"] = {"anyOf": [{"type": "string"}, schema["items"]]}
+
+
+def _hashtag(value: Any) -> Any:
+    """A hashtag without its ``#``: one word."""
+    if value is None:
+        raise ValueError("this hashtag is empty: # starts a comment in YAML, so leave the # out")
+    if not isinstance(value, str):
+        return value
+    tag = value.strip().removeprefix("#")
+    if not tag or "#" in tag:
+        raise ValueError(f"{value!r} is not one hashtag: write one word per entry, with or without its #")
+    if len(tag.split()) > 1:
+        raise ValueError(f"{value!r} has a space (a hashtag is one word)")
+    return tag
+
+
+def _publish_tag(value: Any) -> Any:
+    """A tag on one line, without a comma (YouTube's tags field separates tags at commas)."""
+    if not isinstance(value, str):
+        return value
+    tag = " ".join(value.split())
+    if not tag:
+        raise ValueError("this tag is empty")
+    if "," in tag:
+        raise ValueError(f"{value!r} has a comma, where YouTube starts a new tag: write one tag per entry")
+    return tag
+
+
+class PublishLink(_Strict):
+    """A link in the video's description: ``{label, url}``, or the URL alone."""
+
+    label: str | None = Field(default=None, min_length=1)
+    """Text before the URL (Code: https://...); default: the URL alone."""
+    url: str
+    """An http(s) address."""
+
+    @field_validator("url")
+    @classmethod
+    def _url(cls, value: str) -> str:
+        return normal_url(value)
+
+
+class PublishConfig(_Strict):
+    """The upload texts ``vidgen publish`` writes, and what its checklist lets pass; a render reads none of them."""
+
+    title: str | None = Field(default=None, min_length=1)
+    """The title on the platform (default: metadata.title, else the video's title)."""
+    description: str | None = Field(default=None, min_length=1)
+    """The text the description starts with (default: metadata.description)."""
+    links: list[Annotated[PublishLink, BeforeValidator(_link_from_url)]] = Field(default_factory=list, json_schema_extra=_url_or_link_schema)
+    """Links after the text: a URL or {label, url} each."""
+    hashtags: list[Annotated[str, BeforeValidator(_hashtag)]] = Field(default_factory=list)
+    """Hashtags on the description's last line, one word each, without the # (in YAML # starts a comment)."""
+    tags: list[Annotated[str, BeforeValidator(_publish_tag)]] = Field(default_factory=list)
+    """Search keywords for the platform's tags field; a tag may have several words, but no comma."""
+    credits: list[Annotated[str, Field(min_length=1)]] = Field(default_factory=list)
+    """Written credits in the description, one line each (the top-level credits: are the spoken ones)."""
+    no_voice: bool = False
+    """The film is meant to have beats without a voice (a silent or music-only film): vidgen publish does not call it an error."""
+
+
 #: Keys of a thumbnail grabbed from a scene's frame, and of a designed one.
 THUMBNAIL_FRAME_KEYS = ("scene", "beat", "at", "overlays")
-THUMBNAIL_DESIGN_KEYS = ("title", "subtitle", "icon", "image", "preset", "background")
+THUMBNAIL_DESIGN_KEYS = ("title", "subtitle", "icon", "image", "layout", "focus", "shade", "highlight", "preset", "background")
 
 
 class ThumbnailConfig(_Strict):
     """The video's thumbnail: a frame of a scene (``scene``, ``beat``, ``at``,
-    ``overlays``) or a designed title card (``title``, ``subtitle``, ``icon`` / ``image``,
-    ``preset`` / ``background``); without either, a designed card of the video's title."""
+    ``overlays``) or a designed title card (``title``, ``subtitle``, ``icon`` / ``image``, ``layout``,
+    ``focus``, ``shade``, ``highlight``, ``preset`` / ``background``); without either, a designed card of the video's title."""
 
     scene: Identifier | None = None
     """Frame thumbnail: the scene whose frame is used."""
@@ -3097,7 +3370,15 @@ class ThumbnailConfig(_Strict):
     icon: str | None = Field(default=None, min_length=1)
     """Designed thumbnail: an icon (vidgen list-icons) beside the title (above it in 9:16)."""
     image: str | None = Field(default=None, min_length=1)
-    """Designed thumbnail: a picture (path relative to the project) beside the title (above it in 9:16)."""
+    """Designed thumbnail: a picture (path relative to the project, not an .svg) beside the title (above it in 9:16), or behind it (layout: behind)."""
+    layout: Literal["beside", "behind"] | None = None
+    """Designed thumbnail: where the image is; beside (default): in its own part of the card; behind: it fills the card, darkened or lightened under the text."""
+    focus: tuple[UnitShare, UnitShare] | None = None
+    """With layout: behind: [x, y] in 0-1 (0,0 = top left), the point of the image kept nearest the middle when it is cropped; default [0.5, 0.5]."""
+    shade: UnitShare | None = None
+    """With layout: behind: how much of the card's background colour covers the image under the text (0-1); default 0.75."""
+    highlight: Annotated[str, Field(min_length=1)] | list[Annotated[str, Field(min_length=1)]] | None = None
+    """Designed thumbnail: words of the title drawn in the theme's highlight colour (a text or a list; whole words, the same capitals)."""
     preset: Identifier | None = None
     """Designed thumbnail: draw it in this theme preset's colours and fonts instead of the video's theme."""
     background: ColorRef | None = None
@@ -3119,6 +3400,14 @@ class ThumbnailConfig(_Strict):
             raise ValueError(f"{', '.join(frame)} need scene: the scene whose frame becomes the thumbnail")
         if self.icon is not None and self.image is not None:
             raise ValueError("a designed thumbnail shows an icon or an image, not both")
+        if self.layout == "behind" and self.image is None:
+            raise ValueError("layout: behind needs image: the picture behind the title")
+        picture_keys = [k for k in ("focus", "shade") if getattr(self, k) is not None]
+        if picture_keys and self.layout != "behind":
+            raise ValueError(
+                f"{' and '.join(picture_keys)} {'need' if len(picture_keys) > 1 else 'needs'} layout: behind; "
+                f"to drop the base video's in a variant: {', '.join(f'{k}: null' for k in picture_keys)}"
+            )
         return self
 
     @property
@@ -3259,6 +3548,12 @@ class ChapterConfig(_Strict):
     """The chapter's name (in the chapter indicator and chapter lists)."""
     number: int | Annotated[str, Field(min_length=1)] | None = None
     """Its number as shown (1, or text such as "Part II"); default its position among the chapters."""
+
+    @field_validator("number", mode="before")
+    @classmethod
+    def _number(cls, value: Any) -> Any:
+        refuse_changed_number(value)
+        return value
 
 
 class _SourceIds(_Strict):
@@ -3749,6 +4044,8 @@ class BeatConfig(_Strict):
         return self._voice_sounds
     actions: list[ActionConfig] = Field(default_factory=list)
     """Per-beat actions on the scene's targets (reveal, dim, highlight, ...), run during this beat."""
+    reveals: int | None = Field(default=None, strict=True, ge=0, le=50)
+    """How many reveal steps (items, rows, bars...) of the scene this beat shows: 0 for an intro sentence before the first item; beats without it share the other steps, one per beat."""
     voice: Identifier | None = None
     """Who says this beat: a name from voices (or default: the base voice); default the scene's voice."""
     sting: StingSetting | None = None
@@ -3796,7 +4093,7 @@ class BeatConfig(_Strict):
         for key, at in timed:
             if isinstance(at, str) and is_word_anchor(at):
                 try:
-                    find_words(parse_word_anchor(at), self.text.split(), self.id)
+                    find_words(parse_word_anchor(at), timing_units(self.text), self.id)
                 except ValueError as exc:
                     raise ValueError(f"{key} at {at!r}: {exc}") from None
         return self
@@ -3817,8 +4114,8 @@ class BeatConfig(_Strict):
         return self
 
     def estimated_duration(self, words_per_second: float) -> float:
-        """Speech duration estimated from the word count (no padding)."""
-        return len(self.text.split()) / words_per_second
+        """Speech duration estimated from the word count (:func:`vidgen.text_units.estimated_words`; no padding)."""
+        return estimated_words(self.text) / words_per_second
 
 
 class TermConfig(_Strict):
@@ -3879,6 +4176,41 @@ def merge_pause_items(beats: list[Any]) -> list[Any]:
     return merged
 
 
+def merge_scene_pauses(data: Any) -> Any:
+    """A raw config with :func:`merge_pause_items` applied to every scene's beats, so that code
+    numbering raw beats counts only real beats. ``data`` itself is not changed. A scene whose
+    pauses cannot be merged stays as it is: :class:`SceneConfig` reports it."""
+    if not isinstance(data, dict) or not isinstance(data.get("scenes"), list):
+        return data
+    return {**data, "scenes": [_with_pauses_merged(scene) for scene in data["scenes"]]}
+
+
+def _with_pauses_merged(scene: Any) -> Any:
+    beats = scene.get("beats") if isinstance(scene, dict) else None
+    # An empty beat (an error) would become a pause item itself, which a second merge would swallow.
+    if not isinstance(beats, list) or {} in beats:
+        return scene
+    try:
+        return {**scene, "beats": merge_pause_items(beats)}
+    except ValueError:
+        return scene
+
+
+#: The key of a raw scene under which a cut (:func:`vidgen.cuts.apply_cut`) puts its :class:`CutPlaces`.
+CUT_PLACES_KEY = "_cut_places"
+
+
+@dataclass(frozen=True)
+class CutPlaces:
+    """Where the beats a cut keeps of a scene are in the full video: ``kept``, their 0-based places
+    in the order shown, ``of`` the scene's beats there, ``reveals`` the ``reveals:`` of each of
+    those (empty when none has one)."""
+
+    kept: tuple[int, ...]
+    of: int
+    reveals: tuple[int | None, ...] = ()
+
+
 class SceneConfig(_Strict):
     """A scene: a registered scene ``type`` plus its params and narrated beats.
 
@@ -3923,10 +4255,24 @@ class SceneConfig(_Strict):
     """false: this scene draws the video's terms (one colour per concept) in their usual colours."""
     host: SceneHost | None = None
     """The cartoon host beside this scene's content: false for none, a character name, or {character, side, size, place, floor, facing, speaks, pose, expression, auto_direct} changing the video's host here; default the video's host."""
+    backdrop: SceneBackdrop | None = None
+    """The picture or clip behind this scene's content: false for none, a file, or {path, shade, blur, focus, start, motion} changing the video's backdrop here; default the video's backdrop."""
     references: list[ReferenceConfig] = Field(default_factory=list, max_length=12)
     """Sources of what the scene shows ({label, doi | pmid | isbn | url, id}): numbered across the video, shown as small citations (the video's citations:) and listed in the description; never invent one."""
     figure_credit: FigureCreditConfig | None = None
     """Who made a real image the scene shows (a micrograph, a structure): its text, or {text, license, doi | pmid | isbn | url}; shown with the citations and in the description."""
+    _cut_places: CutPlaces | None = PrivateAttr(default=None)
+
+    @model_validator(mode="wrap")
+    @classmethod
+    def _take_cut_places(cls, data: Any, handler: ModelWrapValidatorHandler[SceneConfig]) -> SceneConfig:
+        """Take out the places a cut put on the raw scene; written in YAML, the key stays an unknown one."""
+        places = data.get(CUT_PLACES_KEY) if isinstance(data, dict) else None
+        if not isinstance(places, CutPlaces):
+            return handler(data)
+        scene = handler({key: value for key, value in data.items() if key != CUT_PLACES_KEY})
+        scene._cut_places = places
+        return scene
 
     @model_validator(mode="after")
     def _check_references(self) -> SceneConfig:
@@ -4003,6 +4349,36 @@ class SceneConfig(_Strict):
         """True if the scene has no narrated beats."""
         return not self.beats
 
+    @property
+    def cut_places(self) -> CutPlaces | None:
+        """The places of the beats a cut keeps; ``None`` when the scene has all its beats in order,
+        or when the cut fits the params to the beats it keeps."""
+        return self._cut_places
+
+    @property
+    def full_beats(self) -> int:
+        """How many beats the scene has in the full video (:attr:`cut_places`), else its beats."""
+        return len(self.beats) if self._cut_places is None else self._cut_places.of
+
+    @property
+    def last_full_beat(self) -> BeatConfig | None:
+        """The beat that is the scene's last in the full video (a ``quiz`` answers in it); ``None``
+        when a cut leaves it out."""
+        kept = range(len(self.beats)) if self._cut_places is None else self._cut_places.kept
+        return next((beat for beat, place in zip(self.beats, kept) if place == self.full_beats - 1), None)
+
+    @property
+    def full_reveals(self) -> tuple[int | None, ...] | None:
+        """The ``reveals:`` of each of the :attr:`full_beats` (a kept beat's as the cut gives it);
+        ``None`` when no beat has one."""
+        places = self._cut_places
+        counts = [beat.reveals for beat in self.beats]
+        if places is not None:
+            own, counts = counts, list(places.reveals or (None,) * places.of)
+            for place, count in zip(places.kept, own):
+                counts[place] = count
+        return tuple(counts) if any(count is not None for count in counts) else None
+
 
 class CutBeatRange(_Strict):
     """A run of a scene's beats in a cut (``{from, to}``, both included)."""
@@ -4076,13 +4452,112 @@ class ShortsConfig(_Strict):
     """Share of the frame's width at the left to keep clear."""
 
 
+class LengthLimits(NamedTuple):
+    """The shortest and longest the video should be, in seconds (``None``: no such limit), and the
+    ``target`` they come from."""
+
+    target: float | None
+    min: float | None
+    max: float
+
+
+#: A length in seconds; not ``true`` or ``"90"``.
+_LengthSeconds = Annotated[float, Field(gt=0, allow_inf_nan=False, strict=True)]
+
+
+class LengthConfig(_Strict):
+    """``length:`` as a mapping: a ``target`` with its ``tolerance``, or only a ``max``."""
+
+    target: _LengthSeconds | None = None
+    """How long the video should be, in seconds."""
+    tolerance: _LengthSeconds | None = None
+    """How far from the target it may be, in seconds; default: 10 % of the target."""
+    max: _LengthSeconds | None = None
+    """The longest the video should be, in seconds (instead of a target)."""
+
+    @model_validator(mode="after")
+    def _one_goal(self) -> LengthConfig:
+        if (self.target is None) == (self.max is None):
+            raise ValueError("give either target or max (seconds)")
+        if self.tolerance is not None:
+            if self.target is None:
+                raise ValueError("tolerance needs a target (with max, leave it out)")
+            if self.tolerance >= self.target:
+                raise ValueError(f"tolerance ({self.tolerance:g} s) must be smaller than target ({self.target:g} s)")
+        return self
+
+    @property
+    def limits(self) -> LengthLimits:
+        """The limits this sets."""
+        if self.target is None:
+            assert self.max is not None
+            return LengthLimits(None, None, self.max)
+        tolerance = self.target / 10 if self.tolerance is None else self.tolerance
+        return LengthLimits(self.target, self.target - tolerance, self.target + tolerance)
+
+
 class RenderConfig(_Strict):
-    """How `vidgen render` keeps what it makes on the way to the video."""
+    """How `vidgen render` keeps what it makes on the way to the video, and the quality or size of the final MP4."""
 
     intermediate: Literal["lossless", "compact"] = "lossless"
     """How the frames a web or 3d scene draws are kept until the scene plays them (build/.../web/, three_d/): lossless (FFV1, about 1 byte per pixel and frame for a detailed WebGL page: 26 MB per second at 720p30) or compact (H.264 4:4:4 at CRF 12 with a lossless alpha stream, about 4.6 times smaller; one more lossy step before the scene's own H.264, which loses far more); a lossless clip serves a compact render, not the other way round; `vidgen render --intermediate`."""
     keep_intermediates: bool = True
     """false: delete a web or 3d scene's frames clip once the scene's own clip is written, and every scene's after the join (the scene clips, records and the joined video stay); the next render of a changed scene draws its frames again; `vidgen render --clean-intermediates`."""
+    crf: int | None = Field(default=None, ge=23, le=35)
+    """Encode the pictures of the final MP4 once more when the scenes are joined, at this H.264 quality, 23 (good) to 35 (small, coarse): a smaller file whose size follows from the pictures. Try 25 when fine texture (grain, halftone) makes the file large; no scene is drawn again. Default: the scenes are copied as they are. Previews and drafts ignore it."""
+    max_mb: float | None = Field(default=None, gt=0, allow_inf_nan=False)
+    """The largest size of the final MP4 in MB (1,000,000 bytes), e.g. an upload limit: a film that fits is left as it is, else its pictures are encoded in two passes to fit (the sound stays). With crf: that quality, or less where the limit needs it. Previews and drafts ignore it."""
+
+
+def _case_clash(kind: str, first: str, second: str, first_place: str, second_place: str) -> str:
+    """The message for two ids that name the same files where letter case is ignored."""
+    return (
+        f"{kind} ids '{first}' and '{second}' ({first_place} and {second_place}) differ only in letter case: "
+        "Windows and macOS keep both in one file; rename one"
+    )
+
+
+class NumberMarksConfig(_Strict):
+    """``number_marks:`` as a mapping: the marks of the numbers vidgen writes on screen."""
+
+    decimal: str = Field(min_length=1, max_length=1)
+    """The mark before the decimals: '.' or ','."""
+    thousands: str = Field(max_length=1)
+    """The mark between groups of three digits: ',', '.', ' ', "’" or '' for none."""
+
+    @model_validator(mode="after")
+    def _different(self) -> NumberMarksConfig:
+        if self.decimal == self.thousands:
+            raise ValueError(f"decimal and thousands are both {self.decimal!r}")
+        if any(mark.isdigit() for mark in (self.decimal, self.thousands)):
+            raise ValueError("decimal and thousands cannot be digits")
+        return self
+
+
+class VariableFile(_Strict):
+    """A variable's value in a CSV file: the cell of one column in one row."""
+
+    file: str = Field(min_length=1)
+    """The CSV file (UTF-8; comma, semicolon or tab separated; its first row names the columns), relative to the project folder."""
+    column: str
+    """The column's header in the file."""
+    where: dict[str, str | int | float] = Field(default_factory=dict)
+    """Only the row with these values, by column: {Region: EU, Year: 2024}."""
+    first: int | None = Field(default=None, ge=1)
+    """Only the first N of these rows (1: the first)."""
+    last: int | None = Field(default=None, ge=1)
+    """Only the last N of these rows (1: the last)."""
+    decimal: Literal[",", "."] | None = None
+    """The decimal mark of the file's numbers; needed when the number can be read in two ways (1,234)."""
+
+
+class _OrVariableFile:
+    """Adds :class:`VariableFile` to the JSON Schema of a variable; its cell has replaced it when the config is validated."""
+
+    @staticmethod
+    def __get_pydantic_json_schema__(core_schema: Any, handler: GetJsonSchemaHandler) -> dict[str, Any]:
+        schema = handler(core_schema)
+        return {**schema, "anyOf": [*schema["anyOf"], handler(VariableFile.__pydantic_core_schema__)]}
 
 
 class VideoConfig(_Strict):
@@ -4096,20 +4571,24 @@ class VideoConfig(_Strict):
     """Folder of the rendered MP4, SRT, chapter list and thumbnail: relative to the project folder, or absolute; default: output."""
     format: FormatConfig = Field(default_factory=FormatConfig)
     """Final render resolution and frame rate."""
-    preview: FormatConfig = Field(default_factory=_preview_format)
-    """Resolution and frame rate of `vidgen render --preview`."""
+    preview: PreviewConfig = Field(default_factory=PreviewConfig)
+    """Resolution and frame rate of `vidgen render --preview`; unset keys follow the format: 480 pixels on the shorter side at its shape, 15 fps."""
     draft: DraftConfig | None = None
     """Resolution and frame rate of `vidgen render --draft` (fast drafts without decoration); default: 240 pixels on the shorter side at the format's shape, 8 fps."""
     render: RenderConfig = Field(default_factory=RenderConfig)
-    """How a render keeps its intermediate files {intermediate: lossless | compact, keep_intermediates}."""
+    """How a render keeps its intermediate files, and the quality or largest size of the final MP4 {intermediate: lossless | compact, keep_intermediates, crf, max_mb}."""
     include: Annotated[str, Field(min_length=1)] | list[Annotated[str, Field(min_length=1)]] = Field(default_factory=list)
-    """YAML / JSON files (relative to this file, e.g. cast.yaml or ../shared/sets.yaml) whose characters, voices and sets this config starts from; this config's own entries win (a character of the same name: its keys win)."""
+    """YAML / JSON files (relative to this file, e.g. cast.yaml or ../shared/sets.yaml) whose vars, characters, voices and sets this config starts from; this config's own entries win (a character of the same name: its keys win)."""
     sets: dict[Identifier, dict[str, Any]] = Field(default_factory=dict)
     """Named stage sets (name: stage params such as background, layers, props, marks, light, wind, ground_color, width) that a stage scene uses with set: NAME and may override."""
+    vars: dict[Identifier, Annotated[bool | int | float | str, _OrVariableFile()]] = Field(default_factory=dict)
+    """Values written once (name: text, number or true/false, or {file, column, where} for a cell of a CSV file): ${name}, or ${name:,.2f} for a formatted number, in any text of the config stands for the value; a variant changes them."""
     variants: dict[Identifier, dict[str, Any]] = Field(default_factory=dict)
     """Named overrides deep-merged onto this config (mappings merge, lists and scalars replace)."""
     theme: ThemeConfig = Field(default_factory=ThemeConfig)
     """Colors, sizes, font and background."""
+    backdrop: Literal[False] | PictureFile | BackdropConfig | None = None
+    """A picture or a looping, muted clip behind the content of every scene that does not fill the frame itself: a file, or {path, shade, blur, focus, start, motion}; a scene's backdrop: wins (false: none)."""
     voice: VoiceConfig = Field(default_factory=VoiceConfig)
     """Text-to-speech voice."""
     voices: dict[Identifier, VoiceEntry] = Field(default_factory=dict)
@@ -4131,7 +4610,9 @@ class VideoConfig(_Strict):
     pronunciation_defaults: bool = True
     """Use schu-video-generator's built-in pronunciation list of each beat's TTS engine and language (e.g. kokoro-en-us: epoch, README, JSON); project entries win over it and term: null removes one; `vidgen list-pronunciation` shows it. false: only the project's entries."""
     language: LanguageTag | None = None
-    """Language of the narration and on-screen text (BCP-47: en, pt-BR, es...): caption cutting, narration-speed lint, ElevenLabs language_code, the MP4's audio language; default: English rules, no language sent."""
+    """Language of the narration and on-screen text (BCP-47: en, pt-BR, es...): caption cutting, number marks on screen, narration-speed lint, ElevenLabs language_code, the MP4's audio language; default: English rules, no language sent."""
+    number_marks: Literal["auto", "english"] | NumberMarksConfig = "auto"
+    """Decimal and thousands marks of the numbers schu-video-generator formats on screen (chart, table and plot numbers, stat): auto: as the language writes them (1.234,5 in German), english: 1,234.5, or {decimal, thousands}."""
     translations: str | None = Field(default=None, min_length=1)
     """Translation file (YAML, relative to the project; `vidgen translate-template`) whose texts replace the beat texts and on-screen texts, usually set in a variant."""
     extensions: list[str] = Field(default_factory=lambda: ["extensions"])
@@ -4169,9 +4650,11 @@ class VideoConfig(_Strict):
     citations: CitationsConfig = Field(default_factory=CitationsConfig)
     """How scenes' references: and figure_credit: show {show: footer | marker | card | none, card_seconds, description}; the numbered list also goes into the description file <output>_chapters.txt."""
     metadata: MetadataConfig = Field(default_factory=MetadataConfig)
-    """Tags of the final MP4 {title, artist, album, comment, description, copyright, date, genre}; title defaults to the top-level title."""
+    """Tags of the final MP4 or audio file {title, artist, album, comment, description, copyright, date, genre}; title defaults to the top-level title."""
+    publish: PublishConfig = Field(default_factory=PublishConfig)
+    """The upload texts `vidgen publish` writes into <output>_publish.txt {title, description, links, hashtags, tags, credits}; credits: here are written, the top-level ones spoken; no_voice: true for a film meant without a voice."""
     thumbnail: ThumbnailConfig | None = None
-    """The thumbnail <output>_thumbnail.png: a scene's frame {scene, beat, at, overlays} or a designed card {title, subtitle, icon, image, preset, background}, + {jpeg, auto}."""
+    """The thumbnail <output>_thumbnail.png: a scene's frame {scene, beat, at, overlays} or a designed card {title, subtitle, icon, image, layout, focus, shade, highlight, preset, background}, + {jpeg, auto}."""
     stt: SttConfig = Field(default_factory=SttConfig)
     """Speech to text for `vidgen readback` (the narration transcribed and compared with the text): {provider, model, language, device}."""
     imagegen: ImagegenConfig = Field(default_factory=ImagegenConfig)
@@ -4206,6 +4689,8 @@ class VideoConfig(_Strict):
     """A shorter video made of chosen scenes and beats (usually in a variant): {scenes, beats, hook, end_card}; the scenes keep their beat ids (and audio)."""
     shorts: bool | ShortsConfig | None = None
     """The video is a vertical Short: true or {max_seconds, bottom, right, top, left}; overlays keep out of the app's buttons, lint checks the length and what the app covers."""
+    length: _LengthSeconds | LengthConfig | None = None
+    """How long the video should be, in seconds: a target (within 10 %), {target, tolerance} or {max}; `vidgen validate` warns when the planned length is outside; a variant's replaces it whole, and a variant with its own cut has none unless it gives one."""
     scenes: list[SceneConfig] = Field(min_length=1)
     """The scenes in order (at least one); scene ids and beat ids must be unique."""
 
@@ -4215,6 +4700,13 @@ class VideoConfig(_Strict):
         if self.shorts is True:
             return ShortsConfig()
         return self.shorts or None
+
+    @property
+    def length_limits(self) -> LengthLimits | None:
+        """The limits ``length`` sets, ``None`` without one."""
+        if self.length is None:
+            return None
+        return (self.length if isinstance(self.length, LengthConfig) else LengthConfig(target=self.length)).limits
 
     @field_validator("variants")
     @classmethod
@@ -4289,23 +4781,35 @@ class VideoConfig(_Strict):
         return value
 
     @model_validator(mode="after")
+    def _fill_preview(self) -> VideoConfig:
+        # Not `self.preview = ...`: that would mark a preview the config does not have as set.
+        self.__dict__["preview"] = _filled_preview(self.preview, self.format)
+        return self
+
+    @model_validator(mode="after")
     def _check_unique_ids(self) -> VideoConfig:
         scene_seen: dict[str, int] = {}
-        beat_seen: dict[str, str] = {}
+        scene_names: dict[str, str] = {}  # casefolded id: the id
+        beat_seen: dict[str, tuple[str, str]] = {}  # casefolded id: the id, its place
         for i, scene in enumerate(self.scenes):
             if scene.id in scene_seen:
                 raise ValueError(
                     f"duplicate scene id '{scene.id}' (scenes[{scene_seen[scene.id]}] and scenes[{i}])"
                 )
+            other = scene_names.setdefault(scene.id.casefold(), scene.id)
+            if other != scene.id:
+                raise ValueError(_case_clash("scene", other, scene.id, f"scenes[{scene_seen[other]}]", f"scenes[{i}]"))
             scene_seen[scene.id] = i
             for j, beat in enumerate(scene.beats):
                 where = f"scenes[{i}].beats[{j}]"
-                if beat.id in beat_seen:
+                other, place = beat_seen.setdefault(beat.id.casefold(), (beat.id, where))
+                if other != beat.id:
+                    raise ValueError(_case_clash("beat", other, beat.id, place, where))
+                if place != where:
                     raise ValueError(
-                        f"duplicate beat id '{beat.id}' ({beat_seen[beat.id]} and {where}); "
+                        f"duplicate beat id '{beat.id}' ({place} and {where}); "
                         "beat ids must be unique across the whole video"
                     )
-                beat_seen[beat.id] = where
         from vidgen.chapters import chapter_problems
 
         problems = chapter_problems(self.scenes) + self._music_problems(scene_seen) + self._subject_problems(scene_seen)
@@ -4423,47 +4927,36 @@ class VideoConfig(_Strict):
         return [] if value is None else list(value) if isinstance(value, list) else [value]
 
 
-def format_location(loc: tuple[str | int, ...]) -> str:
-    """Render a pydantic error location as a config path, e.g. ``scenes[2].beats[0].id``."""
-    out = ""
-    for part in loc:
-        if isinstance(part, int):
-            out += f"[{part}]"
-        else:
-            out += f".{part}" if out else str(part)
-    return out
+def _scene_key_message(scene: Any, key: str, message: str) -> str:
+    """``message`` (about the unknown key ``key`` of the raw ``scene``), or a better one when
+    ``key`` is scene content written beside ``params:`` instead of under it."""
+    from vidgen import extensions, registry
+    from vidgen.describe import accepts_key
+
+    extensions.load_builtins()
+    name = scene.get("type") if isinstance(scene, dict) else None
+    entry = registry.find(name) if isinstance(name, str) else None
+    if entry is None or entry.params_model is None:   # e.g. a project extension: they load after the config
+        return f"{message}; scene content goes under params:"
+    if accepts_key(entry.params_model, key):
+        return f"'{key}' is a param of type '{name}': it belongs under params:"
+    return message
 
 
-def validation_problems(
-    error: ValidationError, prefix: tuple[str | int, ...] = (), model: type[BaseModel] | None = None, noun: str = "parameter"
-) -> list[Problem]:
-    """One :class:`~vidgen.errors.Problem` per error; ``prefix`` is prepended to every location
-    (e.g. ``("scenes", 2, "params")`` gives ``scenes[2].params.values``). With ``model`` (the
-    model validated), an unknown key gets a did-you-mean message and the known names (``noun``:
-    what a key is called, e.g. ``option``)."""
-    from vidgen.describe import unknown_key_message
-
+def _config_problems(error: ValidationError, data: dict[str, Any]) -> list[Problem]:
+    """The problems of the raw config ``data`` (see :func:`_scene_key_message`)."""
     problems = []
-    for item in error.errors():
-        # Model validators raise from the model itself; drop pydantic's "Value error, " prefix.
-        message = item["msg"].removeprefix("Value error, ")
-        if item["type"] == "extra_forbidden" and model is not None:
-            message = unknown_key_message(model, item["loc"], noun) or message
-        problems.append(Problem(format_location((*prefix, *item["loc"])), message))
+    for found in found_errors(error, VideoConfig, noun="key"):
+        loc, message = found.loc, found.message
+        if found.kind == "extra_forbidden" and len(loc) == 3 and loc[0] == "scenes" and isinstance(loc[2], str):
+            message = _scene_key_message(data["scenes"][loc[1]], loc[2], message)
+        problems.append(Problem(format_location(loc), message))
     return problems
 
 
-def validation_error_lines(error: ValidationError, prefix: tuple[str | int, ...] = (), model: type[BaseModel] | None = None) -> list[str]:
-    """One ``path: message`` line per error (see :func:`validation_problems`)."""
-    return [str(problem) for problem in validation_problems(error, prefix, model)]
-
-
-def format_validation_error(error: ValidationError, source: str, model: type[BaseModel] | None = None) -> str:
-    """A readable multi-line message for a pydantic ``ValidationError`` (of ``model``, which
-    improves unknown-key messages)."""
-    lines = [f"{source}: invalid config"]
-    lines.extend(f"  {problem}" for problem in validation_problems(error, model=model, noun="key"))
-    return "\n".join(lines)
+def _invalid_config(source: str, problems: list[Problem]) -> VidgenError:
+    """The error for a config with ``problems``, one per line of its message."""
+    return VidgenError("\n".join([f"{source}: invalid config", *(f"  {problem}" for problem in problems)]), problems=problems)
 
 
 def parse_config(data: Any, source: str = "video.yaml") -> VideoConfig:
@@ -4485,13 +4978,14 @@ def parse_config(data: Any, source: str = "video.yaml") -> VideoConfig:
     try:
         config = VideoConfig.model_validate(data)
     except ValidationError as exc:
-        raise VidgenError(format_validation_error(exc, source, VideoConfig), problems=validation_problems(exc, model=VideoConfig, noun="key")) from None
+        raise _invalid_config(source, _config_problems(exc, data)) from None
+    from vidgen.backdrop import backdrop_setting_problems
     from vidgen.cartoon.host import host_problems
     from vidgen.includes import set_reference_problems
     from vidgen.voices import voice_provider_problems, voice_reference_problems
 
     problems = voice_reference_problems(config) + voice_provider_problems(config) + set_reference_problems(config) + host_problems(config)
+    problems += backdrop_setting_problems(config)
     if problems:
-        lines = [f"{source}: invalid config", *(f"  {problem}" for problem in problems)]
-        raise VidgenError("\n".join(lines), problems=problems)
+        raise _invalid_config(source, problems)
     return config

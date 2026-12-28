@@ -20,7 +20,7 @@ from __future__ import annotations
 
 import math
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any, Literal, NamedTuple
 
 import numpy as np
@@ -28,9 +28,11 @@ from manim import BOLD, DOWN, LEFT, NORMAL, ORIGIN, PI, RIGHT, UP, Circle, Dashe
 
 from vidgen.errors import VidgenError
 from vidgen.helpers import resolve_color, styled
-from vidgen.layout import auto_format, fit_text, format_value, nice_ticks
+from vidgen.layout import auto_format, fit_text, format_value, honest_decimals, needed_decimals, nice_ticks, reads_as_years
 from vidgen.lint.color import TEXT_RATIO, _gamma, _linear, blend, contrast_ratio, hex_rgb, rgb_hex
-from vidgen.plotcore.figure import label_stride
+from vidgen.number_marks import ENGLISH_MARKS, NumberMarks, localized_number
+from vidgen.plotcore.figure import label_greedy, label_stride
+from vidgen.plotcore.numbers import MINUS, exponent_of, sci_number
 from vidgen.regions import Region, orientation, place, readable_size, region
 from vidgen.runtime import current_theme
 from vidgen.theme import Theme
@@ -80,41 +82,98 @@ def _clean(value: float) -> float:
     return float(f"{value:.12g}")
 
 
-def short_number(value: float, decimals: int | None = None) -> str:
+def short_number(value: float, decimals: int | None = None, *, marks: NumberMarks | None = None) -> str:
     """A compact number: ``1500`` -> ``1.5k``, ``2_000_000`` -> ``2M``, ``0.05`` -> ``0.05``
     (suffixes k, M, B, T). ``decimals`` fixes the decimals shown after scaling; by default as
-    many as needed, up to 1 (suffixed) or 3."""
+    many as needed, up to 1 (suffixed) or 3, and below 0.001 three significant digits
+    (``0.0005``; a power of ten below 1e-6: ``2 × 10⁻⁸``). ``marks`` as for ``format_value``."""
+    return localized_number(_short_number(value, decimals), marks)
+
+
+def _short_number(value: float, decimals: int | None) -> str:
+    """:func:`short_number` with English marks."""
     v = float(value)
-    for div, suffix in _SUFFIXES:
-        if abs(v) >= div * (1 - 5e-13):
-            text = f"{v / div:.{1 if decimals is None else decimals}f}"
-            return (_strip(text) if decimals is None else text) + suffix
-    if decimals is not None:
-        return f"{v:.{decimals}f}"
-    return _strip(f"{v:.3f}") if v != int(v) else str(int(v))
+    if decimals is None and 0 < abs(v) < 1e-6:
+        return sci_number(float(f"{v:.3g}"))
+    if decimals is None and 0 < abs(v) < 0.001:
+        return _strip(f"{v:.{2 - exponent_of(v)}f}")
+    divisor, suffix, places = 1.0, "", 3 if decimals is None else decimals
+    for next_divisor, next_suffix in reversed(_SUFFIXES):
+        if round(abs(v) / divisor, places) >= 1000:  # as shown: 999 950 is 1M, not 1000k
+            divisor, suffix, places = next_divisor, next_suffix, 1 if decimals is None else decimals
+    text = format_value(v / divisor, f"{{:.{places}f}}", marks=ENGLISH_MARKS)
+    return (_strip(text) if decimals is None else text) + suffix
 
 
 def _strip(text: str) -> str:
     return text.rstrip("0").rstrip(".") if "." in text else text
 
 
-def tick_texts(ticks: Sequence[float], fmt: str | None = None, unit: str = "", *, log: bool = False) -> list[str]:
+def tick_texts(ticks: Sequence[float], fmt: str | None = None, unit: str = "", *, log: bool = False, years: bool = False, marks: NumberMarks | None = None) -> list[str]:
     """Labels for ``ticks``: ``fmt`` (a ``str.format`` pattern) if given; else on a log axis
     :func:`short_number`; else with one shared number of decimals
-    (:func:`~vidgen.layout.auto_format`), switching to ``k``/``M``/``B`` suffixes from 10 000
-    on. ``unit`` is appended to each."""
+    (:func:`~vidgen.layout.auto_format`; more where a label would be noticeably off its tick:
+    ``0.025``, not ``0.03``), switching to ``k``/``M``/``B`` suffixes from 10 000 on. Close
+    ticks that would share a label are written in full (``20,001``), and ticks too small for 10
+    decimals as powers of ten (``2 × 10⁻¹¹``). ``unit`` is appended to
+    each. ``years``: linear ticks without ``fmt`` or ``unit`` that all lie in 1000..2100 have no
+    thousands separator (``2015``). ``marks`` as for ``format_value``."""
     if fmt:
-        return [format_value(t, fmt, unit) for t in ticks]
+        return [format_value(t, fmt, unit, marks=marks) for t in ticks]
     if log:
-        return [short_number(t) + unit for t in ticks]
+        return [short_number(t, marks=marks) + unit for t in ticks]
+    texts = _linear_texts(ticks)
+    if years and not unit and reads_as_years(ticks, whole=False):
+        texts = [text.replace(",", "") for text in texts]
+    return [localized_number(text, marks) + unit for text in texts]
+
+
+def _linear_texts(ticks: Sequence[float]) -> list[str]:
+    """:func:`tick_texts` on a linear axis without ``fmt`` or ``unit``, with English marks."""
     top = max((abs(t) for t in ticks), default=0.0)
-    for div, suffix in _SUFFIXES:
-        if top >= 10_000 and top >= div:
-            scaled = [t / div for t in ticks]
-            pattern = auto_format(scaled).replace(",", "")
-            return [(pattern.format(s) + suffix if s else "0") + unit for s in scaled]
-    pattern = auto_format(ticks)
-    return [format_value(t, pattern, unit) for t in ticks]
+    divisor, suffix = next(((d, s) for d, s in _SUFFIXES if top >= 10_000 and top >= d), (1.0, ""))
+    scaled = [t / divisor for t in ticks]
+
+    def written(pattern: str) -> list[str]:
+        if not suffix:
+            return [format_value(s, pattern, marks=ENGLISH_MARKS) for s in scaled]
+        return [format_value(s, pattern.replace(",", ""), suffix, marks=ENGLISH_MARKS) if s else "0" for s in scaled]
+
+    texts = written(auto_format(scaled))
+    if len(set(texts)) < len(set(ticks)):
+        return _full_texts(ticks) or _power_texts(ticks) or texts
+    if needed_decimals(scaled, 6) == 3:   # 0.125 is not 0.12, however wide the gap
+        return written("{:,.3f}")
+    tolerance = _label_tolerance(scaled)
+    if any(abs(float(t.removesuffix(suffix).replace(",", "")) - s) > tolerance for t, s in zip(texts, scaled)):
+        decimals = _faithful_decimals(scaled)
+        return (_power_texts(ticks) or texts) if decimals is None else written(f"{{:,.{decimals}f}}")
+    return texts
+
+
+def _label_tolerance(ticks: Sequence[float]) -> float:
+    """How far a label may be from its tick: 5% of the smallest gap (any distance without a gap)."""
+    ordered = sorted(set(ticks))
+    return 0.05 * min((b - a for a, b in zip(ordered, ordered[1:])), default=math.inf)
+
+
+def _faithful_decimals(ticks: Sequence[float]) -> int | None:
+    """The fewest decimals (up to 10) that put every label within :func:`_label_tolerance` of
+    its tick; ``None`` if 10 are not enough."""
+    tolerance = _label_tolerance(ticks)
+    return next((d for d in range(11) if all(abs(round(t, d) - t) <= tolerance for t in ticks)), None)
+
+
+def _full_texts(ticks: Sequence[float]) -> list[str] | None:
+    """Plain numbers with :func:`_faithful_decimals`; ``None`` if there are none."""
+    decimals = _faithful_decimals(ticks)
+    return None if decimals is None else [format_value(t, f"{{:,.{decimals}f}}", marks=ENGLISH_MARKS) for t in ticks]
+
+
+def _power_texts(ticks: Sequence[float]) -> list[str] | None:
+    """Every tick as a power of ten (``1.2 × 10⁻¹⁰``); ``None`` if two would share a label."""
+    texts = [sci_number(t).replace(MINUS, "-") for t in ticks]
+    return texts if len(set(texts)) == len(set(ticks)) else None
 
 
 class LinearFit(NamedTuple):
@@ -127,25 +186,44 @@ class LinearFit(NamedTuple):
     def __call__(self, x: float) -> float:
         return self.slope * x + self.intercept
 
-    def equation(self, digits: int = 3) -> str:
-        """``"y = 0.52x + 1.3"`` with ``digits`` significant digits (typographic minus)."""
+    def equation(self, digits: int = 3, *, marks: NumberMarks | None = None) -> str:
+        """``"y = 0.52x + 1.3"`` with ``digits`` significant digits (typographic minus);
+        a larger number is a grouped whole number (``1,234``), and from 1e9 on or when very
+        small it is a power of ten (``1.23×10⁻⁵``). A term that is 0 is left out (``y = 2x``).
+        ``marks`` as for ``format_value``."""
         def num(v: float) -> str:
-            return f"{v:.{digits}g}".replace("-", "−")
+            text = f"{v:.{digits}g}"
+            if "e" in text:
+                text = f"{v:,.0f}" if 1 <= abs(v) < 1e9 else sci_number(float(text)).replace(" ", "")
+            return localized_number(text.replace("-", "−"), marks)
+
+        if not self.slope or not self.intercept:
+            return f"y = {num(self.slope)}x" if self.slope else f"y = {num(self.intercept)}"
         sign = "−" if self.intercept < 0 else "+"
         return f"y = {num(self.slope)}x {sign} {num(abs(self.intercept))}"
+
+    def r2_text(self, *, marks: NumberMarks | None = None) -> str:
+        """``"R² = 0.87"``: 2 decimals, up to 4 when 2 would write a false 0 or 1 (``0.998``)."""
+        return "R² = " + format_value(self.r2, f"{{:.{max(2, honest_decimals([self.r2], most=4, exact=False))}f}}", marks=marks)
 
 
 def linear_fit(xs: Sequence[float], ys: Sequence[float]) -> LinearFit:
     """Ordinary least squares through the points (``r2`` is 1.0 when every y is equal and the
-    line passes through them). Needs at least two different x values."""
+    line passes through them). A slope or intercept that is only float noise of the data is 0.
+    Needs at least two different x values."""
     x = np.asarray(xs, dtype=float)
     y = np.asarray(ys, dtype=float)
     if len(x) != len(y) or len(x) < 2 or np.ptp(x) == 0:
         raise VidgenError("a trend line needs at least two points with different x values")
     slope, intercept = np.polyfit(x, y, 1)
+    noise = 1e-14 * float(np.abs(y).max())   # of a y value; about 10 times what the fit itself adds
+    if abs(slope) * np.ptp(x) <= noise:
+        slope, intercept = 0.0, y.mean()
+    if abs(intercept) <= noise * (1 + np.abs(x).max() / np.ptp(x)):   # far from x = 0 it grows
+        intercept = 0.0
     residual = float(np.sum((y - (slope * x + intercept)) ** 2))
     total = float(np.sum((y - y.mean()) ** 2))
-    r2 = 1.0 - residual / total if total > 0 else 1.0
+    r2 = 1.0 - residual / total if np.ptp(y) > noise else 1.0
     return LinearFit(float(slope), float(intercept), r2)
 
 
@@ -155,7 +233,8 @@ def linear_fit(xs: Sequence[float], ys: Sequence[float]) -> LinearFit:
 @dataclass(frozen=True)
 class ChartAxis:
     """One axis: its domain ``lo..hi``, the ``ticks`` with their ``labels``, linear or ``log``,
-    and an optional ``title`` (e.g. ``"epoch"``)."""
+    and an optional ``title`` (e.g. ``"epoch"``). ``uneven``: the ticks stand at irregular
+    distances (dates), so labels that would collide are left out one by one, not every k-th."""
 
     lo: float
     hi: float
@@ -163,6 +242,7 @@ class ChartAxis:
     labels: tuple[str, ...]
     log: bool = False
     title: str = ""
+    uneven: bool = False
 
     def __post_init__(self) -> None:
         if len(self.ticks) != len(self.labels):
@@ -193,10 +273,12 @@ def value_axis(
     unit: str = "",
     title: str = "",
     include_zero: bool = False,
+    years: bool = False,
 ) -> ChartAxis:
     """A numeric axis covering ``values``: round ticks from :func:`axis_ticks`, the domain
     extended to the outer ticks unless ``lo``/``hi`` fix an end (ticks outside are dropped),
-    labels from :func:`tick_texts`. ``include_zero`` keeps 0 in the domain (bars, counts)."""
+    labels from :func:`tick_texts` (with its ``years``). ``include_zero`` keeps 0 in the domain
+    (bars, counts)."""
     data = [float(v) for v in values]
     if lo is not None:
         data.append(lo)
@@ -219,7 +301,7 @@ def value_axis(
     b = hi if hi is not None else max(ticks[-1], d_hi)
     if b == a:
         b = a + 1.0
-    return ChartAxis(a, b, tuple(ticks), tuple(tick_texts(ticks, fmt, unit, log=log)), log, title)
+    return ChartAxis(a, b, tuple(ticks), tuple(tick_texts(ticks, fmt, unit, log=log, years=years)), log, title)
 
 
 def chart_label_size(size: str | float = "caption", theme: Theme | None = None) -> float:
@@ -284,8 +366,11 @@ def chart_axes(
     at the labelled ticks (``grid``), and the x axis line (``lines="xy"``: also the y axis
     line). ``right``/``top`` keep room free beside / above the plot (end labels, a legend);
     ``tick_width`` is the least room left of it for the y tick labels (axes that must share one
-    plot, e.g. a chart's y axis before and after it rescales). Labels that would collide are thinned to every k-th one. Text sizes use
-    :func:`chart_label_size`; nothing is added to a scene."""
+    plot, e.g. a chart's y axis before and after it rescales).
+    Labels that would collide are thinned to every k-th one (an ``uneven`` axis: one by one).
+    Text sizes use :func:`chart_label_size`; nothing is added to a scene."""
+    from vidgen.scenes.baselines import baseline_reach, text_baseline   # the scenes import this module
+
     theme = theme or current_theme()
     s = chart_label_size(size, theme)
     dim = resolve_color(axis_color, theme)
@@ -298,7 +383,8 @@ def chart_axes(
     y_title = fit_text(y.title, area.width * 0.7, size=s, color=color, align="left", theme=theme) if y.title else None
     x_title = fit_text(x.title, area.width * 0.9, size=s, color=color, theme=theme) if x.title else None
     tick_w = max(max((t.width for t in y_texts), default=0.0), tick_width)
-    x_h = max((t.height for t in x_texts), default=0.0)
+    x_rise, x_drop = baseline_reach(x_texts)
+    x_h = x_rise + x_drop
     y_h = max((t.height for t in y_texts), default=0.0)
     cap = styled(Text, theme, "0", s, color, NORMAL).height
     gap = 0.45 * cap + 0.05
@@ -309,7 +395,9 @@ def chart_axes(
     plot_bottom = area.y0 + x_h + gap + (x_title.height + gap * 0.8 if x_title is not None else 0.0)
     plot_left = area.x0 + tick_w + gap
     plot_right = area.x1 - right
-    # an x label centred on the right end must not leave the area
+    # an x label centred on an end of the axis must not leave the area
+    if x_texts and abs(x.fraction(x.ticks[0])) < 1e-6:
+        plot_left = max(plot_left, area.x0 + x_texts[0].width / 2)
     if x_texts and abs(x.fraction(x.ticks[-1]) - 1.0) < 1e-6:
         plot_right = min(plot_right, area.x1 - x_texts[-1].width / 2)
     plot = Region(plot_left, min(plot_bottom, plot_top - 0.5), max(plot_right, plot_left + 0.5), plot_top)
@@ -317,15 +405,15 @@ def chart_axes(
 
     xs = [axes.x_pos(t) for t in x.ticks]
     ys = [axes.y_pos(t) for t in y.ticks]
-    keep_x = label_stride(xs, [t.width for t in x_texts], 0.35 * cap + 0.15)
-    keep_y = label_stride(ys, [t.height for t in y_texts], 0.9 * cap)
+    keep_x = (label_greedy if x.uneven else label_stride)(xs, [t.width for t in x_texts], 0.35 * cap + 0.15)
+    keep_y = (label_greedy if y.uneven else label_stride)(ys, [t.height for t in y_texts], 0.9 * cap)
     for i in keep_y:
         t = y_texts[i]
         t.move_to([plot.x0 - gap - t.width / 2, ys[i], 0])
         axes.y_labels.append(t)
     for i in keep_x:
         t = x_texts[i]
-        t.move_to([xs[i], plot.y0 - gap - x_h / 2, 0])
+        t.shift([xs[i] - t.get_x(), plot.y0 - gap - x_rise - text_baseline(t), 0])
         axes.x_labels.append(t)
     if y_title is not None:
         y_title.move_to([area.x0 + y_title.width / 2, area.y1 - top - y_title.height / 2, 0])
@@ -388,6 +476,8 @@ def chart_legend(
     that fit ``max_width`` (``stack``: one entry per row; shrunk if one entry alone is wider).
     ``swatch`` is ``line``, ``dashed`` (a dashed line), ``box``, ``band`` (a faint wide box: a shaded band) or a marker shape (:data:`CHART_MARKERS`). Rows are
     ``VGroup`` s of items, items ``VGroup(swatch, name)``."""
+    from vidgen.scenes.baselines import text_baseline   # the scenes import this module
+
     theme = theme or current_theme()
     s = chart_label_size(size, theme)
     h = styled(Text, theme, "H", s, color, NORMAL).height
@@ -403,17 +493,27 @@ def chart_legend(
             mark = Rectangle(width=h * 2.2, height=h * 0.9).set_fill(resolve_color(c, theme), opacity=0.3).set_stroke(width=0)
         else:
             mark = chart_marker(swatch, h * 0.5, c, theme=theme)
-        items.append(VGroup(mark, styled(Text, theme, name, s, color, NORMAL)).arrange(RIGHT, buff=h * 0.5))
+        text = styled(Text, theme, name, s, color, NORMAL)
+        item = VGroup(mark, text).arrange(RIGHT, buff=h * 0.5)
+        text.shift(UP * (mark.get_y() - h / 2 - text_baseline(text)))   # its capitals centred on the swatch
+        items.append(item)
+
+    def in_a_row(row: VGroup) -> VGroup:
+        row.arrange(RIGHT, buff=gap)
+        for item in row:   # the swatches, and so the names' baselines, on one height
+            item.shift(UP * (row[0][0].get_y() - item[0].get_y()))
+        return row
+
     gap = h * 1.6
     rows, row, width = VGroup(), VGroup(), 0.0
     for item in items:
         if len(row) and (stack or width + gap + item.width > max_width):
-            rows.add(row.arrange(RIGHT, buff=gap))
+            rows.add(in_a_row(row))
             row, width = VGroup(), 0.0
         width += item.width + (gap if len(row) else 0.0)
         row.add(item)
     if len(row):
-        rows.add(row.arrange(RIGHT, buff=gap))
+        rows.add(in_a_row(row))
     rows.arrange(DOWN, buff=h * 0.7, aligned_edge=LEFT)
     if rows.width > max_width:
         rows.scale(max_width / rows.width)
@@ -556,13 +656,16 @@ class ColorScale:
     """Values ``lo..hi`` mapped to colours: ``scale(v)`` gives the ``#RRGGBB`` of a value,
     interpolated in OKLab between ``stops`` (``(fraction, colour)`` pairs from 0 to 1), so equal
     steps in value look like equal steps in colour. ``kind`` is ``sequential`` or
-    ``diverging`` (then ``center`` is the neutral middle). Values outside are clamped."""
+    ``diverging`` (then ``center`` is the neutral middle). Values outside are clamped;
+    ``clamps_low`` / ``clamps_high`` say that some of the data lies below ``lo`` / above ``hi``."""
 
     lo: float
     hi: float
     stops: tuple[tuple[float, str], ...]
     kind: str = "sequential"
     center: float | None = None
+    clamps_low: bool = False
+    clamps_high: bool = False
 
     def fraction(self, value: float) -> float:
         """Where ``value`` lies on the scale (0..1, clamped)."""
@@ -603,7 +706,8 @@ def color_scale(
     stand out more on any background (lighter on dark themes, darker on light ones).
     ``diverging``: ``low_color`` below ``center``, a near-background neutral at it,
     ``high_color`` above; the domain is symmetric around ``center`` (equal distances look
-    equally strong) unless ``lo``/``hi`` fix an end."""
+    equally strong) unless ``lo``/``hi`` fix an end (then ``clamps_low`` / ``clamps_high`` say
+    whether values lie beyond it)."""
     theme = theme or current_theme()
     data = [float(v) for v in values]
     if not data and (lo is None or hi is None):
@@ -619,11 +723,17 @@ def color_scale(
             raise VidgenError(f"a diverging scale needs its center {center:g} inside {a:g}..{b:g}")
         neutral = mix_colors("text", bg, 0.1, theme=theme)
         stops = ((0.0, resolve_color(low_color, theme)), (0.5, neutral), (1.0, resolve_color(high_color, theme)))
-        return ColorScale(a, b, stops, "diverging", center)
-    if b <= a:
-        b = a + 1.0
-    full = resolve_color(color, theme)
-    return ColorScale(a, b, ((0.0, mix_colors(full, bg, 0.14, theme=theme)), (1.0, full)))
+        scale = ColorScale(a, b, stops, "diverging", center)
+    else:
+        if b <= a and lo is None and max(data) > b:   # every value beyond hi: from 0 to a positive hi
+            a = b - (abs(b) or 1.0)
+        elif b <= a and hi is None and min(data) < a:
+            b = a + (abs(a) or 1.0)
+        elif b <= a:
+            b = a + 1.0
+        full = resolve_color(color, theme)
+        scale = ColorScale(a, b, ((0.0, mix_colors(full, bg, 0.14, theme=theme)), (1.0, full)))
+    return replace(scale, clamps_low=lo is not None and any(v < a for v in data), clamps_high=hi is not None and any(v > b for v in data))
 
 
 def color_bar(
@@ -642,8 +752,9 @@ def color_bar(
 ) -> VGroup:
     """A colour-scale legend: a gradient bar ``length`` units long (low at the bottom / left)
     with round ticks and their labels (right of a vertical bar, below a horizontal one) and an
-    optional ``title`` above. Returns ``VGroup(bar, ticks, labels, title?)``, centred at the
-    origin; labels never go below the readable size."""
+    optional ``title`` above. An end that clamps values always has a tick, labelled ``≤`` or
+    ``≥``. Returns ``VGroup(bar, ticks, labels, title?)``, centred at the origin; labels never
+    go below the readable size."""
     theme = theme or current_theme()
     s = chart_label_size(size, theme)
     steps = 48
@@ -658,6 +769,8 @@ def color_bar(
     bar.add(frame.set_fill(opacity=0).set_stroke(resolve_color(color, theme), width=1, opacity=0.6))
     values = [t for t in axis_ticks(scale.lo, scale.hi, max_ticks) if scale.lo - 1e-9 <= t <= scale.hi + 1e-9]
     texts = tick_texts(values, fmt, unit)
+    if scale.clamps_low or scale.clamps_high:
+        values, texts = _clamped_ends(scale, values, texts, fmt, unit)
     ticks, labels = VGroup(), VGroup()
     dim = resolve_color(color, theme)
     for v, label in zip(values, texts):
@@ -669,7 +782,9 @@ def color_bar(
         else:
             ticks.add(Line([pos, -thickness / 2, 0], [pos, -thickness / 2 - 0.1, 0], color=dim, stroke_width=2))
             labels.add(text.move_to([pos, -thickness / 2 - 0.18 - text.height / 2, 0]))
-    if vertical and len(labels) > 1:   # thin labels that would touch
+    if scale.clamps_low or scale.clamps_high:
+        keep = _beside_clamped_ends(scale, labels, vertical)
+    elif vertical and len(labels) > 1:   # thin labels that would touch
         keep = label_stride([m.get_y() for m in labels], [m.height for m in labels], 0.5 * labels[0].height)
     else:
         keep = label_stride([m.get_x() for m in labels], [m.width for m in labels], 0.3) if len(labels) > 1 else list(range(len(labels)))
@@ -685,6 +800,43 @@ def color_bar(
     return group.move_to(ORIGIN)
 
 
+def _clamped_ends(scale: ColorScale, values: list[float], texts: list[str], fmt: str | None, unit: str) -> tuple[list[float], list[str]]:
+    """The ticks ``values`` and their ``texts`` with a tick at each end that clamps values,
+    marked ``≤`` or ``≥``. An added end does not change how the other ticks are written."""
+    ends, marked = list(values), list(texts)
+    for clamps, end, sign, k in ((scale.clamps_low, scale.lo, "≤", 0), (scale.clamps_high, scale.hi, "≥", -1)):
+        if clamps and values and abs(values[k] - end) <= 1e-9 * (scale.hi - scale.lo):
+            marked[k] = f"{sign} {texts[k]}"
+        elif clamps:
+            at = 0 if k == 0 else len(ends)
+            ends.insert(at, end)
+            marked.insert(at, f"{sign} {tick_texts([*values, end], fmt, unit)[-1]}")
+    return ends, marked
+
+
+def _beside_clamped_ends(scale: ColorScale, labels: VGroup, vertical: bool) -> list[int]:
+    """Indices of the labels to keep: every end that clamps values, and those with room beside
+    it. Below a horizontal bar, two such ends too wide for one line get a line each (moves the
+    last label down), and an end alone on its line starts or stops at its tick, to stay under
+    the bar."""
+    along = [m.get_y() if vertical else m.get_x() for m in labels]
+    sizes = [m.height if vertical else m.width for m in labels]
+    gap = 0.5 * labels[0].height if vertical else 0.3
+    last = len(labels) - 1
+    if scale.clamps_low:
+        keep = label_greedy(along, sizes, gap)
+    else:   # label_greedy keeps the first label it gets
+        keep = [last - i for i in reversed(label_greedy(along[::-1], sizes[::-1], gap))]
+    alone = keep if len(keep) == 1 else []
+    if scale.clamps_high and last not in keep:
+        labels[last].next_to(labels[0], DOWN, buff=0.1, coor_mask=np.array([0, 1, 0]))
+        keep = alone = [0, last]
+    if not vertical:
+        for i in alone:
+            labels[i].shift((RIGHT if i == 0 else LEFT) * sizes[i] / 2)
+    return keep
+
+
 # ----- title and caption -----------------------------------------------------------------------
 
 
@@ -696,15 +848,17 @@ def chart_title(
     growth: float | None = None,
     area: Region | None = None,
     theme: Theme | None = None,
+    rich: bool = False,
 ) -> Paragraph:
     """A chart title fitted into and centred in the ``header`` region of ``area`` (default:
     the safe area), bold, in the theme's ``heading`` font role, ``growth`` x larger in a
-    portrait frame (default :data:`PORTRAIT_TITLE_GROWTH`), like ``bullets`` headings. Place
+    portrait frame (default :data:`PORTRAIT_TITLE_GROWTH`), like ``bullets`` headings; ``rich``
+    as for :func:`~vidgen.layout.fit_text`. Place
     the chart below it: ``body = area.below(title, gap=0.45)``."""
     theme = theme or current_theme()
     header = region("header", area)
     grow = (PORTRAIT_TITLE_GROWTH if growth is None else growth) if orientation() == "portrait" else 1.0
-    title = fit_text(text, header.width, header.height, size=float(theme.size(size)) * grow, color=color, weight=BOLD, role="heading", theme=theme, balance=True)
+    title = fit_text(text, header.width, header.height, size=float(theme.size(size)) * grow, color=color, weight=BOLD, role="heading", theme=theme, balance=True, rich=rich)
     return place(title, header, fit="none", align="center")
 
 

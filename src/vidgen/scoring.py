@@ -143,7 +143,7 @@ def resolve(config: VideoConfig, name: str, variation: ThemeVariation | None = N
 def scene_theme(config: VideoConfig, music: bool | SceneMusic) -> ThemePlay | bool | None:
     """What a scene's ``music:`` asks of the themes: a :class:`ThemePlay` (play it from here),
     ``False`` (stop) or ``None`` (go on with the theme before)."""
-    if music is False:
+    if music is False or (isinstance(music, SceneMusic) and music.theme is False):
         return False
     if isinstance(music, SceneMusic) and music.theme is not None:
         return resolve(config, music.theme, music.variation)
@@ -152,7 +152,7 @@ def scene_theme(config: VideoConfig, music: bool | SceneMusic) -> ThemePlay | bo
 
 def uses_score(config: VideoConfig) -> bool:
     """Whether a scene plays a theme or a beat a motif (else nothing here changes the mix)."""
-    return any((isinstance(s.music, SceneMusic) and s.music.theme is not None) or any(b.motif is not None for b in s.beats) for s in config.scenes)
+    return any((isinstance(s.music, SceneMusic) and s.music.theme) or any(b.motif is not None for b in s.beats) for s in config.scenes)
 
 
 @dataclass
@@ -196,18 +196,16 @@ def theme_pieces(config: VideoConfig, scenes: Sequence[tuple[float, float]], tot
     return [p for p in done if p.end > p.start]
 
 
-def motif_time(project: Project, beat: BeatConfig, start: float, at: float | str) -> float:
-    """When a motif at ``at`` of a beat whose line starts at ``start`` begins: ``start``, ``end``
-    (its speech ends), a word (:func:`vidgen.sound_design.word_offset`) or a fraction of its speech."""
+def motif_time(project: Project, beat: BeatConfig, start: float, end: float, at: float | str) -> float:
+    """When a motif at ``at`` of a beat whose line is heard from ``start`` to ``end`` begins: ``start``,
+    ``end``, a word or a fraction of its speech (:func:`vidgen.sound_design.word_offset`)."""
     from vidgen.sound_design import word_offset
-    from vidgen.word_anchors import beat_words
 
     if at == "start":
         return start
-    if isinstance(at, str) and at != "end":
-        return start + word_offset(project, beat, at)
-    seconds, _ = beat_words(project, beat)
-    return start + (seconds if at == "end" else float(at) * seconds)
+    if at == "end":
+        return end
+    return start + word_offset(project, beat, at)
 
 
 def motif_pieces(project: Project, timings: Mapping[str, Any]) -> list[ThemePiece]:
@@ -221,7 +219,7 @@ def motif_pieces(project: Project, timings: Mapping[str, Any]) -> list[ThemePiec
             if beat is None or beat.motif is None:
                 continue
             motif: MotifCue = beat.motif
-            t = motif_time(project, beat, float(entry["start"]), motif.at)
+            t = motif_time(project, beat, float(entry["start"]), float(entry["end"]), motif.at)
             play = resolve(config, motif.theme, motif.variation, motif.gain)
             dip = config.score.motif_dip if motif.dip is None else motif.dip
             out.append(ThemePiece(play, t, t + motif.length, motif.fade_in, max(motif.fade_out, MIN_FADE), i, True, dip))
@@ -287,11 +285,9 @@ def _uses_template(play: ThemePlay) -> bool:
 def variant_score(path: Path, play: ThemePlay) -> MusicScore:
     """The score at ``path`` as ``play`` varies it: another tempo, its pitched tracks transposed,
     only some tracks (a kept track that ducked under a left-out one no longer ducks)."""
-    import yaml
+    from vidgen.studio.score_file import parse_music_score, read_score_data
 
-    from vidgen.studio.score_file import parse_music_score
-
-    data = yaml.safe_load(path.read_text(encoding="utf-8"))
+    data = read_score_data(path)
     if play.tempo is not None and isinstance(data, dict):
         data = {**data, "tempo": play.tempo}
     score = parse_music_score(data, str(path))
@@ -390,7 +386,7 @@ def _plays(config: VideoConfig) -> list[tuple[str, ThemePlay]]:
     """``(location, play)`` of every theme the scenes and beats name."""
     out = []
     for i, spec in enumerate(config.scenes):
-        if isinstance(spec.music, SceneMusic) and spec.music.theme is not None:
+        if isinstance(spec.music, SceneMusic) and spec.music.theme:
             out.append((f"scenes[{i}].music", resolve(config, spec.music.theme, spec.music.variation)))
         for j, beat in enumerate(spec.beats):
             if beat.motif is not None:
@@ -400,8 +396,9 @@ def _plays(config: VideoConfig) -> list[tuple[str, ThemePlay]]:
 
 def theme_problems(config: VideoConfig, root: Path | None) -> list[tuple[str, str]]:
     """``(location, message)`` problems of the themes: a name that is neither a theme, a bed nor a
-    project piece (did-you-mean), a source that does not exist, a variation of an audio file, a
+    project piece (did-you-mean), a source that does not exist or cannot be read, a variation of an audio file, a
     track or section its score does not have."""
+    from vidgen.media_check import read_audio
     from vidgen.music import BUILTIN_BEDS, is_bed
     from vidgen.music_pieces import is_score_source, piece_path, project_pieces
     from vidgen.studio import load_music_score
@@ -419,6 +416,10 @@ def theme_problems(config: VideoConfig, root: Path | None) -> list[tuple[str, st
                 found.append((f"score.themes.{name}.source", str(exc)))
         elif not (root / theme.source).is_file():
             found.append((f"score.themes.{name}.source", f"neither a built-in bed, a project piece nor a file: {theme.source}{_did_you_mean(theme.source, [*BUILTIN_BEDS, *project_pieces(root)])}"))
+        else:
+            _, problem = read_audio(root / theme.source)
+            if problem is not None:
+                found.append((f"score.themes.{name}.source", f"cannot read the music file {theme.source}: {problem}"))
     known = [*config.score.themes, *BUILTIN_BEDS, *project_pieces(root)]
     for where, play in _plays(config):
         if play.name not in config.score.themes and not is_bed(play.name) and play.name not in project_pieces(root):

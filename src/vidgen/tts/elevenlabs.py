@@ -21,6 +21,7 @@ from vidgen import httpapi
 from vidgen.config import VoiceConfig
 from vidgen.emotions import Prosody, named_cues
 from vidgen.errors import VidgenError
+from vidgen.tts.audio_reply import no_audio_error, refuse_non_audio
 from vidgen.voicesounds import is_tagged_voice
 
 API_URL = "https://api.elevenlabs.io/v1/text-to-speech/{voice_id}?output_format={output_format}"
@@ -59,9 +60,10 @@ class ElevenLabsProvider:
     """Synthesise speech with one ElevenLabs voice configuration, speaking with ``emotion``
     through ``voice_settings`` on models other than v3.
 
-    ``retries`` transient failures (HTTP 429/5xx, timeouts, dropped connections) are retried
-    with exponential backoff (``backoff * 2**attempt`` seconds, or the server's ``Retry-After``,
-    capped at ``max_wait``). ``sleep`` is injectable for tests.
+    ``retries`` transient failures (HTTP 429/5xx, ElevenLabs not reached) are retried with
+    exponential backoff (``backoff * 2**attempt`` seconds, or the server's ``Retry-After``,
+    capped at ``max_wait``); a request that was sent and got no answer is sent again once, with a
+    warning (it may be billed twice). ``sleep`` is injectable for tests.
     """
 
     name = "elevenlabs"
@@ -154,8 +156,11 @@ class ElevenLabsProvider:
         read_api_key()
 
     def synthesize(self, text: str, previous_text: str | None = None, next_text: str | None = None) -> bytes:
-        """Return the audio bytes for ``text``. Raises :class:`VidgenError` on any failure."""
-        return self._send(self.url(), self.request_body(text, previous_text, next_text), "audio/mpeg")
+        """Return the audio bytes for ``text``. Raises :class:`VidgenError` on any failure, also
+        for a successful reply that is not audio."""
+        audio, content_type = self._send(self.url(), self.request_body(text, previous_text, next_text), "audio/mpeg")
+        refuse_non_audio(audio, content_type, "ElevenLabs", read_api_key())
+        return audio
 
     def synthesize_timed(
         self, text: str, previous_text: str | None = None, next_text: str | None = None
@@ -164,14 +169,15 @@ class ElevenLabsProvider:
         endpoint): ``(audio, {characters, character_start_times_seconds,
         character_end_times_seconds})``, the timings ``None`` if the response has none. Raises
         :class:`VidgenError` on any failure."""
-        body = self._send(self.url(timestamps=True), self.request_body(text, previous_text, next_text), "application/json")
+        body, content_type = self._send(self.url(timestamps=True), self.request_body(text, previous_text, next_text), "application/json")
         try:
             doc = json.loads(body.decode("utf-8"))
             audio = base64.b64decode(doc["audio_base64"], validate=True)
         except (ValueError, KeyError, TypeError, binascii.Error):
-            raise VidgenError("ElevenLabs returned an unreadable with-timestamps response (no audio_base64)") from None
+            raise no_audio_error(body, content_type, "ElevenLabs", read_api_key()) from None
         if not audio:
             raise VidgenError("ElevenLabs returned an empty response")
+        refuse_non_audio(audio, "audio_base64", "ElevenLabs", read_api_key())
         alignment = doc.get("alignment")
         keys = ("characters", "character_start_times_seconds", "character_end_times_seconds")
         if not isinstance(alignment, dict) or not all(isinstance(alignment.get(k), list) for k in keys):
@@ -180,13 +186,15 @@ class ElevenLabsProvider:
             alignment = None
         return audio, alignment
 
-    def _send(self, url: str, payload: dict[str, Any], accept: str) -> bytes:
-        """POST ``payload`` to ``url`` with retries; the response body."""
+    def _send(self, url: str, payload: dict[str, Any], accept: str) -> tuple[bytes, str | None]:
+        """POST ``payload`` to ``url`` with retries; the response body and its ``Content-Type``."""
         data = json.dumps(payload).encode("utf-8")
-        return post_with_retries(
+        got: dict[str, str] = {}
+        body = post_with_retries(
             url, data, content_type="application/json", accept=accept, timeout=self.timeout,
-            retries=self.retries, backoff=self.backoff, max_wait=self.max_wait, sleep=self._sleep,
+            retries=self.retries, resends=1, backoff=self.backoff, max_wait=self.max_wait, sleep=self._sleep, response_headers=got,
         )
+        return body, got.get("content-type")
 
 
 def post_with_retries(
@@ -197,17 +205,19 @@ def post_with_retries(
     accept: str,
     timeout: float,
     retries: int,
+    resends: int = 0,
     backoff: float,
     max_wait: float,
     sleep: Callable[[float], None],
+    response_headers: dict[str, str] | None = None,
 ) -> bytes:
     """POST ``data`` to an ElevenLabs ``url`` with the API key from the environment; the
-    response body. Transient failures are retried ``retries`` times (``backoff * 2**attempt``
-    seconds or ``Retry-After``, at most ``max_wait``); every failure becomes a
-    :class:`VidgenError` without the key in it (shared by text to speech and speech to text;
-    the loop itself is :func:`vidgen.httpapi.post_with_retries`)."""
+    response body. Every failure becomes a :class:`VidgenError` without the key in it (shared by
+    text to speech and speech to text; :func:`vidgen.httpapi.post_with_retries` does the work and
+    describes the other parameters)."""
     key = read_api_key()
     return httpapi.post_with_retries(
         url, data, headers={"xi-api-key": key, "Content-Type": content_type, "Accept": accept}, service="ElevenLabs",
-        secret=key, timeout=timeout, retries=retries, backoff=backoff, max_wait=max_wait, sleep=sleep,
+        secret=key, timeout=timeout, retries=retries, resends=resends, backoff=backoff, max_wait=max_wait, sleep=sleep,
+        response_headers=response_headers,
     )

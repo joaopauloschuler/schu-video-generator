@@ -483,10 +483,12 @@ def _plan_effects(state: _SceneState, beat: _Beat) -> list[ActionConfig]:
     face and changes nothing the action set."""
     if any(act.action == "effect" for act in beat.input.actions):
         return []
-    for at, _, name, expression in sorted(_face_changes(state, beat)):
+    for at, k, name, expression in sorted(_face_changes(state, beat)):
         if expression in EXPRESSION_EFFECTS and name in state.present:
-            timing = {"at": at} if at > 0 else {}
-            return [ActionConfig.automatic({"action": "effect", "target": name, "to": EXPRESSION_EFFECTS[expression], **timing})]
+            effect = {"action": "effect", "target": name, "to": EXPRESSION_EFFECTS[expression]}
+            if at > 0 and k < len(beat.input.actions):
+                return [ActionConfig.automatic(effect, together_with=beat.input.actions[k])]
+            return [ActionConfig.automatic({**effect, **({"at": at} if at > 0 else {})})]
     return []
 
 
@@ -1049,13 +1051,12 @@ def _beat_seconds(project: Project, beat: BeatConfig) -> float:
 
 def _beat_words(project: Project, beat: BeatConfig) -> tuple[float, tuple[WordTime, ...]]:
     """A beat's narration length (its MP3's, else the word-count estimate) and its word times
-    from its start (the stored alignment, else estimated: :func:`~vidgen.speech.beat_word_times`),
+    from its start (:func:`~vidgen.word_anchors.beat_words`),
     each word as written (:attr:`~vidgen.config.BeatConfig.marked_text`)."""
-    from vidgen.speech import WordTime, beat_word_times
+    from vidgen.speech import WordTime
+    from vidgen.word_anchors import beat_words
 
-    seconds = _beat_seconds(project, beat)
-    spoken = project.spoken(beat) if beat.voice_sounds else None   # the audio also says the sounds
-    times = beat_word_times(project.audio_dir, beat.id, beat.text, 0.0, seconds, spoken, project.config.language)
+    seconds, times = beat_words(project, beat)
     marked = beat.marked_text.split()   # the words as written, *word* marks included (same count)
     if len(marked) == len(times):
         times = [WordTime(word, t.start, t.end) for word, t in zip(marked, times)]
@@ -1118,6 +1119,7 @@ def sound_reactions(project: Project, spec: SceneConfig, characters: Sequence[st
     heard, for each speaker that can emote and that no ``emote`` / ``react`` of the beat acts on.
     Needs the project's registry (a project session)."""
     from vidgen import registry
+    from vidgen.overlap import line_seconds
     from vidgen.voicesounds import VOICE_SOUNDS, beat_sound_spans
 
     if not any(beat.voice_sounds for beat in spec.beats):
@@ -1140,6 +1142,8 @@ def sound_reactions(project: Project, spec: SceneConfig, characters: Sequence[st
             seconds = joined[beat.id].body
             if span.start >= seconds:
                 continue   # heard only under the next line, or cut by it
+        else:
+            seconds = line_seconds(project, beat.id, seconds)
         at = round(min(max(span.start / seconds, 0.0), REACTION_AT), 3) if seconds > 0 else 0.0
         expression = VOICE_SOUNDS[span.kind].expression
         out.append(DirectedBeat(beat.id, tuple(
@@ -1173,6 +1177,7 @@ def stage_directions(
     (:func:`sound_reactions`) come first, seen as written too. Needs the project's registry (a
     project session) for the action names."""
     from vidgen import registry
+    from vidgen.overlap import line_seconds
 
     config = project.config
     sounds = sound_reactions(project, spec, characters)
@@ -1192,6 +1197,8 @@ def stage_directions(
         window = joined.get(beat.id)
         if window is not None and seconds:   # only what is heard before the next beat starts
             seconds, words = window.body, tuple(w for w in words if w.end <= window.body + 1e-6)
+        elif seconds:
+            seconds = line_seconds(project, beat.id, seconds)
         beats.append(BeatInput(beat.id, beat.marked_text, tuple(speakers), written, on, seconds, words, window is not None))
     if not reframe or stage is None:
         return _merged_directions(spec, sounds, plan_directions(spec.id, cast, beats, stage))

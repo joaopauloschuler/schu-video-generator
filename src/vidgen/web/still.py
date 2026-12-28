@@ -26,6 +26,7 @@ import numpy as np
 
 from vidgen.errors import VidgenError
 from vidgen.fileio import write_bytes_atomic
+from vidgen.output_guard import refuse_replacing_used_file
 from vidgen.project import Project
 from vidgen.web.entry import entry_of, entry_path, is_web_type
 from vidgen.web.inputs import design_width_of
@@ -293,9 +294,14 @@ def make_web_stills(
     args, background, scene_type = page_setup(project, preview, scene_id)
     fps, frames, (width, height) = int(args["fps"]), int(args["frames"]), args["size"]
     numbers = frame_numbers(moments, count, fps=fps, frames=frames, scene_id=scene_id)
-    paths = still_paths(numbers, fps=fps, scene_id=scene_id, out=out, default_dir=project.exports_dir / "stills")
-    if sheet is not None and sheet.suffix.lower() not in (".png", ".jpg", ".jpeg"):
-        raise VidgenError(f"--sheet {sheet}: give a .png or .jpg file")
+    default_dir = project.exports_dir / "stills"
+    paths = still_paths(numbers, fps=fps, scene_id=scene_id, out=out, default_dir=default_dir)
+    if out is not None and out.resolve() != default_dir.resolve():   # the MCP tool names the default folder too
+        refuse_replacing_used_file(project, *paths, option="--out")
+    if sheet is not None:
+        if sheet.suffix.lower() not in (".png", ".jpg", ".jpeg"):
+            raise VidgenError(f"--sheet {sheet}: give a .png or .jpg file")
+        refuse_replacing_used_file(project, sheet, option="--sheet")
     sheet_cols = sheet_columns(len(numbers), columns) if sheet is not None else 0
     params = args["params"]
     entry = entry_of(params)

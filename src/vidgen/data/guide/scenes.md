@@ -12,14 +12,17 @@ project's own scene types, in its theme).
 |---|---|---|
 | the title, who made it | `title` | `title`, `subtitle`, `kicker`, `highlight`, `icon` |
 | a new section | `chapter` | `number`, `title`, `subtitle`, `icon` |
-| one statement or question, big | `text_card` | `text`, `color` |
+| one statement or question, big | `text_card` | `text`, `color`, `highlight` (key words that turn a color when the voice says them), `build: sentences` (one sentence per beat, each in its final place) |
 | a few points, in order | `bullets` | `heading`, `items`, `numbered`, `dim_previous` |
 | a set of things (features, parts, options) | `icon_grid` | `heading`, `items`, `groups`, `highlight`, `icon_color` |
+| a question the viewer answers before you do (a quiz, a check, a hook) | `quiz` | `question`, `options` (2-4), `answer` (its number from 1, or its text), `explanation`; at least 2 beats; a pause of 3-5 s on the beat before the last gives time to think, with a countdown; on the page of `vidgen player` the viewer answers with buttons |
 | A vs B, before / after, pros / cons | `comparison` | `heading`, `columns`, `verdict`, `vs`, `reveal` |
-| exact values to compare across attributes | `table` | `title`, `header`, `rows`, `number_format` |
-| what happened when | `timeline` | `heading`, `events`, `spacing`, `highlight`, `now` |
+| exact values to compare across attributes | `table` | `title`, `header`, `rows` (unquoted yes / no: check / x mark), `number_format`, `highlight` ("col:Pro" or "row:Export": a band in a last step), `data` (a CSV file instead of `header` and `rows`) |
+| what happened when | `timeline` | `heading`, `events` (date, title, text, icon; until: a period's end, drawn as a bar), `spacing` (proportional: gaps match the years; needed for until), `highlight`, `now` |
 | how parts connect, decisions, architecture | `diagram`, `flowchart` | `heading`, `nodes`, `edges`, `highlight`, `direction` |
-| something moving through stages | `process` | `heading`, `stages`, `input`, `output`, `loop`, `token_label` |
+| something moving through stages; a cycle on a ring (`layout: circle`) | `process` | `heading`, `stages`, `input`, `output`, `loop`, `token_label`; in a circle `center` (a text in the middle) |
+| who sends what to whom, in order: requests and replies between people, services or devices | `sequence` | `heading`, `participants` (2-5: id, label, icon), `messages` ("a -> b: text", "a --> b: text" a reply, "a -> a: text"; always in quotes), `reveal`, `highlight` |
+| what people write to each other: a chat, a scam message, a support case, a dialogue in short lines | `chat` | `title`, `people` (1-6: id, label, icon, side; the first at the left, the others at the right), `messages` ("bank: text", always in quotes; or from, text, typing: true for three dots first), `highlight` ("message3": a last step) |
 | a neural network | `network` | `heading`, `layers`, `connect`, `highlight` |
 | architecture in 3D: servers, databases, layered stacks, data flow (isometric blocks) | `iso_diagram` | `heading`, `blocks` (in order; one with layers, bottom up, is a stack), `edges`, `groups`, `arrange` |
 | a cell in true scale: organelles, membranes, ribosomes; zooming from tissue to one molecule (cell biology) | `cell` | `title`, `cell`, `contents` (typical: the textbook cell), `objects` (kind, at in µm, in, on, count, coat, style; molecules: state, faces, membrane), `view`, `labels`; animal, plant or bacterium; the actions zoom_to, motor_walk, endocytosis, exocytosis; with a `gene`: transcribe, export, translate, to_golgi, secrete (its products' route, the camera following) |
@@ -37,23 +40,33 @@ project's own scene types, in its theme).
 | a signalling pathway: ligands, receptors, kinase cascades, second messengers, genes, in compartment bands, SBGN-style (arrows, T-bars, P marks); a signal spreading, inhibitors, knockouts, drugs | `pathway` | `title`, `template` (gpcr_camp_pka, rtk_ras_mapk, pi3k_akt), `nodes` (id, kind, label, in, gene, state, marks, role), `edges` (a -> b activates, a -o b catalyses, a => b translocates, an arrow with a bar inhibits, or {from, to, type, effect, site, feedback, label}), `remove`, `species`, `direction`; the actions signal, inhibit, knockout, drug, amplify, focus |
 | molecules up close: DNA, RNAs, nucleosomes, receptors, channels, pumps, ATP synthase, ions (nm, notation checked); transport, diffusion, osmosis, action potentials | `molecule` | `title`, `membrane` (none, plasma, inner_mitochondrial, thylakoid…), `molecules` (kind, at in nm, in, state, faces, gene, protein, parts, transporter, modifications…), `solutes`, `potential`, `species`, `compartment`; the actions set_state, transport, diffuse, osmosis, action_potential; or a `gene` (codons, introns, signal_peptide, sequence…) whose expression the actions transcribe, cap, splice, polyadenylate, export, translate, target_er, glycosylate, fold show up close |
 | one number that matters | `stat` | `value`, `label`, `comparison`, `context`, `prefix`, `suffix`, `unit` |
-| categories compared by size | `bar_chart` | `title`, `labels`, `values`, `unit`, `highlight`, `caption`, `changes`, `sort` |
-| change over time, trends | `line_chart` | `title`, `x`, `series`, `x_label`, `y_label`, `changes` |
+| ranges side by side: salaries, temperatures, a plan of tasks from start to end date (a Gantt chart) | `ranges` | `rows` (label, from, to, mark, icon, color; 1-12, one per beat; all numbers or all dates), `heading`, `now` (a date: a line across the rows), `unit`, `x_label`, `show_values`, `highlight`, `reveal: all` |
+| how one number becomes another: gross to net pay, revenue to profit | `waterfall` | `start` (label, value), `steps` (1-8, one per beat: label and change, e.g. -620; or label and subtotal: true, a full bar), `total` (label; value is optional and must be the exact sum), `heading`, `unit` (with `"%"` a change reads −5 pp; `points_unit: "%"` keeps the %), `highlight` (a label), `reveal: all` |
+| two to six key numbers together (a year in numbers, KPIs) | `stats` | `items` (value, label, prefix, suffix, unit, icon, comparison; one per beat), `heading`, `highlight` |
+| ordered layers or stages: a pyramid (needs, priorities, kinds of evidence) or a funnel (visits, sign-ups, sales) | `levels` | `shape` (pyramid, funnel), `levels` (label, value, text, icon, color; top to bottom, 2-7, one per beat), `heading`, `rates: true` (funnel: the share that reaches the next level, computed), `widths: values`, `reveal_from`, `highlight` |
+| categories compared by size | `bar_chart` | `title`, `labels`, `values`, `unit`, `highlight`, `caption`, `changes`, `sort`, `reference_lines`, `difference` ({from: "2021", to: "2024", show: percent}: a bracket with the computed +45%; or value, both); 2 to 4 bars side by side per category: `series` (name, values, color) instead of `values`; `data` (a CSV file instead of the lists) |
+| what each total is made of (revenue by product, energy mix) | `bar_chart` | `labels`, `series`, `stack: true` (values and totals) or `stack: percent` (every bar 100 %), `reveal: per_beat`, `highlight` (a series) |
+| change over time, trends | `line_chart` | `title`, `x` (numbers, names or dates such as 2024-03-15, which stand at their true distances), `x_spacing` (even: equal distances), `series` (null for a missing value: a gap in the line), `x_label`, `y_label`, `changes`, `reference_lines`, `events` and `periods` (a labelled moment or shaded span), `forecast_from` (dashed from there on), `stops` (each beat draws the lines on to the next of these x), `data` (a CSV file instead of `x` and `series`) |
 | a relationship between two measures | `scatter` | `title`, `series`, `trend`, `highlight`, `x_label`, `y_label` |
-| how values are distributed | `histogram` | `title`, `values`, `bins`, `mean`, `median`, `highlight` |
+| how values are distributed | `histogram` | `title`, `values`, `bins`, `mean`, `median`, `mean_label`, `median_label`, `highlight` |
+| how the spread of values differs between groups: median, quartiles, outliers | `box_plot` | `groups` (1-8, one per beat: name and values, at least 5; or name and summary: {min, q1, median, q3, max}; the same kind for all), `title`, `x_label`, `unit`, `highlight` (a name), `explain: true` (labels whisker, median, quartiles and outlier on the first box; in another language set `median_label`, `quartiles_label`, `whisker_label`, `outlier_label`), `show_points`, `quartiles` (inclusive, exclusive) |
 | measurements and models on scientific axes: log, symlog, reversed or broken axes with units, 10ⁿ and SI prefixes, panels sharing an axis, orbits at an equal aspect; data inline or from a CSV | `plot` | `title`, `series` (name, x and y or points, style, dashed), `data` (a CSV, units in its headers: "time (s)"), `x` / `y` (label, unit, scale, min, max, reversed, format, breaks), `panels`, `aspect` |
 | error bars, fitted curves with parameters ± errors and R², confidence bands, residuals, histograms with a fitted distribution or a peak over a background, labels and reference lines on data | `plot` | `series` (y_err / x_err with error: sd, sem, ci95, range; or values with bins: a histogram), `fits` (series, model, band, residuals), `annotations` (label, arrow, hline, vline, xrange, yrange, note); the actions fit, annotate |
 | a simulation drawn as it runs: an oscillator, an orbit's energy, predator and prey, the logistic map, a random walk, events arriving | `plot` | `models` (ode with equations, initial, params, t, method rk4 / rk45 / leapfrog; recurrence; random_walk; poisson; function), series naming their columns (x: t, y: x) with readout, trail; `rescale`; the actions grow, zoom (x, y) |
-| parts of a whole (≤ 6 parts) | `pie` | `title`, `labels`, `values`, `donut`, `highlight`, `other_below` |
+| parts of a whole (≤ 6 parts) | `pie` | `title`, `labels`, `values`, `donut`, `highlight`, `other_below`, `data` (a CSV file instead of the lists), `unit: "%"` (values are percentages, shown as written), `rest: "Everything else"` (adds what is missing to 100) |
+| a risk or share people can count: "9 in 100 people", with and without a treatment | `icon_array` | `title`, `total` (1-1000), `groups` (1-4: count, label; whole numbers, no overlap; one per beat) or `compare` (2-3 panels: label, groups), `icon`, `rest_label` |
 | a matrix (correlations, hours x days) | `heatmap` | `title`, `rows`, `columns`, `values`, `highlight` |
-| where in the world | `map` | `title`, `view`, `steps`, `values`, `pins`, `arcs` |
-| a photo or illustration | `image` | `path`, `generate`, `caption`, `fit`, `ken_burns` |
-| a user interface, a web page | `screenshot` | `path`, `steps`, `frame`, `url`, `caption` |
-| footage, a screen recording | `video_clip` | `path`, `steps`, `trim`, `fit_duration`, `region`, `mute`, `fade: false` (hard cut), `match_previous` (no flash where a take continues the one before), `continues: true` (trims a take made with continue_frames), `fade_out` (fades the last seconds to black with `fade: false`), `title_over` (`title` over the footage with a soft shadow and no plate, using start, end and fade with `region: bleed`) |
+| where in the world, a journey through several places | `map` | `title`, `view`, `steps`, `values`, `pins`, `arcs`, `route` (through: pin labels and [lon, lat] bends, icon; leg i at beat i) |
+| a photo or illustration, the parts of a picture named one per beat | `image` | `path`, `generate`, `caption`, `fit`, `ken_burns`, `redact`, `labels` (up to 10: text, at: [x, y] in 0-1 of the picture, side: left / right; not with `fit: cover` or `ken_burns`) |
+| two to six photos with a label each: places, people, products | `photos` | `items` (path, label, fit: cover / contain, focus: the point kept when cut), `layout` (grid: together, one more per beat; slideshow: one after another, large), `heading`, `highlight` (grid: dims the others) |
+| one view before and after, two pictures in the same place with a divider that slides between them | `image_compare` | `before` (path, label), `after` (path, label, focus: the point kept when cut to the shape of before), `direction` (horizontal, vertical), `steps` (one per beat: before, after, or the share 0-1 that still shows before), `heading` |
+| a user interface, a web page, how to use an app (a mouse cursor clicks, screens change, text is typed) | `screenshot` | `path`, `steps` (callouts; `click`: [x, y]; `path`: the next screen; `type` with `at`: the field), `frame`, `url`, `caption`, `redact` (hides areas in every picture), `pointer_sounds` |
+| footage, a screen recording | `video_clip` | `path`, `steps` (at: the second of the file a beat starts at; freeze), `pace` (hold, fit), `trim`, `redact` (hides areas), `fit_duration`, `region`, `mute`, `fade: false` (hard cut), `match_previous` (no flash where a take continues the one before), `continues: true` (trims a take made with continue_frames), `fade_out` (fades the last seconds to black with `fade: false`), `title_over` (`title` over the footage with a soft shadow and no plate, using start, end and fade with `region: bleed`) |
 | simple 3D: shapes, labels and character stand-ins seen by a camera that stands still or moves on words (orbit, push in, fly to an object), objects that move, turn, appear, glow and walk on words, groups that move together | `3d` | `title`, `objects` (id, shape: box, sphere, cylinder, cone, torus, plane, arrow, label, group, standin; size, color, position, rotation in degrees, spin in degrees per second, parent, text, to, visible, name, voice, screen_size), `floor`, `camera` (position, look_at: a point or an object id, fov), `light` (ambient, sun, sun_from, color), `background`, `guide_passes` (depth / outline / mask videos of the 3D picture beside its clip, off by default; true or all for all three, or one name, a comma list such as depth,mask or a list, read like the render option --guide-passes), `depth_range`; the actions camera_orbit, camera_dolly, camera_fly_to, camera_look_at, camera_move, object_move, object_path, object_rotate, object_spin, object_scale, object_show, object_hide, object_highlight, object_walk, object_face |
 | a picture or animation no built-in draws, written yourself in HTML, CSS and JavaScript: a bespoke layout, CSS or SVG animation, a canvas drawing, your own three.js scene (`vidgen guide web`) | `web` | `page` (an HTML file of the project: any HTML, CSS, JavaScript) or `script` (a JavaScript module drawn on one canvas), `region` (bleed, body), `title`, `data` (values for the page); CSS animations, requestAnimationFrame, timers and the page's frame hook all follow the video's time; no internet while rendering |
 | space with no code: a sky, a sun, planets with rings and air, craft on a real transfer, a black hole, a jump to warp, giant ships, planes over sea, ground and clouds, a descent from orbit, camera moves on bar lines; true positions and timing from orbit data (`vidgen guide space-scenes`) | `space` | `sky`, `sun`, `bodies` (name, world or type, at, radius), `orbits` (the orbit scene's words), `scale`, `light`, `craft` (kind, fly), `phenomena` (kind), `camera` (move, subject, over in seconds or bars, cut), `finish`, `music` (track, pulse / glow / glint), `title`, `end_card`, `script` (your code); a surface scene: `world` (planet, at, sun, air, sea, land, clouds), `flights`; `craft` (with plane, hull, parts, effects); `flash` |
 | a quotation | `quote` | `text`, `author`, `source` |
+| what a paper, a law or an article says, word for word: a passage whose key words are marked one after another | `excerpt` | `text` (the passage; about 200 characters read best), `marks` (words exactly as in the text, one per step; or text, style: highlight / underline, color, occurrence), `source`, `title`; over 40 words add lint_ignore: [max_words] |
 | a formula that transforms | `equation` | `latex`, `terms`, `caption` |
 | a derivation with reasons | `equation_derivation` | `title`, `steps`, `colors`, `result` |
 | a worked calculation with units and significant figures: a formula, the values put in with their units, the result (orbital speed, half-life, a photon's energy in eV) or an exact probability (2/3 × 1/25 × 1/4 = 1/150); chains of results | `calculation` | `symbols` (name, value with its unit, or constant: G, meaning, source; from_scene: an earlier scene's result; mass / lifetime / width: a particle's PDG value, mass: pi+), `calculations` (name, expr, unit, convert, sig, format); the actions substitute, compute, convert |
@@ -77,15 +90,27 @@ project's own scene types, in its theme).
 | a cartoon's title card, "Later that day…", "The End" | `card` | `text`, `subtitle`, `style`, `color`, `sting` |
 | thanks, links, call to action | `end_card` | `title`, `lines`, `icon`, `logo` |
 
+`bullets`, `text_card`, `table`, `comparison`, `quiz` and `diagram` (labels of nodes and edges) draw `$formula$` (LaTeX),
+`` `code` `` and `**bold**` inside their text: `'The area is $\pi r^2$'` (in double quotes write `\\pi`).
+`$5 to $10` stays money. Other scene types show these marks as written, and `vidgen validate` warns.
+
 How beats drive scenes: each type splits its content into **reveal steps** and plays step *i*
-at beat *i* (more steps than beats: spread evenly; more beats: the last ones hold). Types with
+at beat *i* (more steps than beats: spread evenly; more beats: the last ones hold). **An intro sentence
+over a list needs `reveals: 0`** (`{text: "You get three things back.", reveals: 0}`), or every item comes
+one beat early; that beat then shows the `heading` / `title`, so give the scene one. `reveals: N` shows N
+steps in a beat; beats without it share the rest. Not on `3d`, `web`, `space`, `orbit`, `stage`, `quiz`,
+`calculation`, `text_card`, `video_clip`, `terminal`, `terminal_compare`, `karyotype`, `linkage_map`. Types with
 per-beat data (`code_walkthrough`, `terminal`, `equation_derivation`, `screenshot`, `video_clip`, `map`)
 take a `steps` list, entry *i* for beat *i*: write as many steps as beats (`code_morph`:
 one of its `versions` per beat). A `highlight` param
-adds a last step that marks one thing and dims the rest, so give it its own beat. Silent
+adds a last step that marks one thing and dims the rest. With as many beats as items it shares
+the last beat (as `loop`, `verdict`, `trend` and `passes` do); give it its own beat for more time. Silent
 scenes have a `duration` instead of beats (show each chapter card for about 3.5 s, `duration: 3.5`, so viewers can read the number
 and title). Every header-band type
 accepts `heading` and `title` alike.
+A very small `stat` value is written as a power of ten (`value: 1.6e-19` shows 1.6 × 10⁻¹⁹) unless `decimals` is set.
+Chart, table, plot, `stat`, `stats`, `levels`, `ranges`, `waterfall` and `box_plot` numbers follow `language:` (`1.234,5` in German; `number_marks: english` keeps `1,234.5`); target names stay English (`point:a@0.5`).
+Hebrew and Arabic text is drawn in reading order; the layouts themselves stay left to right.
 
 For `terminal_compare`, give each side a label and its own `steps` or project-relative `path`.
 A UTF-8 prompt log (default prompt `"$ "`, including the space) records all output as `stdout`
@@ -109,6 +134,16 @@ Minimal snippets (copy, then adapt):
   type: text_card
   params: {text: "Do we need all those parameters?", color: highlight}
   beats: [{text: "So do we really need all of them?"}]
+- id: finding   # one sentence per beat; words the voice says another way ("77%") have their color from the start
+  type: text_card
+  params:
+    text: "Most weights are never used. We removed 77% of them. The answers stayed correct."
+    build: sentences
+    highlight: [never used, "77%", {text: "correct", color: tertiary}]
+  beats:
+    - text: "Most of a model's weights are never used."
+    - text: "So we took seventy-seven percent of them away."
+    - text: "And the answers stayed correct."
 - id: steps
   type: bullets
   params:
@@ -146,6 +181,16 @@ Minimal snippets (copy, then adapt):
     - text: "A monolith ships as one piece."
     - text: "Microservices multiply the moving parts."
     - text: "So start simple, and split later."
+- id: check
+  type: quiz
+  params:
+    question: "Which planet is hottest?"
+    options: ["Mercury", "Venus", "Mars"]           # 2-4, in quotes; cards A, B, C
+    answer: 2                                       # from 1: option2, B (or its text, "Venus")
+    explanation: "Its CO2 traps heat"
+  beats:                                            # the answer comes in the last beat, never before
+    - {text: "Which planet is the hottest?", pause: 4}   # 4 s to think, with a countdown
+    - text: "Venus. Its thick air traps the heat."
 - id: results
   type: table
   params:
@@ -205,6 +250,60 @@ Minimal snippets (copy, then adapt):
     - text: "At checkout, the order is paid."
     - text: "The warehouse packs it."
     - text: "And a courier brings it to your door."
+- id: water
+  type: process
+  params:
+    heading: "The water cycle"
+    layout: circle                                  # one beat per stage and one for the way back to stage 1
+    center: "Powered by the sun"
+    stages: [{label: "Evaporation", icon: sun}, {label: "Condensation", icon: cloud}, {label: "Rain", icon: cloud-rain}, {label: "Runoff", icon: waves-horizontal}]
+  beats:
+    - text: "The sun turns sea water into vapour."
+    - text: "High up, the vapour cools into clouds."
+    - text: "The drops fall as rain."
+    - text: "Rivers carry the water back to the sea."
+    - text: "And it all starts again."
+- id: login
+  type: sequence
+  params:
+    heading: "How a login works"
+    participants:                                   # left to right, 2-5
+      - {id: app, label: "App", icon: smartphone}
+      - {id: auth, label: "Auth server", icon: lock}
+      - {id: db, label: "Database", icon: database}
+    messages:                                       # one per beat; in quotes: YAML reads a bare "a: b" as a mapping
+      - "app -> auth: Email and password"
+      - "auth -> db: Find the user"
+      - "db --> auth: Password hash"                # dashed: a reply
+      - "auth -> auth: Compare the hashes"          # to itself: a loop
+      - "auth --> app: Session token"
+  beats:
+    - text: "The app sends the email and password."
+    - text: "The server looks the user up."
+    - text: "The database returns the stored hash."
+    - text: "The server compares the two hashes."
+    - text: "They match, so the app gets a session token."
+- id: scam
+  type: chat
+  params:
+    title: "How a bank scam starts"
+    people:                                         # 1-6; the first at the left, the others at the right
+      - {id: bank, label: "Unknown number", icon: phone}
+      - {id: you, label: "You", icon: user}
+    messages:                                       # one per beat; in quotes: YAML reads a bare "a: b" as a mapping
+      - "bank: Your account is locked. Reply now."
+      - "you: Oh no! What do I do?"
+      - {from: bank, text: "Send me the code we texted you.", typing: true}   # three dots first
+      - "you: Here it is: 481 502"
+      - "bank: Thank you. All safe now."
+    highlight: message3                             # a last step: the rest dims
+  beats:
+    - text: "The message sounds urgent."
+    - text: "You answer before you think."
+    - text: "Then they ask for the code."
+    - text: "You send it."
+    - text: "And they are in your account."
+    - text: "No bank asks for that code."
 - id: mlp
   type: network
   params:
@@ -709,6 +808,72 @@ guide science` and `docs/COOKBOOK-SCIENCE-CHARTS.md` (example: `examples/radioac
   beats:
     - text: "Almost three in four developers now use AI tools."
     - text: "Two years ago, it was not even half."
+- id: year
+  type: stats
+  params:
+    heading: "2025 in four numbers"
+    items:                       # 2-6, one per beat; labels must differ
+      - {value: 4.2, prefix: "$", suffix: "M", label: "Revenue", comparison: {value: 3.1, label: "2024", delta: percent}}
+      - {value: 18400, label: "Customers", icon: users}
+      - {value: 96, suffix: "%", label: "Retention"}
+      - {value: 2.1, unit: h, label: "Reply time", comparison: {value: 5, better: lower}}
+    highlight: "Revenue"         # a last step: the others dim
+  beats:
+    - text: "We earned four point two million dollars."
+    - text: "Eighteen thousand customers trust us."
+    - text: "Almost all of them stay."
+    - text: "And they get an answer in two hours."
+    - text: "Revenue is up by a third."
+- id: sales
+  type: levels
+  params:
+    shape: funnel                # or pyramid (appears from the bottom up)
+    heading: "From visit to sale"
+    levels:                      # 2-7, top to bottom, one per beat; labels must differ
+      - {label: "Visitors", value: 12000}
+      - {label: "Sign-ups", value: 1800, icon: user}
+      - {label: "Paying", value: 240, text: "after the trial"}
+    rates: true                  # computed: 15%, 13.3%
+    highlight: "Paying"          # a last step: the others dim
+  beats:
+    - text: "Twelve thousand people visit in a month."
+    - text: "Fifteen percent of them sign up."
+    - text: "And about one in eight of those pays."
+    - text: "Those two hundred and forty pay for everything else."
+- id: renovation
+  type: ranges
+  params:
+    heading: "Kitchen renovation"
+    rows:                        # 1-12, one per beat; all dates or all numbers ({from: 31000, to: 47000})
+      - {label: "Demolition", from: 2026-03-01, to: 2026-03-14}   # to is included; also 2026-03 or "2026"
+      - {label: "Plumbing", from: 2026-03-10, to: 2026-04-05, icon: droplet, mark: 2026-03-31}   # mark: a tick
+      - {label: "Tiles", from: 2026-04-06, to: 2026-04-20}
+    now: 2026-03-20              # dates only
+    highlight: "Plumbing"        # a last step: the others dim
+  beats:
+    - text: "The old kitchen comes out in two weeks."
+    - text: "The new pipes overlap with that."
+    - text: "The tiles wait for the pipes."
+    - text: "So the plumber decides when we are done."
+- id: pay
+  type: waterfall
+  params:
+    heading: "From gross to net"
+    unit: " €"
+    start: {label: "Gross", value: 4000}
+    steps:                       # 1-8, one per beat
+      - {label: "Income tax", change: -620}
+      - {label: "Social security", change: -810}
+      - {label: "Child benefit", change: 250}   # {label: "Taxable", subtotal: true} draws a full bar
+    total: {label: "Net", value: 2820}   # value: checked against the sum; leave it out for rounded numbers
+    highlight: "Social security"   # a last step: the others dim
+  beats:
+    - text: "Your contract says four thousand euros."
+    - text: "Income tax takes six hundred and twenty."
+    - text: "Social security takes even more."
+    - text: "Child benefit gives a little back."
+    - text: "That leaves two thousand eight hundred and twenty."
+    - text: "The biggest cut is not the tax."
 - id: speed
   type: bar_chart
   params: {title: "Render time per minute", labels: ["480p", "1080p", "4K"], values: [0.4, 2.6, 9.8], unit: " min", caption: "Measured on 2 CPUs"}
@@ -734,12 +899,41 @@ guide science` and `docs/COOKBOOK-SCIENCE-CHARTS.md` (example: `examples/radioac
     values: [62, 48, 31]
     changes: [[58, 66, 30], [55, 72, 41]]   # the values at each later step; bars grow / shrink
     sort: true                              # and re-sort, largest first
+    reference_lines: [{value: 50, label: half}]   # dashed line at 50; target line:half
     unit: "%"
   beats:
     - text: "In the first survey, Python led."
     - text: "A year later Rust overtook it."
     - text: "Then Go climbed as well."
       actions: [{reveal: change2, at: "@climbed"}]   # change 2 on that word
+- id: speedup
+  type: bar_chart
+  params:
+    title: "Render time per minute"
+    labels: ["480p", "1080p", "4K"]
+    series: [{name: before, values: [0.6, 3.1, 14.2]}, {name: after, values: [0.4, 2.6, 9.8]}]   # grouped bars, a legend
+    unit: " min"
+    reveal: per_beat                        # one series per beat
+    highlight: after                        # the last step dims the other series
+  beats:
+    - text: "This is how long a render took before."
+    - text: "And this is how long it takes now."
+      actions: [{highlight: "bar:after@4K", style: box, at: "@now"}]   # targets series:after, bar:after@4K
+    - text: "Every resolution got faster."
+- id: energy_mix
+  type: bar_chart
+  params:
+    title: "Electricity by source"
+    labels: ["2010", "2020", "2030"]
+    stack: percent                          # shares, every bar 100 %; true: values, with totals over the bars
+    series: [{name: Coal, values: [40, 35, 22]}, {name: Gas, values: [22, 23, 20]}, {name: Renewables, values: [20, 29, 46]}]
+    reveal: per_beat                        # targets as with grouped bars: series:Gas, bar:Gas@2030
+    highlight: Renewables
+  beats:
+    - text: "Coal made almost half of the electricity, and its share falls."
+    - text: "The share of gas shrinks a little."
+    - text: "Renewables fill the rest."
+    - text: "By 2030 they make more than half."
 - id: training
   type: line_chart
   params:
@@ -752,6 +946,33 @@ guide science` and `docs/COOKBOOK-SCIENCE-CHARTS.md` (example: `examples/radioac
     - text: "Here is the loss over four epochs."
       actions: [{trace: "series:loss", to: 3, at: "@four"}]   # a cursor dot with the value sweeps the line
     - text: "With pretraining it starts far lower."
+- id: demand
+  type: line_chart
+  params:
+    title: "Power demand of data centres"
+    x: ["2020", "2021", "2022", "2023", "2024", "2026", "2028", "2030"]
+    series: {demand: [270, 290, 320, 350, 415, 560, 740, 945]}
+    unit: " TWh"
+    periods: [{from: 2020-03, to: 2021-06, label: "lockdowns"}]   # shaded; a step of its own
+    events: [{at: 2022-11-30, label: "ChatGPT"}]                  # dashed vertical line; the next step
+    forecast_from: 2024                                           # dashed from 2024 on
+  beats:
+    - text: "Demand was already growing."
+    - text: "The lockdowns moved our lives online."
+    - text: "Then came ChatGPT."
+    - text: "And by the end of the decade it may double again."
+      actions: [{reveal: forecast, at: "@decade"}]   # without it the forecast is drawn with the line
+- id: wave
+  type: line_chart
+  params:
+    title: "New cases per week"
+    x: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+    x_label: week
+    series: {cases: [12, 30, 75, 160, 290, 410, 380, 220, 90, 35]}
+    stops: [4]                              # beat 1 draws up to week 4, beat 2 the rest; the axes fit all the data
+  beats:
+    - text: "For four weeks the numbers climb."
+    - text: "In week six they peak, and then the wave breaks."
 - id: size_vs_accuracy
   type: scatter
   params:
@@ -776,6 +997,41 @@ guide science` and `docs/COOKBOOK-SCIENCE-CHARTS.md` (example: `examples/radioac
   beats:
     - text: "Most requests finish fast."
     - text: "Half of them in under thirty milliseconds."
+- id: delivery
+  type: box_plot
+  params:
+    title: "Delivery times"
+    x_label: "minutes"
+    explain: true                # for viewers who do not know box plots: names the parts of the first box
+    groups:                      # 1-8, one per beat; or {name: Van, summary: {min: 12, q1: 28, median: 34, q3: 40, max: 95}} for all
+      - {name: "Van", values: [12, 22, 25, 28, 30, 31, 33, 35, 36, 38, 41, 44, 48, 95]}
+      - {name: "Bicycle", values: [14, 15, 17, 18, 18, 19, 20, 21, 22, 24, 40]}
+    highlight: "Bicycle"         # a last step: the others dim
+  beats:
+    - text: "Half of the van's deliveries take between twenty-eight and forty minutes."
+    - text: "The bicycle is faster, and it varies less."
+    - text: "So you can rely on it."
+```
+
+Numbers that are in a CSV file are not copied into the config: `data` in a `bar_chart`, `line_chart`, `pie`
+or `table` names the file, its columns (by header) and the rows. The cells hold the number alone (no `%`, no
+currency); `decimal: "."` or `decimal: ","` settles one that can be read in two ways (`1,234`):
+
+```yaml
+# data
+- id: sales
+  type: line_chart
+  params:
+    title: "Sales"
+    data: {file: assets/sales.csv, x: Month, series: [Revenue, {column: Cost, name: Costs, color: accent}], last: 6}
+  beats:
+    - text: "Revenue rises."
+    - text: "Costs follow slowly."
+- id: europe
+  type: table
+  params: {data: {file: assets/sales.csv, columns: [Month, Revenue], where: {Region: EU}}}   # bar_chart, pie: {file, labels, values}
+  beats:
+    - text: "These are the months in Europe."
 ```
 
 Scientific plots and worked calculations (the craft: `vidgen guide science`):
@@ -1244,6 +1500,19 @@ and contrasts are left alone ("photons do not leave tracks" is fine).
   beats:
     - text: "Most visits come from phones."
     - text: "More than half of them."
+- id: migraine
+  type: icon_array
+  params:
+    title: "Headaches in 100 adults"
+    total: 100                                      # 2.5 in 100: count: 5 with total: 200
+    groups:                                         # one per beat; an icon is in one group at most
+      - {count: 9, label: "have migraines"}
+      - {count: 27, label: "have other headaches"}
+    rest_label: "have neither"
+    # instead of groups: compare: [{label: "Without vaccine", groups: [...]}, {label: "With vaccine", groups: [...]}]
+  beats:
+    - text: "Of a hundred adults, nine have migraines."
+    - text: "Another twenty-seven have other headaches."
 - id: busy
   type: heatmap
   params:
@@ -1268,7 +1537,9 @@ and contrasts are left alone ("photons do not leave tracks" is fine).
     - text: "Then we opened in London."
 ```
 
-Pictures, screenshots, clips and simple 3D (the 3D craft: `vidgen guide 3d`):
+Pictures, screenshots, clips and simple 3D (the 3D craft: `vidgen guide 3d`). Look at every
+screenshot and recording for names, e-mail addresses, keys and faces, and hide them with `redact`
+(`style: pixelate` can be guessed from: leave the default `solid` for secrets):
 
 ```yaml
 # pictures and media
@@ -1280,22 +1551,77 @@ Pictures, screenshots, clips and simple 3D (the 3D craft: `vidgen guide 3d`):
   type: image
   params: {path: assets/lab.png, caption: "The training cluster"}
   beats: [{text: "Everything ran on this machine."}]
+- id: rack
+  type: image
+  params:
+    path: assets/lab.png
+    labels:                                         # the picture first, then one per beat
+      - {text: "Fan", at: [0.3, 0.2]}               # at: [x, y] in 0-1 of the picture, 0,0 = top left
+      - {text: "Power supply", at: [0.7, 0.8], side: right}
+  beats:
+    - text: "This is one of the machines."
+    - text: "The fan sits at the top."
+    - text: "The power supply is at the bottom."
+- id: valley
+  type: photos
+  params:
+    heading: "One valley, three views"
+    items:                                          # 2-6, one per beat; the same file may come twice
+      - {path: assets/valley.jpg, label: "The peak", focus: [0.2, 0.5]}   # focus: kept when the picture is cut
+      - {path: assets/valley.jpg, label: "The pass"}
+      - {path: assets/valley.jpg, label: "The evening sun", focus: [0.7, 0.3]}
+  beats:
+    - text: "The peak stands in the west."
+    - text: "The old road crosses the pass."
+    - text: "In the evening the sun sets behind it."
+- id: lake
+  type: image_compare
+  params:
+    heading: "The lake in 24 years"
+    before: {path: assets/lake_2000.jpg, label: "2000"}   # two pictures of one shape and view
+    after: {path: assets/lake_2024.jpg, label: "2024"}
+    steps: [before, after, 0.5]                     # one per beat; a number: the share that still shows before
+  beats:
+    - text: "In two thousand the lake was full."
+    - text: "Now its northern half is dry."
+    - text: "The old shore is still easy to see."
 - id: app
   type: screenshot
   params:
     title: "Find any task"
     path: assets/app.png
     frame: browser
-    steps:
-      - {box: [0.22, 0.04, 0.27, 0.06], label: "Search"}
+    steps:   # a callout, or parts played in this order: click, path (the next screen, same shape), type, callouts
+      - {click: [0.43, 0.07], type: "release notes", at: [0.245, 0.042, 0.23, 0.046], focus: true}   # at: the inside of the field
       - {arrow: [0.86, 0.07], label: "New task"}
   beats:
-    - text: "The search box at the top finds any task in seconds."
-    - text: "And one click on this button adds a new one."
+    - text: "Click the search box at the top and type what you are looking for."
+    - text: "And one click on this button adds a new task."
 - id: demo
   type: video_clip
   params: {path: assets/demo.mp4, trim: [1, 5], fit_duration: true, mute: true, caption: "The app, live"}
   beats: [{text: "Here it is running live."}]
+- id: account
+  type: video_clip
+  params:
+    path: assets/demo.mp4
+    redact:   # hides areas in the pixels (also on screenshot and image)
+      - [0.1, 0.2, 0.3, 0.05]
+      - {area: [0.5, 0.6, 0.2, 0.1], from: 1, to: 2.5}   # clips only: seconds of the file
+  beats: [{text: "The account page hides the address."}]
+- id: walkthrough   # a screen recording explained step by step: each beat starts at its moment of the file
+  type: video_clip
+  params:
+    path: assets/demo.mp4
+    pace: hold   # play, then hold the last frame until the next beat; fit: change the speed to fill the beat
+    steps:       # a beat each; note the seconds while you watch the recording
+      - {at: 0}
+      - {at: 1.5, callouts: [{box: [0.1, 0.2, 0.3, 0.1], label: "Save"}]}   # with at, callouts go under callouts:
+      - {at: 3, freeze: true}   # a still frame
+  beats:
+    - text: "Open the editor and change the title."
+    - text: "Then press Save."
+    - text: "This message says that the file is on the server."
 - id: crate
   type: 3d
   params:
@@ -1349,6 +1675,20 @@ Pictures, screenshots, clips and simple 3D (the 3D craft: `vidgen guide 3d`):
   type: quote
   params: {text: "Simplicity is prerequisite for reliability.", author: "Edsger W. Dijkstra"}
   beats: [{text: "As Dijkstra put it, simple systems are the reliable ones."}]
+- id: law
+  type: excerpt
+  params:
+    title: "The First Amendment"
+    text: >-
+      Congress shall make no law respecting an establishment of religion, or prohibiting the free
+      exercise thereof; or abridging the freedom of speech, or of the press.
+    marks:                                          # words exactly as in the text; one per step
+      - "establishment of religion"
+      - {text: "freedom of speech", style: underline}
+    source: "Constitution of the United States"
+  beats:                                            # the first beat shows the text, then mark 1
+    - text: "The state may not set up a religion."
+    - text: "And it may not limit what people say."
 ```
 
 A `web` scene is a page you write in HTML, CSS and JavaScript (`page:` an HTML file, or `script:` a
@@ -1383,8 +1723,8 @@ write a good one, with working examples and the usual mistakes: `vidgen guide we
     title: "The slope of x²"
     functions: ["f(x) = x^2"]
     x_range: [-3, 3]
-    dots: [{x: -2, tangent: true, label: "slope {slope}"}]   # a live label: {x}, {y}, {slope}
-    areas: [{between: [0, 1], label: "A = {area}"}]           # the area under f, its size filled in
+    dots: [{x: -2, tangent: true, label: "slope {slope}"}]   # a live label: {x}, {y}, {slope}; no slope or tangent on a corner or a jump
+    areas: [{between: [0, 1], label: "A = {area}"}]           # the area under f, its size filled in; not across a pole (1/x at 0)
   beats:
     - text: "Here is the parabola, f of x equals x squared."
     - text: "A dot on the curve, with its tangent."

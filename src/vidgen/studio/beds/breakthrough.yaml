@@ -4,7 +4,7 @@
 # Two parts: 12 bars of tension in C minor (kick on 1 and 3, staccato bass, a dark arpeggio, a
 # growing tick, a riser) that lift to 12 bars of release in E-flat major (a boom, a kick on every
 # beat, driving bass, the arpeggio an octave up, an open pumping pad, hats).
-# Change one thing at a time and listen: vidgen music render breakthrough.yaml --out breakthrough.mp3
+# Change one thing at a time and listen: vidgen music render breakthrough.yaml --out breakthrough.wav
 version: 1
 title: Breakthrough (template)
 description: Two-part documentary bed at 112 BPM - tension in C minor lifting to a release in E-flat major halfway.

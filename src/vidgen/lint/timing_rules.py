@@ -13,7 +13,7 @@ from typing import Any
 
 import numpy as np
 
-from vidgen.config import AnimationOverrunRule, DeadAirRule, NarrationSpeedRule, RushedAnimationRule, TalkedOverRule
+from vidgen.config import AnimationOverrunRule, CutawayHidesRule, DeadAirRule, NarrationSpeedRule, RushedAnimationRule, TalkedOverRule
 from vidgen.lint.rules import Issue, SceneContext, rule
 from vidgen.overlap import talked_over as talked_over_words
 from vidgen.speech import SILENCE_DB, speech_bounds, spoken_characters, spoken_words  # noqa: F401  (moved to vidgen.speech in Step 40)
@@ -30,7 +30,7 @@ def narration_speed(ctx: SceneContext, settings: NarrationSpeedRule) -> Iterator
     unit, min_rate, max_rate = settings.limits(ctx.language)
     for beat in ctx.beats:
         text = ctx.spoken_text(beat)
-        words = spoken_words(text)
+        words = spoken_words(text, ctx.language)
         if words < settings.min_words:
             continue
         amount = words if unit == "words" else float(spoken_characters(text))
@@ -131,19 +131,19 @@ def _plays(ctx: SceneContext, beat: str | None, after: float) -> str:
 
 @rule("animation_overrun", scope="scene")
 def animation_overrun(ctx: SceneContext, settings: AnimationOverrunRule) -> Iterator[Issue]:
-    """A beat's animations (and waits) take longer than its narration plus pad (or than the time
+    """A beat's animations (and waits) take longer than its narration plus pad or ``pause:`` (or than the time
     until the next beat, when that one overlaps it)."""
     pad = float(ctx.activity["pad"])
     for beat in ctx.beats:
         d = beat["end"] - beat["start"]
-        window = beat.get("window")
-        over = beat["busy"] - (d + pad if window is None else window)
+        window, rest = beat.get("window"), float(beat.get("rest", pad))
+        over = beat["busy"] - (d + rest if window is None else window)
         if over <= settings.tolerance:
             continue
         if window is None:
             message = (
                 f"the beat's animations take {beat['busy']:.1f} s but its narration lasts {d:.1f} s "
-                f"(+{pad:g} s pad): {over:.1f} s of silence before the next beat"
+                f"(+{rest:.3g} s {'pause' if 'rest' in beat else 'pad'}): {over:.1f} s of silence before the next beat"
             )
         else:
             message = (
@@ -229,6 +229,34 @@ def _rushed_moves(ctx: SceneContext, settings: RushedAnimationRule) -> Iterator[
         )
 
 
+# ----- cutaway_hides ----------------------------------------------------------------------------
+
+
+#: A step that ends behind a cutaway counts as unseen when at most this share of it shows before.
+SEEN_SHARE = 1 / 3
+
+
+@rule("cutaway_hides", scope="scene")
+def cutaway_hides(ctx: SceneContext, settings: CutawayHidesRule) -> Iterator[Issue]:
+    """A step of the scene (not a fade-out) plays, but for its first moment, while a cutaway covers
+    the frame: nobody sees it happen. The fade-out that ends a narrated scene is no step."""
+    steps = [p for p in ctx.activity["plays"] if not p["wait"] and not p.get("removes") and (p["beat"] is not None or not ctx.beats)]
+    for start, end in ctx.activity.get("hidden", []):
+        unseen = [p for p in steps if start < p["end"] <= end + 1e-6 and start - p["start"] <= SEEN_SHARE * (p["end"] - p["start"]) + 1e-6]
+        if not unseen:
+            continue
+        names = ", ".join(f"{'+'.join(p['animations'])} {p['start']:.1f}-{p['end']:.1f} s" for p in unseen[:3]) + (", …" if len(unseen) > 3 else "")
+        yield Issue(
+            f"the cutaway at {start:.1f}-{end:.1f} s hides {len(unseen)} step{'s' if len(unseen) > 1 else ''} of the scene ({names}): "
+            "the viewer sees only the result, when the scene comes back; move the cutaway or the step",
+            None,
+            value=len(unseen),
+            limit=0,
+            beat=unseen[0]["beat"],
+            time=unseen[0]["start"],
+        )
+
+
 # ----- talked_over ------------------------------------------------------------------------------
 
 
@@ -249,7 +277,7 @@ def talked_over(ctx: SceneContext, settings: TalkedOverRule) -> Iterator[Issue]:
         audio = ctx.audio_dir / f"{beat['id']}.mp3"
         if beat["source"] == "audio" and audio.is_file():
             follower += speech_bounds(audio)[0]
-        words = beat_word_times(ctx.audio_dir, before["id"], before["text"], before["start"], before["end"], language=ctx.language)
+        words = beat_word_times(ctx.audio_dir, before["id"], before["text"], before["start"], before["end"], ctx.said.get(before["id"]), ctx.language)
         hidden = talked_over_words(words, follower, before["end"])
         if not hidden:
             continue
@@ -275,7 +303,8 @@ def _cut_words(ctx: SceneContext, before: dict[str, Any], beat: dict[str, Any]) 
     if before["source"] != "audio" or not audio.is_file():
         return
     cut = before["end"]
-    words = beat_word_times(ctx.audio_dir, before["id"], before["text"], before["start"], before["start"] + audio_duration(audio), language=ctx.language)
+    line_end = before["start"] + audio_duration(audio)
+    words = beat_word_times(ctx.audio_dir, before["id"], before["text"], before["start"], line_end, ctx.said.get(before["id"]), ctx.language)
     hidden = talked_over_words(words, cut, math.inf)
     if not hidden:
         return

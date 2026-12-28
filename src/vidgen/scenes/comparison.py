@@ -8,6 +8,8 @@ import numpy as np
 
 from vidgen.api import *
 
+from .baselines import text_baseline
+
 log = logging.getLogger("vidgen.scenes")
 
 Tone = Literal["positive", "negative", "neutral"]
@@ -19,8 +21,8 @@ class ComparisonPoint(SceneParams):
     also_accepts = (str,)
     text_shorthand = {str: "text"}
 
-    text: TranslatableStr = Field(min_length=1)
-    """The point's text."""
+    text: TranslatableWords = Field(min_length=1)
+    """The point's text; $formula$, `code` and **bold** are drawn."""
     icon: IconName | None = None
     """Icon in place of the column's marker, in the column's tone colour."""
 
@@ -38,8 +40,8 @@ class ComparisonPoint(SceneParams):
 class ComparisonColumn(SceneParams):
     """One column: ``{heading, icon?, tone?, points}``."""
 
-    heading: TranslatableStr = Field(min_length=1)
-    """The column's heading ('Before', 'Option A')."""
+    heading: TranslatableWords = Field(min_length=1)
+    """The column's heading ('Before', 'Option A'); $formula$, `code` and **bold** are drawn."""
     icon: IconName | None = None
     """Optional icon left of the heading, in the tone colour."""
     tone: Tone = "neutral"
@@ -60,6 +62,7 @@ class Comparison(NarratedScene):
     """
 
     outro = 0.5
+    inline_marks = ("heading", "columns", "verdict")
     target_patterns = ("heading", "col<N>", "col:<heading>", "col<N>.item<M>", "verdict")
 
     @classmethod
@@ -74,10 +77,10 @@ class Comparison(NarratedScene):
     class Params(SceneParams):
         columns: list[ComparisonColumn] = Field(min_length=2, max_length=3)
         """Two or three columns, {heading, icon?, tone?, points}, left to right (top to bottom in 9:16)."""
-        heading: TranslatableStr = ""
-        """Optional heading above the columns."""
-        verdict: TranslatableStr = ""
-        """Optional conclusion under the columns, shown in a last step."""
+        heading: TranslatableWords = ""
+        """Optional heading above the columns; $formula$, `code` and **bold** are drawn."""
+        verdict: TranslatableWords = ""
+        """Optional conclusion under the columns, shown in a last step; $formula$, `code` and **bold** are drawn."""
         reveal: Literal["columns", "rows", "all"] = "columns"
         """columns: one column per beat; rows: headings, then one point of every column per beat; all: everything in beat 1."""
         markers: bool = True
@@ -137,14 +140,14 @@ class Comparison(NarratedScene):
             header = self.region("header")
             grow = self.portrait_growth if self.is_portrait else 1.0
             size = float(self.theme.size(p.heading_size)) * grow
-            heading = fit_text(p.heading, header.width, header.height, size=size, color=p.heading_color, weight=BOLD, role="heading")
+            heading = fit_text(p.heading, header.width, header.height, size=size, color=p.heading_color, weight=BOLD, role="heading", rich=True)
             place(heading, header, fit="none", align="center")
             body = body.below(heading, gap=0.5)
         verdict = None
         if p.verdict:
             width = body.width if self.is_portrait else min(body.width * 0.85, 11.5)
             size = float(self.theme.size(p.verdict_size)) * (self.portrait_growth if self.is_portrait else 1.0)
-            verdict = fit_text(p.verdict, width, body.height * 0.2, size=size, color=p.verdict_color, weight=BOLD)
+            verdict = fit_text(p.verdict, width, body.height * 0.2, size=size, color=p.verdict_color, weight=BOLD, rich=True)
             place(verdict, body, fit="none", align="bottom")
             body = body.above(verdict, gap=0.45)
         gap = self.vs_gap if p.vs else self.column_gap
@@ -220,7 +223,7 @@ class Comparison(NarratedScene):
             lead = mark.width + head_size / 32 * 0.2
             parts.append(mark)
         color = p.heading_color if column.tone == "neutral" else tone
-        title = fit_text(column.heading, width - lead, size=head_size, color=color, weight=BOLD, align="left", role="heading")
+        title = fit_text(column.heading, width - lead, size=head_size, color=color, weight=BOLD, align="left", role="heading", rich=True)
         title.move_to(np.array([lead, 0.0, 0.0]), aligned_edge=UL)
         if parts:
             parts[0].move_to(np.array([parts[0].width / 2, _cap_middle(title[0]), 0.0]))
@@ -246,8 +249,8 @@ class Comparison(NarratedScene):
         lead = lane + (size / 32 * 0.3 if lane else 0.0)
         rows: list[VGroup] = []
         for point, marker in zip(column.points, markers):
-            text = fit_text(point.text, width - lead, size=size, color=p.color, align="left")
-            text.shift(np.array([lead - text.get_left()[0], -_baseline(text[0]), 0.0]))
+            text = fit_text(point.text, width - lead, size=size, color=p.color, align="left", rich=True)
+            text.shift(np.array([lead - text.get_left()[0], -text_baseline(text[0]), 0.0]))
             parts: list[Mobject] = []
             if marker is not None:
                 marker.move_to(np.array([lane / 2, cap / 2, 0.0]))
@@ -344,7 +347,7 @@ class Comparison(NarratedScene):
             steps.append(everything)
         if last is not None:
             steps.append(lambda: self.entrance(last))
-        self.reveal(steps, fraction=0.7, cap=1.4)
+        self.reveal(steps, fraction=0.7, cap=1.4, closing=1 if last is not None else 0)
         self.finish()
 
     def _frame_entrance(self, frame: VGroup) -> list[Animation]:
@@ -365,12 +368,6 @@ class Comparison(NarratedScene):
         return anims
 
 
-def _baseline(line: Mobject) -> float:
-    """Approximate baseline of a line of text: the median bottom of its glyphs."""
-    glyphs = [g for g in line.submobjects if g.has_points()] or [line]
-    return float(np.median([g.get_bottom()[1] for g in glyphs]))
-
-
 def _cap_middle(line: Mobject) -> float:
     """Middle of a line's capital letters: halfway between its baseline and its top."""
-    return (_baseline(line) + float(line.get_top()[1])) / 2
+    return (text_baseline(line) + float(line.get_top()[1])) / 2

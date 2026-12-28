@@ -35,7 +35,7 @@ import re
 import shutil
 from collections.abc import Iterator
 from contextlib import contextmanager
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
@@ -44,6 +44,8 @@ import yaml
 from vidgen.errors import VidgenError
 from vidgen.fileio import remove_file, replace_file, write_bytes_atomic, write_text_atomic
 from vidgen.project import Project
+from vidgen.registry import SceneType
+from vidgen.render.fingerprint import strings_in
 
 #: Pictures and the clip the guide's snippets use (package data).
 SAMPLE_ASSETS_DIR = Path(__file__).resolve().parent / "data" / "gallery"
@@ -488,9 +490,38 @@ def chooser_uses() -> dict[str, str]:
     return uses
 
 
+def scene_type_purpose(entry: SceneType, uses: dict[str, str]) -> str:
+    """What a scene type is for, on one line: its :func:`chooser_uses` text for a built-in, the first
+    sentence of its own docstring for a project's type (an override without one: the built-in's)."""
+    chooser = uses.get(entry.name, "") if entry.builtin or entry.overrides is not None else ""
+    own = _use_from_doc(entry.name)
+    return (chooser or own) if entry.builtin else (own or chooser)
+
+
+def scene_type_example(name: str, project: Project | None) -> str | None:
+    """The YAML example of the registered scene type ``name``: a project type's first scene in
+    video.yaml, else the guide's snippet (for an override: only if it keeps the built-in's Params)."""
+    from vidgen import registry
+
+    entry = registry.get(name)
+    base = entry.overrides or entry
+    samples: dict[str, Sample] = {}
+    names = [name]
+    if project is not None and not entry.builtin:
+        samples = project_samples(project)
+        names += [e.name for e in registry.all() if e.cls is entry.cls]
+    if not any(n in samples for n in names):
+        if not base.builtin or entry.params_model is not base.params_model:
+            return None
+        samples = guide_samples()
+        names = [name, *(e.name for e in registry.all() if (e.overrides or e).cls is base.cls)]
+    sample = next((samples[n] for n in names if n in samples), None)
+    return None if sample is None else _renamed_sample(sample, name).yaml
+
+
 def sample_asset(scene_type: str, rel: str) -> Path:
     """The shipped file standing in for a snippet's ``assets/...`` path: the landscape picture
-    for ``image``, the app screenshot for other pictures, the screen recording for videos; for a
+    for ``image``, ``image_compare`` and ``photos``, the app screenshot for other pictures, the screen recording for videos; for a
     ``web`` snippet's page or script, the file of that name in ``data/gallery/web``."""
     suffix = Path(rel).suffix.lower()
     if suffix in WEB_SUFFIXES:
@@ -500,19 +531,8 @@ def sample_asset(scene_type: str, rel: str) -> Path:
     if suffix in (".mp4", ".webm", ".mov", ".mkv"):
         return SAMPLE_ASSETS_DIR / "clip.webm"
     if suffix in (".png", ".jpg", ".jpeg", ".webp"):
-        return SAMPLE_ASSETS_DIR / ("picture.png" if scene_type == "image" else "app.png")
+        return SAMPLE_ASSETS_DIR / ("picture.png" if scene_type in ("image", "image_compare", "photos") else "app.png")
     raise VidgenError(f"the gallery has no sample file for {rel} (a {scene_type} snippet)")
-
-
-def _strings(value: Any) -> Iterator[str]:
-    if isinstance(value, str):
-        yield value
-    elif isinstance(value, dict):
-        for v in value.values():
-            yield from _strings(v)
-    elif isinstance(value, list):
-        for v in value:
-            yield from _strings(v)
 
 
 def project_samples(project: Project) -> dict[str, Sample]:
@@ -529,6 +549,14 @@ def project_samples(project: Project) -> dict[str, Sample]:
 
 
 # ----- the types -------------------------------------------------------------------------------
+
+
+def _renamed_sample(sample: Sample, name: str) -> Sample:
+    """``sample`` written for ``name``, another name of its scene type."""
+    if sample.type == name:
+        return sample
+    text = sample.yaml.replace(f"type: {sample.type}", f"type: {name}")
+    return replace(sample, type=name, config={**sample.config, "type": name}, yaml=text)
 
 
 def gallery_types(project: Project | None) -> list[GalleryType]:
@@ -554,9 +582,8 @@ def gallery_types(project: Project | None) -> list[GalleryType]:
         sample = next((guide[n] for n in names if n in guide), None) if entry.builtin or entry.overrides is not None else None
         if sample is None:
             sample = next((own[n] for n in names if n in own), None)
-        if sample is not None and sample.type != entry.name:  # the snippet of another name of it
-            text = sample.yaml.replace(f"type: {sample.type}", f"type: {entry.name}")
-            sample = Sample(entry.name, {**sample.config, "type": entry.name}, text, sample.group, sample.origin, sample.characters)
+        if sample is not None:
+            sample = _renamed_sample(sample, entry.name)
         types.append(GalleryType(entry.name, None, sample, web))
     groups = list(dict.fromkeys(s.group for s in guide.values()))
     order = {g: i for i, g in enumerate(groups)}
@@ -666,7 +693,7 @@ def _copy_files(types: list[GalleryType], project: Project | None, work: Path) -
     for t in types:
         if t.sample is None or t.alias_of is not None:
             continue
-        for value in _strings(t.sample.config.get("params", {})):
+        for value in strings_in(t.sample.config.get("params", {})):
             source: Path | None = None
             if t.sample.origin == "guide" and (value.startswith("assets/") or _is_web_entry(t.sample, value)):
                 source = sample_asset(t.sample.type, value)

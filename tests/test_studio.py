@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import json
 import math
+import shutil
 from pathlib import Path
 from typing import Any
 
@@ -15,7 +16,7 @@ import yaml
 
 from vidgen import cli, loudness, music
 from vidgen.errors import VidgenError
-from vidgen.sfx import RATE, read_wav
+from vidgen.sfx import RATE, decode_audio, is_own_render, read_wav, wav_bytes, write_wav
 from vidgen.studio import INSTRUMENTS, load_music_score, parse_music_score, render_music_score, score_outline
 from vidgen.studio.patterns import ACCENT_GAIN, SOFT_GAIN, accent_steps, parse_accent, parse_steps
 from vidgen.studio.theory import close_voicing, degree_interval, led_voicing, note_name, note_number, parse_chord, parse_key
@@ -313,6 +314,99 @@ def test_music_render_command(tmp_path: Path, capsys: pytest.CaptureFixture[str]
     path.write_text("key: A minor\ntempo: 120\nbars: 2\ntracks: {k: {instrument: kik, steps: x}}\n", encoding="utf-8")
     assert cli.main(["music", "render", str(path), "--out", str(out)]) == 1
     assert "did you mean 'kick'" in capsys.readouterr().err
+
+
+NOISE = np.random.default_rng(1).uniform(-0.5, 0.5, (4801, 2)).astype(np.float32)
+
+
+def test_a_render_is_marked_and_the_mark_changes_no_sample(tmp_path: Path) -> None:
+    marked, plain, copy = tmp_path / "marked.wav", tmp_path / "plain.wav", tmp_path / "copy.wav"
+    write_wav(marked, NOISE, mark=True)
+    write_wav(plain, NOISE)
+    shutil.copyfile(marked, copy)
+    assert is_own_render(marked) and is_own_render(copy) and not is_own_render(plain)
+    raw = marked.read_bytes()
+    assert int.from_bytes(raw[4:8], "little") == len(raw) - 8 and raw[44 + NOISE.size * 2 :][:4] == b"LIST"
+    assert plain.read_bytes() == wav_bytes(NOISE)
+    assert np.array_equal(decode_audio(marked), decode_audio(plain)) and np.array_equal(read_wav(marked), read_wav(plain))
+    write_wav(marked, NOISE[:, 0], mark=True)
+    assert is_own_render(marked)
+
+
+def _resized(raw: bytes, data_bytes: int) -> bytes:
+    """``raw`` (a WAV with a 44-byte header) with its RIFF size and a ``data`` size put right."""
+    return raw[:4] + (len(raw) - 8).to_bytes(4, "little") + raw[8:40] + data_bytes.to_bytes(4, "little") + raw[44:]
+
+
+def test_a_changed_or_unreadable_file_is_not_vidgens_render(tmp_path: Path) -> None:
+    path = tmp_path / "x.wav"
+    write_wav(path, NOISE, mark=True)
+    raw, size = path.read_bytes(), NOISE.size * 2
+    end = 44 + size
+    changed = {
+        "a sample": raw[:100] + bytes([raw[100] ^ 1]) + raw[101:],
+        "a byte more in data": _resized(raw[:end] + b"\0" + raw[end:], size + 1),
+        "a frame more in data": _resized(raw[:end] + bytes(4) + raw[end:], size + 4),
+        "a chunk of markers": _resized(raw[:end] + b"cue \4\0\0\0\0\0\0\0" + raw[end:], size),
+        "cut off": raw[:-10],
+        "empty": b"",
+        "not a WAV": b"vidgen music render" * 20,
+    }
+    for what, content in changed.items():
+        path.write_bytes(content)
+        assert not is_own_render(path), what
+    assert not is_own_render(tmp_path) and not is_own_render(tmp_path / "missing.wav")
+
+
+@pytest.mark.parametrize("name", ["theme.yaml", "pulse"])
+def test_music_render_replaces_only_its_own_file(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], name: str
+) -> None:
+    """A score file and a bed made by its own code; the synthesis is a stand-in."""
+    calls: list[str] = []
+
+    def synthesis(*_: Any) -> np.ndarray:
+        calls.append(name)
+        return np.tile(NOISE, (10, 1))
+
+    monkeypatch.setattr("vidgen.studio.render_music_score", synthesis)
+    monkeypatch.setattr("vidgen.music.bed_loop", synthesis)
+    monkeypatch.chdir(tmp_path)
+    Path("theme.yaml").write_text(yaml.safe_dump(_score()), encoding="utf-8")
+    out = Path(Path(name).stem + ".wav")
+    assert cli.main(["music", "render", name]) == 0 and cli.main(["music", "render", name]) == 0
+    assert len(calls) == 2 and is_own_render(out)
+    authors = wav_bytes(NOISE)
+    out.write_bytes(authors)
+    capsys.readouterr()
+    assert cli.main(["music", "render", name]) == 1
+    message = capsys.readouterr().err
+    assert all(words in message for words in (str(out), "--out", "--force", "older vidgen")) and len(calls) == 2 and out.read_bytes() == authors
+    assert cli.main(["music", "render", name, "--out", str(out)]) == 1 and len(calls) == 2 and out.read_bytes() == authors
+    assert cli.main(["music", "render", name, "--out", str(out), "--force"]) == 0 and is_own_render(out)
+    assert cli.main(["music", "render", name, "--out", str(out)]) == 0 and is_own_render(out)
+    mp3 = Path("theirs.mp3")
+    mp3.write_bytes(b"mine")
+    capsys.readouterr()
+    assert cli.main(["music", "render", name, "--out", str(mp3)]) == 1 and mp3.read_bytes() == b"mine"
+    assert "theirs.mp3 exists, and an MP3 has no mark" in (message := capsys.readouterr().err) and "--force to replace it" in message
+    assert cli.main(["music", "render", name, "--out", str(mp3), "--force"]) == 0 and mp3.read_bytes() != b"mine"
+    out.unlink()
+    out.mkdir()
+    calls.clear()
+    capsys.readouterr()
+    for options in ([], ["--force"], ["--out", str(out)]):
+        assert cli.main(["music", "render", name, *options]) == 1 and "is a folder" in capsys.readouterr().err
+    assert not calls
+
+
+def test_music_render_names_the_problems_of_a_score_before_an_existing_file(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    Path("theme.yaml").write_text(yaml.safe_dump(_score(tempoo=1)), encoding="utf-8")
+    Path("theme.wav").write_bytes(b"the author's")
+    assert cli.main(["music", "render", "theme.yaml"]) == 1 and "tempoo" in capsys.readouterr().err
 
 
 # ----- Step 185: the instrument library and effects ----------------------------------------------------

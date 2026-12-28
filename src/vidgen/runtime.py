@@ -12,6 +12,7 @@ from contextlib import contextmanager
 from typing import TYPE_CHECKING
 
 from vidgen.errors import VidgenError
+from vidgen.number_marks import ENGLISH_MARKS, set_active_number_marks
 from vidgen.terms import set_active_terms
 from vidgen.theme import Theme
 
@@ -20,6 +21,7 @@ if TYPE_CHECKING:
 
 _project: Project | None = None
 _theme: Theme | None = None
+_scene_id: str | None = None
 
 
 def set_context(project: Project, theme: Theme | None = None) -> Theme:
@@ -27,19 +29,34 @@ def set_context(project: Project, theme: Theme | None = None) -> Theme:
 
     Returns the active theme.
     """
-    global _project, _theme
+    global _project, _theme, _scene_id
     _project = project
+    _scene_id = None  # a scene of the project sets its own
     _theme = theme if theme is not None else Theme.for_format(project.config.theme, project.config.format)
     set_active_terms(())  # a scene of the project sets its own
+    set_active_number_marks(ENGLISH_MARKS)  # so do these
     return _theme
 
 
 def clear_context() -> None:
-    """Unset the current project and theme (and the terms of its scene)."""
-    global _project, _theme
+    """Unset the current project and theme (and the terms and number marks of its scene)."""
+    global _project, _theme, _scene_id
+    _scene_id = None
     _project = None
     _theme = None
     set_active_terms(())
+    set_active_number_marks(ENGLISH_MARKS)
+
+
+def set_active_scene(scene_id: str | None) -> None:
+    """Make the scene ``scene_id`` the one being built (it does this when it is created), for messages."""
+    global _scene_id
+    _scene_id = scene_id
+
+
+def active_scene() -> str | None:
+    """The id of the scene being built, or of the last one; ``None`` before any."""
+    return _scene_id
 
 
 def current_project() -> Project:

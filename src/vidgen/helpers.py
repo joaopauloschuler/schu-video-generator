@@ -13,9 +13,13 @@ from typing import Any, TypeVar
 import numpy as np
 from manim import NORMAL, Animation, Dot, Group, Line, MarkupText, Mobject, Text, ValueTracker, VGroup, VMobject, always_redraw
 
+from vidgen.drawable import prose_text
 from vidgen.fonts import register_bundled_fonts
+from vidgen.number_marks import marked_number
+from vidgen.rtl_text import RtlText
 from vidgen.runtime import current_theme
 from vidgen.terms import active_terms, term_t2c
+from vidgen.text_units import has_rtl
 from vidgen.theme import Theme
 
 register_bundled_fonts()  # Pango only sees fonts registered before the first text is laid out
@@ -47,7 +51,14 @@ def styled(
     The font is ``font`` if given, else the theme's family for the font ``role`` (``heading``,
     ``quote``, ``code``...; :meth:`Theme.font_for`), else the theme font. A ``Text`` draws the
     video's terms in their colours (:func:`vidgen.terms.active_terms`; an explicit ``t2c`` wins
-    where both colour a letter) unless ``terms=False`` (text on a coloured plate)."""
+    where both colour a letter) unless ``terms=False`` (text on a coloured plate). Emoji are drawn as
+    :func:`vidgen.drawable.prose_text` says; ``"[a:b]"`` keys of ``t2c`` and the like count the drawn text."""
+    drawn = prose_text(s, markup=cls is MarkupText)
+    if drawn != s:
+        s = drawn
+        for name in ("t2c", "t2f", "t2g", "t2s", "t2w"):
+            if kwargs.get(name):
+                kwargs[name] = {prose_text(part): value for part, value in kwargs[name].items()}
     if not kwargs.get("font"):
         kwargs["font"] = theme.font_for(role) if role else theme.font
     concepts = active_terms() if terms and cls is Text else ()
@@ -55,6 +66,8 @@ def styled(
         colored = term_t2c(s, concepts, kwargs.get("t2c"))
         if colored:
             kwargs["t2c"] = {**colored, **(kwargs.get("t2c") or {})}
+    if cls is Text and has_rtl(s):
+        cls = RtlText
     return cls(s, font_size=theme.size(size), color=resolve_color(color, theme), weight=weight, **kwargs)
 
 
@@ -177,13 +190,14 @@ def counter(
 ) -> Mobject:
     """Text redrawn from a ``ValueTracker`` every frame (no LaTeX needed).
 
-    ``fmt`` is a ``str.format`` pattern (``"{:.0f}%"``). With ``anchor`` (a mobject, point or a
-    callable returning one) the text is moved onto it, or placed next to it on ``edge``.
+    ``fmt`` is a ``str.format`` pattern (``"{:.0f}%"``); the number gets the marks of the video.
+    With ``anchor`` (a mobject, point or a callable returning one) the text is moved onto it, or
+    placed next to it on ``edge``.
     """
     theme = current_theme()
 
     def make() -> Text:
-        m = styled(Text, theme, fmt.format(tracker.get_value()), size, color, weight)
+        m = styled(Text, theme, fmt.format(marked_number(tracker.get_value())), size, color, weight)
         if anchor is not None:
             target = anchor() if callable(anchor) else anchor
             if edge is None:

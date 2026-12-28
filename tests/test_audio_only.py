@@ -15,11 +15,13 @@ import yaml
 
 from vidgen import cli, extensions, loudness, mix, sfx
 from vidgen.audio_only import plan_audio, render_audio
+from vidgen.chapter_export import Chapter, chapter_json
 from vidgen.config import parse_config
 from vidgen.errors import Problem, VidgenError
 from vidgen.project import Project
 from vidgen.sections import expand_sections
 from vidgen.sfx import RATE, STING_SOUNDS, SoundLibrary, write_wav
+from vidgen.transcripts import transcript_paths, write_transcripts
 from vidgen.videoplan import VideoPlan
 
 STORY: dict[str, Any] = {
@@ -176,6 +178,25 @@ def test_video_timing_follows_the_video_plan(tmp_path: Path) -> None:
     assert {s.spec.id: s.duration for s in plan_audio(silent).scenes}["s2"] == 0.5
 
 
+def test_a_sound_in_the_pause_plays_when_the_video_plays_it(tmp_path: Path) -> None:
+    line = {"text": "Now stop here please.", "voice": "b", "actions": [{"sfx": "pop", "at": "@stop+2s"}]}
+
+    def pop(folder: str, timing: str, **keys: Any) -> tuple[float, float]:
+        """Seconds from the first line's start to its sound and to the next line."""
+        data = {**STORY, "narration": {"pad": 3.0}, "pacing": {"timing": timing, "speaker": 0.7},
+                "sections": [{"id": "one", "beats": [{**line, **keys}, "We go on now."]}]}
+        project = Project.load(_write(tmp_path / folder, data))
+        with extensions.project_session(project):
+            (scene,) = plan_audio(project).scenes
+        first, second = scene.beats
+        (event,) = [e for e in scene.events if e.sound == "pop"]
+        return event.time - first.start, second.start - first.start
+
+    assert pop("speech", "speech", pause=3)[0] == pytest.approx(pop("video", "video", pause=3)[0], abs=0.02)
+    sound, following = pop("short_gap", "speech")   # the gap here is shorter than the video's pad
+    assert sound == pytest.approx(following - 0.1)
+
+
 # ----- rendering ---------------------------------------------------------------------------------------
 
 
@@ -245,6 +266,41 @@ def test_mix_without_music_is_written_when_asked(tmp_path: Path) -> None:
     assert not mix.mix_audio(project, timings, [wav], None, tmp_path / "a.wav").mixed and not (tmp_path / "a.wav").exists()
     report = mix.mix_audio(project, timings, [wav], None, tmp_path / "b.wav", always_write=True)
     assert report.mixed and not report.normalized and len(_read_24(tmp_path / "b.wav")) == RATE
+
+
+# ----- the files of a video's sound beside the video's own ------------------------------------------------
+
+
+@pytest.mark.parametrize("audio_only, variant, preview, names", [
+    (False, None, False, ["talk_transcript.txt", "talk_audio.srt", "talk_audio.vtt", "talk_audio_chapters.txt"]),
+    (False, "short", True, ["talk_short_preview_transcript.txt", "talk_short_preview_audio.srt", "talk_short_preview_audio.vtt", "talk_short_preview_audio_chapters.txt"]),
+    (False, "episode", False, ["talk_episode_transcript.txt", "talk_episode.srt", "talk_episode.vtt", "talk_episode_chapters.txt"]),
+    (True, None, False, ["talk_transcript.txt", "talk.srt", "talk.vtt", "talk_chapters.txt"]),
+    (True, "short", True, ["talk_short_preview_transcript.txt", "talk_short_preview.srt", "talk_short_preview.vtt", "talk_short_preview_chapters.txt"]),
+])
+def test_transcript_names(tmp_path: Path, audio_only: bool, variant: str | None, preview: bool, names: list[str]) -> None:
+    data = {**VIDEO, "audio_only": audio_only, "variants": {"short": {"title": "Short"}, "episode": {"audio_only": True}}}
+    paths = transcript_paths(Project.load(_write(tmp_path / "p", data), variant=variant), preview)
+    assert list(paths) == ["txt", "srt", "vtt", "chapters"]
+    assert list(paths.values()) == [tmp_path / "p" / "output" / name for name in names]
+
+
+def test_transcripts_of_a_videos_sound_leave_the_videos_files(tmp_path: Path) -> None:
+    project = Project.load(_write(tmp_path / "p", VIDEO))
+    output = project.root / "output"
+    output.mkdir()
+    videos = {output / "talk.srt": b"the video's cues", output / "talk_chapters.txt": b"0:00 The video's chapters"}
+    for path, content in videos.items():
+        path.write_bytes(content)
+    beats = [{"id": beat.id, "text": beat.text, "start": float(k), "end": k + 0.8} for k, beat in enumerate(project.config.scenes[0].beats)]
+    timings = {"duration": 2.0, "scenes": [{"id": "intro", "start": 0.0, "duration": 2.0, "beats": beats}]}
+    kinds = ["txt", "srt", "vtt", "chapters"]
+    written = write_transcripts(project, {**timings, "chapters": [chapter_json(Chapter("Start", 1, "intro", 0.0, 2.0, 1, 1, False))]}, False, kinds)
+    assert written == transcript_paths(project, False)
+    assert "Hello and welcome." in written["srt"].read_text(encoding="utf-8") and written["chapters"].read_text(encoding="utf-8") == "0:00 Start\n"
+    without = write_transcripts(project, timings, False, kinds)
+    assert list(without) == ["txt", "srt", "vtt"] and not written["chapters"].exists()   # the sound's old list is removed
+    assert {path: path.read_bytes() for path in videos} == videos
 
 
 # ----- a video's mix is unchanged ----------------------------------------------------------------------

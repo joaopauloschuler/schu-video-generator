@@ -62,8 +62,8 @@ class DiagramNode(SceneParams):
 
     id: str
     """Name used by edges, steps and targets (letters, digits, spaces, _ . -)."""
-    label: TranslatableStr = ""
-    """Text in the node (default: the id; wrapped to fit)."""
+    label: TranslatableWords = ""
+    """Text in the node (default: the id; wrapped to fit); $formula$, `code` and **bold** are drawn."""
     shape: Shape | None = None
     """box, round, pill, circle, diamond or cylinder (default: the scene's shape)."""
     icon: IconName | None = None
@@ -104,8 +104,8 @@ class DiagramEdge(SceneParams):
     """Node id the edge starts at."""
     to: str
     """Node id the arrow points to."""
-    label: TranslatableStr = ""
-    """Optional text on the edge, near its start."""
+    label: TranslatableWords = ""
+    """Optional text on the edge, near its start; $formula$, `code` and **bold** are drawn."""
     style: Literal["solid", "dashed"] = "solid"
     """solid or dashed line."""
     color: ThemeColor | None = None
@@ -153,6 +153,7 @@ class Diagram(NarratedScene):
     """
 
     outro = 0.5
+    inline_marks = ("heading", "nodes", "edges")
     target_patterns = ("heading", "node<N>", "node:<id>", "edge:<from>-><to>")
 
     @classmethod
@@ -169,8 +170,8 @@ class Diagram(NarratedScene):
         """The nodes: an id string, or {id, label?, shape?, icon?, color?} (1-30; up to ~12 read well)."""
         edges: list[DiagramEdge] = Field(default_factory=list, max_length=60)
         """The edges: 'a -> b', 'a -> b: label', 'a --> b' (dashed), chains 'a -> b -> c', or {from, to, label?, style?, color?}."""
-        heading: TranslatableStr = ""
-        """Optional heading above the diagram."""
+        heading: TranslatableWords = ""
+        """Optional heading above the diagram; $formula$, `code` and **bold** are drawn."""
         direction: Literal["auto", "LR", "TB"] = "auto"
         """LR: layers left to right; TB: top to bottom; auto: LR in landscape and square frames, TB in portrait (the other one if it keeps text much larger)."""
         routing: Literal["curved", "straight", "orthogonal"] = "curved"
@@ -268,6 +269,8 @@ class Diagram(NarratedScene):
     growth = 1.3
     #: Label wrap widths tried (Manim units at the body size of 32 points; scaled with the size).
     wraps = (3.2, 2.3, 1.7, 4.4)
+    #: The wrap width of edge labels, measured likewise.
+    edge_wrap = 2.6
     #: A non-default direction (``auto``) must keep text this much larger to be chosen.
     direction_bias = 1.1
     #: Opacity of a node's tint (its fill in the node colour; more would cost a highlighted
@@ -278,6 +281,9 @@ class Diagram(NarratedScene):
     #: Factors for the gaps between layers tried, widest first, when the diagram fits with room
     #: to spare (1.4x these between the nodes of a layer).
     spreads = (1.8, 1.5, 1.25, 1.0)
+    #: Factors for the gaps between the nodes of a layer tried, before the text shrinks, when
+    #: edges have labels: labels further apart may need less room between the layers.
+    label_node_gaps = (1.0, 1.4, 1.75, 2.1, 2.5, 4.0)
     #: Labels stay this much above the readable size (lint measures short lowercase words a
     #: little smaller than their font size says).
     floor_margin = 1.05
@@ -294,7 +300,7 @@ class Diagram(NarratedScene):
         if p.heading:
             header = self.region("header")
             size = float(self.theme.size(p.heading_size)) * (self.portrait_growth if self.is_portrait else 1.0)
-            heading = fit_text(p.heading, header.width, header.height, size=size, color=p.heading_color, weight=BOLD, role="heading")
+            heading = fit_text(p.heading, header.width, header.height, size=size, color=p.heading_color, weight=BOLD, role="heading", rich=True)
             place(heading, header, fit="none", align="center")
             body = body.below(heading, gap=0.4)
         plan = self._spread(self._choose(body), body)
@@ -351,15 +357,19 @@ class Diagram(NarratedScene):
         while f > lowest + 1e-9:
             f = max(lowest, f * 0.9)
             factors.append(f)
-        plan = None
+        node_gaps = self.label_node_gaps if any(e.label for e in p.edges) else (1.0,)
         for factor in factors:
             sizes = (max(min(size, floor), size * factor), max(min(edge_size, floor), edge_size * factor))
-            plan = self._plan(direction, wrap, sizes, factor)
-            plan = plan._replace(shrink=min(body.width / max(plan.layout.width, 1e-6), body.height / max(plan.layout.height, 1e-6)))
-            if plan.shrink >= 1.0 - 1e-6:
-                return plan._replace(fits=True)
-        assert plan is not None
-        return plan
+            best = None
+            for node_gap in node_gaps:
+                plan = self._plan(direction, wrap, sizes, factor, (1.0, node_gap))
+                plan = plan._replace(shrink=min(body.width / max(plan.layout.width, 1e-6), body.height / max(plan.layout.height, 1e-6)))
+                if plan.shrink >= 1.0 - 1e-6:
+                    return plan._replace(fits=True)
+                if best is None or plan.shrink > best.shrink:
+                    best = plan
+        assert best is not None
+        return best
 
     def _spread(self, plan: "_Plan", body: Region) -> "_Plan":
         """The plan with wider gaps (up to :attr:`spreads`) where the body has room to spare, so
@@ -388,13 +398,13 @@ class Diagram(NarratedScene):
         u = size / 32
         boxes = {}
         for node in p.nodes:
-            boxes[node.id] = self._node_box(node, wrap * u, size, direction)
+            boxes[node.id] = self._node_box(node, wrap, size, direction)
         labels: dict[int, tuple[float, float]] = {}
         ue = edge_size / 32
         for k, edge in enumerate(p.edges):
             if edge.label:
-                m = measure_text(edge.label, 2.6 * ue * 0.97, size=edge_size, balance=True)
-                labels[k] = (m.width + 0.2 * ue, m.height + 0.12 * ue)
+                w, h = self._label_size(edge.label, self.edge_wrap, edge_size)
+                labels[k] = (w + 0.2 * ue, h + 0.12 * ue)
         layout = layered_layout(
             [GraphNode(n.id, boxes[n.id][0], boxes[n.id][1], _OUTLINE[self._shape(n)]) for n in p.nodes],
             [GraphEdge(e.source, e.to, labels.get(k)) for k, e in enumerate(p.edges)],
@@ -404,17 +414,37 @@ class Diagram(NarratedScene):
             routing="orthogonal" if p.routing == "orthogonal" else "straight",
             port_spacing=0.22 * u,
             label_margin=0.22 * u,
+            curved=p.routing == "curved",
         )
         return _Plan(layout, direction, wrap, size, edge_size, factor, False, 0.0)
 
     def _shape(self, node: DiagramNode) -> str:
         return node.shape or self.params.shape
 
-    def _content_size(self, node: DiagramNode, width: float, size: float, direction: str) -> tuple[float, float, bool]:
+    def _label_wrap(self, text: str, wrap: float) -> float:
+        """The width a label is wrapped to (at 32 points): ``wrap``, or what its widest formula or code
+        needs where that is wider, as ``fit_text`` would shrink the whole label. Only code wider than
+        the widest of :attr:`wraps` breaks."""
+        if plain_text(text) == text:
+            return wrap
+        widest = widest_piece(text, size=32, rich=True)
+        if widest > max(self.wraps):
+            widest = measure_text(text, wrap * 0.97, size=32, rich=True).width
+        return max(wrap, widest / 0.96)
+
+    def _label_size(self, text: str, wrap: float, size: float) -> tuple[float, float]:
+        """Width and height of a label at ``size``, wrapped to ``wrap`` (at 32 points, scaled with the
+        size). Both are linear in the size, and a label with marks is slow to measure: measured once."""
+        measured = self.__dict__.setdefault("_measured_labels", {})
+        if (text, wrap) not in measured:
+            measured[text, wrap] = measure_text(text, self._label_wrap(text, wrap) * 0.97, size=32, balance=True, rich=True)
+        m = measured[text, wrap]
+        return m.width * size / 32, m.height * size / 32
+
+    def _content_size(self, node: DiagramNode, wrap: float, size: float, direction: str) -> tuple[float, float, bool]:
         """Width and height of a node's label (+ icon), and whether the icon stands above it:
         in circles and diamonds, and in left-to-right layouts (where width is scarce)."""
-        m = measure_text(node.text(), width * 0.97, size=size, balance=True)
-        w, h = m.width, m.height
+        w, h = self._label_size(node.text(), wrap, size)
         above = direction == "LR" or self._shape(node) in ("circle", "diamond")
         if node.icon:
             ih = self._icon_height(size)
@@ -428,9 +458,9 @@ class Diagram(NarratedScene):
     def _icon_height(size: float) -> float:
         return 0.0208 * size * 0.9
 
-    def _node_box(self, node: DiagramNode, width: float, size: float, direction: str) -> tuple[float, float]:
-        """The node's outer size for a label wrapped to ``width`` at ``size``."""
-        w, h, _ = self._content_size(node, width, size, direction)
+    def _node_box(self, node: DiagramNode, wrap: float, size: float, direction: str) -> tuple[float, float]:
+        """The node's outer size for a label wrapped to ``wrap`` at ``size``."""
+        w, h, _ = self._content_size(node, wrap, size, direction)
         return self._outer(self._shape(node), w, h, size / 32)
 
     @staticmethod
@@ -472,8 +502,8 @@ class Diagram(NarratedScene):
         place_ = plan.layout.nodes[node.id]
         color = self.theme.color(node.color or p.node_color)
         shape_name = self._shape(node)
-        label = fit_text(node.text(), plan.wrap * u, size=plan.size, color=p.label_color, balance=True)
-        w, h, above = self._content_size(node, plan.wrap * u, plan.size, plan.direction)
+        label = fit_text(node.text(), self._label_wrap(node.text(), plan.wrap) * u, size=plan.size, color=p.label_color, balance=True, rich=True)
+        w, h, above = self._content_size(node, plan.wrap, plan.size, plan.direction)
         parts: list[Mobject] = []
         mark = icon(node.icon, color=node.color or p.node_color, height=self._icon_height(plan.size), theme=self.theme) if node.icon else None
         if mark is not None:
@@ -532,7 +562,7 @@ class Diagram(NarratedScene):
         points = [np.array([x, y, 0.0]) for x, y in route.points]
         tip_length = float(np.clip(0.2 * u, 0.13, 0.26))
         main = RIGHT if plan.direction == "LR" else DOWN
-        path, end, tangent = self._path(points, main, tip_length)
+        path, end, tangent = self._path(points, main, tip_length, plan.layout)
         path.set_stroke(color, width=self.edge_stroke).set_fill(opacity=0)
         line: VMobject = path
         if edge.style == "dashed":
@@ -546,7 +576,7 @@ class Diagram(NarratedScene):
         pill = None
         if edge.label and route.label_at is not None:
             ue = plan.edge_size / 32
-            text = fit_text(edge.label, 2.6 * ue, size=plan.edge_size, color=p.edge_label_color, balance=True)
+            text = fit_text(edge.label, self._label_wrap(edge.label, self.edge_wrap) * ue, size=plan.edge_size, color=p.edge_label_color, balance=True, rich=True)
             at = np.array([route.label_at[0], route.label_at[1], 0.0])
             text.move_to(at).set_z_index(3)
             pill = RoundedRectangle(width=text.width + 0.2 * ue, height=text.height + 0.12 * ue, corner_radius=min(0.12 * ue, (text.height + 0.12 * ue) / 2))
@@ -554,7 +584,7 @@ class Diagram(NarratedScene):
             parts.append(text)
         return _EdgeParts(VGroup(*parts), line, tip, pill)
 
-    def _path(self, points: list[np.ndarray], main: np.ndarray, tip: float) -> tuple[VMobject, np.ndarray, np.ndarray]:
+    def _path(self, points: list[np.ndarray], main: np.ndarray, tip: float, layout: GraphLayout) -> tuple[VMobject, np.ndarray, np.ndarray]:
         """The edge's line through ``points``, ending ``tip`` short of the last point (under the
         arrowhead); also that last point and the direction there (unit)."""
         end = points[-1]
@@ -569,7 +599,8 @@ class Diagram(NarratedScene):
                 if abs(d) < 1e-6:
                     path.add_line_to(b)
                 else:
-                    path.add_cubic_bezier_curve_to(a + main * d / 2, b - main * d / 2, b)
+                    c0, c1 = layout.curve_controls((a[0], a[1]), (b[0], b[1]))
+                    path.add_cubic_bezier_curve_to(np.array([*c0, 0.0]), np.array([*c1, 0.0]), b)
             return path, end, tangent
         tangent = _unit(points[-1] - points[-2])
         path.set_points_as_corners([*points[:-1], end - tangent * tip * 0.9])
@@ -604,7 +635,7 @@ class Diagram(NarratedScene):
             steps.append(build)
         if p.highlight:
             steps.append(self._focus())
-        self.reveal(steps, fraction=0.75, cap=1.6)
+        self.reveal(steps, fraction=0.75, cap=1.6, closing=1 if p.highlight else 0)
         self.finish()
 
     def _step_groups(self, layout: GraphLayout) -> list[tuple[list[str], list[str]]]:

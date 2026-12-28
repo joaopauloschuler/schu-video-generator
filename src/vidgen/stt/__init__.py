@@ -20,6 +20,7 @@ from typing import TYPE_CHECKING, Any, Protocol
 
 from vidgen.errors import VidgenError
 from vidgen.languages import primary_language
+from vidgen.text_units import timing_units
 
 if TYPE_CHECKING:
     from vidgen.config import SttConfig
@@ -54,21 +55,22 @@ class Transcript:
     language: str | None = None
 
     def word_texts(self) -> list[str]:
-        """The words heard, in order (the text split at spaces when there are no timed words)."""
+        """The words heard, in order (without timed words: the text's
+        :func:`~vidgen.text_units.timing_units`, its words or Chinese and Japanese characters)."""
         if self.words:
             return [w for word in self.words for w in word.text.split()]
-        return self.text.split()
+        return timing_units(self.text)
 
     def word_times(self) -> list[tuple[float, float] | None]:
         """For each of :meth:`word_texts`, its ``(start, end)``, or ``None`` without times."""
         if not self.words:
-            return [None] * len(self.text.split())
+            return [None] * len(self.word_texts())
         return [(word.start, word.end) for word in self.words for _ in word.text.split()]
 
     def word_probabilities(self) -> list[float | None]:
         """For each of :meth:`word_texts`, the recogniser's probability, or ``None``."""
         if not self.words:
-            return [None] * len(self.text.split())
+            return [None] * len(self.word_texts())
         return [word.probability for word in self.words for _ in word.text.split()]
 
     @property

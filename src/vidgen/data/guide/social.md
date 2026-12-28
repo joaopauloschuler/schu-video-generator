@@ -7,7 +7,6 @@ A 9:16 variant renders the same config for phones:
 variants:
   social:
     format: {width: 1080, height: 1920}
-    preview: {width: 480, height: 854}
     overlays: [{type: captions, style: karaoke}]
 scenes:
   - id: hook
@@ -19,7 +18,7 @@ scenes:
 
 - **Captions on**: most people watch muted. `captions` with `style: karaoke` shows a few big
   words with the spoken one highlighted; `voice: {timestamps: true}` makes the word timing
-  exact (same TTS price).
+  exact (same TTS price). For a song as the music: `lyrics` with `style: karaoke` (`vidgen guide overlays`).
 - **Bigger type** comes automatically: the `auto` type scale is `large` in portrait. Keep
   texts even shorter than in 16:9 (labels of 1–2 words).
 - **Faster cuts**: 30–60 s in total, beats of 6–10 words, a new scene every 5–10 s.
@@ -45,7 +44,8 @@ scenes:
 the full video (their ids and audio stay, so nothing is voiced again) and changes what 9:16
 needs; `shorts: true` keeps captions, lower thirds and the hook out of the app's buttons (bottom
 20 %, right 15 %) and turns on two lint rules (`shorts_safe_area`: text or a face where the app
-covers the frame, a caption over a face; `shorts_length`: over 60 s).
+covers the frame, a caption over a face; `shorts_length`: over 60 s). For a shorter goal, give the
+variant its own `length: {max: 45}` (`vidgen guide pacing`).
 
 ```yaml
 characters: [{name: kit}, {name: pip}]
@@ -67,7 +67,7 @@ variants:
     preview: {width: 360, height: 640}
     shorts: true                          # or {max_seconds, bottom, right, top, left}
     audio: {target_lufs: -14, bitrate: 256k}   # Shorts play louder; 256k keeps the AAC's peaks down
-    music: {source: horizon, volume: -5}  # music cues naming left-out scenes: give the cut its own
+    music: {source: horizon, volume: -5}  # without it, each scene keeps its music of the full video
     overlays: [{type: captions, style: karaoke, speakers: color}]
     cut:
       scenes:
@@ -90,6 +90,9 @@ variants:
   replace its list.
 - Karaoke captions in a Short show a phrase of about 3–5 words on one line (`body` size), a
   little above the app's texts; lint checks every caption of a line against the faces.
+- A kept beat shows what the full video shows in it: beat 3 of `bullets` opens with items 1 and 2 on
+  screen and brings item 3. A list in the entry's `params` (`items`) is spread over the kept beats.
+  A left-out beat's `reveals` still counts; change a kept beat's in `cut.beats`.
 - Leaving beats out leaves out their actions too: start the scene where the kept beats need the
   characters (`params: {characters: [{name: kit, at: door}]}`, merged by name; `{name: pip,
   drop: true}` leaves one out, e.g. someone who only arrives later, or a sliver at the frame's
@@ -109,8 +112,9 @@ variants:
   `shorts_suggest`) times the beats (audio, else words), scores every 30–60 s window between beat
   boundaries (dialogue, questions, exclamations, emotional and action words, variety, a clean start,
   a strong last line; the ending marked down) and prints a table with a hook each. `--write` adds
-  them as variants in `shorts.yaml` (included by the config, both backed up): 9:16, captions, hook,
-  end card, a held `zoom ... cut` opening each stage scene. It is a draft: read its notes (a
+  them as variants in `shorts.yaml` (included by the config): 9:16, captions, hook,
+  end card, a held `zoom ... cut` opening each stage scene. `--write` again replaces that file, your
+  edits too; each replaced version stays as `.bak`, `.bak2`... It is a draft: read its notes (a
   mid-scene start keeps the light earlier beats set, not their moves), then storyboard and
   restage as above.
 

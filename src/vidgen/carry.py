@@ -173,11 +173,16 @@ def carry_path(render_dir: Path, scene_id: str) -> Path:
     return render_dir / "carry" / f"{scene_id}.json"
 
 
-def write_record(path: Path, scene_id: str, fingerprint: str, objects: dict[str, list[dict[str, Any]]]) -> None:
-    """Write the record of ``scene_id``'s carried objects (``{source name: shapes}``)."""
+def write_record(
+    path: Path, scene_id: str, fingerprint: str, objects: dict[str, list[dict[str, Any]]], size: Sequence[float] | None = None
+) -> None:
+    """Write the record of ``scene_id``'s carried objects (``{source name: shapes}``); ``size``: the
+    ``[width, height, fps]`` of the render they come from."""
     from vidgen.fileio import write_text_atomic
 
     data = {"version": CARRY_VERSION, "scene": scene_id, "fingerprint": fingerprint, "objects": objects}
+    if size is not None:
+        data["size"] = list(size)
     write_text_atomic(path, json.dumps(data, separators=(",", ":")) + "\n")
 
 
@@ -192,11 +197,17 @@ def read_record(path: Path) -> dict[str, Any] | None:
 
 
 def record_current(project: Project, preview: bool, scene_id: str) -> bool:
-    """Whether ``scene_id`` has a carry record made from its current inputs (fingerprint)."""
+    """Whether ``scene_id`` has a carry record made from its current inputs (fingerprint)
+    at the size and frame rate a render has now (when the record names them)."""
     from vidgen.render.fingerprint import scene_fingerprint
 
     record = read_record(carry_path(project.render_dir(preview), scene_id))
-    return record is not None and record.get("fingerprint") == scene_fingerprint(project, scene_id)
+    if record is None:
+        return False
+    fmt = project.render_format(preview)
+    if "size" in record and record["size"] != [fmt.width, fmt.height, fmt.fps]:
+        return False
+    return record.get("fingerprint") == scene_fingerprint(project, scene_id)
 
 
 # ----- moving the copy into the scene ------------------------------------------------------------

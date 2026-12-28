@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Universe · SCHU Space Simulator</title>
+  <link rel="stylesheet" href="universe.css">
+  <link rel="stylesheet" href="universe-aboard.css">
+  <link rel="stylesheet" href="universe-crew.css">
+  <link rel="stylesheet" href="universe-colonies.css">
+  <link rel="stylesheet" href="universe-ports.css">
+  <link rel="stylesheet" href="universe-cities.css">
+  <link rel="stylesheet" href="universe-ascent.css">
+  <link rel="stylesheet" href="universe-elevator.css">
+  <link rel="stylesheet" href="universe-sea.css">
+  <link rel="stylesheet" href="universe-contact.css">
+  <link rel="stylesheet" href="universe-archive.css">
+  <link rel="stylesheet" href="universe-clouds.css">
+  <link rel="stylesheet" href="universe-journal.css">
+  <link rel="icon" href="universe-mark.svg">
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "../../src/vidgen/data/three/three.module.js",
+      "three/addons/": "../../src/vidgen/data/three/addons/",
+      "vidgen/music-time": "../../src/vidgen/data/web/modules/music-time.js",
+      "vidgen/baked": "../../src/vidgen/data/web/modules/baked.js",
+      "vidgen/space-effects": "../../src/vidgen/data/web/modules/space-effects.js",
+      "vidgen/space-air": "../../src/vidgen/data/web/modules/space-air.js",
+      "vidgen/space-clouds": "../../src/vidgen/data/web/modules/space-clouds.js",
+      "vidgen/space-scale": "../../src/vidgen/data/web/modules/space-scale.js",
+      "vidgen/space-sky": "../../src/vidgen/data/web/modules/space-sky.js",
+      "vidgen/space-light": "../../src/vidgen/data/web/modules/space-light.js",
+      "vidgen/space-sky-stars": "../../src/vidgen/data/web/modules/space-sky-stars.js",
+      "vidgen/space-phenomena": "../../src/vidgen/data/web/modules/space-phenomena.js",
+      "vidgen/space-plane": "../../src/vidgen/data/web/modules/space-plane.js",
+      "vidgen/space-craft": "../../src/vidgen/data/web/modules/space-craft.js",
+      "vidgen/space-bodies": "../../src/vidgen/data/web/modules/space-bodies.js"
+    }
+  }
+  </script>
+</head>
+<body>
+  <main id="universe">
+    <canvas id="vista" tabindex="0" aria-label="Spacecraft view. Drag to orbit. Pinch or scroll to zoom."></canvas>
+    <header id="mast">
+      <a class="mark" href="index.html#missions" title="Return to mission board" aria-label="Universe · Return to mission board">
+        <img src="universe-mark.svg" alt=""><span>Universe</span>
+      </a>
+      <nav id="stations" aria-label="Ship stations"></nav>
+      <div class="tools">
+        <button id="voyage" aria-haspopup="dialog" title="Current voyage and new ship">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 3h13l4 4v14H4zM8 3v6h8V3M8 21v-7h9v7"/></svg>
+          Voyage
+        </button>
+        <button id="help" aria-label="Help" aria-haspopup="dialog" title="Help (?)" data-icon="help"></button>
+        <button id="pause" aria-label="Pause" title="Pause (P)">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14M16 5v14" stroke-width="4"/></svg>
+        </button>
+      </div>
+    </header>
+    <div id="where">
+      <div class="overline" id="flightState"></div>
+      <h1 id="world"></h1>
+      <time id="calendar"></time>
+    </div>
+    <div id="modeHUD"></div>
+    <section id="dock" aria-label="Flight controls">
+      <div id="cameraBar">
+        <span id="tip">Drag to orbit · Pinch or scroll to zoom</span>
+        <div class="tools">
+          <label data-icon="camera"><select id="view" aria-label="Camera" title="Camera (V)">
+            <option value="orbit">Orbit</option><option value="chase">Chase</option>
+            <option value="cinematic">Cinematic</option><option value="pilot">Pilot</option>
+          </select></label>
+          <button id="zoomOut" data-icon="minus" aria-label="Zoom out" title="Zoom out"></button>
+          <button id="zoomIn" data-icon="plus" aria-label="Zoom in" title="Zoom in"></button>
+          <button id="home" data-icon="frame" aria-label="Reset view" title="Reset view (Home)"></button>
+        </div>
+      </div>
+      <div id="steering" hidden></div>
+      <div id="deck">
+        <div id="shipInfo">
+          <strong id="shipName"></strong>
+          <div class="meters">
+            <div>Speed<b id="speed"></b></div>
+            <div>Fuel<b id="fuel"></b></div>
+            <div>Heat<b id="heat"></b></div>
+          </div>
+        </div>
+        <div id="helm">
+          <div id="power">
+            <label for="throttle">Throttle <b id="percent">0%</b></label>
+            <input type="range" id="throttle" min="0" max="100" value="0" title="Main engines (+ / −)">
+            <button id="cut" title="Cut throttle (X)">Cut</button>
+          </div>
+          <div id="switches">
+            <button id="autopilot" title="Hold attitude and coast (A/P)">Autopilot</button>
+            <button id="assist" title="Damp rotation">Assist</button>
+            <button id="brake" data-hold="KeyB" title="Hold to brake with RCS (B)">Brake</button>
+            <button id="pads" aria-expanded="false" aria-controls="steering" data-icon="move">Steer</button>
+          </div>
+        </div>
+        <div id="task">
+          <button class="primary" id="objective">
+            <span><small class="overline">Next objective</small><strong id="objectiveText"></strong></span>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h18M13 4l8 8-8 8"/></svg>
+          </button>
+          <div id="journey" hidden>
+            <div><b id="destination"></b><progress id="progress" max="1" aria-label="Journey progress"></progress></div>
+            <button class="primary" id="skip">Skip crossing</button>
+          </div>
+        </div>
+      </div>
+    </section>
+    <button id="resume" class="primary" hidden>Resume flight</button>
+    <div id="alerts">
+      <span id="storage" role="alert" hidden></span>
+      <span id="notice" role="status" hidden></span>
+    </div>
+    <dialog id="console" aria-labelledby="consoleTitle">
+      <header>
+        <h2 id="consoleTitle"></h2>
+        <button id="close" data-icon="close" aria-label="Close" title="Close (Esc)"></button>
+      </header>
+      <section id="content"></section>
+      <p id="response" role="status" hidden></p>
+    </dialog>
+  </main>
+  <div id="loading" role="status"><img src="universe-mark.svg" alt=""><span>Preparing flight deck…</span></div>
+  <script type="module" src="universe-app.mjs"></script>
+</body>
+</html>

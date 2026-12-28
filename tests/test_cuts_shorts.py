@@ -12,10 +12,10 @@ from typing import Any
 import pytest
 
 from vidgen.config import ShortsConfig, ShortsLengthRule, ShortsSafeAreaRule, VideoConfig
-from vidgen.cuts import apply_cut, merge_params, shorts_warnings
+from vidgen.cuts import apply_cut, cut_warnings, merge_params, shorts_warnings
 from vidgen.errors import VidgenError
 from vidgen.lint.rules import RULES, SceneContext, StillContext
-from vidgen.project import Project
+from vidgen.project import Project, deep_merge
 
 
 def _story() -> dict[str, Any]:
@@ -134,6 +134,16 @@ def test_a_variant_cut_shares_the_audio(make_project: Any) -> None:
     assert info.value.problems[0].variant == "short" and info.value.problems[0].location == "cut.scenes[0]"
 
 
+def test_a_cut_does_not_count_pause_items(make_project: Any) -> None:
+    beats = [{"text": "one"}, {"pause": 1}, {"text": "two"}, {"text": "three"}]
+    data = {"title": "t", "scenes": [{"id": "a", "type": "text_card", "params": {"text": "x"}, "beats": beats}]}
+    cuts = {"whole": {"scenes": ["a"]}, "second": {"scenes": [{"scene": "a", "beats": ["a_b2"]}]}}
+    root = make_project({**data, "variants": {name: {"cut": cut} for name, cut in cuts.items()}})
+    shown = {name: [(b.id, b.text, b.pause) for b in Project.load(root, variant=name).config.scenes[0].beats] for name in cuts}
+    assert shown["whole"] == [("a_b1", "one", 1), ("a_b2", "two", None), ("a_b3", "three", None)]
+    assert shown["second"] == [("a_b2", "two", None)]
+
+
 def test_a_cut_drops_a_scene_overlay() -> None:
     story = _story()
     story["scenes"][1]["overlays"] = {"label": {"type": "lower_third", "at": "park_b1", "title": "Ana"}, "watermark": False}
@@ -158,6 +168,110 @@ def test_a_change_for_one_scene_of_a_cut_keeps_the_others_renders(make_project: 
     assert calm["park"] == excited["park"] and calm["sky"] != excited["sky"]
 
 
+# ----- the full video's music, carry and thumbnail in a cut ------------------------------------------
+
+
+def _film(**keys: Any) -> dict[str, Any]:
+    """Four scenes a-d, with ``keys``: keys of a scene by its id, else top-level ones."""
+    scenes = [{"id": sid, "type": "text_card", "params": {"text": sid}, "beats": [{"text": "One."}, {"text": "Two."}], **keys.pop(sid, {})} for sid in "abcd"]
+    return {"title": "Film", "scenes": scenes, **keys}
+
+
+def _variant(data: dict[str, Any], scenes: list[Any], end_card: str | None = None, **own: Any) -> dict[str, Any]:
+    """``data`` as :class:`Project` cuts it for a variant ``{cut, **own}``; a valid config."""
+    own = {**own, "cut": {"scenes": scenes, "end_card": end_card}}
+    out, _ = apply_cut(deep_merge(data, own), own=own)
+    VideoConfig.model_validate(out)
+    return out
+
+
+CALM_B_C = {"source": "calm", "from": "b", "to": "c"}
+
+
+@pytest.mark.parametrize(("music", "scenes", "end_card", "expected"), [
+    ([{"source": "calm", "to": "b"}, {"source": "pulse", "from": "c"}], ["a", "c"], None,   # one cue per kept part
+     [{"source": "calm", "to": "a"}, {"source": "pulse", "from": "c"}]),
+    ([{"source": "calm", "to": "b"}, {"source": "pulse", "from": "c"}], ["d"], None, [{"source": "pulse", "from": "d"}]),   # one dropped
+    (CALM_B_C, ["b", "a", "c"], None, [{"source": "calm", "from": "b", "to": "b"}, {"source": "calm", "from": "c", "to": "c"}]),   # split
+    (CALM_B_C, ["a", "c", "b"], None, {"source": "calm", "from": "c", "to": "b"}),   # another order
+    (CALM_B_C, [{"scene": "c", "id": "again"}, "d"], None, {"source": "calm", "from": "again", "to": "again"}),   # renamed
+    (CALM_B_C, ["a", "d"], None, None),
+    ({"source": "calm", "to": "b"}, ["d", "a"], None, {"source": "calm", "from": "a", "to": "a"}),   # no longer from the start
+    ({"source": "calm", "to": "b"}, ["a"], "More", {"source": "calm"}),   # on under the end card
+    ({"source": "calm", "to": "b"}, ["a", "d"], "More", {"source": "calm", "to": "a"}),
+    ("calm", ["b"], "More", "calm"),
+    ([{"source": "calm", "volume": -3}], ["b"], None, [{"source": "calm", "volume": -3}]),
+])
+def test_kept_scenes_keep_their_music_cue(music: Any, scenes: list[Any], end_card: str | None, expected: Any) -> None:
+    assert _variant(_film(music=music), scenes, end_card)["music"] == expected
+
+
+@pytest.mark.parametrize(("keys", "message"), [
+    ({"music": [{"source": "calm", "to": "bb"}]}, "music[0]: unknown scene to 'bb'"),
+    ({"music": {"source": "calm", "from": "b", "to": "a"}}, "from 'b' comes after to 'a'"),
+    ({"thumbnail": {"scene": "aa"}}, "thumbnail.scene: unknown scene 'aa'"),
+    ({"thumbnail": {"scene": "a", "beat": "a_b9"}}, "thumbnail.beat: scene 'a' has no beat 'a_b9'"),
+    ({"thumbnail": {"scene": "a", "beat": 9}}, "thumbnail.beat: scene 'a' has 2 beat(s), not 9"),
+])
+def test_misspelt_names_stay_errors_in_a_cut(keys: dict[str, Any], message: str) -> None:
+    with pytest.raises(ValueError) as info:
+        _variant(_film(**keys), ["a", "b"])
+    assert message in str(info.value)
+
+
+def test_the_music_a_variant_gives_itself_stays() -> None:
+    film = _film(music=CALM_B_C, b={"music": "enigma"})
+    own = {"source": "horizon", "from": "c", "to": "d"}
+    for music in ([own], own, "horizon", False):
+        out = _variant(film, ["c", "d"], music=music)
+        assert out["music"] == music and "music" not in out["scenes"][0]
+    assert _variant(film, ["d"], music={"source": "horizon"})["music"] == {"source": "horizon"}   # not dropped with calm
+    out = _variant(film, ["c", "d"], music={"volume": -5})   # still the full video's cue
+    assert out["music"] == {"source": "calm", "volume": -5, "from": "c", "to": "c"} and out["scenes"][0]["music"] == {"theme": "enigma"}
+
+
+def test_kept_scenes_keep_their_theme() -> None:
+    film = _film(a={"music": {"theme": "enigma", "variation": {"transpose": 2}, "volume": -4}}, b={"music": {"volume": -2}}, c={"music": False})
+    out = _variant(film, ["b", "a", "d"])
+    assert out["scenes"][0]["music"] == {"theme": "enigma", "variation": {"transpose": 2}, "volume": -2}
+    assert out["scenes"][1]["music"] == film["scenes"][0]["music"]
+    assert out["scenes"][2]["music"] == {"theme": False}   # c stopped it; d's own cue or motif still plays
+    assert [s.get("music") for s in _variant(film, ["a", "b", "c", "d"])["scenes"]] == [s.get("music") for s in film["scenes"]]
+    out = _variant(film, [{"scene": "b", "music": "lullaby"}, {"scene": "d", "music": True}])
+    assert [s["music"] for s in out["scenes"]] == ["lullaby", True]   # the cut's own changes win
+    assert _variant(film, [{"scene": "b", "music": {"theme": False}}])["scenes"][0]["music"] == {"volume": -2, "theme": False}
+
+
+def test_a_scene_keeps_carry_only_after_the_scene_it_carries_from() -> None:
+    film = _film(b={"carry": ["text"]}, c={"carry": ["text"]})
+    assert [s.get("carry") for s in _variant(film, ["a", "b", "c"])["scenes"]] == [None, ["text"], ["text"]]
+    assert [s.get("carry") for s in _variant(film, ["b", "c"])["scenes"]] == [None, ["text"]]
+    assert [s.get("carry") for s in _variant(film, ["a", "c"])["scenes"]] == [None, None]
+    assert _variant(film, ["a", {"scene": "c", "carry": ["text"]}])["scenes"][1]["carry"] == ["text"]
+
+
+def test_a_frame_thumbnail_follows_its_scene_and_beat() -> None:
+    film = _film(thumbnail={"scene": "b", "beat": 2, "jpeg": True})
+    copies = [{"scene": "b", "id": "first", "beats": ["b_b1"]}, {"scene": "b", "id": "second", "beats": ["b_b2"]}]
+    assert _variant(film, copies)["thumbnail"] == {"scene": "second", "beat": "b_b2", "jpeg": True}
+    assert _variant(film, copies[:1])["thumbnail"] is None
+    assert _variant(film, ["a"], thumbnail={"overlays": False})["thumbnail"] is None
+    assert _variant(_film(thumbnail={"scene": "b"}), [copies[0], {"scene": "b", "beats": ["b_b2"]}])["thumbnail"] == {"scene": "b"}
+    assert _variant(film, ["a"], thumbnail={"scene": "a", "beat": 1})["thumbnail"] == {"scene": "a", "beat": 1, "jpeg": True}
+    for scenes in (["a"], ["b"]):
+        assert _variant(film, scenes, thumbnail={"title": "Short"})["thumbnail"] == {"title": "Short"}
+    assert _variant(_film(thumbnail={"title": "Film"}), ["a"])["thumbnail"] == {"title": "Film"}
+
+
+def test_a_project_with_cues_carry_and_a_thumbnail_loads_its_cuts(make_project: Any) -> None:
+    film = _film(music=[{"source": "calm", "to": "b"}, {"source": "pulse", "from": "c"}], thumbnail={"scene": "a"}, c={"carry": ["text"]})
+    root = make_project({**film, "variants": {"late": {"cut": {"scenes": ["c", "d"]}}, "early": {"cut": {"scenes": ["a"]}}}})
+    late, early = Project.load(root, variant="late"), Project.load(root, variant="early")
+    assert [(c.source, c.from_, c.to) for c in late.config.music_cues] == [("pulse", "c", None)]
+    assert late.config.thumbnail is None and "the cut leaves out scene 'a'" in cut_warnings(late)[0]
+    assert early.config.thumbnail is not None and cut_warnings(early) == [] == cut_warnings(Project.load(root))
+
+
 def test_shorts_warnings(make_project: Any) -> None:
     root = make_project({**_story(), "shorts": {"max_seconds": 2}})
     warnings = shorts_warnings(Project.load(root))
@@ -177,8 +291,8 @@ def test_audio_bitrate_reaches_the_encoder(tmp_path: Path, monkeypatch: pytest.M
         Path(args[-1]).write_bytes(b"joined")
 
     monkeypatch.setattr(ff, "run_ffmpeg", fake_ffmpeg)
-    ff.join("ffmpeg", [], [], tmp_path / "a.mp4", tmp_path)
-    ff.join("ffmpeg", [], [], tmp_path / "b.mp4", tmp_path, audio_bitrate="320k")
+    ff.join("ffmpeg", [tmp_path / "scene.mp4"], [tmp_path / "scene.wav"], tmp_path / "a.mp4", tmp_path)
+    ff.join("ffmpeg", [tmp_path / "scene.mp4"], [tmp_path / "scene.wav"], tmp_path / "b.mp4", tmp_path, audio_bitrate="320k")
     assert [args[args.index("-b:a") + 1] for args in seen] == ["192k", "320k"]
     assert AudioConfig().bitrate == "192k"
     with pytest.raises(ValueError):

@@ -264,7 +264,7 @@ def test_check_project_reports_unknown_types_and_params(ext_project) -> None:
     )
     problems = check_project(project)
     assert problems[0].startswith("scenes[1].type: unknown scene type 'loss_pannel'; did you mean 'loss_panel'?")
-    assert "known types: 3d, bar_chart, " in problems[0] and ", loss_panel, map, mass_spectrum, metabolism, molecule, mutation, network, number_line, orbit, pathway, pedigree, pie, plot, population, process, quote, scatter, screenshot, space, stage, standard_model, stat, table, terminal, terminal_compare, text_card, timeline, title, video_clip, web)" in problems[0]
+    assert "known types: 3d, bar_chart, box_plot, " in problems[0] and ", loss_panel, map, mass_spectrum, metabolism, molecule, mutation, network, number_line, orbit, pathway, pedigree, photos, pie, plot, population, process, quiz, quote, ranges, scatter, screenshot, sequence, space, stage, standard_model, stat, stats, table, terminal, terminal_compare, text_card, timeline, title, video_clip, waterfall, web)" in problems[0]
     assert any(p.startswith("scenes[2].params.values.x:") for p in problems)
     assert "scenes[2].params.colour: unknown parameter 'colour' (known: values, best)" in problems
     assert "scenes[3].params.text: Field required" in problems
@@ -295,8 +295,8 @@ def test_validate_cli_reports_variant_problems(ext_project, capsys: pytest.Captu
     assert main(["validate", str(project.root)]) == 1
     err = capsys.readouterr().err
     assert err.startswith("error: video.yaml: invalid project\n")
-    assert "  [variant short] scenes[0].type: unknown scene type 'text_cart'; did you mean 'text_card'" in err
-    assert "[variant short] scenes[1].type: unknown scene type 'unknown_thing'" in err
+    assert "  [variant short] video.yaml:13 (scene x)  scenes[0].type: unknown scene type 'text_cart'; did you mean 'text_card'" in err
+    assert "(scene y)  scenes[1].type: unknown scene type 'unknown_thing'" in err
 
 
 def test_validate_cli_duplicate_problems_reported_once(ext_project, capsys: pytest.CaptureFixture[str]) -> None:

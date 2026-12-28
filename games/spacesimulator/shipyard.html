@@ -1,0 +1,382 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Shipyard · SCHU Space Simulator</title>
+  <link rel="stylesheet" href="yard-editor.css">
+  <link rel="stylesheet" href="yard-pilot.css">
+  <link rel="stylesheet" href="yard-orbit.css">
+  <link rel="stylesheet" href="yard-trials.css">
+  <link rel="stylesheet" href="yard-expedition.css">
+  <link rel="stylesheet" href="yard-cinema.css">
+  <link rel="stylesheet" href="universe-entry.css">
+  <link rel="icon" href="data:,">
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "../../src/vidgen/data/three/three.module.js",
+      "three/addons/": "../../src/vidgen/data/three/addons/",
+      "vidgen/baked": "../../src/vidgen/data/web/modules/baked.js",
+      "vidgen/space-bodies": "../../src/vidgen/data/web/modules/space-bodies.js",
+      "vidgen/space-air": "../../src/vidgen/data/web/modules/space-air.js",
+      "vidgen/space-clouds": "../../src/vidgen/data/web/modules/space-clouds.js",
+      "vidgen/space-scale": "../../src/vidgen/data/web/modules/space-scale.js",
+      "vidgen/space-sky": "../../src/vidgen/data/web/modules/space-sky.js",
+      "vidgen/space-light": "../../src/vidgen/data/web/modules/space-light.js",
+      "vidgen/space-sky-stars": "../../src/vidgen/data/web/modules/space-sky-stars.js",
+      "vidgen/space-effects": "../../src/vidgen/data/web/modules/space-effects.js",
+      "vidgen/space-plane": "../../src/vidgen/data/web/modules/space-plane.js",
+      "vidgen/music-time": "../../src/vidgen/data/web/modules/music-time.js",
+      "vidgen/space-craft": "../../src/vidgen/data/web/modules/space-craft.js"
+    }
+  }
+  </script>
+</head>
+<body>
+  <main id="workbench" data-sheet="parts">
+    <header class="yard-header">
+      <a class="brand" href="index.html#missions" aria-label="Return to mission board" title="Return to mission board">
+        <svg viewBox="0 0 48 48" width="40" height="40" aria-hidden="true">
+          <circle cx="24" cy="24" r="16" fill="none" stroke="currentColor" stroke-width="2"/>
+          <path d="M3 37 30 11 25 24 38 24Z" fill="currentColor"/><circle cx="38" cy="11" r="4" fill="#fff"/>
+        </svg>
+        <span>SCHU<small>‹ Missions</small></span>
+      </a>
+      <h1>Shipyard</h1>
+      <div class="identity">
+        <label><input id="name" aria-label="Blueprint name" maxlength="64" autocomplete="off"><i data-icon="pen"></i></label>
+        <small id="storage"></small>
+      </div>
+      <nav aria-label="Blueprints" class="row">
+        <button id="library" data-icon="folder" aria-haspopup="dialog">Library</button>
+        <button id="save" data-icon="save" title="Save blueprint to library (Ctrl+S)">Save</button>
+      </nav>
+      <div id="yardActions" class="row"><a id="universeLink" href="universe.html#voyage"><img src="universe-mark.svg" alt="">Universe</a></div>
+    </header>
+
+    <nav class="sheets" aria-label="Workbench panels">
+      <button data-sheet="parts" aria-controls="parts" data-icon="box">Parts</button>
+      <button data-sheet="edit" aria-controls="edit" data-icon="tools">Edit <span id="count"></span></button>
+      <button data-sheet="stats" aria-controls="stats" data-icon="pulse">Checks</button>
+      <button data-sheet="view" aria-label="Hide panels" title="Hide panels" data-icon="down"></button>
+    </nav>
+
+    <section id="parts" aria-label="Block catalog">
+      <div class="filters row">
+        <input type="search" id="search" placeholder="Find parts" aria-label="Search parts">
+        <select id="group" aria-label="Part category"><option value="">All types</option></select>
+      </div>
+      <div id="catalog"></div>
+    </section>
+    <section id="edit" class="scroll" aria-label="Block editor">
+      <div class="row">
+        <select id="installed" aria-label="Select installed part"></select>
+        <button id="cancel" aria-label="Cancel placement or clear selection" title="Cancel (Esc)" data-icon="close"></button>
+      </div>
+      <div id="partInfo"></div>
+      <div class="row" id="look">
+        <button id="focus" data-icon="focus" title="Focus on selection (F)">Focus</button>
+        <button id="inspect" data-icon="eye" title="Inspect part (I)">Inside</button>
+      </div>
+      <div class="fields">
+        <h3>Rotate 90°</h3>
+        <div class="row">
+          <button data-axis="x" data-icon="turn"></button>
+          <button data-axis="y" data-icon="turn"></button>
+          <button data-axis="z" data-icon="turn"></button>
+        </div>
+        <label>Size<select id="scale" aria-label="Part size"></select></label>
+        <label>Stage<select id="stage" aria-label="Release stage"></select></label>
+        <small>Highest stage drops first with all parts it disconnects.</small>
+      </div>
+      <div id="placement" hidden>
+        <h3>Snap to cell · X Y Z</h3>
+        <div class="row">
+          <select id="socket" aria-label="Available grid cell"></select>
+          <button id="place" class="primary">Place</button>
+        </div>
+        <button id="stop">Cancel placement</button>
+      </div>
+      <div id="modify">
+        <div class="row">
+          <button id="move" data-icon="move" title="Move to another socket (M)">Move</button>
+          <button id="mirror" data-icon="mirror" title="Make a mirrored copy across the root">Mirror</button>
+        </div>
+        <button id="root">Set as command root</button>
+        <button id="remove" class="danger" data-icon="trash">Remove part</button>
+      </div>
+    </section>
+
+    <section id="bay" aria-label="Assembly bay">
+      <div class="toolbar row" aria-label="Assembly tools">
+        <button id="undo" data-icon="undo" aria-label="Undo" title="Undo (Ctrl+Z)"></button>
+        <button id="redo" data-icon="redo" aria-label="Redo" title="Redo (Ctrl+Shift+Z)"></button>
+        <button id="symmetry" aria-pressed="false" data-icon="mirror" title="Edit matching pairs across the root X plane (S)">Symmetry</button>
+        <button id="balance" aria-pressed="false" data-icon="balance" title="Show centre of mass and thrust (B)">Balance</button>
+        <button id="help" data-icon="help" aria-label="Controls and shortcuts" title="Controls and shortcuts (?)" aria-haspopup="dialog"></button>
+      </div>
+      <div class="viewport">
+        <canvas id="hangar" aria-label="Ship preview. Drag to orbit or tap a part to edit."></canvas>
+        <div id="legend" hidden>● Centre of mass <span>➜ Thrust</span></div>
+        <div id="loading" role="status">Opening assembly bay…</div>
+        <div id="notice" role="status" hidden></div>
+      </div>
+      <div class="viewbar row">
+        <button id="interior" data-icon="eye" title="Inspect the command root (I)">Interior</button>
+        <button id="yardCinema" data-icon="camera" aria-haspopup="dialog" title="Turntable, movie and PNG">Studio</button>
+        <span id="hint"></span>
+        <button id="out" data-icon="minus" aria-label="Zoom out" title="Zoom out (−)"></button>
+        <button id="in" data-icon="plus" aria-label="Zoom in" title="Zoom in (+)"></button>
+        <button id="frame" data-icon="frame" aria-label="Fit ship" title="Reset view (Home)"></button>
+      </div>
+    </section>
+
+    <section id="stats" class="scroll" aria-label="Engineering">
+      <h2 data-icon="pulse">Engineering</h2>
+      <div class="row">
+        <select id="mode" aria-label="Build mode">
+          <option value="creative">Creative</option><option value="engineering">Engineering</option>
+        </select>
+        <select id="environment" aria-label="Flight environment">
+          <option value="orbit">Orbit</option><option value="air">Air trial</option>
+        </select>
+      </div>
+      <div id="readiness" role="status"></div>
+      <div id="metrics"></div>
+      <details id="details">
+        <summary>Flight estimates</summary>
+        <dl id="estimates"></dl>
+        <small>Ideal full burn, before staging, heat or power limits. TWR uses Earth gravity.</small>
+      </details>
+      <div id="checks"></div>
+    </section>
+    <section id="flightDeck" tabindex="-1" hidden aria-label="Flight deck">
+      <header class="flight-bar">
+        <div id="flightName">
+          <small><span id="flightLabel"></span> · <time id="flightTime"></time></small>
+          <strong id="flightTitle"></strong>
+        </div>
+        <div class="row flight-views">
+          <select id="flightView" aria-label="Flight camera" title="Camera (V)"></select>
+          <div class="row" id="flightTools">
+            <button id="flightCinema" data-icon="camera" aria-haspopup="dialog" title="Replay the last 30 seconds and export a clip">Replay</button>
+          </div>
+          <button id="flightContextToggle" aria-controls="flightContext"></button>
+          <button id="flightSystemsToggle" data-icon="pulse" aria-controls="flightSystems">Systems</button>
+        </div>
+        <nav class="row flight-nav" aria-label="Flight actions">
+          <button id="flightHelp" data-icon="help" aria-label="Flight controls" title="Flight controls" aria-haspopup="dialog"></button>
+          <button id="flightPause" title="Pause or resume (P)">Pause</button>
+          <button id="flightRetry" data-icon="turn">Retry</button>
+          <button id="flightExit" data-icon="box">Hangar</button>
+        </nav>
+      </header>
+      <div id="flightMetrics">
+        <div>Speed<b id="flightSpeed"></b></div>
+        <div><span id="flightRangeLabel"></span><b id="flightRange"></b></div>
+        <div><span id="flightRateLabel"></span><b id="flightRate"></b></div>
+        <div>Heading<b id="flightHeading"></b></div>
+        <div>Pitch<b id="flightPitch"></b></div>
+        <div>Bank<b id="flightBank"></b></div>
+        <div>Fuel<b id="flightFuel"></b></div>
+        <div>Heat<b id="flightHeat"></b></div>
+      </div>
+      <div id="expeditionMetrics"></div>
+      <div id="flightWindow">
+        <aside id="flightContext" class="flight-pane scroll" hidden></aside>
+        <div id="flightStatus">
+          <strong id="flightState" role="status" hidden></strong>
+          <span id="flightMessage" role="status" hidden></span>
+        </div>
+        <aside id="flightSystems" aria-label="Ship systems" class="flight-pane scroll" hidden>
+          <div class="row">
+            <h2 data-icon="tools">Systems</h2>
+            <button id="flightSystemsClose" data-icon="close" aria-label="Close systems"></button>
+          </div>
+          <h3>Hull inspection</h3>
+          <select id="flightPart" aria-label="Inspect a block"></select>
+          <p id="flightHealth"></p>
+          <button id="flightDrill">Simulate impact</button>
+          <p id="flightDrillHint">Practice EVA repair on the selected block or the hatch.</p>
+          <h3>Power priority</h3>
+          <select id="flightPriority" aria-label="Power priority"></select>
+          <dl id="flightReadings"></dl>
+          <p id="flightWarning"></p>
+        </aside>
+      </div>
+      <footer id="expeditionBase">
+        <div id="expeditionHint" role="status"></div>
+        <div id="expeditionControls">
+          <button data-command="KeyA"></button><button data-command="KeyD"></button>
+          <button data-command="KeyW"></button><button data-command="KeyS"></button>
+          <button data-command="KeyQ"></button><button data-command="KeyE"></button>
+          <button data-command="Space"></button>
+        </div>
+      </footer>
+      <footer id="flightBase">
+        <div id="fieldControl" hidden>
+          <div class="row">
+            <label for="flightField">Field <b id="fieldPercent"></b></label>
+            <input type="range" min="0" max="100" id="flightField" aria-label="Contraentropic field" title="Field strength ([ / ])">
+            <button id="flightHover" title="Adjust the field to arrest climb or descent (G)" aria-pressed="false">Hover</button>
+          </div>
+          <div id="fieldReadout"><span id="fieldAir"></span><b id="fieldPower"></b><b id="fieldLift"></b></div>
+        </div>
+        <div class="flight-pad" id="flightMove"></div>
+        <div id="flightEngine">
+          <div class="row">
+            <label for="flightThrottle">Throttle <b id="flightPercent"></b></label>
+            <input type="range" min="0" max="100" id="flightThrottle" title="Main throttle (+ / −)">
+            <button id="flightCut" title="Cut throttle (X)">Cut</button>
+          </div>
+          <div class="row">
+            <button id="flightAssist" title="Damp rotation when controls are released">Assist</button>
+            <button data-hold="KeyB" title="Hold to brake with RCS (B)">Brake</button>
+            <button id="flightStage" class="warn"></button>
+            <button id="flightChute">Chute</button>
+            <button id="flightEVA" title="Begin a spacewalk">EVA</button>
+          </div>
+        </div>
+        <div id="flightSuit" hidden>
+          <select id="flightTarget" aria-label="EVA target"></select>
+          <div class="row">
+            <button id="flightRepair" class="primary">Repair</button>
+            <button data-hold="KeyT" title="Hold to reel in and board (T)">Reel in</button>
+            <button id="flightBoard">Board</button>
+          </div>
+        </div>
+        <div class="flight-pad" id="flightTurn"></div>
+        <div id="flightTether" hidden>
+          <b id="flightReach"></b>
+          <span id="flightDirection"></span>
+          <small id="flightHatch"></small>
+        </div>
+      </footer>
+    </section>
+  </main>
+  <dialog id="cinemaDialog" aria-labelledby="cinemaTitle">
+    <div class="row">
+      <h2 id="cinemaTitle" data-icon="camera">Studio</h2>
+      <button id="cinemaClose" data-close data-icon="close" aria-label="Close studio"></button>
+    </div>
+    <canvas id="cinemaScreen" width="1280" height="720" aria-label="Movie preview"></canvas>
+    <div class="row">
+      <button id="cinemaPlay">Play</button>
+      <input id="cinemaSeek" type="range" aria-label="Time in seconds" min="0" step="any">
+      <time id="cinemaTime"></time>
+    </div>
+    <div class="row">
+      <select id="cinemaView" aria-label="Movie camera"></select>
+      <select id="cinemaAspect" aria-label="Frame shape">
+        <option value="wide">16 ∶ 9</option><option value="tall">9 ∶ 16</option>
+      </select>
+      <button id="cinemaPNG" data-icon="down" title="Download this frame as PNG">PNG</button>
+      <button id="cinemaExport" class="primary">Export movie</button>
+    </div>
+    <p id="cinemaStatus" role="status"></p>
+  </dialog>
+  <dialog id="trialDialog" aria-labelledby="trialTitle">
+    <div class="row">
+      <h2 id="trialTitle" data-icon="focus">Mission trials</h2>
+      <button data-close data-icon="close" aria-label="Close mission trials"></button>
+    </div>
+    <strong id="trialDraft"></strong>
+    <p>Fly the current draft. Each attempt starts fresh and leaves fleet saves and mission records unchanged.</p>
+    <div id="trialGroups"></div>
+    <p id="trialStatus" role="status" class="error"></p>
+  </dialog>
+  <dialog id="fleetDialog" aria-labelledby="fleetTitle">
+    <div class="row">
+      <h2 id="fleetTitle" data-icon="folder">Fleet</h2>
+      <button data-close data-icon="close" aria-label="Close fleet"></button>
+    </div>
+    <p id="fleetSaved"></p>
+    <div id="commissionRow">
+      <div><h3>Current draft</h3><strong id="fleetDraft"></strong><small id="fleetMode"></small></div>
+    </div>
+    <h3>Quick starts · Earth orbit</h3>
+    <div id="fleetStarts"></div>
+    <div id="fleetRoster">
+      <nav aria-labelledby="fleetCount">
+        <h3 id="fleetCount"></h3>
+        <div id="vesselList"></div>
+        <select id="vesselPicker" aria-label="Choose a fleet vessel"></select>
+      </nav>
+      <div id="vesselDetails"></div>
+    </div>
+    <p id="fleetStatus" role="status"></p>
+  </dialog>
+  <dialog id="pilotGuide" aria-labelledby="pilotGuideTitle">
+    <div class="row">
+      <h2 id="pilotGuideTitle" data-icon="help">Flight controls</h2>
+      <button data-close data-icon="close" aria-label="Close flight controls"></button>
+    </div>
+    <p>Hold a flight button or key. The thrusters move you along the ship’s axes. Release to coast. Assist damps rotation.</p>
+    <dl>
+      <dt>Forward · back</dt><dd>W · S</dd>
+      <dt>Left · right</dt><dd>A · D</dd>
+      <dt>Up · down</dt><dd>R · F</dd>
+      <dt>Pitch · turn</dt><dd>↑ ↓ · ← →</dd>
+      <dt>Bank left · right</dt><dd>Q · E</dd>
+      <dt>Throttle · cut · brake</dt><dd>+ − · X · B</dd>
+      <dt>Camera · pause</dt><dd>V · P</dd>
+    </dl>
+    <p>In orbit, start with short thruster taps. Brake cuts the main engines and uses RCS fuel to stop drift. Orbit camera supports drag and pinch.</p>
+    <p>In orbital trials, Resume starts manual flight. Guide the docking port through the lit gates. Use Brake to stop before the next target, or choose Auto-fly in Course. A flight input cancels Auto-fly.</p>
+    <p>For docking, commission two ships with ports in Fleet. Select a target and approach. Tap forward for a nose port, then brake below 0.55 m/s. The collars capture when aligned. Auto-dock uses your RCS fuel. Any flight input returns manual control.</p>
+    <p>In air, try the winged explorer near 7% throttle. Land level on gear below 115 m/s with less than 4 m/s of descent. Open parachutes below 50 m/s.</p>
+    <p>Try Cirrus in Air trial. Its fictional Contraentropic Devices harvest heat from the air. Adjust Field with [ and ] or choose Hover (G) to steady your altitude. Above 100% of weight the field lifts you. Thin air limits lift. In vacuum, use the engine.</p>
+    <p>Tap a block or open Systems to inspect damage and change power priority. In an orbital test, simulate an impact, then choose EVA. Move within 2.4 m of the block to repair. Board near the hatch or hold Reel in (T).</p>
+  </dialog>
+
+  <dialog id="blueprints" aria-labelledby="libraryTitle">
+    <div class="row">
+      <h2 id="libraryTitle" data-icon="folder">Blueprint library</h2>
+      <button data-close data-icon="close" aria-label="Close library"></button>
+    </div>
+    <div class="row">
+      <button id="import" data-icon="up">Import JSON</button>
+      <input type="file" id="importFile" accept=".json,application/json" aria-label="Import JSON blueprint" hidden>
+      <button id="export" data-icon="down">Export draft</button>
+    </div>
+    <p id="libraryNotice" role="status"></p>
+    <h3>New design</h3>
+    <div id="starters"></div>
+    <h3>Saved on this device</h3>
+    <div id="saved"></div>
+  </dialog>
+  <dialog id="decision" aria-labelledby="question">
+    <form>
+      <h2 id="question"></h2>
+      <p id="explanation"></p>
+      <input id="newName" aria-label="New name" maxlength="64" required>
+      <div class="row">
+        <button type="button" data-close>Cancel</button>
+        <button type="submit" id="accept"></button>
+      </div>
+    </form>
+  </dialog>
+  <dialog id="guide" aria-labelledby="controlsTitle">
+    <div class="row">
+      <h2 id="controlsTitle" data-icon="tools">Assembly controls</h2>
+      <button data-close data-icon="close" aria-label="Close controls"></button>
+    </div>
+    <p>Drag a part onto a cyan socket or select a part and tap a socket. The Edit panel also lists the free cells. Each step is 2 m. The nose points along −Z.</p>
+    <p>For antigravity, fit a Contraentropic Device under Power or choose Library → Cirrus → Test flight. Its fictional rollers turn heat from the air into electricity and lift. Keep an engine and a power source for orbit.</p>
+    <p>Tap a fitted part or choose it under Edit. Mirror copies it across the command root. Symmetry edits matching pairs and adds both sides together.</p>
+    <p>Drag to orbit. Pinch or scroll to zoom. Use two fingers or the right mouse button to pan.</p>
+    <dl>
+      <dt>Rotate · reverse with Shift</dt><dd>X Y Z</dd>
+      <dt>Move · remove</dt><dd>M · Del</dd>
+      <dt>Focus · inspect · frame</dt><dd>F · I · Home</dd>
+      <dt>Symmetry · balance</dt><dd>S · B</dd>
+      <dt>Cancel · back to ship</dt><dd>Esc</dd>
+      <dt>Place preview</dt><dd>Enter</dd>
+      <dt>Undo · redo</dt><dd>Ctrl Z · Ctrl Y</dd>
+      <dt>Save to library</dt><dd>Ctrl S</dd>
+    </dl>
+  </dialog>
+  <script type="module" src="yard-app.mjs"></script>
+</body>
+</html>

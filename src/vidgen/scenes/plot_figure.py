@@ -67,6 +67,8 @@ class PlotFigure:
         ok = np.isfinite(xs) & np.isfinite(res)
         if f.spec.range is not None:
             ok &= (xs >= f.spec.range[0]) & (xs <= f.spec.range[1])
+        if f.is_distribution:   # the bins of its χ²: none that a cut goes through
+            ok &= np.isin(xs, f.result.x)
         return xs[ok], res[ok], err[ok]
 
     @staticmethod
@@ -113,9 +115,9 @@ class PlotFigure:
             out.append((f"series{i}", name, colors[i], swatch))
         for j, f in enumerate(fits):
             if f.panel == k:
-                out.append((f"fit{j}", str(f.spec.name) or f.result.model.formula, fit_colors[j], "dashed" if f.spec.dashed else "line"))
+                out.append((f"fit{j}", str(f.spec.name) or localized_formula(f.result.model.formula), fit_colors[j], "dashed" if f.spec.dashed else "line"))
                 if f.spec.band != "none":
-                    out.append((f"band{j}", f"{f.spec.level * 100:g} % {f.spec.band} band", fit_colors[j], "band"))
+                    out.append((f"band{j}", f"{localized_number(f'{f.spec.level * 100:g}')} % {f.spec.band} band", fit_colors[j], "band"))
         return out
 
     @staticmethod
@@ -195,6 +197,8 @@ class PlotFigure:
         if f.discrete:
             xs, ys = [], []
             for c in f.series.hist.centers:
+                if not (f.spec.extend or f.lo <= c <= f.hi):
+                    continue
                 h = float(f.result(np.array([c]))[0])
                 xs += [c - 0.5, c + 0.5]
                 ys += [h, h]

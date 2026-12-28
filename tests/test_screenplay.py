@@ -12,6 +12,7 @@ import pytest
 import yaml
 
 from vidgen import cli
+from vidgen.config import parse_config
 from vidgen.errors import VidgenError
 from vidgen.project import Project
 from vidgen.screenplay import (
@@ -275,6 +276,14 @@ def test_screenplay_project_builds_stage_scenes() -> None:
     assert draft.todo_count == 1                                                                   # the wind (a bench is a prop since Step 139)
 
 
+def test_actions_in_a_chinese_line_start_by_its_spoken_length() -> None:
+    def second_start(line: str) -> float:
+        project = screenplay_project(parse_screenplay(f"# Scene: a\n[Ash jumps.]\n\n[Ash waves.]\n\nASH: {line}"))
+        return project.config["scenes"][0]["beats"][0]["actions"][1]["at"]
+
+    assert second_start("看，灯在向我们闪烁，那只是一只飞蛾，别害怕。") < 0.5 < second_start("看！")
+
+
 def test_a_scene_without_lines_is_an_error() -> None:
     with pytest.raises(VidgenError, match="has no lines"):
         screenplay_project(parse_screenplay("# Scene: a\nA: hi\n# Scene: b\n[A jumps]"))
@@ -304,3 +313,9 @@ def test_sample_screenplay_round_trip(tmp_path: Path, capsys: pytest.CaptureFixt
     assert {"gesture": "bram", "to": "shake_head"} in [{k: v for k, v in a.items() if k != "at"} for a in yard["yard_b3"]]
     assert cli.main(["screenplay", str(SAMPLE), "--out", str(out)]) == 1                           # not empty: --force
     assert "--force" in capsys.readouterr().err
+
+
+def test_a_vertical_format_in_the_front_matter_gets_a_vertical_preview() -> None:
+    text = PLAY.replace("title: Lantern Night\n", "title: Lantern Night\nformat: {width: 1080, height: 1920}\n", 1)
+    preview = parse_config(screenplay_project(parse_screenplay(text)).config).preview
+    assert (preview.width, preview.height) == (480, 854)

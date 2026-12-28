@@ -95,6 +95,18 @@ def rule_objects(objects: list[dict[str, Any]], rule_name: str, skips: dict[str,
             if rule_name not in skips.get(o.get("overlay"), ()) and not {rule_name, "all"} & set(o.get("lint_off", ()))]
 
 
+def seen_objects(frame: dict[str, Any]) -> list[dict[str, Any]]:
+    """The still's objects without those behind an overlay that covers the whole frame (its entry
+    has ``covers``: a cutaway) and without its picture, whose place is no mistake: a hidden text
+    has no contrast to measure. The overlay's own texts and the overlays over it stay."""
+    overlays = frame.get("overlays", [])   # in drawing order
+    top = max((k for k, o in enumerate(overlays) if o.get("covers")), default=None)
+    if top is None:
+        return frame["objects"]
+    above = {o["id"] for o in overlays[top + 1:]}
+    return [o for o in frame["objects"] if o.get("overlay") in above or (o.get("overlay") == overlays[top]["id"] and o["kind"] != "image")]
+
+
 def _group(issue: Issue) -> tuple[Any, ...] | None:
     """What makes an issue \"like\" others (see :func:`_group_similar`): the rule's ``group``, or
     the parent of its one object; ``None`` (never grouped) for pairs and top-level objects."""
@@ -136,7 +148,7 @@ def _scene_findings(
             continue
         stills += 1 if end else 0
         moving = {o["id"] for o in frame.get("overlays", []) if not o.get("settled", True)}  # sliding in or out
-        objects = [o for o in frame["objects"] if o["opacity"] >= lint.min_opacity and o.get("overlay") not in moving]
+        objects = [o for o in seen_objects(frame) if o["opacity"] >= lint.min_opacity and o.get("overlay") not in moving]
         still = Path(os.path.normpath(path.parent / frame["still"]))
         if end:
             beat_stills.setdefault(frame["beat"], still)
@@ -197,6 +209,7 @@ def _timing_findings(
     lint = project.config.lint
     activity = _read(scene_activity_path(project, preview, scene_id), scene_id, "activity file")
     ctx = SceneContext(scene_id, activity, project.audio_dir, project.spoken_texts(), project.config.language)
+    ctx.said = {beat.id: project.spoken(beat) for beat in project.scene(scene_id).beats}
     flags = speech_flags or {}
     ctx.speech_flags = {beat.id: flags[beat.id] for beat in project.scene(scene_id).beats if beat.id in flags}
     if "readback" in names and lint.rules.readback.severity != "off":
@@ -242,6 +255,10 @@ def _timing_findings(
         from vidgen.lint.space_rule import space_issues
 
         ctx.science = ctx.science + space_issues(project, scene_id, lint.rules)
+    if "quiz_answer" in names and lint.rules.quiz_answer.severity != "off":
+        from vidgen.lint.quiz_rule import quiz_issues
+
+        ctx.science = ctx.science + quiz_issues(project, scene_id)
     from vidgen.lint.particle_rule import PARTICLE_RULES, particle_issues
 
     if any(n in names and getattr(lint.rules, n).severity != "off" for n in PARTICLE_RULES):
@@ -253,9 +270,11 @@ def _timing_findings(
         ctx.video_seconds = VideoPlan(project, project.render_format(preview).fps).duration
         ctx.shorts_max = zones.max_seconds
     if "generated_footage" in names and lint.rules.generated_footage.severity != "off":
-        from vidgen.videogen.compose import clip_takes, scene_placements
+        from vidgen.videogen.compose import shown_takes
 
-        ctx.generated = [(p.shot, p.number, p.model) for p in scene_placements(project, scene_id)] + clip_takes(project, scene_id)
+        shown = shown_takes(project, scene_id)
+        ctx.generated = [(t.shot, t.number, t.model) for t in shown if not t.is_mock]
+        ctx.mock_takes = [t for t in shown if t.is_mock]
     narration_rules = [n for n in ("said_before_shown", "unsaid_reveal") if n in names and getattr(lint.rules, n).severity != "off"]
     if narration_rules and layout is not None and activity["beats"]:
         from vidgen.lint.narration_rule import narration_picture
@@ -367,7 +386,7 @@ def lint_project(
     ``readback`` (or when ``rules`` names it): the selected scenes' beats are then transcribed
     as ``vidgen readback`` does (cached transcripts reused; progress lines to ``log``).
     """
-    from vidgen.render.pipeline import render_scenes
+    from vidgen.render.pipeline import add_reused_warnings, render_scenes
     from vidgen.storyboard import scene_starts
 
     known = [s.id for s in project.config.scenes]
@@ -393,6 +412,7 @@ def lint_project(
     per_beat = SHORTS_STILLS if project.config.shorts_zones is not None else 1   # a Short: mid-beat stills too
     to_render = [sid for sid in selected if force or not _stills_current(project, preview, sid, per_beat)]
     runs = render_scenes(project, preview, to_render, jobs=jobs, frames=per_beat)
+    add_reused_warnings(project, preview, runs, selected)
     result = LintResult(
         format=project.render_format(preview),
         preview=preview,

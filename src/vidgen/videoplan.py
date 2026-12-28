@@ -27,6 +27,8 @@ is asked for.
 from __future__ import annotations
 
 import math
+from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
@@ -34,9 +36,12 @@ from typing import Any
 
 from vidgen.chapters import chapter_marks
 from vidgen.config import SceneConfig
+from vidgen.errors import VidgenError
 from vidgen.overlap import beat_lines, beat_windows
 from vidgen.project import Project
+from vidgen.text_units import estimated_words
 from vidgen.transitions import effective, has_transitions, requested_frames, silent_tail
+from vidgen.word_anchors import is_word_anchor, locate_word_anchor, parse_word_anchor
 
 
 @dataclass(frozen=True)
@@ -147,20 +152,24 @@ def beat_seconds(project: Project, beat_id: str, text: str) -> float:
     try:
         st = path.stat()
     except OSError:
-        return len(text.split()) / project.config.narration.words_per_second
+        return estimated_words(text) / project.config.narration.words_per_second
     return _decoded_length(str(path), st.st_size, st.st_mtime_ns)
 
 
 def scene_outro(spec: SceneConfig) -> float:
     """Seconds of fade-out of the scene ``spec`` (0 for an unknown scene type; a scene type may
-    change it by its params: ``outro_seconds``)."""
+    change it by its params: ``outro_seconds``). Raises :class:`VidgenError` when an extension's
+    fails (on params the config check rejects, say)."""
     from vidgen import registry
 
     entry = registry.find(spec.type)
     if entry is None:
         return 0.0
     by_params = getattr(entry.cls, "outro_seconds", None)
-    return float(by_params(spec.params)) if by_params is not None else float(getattr(entry.cls, "outro", 0.0))
+    try:
+        return float(by_params(spec.params) if by_params is not None else getattr(entry.cls, "outro", 0.0))
+    except Exception as exc:  # noqa: BLE001 - an extension's code
+        raise VidgenError(f"scene '{spec.id}': the fade-out of scene type '{spec.type}' cannot be computed: {type(exc).__name__}: {exc}") from exc
 
 
 class VideoPlan:
@@ -289,6 +298,19 @@ class VideoPlan:
             overlap_out / self.fps,
         )
 
+    def moment(self, scene_id: str, at: float | str) -> float:
+        """Seconds from the start of scene ``scene_id`` to ``at``: a number as it is, a beat id's
+        start or a spoken word's (``"@word"``, :func:`vidgen.word_anchors.locate_word_anchor`)."""
+        if not isinstance(at, str):
+            return float(at)
+        beats = self._scene_beats(self._index[scene_id])
+        starts = {beat.id: beat.start for beat in beats}
+        if not is_word_anchor(at):
+            return starts.get(at, 0.0)
+        anchor = parse_word_anchor(at, beat_allowed=True)
+        beat_id, seconds = locate_word_anchor(self.project, scene_id, anchor, [(beat.id, beat.end - beat.start) for beat in beats])
+        return starts[beat_id] + seconds
+
     @property
     def scenes(self) -> tuple[SceneSlot, ...]:
         """Every scene, in order."""
@@ -351,6 +373,20 @@ class VideoPlan:
         return float(value)
 
 
+@contextmanager
+def scene_types(project: Project) -> Iterator[None]:
+    """With every scene type of ``project`` registered (a scene's length needs its type's
+    fade-out): when one is not (outside a render or an extension), the project's types are loaded
+    for the block."""
+    from vidgen import extensions, registry
+
+    if all(registry.find(spec.type) is not None for spec in project.config.scenes):
+        yield
+    else:
+        with extensions.project_session(project):
+            yield
+
+
 def video_chapters(project: Project, fps: int | None = None, intro: bool = False) -> tuple[Chapter, ...]:
     """The chapters of ``project``'s video: ``chapter`` scenes and scenes with a
     ``chapter:`` field, each with its title, number, scene, planned ``start`` / ``end`` in seconds
@@ -359,17 +395,10 @@ def video_chapters(project: Project, fps: int | None = None, intro: bool = False
     ``intro``: the list as the render publishes it (MP4 chapters, YouTube list),
     starting at 0:00: when the first chapter starts later, a chapter titled ``chapters.intro``
     is added before it (``Chapter.intro``), or with ``intro: false`` the first chapter is moved
-    to 0:00. Without, the list is the one overlays use (nothing before the first chapter).
-
-    Scene lengths need the scene types (their fade-out); when one is not registered (called
-    outside a render or an extension), the project's types are loaded for the call."""
-    from vidgen import extensions, registry
+    to 0:00. Without, the list is the one overlays use (nothing before the first chapter)."""
     from vidgen.chapter_export import published_chapters
 
     fps = fps or project.config.format.fps
-    if all(registry.find(spec.type) is not None for spec in project.config.scenes):
+    with scene_types(project):
         chapters = VideoPlan(project, fps).chapters
-    else:
-        with extensions.project_session(project):
-            chapters = VideoPlan(project, fps).chapters
     return published_chapters(project.config, chapters) if intro else chapters

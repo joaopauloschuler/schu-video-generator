@@ -161,7 +161,7 @@ def test_includes_merge_in_order_relative_to_their_file(tmp_path: Path) -> None:
         ({"video.yaml": {"include": "a.yaml"}, "a.yaml": {"include": "sub/b.yaml"}, "sub/b.yaml": {"include": "../a.yaml"}},
          "video.yaml -> a.yaml -> sub/b.yaml: include '../a.yaml' makes a cycle: a.yaml -> sub/b.yaml -> a.yaml", "include", "sub/b.yaml"),
         ({"video.yaml": {"include": ["a.yaml"]}, "a.yaml": {"include": ["gone.yaml"]}}, "video.yaml -> a.yaml: include 'gone.yaml' not found", "include[0]", "a.yaml"),
-        ({"video.yaml": {"include": ["a.yaml"]}, "a.yaml": {"theme": {"preset": "x"}}}, "a.yaml: an included file holds include, characters, voices, sets, variants; not theme", "theme", "a.yaml"),
+        ({"video.yaml": {"include": ["a.yaml"]}, "a.yaml": {"theme": {"preset": "x"}}}, "a.yaml: an included file holds include, vars, characters, voices, sets, variants; not theme", "theme", "a.yaml"),
         ({"video.yaml": {"include": [3]}}, "include: give a file name or a list", "include", None),
         ({"video.yaml": {"include": ["notes.txt"]}}, "include 'notes.txt' is not a .yaml, .yml or .json file", "include[0]", None),
     ],
@@ -199,9 +199,10 @@ def test_config_errors_say_which_file(tmp_path: Path) -> None:
     _write(tmp_path / "shared" / "cast.yaml", cast)
     with pytest.raises(VidgenError) as caught:
         Project.load(tmp_path / "ep")
-    assert "characters[0].voice (in ../shared/cast.yaml): unknown voice 'nibb_voice'; did you mean 'nib_voice'?" in str(caught.value)
+    assert "../shared/cast.yaml:8  characters[0].voice: unknown voice 'nibb_voice'; did you mean 'nib_voice'?" in str(caught.value)
     assert caught.value.problems[0].to_json() == {
         "location": "characters[0].voice", "message": caught.value.problems[0].message, "variant": None, "file": "../shared/cast.yaml",
+        "line": 8, "scene": None,
     }
 
 
@@ -352,6 +353,14 @@ def test_screenplay_cli_with_cast_validates(tmp_path: Path, capsys: pytest.Captu
     with pytest.raises(VidgenError, match="--cast: cast.yaml: an included file holds"):
         _write(tmp_path / "bad" / "cast.yaml", {"title": "no"})
         read_include_file(tmp_path / "bad" / "cast.yaml")
+
+
+def test_a_look_shared_through_an_anchor_is_rebased_once(tmp_path: Path) -> None:
+    video = _write(tmp_path / "video.yaml", {"title": "t", "include": "sets/cast.yaml", "scenes": []})
+    cast = tmp_path / "sets" / "cast.yaml"
+    cast.parent.mkdir()
+    cast.write_text("characters:\n  - {name: nib, look: &l {svg: a.svg}}\n  - {name: olla, look: *l}\n", encoding="utf-8")
+    assert [c["look"]["svg"] for c in read_project_config(video).data["characters"]] == ["sets/a.svg", "sets/a.svg"]
 
 
 def test_deep_merge_is_unchanged_for_variants() -> None:

@@ -75,6 +75,7 @@ class LinkageMapScene(NarratedScene):
     ``interference``, ``map``, ``locus:<name>``, ``interval:<a>-<b>``, ``double``."""
 
     outro = 0.5
+    takes_reveals = False   # its steps are merged to fit the beats
     target_patterns = ("title", "chromosomes", "table", "classes", "order", "distances", "interference", "map", "locus:<name>",
                        "interval:<a>-<b>", "double")
     #: The actions cross_over and measure act on this scene type.
@@ -82,7 +83,7 @@ class LinkageMapScene(NarratedScene):
     mid_still_actions = frozenset({"cross_over", "measure"})
 
     class Params(SceneParams):
-        title: TranslatableStr = ""
+        title: TranslatableWords = ""
         """Title (in the header band at the top)."""
         loci: list[str] | None = None
         """counts: the loci, named by their mutant alleles' symbols ([v, cv, ct]); the order does not matter (it is worked out)."""
@@ -572,7 +573,7 @@ class LinkageMapScene(NarratedScene):
                 names = self.target_names(p)
                 steps += [lambda n=n: self.run_step(n) for n in ("table", "classes", "order", "distances", "interference") if n in names]
             steps.append(lambda: self.run_step("map"))
-        self.reveal(_merged(steps, 2 * max(1, len(self.beats))), fraction=0.85, cap=3.0)
+        self.reveal(_merged(steps, 2 * max(1, self.full_beats)), fraction=0.85, cap=3.0)
         self.finish()
 
     def run_step(self, name: str) -> list[Animation]:

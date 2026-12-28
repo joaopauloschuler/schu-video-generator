@@ -13,7 +13,7 @@ import pytest
 import yaml
 
 from vidgen import cli
-from vidgen.story_draft import DraftOptions, draft_story, report_markdown, story_yaml
+from vidgen.story_draft import DraftOptions, draft_story, free_report_path, report_markdown, story_yaml
 from vidgen.story_places import PLACES, choose_place, light_cues, music_of, objects_named, weather_of
 from vidgen.story_text import beat_groups, find_characters, person_of, read_story, segments, split_scenes
 
@@ -297,3 +297,74 @@ def test_cli_errors(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     assert run_cli(["story", "draft", str(source), "-o", str(tmp_path / "p")], capsys)[0] == 0
     code, doc = run_cli(["story", "draft", str(source), "-o", str(tmp_path / "p")], capsys)
     assert code == 1 and "--force" in doc["error"]["message"]
+
+
+def test_free_report_path(tmp_path: Path) -> None:
+    source, first = tmp_path / "s.md", tmp_path / "story_draft.md"
+    source.write_text("story", encoding="utf-8")
+    assert free_report_path(tmp_path, source) == free_report_path(tmp_path, source, force=True) == first
+    assert free_report_path(tmp_path / "new", source) == tmp_path / "new" / "story_draft.md"
+    first.write_text("notes", encoding="utf-8")
+    assert free_report_path(tmp_path, source, force=True) == first
+    assert free_report_path(tmp_path, source).name == "story_draft_2.md"
+    (tmp_path / "story_draft_2.md").mkdir()   # a folder is taken too
+    assert free_report_path(tmp_path, source).name == "story_draft_3.md"
+    assert free_report_path(tmp_path, first, force=True).name == "story_draft_3.md"   # the source, never a numbered report
+    first.unlink()
+    first.mkdir()
+    assert free_report_path(tmp_path, source, force=True).name == "story_draft_3.md"
+
+
+def test_free_report_path_with_links(tmp_path: Path) -> None:
+    source, first = tmp_path / "s.md", tmp_path / "story_draft.md"
+    source.write_text("story", encoding="utf-8")
+    try:
+        first.symlink_to(source)
+    except OSError:
+        pytest.skip("this system does not allow symbolic links")
+    assert free_report_path(tmp_path, source, force=True).name == "story_draft_2.md"
+    first.unlink()
+    first.symlink_to(tmp_path / "gone.md")   # a broken link is taken; force replaces the link
+    assert free_report_path(tmp_path, source).name == "story_draft_2.md"
+    assert free_report_path(tmp_path, source, force=True) == first
+    first.unlink()
+    first.hardlink_to(source)
+    assert free_report_path(tmp_path, source, force=True).name == "story_draft_2.md"
+
+
+SHORT = 'In the lab, Mara checked the console.\n\n"It is late," said Mara.\n'
+
+
+@pytest.mark.parametrize("force", [[], ["--force"]])
+def test_cli_keeps_a_story_named_like_the_report(tmp_path: Path, capsys: pytest.CaptureFixture[str], force: list[str]) -> None:
+    source = tmp_path / "story_draft.md"
+    source.write_text(SHORT, encoding="utf-8")
+    code, doc = run_cli(["story", "draft", str(source), "-o", str(tmp_path / "video.yaml"), "--style", "flat", *force], capsys)
+    assert code == 0 and source.read_text(encoding="utf-8") == SHORT
+    report = tmp_path / "story_draft_2.md"
+    assert Path(doc["report"]) == report.resolve() and report.read_text(encoding="utf-8").startswith("# Story draft")
+
+
+@pytest.mark.parametrize("audio", [[], ["--audio"]])
+def test_cli_keeps_an_annotated_report(tmp_path: Path, capsys: pytest.CaptureFixture[str], audio: list[str]) -> None:
+    source, annotated, config = tmp_path / "s.md", tmp_path / "story_draft.md", tmp_path / "video.yaml"
+    source.write_text(SHORT, encoding="utf-8")
+    annotated.write_text("my notes", encoding="utf-8")
+    command = ["story", "draft", str(source), "-o", str(config), "--style", "flat", *audio]
+    assert cli.main(command) == 0
+    printed = capsys.readouterr().out
+    assert "next: read story_draft_2.md," in printed and f"report: {tmp_path / 'story_draft_2.md'}" in printed
+    assert annotated.read_text(encoding="utf-8") == "my notes"
+    text = config.read_text(encoding="utf-8")
+    assert "story_draft_2.md" in text and "story_draft.md" not in text
+    assert cli.main([*command, "--force"]) == 0   # asked for: the report is replaced
+    assert annotated.read_text(encoding="utf-8").startswith("# Story draft") and "story_draft.md" in config.read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize("name, out, force", [("s.yaml", "s.yaml", ["--force"]), ("s.yaml", "s.yaml", []), ("video.yaml", ".", ["--force"])])
+def test_cli_refuses_the_story_as_the_config(tmp_path: Path, capsys: pytest.CaptureFixture[str], name: str, out: str, force: list[str]) -> None:
+    source = tmp_path / name
+    source.write_text(SHORT, encoding="utf-8")
+    code, doc = run_cli(["story", "draft", str(source), "-o", str(tmp_path / out), *force], capsys)
+    assert code == 1 and doc["error"]["message"] == f"{source} is the story itself; choose another --out"
+    assert source.read_text(encoding="utf-8") == SHORT and list(tmp_path.iterdir()) == [source]

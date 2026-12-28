@@ -4,7 +4,7 @@
   (:mod:`vidgen.tts.elevenlabs`, the default), OpenRouter (:mod:`vidgen.tts.openrouter`) or
   Kokoro on this computer (:mod:`vidgen.tts.kokoro`); one provider per video.
 - :func:`audio_status` tells, without an API key, which beats have up-to-date, stale or missing
-  audio; ``vidgen render`` uses it to warn and ``vidgen validate`` to summarise.
+  audio, or the author's own recording; ``vidgen render`` uses it to warn and ``vidgen validate`` to summarise.
 - :func:`vidgen.tts.run.run_tts` is the ``vidgen tts`` command.
 """
 
@@ -15,9 +15,17 @@ from typing import TYPE_CHECKING, Protocol
 from vidgen.config import TTS_PROVIDERS, VoiceConfig
 from vidgen.emotions import Prosody
 from vidgen.errors import VidgenError
+from vidgen.voices import ignored_voice_keys
 
 if TYPE_CHECKING:
     from vidgen.project import Project
+
+#: What to do with a beat that gives its voice nothing to say.
+NOTHING_TO_SAY_FIX = (
+    "for a silence, take the beat out and set `pause: S` (seconds) on the beat before it, or use a scene without beats and with a `duration`; "
+    "to keep the beat, give it a silent recording named after it (`vidgen narration import BEAT_ID.wav`)"
+)
+
 
 class TTSProvider(Protocol):
     """What the TTS command needs from a provider. Constructing one never needs an API key.
@@ -77,13 +85,16 @@ def _plain_provider(voice: VoiceConfig, emotion: Prosody | None) -> TTSProvider:
 def tts_warnings(project: Project) -> list[str]:
     """What ``vidgen validate`` warns about the voices (no network): OpenRouter models and voices
     not in the bundled list, Kokoro voices not in its list or of another language, the Kokoro
-    extra not installed, ``timestamps`` with a provider or language that returns no timings."""
+    extra not installed, ``timestamps`` with a provider or language that returns no timings, own
+    recordings not imported, not renamed after their line moved, of an older text or saved over vidgen's MP3, beats without current audio that say
+    nothing, ``voice`` keys of a provider the project does not use."""
+    from vidgen.delivery import cold_open_sources
     from vidgen.tts import kokoro
     from vidgen.tts.openrouter import model_warnings
 
     used = set(project.voice_names().values())
     names = [None, *(n for n in project.config.voices if n in used)]
-    out: list[str] = []
+    out = ignored_key_warnings(project)
     seen: set[str] = set()  # a named voice inheriting the base model says the same once
     for name in names:
         voice, where = project.voice(name), "voice" if name is None else f"voices.{name}"
@@ -92,7 +103,21 @@ def tts_warnings(project: Project) -> list[str]:
             if said not in seen:
                 seen.add(said)
                 out.append(warning)
-    return out + kokoro.install_warnings(project.voice(n) for n in names) + emotion_warnings(project)
+    statuses = audio_status(project)
+    copies = cold_open_sources(project)
+    unvoiced = {s.beat_id for s in statuses if s.state in ("missing", "stale") and s.moved_from is None} - copies.keys() - import_sources(project, statuses).keys()
+    out += [
+        f"beat {beat.id}: its text {beat.text!r} gives the voice nothing to say, so `vidgen tts` does not request its audio: {NOTHING_TO_SAY_FIX}"
+        for _, beat in project.beats() if beat.id in unvoiced and project.says_nothing(beat)
+    ]
+    out += kokoro.install_warnings(project.voice(n) for n in names) + emotion_warnings(project)
+    return out + recording_warnings(project, statuses)
+
+
+def ignored_key_warnings(project: Project) -> list[str]:
+    """One warning for each ``voice`` key (speed, instructions, lang...) of a provider the project
+    does not use (:func:`vidgen.voices.ignored_voice_keys`)."""
+    return [str(problem) for problem in project.attributed(ignored_voice_keys(project.config, project.base_config)[1])]
 
 
 def speaks_emotion_by_name(voice: VoiceConfig) -> bool:
@@ -156,18 +181,33 @@ def beat_providers(project: Project) -> dict[str, TTSProvider]:
 
 from vidgen.tts.cache import (  # noqa: E402
     BeatAudioStatus,
+    audio_owner,
     audio_status,
+    foreign_warnings,
     format_audio_summary,
+    import_commands,
+    import_sources,
     orphaned_audio,
+    own_text_warnings,
+    recording_warnings,
+    voicing_commands,
 )
 
 __all__ = [
     "BeatAudioStatus",
     "TTSProvider",
+    "audio_owner",
     "audio_status",
     "beat_providers",
+    "foreign_warnings",
     "format_audio_summary",
     "get_provider",
+    "ignored_key_warnings",
+    "import_commands",
+    "import_sources",
     "orphaned_audio",
+    "own_text_warnings",
+    "recording_warnings",
     "tts_warnings",
+    "voicing_commands",
 ]

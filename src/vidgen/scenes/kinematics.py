@@ -113,9 +113,9 @@ class Kinematics(NarratedScene):
     target_patterns = ("title", "caption", "process", "panel:rest", "panel:lab", "arrow:<n>", "arrow:<particle>", "sum", "values")
 
     class Params(SceneParams):
-        title: TranslatableStr = ""
+        title: TranslatableWords = ""
         """Title above the picture."""
-        caption: TranslatableStr = ""
+        caption: TranslatableWords = ""
         """Note under the picture."""
         decay: str | None = None
         """A two-body decay: "pi+ -> mu+ nu_mu", "K+ -> pi+ pi0", "Lambda -> p pi-", "H -> gamma gamma" (checked: allowed and above threshold)."""

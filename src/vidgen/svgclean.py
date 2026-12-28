@@ -10,6 +10,10 @@ scene go through :func:`sanitize_svg`, which returns a cleaned copy and what it 
   declaring XML entities is refused.
 - **Flattened**: a gradient fill or stroke becomes the average colour of its stops (a pattern:
   the first colour drawn in it), so Manim (which cannot draw gradients) paints something close.
+- **Opacity and visibility**: Manim reads only ``fill-opacity``, ``stroke-opacity`` and
+  ``display``, so ``opacity`` (of a shape and the groups around it, also from simple ``<style>``
+  rules) is multiplied into the first two of each shape, and ``visibility: hidden`` becomes
+  ``display: none``. Overlapping shapes of a half-transparent group show through each other.
 - **Manim's quirks** (shared with the icon loader): ``currentColor`` becomes a marker
   colour the caller replaces, ``stroke="none"`` a zero stroke width (Manim would draw it white),
   and an invisible rectangle spanning the ``viewBox`` is inserted first (the picture's box).
@@ -24,6 +28,7 @@ scene go through :func:`sanitize_svg`, which returns a cleaned copy and what it 
 from __future__ import annotations
 
 import colorsys
+import copy
 import math
 import re
 import xml.etree.ElementTree as ET
@@ -191,13 +196,17 @@ def theme_color(color: str, theme: Theme) -> str:
 # ----- styles ------------------------------------------------------------------------------------
 
 
-def _style(element: ET.Element) -> dict[str, str]:
+def _declarations(css: str) -> dict[str, str]:
     out: dict[str, str] = {}
-    for item in (element.get("style") or "").split(";"):
+    for item in css.split(";"):
         key, sep, value = item.partition(":")
         if sep and key.strip():
             out[key.strip()] = value.strip()
     return out
+
+
+def _style(element: ET.Element) -> dict[str, str]:
+    return _declarations(element.get("style") or "")
 
 
 def _set_style(element: ET.Element, style: dict[str, str]) -> None:
@@ -209,6 +218,166 @@ def _set_style(element: ET.Element, style: dict[str, str]) -> None:
 
 def _href(element: ET.Element) -> str | None:
     return element.get(f"{{{XLINK_NS}}}href") or element.get("href")
+
+
+# ----- opacity and visibility --------------------------------------------------------------------
+
+#: A CSS rule: its selector, and its body (of an at-rule: the rules inside).
+_CSS_RULE = re.compile(r"(?<![^{}])([^{}]+)\{((?:[^{}]*\{[^{}]*\})*[^{}]*)\}")
+#: The selectors svgelements applies: ``*``, ``tag``, ``#id``, ``.class``, ``tag.class``.
+_SIMPLE_SELECTOR = re.compile(r"\*|#?[\w-]+|[\w-]*\.[\w-]+")
+_SETS_OPACITY = re.compile(r"(?:^|[\s;{])(?:(?:fill-|stroke-)?opacity|visibility)\s*:")
+
+_Rules = dict[str, dict[str, str]]
+
+
+def _style_rules(root: ET.Element) -> tuple[_Rules, list[str]]:
+    """The declarations of each simple selector in the ``<style>`` elements, and the other
+    selectors that set opacity or visibility (animation keyframes aside)."""
+    rules: _Rules = {}
+    others: list[str] = []
+    for element in root.iter():
+        if local(element.tag) != "style":
+            continue
+        css = re.sub(r"/\*.*?\*/", "", element.text or "", flags=re.DOTALL)
+        for selectors, body in _CSS_RULE.findall(css):
+            for selector in selectors.rsplit(";", 1)[-1].split(","):   # after an @import
+                selector = selector.strip()
+                if _SIMPLE_SELECTOR.fullmatch(selector):
+                    rules.setdefault(selector, {}).update(_declarations(body))
+                elif _SETS_OPACITY.search(body) and "keyframes" not in selector:
+                    others.append(selector)
+    return rules, others
+
+
+def _full_style(element: ET.Element, rules: _Rules) -> dict[str, str]:
+    """The declarations of ``rules`` for ``element`` and its ``style``, in svgelements' order."""
+    tag = local(element.tag)
+    selectors = ["*", tag, f"#{element.get('id', '')}"]
+    for name in (element.get("class") or "").split():
+        selectors += [f".{name}", f"{tag}.{name}"]
+    out: dict[str, str] = {}
+    for selector in selectors:
+        out.update(rules.get(selector, {}))
+    out.update(_style(element))
+    return out
+
+
+def _properties(element: ET.Element, rules: _Rules) -> dict[str, str]:
+    return {**element.attrib, **_full_style(element, rules)}
+
+
+def _fraction(value: str | None) -> float:
+    """An opacity (``0.5``, ``50%``) in 0..1; 1 when missing or unreadable."""
+    match = _NUMBER.match((value or "").strip())
+    if match is None:
+        return 1.0
+    return min(max(float(match.group()) / (100 if "%" in value else 1), 0.0), 1.0)  # type: ignore[operator]
+
+
+def _visibility(properties: dict[str, str]) -> str:
+    return properties.get("visibility", "").partition("!")[0].strip()   # without "!important"
+
+
+def _paint_alpha(value: str) -> float:
+    """The alpha of a paint (``rgba()``, ``#rrggbbaa``, ``transparent``); 1 when it has none."""
+    import svgelements as se
+
+    try:
+        color = se.Color(value)
+        return 1.0 if color.value is None else float(color.opacity)
+    except Exception:
+        return 1.0
+
+
+def _inline_uses(root: ET.Element, rules: _Rules) -> bool:
+    """Put into each ``<use>`` a copy of what it points to instead of the link, so each copy can
+    have its own opacity. ``False`` (stopped halfway) when the copied elements and the file's
+    shapes together are over :data:`MAX_SHAPES` (the smallest shapes would be dropped)."""
+    by_id = {e.get("id"): e for e in root.iter() if e.get("id")}
+    count = sum(1 for e in root.iter() if local(e.tag) in _SHAPES)
+
+    def inline(parent: ET.Element, around: frozenset[str | None]) -> bool:
+        """``around``: the ids of the elements ``parent`` is in or copied from."""
+        nonlocal count
+        for child in list(parent):
+            inside = around | {child.get("id")}
+            target_id = (_href(child) or "")[1:]
+            if local(child.tag) == "use" and target_id in by_id:
+                if target_id in around:   # it would contain itself: SVG draws nothing
+                    parent.remove(child)
+                    continue
+                inside |= {target_id}
+                target = copy.deepcopy(by_id[target_id])
+                count += sum(1 for _ in target.iter())
+                if count > MAX_SHAPES:
+                    return False
+                for element in target.iter():
+                    if f"#{element.get('id')}" in rules:   # the copy has no id: keep what its rule gave it
+                        _set_style(element, _full_style(element, rules))
+                    element.attrib.pop("id", None)
+                for key in ("href", f"{{{XLINK_NS}}}href"):
+                    child.attrib.pop(key, None)
+                child[:] = [target]
+            if not inline(child, inside):
+                return False
+        return True
+
+    return inline(root, frozenset({root.get("id")}))
+
+
+def _apply_opacity(root: ET.Element, where: str) -> tuple[ET.Element, list[str]]:
+    """``root`` with ``opacity`` and ``visibility`` written as what Manim reads (see the module
+    doc), and warnings about what is not applied. A file that uses neither is not changed."""
+    rules, others = _style_rules(root)
+    warnings = []
+    if others:
+        warnings.append(f"{where}: the style rule '{others[0]}' sets opacity or visibility and is not applied; write it on the shape")
+
+    def is_hidden(properties: dict[str, str]) -> bool:
+        return _visibility(properties) in ("hidden", "collapse")
+
+    def is_translucent(properties: dict[str, str]) -> bool:
+        return _fraction(properties.get("opacity")) < 1 or any("%" in properties.get(f"{paint}-opacity", "") for paint in _PAINT_KEYS)
+
+    if not any(is_hidden(p) or is_translucent(p) for p in (_properties(e, rules) for e in root.iter())):
+        return root, warnings
+    if any(local(e.tag) == "use" for e in root.iter()):
+        inlined = copy.deepcopy(root)
+        if _inline_uses(inlined, rules):
+            root = inlined
+        else:
+            warnings.append(f"{where}: with what its <use> elements repeat it has more than {MAX_SHAPES} elements: opacity and visibility set on or around a <use> are not applied")
+
+    def apply(element: ET.Element, inherited: dict[str, str], opacity: float, hide_shapes: bool) -> None:
+        own = _properties(element, rules)
+        paints = {k: own.get(k, v) for k, v in inherited.items()}
+        opacity *= _fraction(own.get("opacity"))
+        style = _style(element)
+        style.pop("visibility", None)
+        element.attrib.pop("visibility", None)
+        if is_hidden(own):
+            # Hidden on this element (a character's swap shape is shown again there), unless
+            # something inside is visible. Manim needs the root shown: it holds the picture's box.
+            hide_shapes = element is root or any(_visibility(_properties(e, rules)) == "visible" for e in element.iter())
+            if not hide_shapes:
+                style["display"] = "none"
+        elif _visibility(own) == "visible":
+            hide_shapes = False
+        if local(element.tag) in _SHAPES:
+            if hide_shapes:
+                style["display"] = "none"
+            if opacity < 1 or is_translucent(paints):
+                for paint in _PAINT_KEYS:
+                    value = _fraction(paints[f"{paint}-opacity"]) * _paint_alpha(paints[paint]) * opacity
+                    style[f"{paint}-opacity"] = f"{value:.4g}"
+        if style != _style(element):
+            _set_style(element, style)
+        for child in element:
+            apply(child, paints, opacity, hide_shapes)
+
+    apply(root, {"fill": "black", "stroke": "none", "fill-opacity": "1", "stroke-opacity": "1"}, 1.0, False)
+    return root, warnings
 
 
 # ----- the report --------------------------------------------------------------------------------
@@ -481,10 +650,10 @@ def sanitize_svg(
                     changed = True
             if changed:
                 _set_style(element, style)
+    root, warnings = _apply_opacity(root, where)
     fix_manim_quirks(root, current)
 
     shapes = [_Shape(e, p, *_measure(e, m)) for e, p, m in _walk(root, se.Matrix()) if local(e.tag) in _SHAPES]
-    warnings: list[str] = []
     notes: list[str] = []
     for what in sorted(removed):
         if what == "text":

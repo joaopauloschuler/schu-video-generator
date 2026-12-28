@@ -274,6 +274,16 @@ def test_a_crowded_diagram_warns(make_project, media: Path, caplog: pytest.LogCa
     assert all(safe.contains(t.mobject, tolerance=0.05) for t in scene.targets)
 
 
+@pytest.mark.render
+def test_nodes_move_apart_for_long_labels_before_the_text_shrinks(make_project, media: Path, caplog: pytest.LogCaptureFixture) -> None:
+    edges = ["Router -> Search: questions about products", "Router -> Billing: invoices and refunds", "Router -> Support: everything else we get"]
+    p = {"nodes": ["Router", "Search", "Billing", "Support"], "edges": edges, "direction": "LR"}
+    project = load(make_project, [{"id": "s", "type": "diagram", "params": p, "duration": 1.0}])
+    with caplog.at_level(logging.WARNING):
+        render(project, "s", media, size=(90, 160))
+    assert not any("do not fit this frame" in r.getMessage() for r in caplog.records)
+
+
 def test_list_scenes_shows_the_from_alias() -> None:
     from vidgen.describe import describe_params, params_json
 

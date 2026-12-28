@@ -3,6 +3,7 @@ encodings, config files with a BOM, packaging of the init template, cross-versio
 
 from __future__ import annotations
 
+import io
 import json
 import os
 import shutil
@@ -146,6 +147,8 @@ def test_worker_environment_has_no_api_key(make_project, monkeypatch: pytest.Mon
     seen: dict[str, Any] = {}
 
     class FakeProc:
+        stdin = io.BytesIO()
+
         class stdout:  # noqa: N801 - mimics Popen.stdout
             @staticmethod
             def read1(n: int) -> bytes:
@@ -220,7 +223,7 @@ def test_join_keeps_the_new_video_when_the_output_is_locked(tmp_path: Path, monk
     monkeypatch.setattr(ff, "replace_file", locked)
     dst = tmp_path / "video.mp4"
     with pytest.raises(VidgenError, match=r"the new video was saved as .*video\.partial\.mp4"):
-        ff.join("ffmpeg", [], [], dst, tmp_path / "padded")
+        ff.join("ffmpeg", [tmp_path / "scene.mp4"], [tmp_path / "scene.wav"], dst, tmp_path / "padded")
     assert (tmp_path / "video.partial.mp4").read_bytes() == b"joined"
 
 

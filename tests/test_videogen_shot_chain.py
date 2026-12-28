@@ -11,24 +11,25 @@ import pytest
 import yaml
 from conftest import write_clip
 from PIL import Image
+from test_pictures import save_photo
 from test_videogen_first_frame_in import picture_file, the_shot
 from test_videogen_input_freshness import changed, config, cut, edit, plan_of, shot_of, stub_render
 from test_videogen_shots import CATALOG
 
 from vidgen.project import Project
-from vidgen.render.ffmpeg import find_ffmpeg
+from vidgen.render.ffmpeg import find_ffmpeg, run_ffmpeg
 from vidgen.videogen.inputs import frame_at, last_frame, make_inputs, make_overlay
-from vidgen.videogen.qa import OPENING_WARNING, check_clip, picture_similarity
+from vidgen.videogen.qa import OPENING_WARNING, check_clip, opening_similarity, picture_similarity
 from vidgen.videogen.shots import project_shots
 from vidgen.videogen.takes import add_take, pick_take
 
 MODEL = "bytedance/seedance-2.0-fast"
 
 
-def keep_take(root: Path, shot: str, key: str, seconds: float = 1.0, **kwargs: Any) -> None:
+def keep_take(root: Path, shot: str, key: str, seconds: float = 1.0, provider: str = "mock", **kwargs: Any) -> None:
     """Keep a small clip as a new take of ``shot`` (the last-frame shade depends on ``seconds``)."""
     clip = write_clip(root / "fake" / f"{key}.mp4", seconds=seconds, size="32x18", fps=5, audio=False)
-    add_take(root, shot, clip, key=key, model=MODEL, provider="mock", job_id=None, cost=None, length=seconds, width=32, height=18, **kwargs)
+    add_take(root, shot, clip, key=key, model=MODEL, provider=provider, job_id=None, cost=None, length=seconds, width=32, height=18, **kwargs)
 
 
 def chain_project(make_project, **spec: Any) -> Path:
@@ -87,6 +88,34 @@ def test_guide_mode_opens_on_the_picture(make_project) -> None:
     keep_take(root, "a", "k1")
     shot = shots_of(root)["b"]
     assert shot.opening_picture == shot.last_of_picture and not any(i.frame for i in shot.inputs)
+
+
+def paid_chain(make_project, folder: str) -> Path:
+    return make_project(config(shot_of("a"), shot_of("b", first_frame="last_of:a"), provider="openrouter"), folder=folder)
+
+
+def test_a_paid_run_does_not_start_from_a_source_with_only_mock_takes(make_project) -> None:
+    root = paid_chain(make_project, "mock_only")
+    keep_take(root, "a", "k1")
+    keep_take(root, "a", "k2")
+    shot = shots_of(root)["b"]
+    (blocked,) = [b for b in shot.blocked if "last_of:a" in b]
+    assert "shot a shows take 2, a test clip of the mock provider" in blocked and "`vidgen generate run --pay --shot a`" in blocked
+    assert shot.last_of_take is None and shot.last_of_picture is None and not any(i.frame for i in shot.inputs)
+    edit(root, lambda d: d["videogen"].update(provider="mock"))
+    pick_take(root, "a", "1", ["a"])
+    assert shots_of(root)["b"].last_of_take.number == 1   # a mock run may
+
+
+def test_a_paid_run_does_not_start_from_a_picked_mock_take(make_project) -> None:
+    root = paid_chain(make_project, "mock_picked")
+    keep_take(root, "a", "k1")
+    keep_take(root, "a", "k2", provider="openrouter")
+    assert shots_of(root)["b"].last_of_take.number == 2
+    pick_take(root, "a", "1", ["a"])
+    shot = shots_of(root)["b"]
+    assert shot.last_of_take is None
+    assert any("take 1, a test clip" in b and "`vidgen generate pick --shot a --take N`" in b and "--pay" not in b for b in shot.blocked)
 
 
 # ----- last_of: the cut, freshness ---------------------------------------------------------------
@@ -150,10 +179,10 @@ def test_a_source_with_no_take_does_not_stop_the_other_cuts(make_project) -> Non
     assert any("no starting picture yet" in line for line in lines)
 
 
-def split_project(make_project, first_frame: str) -> Path:
+def split_project(make_project, first_frame: str, **videogen: Any) -> Path:
     """One beat of about 11.9 s for veo-3.1-lite (6 s at most): two parts."""
     beat = {"id": "w", "text": " ".join(["word"] * 30), "generated_shot": {"kind": "action", "model": "google/veo-3.1-lite", "first_frame": first_frame}}
-    return make_project(config(beat), folder=f"split_{first_frame}")
+    return make_project(config(beat, **videogen), folder=f"split_{first_frame}")
 
 
 def test_a_later_part_starts_from_the_part_before_it(make_project) -> None:
@@ -174,6 +203,14 @@ def test_a_later_part_gets_the_last_frame_of_the_part_before_it(make_project) ->
     assert [p.name for p in written] == ["last_of.w_p1.1.png"]
     second = shots_of(root)["w_p2"]
     assert [i.path.name for i in second.inputs if i.kind == "image"] == ["last_of.w_p1.1.png"]
+
+
+def test_a_paid_later_part_does_not_start_from_a_mock_part(make_project) -> None:
+    root = split_project(make_project, "render", provider="openrouter")
+    keep_take(root, "w_p1", "k1")
+    second = shots_of(root)["w_p2"]
+    assert second.last_of == "w_p1" and second.last_of_take is None
+    assert any("a test clip of the mock provider" in b and "--shot w_p1" in b for b in second.blocked)
 
 
 def test_parts_without_a_starting_picture_are_not_chained(make_project) -> None:
@@ -277,6 +314,21 @@ def test_the_overlay_is_half_the_picture_half_the_guide(tmp_path: Path) -> None:
     make_overlay(find_ffmpeg(), picture, guide, dest, past_fade=False)
     mean = np.asarray(Image.open(dest).convert("L")).mean()
     assert 125 < mean < 150   # (26 + 255) / 2
+
+
+@pytest.mark.slow
+def test_the_overlay_and_the_opening_match_use_the_upright_picture(tmp_path: Path) -> None:
+    photo = save_photo(tmp_path / "photo.png", 6)
+    guide = write_clip(tmp_path / "g.mp4", seconds=0.6, size="80x48", fps=5, audio=False)
+    dest = tmp_path / "out" / "overlay.png"
+    make_overlay(find_ffmpeg(), photo, guide, dest, past_fade=False)
+    overlay = np.asarray(Image.open(dest).convert("RGB")).astype(int)
+    height, width = overlay.shape[:2]
+    red = overlay[..., 0] > overlay[..., 2]
+    assert red[: height // 2 - 20, : width // 2 - 20].all() and not red[:, width // 2 + 20:].any() and not red[height // 2 + 20:].any()
+    clip = tmp_path / "clip.mp4"
+    run_ffmpeg(find_ffmpeg(), ["-loop", "1", "-i", str(save_photo(tmp_path / "shown.png", 1)), "-t", "1", "-r", "5", "-pix_fmt", "yuv420p", str(clip)], "a clip")
+    assert opening_similarity(clip, photo, 5.0) > 0.9
 
 
 @pytest.mark.slow

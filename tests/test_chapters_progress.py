@@ -14,14 +14,14 @@ import pytest
 from manim import Camera, Square, Text, tempconfig
 
 from conftest import minimal_config
-from test_overlays import FPS, NARRATION, bullets, objects_of, render
+from test_overlays import FPS, NARRATION, built, bullets, objects_of, render
 from vidgen import extensions
 from vidgen.api import video_chapters
 from vidgen.chapters import chapter_marks, chapter_problems
 from vidgen.config import ChapterConfig, SceneConfig, parse_config
 from vidgen.errors import VidgenError
 from vidgen.overlay_layer import OverlayLayer
-from vidgen.overlays import Overlay, scene_overlays
+from vidgen.overlays import Overlay
 from vidgen.project import Project
 from vidgen.render.fingerprint import scene_fingerprint
 from vidgen.videoplan import VideoPlan
@@ -138,20 +138,6 @@ def test_fingerprint_sees_chapters_only_with_overlays(make_project) -> None:
 
 
 # ----- overlays: progress bar ------------------------------------------------------------------------
-
-
-def built(project: Project, scene_id: str, size: tuple[int, int] = (320, 180)) -> list[Overlay]:
-    """The overlays of a scene, built (as a render would) in a tiny frame."""
-    from vidgen.render.worker import frame_size
-
-    w, h = size
-    fw, fh = frame_size(w, h)
-    with tempconfig({"pixel_width": w, "pixel_height": h, "frame_width": fw, "frame_height": fh, "frame_rate": FPS}):
-        theme = extensions.activate(project)
-        overlays = scene_overlays(project, project.scene(scene_id), theme, VideoPlan(project, FPS))
-        for o in overlays:
-            o.built = o.build()  # type: ignore[attr-defined]
-    return overlays
 
 
 def test_progress_bar_fills_with_the_video_and_splits_at_chapters(make_project) -> None:

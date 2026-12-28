@@ -1,7 +1,8 @@
 """Transcripts of an audio-only render from its timings: plain text with the
 speakers' names and the chapter titles, SRT and WebVTT cues timed by the words
-(:func:`vidgen.render.pipeline.video_cues`, the cues a video's SRT holds), and the chapter list
-``<output>_chapters.txt`` (the same file a video render writes).
+(:func:`vidgen.render.pipeline.subtitle_cues`, the cues a video's SRT holds), and the chapter list.
+The sound of a video project has its own times, so its files have names of their own
+(:func:`transcript_paths`).
 
 The plain text starts with the title; each chapter starts with ``[M:SS] Title``; each turn of a
 voice in a scene (section) is a paragraph, ``Name: text`` when the project has more than one
@@ -15,7 +16,6 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from vidgen.chapter_export import clean_title, youtube_time
-from vidgen.fileio import write_text_atomic
 from vidgen.subtitles import Cue, format_srt
 from vidgen.voices import beat_voice_names, speaker_label
 
@@ -85,36 +85,40 @@ def plain_text(project: Project, timings: dict[str, Any]) -> str:
 
 
 def transcript_paths(project: Project, preview: bool) -> dict[str, Path]:
-    """Where each transcript goes: ``<output>_transcript.txt``, ``.srt``, ``.vtt``,
-    ``_chapters.txt``."""
-    srt = project.srt_path(preview)
-    return {
-        "txt": srt.with_name(srt.stem + "_transcript.txt"),
-        "srt": srt,
-        "vtt": srt.with_suffix(".vtt"),
-        "chapters": project.chapters_path(preview),
+    """Where each transcript goes: ``<output>_transcript.txt``, ``.srt``, ``.vtt``, ``_chapters.txt``;
+    the last three as ``<output>_audio.srt``, ... unless the config is ``audio_only: true``, because
+    ``<output>.srt`` and ``<output>_chapters.txt`` are the video's."""
+    stem = project.srt_path(preview).stem
+    timed_stem = stem if project.config.audio_only else f"{stem}_audio"
+    names = {
+        "txt": f"{stem}_transcript.txt",
+        "srt": f"{timed_stem}.srt",
+        "vtt": f"{timed_stem}.vtt",
+        "chapters": f"{timed_stem}_chapters.txt",
     }
+    return {kind: project.output_dir / name for kind, name in names.items()}
 
 
 def write_transcripts(project: Project, timings: dict[str, Any], preview: bool, kinds: Iterable[str]) -> dict[str, Path]:
     """Write the transcripts ``kinds`` (``txt``, ``srt``, ``vtt``, ``chapters``) of an audio-only
     render; returns the files written (``chapters`` only when there are chapters or references,
     as for a video)."""
-    from vidgen.render.pipeline import video_cues, write_chapter_list
+    from vidgen.render.pipeline import subtitle_cues, write_chapter_list
+    from vidgen.written_texts import write_text_keeping_edits
 
     kinds = list(kinds)
     paths = transcript_paths(project, preview)
     written: dict[str, Path] = {}
-    cues = video_cues(project, timings) if {"srt", "vtt"} & set(kinds) else []
+    cues = subtitle_cues(project, timings) if {"srt", "vtt"} & set(kinds) else []
     for kind in kinds:
         if kind == "txt":
-            write_text_atomic(paths["txt"], plain_text(project, timings))
+            write_text_keeping_edits(project, preview, paths["txt"], plain_text(project, timings))
         elif kind == "srt":
-            write_text_atomic(paths["srt"], format_srt(cues))
+            write_text_keeping_edits(project, preview, paths["srt"], format_srt(cues))
         elif kind == "vtt":
-            write_text_atomic(paths["vtt"], format_vtt(cues))
+            write_text_keeping_edits(project, preview, paths["vtt"], format_vtt(cues))
         elif kind == "chapters":
-            if write_chapter_list(project, preview, timings, warn=False) is None:   # YouTube's rules do not apply
+            if write_chapter_list(project, preview, timings, warn=False, path=paths["chapters"]) is None:   # YouTube's rules do not apply
                 continue
         written[kind] = paths[kind]
     return written

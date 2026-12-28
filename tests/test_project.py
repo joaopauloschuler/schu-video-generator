@@ -8,6 +8,8 @@ from pathlib import Path
 import pytest
 
 from conftest import minimal_config
+from vidgen.cli import main, shared_output_warnings, variant_path_warnings
+from vidgen.config import parse_config
 from vidgen.errors import VidgenError
 from vidgen.project import Project, deep_merge
 
@@ -85,7 +87,7 @@ def test_variant_deep_merged(make_project) -> None:
 
 def test_invalid_variant_reports_variant(make_project) -> None:
     root = make_project(minimal_config(variants={"v": {"format": {"fps": 0}}}))
-    with pytest.raises(VidgenError, match=r"video.yaml \(variant 'v'\): invalid config\n  format.fps"):
+    with pytest.raises(VidgenError, match=r"video.yaml \(variant 'v'\): invalid config\n  video.yaml:\d+  format.fps"):
         Project.load(root, variant="v")
 
 
@@ -115,6 +117,66 @@ def test_output_paths(make_project) -> None:
     assert v.srt_path(preview=True) == o / "clip_vertical_preview.srt"
     assert p.chapters_path() == o / "clip_chapters.txt"
     assert v.thumbnail_path(True, ".jpg") == o / "clip_vertical_preview_thumbnail.jpg"
+
+
+@pytest.mark.parametrize(
+    ("names", "expected"),
+    [
+        (["preview"], "variant 'preview' writes output/clip_preview.mp4, which the preview render of the video also writes: rename the variant"),
+        (["draft"], "variant 'draft' writes output/clip_draft.mp4, which the draft render of the video also writes: rename the variant"),
+        (["animatic"], "variant 'animatic' writes output/clip_animatic.mp4, which the animatic of the video also writes: rename the variant"),
+        (["bare"], "variant 'bare' writes build/final_bare, which the final render without overlays of the video also writes: rename the variant"),
+        (["source"], "variant 'source' writes build/final_source, which the final render without generated takes of the video also writes: rename the variant"),
+        (["en", "en_preview"], "variant 'en_preview' writes output/clip_en_preview.mp4, which the preview render of variant 'en' also writes: rename one of the variants"),
+        (["en", "EN"], "variant 'EN' writes output/clip_EN.mp4, which the final render of variant 'en' also writes (Windows and macOS ignore letter case): rename one of the variants"),
+        (["chapters", "thumbnail", "fr"], None),
+    ],
+)
+def test_variants_that_write_the_files_of_another_render(make_project, names: list[str], expected: str | None) -> None:
+    root = make_project(minimal_config(output="clip", variants={name: {} for name in names}))
+    project = Project.load(root)
+    variants = {name: Project.load(root, variant=name) for name in names}
+    assert variant_path_warnings(project, {**variants, "broken": None}) == ([expected] if expected else [])
+    assert not project.draft
+
+
+def test_configs_that_write_the_same_video_are_named(make_project) -> None:
+    def write(name: str, **config: object) -> Path:
+        return make_project(minimal_config(**config), name, folder="film")
+
+    def warnings(name: str) -> list[str]:
+        return shared_output_warnings(Project.load(root / name))
+
+    root = write("video.yaml")
+    (root / "shots.yaml").write_text("title: Shots\noutput: film\nshots: []\n", encoding="utf-8")
+    (root / "calm.yaml").write_text("title: A music piece\nsections: [{name: a, bars: 4}]\n", encoding="utf-8")
+    (root / "broken.yaml").write_text("title: [\n", encoding="utf-8")
+    (root / "list.json").write_text("[1]", encoding="utf-8")
+    (root / "render.json").write_text('{"command": "render", "scenes": [{"id": "a"}]}', encoding="utf-8")
+    write("video.template.yaml")
+    write("own.yaml", output="own")
+    write("elsewhere.yaml", output_dir="deliver")
+    write("episode.yaml", audio_only=True)
+    assert warnings("video.yaml") == [] and warnings("episode.yaml") == []
+    write("teaser.yaml", output="Film", output_dir="./output")
+    advice = "vidgen render refuses to replace the video of one with that of the other; give teaser.yaml its own name (output: teaser)"
+    assert warnings("video.yaml") == [f"teaser.yaml writes the same output/film.mp4 as video.yaml: {advice}"]
+    assert warnings("teaser.yaml") == [f"video.yaml writes the same output/Film.mp4 as teaser.yaml: {advice}"]
+    write("teaser.yaml", output="teaser")
+    write("01.yaml")   # YAML reads an unquoted 01 as a number
+    (warning,) = warnings("video.yaml")
+    assert warning.endswith("give 01.yaml its own name (output: '01')")
+    (root / "01.yaml").unlink()
+    write("film.json")   # its own file name is the shared one
+    (warning,) = warnings("video.yaml")
+    assert warning.endswith("give video.yaml its own name (output: video)")
+
+
+def test_validate_warns_once_about_a_config_that_writes_the_same_video(make_project, capsys: pytest.CaptureFixture[str]) -> None:
+    root = make_project(minimal_config(output="clip", variants={"small": {}}))
+    make_project(minimal_config(output="clip"), name="teaser.yaml")
+    assert main(["validate", str(root)]) == 0
+    assert capsys.readouterr().err.count("teaser.yaml writes the same output/clip.mp4 as video.yaml") == 1
 
 
 def test_output_dir_from_config_is_relative_to_the_project(make_project, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -179,6 +241,18 @@ def test_dirs(make_project) -> None:
     assert p.render_format(preview=True).width == 854
 
 
+def test_audio_dir_of_a_config_with_its_own_folder(make_project) -> None:
+    root = make_project(minimal_config(variants={"wide": {}, "pt": {"voice": {"voice_id": "pt_voice"}}}), name="tea.yaml") / "tea.yaml"
+    audio = root.parent / "audio"
+    tea, pt = Project.load(root), Project.load(root, "pt")
+    assert (tea.audio_dir, pt.audio_dir) == (audio, audio / "pt")
+    pt.separate_audio = True   # a dry run: no folder is made
+    assert pt.audio_dir == pt.without_overlays().audio_dir == audio / "pt" / "tea.yaml" and pt.base_project.audio_dir == audio
+    (audio / "tea.yaml").mkdir(parents=True)
+    assert tea.audio_dir == Project.load(root, "wide").audio_dir == audio / "tea.yaml" and tea.shared_audio_dir == audio
+    assert Project.load(root, "pt").audio_dir == audio / "pt"
+
+
 def test_asset(make_project) -> None:
     root = make_project()
     (root / "assets").mkdir()
@@ -205,3 +279,31 @@ def test_estimated_duration(make_project) -> None:
     data["scenes"].append({"id": "pause", "type": "title", "duration": 3})
     # words: 2 + 2 + 4 = 8 -> 4 s, pads 3 * 0.5, silent scene 3 s
     assert Project.load(make_project(data)).estimated_duration() == pytest.approx(8.5)
+
+
+VERTICAL = {"vertical": {"format": {"width": 1080, "height": 1920}}}
+
+
+@pytest.mark.parametrize(
+    ("base_preview", "expected"),
+    [(None, (480, 854, 15)), ({"fps": 24}, (480, 854, 24)), ({"width": 854, "height": 480, "fps": 15}, (854, 480, 15))],
+)
+def test_a_format_only_variant_shapes_its_preview(make_project, base_preview, expected) -> None:
+    root = make_project(minimal_config(variants=VERTICAL, **({"preview": base_preview} if base_preview else {})))
+    fmt = Project.load(root, variant="vertical").render_format(True)
+    assert (fmt.width, fmt.height, fmt.fps) == expected
+
+
+def test_source_data_of_a_config_has_no_derived_preview(make_project) -> None:
+    base = Project.load(make_project(minimal_config(variants=VERTICAL)), variant="vertical").base_project
+    varied = parse_config(deep_merge(base.source_data, VERTICAL["vertical"]))
+    assert base.source_data["preview"] == {} and (varied.preview.width, varied.preview.height) == (480, 854)
+
+
+def test_validate_warns_about_the_variant_whose_preview_has_another_shape(make_project, capsys) -> None:
+    root = make_project(minimal_config(preview={"width": 854, "height": 480}, variants=VERTICAL))
+    assert main(["validate", str(root)]) == 0
+    [warning] = [line for line in capsys.readouterr().err.splitlines() if "another shape" in line]
+    assert warning.startswith("warning: [vertical] preview is 854x480, another shape than format 1080x1920")
+    assert main(["validate", str(make_project(minimal_config(variants=VERTICAL), folder="plain"))]) == 0
+    assert "another shape" not in capsys.readouterr().err

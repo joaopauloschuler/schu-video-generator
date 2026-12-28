@@ -19,6 +19,11 @@ def test_distribution_name_version_and_commands() -> None:
     assert 'vidgen = "vidgen.cli:main"' in pyproject and 'vidgen-mcp = "vidgen.mcp_server:main"' in pyproject
 
 
+def test_pytorch_stays_below_the_release_that_breaks_kokoro() -> None:
+    pyproject = (ROOT / "pyproject.toml").read_text(encoding="utf-8")
+    assert re.search(r"""^    "torch<2\.16; python_version < '3\.13'",$""", pyproject, flags=re.M)
+
+
 def test_install_instructions_name_the_distribution() -> None:
     guide = sorted((ROOT / "src" / "vidgen" / "data" / "guide").glob("*.md"))   # the entry page and every topic
     assert len(guide) > 1

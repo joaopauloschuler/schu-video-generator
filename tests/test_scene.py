@@ -175,7 +175,7 @@ def test_narrate_timing_with_audio_and_no_audio(make_project, manim_config: None
 
     log = scene.beat_log
     assert [entry.beat_id for entry in log] == ["card_b1", "card_b2"]
-    assert log[0] == BeatTiming("card_b1", 0.0, pytest.approx(d1), "a")
+    assert log[0] == BeatTiming("card_b1", 0.0, pytest.approx(d1), "a", "audio")
     assert log[1].start == pytest.approx(d1 + 0.4, abs=FRAME / 2 + 1e-9)
     assert log[1].end == pytest.approx(log[1].start + d2)
     total = scene.timings()["duration"]

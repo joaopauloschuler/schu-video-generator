@@ -1,0 +1,111 @@
+#trialDialog {
+  width:min(690px,96vw);
+  max-height:94dvh;
+}
+#trialDialog #trialDraft { display:block; margin-bottom:3px; color:var(--cyan) }
+#trialDialog section { margin-top:18px; padding-top:14px; border-top:var(--edge) }
+#trialDialog h3 { margin-bottom:4px; color:var(--amber) }
+#trialDialog .trial-list {
+  display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:8px;
+  margin-top:10px;
+}
+#trialDialog .trial-list button {
+  display:grid;
+  grid-template-columns:1fr auto;
+  align-content:start;
+  width:100%;
+  gap:4px;
+  text-align:left;
+  padding:12px;
+  font-size:14px;
+}
+#trialDialog .trial-list span { color:var(--cyan); font:12px var(--mono) }
+#trialDialog .trial-list small { grid-column:1/-1; font-weight:400 }
+#trialDialog #trialStatus:not(:empty) {
+  position:sticky;
+  bottom:0;
+  padding:10px;
+  margin-top:10px;
+  border-radius:8px;
+  background:#321c25;
+  font-size:13px;
+}
+#flightDeck #flightContext.course-panel {
+  display:grid;
+  align-self:start;
+  max-height:100%;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  align-items:center;
+  gap:9px;
+}
+#flightDeck .course-panel > :not(button) { grid-column:1/-1 }
+#flightDeck .course-panel > strong { font-size:16px }
+#flightDeck .course-panel #courseAuto[hidden]+button { grid-column:1/-1 }
+#flightDeck .course-meters {
+  display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:8px;
+  border-block:var(--edge);
+  padding-block:10px;
+}
+#flightDeck .course-meters b { display:block; font:600 14px var(--mono) }
+#flightDeck #courseHint { font-size:13px }
+@media(max-width:980px) {
+  #workbench .yard-header button svg { display:none }
+  #workbench .yard-header button { padding-inline:7px; white-space:nowrap }
+}
+@media(max-width:760px) {
+  #workbench .yard-header .brand span { display:none }
+}
+@media(max-width:640px) {
+  #workbench .yard-header #yardActions { width:100% }
+  #workbench .yard-header #yardActions button { flex:1; min-height:36px; height:auto }
+}
+@media(max-width:550px) {
+  #trialDialog section { margin-top:12px; padding-top:10px }
+  #trialDialog .trial-list { grid-template-columns:minmax(0,1fr); gap:6px }
+  #trialDialog .trial-list button { padding:8px 10px; gap:2px }
+}
+@media(max-width:940px) and (min-height:571px) {
+  #flightDeck #flightContext.course-panel {
+    --inset-top:1;
+    width:100%;
+    max-height:60%;
+    bottom:auto;
+    gap:4px;
+    grid-template-columns:minmax(0,1fr) auto auto;
+    padding:5px 8px;
+  }
+  #flightDeck .course-panel > #courseTarget {
+    grid-column:1;
+    font-size:13px;
+    line-height:1.15;
+  }
+  #flightDeck .course-panel button { min-width:72px }
+  #flightDeck .course-panel #courseAuto[hidden]+button { grid-column:2/-1 }
+  #flightDeck .course-panel .course-meters {
+    order:2;
+    grid-template-columns:repeat(3,minmax(0,1fr));
+    border:0;
+    padding:0;
+    gap:2px;
+  }
+  #flightDeck .course-meters b { font-size:12px }
+  #flightDeck .course-meters small { display:block; font-size:11px }
+  #flightDeck .course-panel p { order:3; font-size:11px }
+  #flightDeck .course-panel #courseHint { font-size:12px }
+}
+@media(max-height:570px) {
+  #flightDeck #flightContext.course-panel {
+    width:min(225px,55vw);
+    left:6px;
+    padding:7px;
+    gap:4px;
+  }
+  #flightDeck .course-panel > strong { font-size:13px }
+  #flightDeck .course-meters { gap:4px; padding:2px 0 }
+  #flightDeck .course-meters b { font-size:12px }
+  #flightDeck .course-panel p { font-size:11px }
+}

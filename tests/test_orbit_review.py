@@ -121,7 +121,7 @@ def test_live_text_matches_text() -> None:
     theme = Theme()
     live = LiveText(theme, 24, "text")
     for s in ["t = 82.2 d", "× 1.3 million", "Δv₁ = 2.94 km/s", "θ at departure = 44.3°", "2026-11-08", "Earth–Mars 0.678 AU",
-              "ΔE/E = −1.23×10⁻¹⁰", "t = 11:30 h", "17 17 71 11 14 41", "sizes not to scale"]:
+              "ΔE/E = −1.23×10⁻¹⁰", "t = 11:30 h", "17 17 71 11 14 41", "sizes not to scale", "מהירות 82.35"]:
         ref = plot_draw.label_text(s, size=24, theme=theme)
         got = live.text(s)
         assert len(got) == len(ref.submobjects), s

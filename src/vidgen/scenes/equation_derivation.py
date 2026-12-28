@@ -399,7 +399,7 @@ class EquationDerivation(NarratedScene):
     class Params(SceneParams):
         steps: list[DerivationStep] = Field(min_length=1)
         """Step i arrives at beat i: {tex, note, match, transition}, or just the LaTeX."""
-        title: TranslatableStr = ""
+        title: TranslatableWords = ""
         """Heading above the derivation."""
         mode: Literal["history", "replace"] = "history"
         """history: earlier steps stay, stacked above the current one and dimmed; replace: each step takes the place of the previous one."""

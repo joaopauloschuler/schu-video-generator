@@ -40,6 +40,7 @@ from vidgen.plotcore import (
     symlog_transform,
     tick_labels,
 )
+from vidgen.plotcore.figure import label_greedy
 from vidgen.plotcore.numbers import decimals_needed
 
 # ----- ticks -------------------------------------------------------------------------------------
@@ -109,6 +110,7 @@ def test_plain_sci_and_si_numbers() -> None:
     assert sci_number(2.5e-3) == "2.5 × 10⁻³"
     assert sci_number(1e6) == "10⁶" and sci_number(-1e6) == "−10⁶" and sci_number(0) == "0" and sci_number(4.2) == "4.2"
     assert sci_number(9.9996e5, 3) == "10⁶"                     # rounding carries into the next decade
+    assert sci_number(5e-324) == "5 × 10⁻³²⁴"                    # the smallest float
     assert si_number(2.5e-6, "s") == "2.5 µs" and si_number(1.25e11, "eV") == "125 GeV" and si_number(1e3, "Hz") == "1 kHz"
     assert exponent_of(1000) == 3 and exponent_of(999.9999) == 2 and exponent_of(-0.002) == -3
     assert decimals_needed([0, 0.5, 1]) == 1 and decimals_needed([0.25]) == 2 and decimals_needed([1e-9], 8) == 8
@@ -135,6 +137,7 @@ def test_tick_label_formats() -> None:
     assert si.labels == ["0", "2", "4"] and si.title_unit == "µs"
     assert tick_labels([1e3, 1e4, 1e5], "si", "Hz", scale="log").labels == ["1 kHz", "10 kHz", "100 kHz"]
     assert tick_labels([0, 0.5, -1], "{:.2f}").labels == ["0.00", "0.50", "−1.00"]
+    assert tick_labels([-5, 0, 5], "${:,.0f}").labels == ["−$5", "$0", "$5"]
     with pytest.raises(VidgenError, match="already has the prefix 'k'"):
         tick_labels([0, 1000], "si", "km")
     assert prefixed_unit_problem("m") is None and prefixed_unit_problem("eV") is None
@@ -326,6 +329,14 @@ def test_tick_labels_are_thinned_so_none_touch() -> None:
     assert xs[-1].text == lay.x.labels[-1]                     # the end of the axis keeps its label
     assert label_stride([0, 1, 2, 3], [0.5] * 4, 0.6) == [0, 2]
     assert label_stride([0, 1, 2, 3], [0.5] * 4, 0.6, keep_last=True) == [0, 3]
+
+
+@pytest.mark.parametrize(
+    ("positions", "kept"),
+    [([], []), ([0], [0]), ([0, 0.2], [0]), ([0, 0.2, 0.4, 5, 9, 9.5], [0, 3, 5]), ([0, 2, 9.5, 10], [0, 1, 3])],
+)
+def test_irregular_labels_are_left_out_one_by_one(positions: list[float], kept: list[int]) -> None:
+    assert label_greedy(positions, [0.8] * len(positions), 0.2) == kept
 
 
 def test_layout_axes_takes_hand_built_axes() -> None:

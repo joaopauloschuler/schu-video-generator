@@ -203,8 +203,9 @@ def theme_css(theme: Mapping[str, Any]) -> str:
 def page_head(theme: Mapping[str, Any] | None, shape: Mapping[str, Any] | None = None) -> str:
     """What vidgen inserts at the start of the page's ``<head>``: the theme's style sheet (when
     there is a theme), the script setting the shape attributes (when there is a ``shape``,
-    :func:`shape_script`) and the import map."""
-    style = f'<style id="{THEME_STYLE_ID}">\n{theme_css(theme)}\n</style>' if theme is not None else ""
+    :func:`shape_script`) and the import map. On one line, so that a line number Chromium names is
+    the line of the page's file."""
+    style = f'<style id="{THEME_STYLE_ID}">{theme_css(theme)}</style>'.replace("\n", " ") if theme is not None else ""
     script = shape_script(shape) if shape is not None else ""
     return f'{style}{script}<script type="importmap">{json.dumps(IMPORT_MAP)}</script>'
 
@@ -258,23 +259,32 @@ def page_beats(spans: Sequence[Any], beats: Sequence[Any], words: Sequence[Seque
 def scene_page_inputs(scene: Any, spans: Sequence[Any], css_scale: float = 1.0) -> tuple[dict[str, Any], list[dict[str, Any]]]:
     """``ctx.theme`` and ``ctx.beats`` of a ``web`` scene (a ``NarratedScene`` being rendered)
     whose beats are ``spans`` on its clock (:func:`vidgen.browser.timing.clip_plan`); the word
-    times are the captions' (the stored alignment, else estimated, :func:`vidgen.speech.beat_word_times`).
+    times are the captions' (the stored alignment, else estimated, :func:`vidgen.speech.beat_word_times`);
+    those of an interrupted line go on past the beat's ``end``, the cut.
     ``css_scale``: output pixels per CSS pixel of the page (:func:`page_viewport`; the theme's
-    sizes are given in CSS pixels that draw text as tall as vidgen's)."""
+    sizes are given in CSS pixels that draw text as tall as vidgen's).
+    ``ctx.theme`` also has ``missing_fonts``, the theme's families that are not installed, when
+    there are any: a clip drawn without them is drawn again once they are."""
     from manim import config
 
     from vidgen.fonts import project_fonts
+    from vidgen.render.fingerprint import missing_theme_fonts
     from vidgen.speech import beat_word_times
     from vidgen.web.entry import served_prefix
 
     project = scene.project
+    interrupted = project.interrupted_lines()
     words = [
-        beat_word_times(project.audio_dir, beat.id, beat.text, span.start, span.end, project.spoken(beat), project.config.language)
+        beat_word_times(project.audio_dir, beat.id, beat.text, span.start, max(span.end, span.start + interrupted.get(beat.id, 0.0)),
+                        project.spoken(beat), project.config.language)
         for beat, span in zip(scene.beats, spans)
     ]
     prefix = served_prefix(project)   # the project folder's place on the page (web_root:)
     fonts = [replace(font, rel=prefix + font.rel) for font in project_fonts(project.root)]
     theme = page_theme(scene.theme, float(config.pixel_height) / (72 * float(config.frame_height) * css_scale), fonts)
+    missing = missing_theme_fonts(project)
+    if missing:
+        theme["missing_fonts"] = missing
     return theme, page_beats(spans, scene.beats, words)
 
 

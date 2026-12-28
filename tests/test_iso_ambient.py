@@ -186,8 +186,8 @@ def stage_params(**params: Any) -> Any:
 
 @pytest.mark.slow
 def test_the_ambient_setting() -> None:
-    from vidgen.config import validation_problems
     from vidgen.scenes.stage import Stage
+    from vidgen.validation import validation_problems
 
     everything = stage_params(ambient=True).ambient
     assert everything.auto and set(everything.counts(indoor=False)) == {"walkers", "birds", "cat", "ducks", "butterflies", "fireflies"}

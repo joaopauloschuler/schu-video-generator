@@ -60,7 +60,7 @@ From the author guide (`vidgen guide scenes`):
 | `calculations.meaning` | `str` |  | What the result is ('orbital speed'), shown with it in the table. |
 | `calculations.unit` | `str` |  | Unit of the result (km/s, eV, h); default: SI, a named unit where one fits (kg·m²·s⁻² -> J). |
 | `calculations.convert` | `str \| list[str]` |  | Units to convert the result into, shown as a last step (km/s, [eV, J]). |
-| `calculations.sig` | `int \| None` |  | Significant figures of the result; default: from the inputs (products: the fewest; sums: the coarsest decimal place). |
+| `calculations.sig` | `int \| None` |  | Significant figures of the result; default: from the inputs (products: the fewest; sums: the coarsest decimal place; logarithms: as many decimals as the argument has figures). |
 | `calculations.format` | `'auto' \| 'decimal' \| 'sci' \| 'fraction' \| 'percent'` | `'auto'` | How the result is written: auto (an exact fraction as a fraction and its decimal, else decimals or scientific notation), decimal, sci, fraction, percent. |
 | `calculations.tex` | `str` |  | TeX of the formula's right side, if the one written from expr is not wanted (the substitution is still built from expr). |
 | `calculations.symbol` | `str` |  | TeX of the result's symbol; default from the name. |

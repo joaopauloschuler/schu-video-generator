@@ -13,7 +13,7 @@ import jsonschema
 import numpy as np
 import pytest
 import yaml
-from manim import Camera, Square, tempconfig
+from manim import Camera, Square, VGroup, tempconfig
 from PIL import Image
 
 from conftest import minimal_config, write_files
@@ -26,10 +26,10 @@ from vidgen.config import LintRules, OverlayConfig, SceneConfig, parse_config
 from vidgen.errors import VidgenError
 from vidgen.introspect import LayoutRecorder
 from vidgen.lint import RULES, StillContext
-from vidgen.overlays import Overlay, avoid, overlay_entries, with_opacity
+from vidgen.overlays import Overlay, avoid, overlay_entries, scene_overlays, with_opacity
 from vidgen.project import Project
 from vidgen.regions import Region, safe_area
-from vidgen.render.fingerprint import scene_fingerprint
+from vidgen.render.fingerprint import fingerprint_inputs, scene_fingerprint
 from vidgen.render.worker import frame_size
 from vidgen.videoplan import VideoPlan
 
@@ -53,6 +53,18 @@ def project(make_project, scenes: list[dict[str, Any]], overlays: list[dict[str,
 
 def bullets(sid: str = "s", beats: int = 2, **extra: Any) -> dict[str, Any]:
     return {"id": sid, "type": "bullets", "params": BULLETS, "beats": [{"text": WORDS} for _ in range(beats)], **extra}
+
+
+def built(project: Project, scene_id: str, size: tuple[int, int] = (320, 180)) -> list[Overlay]:
+    """The overlays of a scene, built (as a render would) in a tiny frame."""
+    w, h = size
+    fw, fh = frame_size(w, h)
+    with tempconfig({"pixel_width": w, "pixel_height": h, "frame_width": fw, "frame_height": fh, "frame_rate": FPS}):
+        theme = extensions.activate(project)
+        overlays = scene_overlays(project, project.scene(scene_id), theme, VideoPlan(project, FPS))
+        for o in overlays:
+            o.built = o.build()  # type: ignore[attr-defined]
+    return overlays
 
 
 def render(project: Project, scene_id: str, media: Path, size: tuple[int, int] = (320, 180), per_beat: int = 0) -> Any:
@@ -217,8 +229,30 @@ def test_fingerprint_follows_other_scenes_only_with_overlays(make_project) -> No
             return scene_fingerprint(p, "a")
 
     assert fingerprints([], "one") == fingerprints([], "one two")
-    with_overlays = [{"type": "watermark", "text": "w"}]
+    with_overlays = [{"type": "progress_bar"}]
     assert fingerprints(with_overlays, "one") != fingerprints(with_overlays, "one two")
+
+
+def test_fingerprint_follows_other_scenes_pauses_and_outro(make_project) -> None:
+    def fingerprint(after: dict[str, Any], overlays: list[dict[str, Any]]) -> tuple[str, dict[str, Any]]:
+        """Scene a's fingerprint, and scene b's part of its overlay inputs."""
+        p = project(make_project, [bullets("a"), after], overlays)
+        with extensions.project_session(p):
+            inputs = fingerprint_inputs(p, "a")
+            return scene_fingerprint(p, "a"), inputs["overlays"]["scenes"][1] if inputs["overlays"] else {}
+
+    def space(**params: Any) -> dict[str, Any]:
+        return {"id": "b", "type": "space", "params": params, "duration": 3}
+
+    bar = [{"type": "progress_bar"}]
+    paused = {**bullets("b"), "beats": [{"text": WORDS, "pause": 2}, {"text": WORDS}]}
+    for before, after, key, value in ((bullets("b"), paused, "pauses", {"b_b1": 2.0}), (space(), space(fade=False), "outro", 0.0)):
+        old, old_scene = fingerprint(before, bar)
+        new, new_scene = fingerprint(after, bar)
+        assert old != new and new_scene[key] == value
+        assert not {"pauses", "outro"} & old_scene.keys()
+        assert fingerprint(before, [])[0] == fingerprint(after, [])[0]
+    assert "outro" not in fingerprint(space(fade=True), bar)[1]
 
 
 # ----- registry, listing, schema --------------------------------------------------------------------
@@ -241,7 +275,7 @@ def test_project_overlay_type_is_registered_listed_and_validated(make_project, c
     assert check_project(p) == []
     _, doc, _ = run_json(["list-scenes", str(root), "--json"], capsys)
     entries = {o["name"]: o for o in doc["overlays"]}
-    assert set(entries) == {"badge", "lower_third", "hook", "hud", "watermark", "progress_bar", "chapter_indicator", "captions"}
+    assert set(entries) == {"badge", "lower_third", "hook", "hud", "watermark", "progress_bar", "chapter_indicator", "captions", "lyrics", "picture_in_picture", "side_picture", "side_notes", "cutaways"}
     badge = entries["badge"]
     assert (badge["origin"], badge["builtin"], badge["layer"], badge["lint_skip"]) == (str(Path("extensions") / "badge.py"), False, 0, [])
     assert badge["doc"].startswith('A "LIVE" badge')
@@ -249,7 +283,9 @@ def test_project_overlay_type_is_registered_listed_and_validated(make_project, c
     documented("overlays", "layer", "lint_skip")
     bad = project(make_project, [bullets()], [{"type": "badge", "label": 3}])
     write_files(bad.root, {"extensions/badge.py": BADGE})
-    assert check_project(Project.load(bad.root)) == ["overlays[0].label: Input should be a valid string"]
+    assert check_project(Project.load(bad.root)) == [
+        "overlays[0].label: Input should be a valid string; got 3; quote the text as you wrote it (YAML reads unquoted 12:30 as 750, 1.10 as 1.1)"
+    ]
 
 
 @pytest.mark.slow
@@ -361,6 +397,34 @@ def test_with_opacity_scales_a_copy() -> None:
     faded = with_opacity(square, 0.5)
     assert faded.get_fill_opacity() == pytest.approx(0.4) and faded.get_stroke_opacity() == pytest.approx(0.5)
     assert square.get_fill_opacity() == pytest.approx(0.8)
+    square.set_stroke("#000000", width=5, opacity=0.6, background=True)
+    assert with_opacity(square, 0.5).get_stroke_opacity(background=True) == pytest.approx(0.3)
+    assert square.get_stroke_opacity(background=True) == pytest.approx(0.6)
+
+
+def outline_scale(hook: Overlay) -> float:
+    """The outline width of a built hook without a plate, as the text size it was made for / title size."""
+    (text,) = hook.built.submobjects  # type: ignore[attr-defined]
+    glyph = text.family_members_with_points()[0]
+    return glyph.get_stroke_width(background=True) * 6 / float(hook.context.theme.size("title"))
+
+
+@pytest.mark.parametrize(("options", "scale"), [({"size": "title"}, 1.0), ({}, 1.25)])
+def test_hook_without_a_plate_gets_an_outline_for_its_size(make_project, options: dict[str, Any], scale: float) -> None:
+    p = project(make_project, [bullets()], [{"type": "hook", "text": "Why?", "background": None, **options}])
+    assert outline_scale(built(p, "s")[0]) == pytest.approx(scale)
+
+
+@pytest.mark.parametrize(("two_lines_up_to", "scale"), [(1.0, 1.0), (0.5, 1.25)])   # 0.5: never two lines, stays large
+def test_long_hook_without_a_plate_gets_an_outline_for_the_size_it_shrinks_to(
+        make_project, monkeypatch: pytest.MonkeyPatch, two_lines_up_to: float, scale: float) -> None:
+    from vidgen.scenes import overlays
+
+    p = project(make_project, [bullets()], [{"type": "hook", "text": WORDS, "background": None}])
+    title = float(extensions.activate(p).size("title"))
+    monkeypatch.setattr(overlays, "readable_text", lambda text, area, *, size, **_: VGroup(
+        *(Square() for _ in range(2 if size <= two_lines_up_to * title + 1e-6 else 3))))
+    assert outline_scale(built(p, "s")[0]) == pytest.approx(scale)
 
 
 @pytest.mark.render
@@ -460,6 +524,20 @@ def test_reserve_shrinks_the_safe_area_and_the_layout_dump(make_project, media: 
     assert all(t["bbox"][3] <= lower[1] for t in texts)   # the bullets stay above it
 
 
+def test_an_svg_watermark_is_drawn_as_faint_shapes(make_project) -> None:
+    p = project(make_project, [bullets("s")], [{"type": "watermark", "image": "assets/wide.svg", "opacity": 0.5, "size": 0.1}])
+    body = '<rect width="1000" height="50" fill="#38A169"/><path d="M0 25H1000" stroke="#FFFFFF" stroke-width="10"/>'
+    (p.root / "assets" / "wide.svg").write_text(f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 50">{body}</svg>', encoding="utf-8")
+    assert check_project(p) == []
+    mark = built(p, "s")[0].built
+    frame_width = frame_size(320, 180)[0]
+    assert mark.width == pytest.approx(0.3 * frame_width) and mark.height == pytest.approx(0.3 * frame_width / 20)
+    plate, line = mark.parts
+    assert plate.get_fill_color().to_hex() == "#38A169" and plate.get_fill_opacity() == pytest.approx(0.5)
+    assert line.get_stroke_opacity() == pytest.approx(0.5)
+    assert line.get_stroke_width() == pytest.approx(10 * 0.3 * frame_width / 1000 / 0.01)   # scaled with the picture
+
+
 @pytest.mark.render
 @pytest.mark.parametrize("size", [(320, 180), (180, 320)])
 @pytest.mark.slow
@@ -553,6 +631,31 @@ def test_list_scenes_prints_the_overlay_types(tmp_path: Path, monkeypatch: pytes
     section = out[out.index("overlays (video `overlays:`"):]
     assert re.search(r"\nlower_third +builtin\n", section) and re.search(r"\nwatermark +builtin  \(lint skips: contrast\)", section)
     assert "    corner: 'top_left' | 'top_right' | 'bottom_left' | 'bottom_right' = 'bottom_right'" in section
+
+
+@pytest.mark.slow
+@pytest.mark.render
+def test_a_captioned_scene_is_reused_when_the_scene_before_it_gets_longer(make_project, media: Path, caplog: pytest.LogCaptureFixture) -> None:
+    """Its frames are the ones a new render of it draws, and the join does not call its overlays off."""
+    from vidgen.render.pipeline import render_project
+
+    def film(words: str) -> Project:
+        cards = [{"id": i, "type": "text_card", "params": {"text": i}, "beats": [{"text": text}]} for i, text in (("a", words), ("b", WORDS))]
+        cards[1]["references"] = [{"label": "Ada 1843", "doi": "10.1000/x"}]
+        small = {"width": 160, "height": 90, "fps": 5}
+        return project(make_project, cards, [{"type": "captions", "style": "karaoke"}, {"type": "watermark", "text": "w"}],
+                       format=small, citations={"show": "card", "card_seconds": 1})
+
+    drawn, rendered = [], []
+    for words in ("one two", f"{WORDS} {WORDS} nine"):
+        p = film(words)
+        # before encoding, which may give the same frames slightly other values
+        drawn.append(np.stack(render(p, "b", media, size=(160, 90)).frames_seen))
+        with caplog.at_level("WARNING", logger="vidgen.render"):
+            render_project(p, no_audio=True)
+        rendered.append((p.render_dir(False) / "scenes" / "b.mp4").stat().st_mtime_ns)
+    assert rendered[0] == rendered[1] and np.array_equal(*drawn)
+    assert "timed in the video" not in caplog.text
 
 
 def test_join_warns_when_a_scene_does_not_start_where_planned(make_project, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture) -> None:

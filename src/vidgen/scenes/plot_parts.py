@@ -4,7 +4,7 @@ inline values or a CSV in the project, checked with clear messages. The scene (`
 draws what :meth:`PlotParams.resolve` returns."""
 
 import math
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
 import numpy as np
 
@@ -25,7 +25,7 @@ NOTE_SPOTS = ("auto", "top_left", "top_right", "bottom_right", "bottom_left", "t
 class PlotAxis(SceneParams):
     """An axis: ``{label, unit, scale, min, max, reversed, format, linthresh, breaks}``."""
 
-    label: TranslatableStr = ""
+    label: TranslatableWords = ""
     """Axis title (the unit is added in parentheses); default: the name of the first series' data column."""
     unit: str = ""
     """Unit, shown as 'label (unit)'; default: the unit in the first series' column header, e.g. 'time (s)'."""
@@ -77,7 +77,7 @@ class PlotSeries(SceneParams):
     """Series name (legend, targets series:<name>, fits: series: <name>)."""
     x: str | list[float] | None = None
     """X values: a column of the data file (by name, e.g. 'time') or a list of numbers."""
-    y: str | list[float] | None = None
+    y: str | list[float | None] | None = None
     """Y values: a column of the data file or a list of numbers (null for a gap)."""
     points: list[tuple[float, float]] | None = None
     """Inline points [[x, y], ...] instead of x and y."""
@@ -122,9 +122,10 @@ class PlotSeries(SceneParams):
     trail: float | None = Field(default=None, gt=0)
     """live: only the last stretch (this long, in the model's time or points) is drawn strongly, the older part faint (phase-space plots)."""
 
-    @field_validator("y", mode="before")
+    @field_validator("y")
     @classmethod
     def _gaps(cls, v: Any) -> Any:
+        """A gap is NaN from here on, as in a data file's column."""
         return [math.nan if item is None else item for item in v] if isinstance(v, list) else v
 
     @model_validator(mode="after")
@@ -246,7 +247,7 @@ class PlotFit(SceneParams):
     series: TextRef = Field(min_length=1)
     """The series to fit (its name)."""
     model: str = "linear"
-    """linear, poly (degree), exponential (A·exp(k·x)), power (A·xᵏ), logistic, gaussian, breit_wigner (also cauchy, lorentzian), custom (expr); for a histogram also the distributions normal, exponential, poisson (fitted to the raw values)."""
+    """linear, poly (degree), exponential (A·exp(k·x)), power (A·xᵏ), logistic, gaussian, breit_wigner (also cauchy, lorentzian), custom (expr); for a histogram also the distributions normal, exponential, poisson (fitted to the raw values; where bin_range or range leaves values out, as a distribution cut there)."""
     degree: int = Field(default=2, ge=1, le=6)
     """poly: the degree."""
     background: int | None = Field(default=None, ge=0, le=6)
@@ -257,8 +258,8 @@ class PlotFit(SceneParams):
     """Starting values (needed for custom, optional otherwise): {a: 1000, tau: {value: 8, unit: d}}."""
     name: TranslatableStr = ""
     """The fit's name (legend, targets fit:<name>); default: '<model> fit'."""
-    range: tuple[float, float] | None = None
-    """Fit only the points with x in [low, high]."""
+    range: tuple[Annotated[float, Field(allow_inf_nan=True)], Annotated[float, Field(allow_inf_nan=True)]] | None = None
+    """Fit only the points with x in [low, high] (a distribution: the raw values)."""
     weighted: bool = True
     """Weight by the series' y errors (and use its x errors) when it has them; a histogram by √N."""
     band: Literal["none", "confidence", "prediction"] = "none"
@@ -294,7 +295,7 @@ class PlotFit(SceneParams):
             raise ValueError(f"expr is for model: custom (this fit is {self.model})")
         if self.background is not None and kind not in plotcore.PEAK_KINDS:
             raise ValueError(f"background is for the peak models {', '.join(plotcore.PEAK_KINDS)}")
-        if self.range is not None and self.range[1] <= self.range[0]:
+        if self.range is not None and not self.range[0] < self.range[1]:   # also refuses NaN
             raise ValueError("range must be [low, high] with high > low")
         if self.band != "none" and kind == "poisson":
             raise ValueError("a Poisson fit is drawn as steps and has no band")
@@ -441,10 +442,15 @@ class ResolvedFit:
         #: of the series (1 for counts; residuals are then normalized by √(scale·fit)), else None.
         self.poisson: np.ndarray | None = None
 
+    @property
+    def is_distribution(self) -> bool:
+        """A distribution fitted to a histogram's raw values (not a curve through points)."""
+        return "dof" in self.result.extra
+
     def reduced_chi2(self) -> float | None:
         """χ²/ν: with y errors (a curve fit), or Pearson's against the bins (a distribution)."""
         r = self.result
-        if "dof" in r.extra:
+        if self.is_distribution:
             return r.chi2 / r.extra["dof"] if r.extra["dof"] > 0 else None
         return r.reduced_chi2
 
@@ -457,15 +463,15 @@ class ResolvedFit:
         r = self.result
         out = []
         if "formula" in wanted:
-            out.append(r.model.formula)
+            out.append(localized_formula(r.model.formula))
         if "params" in wanted:
             chosen = self.spec.parameters
             out += [line for name, line in zip(r.model.names, r.parameter_lines(self.x_unit, self.y_unit)) if chosen is None or name in chosen]
-        if "r2" in wanted and "dof" not in r.extra:
-            out.append(f"R² = {r.r2:.4f}" if r.r2 > 0.99 else f"R² = {r.r2:.3f}")
+        if "r2" in wanted and not self.is_distribution:
+            out.append("R² = " + localized_number(f"{r.r2:.4f}" if r.r2 > 0.99 else f"{r.r2:.3f}"))
         chi = self.reduced_chi2()
         if "chi2" in wanted and chi is not None:
-            out.append(f"χ²/ν = {chi:.2f}")
+            out.append(f"χ²/ν = {localized_number(f'{chi:.2f}')}")
         if "n" in wanted:
             out.append(f"n = {int(r.extra.get('n', r.n))}")
         return out

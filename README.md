@@ -127,7 +127,7 @@ Everything is built around what an agent can and cannot do:
   Schema of the config, and `vidgen mcp` serves all commands as MCP tools (storyboards returned as
   images).
 - **Built-in know-how.** [AGENTS.md](AGENTS.md) (also `vidgen guide`) teaches an agent the
-  workflow, pacing and design rules for a good video, and which of the 28 scene types to use.
+  workflow, pacing and design rules for a good video, and which scene type to use.
 
 Point your agent at [AGENTS.md](AGENTS.md) (or connect it via MCP, see
 [below](#use-from-an-ai-agent-via-mcp)) and ask it for a video. People can of course use the
@@ -158,9 +158,9 @@ draft project to refine: its `# TODO:` comments list what to check first.
 `vidgen mcp` is a [Model Context Protocol](https://modelcontextprotocol.io) server: an agent in
 Claude Desktop, Claude Code or any MCP client calls vidgen's commands as tools — `guide`, `plan`,
 `init`, `validate`, `schema`, `list_scenes`, `list_icons`, `list_themes`, `list_sfx`,
-`list_music`, `music_preview`, `music_template`, `music_patches`, `music_render`, `music_check`, `music_plan`, `audio_check`, `motion_check`, `parts`, `space_page`, `storyboard`, `animatic`, `lint`, `render`, `tts`, `imagegen`, `readback`, `slides`,
-`thumbnail`, `export`, `gallery`, `translate_template`, `still`, `character_sheet`, `direct`, `screenplay`, `cast`, and `studio_sessions` / `studio_read` / `studio_check` / `studio_variations` / `studio_propose` (answer the listening notes a person pins in `vidgen studio`) — and gets each command's JSON document
-back. `storyboard`, `thumbnail`, `gallery` and `character_sheet` also return their pictures, so the agent **sees** its
+`list_music`, `music_preview`, `music_template`, `music_patches`, `music_render`, `music_check`, `music_plan`, `audio_check`, `motion_check`, `at`, `parts`, `space_page`, `storyboard`, `animatic`, `lint`, `render`, `tts`, `script`, `imagegen`, `readback`, `slides`,
+`thumbnail`, `publish`, `export`, `review`, `subtitles`, `dub_track`, `gallery`, `translate_template`, `still`, `character_sheet`, `direct`, `screenplay`, `cast`, and `studio_sessions` / `studio_read` / `studio_check` / `studio_variations` / `studio_propose` (answer the listening notes a person pins in `vidgen studio`) — and gets each command's JSON document
+back. `storyboard`, `at`, `thumbnail`, `gallery` and `character_sheet` also return their pictures, so the agent **sees** its
 video. It uses the official MCP Python SDK.
 
 Claude Desktop (`claude_desktop_config.json`; on Windows give the full path of `vidgen.exe` in
@@ -329,8 +329,10 @@ vidgen imagegen --dry-run       # pictures of generate: params still to make, th
 vidgen render                   # final render -> output/my_video.mp4 + .srt (+ my_video_chapters.txt with chapters)
 vidgen thumbnail                # output/my_video_thumbnail.png (also written by render with a thumbnail: section)
 vidgen export gif --scene intro # exports/my_video_intro.gif
+vidgen at 1:23                  # what the film shows then: scene, beat, YAML lines, word, picture (exports/at/)
 vidgen slides --final --audio   # exports/my_video_slides.html: the video as a narrated slide deck
 vidgen slides --final --format pdf --notes   # exports/my_video_notes.pdf: slides with the narration
+vidgen article --final          # exports/my_video_article.md: the video as a page to read, with pictures
 ```
 
 Edit `video.yaml` (reference: [docs/CONFIG.md](docs/CONFIG.md)) and repeat. Until audio exists,
@@ -343,17 +345,17 @@ narration.
 |---|---|
 | `vidgen init DIR [--example minimal] [--json]` | create a new project (DIR must not exist or be empty) |
 | `vidgen mcp [--root DIR]` | the MCP server (stdio) giving an AI agent's client these commands as tools, inside DIR only (also `vidgen-mcp`) |
-| `vidgen plan INPUT [--output DIR\|FILE] [--title TEXT] [--format 16:9\|9:16] [--preset NAME] [--language TAG] [--force] [--json]` | a draft project from a Markdown outline or a plain-text script (deterministic, no AI): scenes chosen from its headings and cues, narration cut into beats, on-screen texts compressed, a `# plan:` reason and `# TODO:`s per scene; prints scenes, estimated length and TODO count, and validates the draft |
+| `vidgen plan INPUT [--output DIR\|FILE] [--title TEXT] [--format 16:9\|9:16] [--preset NAME] [--language TAG] [--force] [--json]` | a draft project from a Markdown outline, a plain-text script or a PowerPoint deck (`.pptx`, its speaker notes as narration), deterministic, no AI: scenes chosen from its headings and cues, narration cut into beats, on-screen texts compressed, a `# plan:` reason and `# TODO:`s per scene; prints scenes, estimated length and TODO count, and validates the draft |
 | `vidgen guide [TOPIC] [--list] [--json]` | the author guide for AI agents: the short entry page ([AGENTS.md](AGENTS.md)), one topic (`workflow`, `pacing`, `social`, `scenes`, `design`, `actions`, `overlays`, `audio`, `examples`, `outputs`, `troubleshooting`, ...) or the list |
 | `vidgen validate [PROJECT] [--json]` | load config and extensions, report every problem (also in every variant, including variants that do not load), estimated length, audio status, generated pictures |
-| `vidgen list-scenes [PROJECT] [--json]` | scene types (built-in and the project's) with their params |
+| `vidgen list-scenes [PROJECT] [--brief] [--search WORDS] [--type NAME] [--json]` | scene types (built-in and the project's) with their params; `--brief`: one line per type, name and purpose; `--search`: the same for the types that match every word; `--type`: one type in full with a YAML example |
 | `vidgen list-themes [PROJECT] [--swatches PNG] [--json]` | theme presets (built-in and the project's) with colours, type scale, contrast check; `--swatches` draws them all in one PNG |
 | `vidgen list-icons [PROJECT] [--search TEXT] [--category NAME] [--sheet PNG [--theme [PRESET]]] [--json]` | icons (built-in and the project's `assets/icons`) with category and tags; `--sheet` draws the listed icons, labelled, into a PNG (`--theme`: in the project's or a preset's colours) |
 | `vidgen list-sfx [PROJECT] [--render-dir DIR] [--json]` | sound effects (built-in and the project's `assets/sfx`) with a description of each sound, length, loudness; `--render-dir` writes them as WAV files |
 | `vidgen list-pronunciation [PROJECT] [--json]` | schu-video-generator's built-in pronunciation entries per TTS engine and language (Kokoro American English: `epoch`, `README`, `JSON`, ...); in a project, the lists its voices use, what the project replaces or removes and the beats each entry changes |
 | `vidgen list-music [PROJECT] [--render-dir DIR] [--json]` | background music beds (built-in, described in words: instruments, key, tempo, chords, mood), the project's pieces (score files in `assets/music`: key, tempo, length, title, description) and its `assets/music` audio files; `--render-dir` writes one loop of each bed as WAV; then the moods and instrument names of composed music (`music: {compose: ...}`) |
 | `vidgen music preview [PROJECT] [--mood M] [--seed S] [--bars N] [--key K] [--tempo T] [--out DIR] [--json]` | composes the project's `compose:` music (or a mood) and writes it as WAV and `.mid` to listen to |
-| `vidgen music render SCORE.yaml [--out FILE.wav\|FILE.mp3] [--json]` | plays a score file (music written in YAML: key, tempo, sections, chords, tracks of step patterns, effects such as filter sweeps, ducking, gates, echo and reverb) with schu-video-generator's own instruments and writes a WAV or MP3; also takes a project piece's or a built-in bed's name ([CONFIG](docs/CONFIG.md#score-files-vidgen-music-render)) |
+| `vidgen music render SCORE.yaml [--out FILE.wav\|FILE.mp3] [--force] [--json]` | plays a score file (music written in YAML: key, tempo, sections, chords, tracks of step patterns, effects such as filter sweeps, ducking, gates, echo and reverb) with schu-video-generator's own instruments and writes a WAV or MP3; also takes a project piece's or a built-in bed's name; an existing file that is not its own unchanged WAV is replaced only with `--force` ([CONFIG](docs/CONFIG.md#score-files-vidgen-music-render)) |
 | `vidgen music patches [--json]` | describes every score-file instrument, setting and effect in words ([CONFIG](docs/CONFIG.md#score-files-vidgen-music-render)) |
 | `vidgen music check SCORE.yaml\|AUDIO\|NAME [--narration FILE] [--compare OTHER] [--out DIR] [--json]` | says how a piece will sit under narration — loudness and steadiness, peaks, tempo, loop seam, voice range, bass, highs, key (also chord by chord), whether the lift lifts — with advice naming the score keys to change, a spectrogram PNG and a demo MP3 under a narration sample; `--compare` puts two versions side by side ([CONFIG](docs/CONFIG.md#checking-a-piece-vidgen-music-check)) |
 | `vidgen music plan SCORE.yaml\|NAME [--out DIR] [--force] [--max-scene S] [--min-scene S] [--style web\|space\|space-air] [--seed N] [--json]` | proposes a music video's scenes from a score file without playing it: a role per section (intro, verse, build, drop, climax, breakdown, outro), cuts on bar lines (long sections split on a phrase line where the material changes), drops, breaths and silent bars, a colour per scene and the tracks each scene follows (drums pulse the light, melodies leave glints, pads set the glow); `--out` writes and validates a draft project of `web_cut` scenes with a starter page each, or with `--style space` of `space` scenes written in YAML alone (a world by the scene's colour, a camera move by its role, sunrise on a section start), with `--style space-air` scenes in the air and beside giant ships ([CONFIG](docs/CONFIG.md#a-music-video-from-a-score-vidgen-music-plan)) |
@@ -363,45 +365,58 @@ narration.
 | `vidgen soundfont fetch\|info [PROJECT] [--force]` | the SoundFont composed music is played with: `fetch` downloads GeneralUser GS 2.0.3 into vidgen's cache (SHA-256 checked; `--force` again), `info` shows its path, size, hash, licence and the suggested credit (or the project's `soundfont:` file) |
 | `vidgen cache [info\|clear]` | vidgen's cache folder: `info` (the default) shows the baked maps of web pages (worlds' surfaces, skies, the ground's height maps; kept so a later page opens faster with the same pixels), their size and limit (`VIDGEN_BAKED_CACHE_MB`, `0` off) and the other folders in it; `clear` removes the baked maps and the ground heights kept for flights |
 | `vidgen schema [PROJECT] [--scene TYPE \| --all] [--json]` | JSON Schema of `video.yaml` (params checked per scene type, the project's extension types included), for editors and AI agents |
-| `vidgen tts [PROJECT] [--dry-run] [--force] [--beat ID ...] [--voice NAME ...] [--variant NAME \| --all-languages] [--json]` | generate missing/stale narration into `audio/` (ElevenLabs, `ELEVENLABS_API_KEY`; or OpenRouter with `voice.provider: openrouter`, `OPENROUTER_API_KEY`); `--dry-run` needs no key (shows each beat's voice and characters per voice; OpenRouter: provider, model, voice and an estimated cost with its basis) |
-| `vidgen imagegen [PROJECT] [--dry-run] [--force] [--scene ID ...] [--variant NAME] [--json]` | generate the missing pictures of `generate:` params into `assets/generated/` (OpenAI Images, `OPENAI_API_KEY`; or OpenRouter, `OPENROUTER_API_KEY`); `--dry-run` needs no key and shows prompts and an estimated cost with its basis |
+| `vidgen tts [PROJECT] [--dry-run] [--force] [--beat ID ...] [--voice NAME ...] [--variant NAME \| --all-languages] [--json]` | generate missing/stale narration into `audio/` (ElevenLabs, `ELEVENLABS_API_KEY`; or OpenRouter with `voice.provider: openrouter`, `OPENROUTER_API_KEY`); `--dry-run` needs no key (shows each beat's voice and characters per voice; OpenRouter: provider, model, voice and an estimated cost with its basis); `--force` keeps a copy of each take it replaces in `audio/.rejected/` |
+| `vidgen script [PROJECT] [--variant NAME] [--format md\|txt] [--output FILE \| --compare FILE \| --apply FILE [--beat ID]] [--json]` | the whole narration on one page (each beat's speaker, words, seconds, recorded or not, text, and what the voice gets when that differs), to approve the words before `vidgen tts` or to read them aloud; prints it, or writes `--output`; `--compare` reads an edited page back and lists the changed beats and the characters to voice again, `--apply` writes those texts into the YAML ([CONFIG](docs/CONFIG.md#the-whole-narration-on-one-page-vidgen-script)) |
+| `vidgen narration import PATH [PROJECT] [--beat ID ...] [--variant NAME] [--dry-run] [--json]` | put your own recordings in `audio/`: a folder of files named by beat id (`intro_b1.wav`; mp3, wav, m4a, flac, ogg), one such file, or one long recording of the script, which is transcribed (`stt:`) and cut into beats; `audio` itself: the recordings saved there that are not MP3s yet; `vidgen tts` then leaves those beats alone |
+| `vidgen imagegen [PROJECT] [--dry-run] [--force] [--scene ID ...] [--variant NAME] [--json]` | generate the missing pictures of `generate:` params into `assets/generated/` (OpenAI Images, `OPENAI_API_KEY`; or OpenRouter, `OPENROUTER_API_KEY`); `--dry-run` needs no key and shows prompts and an estimated cost with its basis; `--force` keeps a copy of a different picture it replaces in `assets/generated/.replaced/` |
 | `vidgen readback [PROJECT] [--variant NAME] [--beat ID ...] [--max-wer RATE] [--force] [--json]` | transcribe the narration MP3s (speech to text, `stt:`; cached in `build/readback/`) and compare them with the beat texts: word error rate per beat, words expected vs heard, a suggested fix for each (e.g. a pronunciation entry), terms misheard in several beats |
-| `vidgen translate-template [PROJECT] --variant NAME [--language TAG] [--output FILE] [--json]` | write or update the variant's translation file: every text to translate with its source, keeping existing translations (stale / moved / obsolete marked) |
-| `vidgen render [PROJECT] [--preview\|--draft] [--scene ID ...] [--variant NAME \| --all-languages] [--no-audio] [--keep-going] [--max-scenes N] [--jobs N\|auto] [--frames] [--frames-per-beat N] [--force] [--guide-passes [LIST]] [--intermediate lossless\|compact] [--clean-intermediates] [--output-dir DIR] [--json]` | render the scenes that changed (reusing current renders, e.g. the storyboard's) and join the video; `--guide-passes` also draws the depth, outline and mask videos of every `3d` scene; `--intermediate compact` / `--clean-intermediates` keep `web` and `3d` frames clips small or delete them once used |
-| `vidgen storyboard [PROJECT] [--scene ID ...] [--per-beat N] [--variant NAME] [--preview \| --final] [--width PX] [--jobs N\|auto] [--force] [--json]` | contact sheets (PNG) of the video's stills with labels and narration, to review a video without watching it |
+| `vidgen subtitles [PROJECT] --variant NAME [--preview] [--output-dir DIR] [--json]` | the variant's translated subtitles for the rendered base video, without rendering or voicing the variant: `<output>[_preview].<language>.srt` and `.vtt` beside it |
+| `vidgen dub-track [PROJECT] --variant NAME [--max-speed X] [--format m4a\|mp3\|wav] [--preview] [--output-dir DIR] [--json]` | the variant's narration with the base video's music and effects as one audio file as long as the rendered base video (YouTube's extra audio languages), `<output>[_preview].<language>.m4a` beside it; lines too long for their beat play faster, by default at most 1.2 times |
+| `vidgen translate-template [PROJECT] [--variant NAME] [--language TAG] [--output FILE] [--json]` | write or update the variant's translation file: every text to translate with its source, keeping existing translations (stale / moved / obsolete marked); `--lang pt-BR` alone starts a new variant and prints its `variants:` entry |
+| `vidgen render [PROJECT] [--preview\|--draft] [--scene ID ... \| --only ID ...] [--variant NAME ... \| --all-variants \| --all-languages] [--no-audio] [--keep-going] [--max-scenes N] [--jobs N\|auto] [--frames] [--frames-per-beat N] [--force] [--dry-run] [--guide-passes [LIST]] [--intermediate lossless\|compact] [--clean-intermediates] [--output-dir DIR] [--json]` | render the scenes that changed (reusing current renders, e.g. the storyboard's) and join the video; `--dry-run` only says which scenes, why and roughly how long; `--guide-passes` also draws the depth, outline and mask videos of every `3d` scene; `--intermediate compact` / `--clean-intermediates` keep `web` and `3d` frames clips small or delete them once used |
+| `vidgen storyboard [PROJECT] [--scene ID ...] [--per-beat N] [--variant NAME ... \| --all-variants] [--preview \| --final] [--width PX] [--changes] [--jobs N\|auto] [--force] [--json]` | contact sheets (PNG) of the video's stills with labels and narration, to review a video without watching it; `--changes`: only before/after pairs of the stills that differ from the last storyboard |
 | `vidgen animatic [PROJECT] [--variant NAME] [--no-audio] [--captions \| --no-captions] [--jobs N\|auto] [--output-dir DIR] [--json]` | `<output>_animatic.mp4`: the storyboard's stills held in time with the narration, with the video's audio and the subtitles drawn on; joined by ffmpeg in seconds when the stills are current (see [docs/CONFIG.md](docs/CONFIG.md#animatic-vidgen-animatic)) |
-| `vidgen lint [PROJECT] [--scene ID ...] [--rule NAME ...] [--variant NAME \| --all-languages] [--preview \| --final] [--fail-on SEVERITY] [--jobs N\|auto] [--force] [--readback] [--json]` | check the layout at the end of every beat (text off the frame or in the margins, overlapping or covered text, a callout label touching other text, text too small, low contrast, too many words) and the timing (narration too fast/slow, dead air, animations overrunning their narration or squeezed into a short beat), and the narration heard differently from its text (`readback`, after `vidgen readback`; `--readback`: also transcribe and flag unclear words); exit code 1 on errors |
+| `vidgen lint [PROJECT] [--scene ID ...] [--rule NAME ...] [--variant NAME ... \| --all-variants \| --all-languages] [--preview \| --final] [--fail-on SEVERITY] [--jobs N\|auto] [--force] [--readback] [--json]` | check the layout at the end of every beat (text off the frame or in the margins, overlapping or covered text, a callout label touching other text, text too small, low contrast, too many words) and the timing (narration too fast/slow, dead air, animations overrunning their narration or squeezed into a short beat), and the narration heard differently from its text (`readback`, after `vidgen readback`; `--readback`: also transcribe and flag unclear words); exit code 1 on errors |
 | `vidgen still [PROJECT] --scene ID (--at SECONDS \| --frame N \| --count N)... [--size final\|preview\|draft\|WxH] [--variant NAME] [--out FILE\|DIR] [--sheet FILE [--columns N]] [--exact] [--transparent] [--json]` | single frames (PNG) of a `web` scene's page at exact times without rendering the scene: the picture the render draws for that frame; several in one browser, a contact sheet on request (`exports/stills/`) |
-| `vidgen motion check [FILE\|PROJECT] [--source auto\|video\|scenes] [--variant NAME] [--preview \| --draft] [--out DIR] [--no-strips] [--threshold NAME=VALUE ...] [--subject SCENE ...] [--fail-on SEVERITY] [--json]` | watches a rendered video (a file, a project's render, or its scene clips) at 160 px wide without rendering anything: black or blank frames inside a scene, one- and two-frame flashes and drop-outs, flicker, popping regions, strobing, frozen stretches and brightness jumps at cuts, with time, frame, scene and severity (pulses on the score's hits and notes are info) and a contact strip PNG per finding; dark (space) frames also at 640 px: star fields are not blank, over-exposed discs, shimmering stars, banding, empty frames, a subject lost in the dark ([CONFIG](docs/CONFIG.md#motion-check-vidgen-motion-check)) |
+| `vidgen motion check [FILE\|PROJECT] [--source auto\|video\|scenes] [--variant NAME] [--preview \| --draft] [--out DIR] [--no-strips] [--threshold NAME=VALUE ...] [--subject SCENE ...] [--fail-on SEVERITY] [--json]` | watches a rendered video (a file, a project's render, or its scene clips) at 160 px wide without rendering anything: black or blank frames inside a scene, one- and two-frame flashes and drop-outs, flicker, popping regions, strobing, flashing that can trigger seizures (more than three flashes in a second over a quarter of the frame: an error, so exit code 1; no finding does not mean the video is safe), frozen stretches and brightness jumps at cuts, with time, frame, scene and severity (pulses on the score's hits and notes are info) and a contact strip PNG per finding; dark (space) frames also at 640 px: star fields are not blank, over-exposed discs, shimmering stars, banding, empty frames, a subject lost in the dark ([CONFIG](docs/CONFIG.md#motion-check-vidgen-motion-check)) |
 | `vidgen parts [NAME ...] [--kind KIND] [--list] [--out FILE] [--size WxH] [--columns N] [--time-limit S] [--json]` | a labelled contact sheet (PNG) of the ready-made three.js parts for `web` scenes, each tile with its name and the one line that uses it, drawn in one browser; `--list` names them without drawing ([CONFIG](docs/CONFIG.md#ready-made-parts-vidgen-parts)) |
 | `vidgen space-page [PROJECT] --scene ID [--out FILE] [--force] [--json]` | writes the page a `space` scene draws as a `web` scene's script (`extensions/<id>.js`) and prints the `web` scene that replaces it: the same picture, to go on in code ([CONFIG](docs/CONFIG.md#space)) |
-| `vidgen thumbnail [PROJECT] [--variant NAME] [--preview] [--scene ID [--beat ID\|N] [--at S] [--no-overlays]] [--jpeg] [--jobs N\|auto] [--output-dir DIR] [--json]` | write `<output>_thumbnail.png` from the `thumbnail:` config (a designed card, or a scene's frame) or the frame `--scene` names, a 320 px copy to look at, and legibility checks |
-| `vidgen export gif\|clip [PROJECT] [--scene ID] [--from S] [--to S] [--variant NAME] [--preview] [--width PX] [--fps F] [--max-mb MB] [--with-audio] [--output FILE] [--output-dir DIR] [--json]` | a scene or part of the rendered video as a palette GIF (`--max-mb`: lower frame rate / width until it fits) or an MP4 clip, in `exports/` |
+| `vidgen thumbnail [PROJECT] [--variant NAME ... \| --all-variants] [--preview] [--scene ID [--beat ID\|N] [--at S] [--no-overlays]] [--jpeg] [--jobs N\|auto] [--output-dir DIR] [--json]` | write `<output>_thumbnail.png` from the `thumbnail:` config (a designed card, or a scene's frame) or the frame `--scene` names, a 320 px copy to look at, and legibility checks |
+| `vidgen publish [PROJECT] [--variant NAME] [--output-dir DIR] [--json]` | write the final video's upload texts for YouTube (title, description with links, chapters, credits and references, tags) to `<output>_publish.txt` and check what is still missing; uploads nothing ([CONFIG](docs/CONFIG.md#upload-texts-publish-vidgen-publish)) |
+| `vidgen export gif\|clip [PROJECT] [--scene ID] [--from TIME] [--to TIME] [--variant NAME] [--preview] [--width PX] [--fps F] [--max-mb MB] [--with-audio] [--output FILE] [--output-dir DIR] [--json]` | a scene or part of the rendered video as a palette GIF (`--max-mb`: lower frame rate / width until it fits) or an MP4 clip, in `exports/` |
+| `vidgen at [PROJECT] TIME [TIME ...] [--around SECONDS [--count N]] [--preview] [--variant NAME] [--output-dir DIR] [--json]` | what the rendered film shows at a time (`83.5`, `1:23.5`): the scene, the beat, the lines of the YAML they are written on, the word being said and the picture in `exports/at/`; `--around` adds a sheet of the frames before and after ([CONFIG](docs/CONFIG.md#a-moment-of-the-film-vidgen-at)) |
 | `vidgen gallery [PROJECT] [--output DIR] [--types T,T] [--formats 16:9,9:16] [--theme PRESET] [--clips \| --no-clips] [--jobs N\|auto] [--force] [--json]` | render every scene type's sample (from the author guide; a project's own types from its `video.yaml`) at 16:9 and 9:16 into a Markdown gallery: an index, a page per type (stills, GIF, YAML, params, targets); the types drawn in a web page (`web`, `3d`, `space`) and the showcases using them go to its `web/` folder, a gallery with its own index; default `docs/gallery` ([this repository's](docs/gallery/README.md), [its web scenes](docs/gallery/web/README.md)) |
-| `vidgen character NAME [PROJECT] [--variant NAME] [--png [FILE]] [--facing right\|left]` | print a character of `characters:` (its `look:` and colours); `--png` writes one still of it (default `exports/character_<name>.png`) |
+| `vidgen character NAME [PROJECT] [--variant NAME] [--png [FILE]] [--facing right\|left]` | print a character of `characters:` (its `look:` and colours); `--png` writes one still of it (default `exports/character_<name>.png`; never over a file the project uses) |
 | `vidgen character-sheet [NAME] [PROJECT] [--all] [--variant NAME] [--output FILE] [--json]` | every pose, expression and mouth shape of a character on one PNG (`exports/character_sheet_<name>.png`); no NAME: one sheet per character |
 | `vidgen direct [PROJECT] [--print] [--scene ID] [--variant NAME] [--json]` | the looks, reactions, gestures and close-ups `auto_direct` adds to the beats of `stage` scenes; `--print` writes them as YAML to paste into `video.yaml` |
 | `vidgen screenplay INPUT [--out DIR\|FILE] [--cast FILE] [--species NAME ...] [--seed S] [--force] [--json]` | a cartoon project from a screenplay (no AI): one `stage` scene per `# Scene:` heading (`set:` line: background or a room, props and furniture, marks), a `card` per `# Card:` heading, one beat per `NAME (manner): line` or narrator paragraph, `[stage directions]` mapped to walks, entrances, exits, jumps, looks, gestures and effect symbols (others kept as `# TODO:`), generated looks (well contrasted; `--species`: animals) and voices for undeclared characters (`--cast`: include a series' cast and sets), `auto_direct: true`; validates the project |
 | `vidgen cast --random N [--seed S] [--species NAME ...] [--out FILE] [--provider P] [--json]` | write N original characters that differ clearly (silhouette, colours, accessories, voice kind and voice) as an include file (`cast.yaml`) for `include:` or `vidgen screenplay --cast`; the same seed gives the same cast |
-| `vidgen slides [PROJECT] [--format html\|pdf] [--variant NAME] [--preview \| --final] [--mode beat\|scene] [--per-beat N] [--overlays \| --no-overlays] [--no-dedupe] [--image-format webp\|jpeg\|png] [--quality Q] [--max-width PX] [--audio] [--separate] [--notes] [--title-page] [--paper a4\|letter] [--output FILE] [--jobs N\|auto] [--force] [--output-dir DIR] [--json]` | one self-contained HTML slide deck in `exports/`: a slide per beat (or scene) from the stills, the narration as speaker notes, keyboard navigation, overview, fullscreen, optional narrated play mode; `--format pdf`: a PDF (slide pages or `--notes` pages, `--title-page`, bookmarks by chapter) |
+| `vidgen slides [PROJECT] [--format html\|pdf] [--variant NAME] [--preview \| --final] [--mode beat\|scene] [--per-beat N] [--overlays \| --no-overlays] [--no-dedupe] [--image-format webp\|jpeg\|png] [--quality Q] [--max-width PX] [--audio] [--separate] [--notes] [--title-page] [--paper a4\|letter] [--output FILE] [--jobs N\|auto] [--force] [--output-dir DIR] [--json]` | one self-contained HTML slide deck in `exports/`: a slide per beat (or scene) from the stills, the narration as speaker notes, keyboard navigation, overview, fullscreen, optional narrated play mode; `--separate`: the pictures in a folder beside it, where only its own files are replaced or deleted; `--format pdf`: a PDF (slide pages or `--notes` pages, `--title-page`, bookmarks by chapter) |
+| `vidgen article [PROJECT] [--format md\|html] [--video-url URL] [--variant NAME] [--preview \| --final] [--output FILE] [--jobs N\|auto] [--force] [--output-dir DIR] [--json]` | the video as a page to read in `exports/`: chapters and scene titles as headings, a picture per scene, the narration as paragraphs (a dialogue with names), the references; Markdown with the pictures in a folder beside it, or one HTML file; `--video-url`: a link to the video and, for YouTube, to each heading's time ([CONFIG](docs/CONFIG.md#article-vidgen-article)) |
+| `vidgen player [PROJECT] [--variant NAME] [--preview] [--embed] [--output FILE] [--output-dir DIR] [--json]` | the rendered video as a page for its viewers in `exports/` that works offline: chapters, a transcript to search, and a stop at each `quiz` scene, answered with buttons, with a score at the end (`--embed`: with the video inside, one file to send) |
+| `vidgen review [PROJECT] [--variant NAME] [--preview \| --animatic [--jobs N\|auto]] [--embed] [--output FILE] [--notes FILE [--apply]] [--output-dir DIR] [--json]` | a page in `exports/` to watch the rendered video in and pin notes to its beats (`--embed`: with the video inside, one file to send); `--notes FILE` reads the downloaded notes: the scene, beat, time and text each is about, and whether the text changed since; `--animatic` reviews the animatic before the voice is paid for, with a field to change the words, which `--notes FILE --apply` writes into the YAML |
 
 `PROJECT` is a project folder or its config file (default: the current folder).
 `render` and `thumbnail` write the MP4, SRT, chapter list and thumbnail into `<project>/output/`
 (`output_dir:` in `video.yaml`, relative to the project folder, or `--output-dir DIR`, relative
-to the current directory, puts them elsewhere; `export` and `slides` read them from there with
+to the current directory, puts them elsewhere; `export`, `review`, `player`, `slides` and `article` read them from there with
 the same flag); `build/` and `exports/` do not move.
 `render` renders only the scenes whose render is missing or out of date (their config, audio,
-assets, extensions or schu-video-generator changed: the same check as `storyboard`), so a render after a
-storyboard of the same format just joins. Options: `--force` renders every scene again;
+assets, extensions, a file that extension code opens or schu-video-generator changed: the same check as `storyboard`), so a render after a
+storyboard of the same format just joins. Options: `--dry-run` renders nothing and says which
+scenes would be rendered, why and roughly how long each takes; `--force` renders every scene again;
 `--preview` uses the `preview` resolution; `--draft` makes a fast draft (about 8 fps, 240p, no
 idle motion, wind, shadows, particles or light grade, every timing and position kept;
 `<output>_draft.mp4` from `build/draft/`, see [docs/CONFIG.md](docs/CONFIG.md#drafts-vidgen-render---draft)); `--scene ID` re-renders only those
-scenes and re-joins with the existing renders of the others; `--variant NAME` applies a named
-variant (e.g. vertical 1080x1920); `--no-audio` leaves the narration out (timing is unchanged);
+scenes and re-joins with the existing renders of the others; `--only ID` makes a video of just those scenes with
+their sound (`exports/<output>_only_<id>.mp4`), draws no other scene and leaves the film as it is
+([docs/CONFIG.md](docs/CONFIG.md#some-scenes-with-their-sound-vidgen-render---only)); `--variant NAME` applies a named
+variant (e.g. vertical 1080x1920; repeatable, and `--all-variants` renders the base config and every
+variant); `--no-audio` leaves the narration out (timing is unchanged);
 `--keep-going` renders the remaining scenes after a failure; `--max-scenes N` renders at most N
-scenes and stops without joining when more are left (run it again to go on: every finished
-scene's render is kept, also after an interrupted run — a long final render in steps that each
-fit a time limit); `--intermediate compact` keeps the frames `web` and `3d` scenes draw about 4.6
+scenes and stops without joining when more are left (run it again to go on,
+or with `--force` or `--scene` the command it prints: every finished scene's render is kept, also
+after an interrupted run — a long final render in steps that each fit a time limit); `--intermediate compact` keeps the frames `web` and `3d` scenes draw about 4.6
 times smaller (H.264 4:4:4 and a lossless alpha stream instead of lossless FFV1, about 26 MB per
 second at 720p for a WebGL page) and `--clean-intermediates` deletes each scene's frames clip once
 the scene is rendered (also `render:` in the config; the render warns when the disk may be too
@@ -412,7 +427,7 @@ N`: N evenly spaced stills per beat) in `build/<final|preview>[_<variant>]/frame
 with an `index.json` (beat, time, path) — a way to look at a render without playing it, see
 [docs/CONFIG.md](docs/CONFIG.md#frame-stills-vidgen-render---frames) — and, for the same frames,
 `build/.../layout/<scene>.json`: every visible text/shape/image with its pixel box, font size in
-px, colours and opacity ([layout dump](docs/CONFIG.md#layout-dump-buildlayoutscenejson)). Errors are printed as `error: ...` with exit code 1.
+px, colours and opacity ([layout dump](docs/CONFIG.md#layout-dump-buildlayoutscenejson)). Errors are printed as `error: ...` with exit code 1 (130 after Ctrl+C).
 `--json` prints one machine-readable JSON document on stdout instead (problems with their
 config location, scene types with params/defaults/docs, output paths and per-scene durations;
 errors too, with a non-zero exit code) — for scripts and AI agents. The shapes are documented
@@ -445,7 +460,7 @@ my_video/
   translations/       # optional: translation files of language variants (vidgen translate-template)
   audio/              # generated narration: <beat_id>.mp3 + .hash (keep it; it cost money)
   build/              # intermediate render files, --frames stills + layout, storyboards (safe to delete)
-  exports/            # vidgen export: GIFs and clips; vidgen slides: HTML and PDF decks
+  exports/            # vidgen export: GIFs and clips; vidgen at: pictures at a time (at/); vidgen render --only: some scenes with sound; vidgen slides: HTML and PDF decks; vidgen article: a page to read; vidgen player: a page to watch and answer; vidgen review: pages for notes
   output/             # the deliverables (output_dir: or --output-dir moves them):
                       #   my_video.mp4 .srt _chapters.txt _thumbnail.png, my_video_preview.mp4 ...
 ```
@@ -459,8 +474,8 @@ my_video/
   Brazilian Portuguese version with `--variant pt` (`examples/minimal/translations/pt.yaml`),
   narration through OpenRouter with `--variant openrouter` (`vidgen tts examples/minimal
   --dry-run --variant openrouter` shows the model, voices and estimated cost).
-- [examples/gallery](examples/gallery) — every other built-in scene type once (stat, chapter,
-  comparison, table, timeline, diagram, process, network, scatter, histogram, pie, heatmap, map,
+- [examples/gallery](examples/gallery) — every other built-in scene type once (stat, stats, levels, ranges, waterfall, chapter,
+  comparison, table, timeline, diagram, process, sequence, chat, quiz, excerpt, photos, image compare, network, scatter, histogram, box plot, pie, icon array, heatmap, map,
   screenshot, video clip, equation derivation, code walkthrough), overlays (a watermark, a
   lower third, a progress bar, a chapter indicator), sound effects, a ducked music bed,
   transitions (crossfades, colour fades, a push, a wipe), two carried objects, four chapters
@@ -761,19 +776,22 @@ remaining rendering tests. No test needs network or keys.
 
 ## Features
 
-- **Config-only videos** with twenty-eight built-in scene types, in landscape and vertical
+- **Config-only videos** with ready-made scene types, in landscape and vertical
   formats (one config renders both):
   - text and structure: `title`, `chapter` (section divider), `bullets`, `icon_grid`,
-    `comparison` (A vs B), `table`, `timeline`, `quote`, `text_card`, `end_card`;
+    `comparison` (A vs B), `quiz` (question, thinking time with a countdown, answer), `table`, `timeline`, `quote`, `excerpt` (a passage whose key words are marked one by one),
+    `text_card`, `end_card`;
   - flows: `diagram` (alias `flowchart`; laid out automatically from `edges: ["a -> b: label"]`,
     and `layered_layout` is there for project scenes), `process` (a token travelling through a
-    pipeline), `network` (a neural network with forward-pass pulses);
+    pipeline), `sequence` (who sends what to whom, in order: messages between lifelines), `chat` (a conversation in message bubbles, one per beat), `network`
+    (a neural network with forward-pass pulses);
   - data: `bar_chart`, `line_chart` (both can change their values between beats: bars re-sort, lines
-    morph, the axis rescales, a cursor sweeps a line), `scatter`, `histogram`, `pie` (and donut), `heatmap` (colour
-    scales from the theme), `stat` (a counting number with a comparison), `map` (countries step by
+    morph, the axis rescales, a cursor sweeps a line; reference lines mark a target or a limit), `scatter`, `histogram`, `box_plot` (how values spread in up to eight groups), `pie` (and donut), `icon_array` ("9 in 100 people"
+    as countable icons, two or three arrays side by side to compare), `heatmap` (colour scales from the theme), `stat` (a counting number with a comparison), `stats` (two to six key numbers together), `levels` (a pyramid or a funnel, level by level), `ranges` (bars from a low to a high number, or a plan of tasks from start to end date), `waterfall` (how one number becomes another, change by change), `map` (countries step by
     step, choropleths, pins and flight-path arcs; Natural Earth data bundled);
-  - pictures and media: `image` (Ken Burns), `screenshot` (callouts: boxes, arrows, magnified
-    insets, a spotlight; in a browser, window or phone frame; a caption), `video_clip` (B-roll, screen
+  - pictures and media: `image` (Ken Burns), `photos` (two to six labelled pictures in a grid or a slideshow), `image_compare` (before and after with a divider that slides between them), `screenshot` (callouts: boxes, arrows, magnified
+    insets, a spotlight; a mouse cursor that clicks, screens that change, text typed into fields; in a browser, window or phone
+    frame; a caption), `video_clip` (B-roll, screen
     recordings: trimmed, sped up, looped, full-bleed or framed, their sound under the narration),
     `3d` (simple 3D drawn by three.js in headless Chromium: shapes, labels, groups and character
     stand-ins under one light that move, turn, appear, glow and walk on words, a camera that orbits,
@@ -825,8 +843,8 @@ remaining rendering tests. No test needs network or keys.
   agent how to make a good video with schu-video-generator (see [For AI agents](#for-ai-agents)); `vidgen mcp`
   gives an agent's client every command as an MCP tool, storyboards returned as images
   ([Use from an AI agent via MCP](#use-from-an-ai-agent-via-mcp)).
-- **From an outline to a draft**: `vidgen plan outline.md` turns a Markdown outline or a
-  plain-text script into a draft project (no AI involved): headings become scenes and chapters,
+- **From an outline to a draft**: `vidgen plan outline.md` turns a Markdown outline, a
+  plain-text script or a PowerPoint deck (`deck.pptx`) into a draft project (no AI involved): headings become scenes and chapters,
   prose becomes beats of 6–15 words, lists / tables / code / maths / images / quotes / `A -> B`
   chains / numbers pick their scene types, and every scene says why (`# plan:`) and what to check
   (`# TODO:`) ([example](examples/plan)).
@@ -953,6 +971,10 @@ remaining rendering tests. No test needs network or keys.
   mouth follows the narration; it points at items, reacts, walks to the other side, enters and
   leaves, by hand or with `auto_direct` ([docs](docs/CONFIG.md#a-host-beside-any-scene-host),
   [example](examples/host-explainer)).
+- **A picture behind any scene**: `backdrop: assets/city.jpg` fills the frame behind the content of
+  every scene, cropped to the format and shaded with the theme's background so that text reads;
+  per scene another picture, `shade`, `blur` or none; it can be a looping clip or zoom in slowly
+  ([docs](docs/CONFIG.md#a-picture-behind-any-scene-backdrop)).
 - **Theme presets** (`theme: {preset: warm_editorial}`; seven built in: `dark_tech`, the default
   look, `light_academic`, `high_contrast`, `warm_editorial`, `brand_neutral`, `soft_pastel`,
   `bold_neon`), all WCAG AA with colour-blind-safe palettes, and **type scales** (`compact`,
@@ -960,8 +982,8 @@ remaining rendering tests. No test needs network or keys.
   --swatches themes.png` shows them; projects can register their own (e.g. a brand look).
 - **Bundled fonts**: Inter, Source Serif 4 and JetBrains Mono NL ship with schu-video-generator;
   presets pick them per role (serif headings in `light_academic` and `warm_editorial`).
-- **Icons**: 200 built-in line icons (Lucide, ISC) in eight categories
-  ([catalogue](docs/ICONS.md)), searchable by concept, recoloured by the
+- **Icons**: 368 built-in line icons (Lucide, ISC) in 14 categories, from technology to food and
+  transport ([catalogue](docs/ICONS.md)), searchable by concept, recoloured by the
   theme and crisp at any size; used from config by `bullets` items, `title`, `chapter`, `stat`,
   `comparison`, `timeline`, `diagram`, `process`, `end_card` and the `icon_grid` scene; `vidgen list-icons --search chart --sheet icons.png` finds and shows them;
   a project adds or replaces icons with SVGs in `assets/icons/`.
@@ -974,7 +996,10 @@ remaining rendering tests. No test needs network or keys.
 - **Overlays**: a video-level `overlays:` list draws lower thirds (`- {type: lower_third, scene:
   intro, at: 1.5, name: Ada Lovelace}`), a watermark (logo, icon or text in a corner), a progress
   bar and a chapter indicator ("2 · Results") over the scenes, fixed to the screen through camera
-  moves and fades and seamless across cuts; per scene on/off or overridden
+  moves and fades and seamless across cuts, or a picture (`side_picture`) or short takeaways
+  appearing beat by beat (`side_notes`) beside a scene, which is laid out in the room left, or photos and
+  clips over the whole frame for a moment, on a spoken word (`cutaways`); per scene
+  on/off or overridden
   ([reference](docs/CONFIG.md#overlays)). Chapters come from `chapter` cards or a scene's
   `chapter:` key ([chapters](docs/CONFIG.md#chapters)).
 - **Chapters in the outputs**: `vidgen render` writes the chapters into the MP4 (players list
@@ -982,7 +1007,7 @@ remaining rendering tests. No test needs network or keys.
   `<output>_chapters.txt`, the `0:00 Intro` / `1:05 Results` list for a YouTube description; an
   "Intro" chapter covers the opening before the first chapter (`chapters: {intro: false}` starts
   the first chapter at 0:00 instead), and `validate` / `render` warn when YouTube would ignore the
-  list (fewer than 3 chapters, one shorter than 10 s)
+  list (fewer than 3 chapters, one shorter than 10 s); an audio-only MP3 or M4A carries the chapters too
   ([reference](docs/CONFIG.md#chapters-in-the-outputs-chapters-metadata)).
 - **Thumbnail and shareable parts**: `thumbnail: {title, subtitle, icon}` draws a designed
   1280x720 card (1080x1920 for a vertical variant) in the theme — one big bold title sized to
@@ -1000,6 +1025,17 @@ remaining rendering tests. No test needs network or keys.
   a PDF instead: a slide per page, or with `--notes` notes pages (slide, narration, page
   numbers), an optional title page, bookmarks by chapter and the `metadata:` as document
   properties ([reference](docs/CONFIG.md#pdf-deck---format-pdf)).
+- **Article**: `vidgen article` writes the video as a page to read, for a blog, a README or people who
+  do not watch videos: headings, a picture per scene, the narration and the references, in Markdown or
+  one HTML file, with links to the times in the YouTube video
+  ([reference](docs/CONFIG.md#article-vidgen-article)).
+- **Player page**: `vidgen player` writes the video as a page for its viewers, which works offline: chapters, a transcript
+  to search, and a stop at each `quiz` scene until the viewer has answered, with a score at the end; `--embed` makes it
+  one file to send ([reference](docs/CONFIG.md#player-page-vidgen-player)).
+- **Review page**: `vidgen review` writes a page to watch the video in and pin notes to it, on a
+  computer or a phone; `vidgen review --notes FILE` says which scene and beat each note is about.
+  `--animatic` does this before the voice is paid for, and the viewer can change the words
+  ([reference](docs/CONFIG.md#review-page-vidgen-review)).
 - **Burned-in captions**: `- {type: captions}` puts the narration into the picture, cut at
   phrase boundaries like the SRT, with the scenes laid out clear of it; `style: karaoke` shows a
   few big words at a time with the spoken one highlighted, for vertical / social videos. Word
@@ -1032,6 +1068,8 @@ remaining rendering tests. No test needs network or keys.
   Until then renders show a placeholder card with the prompt, so the video can be laid out first;
   a project `imagegen.style` keeps the pictures alike, and `vidgen validate` warns when a prompt
   asks for text in the picture ([reference](docs/CONFIG.md#generated-images-imagegen-vidgen-imagegen)).
+- **Variables**: `vars: {city: Bern, price: 49}` and `${city}` in any text; a variant with other values
+  is the same video for another city ([reference](docs/CONFIG.md#variables-vars)).
 - **Other languages**: a variant with `language: pt-BR` and `translations: translations/pt.yaml`
   is the same video in Portuguese. `vidgen translate-template --variant pt` lists every beat text
   and on-screen text (titles, bullets, labels, table cells, chapter titles, the thumbnail...)

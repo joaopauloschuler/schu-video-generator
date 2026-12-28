@@ -28,6 +28,7 @@ from pathlib import Path
 from typing import Any, Protocol
 
 from vidgen.errors import VidgenError
+from vidgen.filelock import try_lock
 
 log = logging.getLogger("vidgen.videogen")
 
@@ -44,19 +45,11 @@ _CREATE_NO_WINDOW = 0x08000000   # subprocess.CREATE_NO_WINDOW exists only on Wi
 
 # -- the share folder and its lock ---------------------------------------------------------------
 def _try_lock(fd: int) -> bool:
-    """Take the lock of the open file ``fd`` without waiting; whether it was free."""
+    """:func:`vidgen.filelock.try_lock`, also False when the file cannot be locked at all."""
     try:
-        if os.name == "nt":
-            import msvcrt
-
-            msvcrt.locking(fd, msvcrt.LK_NBLCK, 1)
-        else:
-            import fcntl
-
-            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        return try_lock(fd)
     except OSError:
         return False
-    return True
 
 
 def make_share_folder() -> tuple[Path, int]:

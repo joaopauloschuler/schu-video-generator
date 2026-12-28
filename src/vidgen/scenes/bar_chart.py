@@ -1,18 +1,57 @@
 """``bar_chart``: labelled bars that grow while their value labels count up (no LaTeX); with
-``changes`` they grow / shrink to new values between beats and, with ``sort``, re-sort."""
+``changes`` they grow / shrink to new values between beats and, with ``sort``, re-sort; with
+``series`` each category has a group of bars (:mod:`.grouped_bars`) or, with ``stack``, one bar of
+segments (:mod:`.stacked_bars`)."""
 
+from collections.abc import Callable
 from typing import Any, Literal
 
 import numpy as np
 
 from vidgen.api import *
 
-from .chart_changes import ChangingChart, keep_opacity, lerp
+from .bar_difference import BarDifference, check_difference, difference_bracket, difference_label
+from .chart_changes import ChangingChart, keep_opacity, lerp, waits_for_reveal
+from .chart_data import DataParam
+from .chart_numbers import UnchangedFloat
+from .grouped_bars import GROUP_FILL, MAX_BAR_HEIGHT, MAX_BAR_WIDTH, BarSeries, GroupedBars, bar_pitch, check_series, series_names, series_steps
 from .math_axes import Moved
+from .reference_lines import ReferenceLine, check_labels, label_names, reference_label, stacked
+from .stacked_bars import StackedBars, check_stack
 
 
 #: How much a bar's labels fade (at most, half way) while it moves to another slot.
 SWAP_FADE = 0.75
+
+#: Share of the width beside the category labels that horizontal bars keep at least.
+MIN_BAR_SHARE = 0.25
+
+#: Room kept beside a value label right / left of the horizontal bars.
+RIGHT_GAP, LEFT_GAP = 0.15, 0.3
+
+#: Widest reference line label beside vertical bars, as a share of the body's width.
+LINE_LABEL_SHARE = 0.25
+
+#: Space between a reference line's end and its label.
+LINE_LABEL_GAP = 0.15
+
+#: Space between two of these labels, above horizontal bars and beside vertical ones: there they
+#: wrap in 9:16, and two labels must stand further apart than the text lines of one.
+LINE_ROW_GAP, LINE_COLUMN_GAP = 0.2, 0.4
+
+
+def widest_label(width: float, negative: bool) -> float:
+    """The widest value label that leaves horizontal bars ``MIN_BAR_SHARE`` of ``width``, with
+    room for one label right of the bars and, with ``negative`` bars, one left of them."""
+    room = width * (1 - MIN_BAR_SHARE) - RIGHT_GAP
+    return (room - LEFT_GAP) / 2 if negative else room
+
+
+def side_widths(widths: list[float], values: list[float], baseline: float) -> tuple[float, float]:
+    """The widest value label left and right of horizontal bars (0 for a side without labels)."""
+    left = max((w for w, v in zip(widths, values, strict=True) if v < baseline), default=0.0)
+    right = max((w for w, v in zip(widths, values, strict=True) if v >= baseline), default=0.0)
+    return left, right
 
 
 @scene("bar_chart")
@@ -22,28 +61,43 @@ class BarChart(ChangingChart, NarratedScene):
     *i* (spread evenly when there are more bars than beats). Each of ``changes`` is a step of
     its own: the bars grow or shrink to its values (and re-sort with ``sort``), or on a word
     with ``{reveal: change<N>, at: "@word"}``. With ``highlight`` set, one more step dims the
-    other bars (it gets its own beat when there is one left).
+    other bars (it gets its own beat when there is one left). ``difference`` adds a step before it: a
+    bracket over two bars with their computed change. ``series`` instead of ``values``
+    draws 2 to 4 bars side by side per category, with a legend: ``per_beat`` then grows series
+    *i* at beat *i*, and ``highlight`` names a series. ``stack: true`` (or ``percent``) stacks the
+    series in one bar per category instead.
 
     Action targets: ``title``, ``bar<N>`` (1-based) and ``bar:<label>`` (a bar with its value and
-    category labels), ``change<N>`` (the bars; revealing it plays change N).
+    category labels), ``line<N>`` and ``line:<label>`` (a reference line with its label),
+    ``change<N>`` (the bars; revealing it plays change N), ``difference`` (the bracket with its text). With ``series``: ``title``,
+    ``series<N>`` and ``series:<name>`` (a series' bars with their value labels) and
+    ``bar:<name>@<label>`` (one bar with its value label).
     """
 
     outro = 0.5
-    target_patterns = ("title", "bar<N>", "bar:<label>", "change<N>")
+    target_patterns = ("title", "bar<N>", "bar:<label>", "line<N>", "line:<label>", "change<N>", "difference", "series<N>", "series:<name>", "bar:<name>@<label>")
 
     @classmethod
     def target_names(cls, params: Any) -> list[str]:
-        """``title`` (if any), then ``bar<N>`` and ``bar:<label>`` per bar, ``change<N>`` per change."""
+        """``title`` (if any), then ``bar<N>`` and ``bar:<label>`` per bar, ``line<N>`` and
+        ``line:<label>`` per reference line, ``change<N>`` per change, ``difference``; with ``series``
+        :func:`~.grouped_bars.series_names` after the title."""
         names = ["title"] if params.title else []
+        if params.series:
+            return names + series_names(params)
         for i, label in enumerate(params.labels, start=1):
-            names += [f"bar{i}", f"bar:{label}"]
-        return names + [f"change{k}" for k in range(1, len(params.changes) + 1)]
+            names += [f"bar{i}", *labelled("bar", label)]
+        names += label_names("line", params.reference_lines)
+        names += [f"change{k}" for k in range(1, len(params.changes) + 1)]
+        return names + (["difference"] if params.difference else [])
 
     @classmethod
     def reveal_steps(cls, params: Any) -> list[RevealStep]:
         """``reveal: all``: one step, the last bar, rising or falling as the values do from first
         to last; ``per_beat``: one per bar, rising or falling from the bar before; then the
-        highlighted bar's step."""
+        closing steps of the difference and the highlighted bar (``series``: :func:`~.grouped_bars.series_steps`)."""
+        if params.series:
+            return series_steps(params)
         values = params.values
         if params.reveal == "all":
             steps = [RevealStep(f"bar{len(values)}", value_trend(values))]
@@ -51,37 +105,49 @@ class BarChart(ChangingChart, NarratedScene):
             steps = [RevealStep(f"bar{i + 1}", value_trend(values[i - 1 : i + 1]) if i else None) for i in range(len(values))]
         states = params.states()
         steps += [RevealStep(f"change{k}", value_trend([sum(states[k - 1]), sum(states[k])])) for k in range(1, len(states))]
+        if params.difference:
+            steps.append(RevealStep("difference", value_trend([values[i] for i in params.difference.bars(params.labels)]), closing=True))
         hi = params.highlight_index()
-        return steps + ([RevealStep(f"bar{hi + 1}")] if hi is not None else [])
+        return steps + ([RevealStep(f"bar{hi + 1}", closing=True)] if hi is not None else [])
 
     class Params(SceneParams):
-        title: TranslatableStr = ""
+        title: TranslatableWords = ""
         """Chart title (in the header band at the top)."""
-        labels: list[TranslatableStr] = Field(min_length=1)
-        """Bar labels."""
-        values: list[float] = Field(min_length=1)
-        """One value per label; negatives allowed."""
-        changes: list[list[float]] = Field(default_factory=list)
+        labels: list[TranslatableWords] = Field(min_length=1)
+        """Bar labels (with series: the categories). "" leaves the space under a bar empty (not with series)."""
+        values: list[UnchangedFloat] = Field(default_factory=list, min_length=1)
+        """One value per label; negatives allowed. Required without series."""
+        series: list[BarSeries] = Field(default_factory=list)
+        """2 to 4 series compared side by side in each category, instead of values: {name, values, color}, one value per label, at most 24 bars; a legend names them (stack: one on top of the other). Not with changes, sort, reference_lines, difference or colors."""
+        data: DataParam = None
+        """Read labels and values (or series) from a CSV file instead: {file, labels, values} or {file, labels, series: [...]} name its columns; where, first and last choose rows."""
+        stack: bool | Literal["percent"] = False
+        """With series: one bar per category, made of a segment per series. true: each bar is as long as its total, written at its end; percent: every bar is 100 % and the labels are shares in %. At most 12 labels, no negative values, no baseline."""
+        changes: list[list[UnchangedFloat]] = Field(default_factory=list)
         """Values the bars change to, one list per change (one value per label): change N plays in its own step after the bars grow (before the highlight), or on a word with {reveal: changeN, at: '@word'}. One scale for every change, so heights compare."""
         sort: bool = False
         """Order the bars by value, largest first (at the top when horizontal); they re-sort at each change."""
+        reference_lines: list[ReferenceLine] = Field(default_factory=list, max_length=3)
+        """Up to 3 dashed lines at fixed values (a target, a limit), e.g. {value: 50, label: target}: each is labelled with its name and value, and counts in the scale of the bars."""
+        difference: BarDifference | None = None
+        """The change from one bar to another, computed and written over a bracket whose arrow points to the second: {from: '2021', to: '2024', show: percent}; drawn in its own step after the bars. Only over vertical bars, which it makes the default; not with changes or series."""
         unit: TranslatableStr = ""
         """Appended to every value label, e.g. '%' or ' ms'."""
         value_format: str | None = None
-        """Python format for value labels, e.g. '{:.1f}'; default: the decimals the values need."""
+        """Python format for value labels, e.g. '{:.1f}'; default: the decimals the values need, up to 4 (longer values: 2, or more so that none reads as a false 0 or like a different value)."""
         colors: Literal["palette"] | ThemeColor | list[ThemeColor] = "primary"
         """One color, one color per bar, or 'palette' (theme.palette)."""
         highlight: int | TextRef | None = None
-        """Bar to highlight: 0-based index or label."""
+        """Bar to highlight: 0-based index or label; with series: the name of a series."""
         highlight_color: ThemeColor = "highlight"
-        """Color of the highlighted bar's value label."""
+        """Color of the value label of the highlighted bar (or of each bar of the highlighted series; not with stack, whose labels stay readable on their segment)."""
         horizontal: bool | None = None
-        """Horizontal bars; default: vertical, horizontal in a portrait frame with more than 5 bars."""
+        """Horizontal bars; default: vertical, horizontal in a portrait frame with more than 5 bars (not with difference); with series also where the value labels are too wide for vertical ones."""
         reveal: Literal["all", "per_beat"] = "all"
-        """all: every bar grows in beat 1; per_beat: bar i grows at beat i."""
+        """all: every bar grows in beat 1; per_beat: bar i (with series: every bar of series i) grows at beat i."""
         baseline: float = 0.0
         """Value the bars start from (e.g. 1.0 for losses)."""
-        caption: TranslatableStr = ""
+        caption: TranslatableWords = ""
         """Note under the chart (e.g. the data source)."""
         caption_size: ThemeSize = "caption"
         """Caption text size."""
@@ -103,6 +169,15 @@ class BarChart(ChangingChart, NarratedScene):
 
         @model_validator(mode="after")
         def _consistent(self) -> SceneParams:
+            if self.stack and not self.series:
+                raise ValueError("stack: needs series (series: [{name, values}]), one segment of each bar per series")
+            if self.series:
+                check_series(self)
+                if self.stack:
+                    check_stack(self)
+                return self
+            if not self.values:
+                raise ValueError("values: give one value per label (or series: for grouped bars)")
             n = len(self.values)
             if len(self.labels) != n:
                 raise ValueError(f"labels has {len(self.labels)} entries but values has {n}")
@@ -115,14 +190,27 @@ class BarChart(ChangingChart, NarratedScene):
                 raise ValueError(f"highlight index {self.highlight} out of range (0..{n - 1})")
             if isinstance(self.highlight, str) and self.highlight not in self.labels:
                 raise ValueError(f"highlight {self.highlight!r} is not one of the labels")
+            check_labels("reference_lines", self.reference_lines)
+            if self.difference:
+                check_difference(self)
             return self
 
         def states(self) -> list[list[float]]:
             """The values of every state: ``values``, then each change's."""
             return [list(self.values), *(list(c) for c in self.changes)]
 
+        def all_values(self) -> list[float]:
+            """Every value a bar shows: of every state, or of every series, one after another."""
+            return [v for row in ([s.values for s in self.series] or self.states()) for v in row]
+
+        def label_format(self) -> str:
+            """The format of every value label (``value_format``, else from all the values)."""
+            return self.value_format or honest_format(self.all_values())
+
         def highlight_index(self) -> int | None:
-            """Index of the highlighted bar, or ``None``."""
+            """Index of the highlighted bar (or series), or ``None``."""
+            if self.series:
+                return None if self.highlight is None else [s.name for s in self.series].index(str(self.highlight))
             if isinstance(self.highlight, str):
                 return self.labels.index(self.highlight)
             return self.highlight
@@ -137,17 +225,10 @@ class BarChart(ChangingChart, NarratedScene):
             return [self.theme.color(c) for c in p.colors]
         return [self.theme.color(p.colors)] * n
 
-    def construct(self) -> None:
+    def _header(self) -> tuple[Target | None, Mobject | None, Region]:
+        """The title (a target) and the caption, where given, and the space between them."""
         p = self.params
-        n = len(p.values)
-        states = p.states()
-        every = [v for state in states for v in state]
-        hi_index = p.highlight_index()
-        fmt = p.value_format or auto_format(every)
-        colors = self.bar_colors()
-        body = self.safe_area
-        title_target = None
-        cap = None
+        body, title_target, cap = self.safe_area, None, None
         if p.title:
             title = chart_title(p.title, size=p.title_size, color=p.title_color, area=self.safe_area)
             title_target = self.target("title", title)
@@ -155,40 +236,66 @@ class BarChart(ChangingChart, NarratedScene):
         if p.caption:
             cap = chart_caption(p.caption, body, size=p.caption_size, color=p.caption_color)
             body = body.above(cap, gap=0.3)
+        return title_target, cap, body
 
+    def construct(self) -> None:
+        p = self.params
+        if p.series:
+            (StackedBars if p.stack else GroupedBars)(self).construct()
+            return
+        n = len(p.values)
+        states = p.states()
+        every = p.all_values()
+        hi_index = p.highlight_index()
+        fmt = p.label_format()
+        colors = self.bar_colors()
+        title_target, cap, body = self._header()
+        full, line_labels = body, []
         negative = any(v < p.baseline for v in every)
         floor = readable_size()
         wanted = max(float(self.theme.size(p.value_size or ("body" if n <= 6 else "caption"))), floor)
-        horizontal = p.horizontal
-        style: tuple[float, bool] | None = (wanted, False)
+        horizontal = False if p.difference else p.horizontal
+        label_size = chart_label_size(p.label_size)
+        style: tuple[float, bool] | None = None
+
+        def strong(k: int) -> bool:   # the k-th of ``every``
+            return k % n == hi_index
+
         if horizontal is not True:
-            style = self._value_style(fmt, body.width * self._plot_share() / n * 0.92, wanted, floor, every)
+            if p.reference_lines:  # their labels stand right of the bars
+                line_labels = self._line_labels(label_size, full.width * LINE_LABEL_SHARE, "left")
+                body = Region(full.x0, full.y0, full.x1 - max(m.width for m in line_labels) - LINE_LABEL_GAP - 0.1, full.y1)
+            label_width = body.width * self._plot_share() / n * 0.92
+            style = self._value_style(fmt, label_width, wanted, floor, every, strong)
             if horizontal is None:
                 horizontal = self.is_portrait and (n > 5 or style is None)
         if horizontal:
-            style = (wanted, False)
+            if p.reference_lines:  # their labels stand above the bars, in up to one row per line
+                line_labels = self._line_labels(label_size, full.width, "center")
+                body = full.below(full.y1 - LINE_LABEL_GAP - len(line_labels) * _row_height(line_labels))
+            label_width, slot_h = self._row_room(body, label_size, negative)
+            style = self._value_style(fmt, label_width, wanted, floor, every, strong, slot_h - 0.15)
         value_size, split = style or (floor, False)
         label_scale = 1.0
+        plot = body
+        if p.difference:
+            difference_words, plot = difference_label(p, body, wanted)
 
         def value_label(v: float, i: int) -> Mobject:
-            strong = i == hi_index
-            color, weight = (p.highlight_color if strong else "text"), (BOLD if strong else NORMAL)
-            number = self.text(format_value(v, fmt, "" if split else p.unit), size=value_size, color=color, weight=weight)
-            if split:
-                unit = self.text(p.unit.strip(), size=value_size * self.unit_ratio, color=color, weight=weight)
-                return VGroup(number, unit).arrange(DOWN, buff=0.06).scale(label_scale)
-            return number.scale(label_scale)
+            label = self._value_label(v, fmt, value_size, split, i == hi_index).scale(label_scale)
+            if p.reference_lines:  # readable where a line crosses it
+                label.set_stroke(self.theme.background, width=8, background=True).set_z_index(2)
+            return label
 
         def every_label() -> list[Mobject]:   # each bar's label at each state's value: the room they need
             return [value_label(v, i) for state in states for i, v in enumerate(state)]
 
         finals = every_label()
-        if style is None:  # nothing fits a vertical slot even at the readable size: scale down
-            label_scale = body.width * self._plot_share() / n * 0.92 / max(f.width for f in finals)
+        if style is None:  # nothing fits even at the readable size: scale down
+            label_scale = self._label_scale(finals, every, label_width, horizontal, negative)
             finals = every_label()
-        label_size = chart_label_size(p.label_size)
         layout = self._horizontal if horizontal else self._vertical
-        geo = layout(body, finals, negative, label_size, every)
+        geo = layout(plot, finals, negative, label_size, every)
         cats, base_line, box, place, put_cat = geo["labels"], geo["axis"], geo["box"], geo["place"], geo["cat"]
         self._values, self._slots = list(p.values), self._order(p.values)
         bar_rects = []
@@ -200,11 +307,7 @@ class BarChart(ChangingChart, NarratedScene):
         outlines = [Rectangle(stroke_width=0) for _ in range(n)]
 
         def set_label(i: int, value: float, slot: float) -> None:
-            label = start_labels[i]
-            new = keep_opacity(place(value_label(value, i), slot, value), label)
-            label.become(new)
-            for old, text in zip(_texts(label), _texts(new)):
-                old.original_text = text.original_text  # become() keeps the old string (layout dump)
+            self._relabel(start_labels[i], place(value_label(value, i), slot, value))
 
         def set_bar(i: int, value: float, slot: float, label_value: float | None = None) -> None:
             """Bar ``i`` at ``value`` in ``slot`` (a fraction while it moves), its value label
@@ -221,17 +324,11 @@ class BarChart(ChangingChart, NarratedScene):
 
         def grow(i: int) -> list[Animation]:
             v, slot = self._values[i], self._slots[i]
-            edge = (LEFT if v >= p.baseline else RIGHT) if horizontal else (DOWN if v >= p.baseline else UP)
-
-            def count(m: Mobject, a: float) -> None:
-                set_label(i, p.baseline + a * (v - p.baseline), slot)
-
-            seed = bar_rects[i].copy().stretch(1e-3, 0 if horizontal else 1, about_edge=edge)
-            return [ReplacementTransform(seed, bar_rects[i]), UpdateFromAlphaFunc(start_labels[i], count), FadeIn(cats[i])]
+            return [*self._grow_bar(bar_rects[i], start_labels[i], v, horizontal, lambda value: set_label(i, value, slot)), *([FadeIn(cats[i])] if p.labels[i] else [])]
 
         bars = [
             self.target(
-                [f"bar{i + 1}", f"bar:{lab}"],
+                [f"bar{i + 1}", *labelled("bar", lab)],
                 VGroup(bar_rects[i], start_labels[i], cats[i]),
                 entrance=lambda i=i: grow(i),
                 outline=outlines[i],
@@ -239,10 +336,26 @@ class BarChart(ChangingChart, NarratedScene):
             for i, lab in enumerate(p.labels)
         ]
         self._bars, self._rects, self._labels, self._cats, self._set_bar = bars, bar_rects, start_labels, cats, set_bar
+        lines = self._reference_lines(line_labels, geo["across"], horizontal, full) if p.reference_lines else []
+        if p.difference:
+
+            def over_bar(i: int) -> tuple[float, float]:   # over the value label, or over the axis when the bar goes down
+                v, slot = p.values[i], self._slots[i]
+                top = place(value_label(v, i), slot, v) if v >= p.baseline else base_line
+                return float(box(slot, v)[0][0]), float(top.get_top()[1])
+
+            ends = [over_bar(i) for i in p.difference.bars(p.labels)]
+            bracket = difference_bracket(difference_words, *ends, body, self.theme.color(p.difference.color))
+            line, head, text = bracket
+            difference = self.target("difference", bracket, outline=text,
+                                     entrance=lambda: [LaggedStart(Create(line), AnimationGroup(FadeIn(head), FadeIn(text)), lag_ratio=0.8)])
         self.setup_changes(len(p.changes), VGroup(*[b.mobject for b in bars]))
 
         def frame() -> list[Animation]:  # entrance() skips what an action revealed already
             anims = self.entrance(title_target) if title_target is not None else []
+            for line in lines:
+                if not waits_for_reveal(self, line.names):
+                    anims += self.entrance(line)
             return anims + ([FadeIn(cap)] if cap is not None else []) + [Create(base_line)]
 
         def grow_all() -> list[Animation]:
@@ -256,6 +369,8 @@ class BarChart(ChangingChart, NarratedScene):
             steps.append(lambda: frame() + self.entrance(bars[0]))
             steps.extend((lambda i=i: self.entrance(bars[i])) for i in range(1, n))
         steps += self.change_steps()
+        if p.difference:
+            steps.append(lambda: [] if waits_for_reveal(self, ["difference"]) else self.entrance(difference))
         if hi_index is not None:
 
             def focus() -> list[Animation]:
@@ -265,8 +380,74 @@ class BarChart(ChangingChart, NarratedScene):
                 ]
 
             steps.append(focus)
-        self.reveal(steps, fraction=0.75, cap=1.6)
+        self.reveal(steps, fraction=0.75, cap=1.6, closing=(p.difference is not None) + (hi_index is not None))
         self.finish()
+
+    def _value_label(self, v: float, fmt: str, size: float, split: bool, strong: bool) -> Mobject:
+        """The label of a value, its unit under the number when ``split``; bold in
+        ``highlight_color`` when ``strong``."""
+        p = self.params
+        color, weight = (p.highlight_color, BOLD) if strong else ("text", NORMAL)
+        number = self.text(format_value(v, fmt, "" if split else p.unit), size=size, color=color, weight=weight)
+        if not split:
+            return number
+        unit = self.text(p.unit.strip(), size=size * self.unit_ratio, color=color, weight=weight)
+        return VGroup(number, unit).arrange(DOWN, buff=self.unit_gap)
+
+    def _label_scale(self, labels: list[Mobject], values: list[float], width: float, horizontal: bool, negative: bool) -> float:
+        """How much to scale the value ``labels`` of ``values`` down when even the readable size
+        is wider than ``width``."""
+        widths = [m.width for m in labels]
+        if not horizontal:
+            return width / max(widths)
+        # the two sides share the room, so a short side leaves more to the other
+        return min(1.0, width * (2 if negative else 1) / sum(side_widths(widths, values, self.params.baseline)))
+
+    @staticmethod
+    def _relabel(label: Mobject, new: Mobject) -> None:
+        """Turn a value ``label`` into ``new`` at the opacity it shows."""
+        label.become(keep_opacity(new, label))
+        for old, text in zip(_texts(label), _texts(new)):
+            old.original_text = text.original_text  # become() keeps the old string (layout dump)
+
+    def _grow_bar(self, rect: Mobject, label: Mobject, v: float, horizontal: bool, set_label: Callable[[float], None]) -> list[Animation]:
+        """A bar of value ``v`` grows from the baseline while its label counts up (``set_label``
+        shows a value on it)."""
+        base = self.params.baseline
+        edge = (LEFT if v >= base else RIGHT) if horizontal else (DOWN if v >= base else UP)
+        seed = rect.copy().stretch(1e-3, 0 if horizontal else 1, about_edge=edge)
+        return [ReplacementTransform(seed, rect), UpdateFromAlphaFunc(label, lambda m, a: set_label(base + a * (v - base)))]
+
+    def _line_labels(self, size: float, max_width: float, align: str) -> list[Mobject]:
+        """The label of each reference line."""
+        p = self.params
+        return [reference_label(line, p.value_format, p.unit, size, max_width, align) for line in p.reference_lines]
+
+    def _reference_lines(self, labels: list[Mobject], across: Callable[[float], tuple], horizontal: bool, area: Region) -> list[Target]:
+        """Place ``labels`` inside ``area``, right of the lines or (``horizontal`` bars) above
+        them, without overlaps, and register each line with its label as a target.
+        ``across``: the ends of a line over the plot at a value."""
+        p = self.params
+        ends = [across(line.value) for line in p.reference_lines]
+        if horizontal:
+            rows: list[list[Mobject]] = []
+            for label, (top, _) in zip(labels, ends):
+                half = label.width / 2
+                x = min(max(top[0], area.x0 + half), area.x1 - half)
+                row = next((k for k, row in enumerate(rows) if all(abs(x - m.get_center()[0]) >= half + m.width / 2 + 0.2 for m in row)), len(rows))
+                rows += [[]] if row == len(rows) else []
+                rows[row].append(label.move_to([x, top[1] + LINE_LABEL_GAP + (row + 0.5) * _row_height(labels), 0]))
+        else:
+            order = sorted(range(len(labels)), key=lambda i: p.reference_lines[i].value)
+            half = max(m.height for m in labels) / 2
+            for i, y in zip(order, stacked([ends[i][1][1] for i in order], 2 * half + LINE_COLUMN_GAP, area.y0 + half, area.y1 - half)):
+                labels[i].move_to([ends[i][1][0] + LINE_LABEL_GAP + labels[i].width / 2, y, 0])
+        names = label_names("line", p.reference_lines)
+        targets = []
+        for i, (line, label) in enumerate(zip(p.reference_lines, labels)):
+            dashes = DashedLine(*ends[i], dash_length=0.12, stroke_width=3, color=self.theme.color(line.color)).set_z_index(1)
+            targets.append(self.target(names[2 * i : 2 * i + 2], VGroup(dashes, label), entrance=lambda d=dashes, m=label: [Create(d), FadeIn(m)]))
+        return targets
 
     def _order(self, values: list[float]) -> list[int]:
         """Each bar's slot: its position, or with ``sort`` its rank, largest first (ties keep
@@ -305,30 +486,34 @@ class BarChart(ChangingChart, NarratedScene):
 
     #: A unit under its number (``value_size`` too wide for a slot) is this share of the size.
     unit_ratio = 0.8
+    #: Space between the number and the unit under it.
+    unit_gap = 0.06
 
     def _plot_share(self) -> float:
         """Share of the body width vertical bars use."""
         return 1.0 if self.is_portrait else 0.9
 
-    def _value_style(self, fmt: str, width: float, size: float, floor: float, values: list[float]) -> tuple[float, bool] | None:
-        """``(size, unit below the number)`` for vertical value labels of ``values`` no wider than ``width``:
+    def _value_style(
+        self, fmt: str, width: float, size: float, floor: float, values: list[float], strong: Callable[[int], bool], height: float = float("inf")
+    ) -> tuple[float, bool] | None:
+        """``(size, unit below the number)`` for value labels of ``values`` no wider than ``width``:
         the requested size (or 10 % less) on one line, else with the unit (a word, as ``' min'``)
-        under the number, then the same at smaller sizes down to ``floor``; ``None`` if nothing
-        fits."""
+        under the number if two lines fit ``height``, then the same at smaller sizes down to
+        ``floor``; ``None`` if nothing fits. ``strong``: whether the label of the k-th value is bold."""
         p = self.params
         texts = [format_value(v, fmt, p.unit) for v in values]
         numbers = [format_value(v, fmt) for v in values]
         splittable = p.unit.startswith(" ") and bool(p.unit.strip())
-        bold = p.highlight_index()
 
         def wide(strings: list[str], s: float) -> float:
-            n = len(p.labels)
-            return max(self.text(t, size=s, weight=BOLD if i % n == bold else NORMAL).width for i, t in enumerate(strings))
+            return max(self.text(t, size=s, weight=BOLD if strong(k) else NORMAL).width for k, t in enumerate(strings))
 
         def fits(s: float, split: bool) -> bool:
             if not split:
                 return wide(texts, s) <= width
-            return max(wide(numbers, s), self.text(p.unit.strip(), size=s * self.unit_ratio, weight=BOLD).width) <= width
+            unit = self.text(p.unit.strip(), size=s * self.unit_ratio, weight=BOLD)
+            two_lines = self.text(numbers[0], size=s, weight=BOLD).height + self.unit_gap + unit.height
+            return max(wide(numbers, s), unit.width) <= width and two_lines <= height
 
         steps = [[size * f for f in group if size * f >= floor] for group in ((1.0, 0.9), (0.8,), (0.7, 0.6))]
         steps.append([floor])
@@ -358,22 +543,32 @@ class BarChart(ChangingChart, NarratedScene):
 
     # ----- layouts ---------------------------------------------------------------------------
 
-    def _vertical(self, body: Region, finals: list[Mobject], negative: bool, label_size: float, values: list[float]) -> dict:
+    @staticmethod
+    def _category(label: str, width: float, size: float, height: float | None = None, align: str = "center") -> Mobject:
+        """A category label no wider than ``width``; an empty group for an empty one."""
+        return fit_text(label, width, height, size=size, min_size=readable_size(), color="text", align=align) if label else VGroup()
+
+    def _vertical(self, body: Region, finals: list[Mobject], negative: bool, label_size: float, values: list[float], per_slot: int = 1) -> dict:
         """The layout of vertical bars for ``values`` (every state's): category labels, the
-        axis, and functions of a slot (a fraction while a bar moves) and a value: ``box`` (a
-        bar's centre, width, height), ``place`` (a value label), ``cat`` (a category label)."""
+        axis, and functions of a slot (a fraction while a bar moves) and a value: ``box`` (the
+        centre, width and height of a bar from ``start``, default the baseline), ``place`` (a
+        value label), ``cat`` (a category label), ``across`` (the ends of a line over the plot
+        at a value). ``per_slot`` bars side by side share a slot; ``step`` is how far apart they
+        stand, in slots."""
         p = self.params
-        n = len(p.values)
+        n = len(p.labels)
         plot_w = body.width * self._plot_share()
         slot_w = plot_w / n
-        bar_w = min(slot_w * 0.62, 1.8)
-        cats = [fit_text(lab, slot_w * 0.94, body.height * 0.14, size=label_size, min_size=readable_size(), color="text") for lab in p.labels]
+        pitch = bar_pitch(slot_w, per_slot, MAX_BAR_WIDTH)
+        bar_w = pitch * (1 if per_slot == 1 else GROUP_FILL)
+        cats = [self._category(lab, slot_w * 0.94, label_size, height=body.height * 0.14) for lab in p.labels]
         cat_h = max(c.height for c in cats)
         val_h = max(f.height for f in finals)
         bottom, top = body.y0, body.y1
         y_lo = bottom + cat_h + 0.25 + (val_h + 0.12 if negative else 0)
         y_hi = top - val_h - 0.15
-        lo, hi = min(p.baseline, *values), max(p.baseline, *values)
+        in_scale = [p.baseline, *values, *(line.value for line in p.reference_lines)]
+        lo, hi = min(in_scale), max(in_scale)
         scale = (y_hi - y_lo) / ((hi - lo) or 1.0)
 
         def y(v: float) -> float:
@@ -384,13 +579,16 @@ class BarChart(ChangingChart, NarratedScene):
         def x(slot: float) -> float:
             return left + slot_w * (slot + 0.5)
 
-        def box(slot: float, v: float) -> tuple[np.ndarray, float, float]:
-            return np.array([x(slot), (y(v) + y(p.baseline)) / 2, 0]), bar_w, max(abs(v - p.baseline) * scale, 1e-3)
+        def box(slot: float, v: float, start: float = p.baseline) -> tuple[np.ndarray, float, float]:
+            return np.array([x(slot), (y(v) + y(start)) / 2, 0]), bar_w, max(abs(v - start) * scale, 1e-3)
 
         def cat(label: Mobject, slot: float) -> None:
             label.move_to([x(slot), bottom + cat_h - label.height / 2, 0])
 
-        axis = Line([left, y(p.baseline), 0], [left + plot_w, y(p.baseline), 0], color=self.theme.color("dim"), stroke_width=2)
+        def across(v: float) -> tuple[list[float], list[float]]:
+            return [left, y(v), 0], [left + plot_w, y(v), 0]
+
+        axis = Line(*across(p.baseline), color=self.theme.color("dim"), stroke_width=2)
 
         def place(label: Mobject, slot: float, v: float) -> Mobject:
             end = y(v)
@@ -398,23 +596,38 @@ class BarChart(ChangingChart, NarratedScene):
                 return label.move_to([x(slot), end + 0.12 + label.height / 2, 0])
             return label.move_to([x(slot), end - 0.12 - label.height / 2, 0])
 
-        return {"labels": cats, "axis": axis, "box": box, "place": place, "cat": cat}
+        return {"labels": cats, "axis": axis, "box": box, "place": place, "cat": cat, "across": across, "step": pitch / slot_w}
 
-    def _horizontal(self, body: Region, finals: list[Mobject], negative: bool, label_size: float, values: list[float]) -> dict:
+    def _rows(self, body: Region, label_size: float, per_slot: int = 1) -> tuple[list[Mobject], float, float]:
+        """The rows of horizontal bars (``per_slot`` bars each): category labels, the x where the
+        value labels and bars may start, and a row's height."""
+        labels = self.params.labels
+        cats = [self._category(lab, body.width * 0.3, label_size, align="right") for lab in labels]
+        tallest = max(c.height for c in cats)
+        slot_h = min(body.height / len(labels), max(self.slot_height[self.is_portrait] * (1 + per_slot) / 2, tallest + 0.3))
+        return cats, body.x0 + max(c.width for c in cats) + 0.35, slot_h
+
+    def _row_room(self, body: Region, label_size: float, negative: bool, per_slot: int = 1) -> tuple[float, float]:
+        """The widest value label horizontal bars leave room for, and a row's height."""
+        _, x_labels, slot_h = self._rows(body, label_size, per_slot)
+        return widest_label(body.x1 - x_labels, negative), slot_h
+
+    def _horizontal(self, body: Region, finals: list[Mobject], negative: bool, label_size: float, values: list[float], per_slot: int = 1) -> dict:
         """As :meth:`_vertical`, for horizontal bars (slot 0 at the top)."""
         p = self.params
-        n = len(p.values)
-        cats = [fit_text(lab, body.width * 0.3, size=label_size, min_size=readable_size(), color="text", align="right") for lab in p.labels]
-        cat_w = max(c.width for c in cats)
-        val_w = max(f.width for f in finals)
-        left, right = body.x0, body.x1
-        x_lo = left + cat_w + 0.35 + (val_w + 0.3 if negative else 0)
-        x_hi = right - val_w - 0.15
-        lo, hi = min(p.baseline, *values), max(p.baseline, *values)
+        n = len(p.labels)
+        cats, x_labels, slot_h = self._rows(body, label_size, per_slot)
+        cat_right = body.x0 + max(c.width for c in cats)
+        widths = [f.width for f in finals]
+        left = right = max(widths)
+        if right > widest_label(body.x1 - x_labels, negative) + 1e-6:
+            left, right = side_widths(widths, values, p.baseline)
+        x_lo = x_labels + (left + LEFT_GAP if negative else 0)
+        x_hi = body.x1 - right - RIGHT_GAP
+        in_scale = [p.baseline, *values, *(line.value for line in p.reference_lines)]
+        lo, hi = min(in_scale), max(in_scale)
         scale = (x_hi - x_lo) / ((hi - lo) or 1.0)
-        tallest = max(c.height for c in cats)
-        plot_h = min(body.height, n * max(self.slot_height[self.is_portrait], tallest + 0.3))
-        slot_h = plot_h / n
+        plot_h = slot_h * n
         y0 = body.center[1] + plot_h / 2
 
         def x(v: float) -> float:
@@ -423,15 +636,19 @@ class BarChart(ChangingChart, NarratedScene):
         def y(slot: float) -> float:
             return y0 - slot_h * (slot + 0.5)
 
-        thick = min(slot_h * 0.62, 0.9)
+        pitch = bar_pitch(slot_h, per_slot, MAX_BAR_HEIGHT)
+        thick = pitch * (1 if per_slot == 1 else GROUP_FILL)
 
-        def box(slot: float, v: float) -> tuple[np.ndarray, float, float]:
-            return np.array([(x(v) + x(p.baseline)) / 2, y(slot), 0]), max(abs(v - p.baseline) * scale, 1e-3), thick
+        def box(slot: float, v: float, start: float = p.baseline) -> tuple[np.ndarray, float, float]:
+            return np.array([(x(v) + x(start)) / 2, y(slot), 0]), max(abs(v - start) * scale, 1e-3), thick
 
         def cat(label: Mobject, slot: float) -> None:
-            label.move_to(np.array([left + cat_w - label.width / 2, y(slot), 0]))
+            label.move_to(np.array([cat_right - label.width / 2, y(slot), 0]))
 
-        axis = Line([x(p.baseline), y0, 0], [x(p.baseline), y0 - plot_h, 0], color=self.theme.color("dim"), stroke_width=2)
+        def across(v: float) -> tuple[list[float], list[float]]:
+            return [x(v), y0, 0], [x(v), y0 - plot_h, 0]
+
+        axis = Line(*across(p.baseline), color=self.theme.color("dim"), stroke_width=2)
 
         def place(label: Mobject, slot: float, v: float) -> Mobject:
             end = x(v)
@@ -439,10 +656,15 @@ class BarChart(ChangingChart, NarratedScene):
                 return label.move_to([end + 0.15 + label.width / 2, y(slot), 0])
             return label.move_to([end - 0.15 - label.width / 2, y(slot), 0])
 
-        return {"labels": cats, "axis": axis, "box": box, "place": place, "cat": cat}
+        return {"labels": cats, "axis": axis, "box": box, "place": place, "cat": cat, "across": across, "step": pitch / slot_h}
 
     #: Height of a horizontal bar's slot (landscape, portrait), unless its label needs more.
     slot_height = (1.1, 1.5)
+
+
+def _row_height(labels: list[Mobject]) -> float:
+    """The height a row of reference line labels above the bars takes, with the space to the next."""
+    return max(m.height for m in labels) + LINE_ROW_GAP
 
 
 def _texts(mob: Mobject) -> list[Mobject]:

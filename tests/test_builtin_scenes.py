@@ -12,15 +12,16 @@ from manim import tempconfig
 from pydantic import ValidationError
 
 from conftest import minimal_config, write_clip
-from vidgen import extensions, registry
+from vidgen import extensions, registry, runtime
 from vidgen.cli import check_project, main
 from vidgen.errors import VidgenError
 from vidgen.project import Project
 from vidgen.render.worker import frame_size
 from vidgen.scenes.code import parse_line_spec
+from vidgen.scenes.quote import without_outer_marks
 from vidgen.theme import Theme
 
-BUILTINS = ["3d", "bar_chart", "branching", "branching_pie", "bullets", "calculation", "card", "cell", "cell_cycle", "chapter", "code", "code_morph", "code_walkthrough", "comparison", "crispr", "cross", "decay_chain", "detector", "diagram", "dna_lab", "end_card", "equation", "equation_derivation", "feynman", "flowchart", "function_plot", "gwas", "heatmap", "histogram", "icon_grid", "image", "iso_diagram", "karyotype", "kinematics", "line_chart", "linkage_map", "map", "mass_spectrum", "metabolism", "molecule", "mutation", "network", "number_line", "orbit", "pathway", "pedigree", "pie", "plot", "population", "process", "quote", "scatter", "screenshot", "space", "stage", "standard_model", "stat", "table", "terminal", "terminal_compare", "text_card", "timeline", "title", "video_clip", "web"]
+BUILTINS = ["3d", "bar_chart", "box_plot", "branching", "branching_pie", "bullets", "calculation", "card", "cell", "cell_cycle", "chapter", "chat", "code", "code_morph", "code_walkthrough", "comparison", "crispr", "cross", "decay_chain", "detector", "diagram", "dna_lab", "end_card", "equation", "equation_derivation", "excerpt", "feynman", "flowchart", "function_plot", "gwas", "heatmap", "histogram", "icon_array", "icon_grid", "image", "image_compare", "iso_diagram", "karyotype", "kinematics", "levels", "line_chart", "linkage_map", "map", "mass_spectrum", "metabolism", "molecule", "mutation", "network", "number_line", "orbit", "pathway", "pedigree", "photos", "pie", "plot", "population", "process", "quiz", "quote", "ranges", "scatter", "screenshot", "sequence", "space", "stage", "standard_model", "stat", "stats", "table", "terminal", "terminal_compare", "text_card", "timeline", "title", "video_clip", "waterfall", "web"]
 EXAMPLE = Path(__file__).resolve().parents[1] / "examples" / "minimal"
 GALLERY = EXAMPLE.parent / "gallery"
 FPS = 5
@@ -32,6 +33,8 @@ SAMPLES: dict[str, dict[str, Any]] = {
     "bar_chart": {"title": "Bars", "labels": ["a", "b", "c"], "values": [1, 2.5, -1], "highlight": "b", "unit": "%"},
     "line_chart": {"title": "Lines", "x": [1, 2, 3], "series": {"s1": [1, 2, 3], "s2": [3, 2, 2.5]}, "x_label": "x", "y_label": "y"},
     "image": {"path": "assets/pic.png", "caption": "Caption", "ken_burns": True},
+    "image_compare": {"heading": "The lake", "before": {"path": "assets/pic.png", "label": "2000"}, "after": {"path": "assets/pic.png", "label": "2024"}, "steps": ["before", 0.5]},
+    "photos": {"heading": "Views", "items": [{"path": "assets/pic.png", "label": "One", "focus": [0.2, 0.5]}, {"path": "assets/pic.png", "label": "Two", "fit": "contain"}, {"path": "assets/pic.png"}], "highlight": "Two"},
     "screenshot": {"path": "assets/pic.png", "title": "Shot", "frame": "browser", "url": "example.org",
                    "steps": [{"box": [0.1, 0.1, 0.4, 0.3], "label": "Box"}, [{"arrow": [0.7, 0.6], "label": "Arrow", "curved": True}, {"circle": [0.5, 0.5]}],
                              {"callouts": [{"magnifier": [0.1, 0.5, 0.3, 0.3], "label": "Zoom"}, {"spotlight": [0.1, 0.5, 0.3, 0.3]}], "focus": True}]},
@@ -79,12 +82,20 @@ SAMPLES: dict[str, dict[str, Any]] = {
     "timeline": {"heading": "History", "events": [{"date": 1957, "title": "Sputnik", "text": "First satellite", "icon": "satellite"}, {"date": "1969", "title": "Apollo 11"}, {"date": "1981", "title": "Shuttle"}], "spacing": "proportional", "highlight": "Apollo 11", "now": 1},
     "diagram": {"heading": "Flow", "nodes": ["a", {"id": "b", "label": "Bee", "shape": "diamond", "icon": "cpu"}, {"id": "c", "shape": "cylinder"}], "edges": ["a -> b: go", "b --> c", "c -> a"], "highlight": ["a", "b"]},
     "process": {"heading": "Flow", "input": "in", "output": "out", "token_label": "job", "loop": True, "stages": ["a", {"label": "b", "icon": "cpu", "text": "detail"}, "c"]},
+    "sequence": {"heading": "Login", "participants": [{"id": "app", "label": "App", "icon": "smartphone"}, "auth"], "messages": ["app -> auth: login", "auth -> auth: check", "auth --> app: token"], "highlight": "message3"},
+    "chat": {"title": "Scam", "people": [{"id": "bank", "label": "Your bank", "icon": "landmark"}, "you"], "messages": ["bank: Was this you?", {"from": "you", "text": "No!", "typing": True}], "highlight": "message1"},
+    "excerpt": {"title": "Article 1", "text": "All people are born free and equal.", "marks": ["born free", {"text": "equal", "style": "underline"}], "source": "UDHR"},
+    "quiz": {"question": "Which planet is hottest?", "options": ["Mercury", "Venus", "Mars"], "answer": "Venus", "explanation": "Its air traps heat"},
     "network": {"heading": "Net", "layers": [3, {"size": 100, "label": "Hidden"}, {"size": 2, "label": "Out", "connect": "sparse:0.5"}], "highlight": ["1.1", "2.1"]},
     "flowchart": {"nodes": ["start", "end"], "edges": ["start -> end"], "routing": "orthogonal", "steps": [["start"], ["end"]]},
     "iso_diagram": {"heading": "Stack", "blocks": [{"id": "web", "label": "Web"}, {"id": "db", "shape": "database"},
                                                    {"id": "app", "label": "App", "layers": ["ui", {"id": "api", "shape": "box", "height": 0.5}]}],
                     "groups": [{"id": "back", "label": "Back end", "blocks": ["db", "app"]}],
                     "edges": ["web -> db: SQL", {"from": "db", "to": "app", "style": "pipe"}, "app --> web"]},
+    "ranges": {"heading": "Kitchen renovation", "rows": [{"label": "Demolition", "from": "2026-03-01", "to": "2026-03-14"}, {"label": "Plumbing", "from": "2026-03-10", "to": "2026-04-05", "icon": "droplet", "mark": "2026-03-31"}], "now": "2026-03-20", "highlight": "Plumbing"},
+    "waterfall": {"heading": "From gross to net", "unit": " €", "start": {"label": "Gross", "value": 4000}, "steps": [{"label": "Income tax", "change": -620}, {"label": "Taxed", "subtotal": True}, {"label": "Child benefit", "change": 250}], "total": {"label": "Net", "value": 3630}, "highlight": "Income tax"},
+    "levels": {"shape": "funnel", "heading": "From visit to sale", "levels": [{"label": "Visitors", "value": 12000}, {"label": "Sign-ups", "value": 1800, "icon": "user"}, {"label": "Paying", "value": 240, "text": "after the trial"}], "rates": True, "highlight": "Paying"},
+    "stats": {"heading": "Now", "items": [{"value": 4.2, "prefix": "$", "suffix": "M", "label": "Revenue", "comparison": {"value": 3.1, "delta": "percent"}}, {"value": 18400, "label": "Customers", "icon": "users"}, {"value": 2.1, "unit": "h", "label": "Reply"}], "highlight": "Revenue"},
     "stat": {"value": 1234.5, "prefix": "$", "unit": "k", "label": "Revenue", "context": "2025", "icon": "banknote", "comparison": {"value": 1000, "delta": "percent"}},
     "scatter": {"title": "Points", "series": {"a": [[1, 2], [2, 3.5, "two"], [3, 3]], "b": [[1.5, 1], [2.5, 2]]}, "trend": "each", "trend_label": "both", "highlight": ["two"], "x_label": "x"},
     "plot": {"title": "Decay", "y": {"scale": "log", "unit": "Bq"}, "x": {"label": "t", "unit": "d"},
@@ -100,8 +111,10 @@ SAMPLES: dict[str, dict[str, Any]] = {
     "decay_chain": {"title": "Pion decay", "decays": ["pi+ -> mu+ nu_mu", "mu+ -> e+ nu_e anti-nu_mu"], "reveal": "all"},
     "branching": {"particle": "Z"},
     "branching_pie": {"particle": "W+"},
+    "box_plot": {"title": "Delivery", "x_label": "minutes", "explain": True, "show_points": True, "groups": [{"name": "Van", "values": [12, 22, 25, 28, 30, 95]}, {"name": "Bike", "values": [14, 15, 17, 18, 19]}], "highlight": "Bike"},
     "histogram": {"title": "Spread", "values": [1, 2, 2, 3, 3, 3, 4, 4, 5, 7], "mean": True, "median": True, "compare": {"name": "b", "values": [2, 3, 4, 4, 5, 6]}, "highlight": [1]},
     "pie": {"title": "Shares", "labels": ["a", "b", "c", "d", "e"], "values": [50, 25, 15, 6, 4], "donut": True, "center_label": "total", "other_below": 10, "highlight": "b"},
+    "icon_array": {"title": "Risk", "total": 20, "compare": [{"label": "A", "groups": [{"count": 5, "label": "ill"}]}, {"label": "B", "groups": [{"count": 1, "label": "ill"}]}], "rest_label": "well"},
     "map": {"title": "World", "view": "world", "countries": ["USA"], "values": {"Brazil": 3, "India": 5}, "legend_label": "v",
             "steps": [["Germany", "FR"], {"pins": [{"lon": 2.35, "lat": 48.86, "label": "Paris"}], "arcs": ["Paris -> Japan"], "focus": True}]},
     "stage": {"background": ["primary", "highlight"], "characters": [{"name": "pip", "at": "left", "pose": "waving"}, {"name": "kit", "at": "right", "depth": 0.5}]},
@@ -152,7 +165,8 @@ SCENE_MODULES = sorted(p.name for p in (Path(__file__).resolve().parents[1] / "s
 #: ``tasklist.md`` backlog): the fix adds names to ``vidgen.api``, which is the owner's decision.
 PRIVATE_IMPORTS = {
     "video_clip.py": "since Step 325 (match_previous) it imports MatchPrevious, match_previous_problem, opening_treatment (vidgen.clip_join), "
-    "FrameTreatment, clip_timing (vidgen.clips) and VideoPlan (vidgen.videoplan), none of which vidgen.api exports",
+    "FrameTreatment, clip_timing (vidgen.clips) and VideoPlan (vidgen.videoplan), and also what it uses of vidgen.clip_pace and ClipRedaction (vidgen.redact), "
+    "none of which vidgen.api exports",
 }
 
 
@@ -164,7 +178,8 @@ def test_builtins_use_only_the_public_api(module: str) -> None:
     """Built-ins are the proof that the extension API suffices: no private vidgen imports."""
     source = (Path(__file__).resolve().parents[1] / "src/vidgen/scenes" / module).read_text(encoding="utf-8")
     imports = [line for line in source.splitlines() if line.startswith(("import ", "from "))]
-    assert [line for line in imports if "vidgen" in line] == ["from vidgen.api import *"]
+    # a helper module may import nothing from vidgen; ``from ..`` would be a private import too
+    assert {line for line in imports if "vidgen" in line or line.startswith("from ..")} <= {"from vidgen.api import *"}
 
 
 @pytest.mark.parametrize("name", BUILTINS)
@@ -212,6 +227,30 @@ def test_unknown_keys_are_rejected(name: str) -> None:
 def test_params_errors(name: str, params: dict[str, Any], message: str) -> None:
     with pytest.raises(ValidationError, match=message):
         cls_of(name).validate_params(params)
+
+
+@pytest.mark.parametrize(
+    "text",
+    ["He said “no”", 'He looked up and said, "It moves."', "“A” and “B”", '"A" and "B"', "„A“ und „B“", "»A« und »B«", "« A » et « B »",
+     "”A” och ”B”", "‘A’ and ‘B’", "'A' and 'B'", '"No," he said, "never."', '"A"—"B"', '"你好"他说"再见"', "Don't stop believin'", "'Tis better",
+     "’Tis better", "The dogs’", "“A”, he said", "“”", '"', "« »",
+     "He is 6'2\"", 'a 12"', 'The empty string is ""', '„A" und „B"', '“He said "no"', "»A» ja »B»"],
+)
+def test_quote_keeps_marks_that_do_not_enclose_the_text(text: str) -> None:
+    assert without_outer_marks(text) == text
+
+
+@pytest.mark.parametrize(
+    ("text", "shown"),
+    [("“He said ‘no’”", "He said ‘no’"), ("“Tell them: ‘No.’”", "Tell them: ‘No.’"), ("« Oui »", "Oui"), ("“To be.", "To be."), ('To be."', "To be."),
+     (" “To be.” ", "To be."), ("„Ja“", "Ja"), ("„Tak”", "Tak"), ("”Ja”", "Ja"), ("»Ja«", "Ja"), ("‘Yes’", "Yes"), ('"Yes"', "Yes"), ("'Yes'", "Yes"),
+     ("“‘Yes’”", "Yes"), ("“‘Yes’ and ‘no’”", "‘Yes’ and ‘no’"), ('"\'A\'" and "\'B\'"', '"\'A\'" and "\'B\'"'), ('"He said "no""', 'He said "no"'),
+     ('""No," he said"', '"No," he said'), ("“He said “no” twice”", "He said “no” twice"), ("‘Don’t stop’", "Don’t stop"),
+     ("‘Don’t stop believin’’", "Don’t stop believin’"), ("‘The dogs’ bowl’", "The dogs’ bowl"), ("'Stop 'em all'", "Stop 'em all"),
+     ('„Ja"', "Ja"), ("“Yes“", "Yes"), ("»Joo»", "Joo"), ('“Room 12"', "Room 12"), ('"Room 12"', "Room 12"), ('“a 12"”', 'a 12"')],
+)
+def test_quote_removes_the_marks_around_the_whole_text(text: str, shown: str) -> None:
+    assert without_outer_marks(text) == shown
 
 
 def test_theme_tokens_checked_against_theme() -> None:
@@ -287,6 +326,24 @@ def test_validate_checks_code_file_highlight_lines(asset_project) -> None:
     project = asset_project([{"id": "c", "type": "code", "params": {"path": "snippet.py", "highlight": [5]}, "duration": 1}])
     (project.root / "snippet.py").write_text("a = 1\nb = 2\n", encoding="utf-8")
     assert check_project(project) == ["scenes[0].params.path: highlight 5: the code has only 2 lines"]
+
+
+@pytest.mark.parametrize("scene_type", ["code", "code_walkthrough"])
+def test_a_code_file_may_have_a_byte_order_mark_but_must_be_utf8(asset_project, scene_type: str) -> None:
+    project = asset_project([{"id": "c", "type": scene_type, "params": {"path": "snippet.py"}, "duration": 1}])
+    cls = cls_of(scene_type)
+    params = cls.validate_params({"path": "snippet.py"}, Theme())
+    read = (lambda: "\n".join(cls._code_lines(params))) if scene_type == "code" else (lambda: cls._text(params))
+    runtime.set_context(project)
+    try:
+        (project.root / "snippet.py").write_text("a = 'é'", encoding="utf-8-sig")
+        assert check_project(project) == [] and read() == "a = 'é'"
+        (project.root / "snippet.py").write_text("a = 1\nb = 'é'\n", encoding="cp1252")
+        assert check_project(project) == [
+            'scenes[0].params.path: snippet.py: not UTF-8 text (line 2); save it as UTF-8 (Excel: "CSV UTF-8")']
+        assert not read() and cls.target_names(params) == ["listing"]
+    finally:
+        runtime.clear_context()
 
 
 def test_validate_checks_theme_tokens_including_project_colors(asset_project) -> None:
@@ -423,6 +480,30 @@ def test_builtin_renders(render_project: Project, shared_media: Path, scene_id: 
 
 
 @pytest.mark.render
+@pytest.mark.parametrize(
+    ("scene_type", "params"),
+    [
+        ("icon_grid", {"heading": "יתרונות", "items": [{"icon": "rocket", "label": "מהיר"}, {"icon": "brain", "label": "חכם מאוד"}]}),
+        ("bullets", {"heading": "בינה מלאכותית", "items": ["מודל GPT-4 מהיר ומדויק.", "שלום"]}),
+    ],
+)
+def test_hebrew_labels_render(scene_type: str, params: dict[str, Any], make_project: Any, shared_media: Path) -> None:
+    scene = {"id": "s", "type": scene_type, "params": params, "beats": [{"text": "שלום."}]}
+    drawn, _, _ = render_scene(Project.load(make_project(minimal_config(scenes=[scene]))), "s", shared_media, 160, 90)
+    assert len(drawn.beat_log) == 1
+
+
+@pytest.mark.render
+def test_an_end_card_draws_an_svg_logo(asset_project, shared_media: Path) -> None:
+    project = asset_project([{"id": "end", "type": "end_card", "params": {"logo": "assets/logo.svg"}, "duration": 1.2}])
+    logo = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 10"><rect width="20" height="10" fill="#38A169"/></svg>'
+    (project.root / "assets" / "logo.svg").write_text(logo, encoding="utf-8")
+    scene, _, _ = render_scene(project, "end", shared_media, 160, 90)
+    drawn = scene.find_targets("logo")[0].mobject
+    assert type(drawn).__name__ == "VectorPicture" and drawn.width == pytest.approx(2 * drawn.height)
+
+
+@pytest.mark.render
 def test_image_missing_at_render_is_a_clear_error(render_project: Project, shared_media: Path, tmp_path: Path) -> None:
     import yaml
 
@@ -504,4 +585,5 @@ def test_beat_count_checked_by_validate_and_listed(make_project, capsys: pytest.
     assert main(["list-scenes", str(root)]) == 0
     out = capsys.readouterr().out
     assert "extensions/fixed.py\n    beats: exactly 2 beats\n" in out
-    assert "\n    beats:" not in out.split("two_beats")[0]  # built-ins accept any number of beats
+    builtins = out.split("two_beats")[0]
+    assert builtins.count("\n    beats:") == 1 and "\n    beats: at least 2 beats\n" in builtins.split("\nquiz ")[1]  # the others accept any number

@@ -49,7 +49,8 @@ sections:
 ```
 
 Any video project becomes an episode with `vidgen render --audio-only` and a variant that sets
-`audio_output` (and `pacing: {timing: video}` to keep the video's own timeline).
+`audio_output` (and `pacing: {timing: video}` to keep the video's own timeline). The video's SRT
+and chapter list stay: the sound's are `<output>_<variant>_audio.srt`, `.vtt` and `_audio_chapters.txt`.
 
 ## 2. Loudness targets
 
@@ -113,6 +114,10 @@ correlation, the worst second, how much the mono fold loses); `--mono` makes it 
 | `m4a` | Apple-first podcasts; smaller at the same quality |
 | `ogg` | Opus: the smallest; web players, voice notes (48 / 24 / 16 kHz only) |
 | `wav` | masters and further editing (`bit_depth: 24`) |
+
+An `mp3` or `m4a` carries the chapters (the sections with a `title`), so a player lists them and
+jumps to them. `audio_output: {format: m4a, cover: assets/cover.jpg}` adds the picture it shows: a
+square JPEG or PNG, 1400 to 3000 px a side for podcast apps.
 
 The transcripts come with every render: `<output>_transcript.txt` (title, `[M:SS]` chapter
 headings, a paragraph per speaker's turn: show notes and accessibility), `.srt` and `.vtt`

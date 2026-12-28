@@ -19,6 +19,12 @@ question the viewer wants answered, or the end result ("This chart took 4 second
 - Spell out what the voice should say only through `pronunciation:` (`vidgen guide audio`),
   so the subtitles keep the written form.
 
+**Length.** Asked for a video of a given length? Write it down: `length: 90` (seconds, within
+10 %), `length: {target: 90, tolerance: 5}` or `length: {max: 60}`. `vidgen validate` prints the
+planned duration, timed by the recordings once they exist, and warns with the words to cut or add
+and the longest scenes. Fix it before `vidgen tts`: a cut line that is already voiced is paid for.
+A variant with its own `cut:` needs its own `length:`.
+
 **A visual change every 3–6 s.** Every built-in scene reveals one step per beat (an item, a
 bar, a node, an event). With short beats that gives a change every few seconds for free. A
 long beat over a finished picture is dead air: split it, or add an action (`highlight`,
@@ -39,6 +45,7 @@ talks about. Keep the default step-by-step reveal of lists, grids, timelines, di
 processes; use
 `dim_previous: true` on `bullets` for long lists; `groups` on `icon_grid` to bring related
 items together. `reveal: all` only when the whole picture is the point (a chart's bars).
+A `text_card` of two or three short sentences takes `build: sentences`.
 
 **Endings.** Recap the 3 takeaways in one scene (each a beat), then an `end_card` with one
 call to action (a link, "try it", "subscribe"), narrated in one short beat.

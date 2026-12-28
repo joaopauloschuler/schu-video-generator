@@ -12,7 +12,7 @@ from PIL import Image
 
 from vidgen.music import BUILTIN_BEDS, music_entries
 from vidgen.tts.cache import orphaned_audio
-from vidgen.videogen.compose import clip_takes, credit_line
+from vidgen.videogen.compose import ShownTake, clip_takes, credit_line, mock_takes
 from vidgen.videogen.inputs import CHANGE_LEVELS, changed_mask
 from vidgen.videogen.shots import _check_sound
 
@@ -46,9 +46,19 @@ def test_a_video_clip_of_a_take_is_disclosed(tmp_path: Path) -> None:
     (folder / "2.mp4").write_bytes(b"x")
     (folder / "2.json").write_text(json.dumps({"model": "m/n"}), encoding="utf-8")
     project = _project(tmp_path, "takes/a/2.mp4", "assets/other.mp4")
-    assert clip_takes(project) == [("a", 2, "m/n")]
+    assert [(t.shot, t.number, t.model) for t in clip_takes(project)] == [("a", 2, "m/n")]
     assert clip_takes(project, "s1") == []
-    assert credit_line(project) == "Includes AI-generated footage (m/n)."
+    assert credit_line(project) == "Includes AI-generated footage (m/n)." and mock_takes(project) == []
+
+
+def test_a_video_clip_of_a_mock_take_is_reported_not_credited(tmp_path: Path) -> None:
+    folder = tmp_path / "takes" / "a"
+    folder.mkdir(parents=True)
+    (folder / "2.mp4").write_bytes(b"x")
+    (folder / "2.json").write_text(json.dumps({"model": "m/n", "provider": "mock"}), encoding="utf-8")
+    project = _project(tmp_path, "takes/a/2.mp4", "assets/other.mp4")
+    assert mock_takes(project, "s0") == [ShownTake("a", 2, "m/n", True)] and mock_takes(project, "s1") == []
+    assert credit_line(project) == ""
 
 
 def test_a_clip_outside_takes_is_not_disclosed(tmp_path: Path) -> None:

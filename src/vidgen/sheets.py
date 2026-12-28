@@ -16,6 +16,7 @@ page (longer videos get more pages; a scene continued on the next page repeats i
 from __future__ import annotations
 
 import math
+import re
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from functools import lru_cache
@@ -59,7 +60,8 @@ class SheetStill:
     """One still on a sheet. ``time`` is in the video (``None`` if unknown), ``scene_time``
     from the scene start; ``text`` is the beat's narration (``None`` for a silent scene);
     ``mid`` the actions a mid-action still shows half-way (``walk_to pip``; ``k`` is then 0);
-    ``auto`` the actions automatic directing added to its beat."""
+    ``auto`` the actions automatic directing added to its beat; ``tag`` the label of a still of a
+    before/after pair (``before``, ``after · 12%``), which then replaces the beat and time."""
 
     scene_id: str
     beat_id: str | None
@@ -71,7 +73,11 @@ class SheetStill:
     text: str | None
     mid: str | None = None
     auto: tuple[ActionConfig, ...] = ()
+    tag: str | None = None
 
+
+#: The ``tag`` of the first still of a before/after pair.
+BEFORE = "before"
 
 #: Lines under a beat's narration listing its automatic actions, at most.
 AUTO_LINES = 2
@@ -115,11 +121,27 @@ def load_font(size: int, bold: bool = False) -> Font:
         return ImageFont.load_default()
 
 
-def format_time(seconds: float) -> str:
-    """``m:ss.s`` (``75.25`` -> ``1:15.3``)."""
-    tenths = round(seconds * 10)
-    minutes, rest = divmod(tenths, 600)
-    return f"{minutes}:{rest // 10:02d}.{rest % 10}"
+#: Seconds alone: also a negative number, which each command refuses in its own words.
+_SECONDS = re.compile(r"-?(?:[0-9]{1,9}(?:\.[0-9]*)?|\.[0-9]+)")
+_CLOCK = re.compile(r"(?:([0-9]{1,4}):([0-5][0-9])|([0-9]{1,6})):([0-5][0-9](?:\.[0-9]*)?)")
+
+
+def parse_time(text: str) -> float:
+    """A time as a person writes it (``83.5``, ``1:23.5`` or ``1:02:03``) in seconds; :class:`ValueError` for anything else."""
+    if _SECONDS.fullmatch(text):
+        return float(text)
+    match = _CLOCK.fullmatch(text)
+    if match is None:
+        raise ValueError(f"not a time: {text!r} (write 83.5, 1:23.5 or 1:02:03)")
+    hours, minutes_of_hour, minutes, seconds = match.groups()
+    return 3600 * int(hours or 0) + 60 * int(minutes_of_hour or minutes) + float(seconds)
+
+
+def format_time(seconds: float, decimals: int = 1) -> str:
+    """``m:ss.s`` (``75.25`` -> ``1:15.3``), or with more ``decimals`` ``m:ss.sss``."""
+    unit = 10**decimals
+    minutes, rest = divmod(round(seconds * unit), 60 * unit)
+    return f"{minutes}:{rest // unit:02d}.{rest % unit:0{decimals}d}"
 
 
 def _text_width(font: Font, text: str) -> float:
@@ -272,11 +294,11 @@ class _Row:
 
 
 def _blocks(scene: SheetScene, m: _Metrics) -> list[_Block]:
-    """Group consecutive stills of a beat (chunks of at most ``columns``); the narration goes
-    under the beat's last chunk."""
+    """Group consecutive stills of a beat (chunks of at most ``columns``), or each before/after
+    pair; the narration goes under the group's last chunk."""
     groups: list[list[SheetStill]] = []
     for still in scene.stills:
-        if groups and groups[-1][0].beat_id == still.beat_id:
+        if groups and groups[-1][0].beat_id == still.beat_id and still.tag != BEFORE:
             groups[-1].append(still)
         else:
             groups.append([still])
@@ -287,7 +309,9 @@ def _blocks(scene: SheetScene, m: _Metrics) -> list[_Block]:
             text: list[str] = []
             if i == len(chunks) - 1:
                 narration = f"\u201c{chunk[0].text}\u201d" if chunk[0].text else f"(silent scene, {scene.duration:.1f} s)"
-                if chunk[0].n > 1:
+                if chunk[0].tag is not None:
+                    narration = f"{still_title(chunk[0])}: {narration}"
+                elif chunk[0].n > 1:
                     narration = f"{chunk[0].beat_id or scene.id}: {narration}"
                 text = wrap_text(m.narration, narration, _span(len(chunk), m), m.narration_lines)
                 if chunk[0].auto:
@@ -347,9 +371,20 @@ def _header_text(scene: SheetScene, continued: bool, font: Font, width: float) -
     return fit_line(font, name + suffix, width)
 
 
+def still_title(still: SheetStill) -> str:
+    """A still named without its picture: ``b1``, ``b1 2/3`` or ``b1 ½ walk_to pip``."""
+    name = still.beat_id or still.scene_id
+    if still.mid is not None:
+        return f"{name} \u00bd {still.mid}"
+    return f"{name} {still.k}/{still.n}" if still.n > 1 else name
+
+
 def _label(still: SheetStill, video_times: bool) -> str:
-    """``beat @ time``; with several stills per beat ``k/n @ time`` (the beat id is then
-    written before the narration under the block); a mid-action still ``½ walk_to pip @ time``."""
+    """The still's ``tag``, else ``beat @ time``; with several stills per beat ``k/n @ time`` (the
+    beat id is then written before the narration under the block); a mid-action still
+    ``½ walk_to pip @ time``."""
+    if still.tag is not None:
+        return still.tag
     if still.mid is not None:
         name = f"\u00bd {still.mid}"
     else:
@@ -411,8 +446,9 @@ def compose_pages(
     ``frame_size`` is the stills' pixel size; ``detail`` uses larger stills (a single scene's
     sheet); ``video_times`` labels stills with their time in the video (else in the scene).
     """
-    per_beat = max((still.n for scene in scenes for still in scene.stills), default=1)
-    m = _metrics(width, frame_size, detail, max_height, per_beat)
+    stills = [still for scene in scenes for still in scene.stills]
+    side_by_side = 2 if any(still.tag for still in stills) else max((still.n for still in stills), default=1)
+    m = _metrics(width, frame_size, detail, max_height, side_by_side)
     top = m.margin + m.line_height(m.title) + m.line_height(m.subtitle) + m.gutter // 2
     pages = _paginate(_rows(scenes, m), m, top)
     result = []

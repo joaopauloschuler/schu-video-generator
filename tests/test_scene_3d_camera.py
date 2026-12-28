@@ -234,6 +234,15 @@ def test_camera_actions_validate(make_project) -> None:
     assert "moves the camera of a 3D scene (type: 3d)" in elsewhere
 
 
+def test_a_camera_move_in_the_pause_comes_before_the_next_beats(make_project) -> None:
+    loaded = project(make_project, [{"action": "camera_move", "to": [0, 1, 3], "look_at": [0, 1, 0]}])
+    raw = loaded.source_data
+    raw["scenes"][0]["beats"][0] |= {"pause": 6, "actions": [{"action": "camera_dolly", "by": 4, "at": "@tower+5s"}]}
+    late = Project.load(make_project(raw, folder="late"))
+    assert late.config.scenes[0].beats[0].actions[0].fraction > 2
+    assert check_project(late) == []   # after the move it would go past the point
+
+
 def test_a_camera_move_that_cannot_be_made_is_a_validate_problem(make_project) -> None:
     problems = check_project(project(make_project, [{"action": "camera_dolly", "by": 50}]))
     assert len(problems) == 1 and "beats[1].actions[0]" in problems[0] and "past the point it looks at" in problems[0]

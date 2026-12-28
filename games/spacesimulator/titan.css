@@ -1,0 +1,162 @@
+#titanTab, #titan :is([data-action=launch], [data-action=resume], [data-action=replace], #titanWaypoint) {
+  color: #28170e;
+  background: #ffba59;
+  border-color: #ffcd84;
+}
+#titanTab[aria-pressed=false] {
+  color: #ffd28b;
+  background: linear-gradient(110deg, #5c341c, #311d32);
+  border-color: #eea64c;
+}
+#titanTab[aria-pressed=false]:hover { background: #70452a }
+#titan :is([data-action=launch], [data-action=resume], [data-action=replace], #titanWaypoint):enabled:hover {
+  background: #ffdb95;
+}
+
+#titan:not([hidden]) {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  margin-top: 16px;
+}
+.titan-banner, .titan-notes, #titanAtlas { grid-column: 1 / -1 }
+.titan-banner {
+  background: linear-gradient(90deg, #211c35 28%, transparent 58%),
+    #211c35 url(titan-banner.svg) right center / auto 100% no-repeat;
+  display: grid;
+  align-content: center;
+  min-height: 126px;
+  padding: 14px 22px;
+  border: var(--edge);
+  border-radius: 12px;
+}
+#titan small { color: #ffcb83; line-height: 1.4 }
+#titanHeading { max-width: 52%; font-size: clamp(24px, 3vw, 32px); margin: 6px 0 0; line-height: 1.04 }
+.titan-route, #titanAtlas {
+  background: linear-gradient(135deg, #173049, #0b182c);
+  border: var(--edge);
+  border-radius: 12px;
+  padding: 16px;
+}
+.titan-route { display: flex; flex-direction: column; align-self: start }
+#titan h3, #titan h4 { margin: 5px 0; font-size: 21px }
+#board #titan p { margin: 0; line-height: 1.4 }
+#board #titan :is(#titanBrief, #titanFreeBrief) { margin-bottom: 12px; min-height: 3em }
+.titan-route :is([data-action=restart], [data-action=confirm], details) { margin-top: 10px }
+.titan-route summary { color: var(--mint); font-weight: bold; cursor: pointer; font-size: 14px; padding-block: 4px }
+.titan-route .flight-track { margin-bottom: 0 }
+#board #titan .storage:not(:empty) { margin-top: 10px }
+#board #titan :is(.titan-notes, #titanAtlasNote) { color: #aac2d8; font-size: 13px }
+
+#titanAtlas {
+  display: grid;
+  align-items: start;
+  gap: 12px 16px;
+  grid-template-columns: 27% 1fr 30%;
+  grid-template-areas:
+    "heading heading heading"
+    "chart   sites   notes"
+    "chart   sites   actions"
+    "legend  legend  legend";
+  background: linear-gradient(135deg, #113443, #091829 62%);
+}
+.surveying #titanAtlas { grid-row: 2 }
+.atlas-heading {
+  grid-area: heading;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 12px;
+  align-items: center;
+  justify-content: space-between;
+}
+#titanProgress, #titanCoordinates { font: bold 13px/1.35 var(--mono); color: var(--mint) }
+#titanChart {
+  grid-area: chart;
+  width: 100%;
+  height: auto;
+  border: var(--edge);
+  border-radius: 8px;
+  cursor: crosshair;
+}
+#titanSites {
+  grid-area: sites;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+#titanSites button {
+  justify-content: start;
+  text-align: left;
+  padding: 5px 8px;
+  font-size: 14px;
+  background: #071629;
+  color: #d3e2f2;
+}
+#titanSites button:hover { border-color: var(--mint) }
+#titanSites b { min-width: 18px; color: #96d4ff; font: bold 13px var(--mono); text-align: center }
+#titanSites .logged, #titanSites .logged b { color: var(--mint) }
+#titanSites button[aria-pressed=true] {
+  background: #45302b;
+  border-color: var(--amber);
+  color: #ffe3b6;
+}
+#titanSites [aria-pressed=true] b { color: var(--amber) }
+#titanFieldNotes { grid-area: notes; scroll-margin-top: 8px }
+#titanCoordinates { margin-bottom: 10px }
+#titanTargets:not([hidden]) { display: flex; gap: 6px; grid-area: actions; align-self: end; scroll-margin-bottom: 8px }
+#titanTargets button { font-size: 14px }
+#titanAtlasNote { grid-area: legend }
+
+[data-journey=titan] :is(.brand svg, #missionName, #odysseyKit, #destination) { color: #ffcb83 }
+[data-journey=titan] #odysseyProgress .current { background: #ffac4c; box-shadow: 0 0 8px #ff914990 }
+[data-journey=titan] #odysseyProgress .done { background: var(--mint) }
+[data-journey=titan] dt { letter-spacing: 1px }
+@media (max-width: 959px) {
+  .titan-banner {
+    min-height: 104px;
+    background-image: linear-gradient(90deg, #211c35 34%, transparent 61%), url(titan-banner.svg);
+  }
+  #titanAtlas {
+    grid-template-columns: 41% 1fr;
+    grid-template-areas: "heading heading" "chart sites" "notes notes" "actions actions" "legend legend";
+  }
+  #titanSites button { padding: 4px; font-size: 13px }
+  #titanTargets button { font-size: 15px }
+}
+@media (max-width: 680px) {
+  #titan:not([hidden]) { grid-template-columns: 1fr; gap: 10px; margin-top: 10px }
+  .titan-banner {
+    min-height: 82px;
+    padding: 10px 12px;
+    background-image: linear-gradient(90deg, #211c35 28%, transparent 82%), url(titan-banner.svg);
+  }
+  #titanHeading { max-width: 60%; font-size: 21px; text-shadow: 0 1px 5px #030914 }
+  #titan small { font-size: 10px; letter-spacing: 1px }
+  #titan h3, #titan h4 { margin-block: 3px; font-size: 18px }
+  #board #titan :is(#titanBrief, #titanFreeBrief) { min-height: 0; margin-bottom: 8px }
+  .titan-route, #titanAtlas { padding: 12px }
+  #titanAtlas {
+    grid-template-columns: minmax(104px, 38%) 1fr;
+    grid-template-areas: "heading heading" "chart notes" "actions actions" "sites sites" "legend legend";
+    gap: 9px;
+  }
+  #titanCoordinates, #titanProgress { font-size: 11px }
+  #titanCoordinates { margin-bottom: 6px }
+  #titanSites button { font-size: 12px }
+  #titan #titanSiteName { font-size: 16px }
+  #board #titan #titanFinding { font-size: 13px }
+  .surveying .titan-banner { display: none }
+  .surveying #titanAtlas { grid-row: 1 }
+  #titanTargets button { font-size: 13px }
+}
+@media (max-width: 580px) {
+  [data-journey=titan] dd span { font-size: clamp(13px, 4vw, 16px) }
+  [data-journey=titan] dt { letter-spacing: 0 }
+  [data-journey=titan] .resources { flex-wrap: wrap }
+  [data-journey=titan] #readouts { grid-template-columns: 1.18fr 1fr 1fr 1fr }
+  [data-journey=titan] #readouts small { font-size: clamp(9px, 2.6vw, 11px) }
+}
+@media (min-width: 681px) and (max-width: 959px), (max-height: 520px) {
+  #titan.surveying .titan-banner { display: none }
+  #titan.surveying #titanAtlas { grid-row: 1 }
+}

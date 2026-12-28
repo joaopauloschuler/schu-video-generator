@@ -29,15 +29,20 @@ class Card(NarratedScene):
     target_patterns = ("text", "subtitle", "burst", "frame")
 
     @classmethod
+    def takes_backdrop(cls, params: Any) -> bool:
+        """None: the card's colour fills the frame."""
+        return False
+
+    @classmethod
     def target_names(cls, params: Any) -> list[str]:
         """``text``, ``subtitle`` (when given), ``burst`` / ``frame`` (by style)."""
         names = ["text"] + (["subtitle"] if params.subtitle else [])
         return names + ([params.style] if params.style != "plain" else [])
 
     class Params(SceneParams):
-        text: TranslatableStr = Field(min_length=1)
+        text: TranslatableWords = Field(min_length=1)
         """The card's words: an episode title, "Later that day…", "The End" (wrapped to fit)."""
-        subtitle: TranslatableStr = ""
+        subtitle: TranslatableWords = ""
         """A smaller line under the text."""
         style: Literal["burst", "frame", "plain"] = "burst"
         """burst: rays turning slowly behind the text; frame: a double frame round it; plain: the colour alone."""
@@ -97,7 +102,7 @@ class Card(NarratedScene):
             anims = [AnimationGroup(*self.entrance(t)) for t in shown]
             return [LaggedStart(*anims, lag_ratio=0.3)] if anims else []
 
-        if sub is not None and len(self.beats) >= 2:
+        if sub is not None and self.full_beats >= 2:
             steps = [lambda: first(False), lambda: self.entrance(sub)]
         else:
             steps = [lambda: first(True)]

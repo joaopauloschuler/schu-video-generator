@@ -2,7 +2,8 @@
 square root, ``auto`` = the narrower of Sturges and Freedman–Diaconis as numpy does, one bin per
 integer), a count or a width, or explicit edges; counts or a density with Poisson (√N) errors;
 and distributions fitted to the raw values by maximum likelihood (normal, exponential,
-Poisson), drawn over the bars in the histogram's units with a Pearson χ² against the bins.
+Poisson), drawn over the bars in the histogram's units with a Pearson χ² against the bins; when
+the bins or a fit range leave values out, the distribution is fitted as cut there.
 Peaks over a background (Gaussian, Breit–Wigner) are least-squares fits of the counts:
 :func:`vidgen.plotcore.fit.fit_curve` with σ = √N."""
 
@@ -16,6 +17,7 @@ import numpy as np
 
 from vidgen.errors import VidgenError
 
+from . import truncated
 from .fit import FitResult, Model, unit_power
 from .numbers import clean
 
@@ -202,45 +204,66 @@ def histogram(
     return Histogram(edges, counts, density, total, int(len(v) - total), v)
 
 
-def _distribution_model(kind: str, hist: Histogram) -> Model:
-    """The fitted distribution as a :class:`Model` of x in the histogram's height units."""
-    s = hist.scale()
+def _distribution_model(kind: str, hist: Histogram, fitted: int, cut: tuple[float, float]) -> Model:
+    """The fitted distribution as a :class:`Model` of x in the histogram's height units:
+    ``fitted`` values lie inside the limits ``cut`` (infinite: not cut)."""
+    s = hist.scale() * (fitted / hist.total)
     if kind == "normal":
         return Model("normal", ("mu", "sigma"), ("μ", "σ"), "normal(μ, σ)",
-                     lambda x, p: s * np.exp(-0.5 * ((x - p[0]) / p[1]) ** 2) / (p[1] * math.sqrt(2 * math.pi)),
+                     lambda x, p: s * np.exp(-0.5 * ((x - p[0]) / p[1]) ** 2 - _log_probability(kind, p, *cut)) / (p[1] * math.sqrt(2 * math.pi)),
                      lambda x, y: np.zeros(2), lambda xu, yu: (xu, xu))
     if kind == "exponential":
         return Model("exponential", ("lambda",), ("λ",), "exponential(λ)",
-                     lambda x, p: np.where(x >= 0, s * p[0] * np.exp(-p[0] * np.maximum(x, 0)), 0.0),
+                     lambda x, p: np.where(x >= 0, s * p[0] * np.exp(-p[0] * np.maximum(x, 0) - _log_probability(kind, p, *cut)), 0.0),
                      lambda x, y: np.zeros(1), lambda xu, yu: (unit_power(xu, -1),))
-    return Model("poisson", ("mu",), ("μ",), "Poisson(μ)", lambda x, p: s * poisson_pmf(x, p[0]), lambda x, y: np.zeros(1), lambda xu, yu: ("",))
+    return Model("poisson", ("mu",), ("μ",), "Poisson(μ)", lambda x, p: s * poisson_pmf(x, p[0], _log_probability(kind, p, *cut)),
+                 lambda x, y: np.zeros(1), lambda xu, yu: ("",))
 
 
-def poisson_pmf(x: np.ndarray | float, mu: float) -> np.ndarray:
+def _log_probability(kind: str, p: np.ndarray, lo: float, hi: float) -> float:
+    """log P(lo ≤ X ≤ hi) of the distribution with parameters ``p`` (0 for infinite limits)."""
+    if kind == "normal":
+        return truncated.normal_log_probability(float(p[0]), float(p[1]), lo, hi)
+    if kind == "exponential":
+        return truncated.exponential_log_probability(float(p[0]), lo, hi)
+    return truncated.poisson_log_probability(float(p[0]), lo, hi)
+
+
+def poisson_pmf(x: np.ndarray | float, mu: float, log_window: float = 0.0) -> np.ndarray:
     """P(K = k) of a Poisson distribution with mean ``mu`` at the whole numbers nearest ``x``
-    (0 below 0)."""
+    (0 below 0), divided by a window's probability given as its logarithm."""
     k = np.round(np.asarray(x, dtype=float))
-    safe = np.clip(k, 0, None)
-    log_fact = np.vectorize(lambda v: math.lgamma(v + 1.0))(safe) if safe.size else safe
-    out = np.exp(safe * math.log(max(mu, 1e-300)) - mu - log_fact)
-    return np.where(k >= 0, out, 0.0)
+    return np.where(k >= 0, np.exp(truncated.poisson_log_pmf(np.clip(k, 0, None), mu) - log_window), 0.0)
 
 
-def fit_distribution(hist: Histogram, kind: str) -> FitResult:
+def fit_distribution(hist: Histogram, kind: str, fit_range: tuple[float, float] | None = None) -> FitResult:
     """A distribution fitted to the histogram's raw values by maximum likelihood: ``normal``
     (μ = mean, σ = √(Σ(x − μ)²/N); errors σ/√N and σ/√(2N)), ``exponential`` (λ = 1/mean,
     error λ/√N; values ≥ 0), ``poisson`` (μ = mean, error √(μ/N); whole numbers ≥ 0). The
     result's model gives heights in the histogram's units; ``chi2`` is Pearson's Σ (O − E)² / E
     over the bins with E > 0 and ``extra["dof"]`` its degrees of freedom (bins − 1 −
-    parameters); ``r2`` compares the heights."""
+    parameters); ``r2`` compares the heights.
+
+    Only values inside the bins and ``fit_range`` are fitted. A side where that leaves values
+    out is cut: the parameters are then those of the whole distribution whose part inside the
+    limits is most likely to give these values (:mod:`vidgen.plotcore.truncated`; an
+    exponential or Poisson distribution has nothing below 0 to cut), the curve has the fitted
+    values' area inside the limits, and χ² and R² (``x``, ``y``) use the bins wholly inside."""
     if kind not in DISTRIBUTIONS:
         from .data import did_you_mean
 
         raise VidgenError(f"unknown distribution '{kind}'; use one of {', '.join(DISTRIBUTIONS)}{did_you_mean(kind, list(DISTRIBUTIONS))}")
-    v = hist.values[(hist.values >= hist.edges[0]) & (hist.values <= hist.edges[-1])]
+    lo, hi = distribution_window(hist, fit_range)
+    v = hist.values[(hist.values >= lo) & (hist.values <= hi)]
     n = len(v)
     if n < 2:
-        raise VidgenError("a distribution fit needs at least two values in the bins")
+        raise VidgenError("a distribution fit needs at least two values in the bins" + (" and its range" if fit_range is not None else ""))
+    is_cut = (bool(np.any(hist.values < lo)), bool(np.any(hist.values > hi)))
+    use = _whole_bins(kind, hist, lo if is_cut[0] else -math.inf, hi if is_cut[1] else math.inf)
+    if not np.any(use):
+        raise VidgenError(f"no bin lies wholly between {lo:g} and {hi:g}; widen the range or use narrower bins")
+    cut = (lo if is_cut[0] and (kind == "normal" or lo > 0) else -math.inf, hi if is_cut[1] else math.inf)
+    whole = cut == (-math.inf, math.inf)
     if not hist.density and not hist.uniform:
         raise VidgenError("a distribution over bins of different widths needs density: true")
     if kind == "normal":
@@ -248,48 +271,68 @@ def fit_distribution(hist: Histogram, kind: str) -> FitResult:
         if sd <= 0:
             raise VidgenError("a normal fit needs values that differ")
         params, errors = np.array([mu, sd]), np.array([sd / math.sqrt(n), sd / math.sqrt(2 * n)])
+        cov = np.diag(errors**2)
+        if not whole:
+            params, cov = truncated.fit_normal(v, *cut)
+            errors = np.sqrt(np.diag(cov))
     elif kind == "exponential":
         if np.any(v < 0):
             raise VidgenError("an exponential fit needs values ≥ 0")
         lam = 1.0 / float(v.mean()) if v.mean() > 0 else math.inf
         if not math.isfinite(lam):
             raise VidgenError("an exponential fit needs values above 0")
-        params, errors = np.array([lam]), np.array([lam / math.sqrt(n)])
+        lam, error = (lam, lam / math.sqrt(n)) if whole else truncated.fit_exponential(v, *cut)
+        params, errors, cov = np.array([lam]), np.array([error]), np.array([[error**2]])
     else:
         if np.any(v < 0) or np.any(np.abs(v - np.round(v)) > 1e-9):
             raise VidgenError("a Poisson fit needs whole-number values ≥ 0 (counts)")
         if not np.allclose(hist.widths, 1.0):
             raise VidgenError("a Poisson fit needs one bin per whole number (bins: integers)")
         mu = float(v.mean())
-        params, errors = np.array([mu]), np.array([math.sqrt(mu / n) if mu > 0 else 0.0])
-    model = _distribution_model(kind, hist)
-    expected = _expected_counts(kind, params, hist)
-    observed = hist.counts.astype(float)
-    use = expected > 0
-    chi2 = float(np.sum((observed[use] - expected[use]) ** 2 / expected[use]))
-    heights = hist.heights
-    fitted = model(hist.centers, params)
+        mu, error = (mu, math.sqrt(mu / n) if mu > 0 else 0.0) if whole else truncated.fit_poisson(v, *cut)
+        params, errors, cov = np.array([mu]), np.array([error]), np.array([[error**2]])
+    model = _distribution_model(kind, hist, n, cut)
+    expected = _expected_counts(kind, params, hist, n, cut)[use]
+    observed = hist.counts[use].astype(float)
+    likely = expected > 0
+    chi2 = float(np.sum((observed[likely] - expected[likely]) ** 2 / expected[likely]))
+    centers, heights = hist.centers[use], hist.heights[use]
+    fitted = model(centers, params)
     total = float(np.sum((heights - heights.mean()) ** 2))
     r2 = 1.0 - float(np.sum((heights - fitted) ** 2)) / total if total > 0 else 1.0
-    cov = np.diag(errors**2)
-    dof = int(use.sum()) - 1 - len(params)
+    dof = int(likely.sum()) - 1 - len(params)
     rmse = math.sqrt(float(np.mean((heights - fitted) ** 2)))
-    return FitResult(model, params, errors, cov, hist.centers, heights, None, chi2, r2, rmse, 0, {"dof": float(dof), "n": float(n)})
+    return FitResult(model, params, errors, cov, centers, heights, None, chi2, r2, rmse, 0, {"dof": float(dof), "n": float(n)})
 
 
-def _expected_counts(kind: str, p: np.ndarray, hist: Histogram) -> np.ndarray:
-    """Expected counts per bin: N × the probability of each bin."""
+def distribution_window(hist: Histogram, fit_range: tuple[float, float] | None) -> tuple[float, float]:
+    """The x range a distribution is fitted in: the bins' edges, inside ``fit_range``."""
+    low, high = fit_range if fit_range is not None else (-math.inf, math.inf)
+    return max(float(hist.edges[0]), low), min(float(hist.edges[-1]), high)
+
+
+def _whole_bins(kind: str, hist: Histogram, lo: float, hi: float) -> np.ndarray:
+    """Which bins lie wholly in [lo, hi] (Poisson: whose whole number does)."""
+    a, b = (hist.centers, hist.centers) if kind == "poisson" else (hist.edges[:-1], hist.edges[1:])
+    slack = 1e-9 * hist.widths
+    return (a >= lo - slack) & (b <= hi + slack)
+
+
+def _expected_counts(kind: str, p: np.ndarray, hist: Histogram, fitted: int, cut: tuple[float, float]) -> np.ndarray:
+    """Expected counts per bin: the ``fitted`` values × the probability of each bin given the
+    limits ``cut``."""
     a, b = hist.edges[:-1], hist.edges[1:]
+    log_window = _log_probability(kind, p, *cut)
+    if kind == "poisson":
+        return fitted * poisson_pmf(hist.centers, float(p[0]), log_window)
+    if cut != (-math.inf, math.inf):   # a window far in a tail: CDF differences would cancel
+        return fitted * np.exp([_log_probability(kind, p, float(lo), float(hi)) - log_window for lo, hi in zip(a, b)])
     if kind == "normal":
         from .stats import normal_cdf
 
         cdf = np.vectorize(lambda x: normal_cdf((x - p[0]) / p[1]))
-        prob = cdf(b) - cdf(a)
-    elif kind == "exponential":
-        prob = np.exp(-p[0] * np.maximum(a, 0)) - np.exp(-p[0] * np.maximum(b, 0))
-    else:
-        prob = poisson_pmf(hist.centers, float(p[0]))
-    return hist.total * prob
+        return fitted * (cdf(b) - cdf(a))
+    return fitted * (np.exp(-p[0] * np.maximum(a, 0)) - np.exp(-p[0] * np.maximum(b, 0)))
 
 
-__all__ = ["BIN_RULES", "DISTRIBUTIONS", "MAX_BINS", "Histogram", "bin_edges", "fit_distribution", "histogram", "nice_width", "poisson_pmf", "rule_width"]
+__all__ = ["BIN_RULES", "DISTRIBUTIONS", "MAX_BINS", "Histogram", "bin_edges", "distribution_window", "fit_distribution", "histogram", "nice_width", "poisson_pmf", "rule_width"]

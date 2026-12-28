@@ -65,6 +65,91 @@
       "source": "lucide"
     },
     {
+      "name": "alarm-clock",
+      "category": "home",
+      "tags": [
+        "morning",
+        "alarm",
+        "wake up"
+      ],
+      "aliases": [],
+      "source": "lucide"
+    },
+    {
+      "name": "ambulance",
+      "category": "transport",
+      "tags": [
+        "ambulance",
+        "emergency",
+        "medical",
+        "vehicle",
+        "siren",
+        "healthcare",
+        "transportation",
+        "rescue",
+        "urgent",
+        "first aid"
+      ],
+      "aliases": [],
+      "source": "lucide"
+    },
+    {
+      "name": "anchor",
+      "category": "transport",
+      "tags": [
+        "ship",
+        "harbor",
+        "maritime",
+        "port"
+      ],
+      "aliases": [],
+      "source": "lucide"
+    },
+    {
+      "name": "apple",
+      "category": "food",
+      "tags": [
+        "fruit",
+        "food",
+        "healthy",
+        "snack",
+        "nutrition",
+        "fresh",
+        "produce",
+        "grocery",
+        "organic",
+        "harvest",
+        "vitamin",
+        "red",
+        "green",
+        "juicy",
+        "sweet",
+        "tart",
+        "bite",
+        "orchard",
+        "plant",
+        "core",
+        "raw",
+        "diet"
+      ],
+      "aliases": [],
+      "source": "lucide"
+    },
+    {
+      "name": "armchair",
+      "category": "home",
+      "tags": [
+        "sofa",
+        "furniture",
+        "leisure",
+        "lounge",
+        "loveseat",
+        "couch"
+      ],
+      "aliases": [],
+      "source": "lucide"
+    },
+    {
       "name": "arrow-down",
       "category": "ui",
       "tags": [
@@ -126,7 +211,9 @@
         "then",
         "result"
       ],
-      "aliases": [],
+      "aliases": [
+        "right"
+      ],
       "source": "lucide"
     },
     {
@@ -241,6 +328,36 @@
       "source": "lucide"
     },
     {
+      "name": "balloon",
+      "category": "home",
+      "tags": [
+        "party",
+        "festival",
+        "congratulations",
+        "celebration",
+        "decoration",
+        "colorful",
+        "floating",
+        "fun",
+        "birthday",
+        "event",
+        "entertainment"
+      ],
+      "aliases": [],
+      "source": "lucide"
+    },
+    {
+      "name": "banana",
+      "category": "food",
+      "tags": [
+        "fruit",
+        "food",
+        "tropical"
+      ],
+      "aliases": [],
+      "source": "lucide"
+    },
+    {
       "name": "banknote",
       "category": "business",
       "tags": [
@@ -257,6 +374,18 @@
       "source": "lucide"
     },
     {
+      "name": "bath",
+      "category": "home",
+      "tags": [
+        "amenities",
+        "services",
+        "bathroom",
+        "shower"
+      ],
+      "aliases": [],
+      "source": "lucide"
+    },
+    {
       "name": "battery-full",
       "category": "tech",
       "tags": [
@@ -267,6 +396,46 @@
         "charge",
         "battery",
         "full"
+      ],
+      "aliases": [],
+      "source": "lucide"
+    },
+    {
+      "name": "bed",
+      "category": "home",
+      "tags": [
+        "sleep",
+        "hotel",
+        "furniture"
+      ],
+      "aliases": [],
+      "source": "lucide"
+    },
+    {
+      "name": "beef",
+      "category": "food",
+      "tags": [
+        "food",
+        "dish",
+        "restaurant",
+        "course",
+        "meal",
+        "meat",
+        "bbq",
+        "steak"
+      ],
+      "aliases": [],
+      "source": "lucide"
+    },
+    {
+      "name": "beer",
+      "category": "food",
+      "tags": [
+        "alcohol",
+        "bar",
+        "beverage",
+        "brewery",
+        "drink"
       ],
       "aliases": [],
       "source": "lucide"
@@ -287,6 +456,36 @@
       "source": "lucide"
     },
     {
+      "name": "biceps-flexed",
+      "category": "sport",
+      "tags": [
+        "arm",
+        "muscle",
+        "strong",
+        "working out",
+        "athletic",
+        "toned",
+        "muscular",
+        "forelimb",
+        "curled"
+      ],
+      "aliases": [
+        "strength"
+      ],
+      "source": "lucide"
+    },
+    {
+      "name": "bike",
+      "category": "transport",
+      "tags": [
+        "bicycle",
+        "transport",
+        "trip"
+      ],
+      "aliases": [],
+      "source": "lucide"
+    },
+    {
       "name": "binary",
       "category": "tech",
       "tags": [
@@ -300,7 +499,9 @@
         "digital",
         "data"
       ],
-      "aliases": [],
+      "aliases": [
+        "bit"
+      ],
       "source": "lucide"
     },
     {
@@ -331,6 +532,20 @@
         "tweet",
         "animal",
         "wildlife"
+      ],
+      "aliases": [],
+      "source": "lucide"
+    },
+    {
+      "name": "bone",
+      "category": "nature",
+      "tags": [
+        "health",
+        "skeleton",
+        "skull",
+        "death",
+        "pets",
+        "dog"
       ],
       "aliases": [],
       "source": "lucide"
@@ -483,6 +698,34 @@
       "source": "lucide"
     },
     {
+      "name": "bow-arrow",
+      "category": "sport",
+      "tags": [
+        "archer",
+        "archery",
+        "game",
+        "war",
+        "weapon"
+      ],
+      "aliases": [],
+      "source": "lucide"
+    },
+    {
+      "name": "box",
+      "category": "business",
+      "tags": [
+        "cube",
+        "package",
+        "container",
+        "storage",
+        "geometry",
+        "3d",
+        "isometric"
+      ],
+      "aliases": [],
+      "source": "lucide"
+    },
+    {
       "name": "brain",
       "category": "people",
       "tags": [
@@ -529,6 +772,31 @@
       "source": "lucide"
     },
     {
+      "name": "bridge",
+      "category": "places",
+      "tags": [
+        "overpass",
+        "cross over",
+        "traverse",
+        "viaduct",
+        "suspension",
+        "infrastructure",
+        "transportation",
+        "crossing",
+        "road",
+        "river",
+        "gate",
+        "golden",
+        "travel",
+        "landmark",
+        "route",
+        "maritime",
+        "clearance"
+      ],
+      "aliases": [],
+      "source": "lucide"
+    },
+    {
       "name": "briefcase",
       "category": "business",
       "tags": [
@@ -540,6 +808,48 @@
         "job",
         "career",
         "office"
+      ],
+      "aliases": [],
+      "source": "lucide"
+    },
+    {
+      "name": "broom",
+      "category": "home",
+      "tags": [
+        "broomstick",
+        "brush",
+        "sweep",
+        "sweeping",
+        "floor",
+        "cleaning",
+        "housekeeping",
+        "chores",
+        "tidy",
+        "spotless",
+        "dust",
+        "debris",
+        "bristles",
+        "handle",
+        "janitor",
+        "maintenance",
+        "witch",
+        "halloween"
+      ],
+      "aliases": [],
+      "source": "lucide"
+    },
+    {
+      "name": "brush",
+      "category": "media",
+      "tags": [
+        "clean",
+        "sweep",
+        "refactor",
+        "remove",
+        "draw",
+        "paint",
+        "color",
+        "artist"
       ],
       "aliases": [],
       "source": "lucide"
@@ -566,6 +876,18 @@
       "source": "lucide"
     },
     {
+      "name": "building",
+      "category": "places",
+      "tags": [
+        "organisation",
+        "organization",
+        "office block",
+        "apartments"
+      ],
+      "aliases": [],
+      "source": "lucide"
+    },
+    {
       "name": "building-complex",
       "category": "business",
       "tags": [
@@ -582,8 +904,56 @@
         "buildings"
       ],
       "aliases": [
-        "building-2"
+        "building-2",
+        "organisation",
+        "organization"
       ],
+      "source": "lucide"
+    },
+    {
+      "name": "bus",
+      "category": "transport",
+      "tags": [
+        "bus",
+        "vehicle",
+        "transport",
+        "trip"
+      ],
+      "aliases": [],
+      "source": "lucide"
+    },
+    {
+      "name": "cable-car",
+      "category": "transport",
+      "tags": [
+        "ski lift",
+        "winter holiday",
+        "alpine",
+        "resort",
+        "mountains"
+      ],
+      "aliases": [],
+      "source": "lucide"
+    },
+    {
+      "name": "cake-slice",
+      "category": "food",
+      "tags": [
+        "birthday",
+        "birthdate",
+        "celebration",
+        "party",
+        "surprise",
+        "gateaux",
+        "dessert",
+        "candles",
+        "wish",
+        "fondant",
+        "icing sugar",
+        "sweet",
+        "baking"
+      ],
+      "aliases": [],
       "source": "lucide"
     },
     {
@@ -613,6 +983,139 @@
         "plan",
         "deadline",
         "day"
+      ],
+      "aliases": [
+        "event"
+      ],
+      "source": "lucide"
+    },
+    {
+      "name": "camera",
+      "category": "media",
+      "tags": [
+        "photography",
+        "lens",
+        "focus",
+        "capture",
+        "shot",
+        "visual",
+        "image",
+        "device",
+        "equipment",
+        "photo",
+        "webcam",
+        "video"
+      ],
+      "aliases": [],
+      "source": "lucide"
+    },
+    {
+      "name": "candy",
+      "category": "food",
+      "tags": [
+        "sugar",
+        "food",
+        "sweet"
+      ],
+      "aliases": [],
+      "source": "lucide"
+    },
+    {
+      "name": "car",
+      "category": "transport",
+      "tags": [
+        "vehicle",
+        "drive",
+        "trip",
+        "journey"
+      ],
+      "aliases": [
+        "vehicle"
+      ],
+      "source": "lucide"
+    },
+    {
+      "name": "car-taxi-front",
+      "category": "transport",
+      "tags": [
+        "cab",
+        "vehicle",
+        "drive",
+        "trip",
+        "journey"
+      ],
+      "aliases": [],
+      "source": "lucide"
+    },
+    {
+      "name": "caravan",
+      "category": "transport",
+      "tags": [
+        "trailer",
+        "tow",
+        "camping",
+        "campsite",
+        "mobile home",
+        "holiday",
+        "nomadic",
+        "wilderness",
+        "outdoors"
+      ],
+      "aliases": [],
+      "source": "lucide"
+    },
+    {
+      "name": "carrot",
+      "category": "food",
+      "tags": [
+        "orange",
+        "healthy",
+        "nature",
+        "fresh",
+        "root",
+        "produce",
+        "organic",
+        "nutrition",
+        "vegetable",
+        "food",
+        "eat"
+      ],
+      "aliases": [],
+      "source": "lucide"
+    },
+    {
+      "name": "cassette-tape",
+      "category": "media",
+      "tags": [
+        "audio",
+        "music",
+        "recording",
+        "play"
+      ],
+      "aliases": [],
+      "source": "lucide"
+    },
+    {
+      "name": "castle",
+      "category": "places",
+      "tags": [
+        "fortress",
+        "stronghold",
+        "palace",
+        "chateau",
+        "building"
+      ],
+      "aliases": [],
+      "source": "lucide"
+    },
+    {
+      "name": "cat",
+      "category": "nature",
+      "tags": [
+        "animal",
+        "pet",
+        "kitten",
+        "feline"
       ],
       "aliases": [],
       "source": "lucide"
@@ -852,6 +1355,52 @@
       "source": "lucide"
     },
     {
+      "name": "chef-hat",
+      "category": "food",
+      "tags": [
+        "cooking",
+        "food",
+        "kitchen",
+        "restaurant"
+      ],
+      "aliases": [],
+      "source": "lucide"
+    },
+    {
+      "name": "cherry",
+      "category": "food",
+      "tags": [
+        "fruit",
+        "food",
+        "berry"
+      ],
+      "aliases": [],
+      "source": "lucide"
+    },
+    {
+      "name": "chess-knight",
+      "category": "sport",
+      "tags": [
+        "piece",
+        "horse",
+        "board game"
+      ],
+      "aliases": [],
+      "source": "lucide"
+    },
+    {
+      "name": "church",
+      "category": "places",
+      "tags": [
+        "temple",
+        "building",
+        "religion",
+        "christianity"
+      ],
+      "aliases": [],
+      "source": "lucide"
+    },
+    {
       "name": "circle-check",
       "category": "ui",
       "tags": [
@@ -885,6 +1434,39 @@
         "help-circle",
         "question"
       ],
+      "source": "lucide"
+    },
+    {
+      "name": "citrus",
+      "category": "food",
+      "tags": [
+        "lemon",
+        "orange",
+        "grapefruit",
+        "fruit"
+      ],
+      "aliases": [
+        "orange"
+      ],
+      "source": "lucide"
+    },
+    {
+      "name": "clapperboard",
+      "category": "media",
+      "tags": [
+        "movie",
+        "film",
+        "video",
+        "camera",
+        "cinema",
+        "cut",
+        "action",
+        "television",
+        "tv",
+        "show",
+        "entertainment"
+      ],
+      "aliases": [],
       "source": "lucide"
     },
     {
@@ -1002,6 +1584,23 @@
       "source": "lucide"
     },
     {
+      "name": "coffee",
+      "category": "food",
+      "tags": [
+        "drink",
+        "cup",
+        "mug",
+        "tea",
+        "cafe",
+        "hot",
+        "beverage"
+      ],
+      "aliases": [
+        "cup"
+      ],
+      "source": "lucide"
+    },
+    {
       "name": "coins",
       "category": "business",
       "tags": [
@@ -1012,6 +1611,72 @@
         "payment",
         "savings",
         "cost"
+      ],
+      "aliases": [],
+      "source": "lucide"
+    },
+    {
+      "name": "compass",
+      "category": "transport",
+      "tags": [
+        "direction",
+        "north",
+        "east",
+        "south",
+        "west",
+        "browser"
+      ],
+      "aliases": [],
+      "source": "lucide"
+    },
+    {
+      "name": "construction",
+      "category": "places",
+      "tags": [
+        "roadwork",
+        "maintenance",
+        "blockade",
+        "barricade"
+      ],
+      "aliases": [],
+      "source": "lucide"
+    },
+    {
+      "name": "cookie",
+      "category": "food",
+      "tags": [
+        "biscuit",
+        "snack",
+        "dessert",
+        "food",
+        "sweet",
+        "bakery",
+        "consent",
+        "privacy",
+        "legal",
+        "tracking",
+        "browser",
+        "website"
+      ],
+      "aliases": [],
+      "source": "lucide"
+    },
+    {
+      "name": "cooking-pot",
+      "category": "food",
+      "tags": [
+        "pod",
+        "cooking",
+        "recipe",
+        "food",
+        "kitchen",
+        "chef",
+        "restaurant",
+        "dinner",
+        "lunch",
+        "breakfast",
+        "meal",
+        "eat"
       ],
       "aliases": [],
       "source": "lucide"
@@ -1035,7 +1700,9 @@
         "processing",
         "compute"
       ],
-      "aliases": [],
+      "aliases": [
+        "core"
+      ],
       "source": "lucide"
     },
     {
@@ -1053,6 +1720,51 @@
       "source": "lucide"
     },
     {
+      "name": "croissant",
+      "category": "food",
+      "tags": [
+        "bakery",
+        "cooking",
+        "food",
+        "pastry",
+        "bread"
+      ],
+      "aliases": [],
+      "source": "lucide"
+    },
+    {
+      "name": "crown",
+      "category": "places",
+      "tags": [
+        "diadem",
+        "tiara",
+        "circlet",
+        "corona",
+        "king",
+        "ruler",
+        "winner",
+        "favourite"
+      ],
+      "aliases": [],
+      "source": "lucide"
+    },
+    {
+      "name": "cup-soda",
+      "category": "food",
+      "tags": [
+        "beverage",
+        "cup",
+        "drink",
+        "soda",
+        "straw",
+        "water"
+      ],
+      "aliases": [
+        "drink"
+      ],
+      "source": "lucide"
+    },
+    {
       "name": "database",
       "category": "data",
       "tags": [
@@ -1067,6 +1779,41 @@
         "records",
         "sql",
         "table"
+      ],
+      "aliases": [
+        "data",
+        "storage"
+      ],
+      "source": "lucide"
+    },
+    {
+      "name": "dices",
+      "category": "sport",
+      "tags": [
+        "dice",
+        "random",
+        "tabletop",
+        "board",
+        "game"
+      ],
+      "aliases": [],
+      "source": "lucide"
+    },
+    {
+      "name": "disc-3",
+      "category": "media",
+      "tags": [
+        "album",
+        "music",
+        "vinyl",
+        "record",
+        "cd",
+        "dvd",
+        "format",
+        "dj",
+        "spin",
+        "rotate",
+        "rpm"
       ],
       "aliases": [],
       "source": "lucide"
@@ -1090,6 +1837,19 @@
       "source": "lucide"
     },
     {
+      "name": "dog",
+      "category": "nature",
+      "tags": [
+        "animal",
+        "pet",
+        "puppy",
+        "hound",
+        "canine"
+      ],
+      "aliases": [],
+      "source": "lucide"
+    },
+    {
       "name": "dollar-sign",
       "category": "business",
       "tags": [
@@ -1107,6 +1867,22 @@
       "source": "lucide"
     },
     {
+      "name": "door-open",
+      "category": "home",
+      "tags": [
+        "entrance",
+        "entry",
+        "exit",
+        "ingress",
+        "egress",
+        "gate",
+        "gateway",
+        "emergency exit"
+      ],
+      "aliases": [],
+      "source": "lucide"
+    },
+    {
       "name": "download",
       "category": "ui",
       "tags": [
@@ -1116,6 +1892,52 @@
         "get",
         "receive",
         "install"
+      ],
+      "aliases": [],
+      "source": "lucide"
+    },
+    {
+      "name": "drama",
+      "category": "media",
+      "tags": [
+        "drama",
+        "masks",
+        "theater",
+        "theatre",
+        "entertainment",
+        "show"
+      ],
+      "aliases": [],
+      "source": "lucide"
+    },
+    {
+      "name": "drill",
+      "category": "home",
+      "tags": [
+        "power",
+        "bit",
+        "head",
+        "hole",
+        "diy",
+        "toolbox",
+        "build",
+        "construction"
+      ],
+      "aliases": [],
+      "source": "lucide"
+    },
+    {
+      "name": "drone",
+      "category": "transport",
+      "tags": [
+        "quadcopter",
+        "uav",
+        "aerial",
+        "flight",
+        "flying",
+        "technology",
+        "airborne",
+        "robotics"
       ],
       "aliases": [],
       "source": "lucide"
@@ -1136,7 +1958,60 @@
         "rain",
         "drop"
       ],
+      "aliases": [
+        "water"
+      ],
+      "source": "lucide"
+    },
+    {
+      "name": "drum",
+      "category": "media",
+      "tags": [
+        "drummer",
+        "kit",
+        "sticks",
+        "instrument",
+        "beat",
+        "bang",
+        "bass",
+        "backing track",
+        "band",
+        "play",
+        "performance",
+        "concert",
+        "march",
+        "music",
+        "audio",
+        "sound",
+        "noise",
+        "loud"
+      ],
       "aliases": [],
+      "source": "lucide"
+    },
+    {
+      "name": "drumstick",
+      "category": "food",
+      "tags": [
+        "food",
+        "chicken",
+        "meat"
+      ],
+      "aliases": [],
+      "source": "lucide"
+    },
+    {
+      "name": "dumbbell",
+      "category": "sport",
+      "tags": [
+        "barbell",
+        "weight",
+        "workout",
+        "gym"
+      ],
+      "aliases": [
+        "training"
+      ],
       "source": "lucide"
     },
     {
@@ -1171,6 +2046,26 @@
       "source": "lucide"
     },
     {
+      "name": "egg",
+      "category": "food",
+      "tags": [
+        "bird",
+        "chicken",
+        "nest",
+        "hatch",
+        "shell",
+        "incubate",
+        "soft boiled",
+        "hard",
+        "breakfast",
+        "brunch",
+        "morning",
+        "easter"
+      ],
+      "aliases": [],
+      "source": "lucide"
+    },
+    {
       "name": "eraser",
       "category": "education",
       "tags": [
@@ -1184,6 +2079,26 @@
         "correction",
         "mistake",
         "erase"
+      ],
+      "aliases": [],
+      "source": "lucide"
+    },
+    {
+      "name": "ev-charger",
+      "category": "transport",
+      "tags": [
+        "electric",
+        "charger",
+        "station",
+        "vehicle",
+        "fast",
+        "plug",
+        "ev",
+        "power",
+        "electricity",
+        "energy",
+        "accumulator",
+        "charge"
       ],
       "aliases": [],
       "source": "lucide"
@@ -1271,6 +2186,71 @@
       "source": "lucide"
     },
     {
+      "name": "fan",
+      "category": "home",
+      "tags": [
+        "air",
+        "cooler",
+        "ventilation",
+        "ventilator",
+        "blower"
+      ],
+      "aliases": [],
+      "source": "lucide"
+    },
+    {
+      "name": "feather",
+      "category": "media",
+      "tags": [
+        "quill",
+        "plume",
+        "writing",
+        "author",
+        "literature",
+        "poetry",
+        "manuscript",
+        "bird",
+        "plumage",
+        "lightweight",
+        "soft"
+      ],
+      "aliases": [],
+      "source": "lucide"
+    },
+    {
+      "name": "fence",
+      "category": "places",
+      "tags": [
+        "picket",
+        "panels",
+        "woodwork",
+        "diy",
+        "materials",
+        "suburban",
+        "garden",
+        "property",
+        "territory"
+      ],
+      "aliases": [],
+      "source": "lucide"
+    },
+    {
+      "name": "ferris-wheel",
+      "category": "sport",
+      "tags": [
+        "big wheel",
+        "daisy wheel",
+        "observation",
+        "attraction",
+        "entertainment",
+        "amusement park",
+        "theme park",
+        "funfair"
+      ],
+      "aliases": [],
+      "source": "lucide"
+    },
+    {
       "name": "file-spreadsheet",
       "category": "data",
       "tags": [
@@ -1298,8 +2278,23 @@
         "article"
       ],
       "aliases": [
+        "content",
         "document"
       ],
+      "source": "lucide"
+    },
+    {
+      "name": "film",
+      "category": "media",
+      "tags": [
+        "movie",
+        "video",
+        "reel",
+        "camera",
+        "cinema",
+        "entertainment"
+      ],
+      "aliases": [],
       "source": "lucide"
     },
     {
@@ -1317,6 +2312,19 @@
         "animal",
         "wildlife",
         "ocean"
+      ],
+      "aliases": [],
+      "source": "lucide"
+    },
+    {
+      "name": "fishing-rod",
+      "category": "sport",
+      "tags": [
+        "fishing",
+        "rod",
+        "hobby",
+        "equipment",
+        "reel"
       ],
       "aliases": [],
       "source": "lucide"
@@ -1369,7 +2377,9 @@
         "hot",
         "combustion"
       ],
-      "aliases": [],
+      "aliases": [
+        "hot"
+      ],
       "source": "lucide"
     },
     {
@@ -1417,6 +2427,20 @@
         "garden",
         "blossom"
       ],
+      "aliases": [
+        "garden"
+      ],
+      "source": "lucide"
+    },
+    {
+      "name": "focus",
+      "category": "ui",
+      "tags": [
+        "camera",
+        "lens",
+        "photo",
+        "dashed"
+      ],
       "aliases": [],
       "source": "lucide"
     },
@@ -1450,6 +2474,37 @@
       "source": "lucide"
     },
     {
+      "name": "forklift",
+      "category": "transport",
+      "tags": [
+        "machinery",
+        "industrial",
+        "warehouse",
+        "lifting",
+        "storage",
+        "equipment",
+        "heavy-duty",
+        "moving",
+        "vehicle",
+        "transport",
+        "logistics"
+      ],
+      "aliases": [],
+      "source": "lucide"
+    },
+    {
+      "name": "fuel",
+      "category": "transport",
+      "tags": [
+        "filling-station",
+        "gas",
+        "petrol",
+        "tank"
+      ],
+      "aliases": [],
+      "source": "lucide"
+    },
+    {
       "name": "funnel",
       "category": "data",
       "tags": [
@@ -1461,6 +2516,20 @@
       ],
       "aliases": [
         "filter"
+      ],
+      "source": "lucide"
+    },
+    {
+      "name": "gamepad-2",
+      "category": "sport",
+      "tags": [
+        "console",
+        "game",
+        "video game",
+        "controller"
+      ],
+      "aliases": [
+        "game"
       ],
       "source": "lucide"
     },
@@ -1478,6 +2547,20 @@
         "performance",
         "kpi",
         "metric"
+      ],
+      "aliases": [
+        "performance"
+      ],
+      "source": "lucide"
+    },
+    {
+      "name": "gift",
+      "category": "home",
+      "tags": [
+        "present",
+        "box",
+        "birthday",
+        "party"
       ],
       "aliases": [],
       "source": "lucide"
@@ -1498,6 +2581,31 @@
       "source": "lucide"
     },
     {
+      "name": "glass-water",
+      "category": "food",
+      "tags": [
+        "beverage",
+        "drink",
+        "glass",
+        "water"
+      ],
+      "aliases": [],
+      "source": "lucide"
+    },
+    {
+      "name": "glasses",
+      "category": "home",
+      "tags": [
+        "glasses",
+        "spectacles",
+        "eyeglasses",
+        "reading",
+        "vision"
+      ],
+      "aliases": [],
+      "source": "lucide"
+    },
+    {
       "name": "globe",
       "category": "tech",
       "tags": [
@@ -1510,6 +2618,22 @@
         "global",
         "international",
         "worldwide"
+      ],
+      "aliases": [
+        "browser",
+        "country",
+        "website"
+      ],
+      "source": "lucide"
+    },
+    {
+      "name": "goal",
+      "category": "sport",
+      "tags": [
+        "flag",
+        "bullseye",
+        "golf",
+        "hole"
       ],
       "aliases": [],
       "source": "lucide"
@@ -1535,6 +2659,19 @@
         "degree",
         "student"
       ],
+      "aliases": [
+        "course"
+      ],
+      "source": "lucide"
+    },
+    {
+      "name": "grape",
+      "category": "food",
+      "tags": [
+        "fruit",
+        "wine",
+        "food"
+      ],
       "aliases": [],
       "source": "lucide"
     },
@@ -1553,6 +2690,83 @@
         "grid",
         "grid-3-x-3"
       ],
+      "source": "lucide"
+    },
+    {
+      "name": "guitar",
+      "category": "media",
+      "tags": [
+        "acoustic",
+        "instrument",
+        "strings",
+        "riff",
+        "rock",
+        "band",
+        "country",
+        "concert",
+        "performance",
+        "play",
+        "lead",
+        "loud",
+        "music",
+        "audio",
+        "sound",
+        "noise"
+      ],
+      "aliases": [],
+      "source": "lucide"
+    },
+    {
+      "name": "hamburger",
+      "category": "food",
+      "tags": [
+        "burger",
+        "cheeseburger",
+        "meat",
+        "beef",
+        "patty",
+        "bun",
+        "fast food",
+        "junk food",
+        "takeaway",
+        "takeout",
+        "snack",
+        "dish",
+        "restaurant",
+        "lunch",
+        "meal",
+        "savory",
+        "savoury",
+        "cookery",
+        "cooking",
+        "grilled",
+        "barbecue",
+        "barbeque",
+        "bbq",
+        "lettuce",
+        "tomato",
+        "relish",
+        "pickles",
+        "onions",
+        "ketchup",
+        "mustard",
+        "mayonnaise"
+      ],
+      "aliases": [],
+      "source": "lucide"
+    },
+    {
+      "name": "hammer",
+      "category": "home",
+      "tags": [
+        "mallet",
+        "nails",
+        "diy",
+        "toolbox",
+        "build",
+        "construction"
+      ],
+      "aliases": [],
       "source": "lucide"
     },
     {
@@ -1627,6 +2841,17 @@
       "source": "lucide"
     },
     {
+      "name": "headphones",
+      "category": "media",
+      "tags": [
+        "music",
+        "audio",
+        "sound"
+      ],
+      "aliases": [],
+      "source": "lucide"
+    },
+    {
       "name": "heart",
       "category": "people",
       "tags": [
@@ -1659,6 +2884,43 @@
         "vital",
         "wellbeing"
       ],
+      "aliases": [
+        "health"
+      ],
+      "source": "lucide"
+    },
+    {
+      "name": "heater",
+      "category": "home",
+      "tags": [
+        "heating",
+        "warmth",
+        "comfort",
+        "fire",
+        "stove",
+        "electric",
+        "electronics",
+        "amenities"
+      ],
+      "aliases": [],
+      "source": "lucide"
+    },
+    {
+      "name": "helicopter",
+      "category": "transport",
+      "tags": [
+        "transport",
+        "flying",
+        "rotor",
+        "aviation",
+        "helipad",
+        "gear",
+        "flyer",
+        "technology",
+        "helicopter",
+        "aircraft",
+        "vehicle"
+      ],
       "aliases": [],
       "source": "lucide"
     },
@@ -1671,6 +2933,37 @@
         "highlight",
         "emphasis",
         "marker"
+      ],
+      "aliases": [],
+      "source": "lucide"
+    },
+    {
+      "name": "hospital",
+      "category": "places",
+      "tags": [
+        "infirmary",
+        "sanatorium",
+        "healthcare",
+        "doctor",
+        "hospice",
+        "clinic",
+        "emergency room",
+        "ward",
+        "building",
+        "medical",
+        "vet"
+      ],
+      "aliases": [],
+      "source": "lucide"
+    },
+    {
+      "name": "hotel",
+      "category": "places",
+      "tags": [
+        "building",
+        "hostel",
+        "motel",
+        "inn"
       ],
       "aliases": [],
       "source": "lucide"
@@ -1706,6 +2999,20 @@
       "source": "lucide"
     },
     {
+      "name": "ice-cream-cone",
+      "category": "food",
+      "tags": [
+        "gelato",
+        "food",
+        "ice cream",
+        "dessert"
+      ],
+      "aliases": [
+        "ice-cream"
+      ],
+      "source": "lucide"
+    },
+    {
       "name": "id-card",
       "category": "people",
       "tags": [
@@ -1717,6 +3024,18 @@
         "id",
         "profile",
         "credentials"
+      ],
+      "aliases": [],
+      "source": "lucide"
+    },
+    {
+      "name": "image",
+      "category": "media",
+      "tags": [
+        "picture",
+        "photo",
+        "photograph",
+        "gallery"
       ],
       "aliases": [],
       "source": "lucide"
@@ -1760,6 +3079,52 @@
       "source": "lucide"
     },
     {
+      "name": "joystick",
+      "category": "sport",
+      "tags": [
+        "game",
+        "console",
+        "control stick"
+      ],
+      "aliases": [],
+      "source": "lucide"
+    },
+    {
+      "name": "kayak",
+      "category": "sport",
+      "tags": [
+        "kayak",
+        "boat",
+        "paddle",
+        "water",
+        "sport",
+        "recreation",
+        "adventure",
+        "outdoors",
+        "equipment",
+        "lake",
+        "ocean"
+      ],
+      "aliases": [],
+      "source": "lucide"
+    },
+    {
+      "name": "key",
+      "category": "home",
+      "tags": [
+        "password",
+        "login",
+        "authentication",
+        "secure",
+        "unlock",
+        "keychain",
+        "key ring",
+        "fob"
+      ],
+      "aliases": [],
+      "source": "lucide"
+    },
+    {
       "name": "key-round",
       "category": "tech",
       "tags": [
@@ -1786,6 +3151,18 @@
         "typing",
         "input",
         "computer"
+      ],
+      "aliases": [],
+      "source": "lucide"
+    },
+    {
+      "name": "lamp",
+      "category": "home",
+      "tags": [
+        "lighting",
+        "household",
+        "home",
+        "furniture"
       ],
       "aliases": [],
       "source": "lucide"
@@ -1822,7 +3199,10 @@
         "structure",
         "public"
       ],
-      "aliases": [],
+      "aliases": [
+        "bank",
+        "temple"
+      ],
       "source": "lucide"
     },
     {
@@ -1835,7 +3215,9 @@
         "multilingual",
         "foreign"
       ],
-      "aliases": [],
+      "aliases": [
+        "language"
+      ],
       "source": "lucide"
     },
     {
@@ -1848,7 +3230,9 @@
         "device",
         "work"
       ],
-      "aliases": [],
+      "aliases": [
+        "device"
+      ],
       "source": "lucide"
     },
     {
@@ -1886,7 +3270,11 @@
         "environment",
         "organic"
       ],
-      "aliases": [],
+      "aliases": [
+        "green",
+        "nature",
+        "organic"
+      ],
       "source": "lucide"
     },
     {
@@ -1936,8 +3324,42 @@
         "solution"
       ],
       "aliases": [
-        "idea"
+        "idea",
+        "light"
       ],
+      "source": "lucide"
+    },
+    {
+      "name": "lighthouse",
+      "category": "places",
+      "tags": [
+        "lighthouse",
+        "beacon",
+        "coast",
+        "navigation",
+        "tower",
+        "sea",
+        "ocean",
+        "maritime",
+        "guide",
+        "safety",
+        "light",
+        "shine",
+        "port",
+        "marine",
+        "faro",
+        "signal",
+        "nautical",
+        "harbor",
+        "shore",
+        "lightbeam",
+        "wayfinding",
+        "guidance",
+        "onboarding",
+        "help",
+        "landmark"
+      ],
+      "aliases": [],
       "source": "lucide"
     },
     {
@@ -1985,7 +3407,25 @@
         "encryption",
         "protected"
       ],
-      "aliases": [],
+      "aliases": [
+        "privacy"
+      ],
+      "source": "lucide"
+    },
+    {
+      "name": "luggage",
+      "category": "transport",
+      "tags": [
+        "baggage",
+        "luggage",
+        "travel",
+        "suitcase"
+      ],
+      "aliases": [
+        "tourism",
+        "travel",
+        "trip"
+      ],
       "source": "lucide"
     },
     {
@@ -2001,7 +3441,9 @@
         "magnetism",
         "physics"
       ],
-      "aliases": [],
+      "aliases": [
+        "attraction"
+      ],
       "source": "lucide"
     },
     {
@@ -2014,6 +3456,45 @@
         "unread",
         "newsletter",
         "contact"
+      ],
+      "aliases": [],
+      "source": "lucide"
+    },
+    {
+      "name": "map",
+      "category": "transport",
+      "tags": [
+        "location",
+        "navigation",
+        "travel"
+      ],
+      "aliases": [],
+      "source": "lucide"
+    },
+    {
+      "name": "map-pin",
+      "category": "transport",
+      "tags": [
+        "location",
+        "waypoint",
+        "marker",
+        "drop"
+      ],
+      "aliases": [
+        "location"
+      ],
+      "source": "lucide"
+    },
+    {
+      "name": "medal",
+      "category": "sport",
+      "tags": [
+        "prize",
+        "sports",
+        "winner",
+        "trophy",
+        "award",
+        "achievement"
       ],
       "aliases": [],
       "source": "lucide"
@@ -2094,6 +3575,20 @@
       "source": "lucide"
     },
     {
+      "name": "mic",
+      "category": "media",
+      "tags": [
+        "record",
+        "sound",
+        "listen",
+        "radio",
+        "podcast",
+        "microphone"
+      ],
+      "aliases": [],
+      "source": "lucide"
+    },
+    {
       "name": "microscope",
       "category": "science",
       "tags": [
@@ -2105,6 +3600,32 @@
         "laboratory",
         "biology",
         "small"
+      ],
+      "aliases": [],
+      "source": "lucide"
+    },
+    {
+      "name": "microwave",
+      "category": "home",
+      "tags": [
+        "oven",
+        "cooker",
+        "toaster oven",
+        "bake"
+      ],
+      "aliases": [],
+      "source": "lucide"
+    },
+    {
+      "name": "milk",
+      "category": "food",
+      "tags": [
+        "lactose",
+        "bottle",
+        "beverage",
+        "drink",
+        "water",
+        "diet"
       ],
       "aliases": [],
       "source": "lucide"
@@ -2124,7 +3645,9 @@
         "vm",
         "computer screen"
       ],
-      "aliases": [],
+      "aliases": [
+        "display"
+      ],
       "source": "lucide"
     },
     {
@@ -2135,6 +3658,55 @@
         "night",
         "sleep",
         "lunar"
+      ],
+      "aliases": [],
+      "source": "lucide"
+    },
+    {
+      "name": "mosque",
+      "category": "places",
+      "tags": [
+        "mosque",
+        "masjid",
+        "islam",
+        "muslim",
+        "ramadan",
+        "eid",
+        "prayer",
+        "worship",
+        "building",
+        "minaret",
+        "dome",
+        "architecture",
+        "faith",
+        "religion",
+        "holy",
+        "sacred",
+        "landmark",
+        "community",
+        "spiritual",
+        "tourism",
+        "map",
+        "heritage"
+      ],
+      "aliases": [],
+      "source": "lucide"
+    },
+    {
+      "name": "motorbike",
+      "category": "transport",
+      "tags": [
+        "moto",
+        "motorcycle",
+        "transport",
+        "vehicle",
+        "drive",
+        "ride",
+        "trip",
+        "race",
+        "racing",
+        "journey",
+        "delivery"
       ],
       "aliases": [],
       "source": "lucide"
@@ -2151,7 +3723,9 @@
         "challenge",
         "obstacle"
       ],
-      "aliases": [],
+      "aliases": [
+        "rock"
+      ],
       "source": "lucide"
     },
     {
@@ -2170,6 +3744,18 @@
       "source": "lucide"
     },
     {
+      "name": "navigation",
+      "category": "transport",
+      "tags": [
+        "location",
+        "travel",
+        "pointer",
+        "direction"
+      ],
+      "aliases": [],
+      "source": "lucide"
+    },
+    {
       "name": "network",
       "category": "tech",
       "tags": [
@@ -2179,6 +3765,20 @@
         "nodes",
         "hierarchy",
         "structure"
+      ],
+      "aliases": [],
+      "source": "lucide"
+    },
+    {
+      "name": "newspaper",
+      "category": "media",
+      "tags": [
+        "news",
+        "feed",
+        "home",
+        "magazine",
+        "article",
+        "headline"
       ],
       "aliases": [],
       "source": "lucide"
@@ -2215,7 +3815,9 @@
         "notebook",
         "note-taking"
       ],
-      "aliases": [],
+      "aliases": [
+        "note"
+      ],
       "source": "lucide"
     },
     {
@@ -2257,6 +3859,19 @@
       "source": "lucide"
     },
     {
+      "name": "paint-roller",
+      "category": "home",
+      "tags": [
+        "brush",
+        "color",
+        "colour",
+        "decoration",
+        "diy"
+      ],
+      "aliases": [],
+      "source": "lucide"
+    },
+    {
       "name": "palette",
       "category": "education",
       "tags": [
@@ -2273,7 +3888,43 @@
         "creativity",
         "color"
       ],
+      "aliases": [
+        "color"
+      ],
+      "source": "lucide"
+    },
+    {
+      "name": "panda",
+      "category": "nature",
+      "tags": [
+        "animal",
+        "wildlife",
+        "bear",
+        "zoo",
+        "bamboo"
+      ],
       "aliases": [],
+      "source": "lucide"
+    },
+    {
+      "name": "party-popper",
+      "category": "home",
+      "tags": [
+        "emoji",
+        "congratulations",
+        "celebration",
+        "party",
+        "tada",
+        "🎉",
+        "🎊",
+        "excitement",
+        "exciting",
+        "excites",
+        "confetti"
+      ],
+      "aliases": [
+        "celebration"
+      ],
       "source": "lucide"
     },
     {
@@ -2392,6 +4043,47 @@
       "source": "lucide"
     },
     {
+      "name": "piano",
+      "category": "media",
+      "tags": [
+        "music",
+        "audio",
+        "sound",
+        "noise",
+        "notes",
+        "chord",
+        "keys",
+        "octave",
+        "acoustic",
+        "instrument",
+        "play",
+        "pianist",
+        "performance",
+        "concert"
+      ],
+      "aliases": [],
+      "source": "lucide"
+    },
+    {
+      "name": "pickaxe",
+      "category": "places",
+      "tags": [
+        "mining",
+        "mine",
+        "land worker",
+        "extraction",
+        "labor",
+        "construction",
+        "progress",
+        "advancement",
+        "crafting",
+        "building",
+        "creation"
+      ],
+      "aliases": [],
+      "source": "lucide"
+    },
+    {
       "name": "piggy-bank",
       "category": "business",
       "tags": [
@@ -2418,6 +4110,54 @@
         "health",
         "treatment",
         "pharmaceutical"
+      ],
+      "aliases": [],
+      "source": "lucide"
+    },
+    {
+      "name": "pizza",
+      "category": "food",
+      "tags": [
+        "pie",
+        "quiche",
+        "food"
+      ],
+      "aliases": [],
+      "source": "lucide"
+    },
+    {
+      "name": "plane",
+      "category": "transport",
+      "tags": [
+        "plane",
+        "trip",
+        "airplane"
+      ],
+      "aliases": [],
+      "source": "lucide"
+    },
+    {
+      "name": "plane-landing",
+      "category": "transport",
+      "tags": [
+        "arrival",
+        "plane",
+        "trip",
+        "airplane",
+        "landing"
+      ],
+      "aliases": [],
+      "source": "lucide"
+    },
+    {
+      "name": "plane-takeoff",
+      "category": "transport",
+      "tags": [
+        "departure",
+        "plane",
+        "trip",
+        "airplane",
+        "takeoff"
       ],
       "aliases": [],
       "source": "lucide"
@@ -2452,7 +4192,9 @@
         "connect",
         "integration"
       ],
-      "aliases": [],
+      "aliases": [
+        "electronics"
+      ],
       "source": "lucide"
     },
     {
@@ -2483,6 +4225,22 @@
       "source": "lucide"
     },
     {
+      "name": "popcorn",
+      "category": "food",
+      "tags": [
+        "cinema",
+        "movies",
+        "films",
+        "salted",
+        "sweet",
+        "sugar",
+        "candy",
+        "snack"
+      ],
+      "aliases": [],
+      "source": "lucide"
+    },
+    {
       "name": "presentation",
       "category": "education",
       "tags": [
@@ -2506,6 +4264,41 @@
         "talk",
         "board"
       ],
+      "aliases": [
+        "board"
+      ],
+      "source": "lucide"
+    },
+    {
+      "name": "printer",
+      "category": "media",
+      "tags": [
+        "fax",
+        "office",
+        "device",
+        "print",
+        "printout"
+      ],
+      "aliases": [
+        "print"
+      ],
+      "source": "lucide"
+    },
+    {
+      "name": "projector",
+      "category": "media",
+      "tags": [
+        "cinema",
+        "film",
+        "movie",
+        "home video",
+        "presentation",
+        "slideshow",
+        "office",
+        "meeting",
+        "project",
+        "planning"
+      ],
       "aliases": [],
       "source": "lucide"
     },
@@ -2520,6 +4313,26 @@
         "problem solving",
         "fit",
         "integration"
+      ],
+      "aliases": [
+        "piece"
+      ],
+      "source": "lucide"
+    },
+    {
+      "name": "pyramid",
+      "category": "places",
+      "tags": [
+        "prism",
+        "triangle",
+        "triangular",
+        "hierarchy",
+        "structure",
+        "geometry",
+        "ancient",
+        "egyptian",
+        "landmark",
+        "tourism"
       ],
       "aliases": [],
       "source": "lucide"
@@ -2588,6 +4401,21 @@
         "symbol",
         "square root",
         "mathematics"
+      ],
+      "aliases": [
+        "root"
+      ],
+      "source": "lucide"
+    },
+    {
+      "name": "radio",
+      "category": "media",
+      "tags": [
+        "signal",
+        "broadcast",
+        "connectivity",
+        "live",
+        "frequency"
       ],
       "aliases": [],
       "source": "lucide"
@@ -2665,6 +4493,40 @@
         "loop",
         "iteration"
       ],
+      "aliases": [
+        "rotate"
+      ],
+      "source": "lucide"
+    },
+    {
+      "name": "refrigerator",
+      "category": "home",
+      "tags": [
+        "frigerator",
+        "fridge",
+        "freezer",
+        "cooler",
+        "icebox",
+        "chiller",
+        "cold storage"
+      ],
+      "aliases": [],
+      "source": "lucide"
+    },
+    {
+      "name": "road",
+      "category": "transport",
+      "tags": [
+        "road",
+        "street",
+        "highway",
+        "route",
+        "path",
+        "transport",
+        "traffic",
+        "drive",
+        "map"
+      ],
       "aliases": [],
       "source": "lucide"
     },
@@ -2686,6 +4548,35 @@
       "source": "lucide"
     },
     {
+      "name": "roller-coaster",
+      "category": "sport",
+      "tags": [
+        "attraction",
+        "entertainment",
+        "amusement park",
+        "theme park",
+        "funfair"
+      ],
+      "aliases": [],
+      "source": "lucide"
+    },
+    {
+      "name": "route",
+      "category": "transport",
+      "tags": [
+        "path",
+        "journey",
+        "planner",
+        "points",
+        "stops",
+        "stations"
+      ],
+      "aliases": [
+        "journey"
+      ],
+      "source": "lucide"
+    },
+    {
       "name": "router",
       "category": "tech",
       "tags": [
@@ -2695,6 +4586,48 @@
         "network",
         "internet",
         "connectivity"
+      ],
+      "aliases": [],
+      "source": "lucide"
+    },
+    {
+      "name": "rss",
+      "category": "media",
+      "tags": [
+        "feed",
+        "subscribe",
+        "news",
+        "updates",
+        "notifications",
+        "content",
+        "blog",
+        "articles",
+        "broadcast",
+        "syndication",
+        "reader",
+        "channels",
+        "posts",
+        "publishing",
+        "digest",
+        "alert",
+        "following",
+        "inbox",
+        "newsletter",
+        "weblog",
+        "podcast"
+      ],
+      "aliases": [],
+      "source": "lucide"
+    },
+    {
+      "name": "rugby-ball",
+      "category": "sport",
+      "tags": [
+        "rugby",
+        "football",
+        "ball",
+        "goal",
+        "sport"
       ],
       "aliases": [],
       "source": "lucide"
@@ -2724,6 +4657,55 @@
         "stationery",
         "measure",
         "geometry"
+      ],
+      "aliases": [],
+      "source": "lucide"
+    },
+    {
+      "name": "sailboat",
+      "category": "transport",
+      "tags": [
+        "ship",
+        "boat",
+        "harbor",
+        "harbour",
+        "dock"
+      ],
+      "aliases": [
+        "boat"
+      ],
+      "source": "lucide"
+    },
+    {
+      "name": "salad",
+      "category": "food",
+      "tags": [
+        "food",
+        "vegetarian",
+        "dish",
+        "restaurant",
+        "course",
+        "meal",
+        "side",
+        "vegetables",
+        "health"
+      ],
+      "aliases": [
+        "lettuce",
+        "tomato"
+      ],
+      "source": "lucide"
+    },
+    {
+      "name": "sandwich",
+      "category": "food",
+      "tags": [
+        "food",
+        "snack",
+        "dish",
+        "restaurant",
+        "lunch",
+        "meal"
       ],
       "aliases": [],
       "source": "lucide"
@@ -2765,7 +4747,9 @@
         "fairness",
         "weigh"
       ],
-      "aliases": [],
+      "aliases": [
+        "legal"
+      ],
       "source": "lucide"
     },
     {
@@ -2795,6 +4779,39 @@
         "homework",
         "assignment",
         "exam"
+      ],
+      "aliases": [],
+      "source": "lucide"
+    },
+    {
+      "name": "scissors",
+      "category": "home",
+      "tags": [
+        "cut",
+        "snip",
+        "chop",
+        "stationery",
+        "crafts"
+      ],
+      "aliases": [
+        "sewing"
+      ],
+      "source": "lucide"
+    },
+    {
+      "name": "scooter",
+      "category": "transport",
+      "tags": [
+        "vehicle",
+        "drive",
+        "trip",
+        "journey",
+        "transport",
+        "electric",
+        "ride",
+        "urban",
+        "commute",
+        "speed"
       ],
       "aliases": [],
       "source": "lucide"
@@ -2930,6 +4947,58 @@
       "source": "lucide"
     },
     {
+      "name": "shield",
+      "category": "sport",
+      "tags": [
+        "cybersecurity",
+        "secure",
+        "safety",
+        "protection",
+        "guardian",
+        "armored",
+        "armoured",
+        "defense",
+        "defence",
+        "defender",
+        "block",
+        "threat",
+        "prevention",
+        "antivirus",
+        "vigilance",
+        "vigilant",
+        "detection",
+        "scan",
+        "find",
+        "strength",
+        "strong",
+        "tough",
+        "invincible",
+        "invincibility",
+        "invulnerable",
+        "undamaged",
+        "audit",
+        "admin",
+        "verification",
+        "crest",
+        "bravery",
+        "knight",
+        "foot soldier",
+        "infantry",
+        "trooper",
+        "pawn",
+        "battle",
+        "war",
+        "military",
+        "army",
+        "cadet",
+        "scout"
+      ],
+      "aliases": [
+        "police"
+      ],
+      "source": "lucide"
+    },
+    {
       "name": "shield-check",
       "category": "tech",
       "tags": [
@@ -2990,6 +5059,73 @@
         "safe",
         "trust"
       ],
+      "aliases": [
+        "protection",
+        "safety",
+        "verification"
+      ],
+      "source": "lucide"
+    },
+    {
+      "name": "ship",
+      "category": "transport",
+      "tags": [
+        "boat",
+        "knots",
+        "nautical mile",
+        "maritime",
+        "sailing",
+        "yacht",
+        "cruise",
+        "ocean liner",
+        "tanker",
+        "vessel",
+        "navy",
+        "trip",
+        "releases"
+      ],
+      "aliases": [],
+      "source": "lucide"
+    },
+    {
+      "name": "shirt",
+      "category": "home",
+      "tags": [
+        "t-shirt",
+        "shopping",
+        "store",
+        "clothing",
+        "clothes"
+      ],
+      "aliases": [
+        "textile"
+      ],
+      "source": "lucide"
+    },
+    {
+      "name": "shopping-bag",
+      "category": "home",
+      "tags": [
+        "ecommerce",
+        "cart",
+        "purchase",
+        "store"
+      ],
+      "aliases": [],
+      "source": "lucide"
+    },
+    {
+      "name": "shopping-basket",
+      "category": "home",
+      "tags": [
+        "cart",
+        "e-commerce",
+        "store",
+        "purchase",
+        "products",
+        "items",
+        "ingredients"
+      ],
       "aliases": [],
       "source": "lucide"
     },
@@ -3015,6 +5151,19 @@
       "source": "lucide"
     },
     {
+      "name": "shower-head",
+      "category": "home",
+      "tags": [
+        "shower",
+        "bath",
+        "bathroom",
+        "amenities",
+        "services"
+      ],
+      "aliases": [],
+      "source": "lucide"
+    },
+    {
       "name": "sigma",
       "category": "data",
       "tags": [
@@ -3027,6 +5176,29 @@
         "summation",
         "total",
         "statistics"
+      ],
+      "aliases": [],
+      "source": "lucide"
+    },
+    {
+      "name": "signpost",
+      "category": "transport",
+      "tags": [
+        "navigation",
+        "direction",
+        "arrow",
+        "wayfinding",
+        "guide",
+        "location",
+        "pointer",
+        "route",
+        "indicator",
+        "marker",
+        "bidirectional",
+        "left",
+        "right",
+        "east",
+        "west"
       ],
       "aliases": [],
       "source": "lucide"
@@ -3050,6 +5222,20 @@
       "source": "lucide"
     },
     {
+      "name": "snail",
+      "category": "nature",
+      "tags": [
+        "animal",
+        "insect",
+        "slow",
+        "speed",
+        "delicacy",
+        "spiral"
+      ],
+      "aliases": [],
+      "source": "lucide"
+    },
+    {
       "name": "snowflake",
       "category": "nature",
       "tags": [
@@ -3061,6 +5247,73 @@
         "ice",
         "frozen",
         "cool"
+      ],
+      "aliases": [
+        "ice"
+      ],
+      "source": "lucide"
+    },
+    {
+      "name": "sofa",
+      "category": "home",
+      "tags": [
+        "armchair",
+        "furniture",
+        "leisure",
+        "lounge",
+        "loveseat",
+        "couch"
+      ],
+      "aliases": [
+        "couch"
+      ],
+      "source": "lucide"
+    },
+    {
+      "name": "soup",
+      "category": "food",
+      "tags": [
+        "food",
+        "dish",
+        "restaurant",
+        "course",
+        "meal",
+        "bowl",
+        "starter"
+      ],
+      "aliases": [],
+      "source": "lucide"
+    },
+    {
+      "name": "speaker",
+      "category": "media",
+      "tags": [
+        "sound",
+        "audio",
+        "music",
+        "tweeter",
+        "subwoofer",
+        "bass",
+        "production",
+        "producer",
+        "dj"
+      ],
+      "aliases": [],
+      "source": "lucide"
+    },
+    {
+      "name": "sport-shoe",
+      "category": "sport",
+      "tags": [
+        "footwear",
+        "sports",
+        "running",
+        "athletic",
+        "shoe",
+        "sneaker",
+        "training",
+        "exercise",
+        "fitness"
       ],
       "aliases": [],
       "source": "lucide"
@@ -3083,7 +5336,9 @@
         "new",
         "start"
       ],
-      "aliases": [],
+      "aliases": [
+        "plant"
+      ],
       "source": "lucide"
     },
     {
@@ -3100,6 +5355,23 @@
       "aliases": [
         "function-square"
       ],
+      "source": "lucide"
+    },
+    {
+      "name": "squirrel",
+      "category": "nature",
+      "tags": [
+        "animal",
+        "rodent",
+        "pet",
+        "pest",
+        "nuts",
+        "retrieve",
+        "updates",
+        "storage",
+        "stash"
+      ],
+      "aliases": [],
       "source": "lucide"
     },
     {
@@ -3131,7 +5403,10 @@
         "health",
         "diagnosis"
       ],
-      "aliases": [],
+      "aliases": [
+        "doctor",
+        "medical"
+      ],
       "source": "lucide"
     },
     {
@@ -3178,7 +5453,37 @@
         "beginning",
         "new day"
       ],
-      "aliases": [],
+      "aliases": [
+        "morning"
+      ],
+      "source": "lucide"
+    },
+    {
+      "name": "swords",
+      "category": "sport",
+      "tags": [
+        "battle",
+        "challenge",
+        "combat",
+        "conflict",
+        "crossed",
+        "duel",
+        "faction",
+        "fantasy",
+        "game",
+        "melee",
+        "medieval",
+        "opponent",
+        "rivalry",
+        "rpg",
+        "versus",
+        "weapon",
+        "war",
+        "warrior"
+      ],
+      "aliases": [
+        "war"
+      ],
       "source": "lucide"
     },
     {
@@ -3228,7 +5533,9 @@
         "focus",
         "objective"
       ],
-      "aliases": [],
+      "aliases": [
+        "bullseye"
+      ],
       "source": "lucide"
     },
     {
@@ -3249,6 +5556,29 @@
         "science",
         "observation"
       ],
+      "aliases": [
+        "observation"
+      ],
+      "source": "lucide"
+    },
+    {
+      "name": "tent",
+      "category": "sport",
+      "tags": [
+        "tipi",
+        "teepee",
+        "wigwam",
+        "lodge",
+        "camping",
+        "campsite",
+        "holiday",
+        "retreat",
+        "nomadic",
+        "native american",
+        "indian",
+        "wilderness",
+        "outdoors"
+      ],
       "aliases": [],
       "source": "lucide"
     },
@@ -3264,7 +5594,9 @@
         "cli",
         "script"
       ],
-      "aliases": [],
+      "aliases": [
+        "console"
+      ],
       "source": "lucide"
     },
     {
@@ -3284,6 +5616,20 @@
         "science",
         "laboratory",
         "sample"
+      ],
+      "aliases": [],
+      "source": "lucide"
+    },
+    {
+      "name": "theater",
+      "category": "media",
+      "tags": [
+        "theater",
+        "theatre",
+        "entertainment",
+        "podium",
+        "stage",
+        "musical"
       ],
       "aliases": [],
       "source": "lucide"
@@ -3335,6 +5681,45 @@
       "source": "lucide"
     },
     {
+      "name": "ticket",
+      "category": "transport",
+      "tags": [
+        "entry",
+        "pass",
+        "voucher",
+        "event",
+        "concert",
+        "show",
+        "perforated",
+        "dashed"
+      ],
+      "aliases": [],
+      "source": "lucide"
+    },
+    {
+      "name": "timer",
+      "category": "sport",
+      "tags": [
+        "time",
+        "timer",
+        "stopwatch"
+      ],
+      "aliases": [],
+      "source": "lucide"
+    },
+    {
+      "name": "toilet",
+      "category": "home",
+      "tags": [
+        "toilet",
+        "potty",
+        "bathroom",
+        "washroom"
+      ],
+      "aliases": [],
+      "source": "lucide"
+    },
+    {
       "name": "tornado",
       "category": "nature",
       "tags": [
@@ -3349,6 +5734,118 @@
       "source": "lucide"
     },
     {
+      "name": "toy-brick",
+      "category": "home",
+      "tags": [
+        "lego",
+        "block",
+        "addon",
+        "plugin",
+        "integration"
+      ],
+      "aliases": [],
+      "source": "lucide"
+    },
+    {
+      "name": "tractor",
+      "category": "transport",
+      "tags": [
+        "farming",
+        "farmer",
+        "ranch",
+        "harvest",
+        "equipment",
+        "vehicle"
+      ],
+      "aliases": [],
+      "source": "lucide"
+    },
+    {
+      "name": "traffic-cone",
+      "category": "transport",
+      "tags": [
+        "roadworks",
+        "tarmac",
+        "safety",
+        "block"
+      ],
+      "aliases": [],
+      "source": "lucide"
+    },
+    {
+      "name": "train-front",
+      "category": "transport",
+      "tags": [
+        "railway",
+        "metro",
+        "subway",
+        "underground",
+        "high-speed",
+        "bullet",
+        "fast",
+        "track",
+        "line"
+      ],
+      "aliases": [
+        "station",
+        "train"
+      ],
+      "source": "lucide"
+    },
+    {
+      "name": "train-track",
+      "category": "transport",
+      "tags": [
+        "railway",
+        "line",
+        "rail",
+        "railroad"
+      ],
+      "aliases": [],
+      "source": "lucide"
+    },
+    {
+      "name": "tram-front",
+      "category": "transport",
+      "tags": [
+        "railway",
+        "metro",
+        "subway",
+        "underground",
+        "track",
+        "line",
+        "tourism"
+      ],
+      "aliases": [],
+      "source": "lucide"
+    },
+    {
+      "name": "trash",
+      "category": "home",
+      "tags": [
+        "empty",
+        "deletion",
+        "cleanup",
+        "junk",
+        "clear",
+        "garbage",
+        "delete",
+        "remove",
+        "bin",
+        "waste",
+        "recycle",
+        "discard",
+        "binoculars",
+        "rubbish"
+      ],
+      "aliases": [
+        "remove",
+        "trash-2",
+        "waste"
+      ],
+      "source": "lucide"
+    },
+    {
       "name": "tree-deciduous",
       "category": "nature",
       "tags": [
@@ -3360,6 +5857,20 @@
         "environment"
       ],
       "aliases": [],
+      "source": "lucide"
+    },
+    {
+      "name": "tree-palm",
+      "category": "places",
+      "tags": [
+        "vacation",
+        "leisure",
+        "island"
+      ],
+      "aliases": [
+        "holiday",
+        "palmtree"
+      ],
       "source": "lucide"
     },
     {
@@ -3423,6 +5934,7 @@
       ],
       "aliases": [
         "alert-triangle",
+        "danger",
         "warning"
       ],
       "source": "lucide"
@@ -3467,7 +5979,92 @@
         "transport",
         "supply chain"
       ],
+      "aliases": [
+        "delivery",
+        "logistics",
+        "transport"
+      ],
+      "source": "lucide"
+    },
+    {
+      "name": "turtle",
+      "category": "nature",
+      "tags": [
+        "animal",
+        "pet",
+        "tortoise",
+        "slow",
+        "speed"
+      ],
       "aliases": [],
+      "source": "lucide"
+    },
+    {
+      "name": "tv",
+      "category": "media",
+      "tags": [
+        "television",
+        "stream",
+        "display",
+        "widescreen",
+        "high-definition",
+        "hd",
+        "1080p",
+        "4k",
+        "8k",
+        "smart",
+        "digital",
+        "video",
+        "entertainment",
+        "showtime",
+        "channels",
+        "terrestrial",
+        "satellite",
+        "cable",
+        "broadcast",
+        "live",
+        "frequency",
+        "tune",
+        "scan",
+        "aerial",
+        "receiver",
+        "transmission",
+        "signal",
+        "connection",
+        "connectivity"
+      ],
+      "aliases": [
+        "television"
+      ],
+      "source": "lucide"
+    },
+    {
+      "name": "umbrella",
+      "category": "home",
+      "tags": [
+        "rain",
+        "weather",
+        "insurance",
+        "shelter"
+      ],
+      "aliases": [],
+      "source": "lucide"
+    },
+    {
+      "name": "university",
+      "category": "places",
+      "tags": [
+        "building",
+        "education",
+        "childhood",
+        "school",
+        "college",
+        "academy",
+        "institute"
+      ],
+      "aliases": [
+        "school-2"
+      ],
       "source": "lucide"
     },
     {
@@ -3482,6 +6079,7 @@
         "customer"
       ],
       "aliases": [
+        "head",
         "person"
       ],
       "source": "lucide"
@@ -3549,8 +6147,59 @@
         "customers"
       ],
       "aliases": [
+        "community",
         "team"
       ],
+      "source": "lucide"
+    },
+    {
+      "name": "utensils",
+      "category": "food",
+      "tags": [
+        "fork",
+        "knife",
+        "cutlery",
+        "flatware",
+        "tableware",
+        "silverware",
+        "food",
+        "restaurant",
+        "meal",
+        "breakfast",
+        "dinner",
+        "supper"
+      ],
+      "aliases": [
+        "dinner",
+        "eat",
+        "fork-knife",
+        "meal",
+        "restaurant"
+      ],
+      "source": "lucide"
+    },
+    {
+      "name": "van",
+      "category": "transport",
+      "tags": [
+        "minivan",
+        "cart",
+        "wagon",
+        "truck",
+        "lorry",
+        "trailer",
+        "camper",
+        "vehicle",
+        "drive",
+        "trip",
+        "journey",
+        "van",
+        "transport",
+        "carriage",
+        "delivery",
+        "travel"
+      ],
+      "aliases": [],
       "source": "lucide"
     },
     {
@@ -3572,6 +6221,21 @@
         ")",
         "function",
         "math"
+      ],
+      "aliases": [],
+      "source": "lucide"
+    },
+    {
+      "name": "video",
+      "category": "media",
+      "tags": [
+        "camera",
+        "movie",
+        "film",
+        "recording",
+        "motion picture",
+        "camcorder",
+        "reel"
       ],
       "aliases": [],
       "source": "lucide"
@@ -3605,6 +6269,51 @@
       "source": "lucide"
     },
     {
+      "name": "volleyball",
+      "category": "sport",
+      "tags": [
+        "beach",
+        "sand",
+        "net",
+        "holiday",
+        "vacation",
+        "summer",
+        "soccer",
+        "football",
+        "futbol",
+        "kick",
+        "pitch",
+        "goal",
+        "score",
+        "bounce",
+        "leather",
+        "wool",
+        "yarn",
+        "knitting",
+        "sewing",
+        "thread",
+        "embroidery",
+        "textile"
+      ],
+      "aliases": [],
+      "source": "lucide"
+    },
+    {
+      "name": "volume-2",
+      "category": "media",
+      "tags": [
+        "music",
+        "sound",
+        "speaker"
+      ],
+      "aliases": [
+        "audio",
+        "noise",
+        "sound"
+      ],
+      "source": "lucide"
+    },
+    {
       "name": "wallet",
       "category": "business",
       "tags": [
@@ -3614,6 +6323,49 @@
         "payment",
         "savings",
         "budget"
+      ],
+      "aliases": [],
+      "source": "lucide"
+    },
+    {
+      "name": "warehouse",
+      "category": "places",
+      "tags": [
+        "storage",
+        "storehouse",
+        "depot",
+        "depository",
+        "repository",
+        "stockroom",
+        "logistics",
+        "building"
+      ],
+      "aliases": [],
+      "source": "lucide"
+    },
+    {
+      "name": "washing-machine",
+      "category": "home",
+      "tags": [
+        "tumble dryer",
+        "amenities",
+        "electronics",
+        "cycle",
+        "clothes",
+        "rinse",
+        "spin",
+        "drum"
+      ],
+      "aliases": [],
+      "source": "lucide"
+    },
+    {
+      "name": "watch",
+      "category": "home",
+      "tags": [
+        "clock",
+        "time",
+        "wristwatch"
       ],
       "aliases": [],
       "source": "lucide"
@@ -3636,8 +6388,70 @@
         "signal"
       ],
       "aliases": [
+        "frequency",
+        "lake",
+        "ocean",
+        "river",
+        "sea",
+        "wave",
         "waves"
       ],
+      "source": "lucide"
+    },
+    {
+      "name": "waves-ladder",
+      "category": "sport",
+      "tags": [
+        "swimming",
+        "water",
+        "pool",
+        "lifeguard",
+        "ocean",
+        "🌊",
+        "🏊‍♂️",
+        "🏊‍♀️",
+        "🏊",
+        "🥽"
+      ],
+      "aliases": [],
+      "source": "lucide"
+    },
+    {
+      "name": "wheat",
+      "category": "food",
+      "tags": [
+        "corn",
+        "cereal",
+        "grain",
+        "gluten"
+      ],
+      "aliases": [],
+      "source": "lucide"
+    },
+    {
+      "name": "whistle",
+      "category": "sport",
+      "tags": [
+        "alert",
+        "signal",
+        "sound",
+        "blow",
+        "noise",
+        "coach",
+        "trainer",
+        "referee",
+        "gym",
+        "game",
+        "training",
+        "sports",
+        "traffic cops",
+        "police",
+        "lifeguard",
+        "safety",
+        "rescue",
+        "emergency"
+      ],
+      "aliases": [],
       "source": "lucide"
     },
     {
@@ -3652,7 +6466,9 @@
         "online",
         "connectivity"
       ],
-      "aliases": [],
+      "aliases": [
+        "connectivity"
+      ],
       "source": "lucide"
     },
     {
@@ -3665,6 +6481,22 @@
         "breeze",
         "wind energy",
         "air flow"
+      ],
+      "aliases": [],
+      "source": "lucide"
+    },
+    {
+      "name": "wine",
+      "category": "food",
+      "tags": [
+        "alcohol",
+        "beverage",
+        "bar",
+        "drink",
+        "glass",
+        "sommelier",
+        "vineyard",
+        "winery"
       ],
       "aliases": [],
       "source": "lucide"
@@ -3687,6 +6519,25 @@
         "steps"
       ],
       "aliases": [],
+      "source": "lucide"
+    },
+    {
+      "name": "wrench",
+      "category": "home",
+      "tags": [
+        "account",
+        "settings",
+        "spanner",
+        "diy",
+        "toolbox",
+        "build",
+        "construction"
+      ],
+      "aliases": [
+        "service",
+        "services",
+        "tool"
+      ],
       "source": "lucide"
     },
     {
@@ -3728,7 +6579,10 @@
         "instant",
         "electric"
       ],
-      "aliases": [],
+      "aliases": [
+        "electric",
+        "fast"
+      ],
       "source": "lucide"
     }
   ]

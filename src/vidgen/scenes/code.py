@@ -1,8 +1,8 @@
 """``code``: a syntax-highlighted listing (Manim's ``Code``) with per-beat line highlights."""
 
+import logging
 import re
-from collections.abc import Callable, Iterator
-from contextlib import contextmanager
+from collections.abc import Callable, Iterable
 from functools import lru_cache
 from typing import Any
 
@@ -10,7 +10,21 @@ import numpy as np
 
 from vidgen.api import *
 
+log = logging.getLogger("vidgen.scenes")
+
 LineSpec = int | str | list[int]
+
+
+def warn_placeholders(scene_id: str, fields: Iterable[tuple[str, list[tuple[int, str]]]]) -> None:
+    """Log one warning naming each placeholder's emoji and where it is; ``fields``: the config
+    field and the placeholders :func:`drawable_text` found in it."""
+    places: dict[str, list[str]] = {}
+    for field, placeholders in fields:
+        for line, emoji in dict.fromkeys(placeholders):
+            places.setdefault(emoji, []).append(f"{field} line {line}")
+    if places:
+        found = "; ".join(f"{emoji} ({', '.join(where)})" for emoji, where in places.items())
+        log.warning("scene '%s': drawn as □, as a listing cannot show it: %s", scene_id, found)
 
 
 def parse_line_spec(spec: LineSpec) -> list[int]:
@@ -94,21 +108,6 @@ def mono_metrics(font: str) -> tuple[float, float]:
         sample = Paragraph("M" * 10, "M" * 30, font=font, font_size=48, line_spacing=0.5, disable_ligatures=True)
     advance = (sample[1].width - sample[0].width) / 20 / 48
     return float(advance), float(abs(sample[0].get_y() - sample[1].get_y()) / 48)
-
-
-@contextmanager
-def text_canvas(lines: list[str], size: float) -> Iterator[None]:
-    """Manim draws text with Pango on a canvas of the output's pixel size and clips what does not
-    fit (its glyph check then fails: about 60 lines of 24 pt code at 854x480, 9 at 160x90). This
-    enlarges the canvas while a listing of ``lines`` at ``size`` points is built."""
-    width, height = config.pixel_width, config.pixel_height
-    longest = max((len(line) for line in lines), default=1)
-    config.pixel_width = max(width, int(60 + 0.15 * size * longest))
-    config.pixel_height = max(height, int(60 + 0.5 * size * (len(lines) + 2)))
-    try:
-        yield
-    finally:
-        config.pixel_width, config.pixel_height = width, height
 
 
 def size_for_columns(font: str, columns: int, width: float, digits: int = 0, padding: float = 0.0) -> float:
@@ -306,8 +305,8 @@ class CodeListing(NarratedScene):
         text = params.code
         if text is None:
             try:
-                text = current_project().asset(params.path).read_text(encoding="utf-8")
-            except (VidgenError, OSError, UnicodeDecodeError):
+                text = current_project().asset_text(params.path)
+            except (VidgenError, OSError):
                 return []
         return text.rstrip("\n").split("\n")
 
@@ -342,7 +341,7 @@ class CodeListing(NarratedScene):
         """Code file in the project; give exactly one of code / path."""
         language: str | None = None
         """Pygments lexer name; default: from the file name, else python."""
-        title: TranslatableStr = ""
+        title: TranslatableWords = ""
         """Window title."""
         highlight: list[LineSpec] = []
         """Entry i applies at beat i: 3, '2-4', '1, 5-6' or [1, 4] (1-based lines)."""
@@ -395,8 +394,8 @@ class CodeListing(NarratedScene):
             if not path.is_file():
                 return problems + [f"path: file not found: {params.path} (looked for {path})"]
             try:
-                params._check_lines(path.read_text(encoding="utf-8"))
-            except (ValueError, UnicodeDecodeError) as exc:
+                params._check_lines(project.asset_text(params.path))
+            except (ValueError, VidgenError) as exc:
                 problems.append(f"path: {exc}")
         return problems
 
@@ -405,14 +404,15 @@ class CodeListing(NarratedScene):
         problems = type(self).validate_project(p, self.project)
         if problems:
             raise VidgenError(f"scene '{self.spec.id}': {problems[0]}")
-        text = p.code if p.code is not None else self.project.asset(p.path).read_text(encoding="utf-8")
-        text = text.rstrip("\n")
+        text = p.code if p.code is not None else self.project.asset_text(p.path)
+        text, placeholders = drawable_text(text)
+        warn_placeholders(self.spec.id, [("code", placeholders)])
         body = self.safe_area
         title = None
         if p.title:
             title = chart_title(p.title, size="heading", area=self.safe_area)   # header band, 1.3x in a vertical frame
             body = body.below(title, gap=0.45)
-        listing, groups = self._fit_listing(text.expandtabs(4).split("\n"), lexer_name(p.language, p.path), body)
+        listing, groups = self._fit_listing(text.rstrip("\n").expandtabs(4).split("\n"), lexer_name(p.language, p.path), body)
         place(listing, body, fit="none", align="center")
         wrapped = len(groups) != len(listing.code_lines)
 
@@ -526,7 +526,7 @@ class CodeListing(NarratedScene):
             for rows_lexed, lines in zip(lexed, versions):
                 rows, rows_of = wrap_runs(rows_lexed, columns) if columns else (rows_lexed, [[i] for i in range(len(lines))])
                 shown = ["".join(t for t, _ in row) for row in rows]
-                listings.append((self._listing(shown, rows, size, numbered=numbered), shown))
+                listings.append((self._listing(shown, rows, size, rows_of, numbered=numbered), shown))
                 groups.append(rows_of)
                 longest = max(longest, max(len(line) for line in shown))
             by_width = body.width / max(listing.width for listing, _ in listings)
@@ -543,11 +543,12 @@ class CodeListing(NarratedScene):
             out.append(listing.scale(scale))
         return out, groups
 
-    def _listing(self, shown: list[str], rows: list[list[Run]], size: float, *, numbered: bool | None = None) -> Code:
-        """The listing of the (wrapped) lines ``shown``, coloured by their lexed ``rows``."""
+    def _listing(self, shown: list[str], rows: list[list[Run]], size: float, groups: list[list[int]], *, numbered: bool | None = None) -> Code:
+        """The listing of the (wrapped) lines ``shown``, coloured by their lexed ``rows``;
+        ``groups``: per original line, the indices of its lines in ``shown``."""
         style = self.params.style or self.theme.code_style
         with text_canvas(shown, size):
-            listing = self._code("\n".join(shown), style, size, numbered=numbered)
+            listing = build_code(self.spec.id, lambda text: self._code(text, style, size, numbered=numbered), shown, groups)
         paint_code(listing.code_lines, rows, style)
         return listing
 
@@ -567,6 +568,24 @@ class CodeListing(NarratedScene):
             },
             paragraph_config={"font": self._font, "font_size": size},
         )
+
+
+def build_code(scene_id: str, build: Callable[[str], Code], shown: list[str], groups: list[list[int]], first: int = 1) -> Code:
+    """``build`` of the lines ``shown``. When Manim cannot draw them, a :class:`VidgenError` names
+    the first line at fault by its original number (``groups`` as in :func:`wrap_runs`, from ``first``)."""
+    try:
+        return build("\n".join(shown))
+    except ValueError:
+        for number, group in enumerate(groups, first):
+            for line in (shown[row] for row in group if shown[row].strip()):
+                try:
+                    build(line)
+                except ValueError as error:
+                    raise VidgenError(
+                        f"scene '{scene_id}': line {number} of the listing cannot be drawn with one glyph per character "
+                        f"(joined scripts such as Arabic or Devanagari cannot): {line.strip()!r}"
+                    ) from error
+        raise
 
 
 def renumber(scene: NarratedScene, listing: Code, groups: list[list[int]], size: float, font: str, first: int = 1) -> None:

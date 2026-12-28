@@ -152,7 +152,7 @@ class PathwayScene(PathwayPlay, NarratedScene):
     mid_still_actions = frozenset({"signal", "inhibit", "knockout", "drug", "amplify"})
 
     class Params(SceneParams):
-        title: TranslatableStr = ""
+        title: TranslatableWords = ""
         """Title (in the header band at the top)."""
         template: Literal["gpcr_camp_pka", "rtk_ras_mapk", "pi3k_akt"] | None = None
         """A built-in pathway to start from: gpcr_camp_pka (glucagon → GCGR → Gαs → adenylyl cyclase → cAMP → PKA → CREB → PCK1, PDE4), rtk_ras_mapk (EGF → EGFR → Grb2/SOS → Ras → Raf → MEK → ERK → Elk-1 → FOS, RasGAP, ERK ⊣ SOS), pi3k_akt (RTK → PI3K → PIP3 ⊣ PTEN → PDK1/mTORC2 → Akt ⊣ TSC2 ⊣ Rheb → mTORC1; ⊣ GSK3β, ⊣ FOXO)."""

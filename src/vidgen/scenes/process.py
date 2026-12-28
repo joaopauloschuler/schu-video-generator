@@ -8,6 +8,8 @@ import numpy as np
 
 from vidgen.api import *
 
+from .process_circle import Card, Ring, arc_to_next, crowding, largest_ring, text_is_clear
+
 log = logging.getLogger("vidgen.scenes")
 
 
@@ -17,11 +19,11 @@ class ProcessStage(SceneParams):
     also_accepts = (str,)
     text_shorthand = {str: "text"}
 
-    label: TranslatableStr = Field(min_length=1)
+    label: TranslatableWords = Field(min_length=1)
     """Name of the stage (short; wrapped to fit the card)."""
     icon: IconName | None = None
     """Optional icon on the stage's card."""
-    text: TranslatableStr = ""
+    text: TranslatableWords = ""
     """Optional detail line under the label, smaller and dimmer."""
 
     @model_validator(mode="before")
@@ -70,6 +72,20 @@ def _trim(points: list[np.ndarray], length: float) -> list[np.ndarray]:
     return out
 
 
+def arrow_along(points: list[np.ndarray], color: str, u: float) -> VGroup:
+    """``VGroup(line, tip)`` along ``points`` with a filled arrowhead ending on the last."""
+    tip_length = float(np.clip(0.2 * u, 0.14, 0.24))
+    end = points[-1]
+    tangent = end - points[-2]
+    tangent = tangent / max(float(np.linalg.norm(tangent)), 1e-9)
+    line = rounded_path(_trim(points, tip_length * 0.9), 0.22)
+    line.set_stroke(color, width=3).set_fill(opacity=0)
+    side = np.array([-tangent[1], tangent[0], 0.0])
+    tip = Polygon(end, end - tangent * tip_length + side * tip_length * 0.5, end - tangent * tip_length - side * tip_length * 0.5)
+    tip.set_fill(color, opacity=1).set_stroke(color, width=1)
+    return VGroup(line, tip)
+
+
 class _Geometry(NamedTuple):
     """One planned layout (see ``Process._geometry``)."""
 
@@ -85,6 +101,9 @@ class _Geometry(NamedTuple):
     gap: float
     lane: float
     leads: tuple[float, float]
+    #: Only in a circle: the ellipse the cards stand on, and the wrap width of ``center``.
+    ring: Ring | None = None
+    center_width: float = 0.0
 
     @property
     def fits(self) -> bool:
@@ -94,24 +113,25 @@ class _Geometry(NamedTuple):
 @scene("process")
 class Process(NarratedScene):
     """A pipeline of 2-8 stages, left to right in 16:9 (two rows, snaking, for many stages) and
-    top to bottom in 9:16. Each step reveals the next stage: the connector into it grows while a
+    top to bottom in 9:16, or on a ring with ``layout: circle`` (a cycle, with an optional text in
+    its ``center``). Each step reveals the next stage: the connector into it grows while a
     token travels along it, and the stage becomes the active one (outline and icon in
     ``active_color``). ``loop`` adds a last step: an arrow back to the first stage, which the
     token follows. ``reveal: all`` shows the whole pipeline in beat 1 and then only moves the
     token, one stage per step.
 
-    Action targets: ``heading``, ``input``, ``stage<N>`` (1-based), ``stage:<label>``,
+    Action targets: ``heading``, ``input``, ``center``, ``stage<N>`` (1-based), ``stage:<label>``,
     ``connector<N>`` (from stage N to N+1), ``loop``, ``output``, ``token``.
     """
 
     outro = 0.5
-    target_patterns = ("heading", "input", "stage<N>", "stage:<label>", "connector<N>", "loop", "output", "token")
+    target_patterns = ("heading", "input", "center", "stage<N>", "stage:<label>", "connector<N>", "loop", "output", "token")
 
     @classmethod
     def target_names(cls, params: Any) -> list[str]:
-        """Those the pipeline has, in this order: ``heading``, ``input``, ``stage<N>`` and
-        ``stage:<label>`` per stage, ``connector<N>``, ``loop``, ``output``, ``token``."""
-        names = (["heading"] if params.heading else []) + (["input"] if params.input else [])
+        """Those the pipeline has, in this order: ``heading``, ``input``, ``center``, ``stage<N>``
+        and ``stage:<label>`` per stage, ``connector<N>``, ``loop``, ``output``, ``token``."""
+        names = (["heading"] if params.heading else []) + (["input"] if params.input else []) + (["center"] if params.center else [])
         for i, stage in enumerate(params.stages, start=1):
             names += [f"stage{i}", f"stage:{stage.label}"]
         names += [f"connector{i}" for i in range(1, len(params.stages))]
@@ -121,25 +141,27 @@ class Process(NarratedScene):
     class Params(SceneParams):
         stages: list[ProcessStage] = Field(min_length=2, max_length=8)
         """The stages in order: a label, or {label, icon?, text?} (2-8; 3-5 read best)."""
-        heading: TranslatableStr = ""
+        heading: TranslatableWords = ""
         """Optional heading above the pipeline."""
-        layout: Literal["auto", "row", "snake", "column"] = "auto"
-        """row: left to right; snake: two rows, the second running back; column: top to bottom. auto: column in portrait, else a row (snake when that keeps the text clearly larger)."""
+        layout: Literal["auto", "row", "snake", "column", "circle"] = "auto"
+        """row: left to right; snake: two rows, the second running back; column: top to bottom; circle: a cycle on a ring, clockwise from the top (always a loop). auto: column in portrait, else a row (snake when that keeps the text clearly larger)."""
         reveal: Literal["per_beat", "all"] = "per_beat"
         """per_beat: one stage per step, the token following; all: the whole pipeline in step 1, then the token moves one stage per step."""
         loop: bool = False
-        """Draw an arrow from the last stage back to the first (a cycle); the token follows it in a last step."""
-        loop_label: TranslatableStr = ""
+        """Draw an arrow from the last stage back to the first (a cycle); the token follows it in a last step. layout: circle always has it."""
+        loop_label: TranslatableWords = ""
         """Optional text on the loop arrow ('repeat', 'next batch')."""
-        input: TranslatableStr = ""
+        center: TranslatableWords = ""
+        """Optional text in the middle of the ring (needs layout: circle)."""
+        input: TranslatableWords = ""
         """Optional label before the first stage (what goes in), with an arrow into it."""
-        output: TranslatableStr = ""
+        output: TranslatableWords = ""
         """Optional label after the last stage (what comes out), with an arrow from it."""
         token: bool = True
         """Show the moving token (a dot) that travels from stage to stage."""
         token_icon: IconName | None = None
         """Draw the token as this icon in a small disc instead of a dot."""
-        token_label: TranslatableStr = ""
+        token_label: TranslatableWords = ""
         """Optional short tag that travels with the token ('order', 'request')."""
         stage_color: ThemeColor = "primary"
         """Stage outlines and icons."""
@@ -173,11 +195,27 @@ class Process(NarratedScene):
                 if stage.label in seen:
                     raise ValueError(f"stages[{i}]: label {stage.label!r} is used by stages[{seen[stage.label]}] too; stage labels must differ (they name the targets stage:<label>)")
                 seen[stage.label] = i
+            if self.layout == "circle":
+                self._as_circle()
+            elif self.center:
+                raise ValueError("center needs layout: circle")
             if self.loop_label and not self.loop:
                 raise ValueError("loop_label needs loop: true")
             if (self.token_icon or self.token_label) and not self.token:
                 raise ValueError("token_icon and token_label need token: true")
             return self
+
+        def _as_circle(self) -> None:
+            """Check what a ring has no room or meaning for, and close the cycle."""
+            if self.input or self.output:
+                raise ValueError("input and output do not go with layout: circle (a cycle has no start or end); use layout: row")
+            if not self.loop and "loop" in self.model_fields_set:
+                raise ValueError("layout: circle is a cycle: leave out loop: false")
+            if self.loop_label:
+                raise ValueError("loop_label does not go with layout: circle; write the text in center")
+            if self.token_label:
+                raise ValueError("token_label does not go with layout: circle (no room beside the cards)")
+            self.loop = True
 
     #: In a vertical frame the heading grows by this factor (as in ``bullets``).
     portrait_growth = 1.3
@@ -204,6 +242,13 @@ class Process(NarratedScene):
     #: Room between connector lanes and the cards, and how deep the loop runs below/beside them.
     lane = 0.35
     loop_depth = 0.4
+    #: A circle: how many times the shorter half axis the longer one may be (the first at which
+    #: the cards fit); room outside the arcs; between cards that are not neighbours; and around
+    #: the text in the middle (the first at which it fits).
+    circle_aspects = (1.3, 1.6, 1.9, 2.2)
+    arc_margin = 0.1
+    circle_gap = 0.3
+    center_gaps = (0.4, 0.2)
 
     # ----- planning --------------------------------------------------------------------------
 
@@ -229,8 +274,11 @@ class Process(NarratedScene):
         if not geo.fits:
             log.warning(
                 "scene '%s': the process's %d stages do not fit this frame at the readable size; "
-                "shorten the labels and texts (or split the process into two scenes)", self.spec.id, len(p.stages),
+                "shorten the %s (or split the process into two scenes)", self.spec.id, len(p.stages),
+                "labels, texts and center" if p.center else "labels and texts",
             )
+            if geo.ring is not None:
+                geo = self._on_larger_ring(body, geo)
         self.plan = geo
         self._column = geo.layout == "column"
         self._steps(heading, self._draw(body, geo))
@@ -347,6 +395,8 @@ class Process(NarratedScene):
 
     def _geometry(self, body: Region, layout: str, sizes: dict[str, float], factor: float) -> _Geometry:
         """Card size and centres for ``layout`` at ``sizes``; ``over`` > 1 when it does not fit."""
+        if layout == "circle":
+            return self._ring_geometry(body, sizes, factor)
         p = self.params
         n = len(p.stages)
         u = self._units(sizes)
@@ -421,6 +471,84 @@ class Process(NarratedScene):
         lines = sum(m[2] for m in measured)
         return _Geometry(layout, sizes, factor, over, clean, lines, width, height, centers, gap, lane, leads)
 
+    def _ring_geometry(self, body: Region, sizes: dict[str, float], factor: float) -> _Geometry:
+        """``layout: circle`` at ``sizes``: of several card widths and ring shapes that fit, the
+        one with the fewest text lines, then the roundest, then the narrowest cards."""
+        p = self.params
+        self._column = False
+        n = len(p.stages)
+        u = self._units(sizes)
+        gap = max(0.7, 2 * self.radius + 0.45)
+        margin = max(self.arc_margin, self.halo * self.radius)  # the token runs on the arcs
+        pad_x, pad_y = 0.22 * u, 0.2 * u
+        narrowest = max(1.3, self._longest_word(sizes) / 0.97 + 2 * pad_x)  # _content wraps at 0.97 of the room
+        widest = max(narrowest, min(self.max_card_width[0], body.width / 2))
+        fitting: list[tuple[int, float, _Geometry]] = []
+        others: list[_Geometry] = []
+        for width in np.linspace(narrowest, widest, 5):
+            width = float(width)
+            measured = [self._content(s, width - 2 * pad_x, sizes, False) for s in p.stages]
+            height = max(m[0] for m in measured) + 2 * pad_y
+            words_fit, lines = all(m[1] for m in measured), sum(m[2] for m in measured)
+            card = Card(width, height, self._corner(height, sizes))
+            for aspect in self.circle_aspects:
+                over = max(width / body.width, height / body.height)
+                ring = largest_ring(n, width, height, body, margin, aspect)
+                if ring is None:
+                    over, ring = 9.0, Ring(body.center, body.width / 4, body.height / 4)
+                centers = ring.places(n)
+                over = max(over, crowding(centers, width, height, gap, self.circle_gap))
+                if n == 2:  # the arcs show beside the two cards
+                    over = max(over, (width / 2 + gap) / ring.a)
+                wrap = self._center_wrap(ring, centers, card, sizes) if p.center else 0.0
+                clean = words_fit and wrap is not None
+                geo = _Geometry("circle", sizes, factor, over, clean, lines, width, height, centers, gap, self.lane, (gap, gap), ring, wrap or 0.9 * ring.a)
+                if geo.fits:
+                    fitting.append((lines, aspect, geo))
+                    break
+                others.append(geo)
+        if fitting:
+            return min(fitting, key=lambda f: f[:2])[2]
+        return min(others, key=lambda g: (g.over, not g.clean))
+
+    def _on_larger_ring(self, body: Region, geo: _Geometry) -> _Geometry:
+        """The circle ``geo``, which is too large for ``body``, on a ring just large enough
+        for its cards (:meth:`_fit_into` then scales the drawing down, so no cards overlap)."""
+
+        def on(scale: float) -> _Geometry:
+            dx, dy = body.width * (scale - 1) / 2, body.height * (scale - 1) / 2
+            return self._ring_geometry(Region(body.x0 - dx, body.y0 - dy, body.x1 + dx, body.y1 + dy), geo.sizes, geo.factor)
+
+        small, large = 1.0, 1.5
+        larger = on(large)
+        while not larger.fits and large < 16:
+            small, large = large, 1.5 * large
+            larger = on(large)
+        while large > 1.05 * small:
+            scale = (small + large) / 2
+            tried = on(scale)
+            if tried.fits:
+                large, larger = scale, tried
+            else:
+                small = scale
+        return larger._replace(over=max(geo.over, 1.01))
+
+    def _center_wrap(self, ring: Ring, centers: list[np.ndarray], card: Card, sizes: dict[str, float]) -> float | None:
+        """The largest wrap width at which ``center`` keeps clear of the cards, the arcs and the
+        token on them (``None``: at no width)."""
+        wraps = [share * 2 * ring.a for share in (0.9, 0.75, 0.6, 0.45)]
+        texts = [measure_text(self.params.center, wrap, size=sizes["size"], balance=True) for wrap in wraps]
+        for gap in self.center_gaps:
+            arc_gap = max(gap, self.halo * self.radius + 0.05)
+            for wrap, m in zip(wraps, texts):
+                if m.fits and text_is_clear(ring, centers, card, m.width, m.height, gap, arc_gap):
+                    return wrap
+        return None
+
+    def _corner(self, height: float, sizes: dict[str, float]) -> float:
+        """Corner radius of a stage card."""
+        return min(0.16 * self._units(sizes), height / 4)
+
     # ----- routes ----------------------------------------------------------------------------
 
     def _side(self, i: int, direction: np.ndarray, geo: _Geometry) -> np.ndarray:
@@ -435,8 +563,20 @@ class Process(NarratedScene):
         cols = math.ceil(len(self.params.stages) / (2 if geo.layout == "snake" else 1))
         return LEFT if i >= cols else RIGHT
 
+    def _arc_route(self, i: int, geo: _Geometry, clearance: float = 0.0) -> list[np.ndarray]:
+        """Points of a circle's arc from stage ``i`` to the next, ending ``clearance`` before it."""
+        assert geo.ring is not None
+        return arc_to_next(geo.ring, i, len(geo.centers), Card(geo.width, geo.height, self._corner(geo.height, geo.sizes)), clearance)
+
+    def _approach(self, i: int, route: list[np.ndarray], geo: _Geometry) -> list[np.ndarray]:
+        """``route`` (from stage ``i`` to the next) as far as the place where the token waits."""
+        rest_gap = self.radius + 0.04
+        return _trim(route, rest_gap) if geo.ring is None else self._arc_route(i, geo, rest_gap)
+
     def _connector_route(self, i: int, geo: _Geometry) -> list[np.ndarray]:
         """Points of the connector from stage ``i`` to stage ``i + 1``."""
+        if geo.ring is not None:
+            return self._arc_route(i, geo)
         a, b = self._flow(i, geo), self._flow(i + 1, geo)
         if np.allclose(a, b):
             return [self._side(i, a, geo), self._side(i + 1, -b, geo)]
@@ -447,6 +587,8 @@ class Process(NarratedScene):
     def _loop_route(self, body: Region, geo: _Geometry) -> list[np.ndarray]:
         """Points of the loop arrow from the last stage back to the first."""
         n = len(self.params.stages)
+        if geo.ring is not None:
+            return self._arc_route(n - 1, geo)
         first, last = geo.centers[0], geo.centers[-1]
         if geo.layout == "column":
             x = first[0] + geo.width / 2 + geo.lane
@@ -470,19 +612,6 @@ class Process(NarratedScene):
 
     # ----- drawing ---------------------------------------------------------------------------
 
-    def _arrow(self, points: list[np.ndarray], color: str, u: float) -> VGroup:
-        """``VGroup(line, tip)`` along ``points`` with a filled arrowhead ending on the last."""
-        tip_length = float(np.clip(0.2 * u, 0.14, 0.24))
-        end = points[-1]
-        tangent = end - points[-2]
-        tangent = tangent / max(float(np.linalg.norm(tangent)), 1e-9)
-        line = rounded_path(_trim(points, tip_length * 0.9), 0.22)
-        line.set_stroke(color, width=3).set_fill(opacity=0)
-        side = np.array([-tangent[1], tangent[0], 0.0])
-        tip = Polygon(end, end - tangent * tip_length + side * tip_length * 0.5, end - tangent * tip_length - side * tip_length * 0.5)
-        tip.set_fill(color, opacity=1).set_stroke(color, width=1)
-        return VGroup(line, tip)
-
     def _card(self, stage: ProcessStage, geo: _Geometry) -> VGroup:
         """``VGroup(box, icon?, label, text?)`` centred on the origin."""
         p = self.params
@@ -498,7 +627,7 @@ class Process(NarratedScene):
         if stage.text:
             rows.append(fit_text(stage.text, text_w, size=sizes["text_size"], color=p.text_color, align=align, balance=True))
         block = VGroup(*rows).arrange(DOWN, buff=0.1 * u, aligned_edge=LEFT if align == "left" else ORIGIN)
-        box = RoundedRectangle(width=geo.width, height=geo.height, corner_radius=min(0.16 * u, geo.height / 4))
+        box = RoundedRectangle(width=geo.width, height=geo.height, corner_radius=self._corner(geo.height, sizes))
         box.set_fill(self.theme.color("surface"), opacity=1).set_stroke(self.theme.color(p.stage_color), width=self.stroke)
         if inline and self._has_icons:
             x_text = -geo.width / 2 + 0.22 * u + icon_h + 0.18 * u
@@ -548,25 +677,30 @@ class Process(NarratedScene):
         u = self._units(geo.sizes)
         dim = self.theme.color(p.connector_color)
         r = self.radius
-        rest_gap = r + 0.04
         cards = [self._card(s, geo).move_to(geo.centers[i]) for i, s in enumerate(p.stages)]
         for card, c in zip(cards, geo.centers):
             card.shift(c - card[0].get_center())  # the box centred on its place, whatever the content
         routes = [self._connector_route(i, geo) for i in range(n - 1)]
-        connectors = [self._arrow(route, dim, u) for route in routes]
+        connectors = [arrow_along(route, dim, u) for route in routes]
         # where the token waits in front of each stage, and the paths between them
-        entry_dirs = [self._flow(0, geo)] + [_unit(route[-1] - route[-2]) for route in routes]
-        rests = [self._side(i, -entry_dirs[i], geo) - entry_dirs[i] * rest_gap for i in range(n)]
+        approaches = [self._approach(i, route, geo) for i, route in enumerate(routes)]
+        loop_route = self._loop_route(body, geo) if p.loop else []
+        if geo.ring is not None:
+            rests = [self._approach(n - 1, loop_route, geo)[-1]]
+        else:
+            flow = self._flow(0, geo)
+            entry = self._side(0, -flow, geo)
+            rests = [entry - flow * (r + 0.04)]
+        rests += [approach[-1] for approach in approaches]
         paths: list[list[np.ndarray]] = [[]]
-        for i, route in enumerate(routes):
-            paths.append([rests[i], geo.centers[i], *_trim(route, rest_gap)])
+        for i, approach in enumerate(approaches):
+            paths.append([rests[i], geo.centers[i], *approach])
         start = rests[0]
         input_group = output_group = None
         if p.input:
-            entry = self._side(0, -entry_dirs[0], geo)
-            begin = entry - entry_dirs[0] * geo.leads[0]
+            begin = entry - flow * geo.leads[0]
             label = self._io_label(p.input, geo, "center")
-            arrow = self._arrow([begin, entry], dim, u)
+            arrow = arrow_along([begin, entry], dim, u)
             if geo.layout == "column":
                 label.next_to(begin, UP, buff=self.halo * r + 0.05)
             else:
@@ -577,7 +711,7 @@ class Process(NarratedScene):
         if p.output:
             flow = self._flow(n - 1, geo)
             exit_ = self._side(n - 1, flow, geo)
-            arrow = self._arrow([exit_, exit_ + flow * geo.leads[1]], dim, u)
+            arrow = arrow_along([exit_, exit_ + flow * geo.leads[1]], dim, u)
             label = self._io_label(p.output, geo, "center")
             if geo.layout == "column":
                 label.next_to(arrow, DOWN, buff=0.1)
@@ -586,23 +720,22 @@ class Process(NarratedScene):
             output_group = VGroup(arrow, label)
         loop = None
         if p.loop:
-            route = self._loop_route(body, geo)
-            loop = self._arrow(route, dim, u)
+            loop = arrow_along(loop_route, dim, u)
             if p.loop_label:
                 text = fit_text(p.loop_label, 2.6, size=geo.sizes["io_size"], color=p.io_color, balance=True)
                 if geo.layout == "column":
-                    mid = (route[1] + route[2]) / 2
+                    mid = (loop_route[1] + loop_route[2]) / 2
                     plate = RoundedRectangle(width=text.width + 0.16, height=text.height + 0.12, corner_radius=0.08)
                     plate.set_fill(self.theme.background, opacity=1).set_stroke(width=0).move_to(mid)
                     text.move_to(mid)
                     loop.add(VGroup(plate, text))
                 else:
-                    mid = (route[1] + route[2]) / 2
+                    mid = (loop_route[1] + loop_route[2]) / 2
                     text.next_to(mid, DOWN, buff=0.1)
                     loop.add(text)
-            up = _unit(route[-1] - route[-2])
-            paths.append([rests[-1], geo.centers[-1], *_trim(route, rest_gap)])
-            rests.append(route[-1] - up * rest_gap)
+            approach = self._approach(n - 1, loop_route, geo)
+            paths.append([rests[-1], geo.centers[-1], *approach])
+            rests.append(approach[-1])
         token = self._token().move_to(start) if p.token else None
         tag = self._tag(geo)
         offset = np.zeros(3)
@@ -612,13 +745,17 @@ class Process(NarratedScene):
             else:
                 offset = UP * (geo.height / 2 + 0.1 + tag.height / 2)
             tag.move_to(start + offset)
-        drawing = _Drawing(cards, connectors, loop, input_group, output_group, token, tag, offset, paths, rests)
+        center = None
+        if p.center and geo.ring is not None:
+            center = fit_text(p.center, geo.center_width, size=geo.sizes["size"], color=p.label_color, align="center", balance=True)
+            center.move_to(geo.ring.center)
+        drawing = _Drawing(cards, connectors, loop, input_group, output_group, center, token, tag, offset, paths, rests)
         return self._fit_into(body, drawing)
 
     def _fit_into(self, body: Region, d: "_Drawing") -> "_Drawing":
         """The drawing scaled down about its centre into ``body`` when it is larger (a plan that
         does not fit at the readable size); token paths and places follow."""
-        group = VGroup(*d.cards, *d.connectors, *[m for m in (d.loop, d.input, d.output, d.token, d.tag) if m is not None])
+        group = VGroup(*d.cards, *d.connectors, *[m for m in (d.loop, d.input, d.output, d.center, d.token, d.tag) if m is not None])
         scale = min(1.0, body.width / group.width, body.height / group.height)
         if scale >= 1.0 - 1e-6:
             return d
@@ -639,6 +776,7 @@ class Process(NarratedScene):
         self._drawing = d
         top = self.target("heading", heading, entrance=lambda: [FadeIn(heading, shift=DOWN * 0.15)]) if heading is not None else None
         self._input = self.target("input", d.input, entrance=lambda: [AnimationGroup(FadeIn(d.input[0]), self._grow(d.input[1]), lag_ratio=0.4)]) if d.input is not None else None
+        self._center = self.target("center", d.center, entrance=lambda: [FadeIn(d.center)]) if d.center is not None else None
         self._stages = [
             self.target([f"stage{i + 1}", f"stage:{s.label}"], d.cards[i], entrance=lambda i=i: [FadeIn(d.cards[i], scale=0.92)], outline=d.cards[i][0])
             for i, s in enumerate(p.stages)
@@ -652,7 +790,7 @@ class Process(NarratedScene):
             self._token_target = self.target("token", token_group, entrance=lambda: [FadeIn(token_group, scale=0.6)])
         self._active: int | None = None
 
-        first_extra: list[Any] = [t for t in (top, self._input) if t is not None]
+        first_extra: list[Any] = [t for t in (top, self._input, self._center) if t is not None]
         if p.reveal == "all":
             everything = [*first_extra, *self._stages, *self._connectors, *[t for t in (self._loop, self._output) if t is not None]]
             steps: list[Any] = [self._arrive(0, extra=everything)]
@@ -662,7 +800,7 @@ class Process(NarratedScene):
             steps += [self._arrive(i, after=[self._output] if i == n - 1 and self._output is not None else []) for i in range(1, n)]
         if p.loop:
             steps.append(self._arrive(n, extra=[]))
-        self.reveal(steps, fraction=0.75, cap=1.6)
+        self.reveal(steps, fraction=0.75, cap=1.6, closing=1 if p.loop else 0)
         self.finish()
 
     @staticmethod
@@ -739,11 +877,6 @@ class Process(NarratedScene):
         return anims
 
 
-def _unit(v: np.ndarray) -> np.ndarray:
-    n = float(np.linalg.norm(v))
-    return v / n if n > 1e-9 else v
-
-
 class _Drawing(NamedTuple):
     """The drawn parts of a process."""
 
@@ -752,6 +885,7 @@ class _Drawing(NamedTuple):
     loop: VGroup | None
     input: VGroup | None
     output: VGroup | None
+    center: Mobject | None
     token: VGroup | None
     tag: VGroup | None
     offset: np.ndarray

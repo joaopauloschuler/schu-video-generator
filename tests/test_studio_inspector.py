@@ -15,7 +15,7 @@ from vidgen.errors import VidgenError
 from vidgen.studio import patch_catalog
 from vidgen.studio_app import inspector
 from vidgen.studio_app.app import StudioApp, check_text
-from vidgen.studio_app.edits import apply_edits, unset_value
+from vidgen.studio_app.edits import apply_edits
 from vidgen.studio_app.server import start_in_thread
 
 TEXT = """\
@@ -55,6 +55,10 @@ def ops_result(text: str, ops: list[dict]) -> dict:
 
 
 # ----- unset ------------------------------------------------------------------------------------------
+
+
+def unset_value(text: str, path: str, keep: int = 2) -> str:
+    return apply_edits(text, [{"op": "unset", "path": path, "keep": keep}])
 
 
 def test_unset_removes_a_key_and_the_mappings_it_empties() -> None:

@@ -1,19 +1,24 @@
 """Markdown outlines and plain-text scripts as a list of blocks, for ``vidgen plan``.
 
 A deliberately small Markdown reader (no dependency): ATX and setext headings, paragraphs,
-bullet and numbered lists (nested items become an item's ``children``), pipe tables, fenced code
-blocks, ``$$...$$`` display maths, images on a line of their own, blockquotes (a last line
+bullet and numbered lists (nested items become an item's ``children``; fenced code in an item
+follows the list as its own block), pipe tables, fenced code blocks, ``$$...$$`` display maths,
+images on a line of their own, blockquotes (a last line
 ``— Author, Source`` is the attribution), horizontal rules (ignored), HTML comments and YAML
-front matter (skipped). Inline Markdown (emphasis, code spans, links, inline images, HTML tags)
-is removed by :func:`plain`, which also collects link targets. A plain-text script (``plain=True``)
+front matter (skipped). Footnotes and the checkboxes of a task list are left out; reference links
+become inline ones. Inline Markdown (emphasis, code spans, links, inline images, HTML tags and
+entities) is removed by :func:`plain`, which also collects link targets. A plain-text script (``plain=True``)
 is read the same way, with short lines standing alone (no final punctuation) taken as headings.
 No manim import.
 """
 
 from __future__ import annotations
 
+import html
 import re
 from dataclasses import dataclass, field
+from html.entities import html5
+from typing import Any
 
 #: Headings that stand alone in a plain-text script have at most this many words.
 PLAIN_HEADING_WORDS = 8
@@ -30,9 +35,11 @@ class Heading:
 @dataclass(frozen=True)
 class Paragraph:
     """Consecutive lines of prose, stripped, joined by newlines (inline Markdown kept; see
-    :func:`plain`, which also joins the lines)."""
+    :func:`plain`, which also joins the lines). ``spoken``: the speaker notes of a slide, narrated
+    and never shown as a subtitle, label or diagram."""
 
     text: str
+    spoken: bool = False
 
 
 @dataclass(frozen=True)
@@ -92,7 +99,16 @@ class Quote:
     source: str = ""
 
 
-Block = Heading | Paragraph | ListBlock | Table | Code | Math | Image | Quote
+@dataclass(frozen=True)
+class Chart:
+    """A chart of a slide deck: the scene type ``kind`` that shows it (``bar_chart``, ``line_chart``
+    or ``pie``) and its ``params``, whose texts are plain (no Markdown)."""
+
+    kind: str
+    params: dict[str, Any]
+
+
+Block = Heading | Paragraph | ListBlock | Table | Code | Math | Image | Quote | Chart
 
 
 @dataclass
@@ -106,13 +122,36 @@ class Inline:
 _ATX = re.compile(r"^ {0,3}(#{1,6})\s+(.*?)\s*#*\s*$")
 _SETEXT = re.compile(r"^ {0,3}(=+|-+)\s*$")
 _RULE = re.compile(r"^ {0,3}([-*_])(\s*\1){2,}\s*$")
-_FENCE = re.compile(r"^(\s*)(`{3,}|~{3,})\s*([^`\s]*)")
+_FENCE = re.compile(r"^(\s*)(`{3,}(?!.*`)|~{3,})\s*([^`\s]*)")
 _LIST = re.compile(r"^(\s*)([-*+]|\d{1,3}[.)])\s+(.*)$")
 _TABLE_SEP = re.compile(r"^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$")
 _IMAGE = re.compile(r'^\s*!\[([^\]]*)\]\(\s*<?([^)\s>]+)>?(?:\s+"([^"]*)")?\s*\)\s*$')
 _QUOTE = re.compile(r"^ {0,3}>\s?(.*)$")
 _ATTRIBUTION = re.compile(r"^(?:—|–|--|-|~)\s*(.+)$")
 _COMMENT_START = "<!--"
+_CHECKBOX = re.compile(r"^\[[ xX]\](?:\s+|$)")
+_FOOTNOTE = re.compile(r"^ {0,3}\[\^([^\[\]\s]+)\]:")
+#: What a link definition may point to; ``[Host]: Hello.`` and ``[Score]: 4/5`` are text.
+_ADDRESS = (
+    r"(?:[A-Za-z][\w+.-]*://|mailto:|tel:|www\.|\.{0,2}/|\#)[^\s<>]*"
+    r"|[^\s<>]+/(?:[^\s<>]*(?:\.[A-Za-z]\w*|[?\#][^\s<>]*))?"
+    r"|[\w-]+(?:\.[\w-]+)*\.[A-Za-z][A-Za-z0-9]+(?:[/?\#:][^\s<>]*)?"
+)
+_DEFINITION = re.compile(
+    rf"""^ {{0,3}}\[(?!\^)([^\[\]]+)\]:\s*<?({_ADDRESS})>?(?:\s+(?:"([^"]*)"|'([^']*)'|\(([^()]*)\)))?\s*$"""
+)
+#: A code span or the start of a line (both kept), a footnote mark, or a reference link or image
+#: (its text may hold an image). A comma between two marks belongs to the second one.
+_REFERENCE = re.compile(
+    r"(?P<kept>(?P<ticks>`+).+?(?P=ticks)|^[ \t]*(?:[-*+]|\d{1,3}[.)])[ \t]+|^[ \t]+)"
+    r"|(?P<gap>(?:(?<=\]),)?(?:(?<![ \t])[ \t]+)?)(?<!\\)(?:\[\^(?P<note>[^\[\]\s]+)\]"
+    r"|(?P<image>!?)\[(?P<text>(?:[^\[\]\n]|\n(?![ \t]*\n)|!\[[^\[\]]*\](?:\([^()]*\)|\[[^\[\]]*\])?)+)\](?!\()"
+    r"(?P<label>\[[^\[\]]*\])?)",
+    re.MULTILINE,
+)
+#: Stands for a removed mark until the brackets around it, or the dash of ``[1]-[3]``, are removed too.
+_REMOVED = "\0"
+_REMOVED_MARKS = re.compile(r"[ \t]?\(\0(?:[-–;, ]*\0)*\)|\0(?:[-–]\0)*")
 
 
 def _is_table_row(line: str) -> bool:
@@ -148,13 +187,66 @@ def _math_formulas(body: str) -> tuple[str, ...]:
     return tuple(" ".join(p.split()) for p in parts if p.strip())
 
 
-def _read_list(lines: list[str], i: int) -> tuple[ListBlock, int]:
-    """The list starting at ``lines[i]``; returns it and the index after it."""
+def _indent(line: str) -> int:
+    """Columns before the first character of ``line``."""
+    line = line.expandtabs(4)
+    return len(line) - len(line.lstrip())
+
+
+def _read_fence(lines: list[str], i: int, base: int | None = None) -> tuple[Code, int]:
+    """The fenced code opened at ``lines[i]``; returns it and the index after it. In a list whose
+    markers are at column ``base``, a fence left open ends before the first line back at it."""
+    fence = _FENCE.match(lines[i])
+    assert fence is not None
+    body: list[str] = []
+    i += 1
+    while i < len(lines) and not lines[i].strip().startswith(fence[2]):
+        if base is not None and lines[i].strip() and _indent(lines[i]) <= base:
+            i -= 1  # no closing line to step over
+            break
+        body.append(lines[i])
+        i += 1
+    indent = len(fence[1])
+    code = "\n".join(b[indent:] if b[:indent].isspace() else b for b in body).strip("\n")
+    return Code(code, fence[3].lower()), i + 1
+
+
+def _read_maths(lines: list[str], i: int) -> tuple[str, int]:
+    """The text of the ``$$`` block opened at ``lines[i]``; returns it and the index after it."""
+    body = lines[i].strip()[2:]
+    i += 1
+    if body.endswith("$$"):
+        return body[:-2], i
+    parts = [body]
+    while i < len(lines) and not lines[i].rstrip().endswith("$$"):
+        parts.append(lines[i])
+        i += 1
+    if i < len(lines):
+        parts.append(lines[i].rstrip()[:-2])
+        i += 1
+    return "\n".join(parts), i
+
+
+def _comment_end(lines: list[str], i: int) -> int:
+    """The index after the HTML comment opened at ``lines[i]``."""
+    while i < len(lines) and "-->" not in lines[i]:
+        i += 1
+    return i + 1
+
+
+def _read_list(lines: list[str], i: int, plain: bool = False) -> tuple[list[Block], int]:
+    """The list starting at ``lines[i]``, then the fenced code inside its items (not in a
+    ``plain`` script); returns these blocks and the index after them."""
     first = _LIST.match(lines[i])
     assert first is not None
     base = len(first[1].expandtabs(4))
     ordered = first[2][0].isdigit()
     items: list[tuple[list[str], list[str]]] = []
+    listings: list[Code] = []
+
+    def item_text(written: str) -> str:
+        return written.strip() if plain else _CHECKBOX.sub("", written.strip())
+
     while i < len(lines):
         line = lines[i]
         if not line.strip():
@@ -164,19 +256,22 @@ def _read_list(lines: list[str], i: int) -> tuple[ListBlock, int]:
             if j >= len(lines):
                 break
             nxt = _LIST.match(lines[j])
-            indent = len(lines[j].expandtabs(4)) - len(lines[j].expandtabs(4).lstrip())
-            if indent <= base and (nxt is None or nxt[2][0].isdigit() != ordered):
+            if _indent(lines[j]) <= base and (nxt is None or nxt[2][0].isdigit() != ordered):
                 break  # the list ends: a paragraph, or a list of the other kind
             i = j
+            continue
+        if items and not plain and _FENCE.match(line) and _indent(line) > base:
+            code, i = _read_fence(lines, i, base)
+            listings.append(code)
             continue
         match = _LIST.match(line)
         indent = len(line) - len(line.lstrip()) if match is None else len(match[1].expandtabs(4))
         if match is not None and indent <= base:
             if match[2][0].isdigit() != ordered:
                 break
-            items.append(([match[3].strip()], []))
+            items.append(([item_text(match[3])], []))
         elif match is not None and items:
-            items[-1][1].append(match[3].strip())
+            items[-1][1].append(item_text(match[3]))
         elif items and indent > base:
             target = items[-1][1] if items[-1][1] else items[-1][0]
             target[-1] = f"{target[-1]} {line.strip()}"
@@ -184,9 +279,18 @@ def _read_list(lines: list[str], i: int) -> tuple[ListBlock, int]:
             items[-1][0][-1] = f"{items[-1][0][-1]} {line.strip()}"  # lazy continuation line
         else:
             break
+        if match is not None and not plain and _FENCE.match(match[3]):  # "- ```bash": the item opens with code
+            texts = items[-1][1] or items[-1][0]
+            texts[-1] = ""
+            opened = [" " * (len(line) - len(match[3])) + match[3], *lines[i + 1 :]]
+            code, used = _read_fence(opened, 0, base)
+            listings.append(code)
+            i += used
+            continue
         i += 1
-    block = ListBlock(tuple(ListItem(" ".join(text), tuple(children)) for text, children in items), ordered)
-    return block, i
+    read = [ListItem(" ".join(text).strip(), tuple(c.strip() for c in children if c)) for text, children in items]
+    read = [item for item in read if item.text or item.children]
+    return [*([ListBlock(tuple(read), ordered)] if read else []), *(c for c in listings if c.code)], i
 
 
 def _read_quote(lines: list[str], i: int) -> tuple[Quote, int]:
@@ -211,6 +315,83 @@ def _read_quote(lines: list[str], i: int) -> tuple[Quote, int]:
     return Quote(text, author, source), i
 
 
+def _verbatim_end(lines: list[str], i: int) -> int:
+    """The index after the fenced code, comment or display maths opened at ``lines[i]``; ``i`` when
+    there is none."""
+    item = _LIST.match(lines[i])
+    if _FENCE.match(lines[i]):
+        return _read_fence(lines, i)[1]
+    if item is not None and _FENCE.match(item[3]):  # "- ```bash"
+        return i + _read_fence([item[3], *lines[i + 1 :]], 0, _indent(lines[i]))[1]
+    if lines[i].strip().startswith(_COMMENT_START):
+        return _comment_end(lines, i)
+    return _read_maths(lines, i)[1] if lines[i].strip().startswith("$$") else i
+
+
+def _in_footnote(lines: list[str], i: int) -> bool:
+    """Whether ``lines[i]``, after a footnote's lines, belongs to it too."""
+    if _indent(lines[i]) >= 4 or not lines[i].strip():
+        return True
+    return bool(lines[i - 1].strip()) and not (
+        _starts_block(lines, i) or _FOOTNOTE.match(lines[i]) or _DEFINITION.match(lines[i])
+    )
+
+
+def _references(lines: list[str]) -> list[str]:
+    """``lines`` without footnotes and link definitions, reference links and images written inline;
+    code, comments and maths stay as they are."""
+    notes: set[str] = set()
+    targets: dict[str, str] = {}
+    parts: list[tuple[bool, list[str]]] = []  # (verbatim, lines)
+    i = 0
+    while i < len(lines):
+        end = _verbatim_end(lines, i)
+        if end > i:
+            parts.append((True, lines[i:end]))
+            i = end
+            continue
+        line = lines[i]
+        i += 1
+        if (note := _FOOTNOTE.match(line)) is not None:
+            notes.add(note[1])
+            while i < len(lines) and _in_footnote(lines, i):
+                i += 1
+            line = ""
+        elif (link := _DEFINITION.match(line)) is not None:
+            address = link[2].replace("(", "%28").replace(")", "%29")
+            title = (link[3] or link[4] or link[5] or "").translate(str.maketrans("()\"", "[]'"))
+            targets.setdefault(_link_label(link[1]), f'{address} "{title}"' if title else address)
+            line = ""
+        if not parts or parts[-1][0]:
+            parts.append((False, []))
+        parts[-1][1].append(line)
+
+    def inline(match: re.Match[str]) -> str:
+        if match["kept"]:
+            return match[0]
+        if match["note"]:
+            return _REMOVED if match["note"] in notes or match["note"].isdecimal() else match[0]
+        label = (match["label"] or "")[1:-1]
+        target = targets.get(_link_label(label or match["text"]))
+        if match["text"].isdecimal() and not match["image"] and match["text"] in targets:
+            return _REMOVED  # a citation: "[1]", "[1][2]"
+        text = _REFERENCE.sub(inline, match["text"]) if "![" in match["text"] else match["text"]
+        closing = match["label"] or "" if target is None else f"({target})"
+        return f"{match['gap']}{match['image']}[{text}]{closing}"
+
+    read: list[str] = []
+    for verbatim, part in parts:
+        if not verbatim:
+            part = _REMOVED_MARKS.sub("", _REFERENCE.sub(inline, "\n".join(part))).split("\n")
+        read.extend(part)
+    return read
+
+
+def _link_label(written: str) -> str:
+    """The label of a link as definitions and references are compared."""
+    return " ".join(written.casefold().split())
+
+
 def parse_outline(text: str, plain: bool = False) -> list[Block]:
     """The blocks of a Markdown outline (or, with ``plain``, a plain-text script) in order."""
     lines = text.replace("\r\n", "\n").replace("\r", "\n").split("\n")
@@ -220,6 +401,8 @@ def parse_outline(text: str, plain: bool = False) -> list[Block]:
         end = next((j for j in range(1, len(lines)) if lines[j].strip() in ("---", "...")), None)
         if end is not None:
             i = end + 1
+    if not plain:
+        lines, i = _references(lines[i:]), 0
     while i < len(lines):
         line = lines[i]
         stripped = line.strip()
@@ -227,37 +410,14 @@ def parse_outline(text: str, plain: bool = False) -> list[Block]:
             i += 1
             continue
         if stripped.startswith(_COMMENT_START):
-            while i < len(lines) and "-->" not in lines[i]:
-                i += 1
-            i += 1
+            i = _comment_end(lines, i)
             continue
-        fence = _FENCE.match(line)
-        if fence is not None and not plain:
-            marker, body = fence[2], []
-            i += 1
-            while i < len(lines) and not lines[i].strip().startswith(marker[0] * len(marker)):
-                body.append(lines[i])
-                i += 1
-            indent = len(fence[1])
-            code = "\n".join(b[indent:] if b[:indent].isspace() else b for b in body).strip("\n")
-            blocks.append(Code(code, fence[3].lower()))
-            i += 1
+        if _FENCE.match(line) and not plain:
+            code, i = _read_fence(lines, i)
+            blocks.append(code)
             continue
         if stripped.startswith("$$") and not plain:
-            body_text = stripped[2:]
-            if body_text.rstrip().endswith("$$"):
-                body_text = body_text.rstrip()[:-2]
-                i += 1
-            else:
-                parts = [body_text]
-                i += 1
-                while i < len(lines) and not lines[i].rstrip().endswith("$$"):
-                    parts.append(lines[i])
-                    i += 1
-                if i < len(lines):
-                    parts.append(lines[i].rstrip()[:-2])
-                    i += 1
-                body_text = "\n".join(parts)
+            body_text, i = _read_maths(lines, i)
             formulas = _math_formulas(body_text)
             if formulas:
                 blocks.append(Math(formulas))
@@ -290,8 +450,8 @@ def parse_outline(text: str, plain: bool = False) -> list[Block]:
                 blocks.append(quote)
             continue
         if _LIST.match(line):
-            block, i = _read_list(lines, i)
-            blocks.append(block)
+            found, i = _read_list(lines, i, plain)
+            blocks.extend(found)
             continue
         parts = [stripped]
         i += 1
@@ -333,6 +493,9 @@ _DOMAIN = re.compile(
     re.IGNORECASE,
 )
 _CODE_SPAN = re.compile(r"(`+)(.+?)\1")
+#: An HTML entity; ``&copy`` without its semicolon is text.
+ENTITY = r"&(?:#\d{1,7}|#[xX][0-9a-fA-F]{1,6}|[A-Za-z][A-Za-z0-9]*);"
+_CODE_OR_ENTITY = re.compile(rf"(?P<ticks>`+).+?(?P=ticks)|(?P<entity>{ENTITY})")
 _HTML_TAG = re.compile(r"</?[A-Za-z][^>]*>")
 _EMPHASIS = (
     re.compile(r"\*\*(.+?)\*\*"),
@@ -343,29 +506,62 @@ _EMPHASIS = (
 )
 
 
-def plain(text: str) -> Inline:
-    """``text`` without inline Markdown: link texts kept (targets collected in ``links``), code
-    spans and emphasis unwrapped, inline images replaced by their alt text, HTML tags removed,
-    whitespace collapsed. Bare URLs stay in the text and are collected too."""
+def entity_text(entity: str) -> str | None:
+    """What an :data:`ENTITY` stands for; ``None`` when HTML has no entity of that name."""
+    return html.unescape(entity) if entity[1] == "#" else html5.get(entity[1:])
+
+
+def _decode_entities(text: str) -> str:
+    """``text`` with its HTML entities, but not those in code spans, as characters."""
+
+    def decode(match: re.Match[str]) -> str:
+        decoded = entity_text(match["entity"]) if match["entity"] else None
+        return match[0] if decoded is None else decoded
+
+    return _CODE_OR_ENTITY.sub(decode, text)
+
+
+def _link_targets(text: str) -> list[str]:
+    """The targets of the links and autolinks in ``text``, then its bare web addresses (those
+    inside code spans too)."""
     links: list[str] = []
 
-    def link(match: re.Match[str]) -> str:
-        links.append(match[2])
+    def collect(match: re.Match[str], target: int) -> str:
+        links.append(match[target])
         return match[1]
 
-    def autolink(match: re.Match[str]) -> str:
-        links.append(match[1])
-        return match[1]
-
-    out = _CODE_SPAN.sub(lambda m: m[2].strip(), text)
-    out = _INLINE_IMAGE.sub(lambda m: m[1], out)
-    out = _LINK.sub(link, out)
-    out = _AUTOLINK.sub(autolink, out)
+    out = _CODE_SPAN.sub(lambda m: m[2].strip(), _decode_entities(text))
+    out = _INLINE_IMAGE.sub(r"\1", out)
+    out = _LINK.sub(lambda m: collect(m, 2), out)
+    out = _AUTOLINK.sub(lambda m: collect(m, 1), out)
     bare = [u.rstrip(".,;:!?") for u in _URL.findall(out)]
     bare += [d.rstrip(".,;:!?") for d in _DOMAIN.findall(_URL.sub(" ", out))]
     links.extend(u for u in bare if u not in links)
+    return links
+
+
+def plain(text: str) -> Inline:
+    """``text`` without inline Markdown: link texts kept (targets collected in ``links``), emphasis
+    unwrapped, inline images replaced by their alt text, HTML tags removed, HTML entities
+    decoded, whitespace collapsed.
+    The content of a code span stays as written (`` `<video>` `` -> ``<video>``), so call this once:
+    a second call would read that content as Markdown. Bare URLs stay in the text and are collected
+    too."""
+    unused = (c for c in map(chr, range(0xF0000, 0xFFFFE)) if c not in text)  # private-use characters
+    code: dict[str, str] = {}
+
+    def hide(match: re.Match[str]) -> str:
+        placeholder = next(unused)
+        code[placeholder] = match[2].strip()
+        return placeholder
+
+    out = _CODE_SPAN.sub(hide, text)
+    for pattern in (_INLINE_IMAGE, _LINK, _AUTOLINK):
+        out = pattern.sub(r"\1", out)
     out = _HTML_TAG.sub("", out)
     for pattern in _EMPHASIS:
-        out = pattern.sub(lambda m: m[1], out)
+        out = pattern.sub(r"\1", out)
     out = out.replace("\\*", "*").replace("\\_", "_").replace("\\#", "#")
-    return Inline(" ".join(out.split()), links)
+    out = _decode_entities(out)
+    out = out.translate(str.maketrans(code))
+    return Inline(" ".join(out.split()), _link_targets(text))

@@ -2,7 +2,8 @@
 docs, and the action targets of each scene type.
 
 Used by ``vidgen list-scenes`` for both the human listing (:func:`describe_params`) and the
-``--json`` output (:func:`scene_type_json`, :func:`action_type_json`).
+``--json`` output (:func:`scene_type_json`, :func:`action_type_json`), and for its short form
+(:func:`brief_scene_types`).
 """
 
 from __future__ import annotations
@@ -18,6 +19,8 @@ from typing import Any
 from pydantic import AliasChoices, BaseModel
 from pydantic_core import to_jsonable_python
 
+from vidgen import registry
+from vidgen.config import BeatConfig
 from vidgen.registry import ActionType, OverlayType, SceneType
 
 
@@ -60,6 +63,9 @@ def nested_models(annotation: Any) -> list[type[BaseModel]]:
 #: How many known names an "unknown parameter" message lists.
 _SHOWN_KEYS = 16
 
+#: Keys often written for a beat's ``text``.
+_BEAT_TEXT_GUESSES = frozenset({"narration", "say", "voiceover"})
+
 
 def _model_at(model: type[BaseModel], path: Sequence[str | int]) -> type[BaseModel] | None:
     """The model whose fields the error location ``path`` (below ``model``) refers to: list
@@ -91,7 +97,10 @@ def unknown_key_message(model: type[BaseModel], loc: Sequence[str | int], noun: 
     if key in synonyms:
         return f"'{key}' is another name for '{synonyms[key]}', which is given too; keep one"
     message = f"unknown {noun} '{key}'"
-    close = difflib.get_close_matches(key, names + list(synonyms), n=3)
+    if owner is BeatConfig and key in _BEAT_TEXT_GUESSES:
+        close = ["text"]
+    else:
+        close = difflib.get_close_matches(key, names + list(synonyms), n=3)
     if close:
         message += f"; did you mean {' or '.join(repr(c) for c in close)}?"
     shown = ", ".join(names[:_SHOWN_KEYS]) + (f", ... ({len(names) - _SHOWN_KEYS} more)" if len(names) > _SHOWN_KEYS else "")
@@ -105,6 +114,16 @@ def other_names(field: Any) -> list[str]:
     if isinstance(alias, AliasChoices):
         return [c for c in alias.choices[1:] if isinstance(c, str)]
     return []
+
+
+def accepts_text(model: type[BaseModel], loc: Sequence[str | int]) -> bool:
+    """Whether the nested model at ``loc`` may also be written as plain text (``also_accepts``)."""
+    return str in getattr(_model_at(model, loc), "also_accepts", ())
+
+
+def accepts_key(model: type[BaseModel], key: str) -> bool:
+    """Whether ``key`` names a field of ``model``: by its name, alias or another name."""
+    return any(key in (name, field.alias, *other_names(field)) for name, field in model.model_fields.items())
 
 
 def describe_params(model: type[BaseModel] | None, indent: str = "", _seen: tuple[type, ...] = ()) -> list[str]:
@@ -200,6 +219,23 @@ def scene_type_json(entry: SceneType) -> dict[str, Any]:
         "params": None if model is None else params_json(model),
         "targets": list(entry.cls.target_patterns),
     }
+
+
+def brief_scene_types(search: str | None = None) -> list[dict[str, Any]]:
+    """``{name, origin, purpose}`` of every scene type, or of those with every word of ``search`` in
+    their name, purpose or doc (any case): matches in the name first, then the purpose, then the doc."""
+    from vidgen.gallery import chooser_uses, scene_type_purpose
+
+    uses = chooser_uses()
+    words = (search or "").lower().split()
+    ranked: list[tuple[int, dict[str, Any]]] = []
+    for entry in registry.all():
+        purpose = scene_type_purpose(entry, uses)
+        texts = [text.lower() for text in (entry.name, purpose, scene_doc(entry) or "")]
+        places = [next((i for i, text in enumerate(texts) if word in text), None) for word in words]
+        if None not in places:
+            ranked.append((sum(places), {"name": entry.name, "origin": entry.origin, "purpose": purpose}))
+    return [item for _, item in sorted(ranked, key=lambda r: r[0])]
 
 
 def action_doc(entry: ActionType) -> str | None:

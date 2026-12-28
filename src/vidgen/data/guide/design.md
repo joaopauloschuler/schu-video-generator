@@ -1,4 +1,4 @@
-<!-- topic: design (also: visual, theme, themes, colors, colours, icons, accessibility) -->
+<!-- topic: design (also: visual, backdrop, theme, themes, colors, colours, icons, accessibility) -->
 ## Visual design
 
 **Theme presets** (`theme: {preset: NAME}`; `vidgen list-themes --swatches themes.png` shows
@@ -20,10 +20,23 @@ theme:
   colors: {primary: "#0B5FFF"}
 ```
 
+**A picture or a clip behind the content.** `backdrop: assets/city.jpg` at the top of
+`video.yaml` puts a picture behind every scene (not `stage`, `card`, `3d`, `space`), shaded with
+the theme's background so that text reads; `{path, shade: 0.8, blur: 0, focus: [0.5, 0.5]}` sets
+how much (`shade`), a blur and the point kept when it is cropped. A scene changes it (`backdrop:
+{shade: 0.9}`, `backdrop: assets/lab.jpg`) or drops it (`backdrop: false`). It can move: a clip
+(`{path: assets/city.mp4, start: 3}`) plays muted and loops in every scene, and `motion: drift`
+zooms slowly in on a picture. Every frame then differs, so the render takes longer, and lint's
+`dead_air` no longer tells you that the content stands still. Choose a calm clip and blur it, or
+it draws the eye from the text. Keep `shade` at 0.8 or more and blur a busy picture (`blur: 10`):
+small `dim` text is the first to get hard to read, and lint can miss it, so look at the
+storyboard.
+
 **Another font.** Put the font's `.ttf`, `.otf` or `.woff` file (and its licence) in the project's
 `fonts/` folder and name its family: `theme: {font: "Space Grotesk"}` (or one role: `fonts:
 {heading: "Space Grotesk"}`). Every scene, the captions and `web` pages then use it; the steps
-are under "Using another font" in `vidgen guide web`.
+are under "Using another font" in `vidgen guide web`. When `vidgen validate` warns `theme font "…"
+is not installed`, the family name is misspelt or its file is not there yet.
 
 **Colour roles.** Use the theme's tokens, not hex values, in params: `text` / `dim` for text,
 `primary` for the main element, `highlight` for "look here" (one thing per frame), `accent`
@@ -54,7 +67,8 @@ tangent lines, number-line jumps, angle marks and the terminal's prompt, and `hi
 spoken word in karaoke captions and the code highlight; `examples/gradient-descent` uses
 `primary`, `secondary` and `tertiary`.
 
-**Icons.** 200 line icons in one style. Find them by concept:
+**Icons.** 368 line icons in one style, from technology and data to food, home, transport,
+sport and places. Find them by concept or thing, best match first:
 `vidgen list-icons --search growth`, `vidgen list-icons --category data`, and look at them in
 your theme with `vidgen list-icons --search money --sheet icons.png --theme`. Use icons for
 categories and steps (`icon_grid`, `bullets` items, `process` stages, `timeline` events), not

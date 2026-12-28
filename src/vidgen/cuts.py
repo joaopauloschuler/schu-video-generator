@@ -8,20 +8,25 @@ seconds) and an ``end_card`` a card at the end. :func:`apply_cut` rewrites the r
 it is validated, so everything after it (sets, audio, rendering, lint) sees an ordinary config.
 
 Beats keep their ids (a beat without an ``id`` gets the one it has in the full video,
-``<scene>_b<n>``), so a cut reuses the full video's narration audio.
+``<scene>_b<n>``), so a cut reuses the full video's narration audio. A scene with only some of its
+beats also gets their places in the full video (:class:`~vidgen.config.CutPlaces`), so each kept
+beat shows what it shows there. Each kept scene keeps the
+music it has in the full video: the cues (:func:`_cut_cues`) and the theme (:func:`_keep_theme`).
 """
 
 from __future__ import annotations
 
 import copy
 import difflib
+import itertools
 import re
 from collections.abc import Mapping, Sequence
 from typing import Any
 
 from pydantic import ValidationError
 
-from vidgen.config import CutConfig, CutEndCard, CutScene
+from vidgen.config import CUT_PLACES_KEY, THUMBNAIL_DESIGN_KEYS, CutConfig, CutEndCard, CutPlaces, CutScene
+from vidgen.data_files import DATA_FILE_KEYS
 from vidgen.errors import Problem, VidgenError
 from vidgen.includes import Origin, entry_names
 
@@ -101,15 +106,34 @@ def _unknown(kind: str, name: str, known: Sequence[str]) -> str:
     return f"unknown {kind} '{name}'{hint} ({kind}s: {', '.join(known) or 'none'})"
 
 
-def _select_beats(scene: dict[str, Any], entry: CutScene, where: str, problems: list[Problem]) -> None:
-    """Keep the beats ``entry.beats`` names (in place)."""
+def _listed_beats(scene: Mapping[str, Any]) -> list[Any]:
+    """The raw scene's ``beats``; empty when they are no list (the config check reports it)."""
+    beats = scene.get("beats")
+    return beats if isinstance(beats, list) else []
+
+
+def _beat_ids(scene: Mapping[str, Any]) -> list[Any]:
+    """The written ids of the raw scene's beats."""
+    return [beat.get("id") for beat in _listed_beats(scene) if isinstance(beat, Mapping)]
+
+
+def _replaces_list(params: Any) -> bool:
+    """Whether a cut's ``params`` give a list other than the :data:`NAMED_LISTS`, at any depth."""
+    if not isinstance(params, Mapping):
+        return False
+    return any(isinstance(value, list) or _replaces_list(value) for key, value in params.items() if key not in NAMED_LISTS)
+
+
+def _select_beats(scene: dict[str, Any], entry: CutScene, where: str, problems: list[Problem]) -> CutPlaces | None:
+    """Keep the beats ``entry.beats`` names (in place); their places in the full video, ``None``
+    when they are all its beats in order."""
     if entry.beats is None:
-        return
-    beats = [b for b in scene.get("beats") or [] if isinstance(b, Mapping)]
+        return None
+    beats = [b for b in _listed_beats(scene) if isinstance(b, Mapping)]
     ids = [str(b.get("id")) for b in beats]
     if not beats:
         problems.append(Problem(f"{where}.beats", f"scene '{entry.scene}' has no beats to choose from"))
-        return
+        return None
     if isinstance(entry.beats, list):
         missing = [b for b in entry.beats if b not in ids]
         for name in missing:
@@ -117,10 +141,8 @@ def _select_beats(scene: dict[str, Any], entry: CutScene, where: str, problems: 
         if len(set(entry.beats)) != len(entry.beats):
             problems.append(Problem(f"{where}.beats", "a beat is listed twice"))
         if missing or not entry.beats:
-            return
-        by_id = dict(zip(ids, beats))
-        scene["beats"] = [by_id[b] for b in entry.beats]
-        return
+            return None
+        return _keep_beats(scene, beats, [ids.index(b) for b in entry.beats])
     first = ids.index(entry.beats.from_) if entry.beats.from_ in ids else None
     last = ids.index(entry.beats.to) if entry.beats.to in ids else None
     for key, name, found in (("from", entry.beats.from_, first), ("to", entry.beats.to, last)):
@@ -130,8 +152,18 @@ def _select_beats(scene: dict[str, Any], entry: CutScene, where: str, problems: 
     last = len(beats) - 1 if last is None else last
     if last < first:
         problems.append(Problem(f"{where}.beats", f"'to' ({ids[last]}) comes before 'from' ({ids[first]})"))
-        return
-    scene["beats"] = beats[first:last + 1]
+        return None
+    return _keep_beats(scene, beats, range(first, last + 1))
+
+
+def _keep_beats(scene: dict[str, Any], beats: Sequence[Any], kept: Sequence[int]) -> CutPlaces | None:
+    """Give ``scene`` (in place) those of its ``beats`` at the places ``kept``."""
+    scene["beats"] = [beats[place] for place in kept]
+    if list(kept) == list(range(len(beats))):
+        return None
+    given = (beat.get("reveals") for beat in beats)
+    reveals = tuple(count if isinstance(count, int) and not isinstance(count, bool) else None for count in given)   # the config check reports others
+    return CutPlaces(tuple(kept), len(beats), reveals if any(count is not None for count in reveals) else ())
 
 
 def _drop_overlays(scene: dict[str, Any]) -> None:
@@ -174,11 +206,125 @@ def _moved_origins(origins: Mapping[str, Origin], sources: Sequence[int | None])
     return out
 
 
+def _cut_cues(music: Any, ids: Sequence[Any], sources: Sequence[int], names: Sequence[Any], end_card: bool) -> Any:
+    """The raw ``music:`` of a cut whose scene ``j`` (id ``names[j]``) is scene ``sources[j]`` of
+    the full video (scene ids ``ids``): each cue with a ``from`` / ``to`` once per run of
+    neighbouring scenes it plays over in the full video, cues left without a scene dropped. A cue
+    at the end of the cut plays on under the end card. ``music`` itself when a cue names an
+    unknown scene or a reversed range (the config check reports it)."""
+    cues = music if isinstance(music, list) else [music]
+    out: list[Any] = []
+    for cue in cues:
+        start, stop = (cue.get("from"), cue.get("to")) if isinstance(cue, Mapping) else (None, None)
+        if start is None and stop is None:   # over the whole cut
+            out.append(cue)
+            continue
+        if any(name is not None and name not in ids for name in (start, stop)):
+            return music
+        first = 0 if start is None else ids.index(start)
+        last = len(ids) - 1 if stop is None else ids.index(stop)
+        if first > last:
+            return music
+        for covered, group in itertools.groupby(range(len(sources)), key=lambda j: first <= sources[j] <= last):
+            if not covered:
+                continue
+            run = list(group)
+            span = {key: value for key, value in cue.items() if key not in ("from", "to")}
+            if start is not None or run[0] > 0:
+                span["from"] = names[run[0]]
+            if run[-1] < len(sources) - 1 or (stop is not None and not end_card):
+                span["to"] = names[run[-1]]
+            out.append(span)
+    if isinstance(music, list) or len(out) > 1:
+        return out
+    return out[0] if out else None
+
+
+def _theme_after(music: Any, playing: dict[str, Any] | None) -> dict[str, Any] | None:
+    """The theme (``{theme, variation}``) that plays in a scene with the raw ``music:`` value
+    ``music`` when ``playing`` plays before it."""
+    if music is False or (isinstance(music, Mapping) and music.get("theme") is False):
+        return None
+    if isinstance(music, str):
+        return {"theme": music}
+    if isinstance(music, Mapping) and music.get("theme") is not None:
+        return {key: music[key] for key in ("theme", "variation") if music.get(key) is not None}
+    return playing
+
+
+def _themes(scenes: Sequence[Any]) -> list[dict[str, Any] | None]:
+    """The theme that plays in each of the raw ``scenes``."""
+    out: list[dict[str, Any] | None] = []
+    playing: dict[str, Any] | None = None
+    for scene in scenes:
+        playing = _theme_after(scene.get("music") if isinstance(scene, Mapping) else None, playing)
+        out.append(playing)
+    return out
+
+
+def _keep_theme(scene: dict[str, Any], wanted: dict[str, Any] | None, playing: dict[str, Any] | None) -> None:
+    """Make (in place) a scene of a cut that neither names nor stops a theme play ``wanted``, its
+    theme in the full video, where the cut's scenes before it leave ``playing``."""
+    music = scene.get("music")
+    unnamed: dict[str, Any] = {}
+    if wanted == playing or _theme_after(music, unnamed) is not unnamed:
+        return
+    # Not `music: false`: that would also silence the scene's music cue and motifs.
+    scene["music"] = {**(music if isinstance(music, Mapping) else {}), **(wanted or {"theme": False})}
+
+
+def _cut_thumbnail(
+    thumbnail: Any, own: Mapping[str, Any] | None, full: Sequence[Any], ids: Sequence[Any], chosen: Sequence[dict[str, Any]], sources: Sequence[int],
+) -> Any:
+    """The raw ``thumbnail:`` of a cut: a frame thumbnail follows its scene and beat into the cut;
+    a variant (``own``: its overrides) has none when the cut leaves them out, and only its own
+    title card when it gives one. ``thumbnail`` itself when it names nothing of the full video's
+    scenes ``full`` (their ids: ``ids``; the config check reports it) or the variant names the
+    scene or beat."""
+    given = (own or {}).get("thumbnail")
+    if not isinstance(thumbnail, Mapping) or (isinstance(given, Mapping) and given.keys() & {"scene", "beat"}):
+        return thumbnail
+    if thumbnail.get("scene") is None or thumbnail["scene"] not in ids:
+        return thumbnail
+    if isinstance(given, Mapping) and given.keys() & set(THUMBNAIL_DESIGN_KEYS):
+        return given
+    source = ids.index(thumbnail["scene"])
+    copies = [scene for scene, i in zip(chosen, sources) if i == source]
+    moved = dict(thumbnail)
+    beat = thumbnail.get("beat")
+    if beat is not None:
+        beats = _beat_ids(_with_beat_ids(full[source]))
+        if isinstance(beat, int) and 1 <= beat <= len(beats):
+            beat = moved["beat"] = beats[beat - 1]
+        if beat not in beats:
+            return thumbnail
+        copies = [scene for scene in copies if beat in _beat_ids(scene)]
+    if not copies:
+        return thumbnail if own is None else None
+    if all(scene["id"] != thumbnail["scene"] for scene in copies):
+        moved["scene"] = copies[0]["id"]
+    return moved
+
+
+def cut_warnings(project: Any) -> list[str]:
+    """What ``vidgen validate`` warns about a variant's cut: the video's frame thumbnail is not
+    used, because the cut leaves its scene or beat out."""
+    config, thumbnail = project.config, project.base_config.thumbnail
+    if project.variant is None or config.cut is None or config.thumbnail is not None or thumbnail is None:
+        return []
+    if project.base_config.variants[project.variant].get("thumbnail", {}) is None:   # the variant wants none
+        return []
+    what = f"scene '{thumbnail.scene}'" + ("" if thumbnail.beat is None else f", beat {thumbnail.beat}")
+    return [f"thumbnail: the cut leaves out {what}, so this variant has no thumbnail; give it its own (thumbnail: {{scene: ID, beat: ID}} or {{title: TEXT}})"]
+
+
 def shorts_warnings(project: Any) -> list[str]:
     """What ``vidgen validate`` warns about a Short (``shorts:``): a format that is not portrait,
-    and a planned length (with the narration audio there is) over ``max_seconds``."""
+    and a planned length (with the narration audio there is) over ``max_seconds``, unless a
+    ``length:`` with a smaller maximum is what it is over
+    (:func:`vidgen.video_length.length_warnings` says that)."""
     from vidgen.scales import frame_orientation
-    from vidgen.videoplan import VideoPlan
+    from vidgen.video_length import planned_length
 
     zones = project.config.shorts_zones
     if zones is None:
@@ -187,18 +333,25 @@ def shorts_warnings(project: Any) -> list[str]:
     fmt = project.config.format
     if frame_orientation(fmt.width, fmt.height) != "portrait":
         out.append(f"shorts: the format is {fmt.width}x{fmt.height}; a Short is vertical (format: {{width: 1080, height: 1920}})")
-    seconds = VideoPlan(project, fmt.fps).duration
-    if seconds > zones.max_seconds + 1e-6:
+    limits = project.config.length_limits
+    if limits is not None and limits.max < zones.max_seconds:
+        return out
+    seconds = planned_length(project).seconds
+    if seconds is not None and seconds > zones.max_seconds + 1e-6:
         out.append(f"shorts: the video is planned {seconds:.1f} s long, over its {zones.max_seconds:g} s (max_seconds); leave out beats or scenes")
     return out
 
 
-def apply_cut(data: Any, origins: Mapping[str, Origin] | None = None) -> tuple[Any, dict[str, Origin]]:
+def apply_cut(data: Any, origins: Mapping[str, Origin] | None = None, *, own: Mapping[str, Any] | None = None) -> tuple[Any, dict[str, Origin]]:
     """``data`` (a raw config) with its ``cut:`` applied: its scenes replaced by the cut's
     (whole or some beats, with the cut's changes), the beats changed by ``cut.beats``, the hook
-    overlay added and the end card appended; ``origins`` moved with the scenes. Unchanged when
-    there is no cut, or when ``cut:`` is malformed (the config check reports it). Raises
-    :class:`VidgenError` (problems at ``cut...``) for a scene or beat the video does not have."""
+    overlay added and the end card appended; ``origins`` moved with the scenes. The full video's
+    ``music`` cues, scene themes, ``carry`` and frame ``thumbnail`` are fitted to the scenes kept,
+    except what the variant gives itself (``own``: its overrides, already merged into ``data``).
+    The full video's ``length`` is not that of a variant's own cut.
+    A scene with only some of its beats holds a :class:`~vidgen.config.CutPlaces` under ``_cut_places``.
+    Unchanged when there is no cut, or when ``cut:`` is malformed (the config check reports it).
+    Raises :class:`VidgenError` (problems at ``cut...``) for a scene or beat the video does not have."""
     origins = dict(origins or {})
     if not isinstance(data, Mapping) or data.get("cut") is None or not isinstance(data.get("scenes"), list):
         return data, origins
@@ -210,25 +363,42 @@ def apply_cut(data: Any, origins: Mapping[str, Origin] | None = None) -> tuple[A
     index = {str(s["id"]): i for i, s in enumerate(data["scenes"]) if isinstance(s, Mapping) and isinstance(s.get("id"), str)}
     problems: list[Problem] = []
     chosen: list[dict[str, Any]] = []
-    sources: list[int | None] = []
+    sources: list[int] = []
+    own_music = own["music"] if own is not None and "music" in own else {}
+    inherits_range = isinstance(own_music, Mapping) and not own_music.keys() & {"from", "to"}
+    inherits_music = inherits_range and not own_music.keys() & {"source", "compose"}
+    themes = _themes(data["scenes"])
+    playing: dict[str, Any] | None = None
     for k, raw in enumerate(cut.scenes):
         where = f"cut.scenes[{k}]"
         entry = CutScene(scene=raw) if isinstance(raw, str) else raw
         if entry.scene not in index:
             problems.append(Problem(where if isinstance(raw, str) else f"{where}.scene", _unknown("scene", entry.scene, [str(s["id"]) for s in scenes])))
             continue
-        scene = _with_beat_ids(copy.deepcopy(dict(data["scenes"][index[entry.scene]])))
+        source = index[entry.scene]
+        changes = entry.model_extra or {}
+        scene = _with_beat_ids(copy.deepcopy(dict(data["scenes"][source])))
         if not chosen:   # the way into the cut's first scene came from a scene not in the cut
             scene.pop("transition", None)
-        _select_beats(scene, entry, where, problems)
-        for key, value in (entry.model_extra or {}).items():
+        if not sources or sources[-1] != source - 1:   # it carries objects of the scene before it
+            scene.pop("carry", None)
+        places = _select_beats(scene, entry, where, problems)
+        # a cut that gives the scene lists of its own (items, values, other rows of a CSV file) has fitted them to the beats it keeps
+        given = changes.get("params")
+        own_lists = _replaces_list(given) or (scene.get("type") in DATA_FILE_KEYS and isinstance(given, Mapping) and given.get("data") is not None)
+        if places is not None and changes.get("type", scene.get("type")) == scene.get("type") and not own_lists:
+            scene[CUT_PLACES_KEY] = places
+        for key, value in changes.items():
             if key == "params" and isinstance(value, Mapping) and isinstance(scene.get("params"), Mapping):
                 scene["params"] = merge_params(scene["params"], value)
             else:
                 scene[key] = _merge(scene.get(key), value)
         _drop_overlays(scene)
+        if inherits_music and (themes[source] is not None or "music" not in changes):
+            _keep_theme(scene, themes[source], playing)
+        playing = _theme_after(scene.get("music"), playing)
         chosen.append(scene)
-        sources.append(index[entry.scene])
+        sources.append(source)
     seen: dict[str, int] = {}
     for j, scene in enumerate(chosen):
         sid = str(scene.get("id"))
@@ -237,7 +407,7 @@ def apply_cut(data: Any, origins: Mapping[str, Origin] | None = None) -> tuple[A
         seen[sid] = j
     beats: dict[str, dict[str, Any]] = {}
     for scene in chosen:
-        for beat in scene.get("beats") or []:
+        for beat in _listed_beats(scene):
             if isinstance(beat, Mapping):
                 if str(beat.get("id")) in beats:
                     problems.append(Problem("cut.scenes", f"beat '{beat.get('id')}' is shown twice in the cut (beat ids must be unique)"))
@@ -252,9 +422,17 @@ def apply_cut(data: Any, origins: Mapping[str, Origin] | None = None) -> tuple[A
         if isinstance(scene.get("beats"), list):
             scene["beats"] = [_merge(b, cut.beats[b["id"]]) if isinstance(b, Mapping) and b.get("id") in cut.beats else b for b in scene["beats"]]
     out = {**data, "scenes": chosen}
+    ids = [s.get("id") if isinstance(s, Mapping) else None for s in data["scenes"]]
+    if inherits_range and "music" in data:
+        out["music"] = _cut_cues(data["music"], ids, sources, [s.get("id") for s in chosen], cut.end_card is not None)
+        if out["music"] is None and not inherits_music:   # the variant's own source: over the whole cut
+            out["music"] = {key: value for key, value in data["music"].items() if key not in ("from", "to")}
+    if "thumbnail" in data:
+        out["thumbnail"] = _cut_thumbnail(data["thumbnail"], own, data["scenes"], ids, chosen, sources)
+    if own is not None and own.get("cut") is not None and "length" not in own:
+        out.pop("length", None)
     if cut.end_card is not None:
         out["scenes"] = [*chosen, _end_card(data, cut.end_card)]
-        sources.append(None)
     if cut.hook is not None:
         overlays = data.get("overlays") if isinstance(data.get("overlays"), list) else []
         out["overlays"] = [*overlays, _hook(cut.hook)]

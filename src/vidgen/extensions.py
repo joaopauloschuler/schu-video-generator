@@ -73,6 +73,11 @@ def discover(directory: Path) -> list[str]:
     return sorted(found)
 
 
+def has_extension_code(project: Project) -> bool:
+    """Whether an extension folder of ``project`` has a module to import."""
+    return any(discover(folder) for folder in project.extension_dirs if folder.is_dir())
+
+
 def unload(package: str) -> None:
     """Remove ``package`` and all its submodules from ``sys.modules``."""
     for name in [n for n in sys.modules if n == package or n.startswith(package + ".")]:
@@ -166,9 +171,12 @@ def activate(project: Project, theme: Theme | None = None) -> Theme:
 @contextmanager
 def project_session(project: Project, theme: Theme | None = None) -> Iterator[Theme]:
     """:func:`activate` ``project`` temporarily; registry, hooks, runtime context and the
-    extension package are restored/removed on exit."""
+    extension package are restored on exit (also those of a session around this one)."""
+    package = package_name(project)
+    around = {name: module for name, module in sys.modules.items() if name == package or name.startswith(package + ".")}
     with runtime.use_context(project, theme), registry.isolated(), hooks.isolated():
         try:
             yield activate(project, runtime.current_theme())
         finally:
-            unload(package_name(project))
+            unload(package)
+            sys.modules.update(around)

@@ -1,0 +1,177 @@
+#workbench #fleet { border-color:#73f3df61; color:var(--cyan) }
+#fleetDialog {
+  width:min(800px,96vw);
+  padding:20px;
+  font-variant-numeric:tabular-nums;
+}
+#fleetDialog:has(#fleetRoster[hidden]) { width:min(500px,96vw) }
+#fleetDialog #commissionRow {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  margin:14px 0;
+  padding:12px;
+  border:var(--edge);
+  border-radius:9px;
+  gap:12px;
+  background:#071626;
+}
+#fleetDialog #commissionRow button { flex:none }
+#fleetDialog small { display:block; margin-top:2px; font-weight:400 }
+#fleetStarts, #fleetRoster, #vesselDetails {
+  display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:10px;
+}
+#fleetStarts { margin-top:7px }
+#fleetDialog :is(#fleetStarts,#vesselList) button {
+  display:block;
+  width:100%;
+  min-height:54px;
+  text-align:left;
+  padding:8px 12px;
+}
+#fleetDialog #fleetStarts button { color:var(--cyan) }
+#fleetRoster {
+  grid-template-columns:30% minmax(0,1fr);
+  margin-top:16px;
+  padding-top:14px;
+  border-top:var(--edge);
+  gap:20px;
+}
+#vesselList {
+  display:grid;
+  margin-top:9px;
+  gap:6px;
+  max-height:40dvh;
+  overflow:auto;
+  scrollbar-width:thin;
+}
+#fleetDialog #vesselList button[aria-pressed=true] { color:var(--amber); border-color:#ffb45199; background:#342c26 }
+#vesselPicker { display:none; width:100%; margin-top:6px }
+#vesselDetails { gap:16px }
+#vesselDetails > section, #flightDeck .orbit-panel {
+  display:grid;
+  grid-template-columns:minmax(0,1fr);
+  align-content:start;
+  gap:7px;
+  overflow-wrap:anywhere;
+}
+#vesselDetails select { text-overflow:ellipsis }
+#vesselDetails .vessel-summary { padding-right:16px; border-right:var(--edge) }
+#vesselDetails .vessel-summary > strong { font-size:17px }
+.vessel-stats, .port-meters {
+  display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:8px;
+  margin-block:6px;
+}
+:is(.vessel-stats,.port-meters) b { display:block; font:600 14px var(--mono) }
+#fleetDialog #fleetStatus:not(:empty) {
+  position:sticky;
+  bottom:0;
+  padding:9px 12px;
+  margin-top:12px;
+  border-radius:6px;
+  background:#061323;
+  font-size:13px;
+}
+:is(#vesselDetails,#flightContext) .fleet-line {
+  display:grid;
+  grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);
+  gap:5px;
+  color:var(--muted);
+  align-items:center;
+}
+#fleetDialog .fleet-line select { padding:4px }
+:is(#fleetDialog,#workbench) :is(.vessel-operations,.orbit-panel) h3:not(:first-child) { margin-top:8px }
+#flightDeck .orbit-panel { align-self:start; max-height:100% }
+#flightDeck .orbit-panel .port-title { display:grid }
+#flightDeck .orbit-panel .port-title strong { font-size:16px }
+#flightDeck .orbit-panel .port-actions { display:grid; gap:6px; margin-top:5px }
+#flightDeck .orbit-panel .port-meters {
+  border-block:var(--edge);
+  padding:12px 0;
+  margin-block:3px;
+}
+@media(max-width:850px) {
+  #workbench .yard-header button svg { display:none }
+  #workbench .yard-header button { padding-inline:8px }
+}
+@media(max-width:720px) {
+  #workbench .yard-header { gap:6px }
+  #fleetDialog { padding:12px; max-height:96dvh }
+  #fleetDialog #commissionRow { margin:8px 0; padding:8px }
+  #fleetDialog .row { margin-bottom:6px }
+  #fleetRoster { grid-template-columns:minmax(0,1fr); gap:12px; margin-top:10px; padding-top:8px }
+  #vesselPicker { display:block }
+  #vesselList { display:none }
+}
+@media(max-width:520px) {
+  #workbench .yard-header #yardActions { width:100% }
+  #workbench .yard-header #yardActions button { flex:1; min-height:36px; height:auto }
+  #fleetDialog :is(#fleetStarts,#vesselList) button { padding:7px }
+  #vesselDetails { grid-template-columns:minmax(0,1fr) }
+  #vesselDetails .vessel-summary {
+    grid-template-columns:repeat(3,minmax(0,1fr));
+    padding:0;
+    border:none;
+    gap:4px;
+  }
+  #vesselDetails .vessel-summary > :not(button) { grid-column:1/-1 }
+  #vesselDetails .vessel-summary button { font-size:12px; padding-inline:4px }
+  #vesselDetails .vessel-summary button svg { display:none }
+  #vesselDetails .vessel-stats { grid-template-columns:repeat(3,minmax(0,1fr)); gap:4px }
+}
+@media(max-width:940px) and (min-height:571px) {
+  #flightDeck #flightContext.orbit-panel {
+    --inset-top:1;
+    bottom:auto;
+    width:100%;
+    max-height:48%;
+    padding:6px 8px;
+    gap:5px;
+    grid-template-columns:repeat(2,minmax(0,1fr));
+    align-items:center;
+  }
+  #flightDeck .orbit-panel:not(.approaching) > :is(.fleet-line,h3,p,#dockTarget,#stowDesign,#approach,#stow) {
+    grid-column:1/-1;
+  }
+  #flightDeck .orbit-panel:not(.approaching) > h3:first-child { display:none }
+  #flightDeck .orbit-panel:not(.approaching) > h3:not(:first-child) { margin-top:3px }
+  #flightDeck .orbit-panel:not(.approaching) > strong { font-size:12px }
+  #flightDeck #flightContext.approaching {
+    max-height:100%;
+    grid-template-columns:1fr auto;
+  }
+  #flightDeck .approaching .port-title {
+    display:flex;
+    align-items:center;
+    gap:8px;
+    min-width:0;
+  }
+  #flightDeck .approaching .port-title strong { font-size:13px; overflow:hidden; white-space:nowrap; text-overflow:ellipsis }
+  #flightDeck .approaching .port-title small { display:none }
+  #flightDeck .approaching .port-meters {
+    grid-column:1/-1;
+    display:flex;
+    justify-content:space-between;
+    padding:0;
+    gap:2px;
+    margin:0;
+    border:0;
+    order:2;
+  }
+  #flightDeck .approaching .port-meters b { font-size:clamp(10px,2.9vw,14px); letter-spacing:-.3px }
+  #flightDeck .approaching #autoDock { grid-row:1; grid-column:2 }
+  #flightDeck .approaching .port-actions { grid-column:1/-1; display:flex; order:4; margin-top:0 }
+  #flightDeck .approaching .port-actions button { flex:1 }
+  #flightDeck .approaching p { grid-column:1/-1; order:3; font-size:11px }
+}
+@media(max-height:570px) {
+  #flightDeck #flightContext.orbit-panel { left:6px; width:min(230px,56vw); padding:8px }
+  #flightDeck #flightContext.approaching { gap:4px }
+  #flightDeck .approaching .port-meters { padding:5px 0; gap:3px }
+  #flightDeck .approaching .port-meters b { font-size:12px }
+  #flightDeck .approaching .port-title strong { font-size:13px }
+}

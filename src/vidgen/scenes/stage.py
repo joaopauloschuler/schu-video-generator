@@ -19,7 +19,7 @@ import numpy as np
 from vidgen.api import *
 
 from .effect_action import show_symbol
-from .image import check_image, is_vector, load_image
+from .image import check_image, load_picture
 from .stage_iso import IsoStaging, _moving_block, iso_particle_problem
 from .stage_story import FlashbackSetting, StoryStaging
 from .stage_seats import IsoSeating
@@ -1052,6 +1052,7 @@ class Stage(IsoAmbience, IsoWeather, DayPassing, IsoSeating, IsoDriving, IsoStag
 
     outro = 0.5
     takes_host = False   # its characters are on the set already
+    takes_reveals = False   # actions show what happens in each beat
     target_patterns = ("<character>", "<prop>", "<character>.<part>")
     uses_cartoon_style = True
     uses_drawing_style = True
@@ -1061,6 +1062,11 @@ class Stage(IsoAmbience, IsoWeather, DayPassing, IsoSeating, IsoDriving, IsoStag
         "sit_on", "lean_on", "stand_up", "blow_away", "get_in", "ride_to", "get_out", "let_go", "pour", "drive_to", "sail_to", "lift_off",
         "lie_on", "use",
     })
+
+    @classmethod
+    def takes_backdrop(cls, params: Any) -> bool:
+        """None: its own background fills the frame."""
+        return False
 
     @classmethod
     def target_names(cls, params: Any) -> list[str]:
@@ -3306,9 +3312,7 @@ class Stage(IsoAmbience, IsoWeather, DayPassing, IsoSeating, IsoDriving, IsoStag
         return self._load_picture(self.project.asset(path))
 
     def _load_picture(self, source: Any) -> Mobject:
-        if is_vector(source):
-            return load_vector(source, theme=self.theme, where=f"scene '{self.spec.id}' ({source.name})")
-        return load_image(source)
+        return load_picture(source, where=f"scene '{self.spec.id}' ({source.name})")
 
     # ----- parallax layers -----------------------------------------------------
 

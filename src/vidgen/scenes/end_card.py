@@ -3,7 +3,9 @@
 from typing import Any
 
 from vidgen.api import *
-from .image import check_image, load_image
+
+from .baselines import baseline_reach, text_baseline
+from .image import check_image, load_picture
 
 
 @scene("end_card")
@@ -24,15 +26,17 @@ class EndCard(NarratedScene):
         return names + [f"line{k}" for k in range(1, len(params.lines) + 1)]
     #: Height of the icon in Manim units (the frame's shorter side is 8).
     icon_height = 1.1
+    #: Gap between two lines.
+    line_gap = 0.28
 
     class Params(SceneParams):
         header_synonyms = False   # "title" is the main text here, not a header band
-        title: TranslatableStr = ""
+        title: TranslatableWords = ""
         """Closing message; at least one of title, lines, logo, icon."""
         lines: list[TranslatableStr] = []
         """Links, credits; short lines shrink together instead of wrapping."""
         logo: str | None = None
-        """Image file in the project."""
+        """Image file in the project (an .svg is drawn as shapes, in its own colours)."""
         icon: IconName | None = None
         """Icon above the title (below the logo, if both)."""
         icon_color: ThemeColor = "primary"
@@ -66,7 +70,8 @@ class EndCard(NarratedScene):
             problems = check_image(self.project, p.logo, "logo")
             if problems:
                 raise VidgenError(f"scene '{self.spec.id}': {problems[0]}")
-            logo = load_image(self.project.asset(p.logo))
+            source = self.project.asset(p.logo)
+            logo = load_picture(source, where=f"scene '{self.spec.id}' ({source.name})")
             shrink_to_fit(logo.scale_to_fit_height(self.safe_height * 0.2), width, None)
             head.add(logo)
             names.append("logo")
@@ -78,7 +83,6 @@ class EndCard(NarratedScene):
             head.add(fit_text(p.title, width, self.safe_height * 0.35, size=p.title_size, color=p.title_color, weight=BOLD, font=self.theme.font_for("heading")))
         head.arrange(DOWN, buff=0.45)
         rows = self._lines(width)
-        rows.arrange(DOWN, buff=0.28)
         card = Group(*[g for g in (head, rows) if len(g)]).arrange(DOWN, buff=0.85)
         shrink_to_fit(card, self.safe_width, self.safe_height).move_to(self.safe_area.center)
 
@@ -98,8 +102,8 @@ class EndCard(NarratedScene):
         self.finish()
 
     def _lines(self, width: float) -> VGroup:
-        """One row per line. Short lines (links) are scaled down together instead of wrapping,
-        so they keep one common size; long ones wrap."""
+        """One row per line, one under the other. Short lines (links) are scaled down together
+        instead of wrapping, so they keep one common size, and stand at equal steps; long ones wrap."""
         p = self.params
         natural = [self.text(normalize_text(line), size=p.size, color=p.color) for line in p.lines]
         widest = max((m.width for m in natural), default=0.0)
@@ -108,5 +112,10 @@ class EndCard(NarratedScene):
             if widest > width:
                 for m in natural:
                     m.scale(width / widest)
+            rows.arrange(DOWN, buff=self.line_gap)
+            # what a row reaches below its baseline and the next above its own, where that is most
+            step = self.line_gap + max((baseline_reach([a])[1] + baseline_reach([b])[0] for a, b in zip(rows, rows[1:])), default=0.0)
+            for k, row in enumerate(rows):
+                row.shift(DOWN * (k * step + text_baseline(row)))
             return rows
-        return VGroup(*[fit_text(line, width, size=p.size, color=p.color) for line in p.lines])
+        return VGroup(*[fit_text(line, width, size=p.size, color=p.color) for line in p.lines]).arrange(DOWN, buff=self.line_gap)

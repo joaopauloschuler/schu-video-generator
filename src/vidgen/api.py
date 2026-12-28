@@ -16,7 +16,7 @@ del _before
 
 from pydantic import Field, field_validator, model_validator  # noqa: E402
 
-from vidgen.actions import Action, ActionOptions, Target, labelled  # noqa: E402
+from vidgen.actions import Action, ActionOptions, Target, labelled, match_names  # noqa: E402
 from vidgen.callouts import (  # noqa: E402
     CALLOUT_KINDS,
     Callout,
@@ -31,8 +31,9 @@ from vidgen.callouts import (  # noqa: E402
     callout_spotlight,
     label_spot,
 )
-from vidgen.clips import CLIP_SUFFIXES, ClipInfo, ClipMobject, ClipTiming, clip_audio, fit_speed, probe_clip  # noqa: E402
-from vidgen.cues import CaptionCue, CueStack, caption_cues, overlapping_beats, phrase_break_cost, segment_cues, stack_cues  # noqa: E402
+from vidgen.clips import CLIP_SUFFIXES, ClipInfo, ClipMobject, ClipReader, ClipTiming, clip_audio, cover_crop, fit_speed, probe_clip  # noqa: E402
+from vidgen.redact import Redaction, redact_picture, redact_problems  # noqa: E402
+from vidgen.cues import CaptionCue, CueStack, caption_cues, caption_ends, overlapping_beats, phrase_break_cost, segment_cues, stack_cues  # noqa: E402
 from vidgen.charts import (  # noqa: E402
     CHART_MARKERS,
     ChartAxes,
@@ -59,25 +60,34 @@ from vidgen.charts import (  # noqa: E402
     tick_texts,
     value_axis,
 )
+from vidgen.drawable import drawable_text, prose_text  # noqa: E402
 from vidgen.errors import VidgenError  # noqa: E402
 from vidgen.geo import MAP_VIEWS, Country, MapView, equal_earth, find_country, fit_view, view_box, world_countries  # noqa: E402
 from vidgen.graph import EdgeRoute, GraphEdge, GraphLayout, GraphNode, NodePlace, layered_layout  # noqa: E402
 from vidgen.helpers import MT, Fade, T, column, counter, dense_pairs, edges, fade_out, group_bounds, grouped_pairs, resolve_color, sparse_pairs  # noqa: E402
 from vidgen.hooks import HookContext, hook  # noqa: E402
 from vidgen.icon_mobject import Icon, icon  # noqa: E402
+from vidgen.inline_marks import plain_text  # noqa: E402
 from vidgen.layout import (  # noqa: E402
     auto_format,
     check_format,
     distribute,
+    exact_decimals,
+    fit_marked_text,
     fit_text,
     format_value,
+    honest_decimals,
+    honest_format,
     latex_available,
     measure_text,
+    minus_first,
     nice_ticks,
     normalize_text,
     require_latex,
     shrink_to_fit,
     text_plate,
+    timing_unit_width,
+    widest_piece,
     wrap_lines,
 )
 from vidgen.regions import (  # noqa: E402
@@ -131,15 +141,19 @@ from vidgen.studio import (  # noqa: E402
     render_music_score,
 )
 from vidgen.speech import WordTime, beat_word_times, estimate_word_times, map_word_times, speech_bounds, spoken_words, syllables  # noqa: E402
+from vidgen.text_canvas import text_canvas  # noqa: E402
+from vidgen.text_units import reads_right_to_left, timing_units, whole_word_pattern  # noqa: E402
+from vidgen.lyrics import SongLyrics  # noqa: E402
 from vidgen.word_anchors import WordAnchor, is_word_anchor, locate_word_anchor, parse_word_anchor  # noqa: E402
 from vidgen.geometry_marks import GeometryMark, angle_between, angle_mark, brace_mark, dimension_mark, segment_normal  # noqa: E402
-from vidgen.mathexpr import MATH_CONSTANTS, MATH_FUNCTIONS, MATH_NAMES, MathExpression, parse_expression, pretty_expression, split_definition  # noqa: E402
+from vidgen.mathexpr import MATH_CONSTANTS, MATH_FUNCTIONS, MATH_NAMES, MathExpression, integral, parse_expression, pretty_expression, slope_problem, split_definition  # noqa: E402
+from vidgen.number_marks import ENGLISH_MARKS, NumberMarks, active_number_marks, localized_formula, localized_number, marked_number  # noqa: E402
 from vidgen.terms import Term, active_terms, find_term, term_spans, using_terms  # noqa: E402
 from vidgen.videoplan import Chapter, video_chapters  # noqa: E402
 from vidgen.carry import carry_move  # noqa: E402
 from vidgen.voices import speaker_color, speaker_label, speaker_prefix  # noqa: E402
 from vidgen.voice_effects import VOICE_EFFECTS, VoiceEffect, effect_filter, voice_effect  # noqa: E402
-from vidgen.translation import TextRef, TranslatableStr  # noqa: E402
+from vidgen.translation import TextRef, TranslatableStr, TranslatableWords  # noqa: E402
 from vidgen.languages import LanguageRules, language_rules  # noqa: E402
 from vidgen.imagegen import GenerateImage, generated_image  # noqa: E402
 from vidgen.videogen import MediaInput, VideoRequest  # noqa: E402
@@ -150,6 +164,7 @@ from vidgen.videogen.compose import scene_placements  # noqa: E402
 from vidgen.videogen.qa import check_clip  # noqa: E402
 from vidgen.videogen.workflow import run_shots  # noqa: E402
 from vidgen.vector_mobject import VectorPicture, load_vector  # noqa: E402
+from vidgen.yamlload import refuse_changed_number  # noqa: E402
 from vidgen.cartoon.character import PART_NAMES, Character, CharacterPart, CharacterState, PartPose, character, pixel_zoom  # noqa: E402
 from vidgen.cartoon.transition import ArmMove, BodyMove, Gesture, Jump, KeyedMotion, PoseChange, PropMove, PropReshape, Walk, feet_of  # noqa: E402
 from vidgen.cartoon.holding import (  # noqa: E402
@@ -815,6 +830,7 @@ VIDGEN_NAMES: tuple[str, ...] = (
     "ActionOptions",
     "Target",
     "labelled",
+    "match_names",
     "overlay",
     "Overlay",
     "OverlayOptions",
@@ -847,6 +863,7 @@ VIDGEN_NAMES: tuple[str, ...] = (
     "current_theme",
     "current_project",
     "VidgenError",
+    "refuse_changed_number",
     "T",
     "MT",
     "resolve_color",
@@ -862,15 +879,25 @@ VIDGEN_NAMES: tuple[str, ...] = (
     "ThemeColor",
     "ThemeSize",
     "fit_text",
+    "fit_marked_text",
     "measure_text",
+    "widest_piece",
     "wrap_lines",
+    "drawable_text",
+    "prose_text",
+    "plain_text",
     "normalize_text",
     "shrink_to_fit",
     "text_plate",
+    "text_canvas",
     "distribute",
     "nice_ticks",
     "auto_format",
+    "exact_decimals",
+    "honest_decimals",
+    "honest_format",
     "format_value",
+    "minus_first",
     "check_format",
     "latex_available",
     "require_latex",
@@ -888,6 +915,7 @@ VIDGEN_NAMES: tuple[str, ...] = (
     "Icon",
     "IconName",
     "TranslatableStr",
+    "TranslatableWords",
     "TextRef",
     "LanguageRules",
     "language_rules",
@@ -925,6 +953,7 @@ VIDGEN_NAMES: tuple[str, ...] = (
     "CaptionCue",
     "CueStack",
     "caption_cues",
+    "caption_ends",
     "phrase_break_cost",
     "segment_cues",
     "overlapping_beats",
@@ -936,6 +965,11 @@ VIDGEN_NAMES: tuple[str, ...] = (
     "spoken_words",
     "syllables",
     "map_word_times",
+    "timing_units",
+    "reads_right_to_left",
+    "whole_word_pattern",
+    "timing_unit_width",
+    "SongLyrics",
     "WordAnchor",
     "is_word_anchor",
     "locate_word_anchor",
@@ -944,8 +978,10 @@ VIDGEN_NAMES: tuple[str, ...] = (
     "MATH_FUNCTIONS",
     "MATH_NAMES",
     "MathExpression",
+    "integral",
     "parse_expression",
     "pretty_expression",
+    "slope_problem",
     "split_definition",
     "GeometryMark",
     "angle_between",
@@ -954,6 +990,12 @@ VIDGEN_NAMES: tuple[str, ...] = (
     "dimension_mark",
     "segment_normal",
     "Term",
+    "ENGLISH_MARKS",
+    "NumberMarks",
+    "active_number_marks",
+    "localized_formula",
+    "localized_number",
+    "marked_number",
     "active_terms",
     "find_term",
     "term_spans",
@@ -1001,6 +1043,11 @@ VIDGEN_NAMES: tuple[str, ...] = (
     "CLIP_SUFFIXES",
     "ClipInfo",
     "ClipMobject",
+    "ClipReader",
+    "Redaction",
+    "redact_picture",
+    "redact_problems",
+    "cover_crop",
     "make_3d_clip",
     "make_web_clip",
     "WEB_GUIDE_PASSES",

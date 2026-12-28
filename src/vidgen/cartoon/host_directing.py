@@ -13,7 +13,7 @@ written ``host_point`` / ``host_look`` stop the automatic point and look, a writ
 
 What a scene type reveals is its :meth:`~vidgen.scene.NarratedScene.reveal_steps` (one
 :class:`RevealStep` per step of its reveal, mapped to beats as ``reveal()`` does, with
-:func:`~vidgen.layout.distribute`); a type without them gives the host only the looks at written
+:func:`steps_per_beat`); a type without them gives the host only the looks at written
 highlights. Every added action is lint-safe by construction: a pointing hand stays in the host's
 room (:func:`~vidgen.cartoon.host.hand_goal`), looks and reactions move only the host, and no
 pointer line is added.
@@ -24,14 +24,15 @@ from __future__ import annotations
 import re
 from collections.abc import Sequence
 from dataclasses import dataclass
+from itertools import takewhile
 from typing import TYPE_CHECKING, Any, Literal
 
 from pydantic import ValidationError
 
 from vidgen.cartoon.directing import DirectedBeat
 from vidgen.cartoon.host import HOST_MOVES, scene_host
-from vidgen.config import ActionConfig, SceneConfig, directing_kinds
-from vidgen.layout import distribute
+from vidgen.config import ActionConfig, CutPlaces, SceneConfig, directing_kinds
+from vidgen.layout import distribute, kept_steps
 
 if TYPE_CHECKING:
     from vidgen.project import Project
@@ -54,10 +55,25 @@ _ERROR_TEXT = re.compile(r"error|exception|traceback|\bfail(?:ed|ure|s)?\b|\bpan
 class RevealStep:
     """One step of a scene's own reveal as host directing sees it: the target the step shows or
     marks (``focus``, a target name of the scene) and what it shows (``result``: ``rise``,
-    ``fall``, ``error`` or ``None``)."""
+    ``fall``, ``error`` or ``None``). ``closing``: one of the last steps that close the scene
+    (a highlight), as ``reveal(..., closing=)`` counts them."""
 
     focus: str
     result: Result | None = None
+    closing: bool = False
+
+
+def steps_per_beat(
+    steps: Sequence[RevealStep], n_beats: int, cut_places: CutPlaces | None = None, reveals: Sequence[int | None] | None = None
+) -> list[list[int]]:
+    """The indices of ``steps`` each of ``n_beats`` beats plays, as the scene's ``reveal()`` maps
+    them: :func:`~vidgen.layout.distribute` with the closing steps at the end of ``steps``. In a cut
+    (``cut_places``) a kept beat plays its own steps of the full video, none that are settled.
+    ``reveals``: the scene's :attr:`~vidgen.config.SceneConfig.full_reveals`."""
+    closing = len(list(takewhile(lambda step: step.closing, reversed(steps))))
+    if cut_places is None:
+        return distribute(len(steps), n_beats, closing, reveals)
+    return [beat.own for beat in kept_steps(distribute(len(steps), cut_places.of, closing, reveals), cut_places.kept)]
 
 
 def value_trend(values: Sequence[float]) -> Result | None:
@@ -116,7 +132,7 @@ def plan_host_directions(beats: Sequence[HostBeat], *, present: bool = True) -> 
         if "looks" in beat.kinds and not added and not written & {"host_point", "host_look"}:
             marked = next((act for act in beat.actions if act.action in HIGHLIGHTING and act.targets()), None)
             if marked is not None:
-                added.append(_auto({"action": "host_look", "target": marked.targets()[0], "at": marked.at}))
+                added.append(ActionConfig.automatic({"action": "host_look", "target": marked.targets()[0]}, together_with=marked))
             elif focus:
                 added.append(_auto({"action": "host_look", "target": focus[0]}))
         result = next((step.result for step in beat.steps if step.result is not None), None)
@@ -158,7 +174,7 @@ def host_directions(project: Project, spec: SceneConfig, scene_cls: Any, params:
     if not any(kinds):
         return []
     steps = list(scene_cls.reveal_steps(params)) if params is not None else []
-    plan = distribute(len(steps), len(spec.beats)) if steps else [[] for _ in spec.beats]
+    plan = steps_per_beat(steps, len(spec.beats), spec.cut_places, reveals=spec.full_reveals)
     known = registry.action_names()
     beats = [
         HostBeat(beat.id, tuple(act.resolved(known) for act in beat.actions), on, tuple(steps[k] for k in plan[j]))

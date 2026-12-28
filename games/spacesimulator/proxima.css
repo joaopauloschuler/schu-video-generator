@@ -1,0 +1,62 @@
+#proximaTab, #proxima :is([data-action=launch], [data-action=resume], [data-action=replace]) {
+  background: #ffb5ca;
+  border-color: #ffcada;
+  color: #251023;
+}
+#proximaTab[aria-pressed=false] {
+  background: linear-gradient(115deg, #542342, #242048);
+  color: #ffc0d4;
+  border-color: #dc78a3;
+}
+#proximaTab[aria-pressed=false]:hover { background: #623355 }
+#proxima :is([data-action=launch], [data-action=resume], [data-action=replace]):hover { background: #ffd4df }
+#proxima .odyssey-banner { display: block; width: 100%; height: auto; background: #130f25 }
+#proximaHeading { text-wrap: balance }
+#proxima small, [data-journey=proxima] :is(.brand svg, #missionName, #odysseyKit, #destination) { color: #ffb5ca }
+#proximaBrief, [data-journey=proxima] #odysseyStats { white-space: pre-line }
+#proximaLog {
+  padding: 14px;
+  border: var(--edge);
+  border-radius: 12px;
+  background: linear-gradient(125deg, #282039, #131d35);
+  margin-top: 14px;
+}
+#proximaLog blockquote { font: italic 17px/1.35 Georgia, serif; margin: 7px 0 0 }
+#proximaLog blockquote + small { margin-top: 16px }
+#proximaLog ul { list-style: none; padding: 0; font-size: 14px }
+#proximaLog li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px; margin-block: 8px }
+#proximaLog .logged { color: var(--mint) }
+#board #proximaLog p { line-height: 1.4; margin: 6px 0 0 }
+[data-journey=proxima] #odysseyProgress .current { background: #ff92b8; box-shadow: 0 0 8px #ff82bbaa }
+[data-journey=proxima] #odysseyProgress .done { background: var(--mint) }
+[data-journey=proxima] .resources { flex-wrap: wrap }
+[data-journey=proxima] dt { letter-spacing: 1px }
+[data-stage=proximaRadio] #guidance {
+  font: italic clamp(16px, 2.1vw, 22px)/1.35 Georgia, serif;
+  color: #fff1ef;
+  background: #27172ef5;
+  border-left: 3px solid #ff92b8;
+  text-wrap: balance;
+}
+[data-stage=proximaStrip] .controls { justify-content: center; gap: 10px }
+[data-stage=proximaStrip] .pad { display: flex }
+[data-stage=proximaStrip] .pad button { min-width: 76px; height: var(--key) }
+[data-stage=proximaStrip] .axial { display: flex; gap: 10px }
+:is([data-stage=proximaCruise], [data-stage=proximaCoast]) .controls { justify-content: center }
+@media (min-width: 581px) and (max-width: 740px) {
+  [data-journey=proxima] .brand b { font-size: 12px }
+}
+@media (max-width: 680px), (max-height: 650px) {
+  #proxima .odyssey-banner { max-height: 88px; object-fit: cover }
+  #proxima h2 { font-size: 21px }
+  #proxima small { letter-spacing: 1px }
+}
+@media (max-width: 580px) {
+  [data-journey=proxima] dd span { font-size: clamp(13px, 3.8vw, 16px) }
+  [data-journey=proxima] dt { letter-spacing: 0 }
+  [data-journey=proxima] #readouts small { font-size: clamp(9px, 2.55vw, 11px) }
+  [data-journey=proxima] #readouts { grid-template-columns: 1.1fr 1fr 1fr 1.18fr }
+}
+@media (max-height: 520px) {
+  [data-stage=proximaRadio] #guidance { font-size: 14px }
+}

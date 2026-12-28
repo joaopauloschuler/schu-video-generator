@@ -10,11 +10,12 @@ import pytest
 from PIL import Image
 
 from test_json_output import documented, run_json
-from test_render import make_tone, streams, write_project
+from test_render import make_tone, store_warnings, streams, write_project
 from vidgen import cli
-from vidgen.animatic import AnimaticStill, Hold, captions_default, draw_captions, hold_plan, with_captions
+from vidgen.animatic import AnimaticStill, Hold, captions_default, draw_captions, hold_plan, last_animatic_timings, with_captions
 from vidgen.project import Project
-from vidgen.render.ffmpeg import write_concat_list
+from vidgen.render.ffmpeg import find_ffmpeg, run_ffmpeg, write_concat_list
+from vidgen.sfx import write_wav
 from vidgen.subtitles import Cue
 
 
@@ -79,9 +80,26 @@ def test_drawn_captions_stay_at_the_bottom() -> None:
 def test_concat_list_with_durations(tmp_path: Path) -> None:
     files = [tmp_path / "a.png", tmp_path / "b's.png"]
     write_concat_list(files, tmp_path / "list.txt", [1.5, 0.25])
+    folder = tmp_path.resolve().as_posix()
     assert (tmp_path / "list.txt").read_text(encoding="utf-8") == (
-        "file 'a.png'\nduration 1.500000\nfile 'b'\\''s.png'\nduration 0.250000\nfile 'b'\\''s.png'\n"
+        f"file '{folder}/a.png'\nduration 1.500000\n"
+        f"file '{folder}/b'\\''s.png'\nduration 0.250000\nfile '{folder}/b'\\''s.png'\n"
     )
+    write_concat_list(files, tmp_path / "list.txt", [1.5, 0.25], repeat_last=False)   # videos: the last one ends by itself
+    assert (tmp_path / "list.txt").read_text(encoding="utf-8") == (
+        f"file '{folder}/a.png'\nduration 1.500000\nfile '{folder}/b'\\''s.png'\nduration 0.250000\n"
+    )
+
+
+def test_concat_list_in_a_folder_with_a_hash(tmp_path: Path) -> None:
+    scenes = tmp_path / "a#b" / "scenes"
+    scenes.mkdir(parents=True)
+    files = [scenes / "one.wav", scenes / "two.wav"]
+    for f in files:
+        write_wav(f, np.zeros(4800, dtype=np.float32))
+    list_file = scenes.parent / "list.txt"
+    write_concat_list(files, list_file)
+    run_ffmpeg(find_ffmpeg(), ["-f", "concat", "-safe", "0", "-i", str(list_file), "-f", "null", "-"], "joining two WAVs")
 
 
 def test_names_options_and_defaults(tmp_path: Path) -> None:
@@ -131,11 +149,16 @@ def test_tiny_animatic(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> No
         assert container.streams.video[0].frames == round(doc["duration"] * 5)
     assert info["audio"] == pytest.approx(doc["duration"], abs=0.05)
     documented("captions", "stills", "output")
+    timings = last_animatic_timings(Project.load(root))
+    assert timings is not None and timings["duration"] == doc["duration"]
+    assert [(s["id"], [b["text"] for b in s["beats"]]) for s in timings["scenes"]] == [("m", ["One point.", "And a second, longer point to read."]), ("q", [])]
 
     # the stills are current: nothing is rendered, only ffmpeg runs; without captions the
     # frame in a hold is its still
     stamp = (root / "build" / "preview" / "scenes" / "m.mp4").stat().st_mtime_ns
+    store_warnings(Project.load(root), True, "q", ["kept with its render"])
     code, doc, _ = run_json(["animatic", str(root), "--json", "--no-captions", "--no-audio"], capsys)
+    assert doc["warnings"][-1] == {"scene": "q", "message": "kept with its render"}
     assert doc["rendered"] == [] and doc["reused"] == ["m", "q"] and doc["mix"] is None
     assert (root / "build" / "preview" / "scenes" / "m.mp4").stat().st_mtime_ns == stamp
     last = stills[-1]

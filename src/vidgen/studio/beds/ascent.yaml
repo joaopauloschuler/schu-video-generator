@@ -4,7 +4,7 @@
 # Uplifting trance that builds and lifts: a groove (kick, off-beat bass, a low 3+3+2 ostinato, a
 # half-open supersaw pumping with the kick), a build (the supersaw opens, riser, clap roll, the last
 # kick dropped), the lift (boom, bright chords, rolling bass, an echoing FM arpeggio) and a settle.
-# Change one thing at a time and listen: vidgen music render ascent.yaml --out ascent.mp3
+# Change one thing at a time and listen: vidgen music render ascent.yaml --out ascent.wav
 version: 1
 title: Ascent (template)
 description: Uplifting trance in A minor at 136 BPM - groove, build with riser and clap roll, a bright lift, a settle.

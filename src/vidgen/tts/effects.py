@@ -3,9 +3,11 @@
 :class:`EffectProvider` wraps a provider: it synthesises with it, then runs the audio through the
 effect's ffmpeg filter chain (:func:`vidgen.voice_effects.effect_filter`) and encodes it as MP3
 again. The hash is the wrapped provider's with the effect added, so a voice without an effect
-keeps every hash, and changing the effect re-voices that voice's beats. The word timings and the
-lip-sync phonemes of the wrapped provider are kept: no effect moves the speech in time (the
-tails come after it).
+keeps every hash, and changing the effect makes that voice's beats again: ``vidgen tts`` keeps a
+paid provider's dry speech and applies the effect to it without a request. (Where
+an OpenRouter emotion is applied to the audio first, the speech before the emotion is kept.) The
+word timings and the lip-sync phonemes of the wrapped provider are kept: no effect moves the
+speech in time (the tails come after it).
 """
 
 from __future__ import annotations
@@ -54,6 +56,9 @@ class EffectProvider:
     """``inner`` (any provider) speaking through ``effect``. Everything else (its name, its
     timings, the phonemes of its last line, what it reports) is the inner provider's."""
 
+    #: What :meth:`apply` adds to stored speech (shown by ``vidgen tts``).
+    applies = "effect"
+
     def __init__(self, inner: Any, effect: VoiceEffect, *, ffmpeg: str | None = None) -> None:
         self.inner = inner
         self.effect = effect
@@ -77,9 +82,26 @@ class EffectProvider:
         """The inner provider's check."""
         self.inner.check_credentials()
 
+    def check_ffmpeg(self) -> None:
+        """Raise :class:`~vidgen.errors.VidgenError` when the effect cannot run: no ffmpeg."""
+        from vidgen.render.ffmpeg import find_ffmpeg
+
+        if self._ffmpeg is None:
+            find_ffmpeg()
+
+    @property
+    def keeps_dry_speech(self) -> bool:
+        """Whether the dry speech is worth keeping: it is paid for (Kokoro's is free, and its
+        lip sync needs the phonemes of the synthesis)."""
+        return self.inner.name != "kokoro"
+
+    def apply(self, audio: bytes) -> bytes:
+        """``audio`` (the inner provider's) through the effect."""
+        return with_effect(audio, self.effect, self._ffmpeg)
+
     def synthesize(self, text: str, previous_text: str | None = None, next_text: str | None = None) -> bytes:
         """The inner provider's audio for ``text`` through the effect."""
-        return with_effect(self.inner.synthesize(text, previous_text, next_text), self.effect, self._ffmpeg)
+        return self.apply(self.inner.synthesize(text, previous_text, next_text))
 
     def synthesize_timed(
         self, text: str, previous_text: str | None = None, next_text: str | None = None
@@ -89,7 +111,7 @@ class EffectProvider:
         if timed is None:
             return self.synthesize(text, previous_text, next_text), None
         audio, alignment = timed(text, previous_text, next_text)
-        return with_effect(audio, self.effect, self._ffmpeg), alignment
+        return self.apply(audio), alignment
 
 
 __all__ = ["EffectProvider", "level_match", "with_effect"]

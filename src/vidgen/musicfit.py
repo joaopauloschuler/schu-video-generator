@@ -532,11 +532,12 @@ def is_fitted(cue: MusicCue) -> bool:
 
 def _type_reveal_beats(spec: Any) -> set[int]:
     """The beats (indices) in which the scene type's own reveal shows a step (as host directing
-    maps them, :func:`~vidgen.layout.distribute`); none when the type is not registered (the
-    built-ins are loaded; a project's types only in its session) or its params do not validate."""
+    maps them, :func:`~vidgen.cartoon.host_directing.steps_per_beat`); none when the type is not
+    registered (the built-ins are loaded; a project's types only in its session) or its params do
+    not validate."""
     from vidgen import registry
+    from vidgen.cartoon.host_directing import steps_per_beat
     from vidgen.extensions import load_builtins
-    from vidgen.layout import distribute
 
     load_builtins()
     entry = registry.find(spec.type)
@@ -546,8 +547,7 @@ def _type_reveal_beats(spec: Any) -> set[int]:
         steps = entry.cls.reveal_steps(entry.cls.parse_params(spec.params, scene_id=spec.id))
     except (VidgenError, ValueError, TypeError):
         return set()
-    plan = distribute(len(steps), len(spec.beats)) if steps else []
-    return {j for j, step in enumerate(plan) if step}
+    return {j for j, step in enumerate(steps_per_beat(steps, len(spec.beats), spec.cut_places, reveals=spec.full_reveals)) if step}
 
 
 def cue_inputs(
@@ -578,7 +578,10 @@ def cue_inputs(
             a, b = window["start"] - start, window["end"] - start
             if j in revealing:
                 reveals.append(a)
-            reveals += [a + act.at * (b - a) for act in beat.actions if act.action == "reveal"]
+            following = timed.get(spec.beats[j + 1].id) if j + 1 < len(spec.beats) else None
+            # what the actions' at counts over: the line, or up to the next beat when that one starts first
+            body = b - a if following is None else min(b - a, following["start"] - window["start"])
+            reveals += [a + act.at * body for act in beat.actions if act.action == "reveal"]
             if beat.music_pause:
                 pauses.append(Pause(a, b))
             lines.append((i, beat, window))

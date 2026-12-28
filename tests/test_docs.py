@@ -32,6 +32,9 @@ MODELS: list[type[BaseModel]] = [
     config.HostConfig,
     config.HostOverride,
     config.SubtitlesConfig,
+    config.PublishConfig,
+    config.PublishLink,
+    config.NumberMarksConfig,
     config.NarrationConfig,
     config.PronunciationEntry,
     config.SceneConfig,
@@ -81,6 +84,7 @@ MODELS: list[type[BaseModel]] = [
     config.ThumbnailConfig,
     translation.TranslationFile,
     translation.TranslationEntry,
+    translation.RemovedTranslation,
 ]
 
 

@@ -4,9 +4,12 @@ Unicode (superscript exponents, the minus sign U+2212, ``×``), so labels need n
 from __future__ import annotations
 
 import math
+import re
 from collections.abc import Sequence
+from decimal import Decimal
 
 from vidgen.errors import VidgenError
+from vidgen.number_marks import localized_number, marked_number
 
 #: The minus sign of typeset numbers (U+2212), never the hyphen.
 MINUS = "−"
@@ -89,7 +92,7 @@ def sci_number(value: float, digits: int | None = None) -> str:
     if value == 0:
         return "0"
     e = exponent_of(value)
-    mantissa = value / 10.0**e
+    mantissa = float(Decimal(str(float(value))).scaleb(-e))   # 10.0**-324 is 0
     decimals = decimals_needed([mantissa], 5) if digits is None else max(0, digits - 1)
     text = plain_number(mantissa, decimals)
     if abs(float(text.replace(MINUS, "-"))) >= 10:  # rounding carried into the next decade
@@ -145,9 +148,19 @@ def check_tick_format(fmt: str) -> str:
     return fmt
 
 
+#: A currency sign (``$``, ``R$``, ``US$``) at the start of a text, then a minus and a number.
+_CURRENCY_THEN_MINUS = re.compile(r"^((?:[A-Z]{1,3})?[$€£¥₹]\s?)([-−])(?=[\d.])")
+
+
+def minus_first(text: str) -> str:
+    """``text`` with the minus of a leading amount of money before its currency sign
+    (``"$-5"`` -> ``"-$5"``, ``"R$−5"`` -> ``"−R$5"``); any other text unchanged."""
+    return _CURRENCY_THEN_MINUS.sub(r"\2\1", text)
+
+
 def _pattern(value: float, fmt: str) -> str:
     try:
-        return fmt.format(value).replace("-", MINUS)
+        return minus_first(fmt.format(marked_number(value)).replace("-", MINUS))
     except (ValueError, IndexError, KeyError) as exc:
         raise VidgenError(f"invalid number format {fmt!r}: {exc}") from None
 
@@ -182,13 +195,21 @@ def tick_labels(ticks: Sequence[float], fmt: str = "auto", unit: str = "", *, sc
       title's unit (``time (ms)``); log / symlog: each tick with its own prefix and the unit
       (``10 kHz``). The unit must be a base unit (:func:`prefixed_unit_problem`).
     - a ``str.format`` pattern (``"{:.1f}"``) for every tick.
+
+    The numbers have the decimal and thousands marks of the video.
     """
     values = [clean(t) for t in ticks]
     if not values:
         return TickLabels([], 0, unit)
-    top = max(abs(v) for v in values)
     if fmt not in TICK_FORMATS:
         return TickLabels([_pattern(v, fmt) for v in values], 0, unit)
+    found = _english_tick_labels(values, fmt, unit, scale)
+    return TickLabels([localized_number(text) for text in found.labels], found.exponent, found.title_unit)
+
+
+def _english_tick_labels(values: Sequence[float], fmt: str, unit: str, scale: str) -> TickLabels:
+    """:func:`tick_labels` in one of :data:`TICK_FORMATS`, with English marks."""
+    top = max(abs(v) for v in values)
     if fmt == "si":
         problem = prefixed_unit_problem(unit)
         if problem:
@@ -267,7 +288,7 @@ def value_with_error(value: float, error: float | None, unit: str = "", digits: 
     """``value ± error`` as a result is written: the error rounded by :func:`error_digits`, the
     value to the same decimal place, a power of ten outside brackets when the value is below
     10⁻³ or from 10⁵ (``(2.51 ± 0.03) × 10⁻⁴ s⁻¹``), then the unit. Without a usable error the
-    value with ``digits`` significant digits."""
+    value with ``digits`` significant digits. The numbers have the marks of the video."""
     unit = f" {unit}" if unit else ""
     if not math.isfinite(value):
         return f"{value}{unit}"
@@ -275,14 +296,14 @@ def value_with_error(value: float, error: float | None, unit: str = "", digits: 
         top = abs(value)
         if top == 0 or PLAIN_MIN <= top < PLAIN_MAX:
             d = max(0, digits - 1 - exponent_of(value)) if value else 0
-            return plain_number(value, min(d, 8)) + unit
-        return sci_number(float(f"{value:.{digits}g}")) + unit
+            return localized_number(plain_number(value, min(d, 8))) + unit
+        return localized_number(sci_number(float(f"{value:.{digits}g}"))) + unit
     top = max(abs(value), error)
     e = 0 if PLAIN_MIN <= top < PLAIN_MAX else exponent_of(top)
     scaled_error, decimals = error_digits(error / 10.0**e)
     scaled_value = _round_half_up(value / 10.0**e, decimals)
     d = max(decimals, 0)
-    body = f"{plain_number(scaled_value, d)} ± {plain_number(scaled_error, d)}"
+    body = localized_number(f"{plain_number(scaled_value, d)} ± {plain_number(scaled_error, d)}")
     if e:
         return f"({body}) {TIMES} {power_of_ten(e)}{unit}"
     return body + unit
@@ -303,6 +324,7 @@ __all__ = [
     "decimals_needed",
     "error_digits",
     "exponent_of",
+    "minus_first",
     "plain_number",
     "power_of_ten",
     "prefixed_unit_problem",

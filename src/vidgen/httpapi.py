@@ -10,6 +10,8 @@ message.
 from __future__ import annotations
 
 import http.client
+import logging
+import ssl
 import urllib.error
 import urllib.request
 from collections.abc import Callable, Mapping
@@ -17,10 +19,18 @@ from email.message import Message
 
 from vidgen.errors import VidgenError
 
+log = logging.getLogger("vidgen.httpapi")
+
 #: HTTP statuses retried by default (rate limit, server errors).
-TRANSIENT_STATUS = frozenset({429, 500, 502, 503, 504})
+TRANSIENT_STATUS = frozenset({429, 500, 502, 503})
+#: HTTP statuses of a gateway that gave up waiting: the service may still finish (and bill) the request.
+NO_ANSWER_STATUS = frozenset({504, 524})
 #: Characters of an error response's body quoted in the error message.
 MAX_BODY_IN_ERROR = 500
+
+
+class NotBilled(VidgenError):
+    """A failed request that cost nothing: every attempt was refused by the service or never sent."""
 
 
 def scrub(text: str, secret: str) -> str:
@@ -32,6 +42,12 @@ def scrub(text: str, secret: str) -> str:
     for form in sorted(forms, key=len, reverse=True):
         text = text.replace(form, "***")
     return text
+
+
+def scrub_reply(body: bytes, secret: str) -> bytes:
+    """A reply about to be written to a file, with ``secret`` replaced by ``***`` (a value too short
+    to be a key stays: it could be part of a picture's base64 text)."""
+    return body.replace(secret.encode("utf-8"), b"***") if len(secret) >= 8 else body
 
 
 def retry_after(headers: Message | None) -> float | None:
@@ -52,6 +68,7 @@ def post_with_retries(
     secret: str,
     timeout: float,
     retries: int,
+    resends: int = 0,
     backoff: float,
     max_wait: float,
     sleep: Callable[[float], None],
@@ -60,37 +77,94 @@ def post_with_retries(
 ) -> bytes:
     """POST ``data`` to ``url`` with ``headers``; the response body.
 
-    Transient failures (by default HTTP 429 / 5xx; ``transient(status, body)`` decides instead
-    when given), timeouts and dropped connections are retried ``retries`` times, waiting
-    ``backoff * 2**attempt`` seconds or the server's ``Retry-After``, at most ``max_wait``. Every
-    failure becomes a :class:`VidgenError` naming ``service`` without ``secret`` in it. A
-    ``response_headers`` dict receives the successful response's headers (names lower case).
+    Retried up to ``retries`` times, waiting ``backoff * 2**attempt`` seconds or the server's
+    ``Retry-After``, at most ``max_wait``: a request that was never fully sent (a timeout or
+    dropped connection before that) and one the service says failed (by default HTTP 429 / 5xx;
+    ``transient(status, body)`` decides instead when given). A request that was sent and got no
+    answer (a timeout, a dropped connection, :data:`NO_ANSWER_STATUS`) may be billed: it is sent
+    again at most ``resends`` times, within ``retries``, with a logged warning.
+
+    Every failure becomes a :class:`VidgenError` naming ``service`` without ``secret`` in it,
+    which says so when a request may have been billed. It is :class:`NotBilled` only when each
+    attempt was refused (HTTP 4xx, but not 408) or never fully sent: after a server error the
+    service may have done the work. A ``response_headers`` dict receives the successful response's
+    headers (names lower case).
     """
     is_transient = transient if transient is not None else (lambda status, body: status in TRANSIENT_STATUS)
-    attempt = 0
+    attempt = sent = unanswered = 0
+    maybe_billed = False
+
+    def failure(message: str) -> VidgenError:
+        if unanswered:
+            times = "once" if sent == 1 else f"{sent} times"
+            message += (
+                f"; the request was sent {times} and may have been billed: check your usage with {service} before you run this again"
+            )
+        return VidgenError(message) if maybe_billed else NotBilled(message)
+
     while True:
         wait: float | None = None
+        no_answer: str | None = None
+        sent += 1
         try:
             return _request(url, data, headers, timeout, service, response_headers)
         except urllib.error.HTTPError as exc:
-            body = scrub(exc.read().decode("utf-8", errors="replace"), secret)
-            if not is_transient(exc.code, body) or attempt >= retries:
-                if len(body) > MAX_BODY_IN_ERROR:
-                    body = body[:MAX_BODY_IN_ERROR] + "..."
-                raise VidgenError(f"{service} returned HTTP {exc.code}: {body.strip() or '(empty body)'}") from None
+            body = scrub(_error_body(exc), secret)
+            again = is_transient(exc.code, body)
             wait = retry_after(exc.headers)
-        except (TimeoutError, ConnectionError, urllib.error.URLError) as exc:
-            reason = exc.reason if isinstance(exc, urllib.error.URLError) else exc
-            if not isinstance(reason, (TimeoutError, ConnectionError)) or attempt >= retries:
-                what = f"{type(reason).__name__}: {reason}" if isinstance(reason, BaseException) else str(reason)
-                raise VidgenError(f"cannot reach {service}: {scrub(what, secret)}") from None
-        except VidgenError:
-            raise
-        except Exception as exc:  # e.g. http.client rejecting a malformed header value
-            raise VidgenError(f"{service} request failed: {type(exc).__name__}: {scrub(str(exc), secret)}") from None
+            maybe_billed = maybe_billed or exc.code == 408 or not 400 <= exc.code < 500
+            if exc.code in NO_ANSWER_STATUS:
+                no_answer = f"HTTP {exc.code}"
+            if len(body) > MAX_BODY_IN_ERROR:
+                body = body[:MAX_BODY_IN_ERROR] + "..."
+            message = f"{service} returned HTTP {exc.code}: {body.strip() or '(empty body)'}"
+        except urllib.error.URLError as exc:  # urllib wraps only what fails before the request is fully sent
+            sent -= 1
+            reason = exc.reason
+            again = isinstance(reason, (TimeoutError, ConnectionError))
+            what = f"{type(reason).__name__}: {reason}" if isinstance(reason, BaseException) else str(reason)
+            message = f"cannot reach {service}: {scrub(what, secret)}"
+        except VidgenError as exc:  # an empty HTTP 200
+            maybe_billed = True
+            raise failure(str(exc)) from None
+        except Exception as exc:
+            what = f"{type(exc).__name__}: {scrub(str(exc), secret)}"
+            if _never_started(exc):
+                raise failure(f"{service} request failed: {what}") from None
+            maybe_billed = True
+            no_answer = what
+            message = f"{service} gave no answer ({what})"
+        if no_answer is not None:
+            unanswered += 1
+            again = unanswered <= resends
+        if not again or attempt >= retries:
+            raise failure(message) from None
+        if no_answer is not None:
+            log.warning("%s gave no answer (%s); sending the request again: the first may be billed too", service, no_answer)
         delay = wait if wait is not None else backoff * 2**attempt
         sleep(min(delay, max_wait))
         attempt += 1
+
+
+def _never_started(exc: Exception) -> bool:
+    """Whether ``exc``, which urllib did not wrap, came before any connection: http.client rejects a
+    malformed header value or URL, or this computer cannot set up TLS (a damaged certificate in the
+    Windows store, an unusable ``SSLKEYLOGFILE``), which fails the same way when tried again here."""
+    if isinstance(exc, http.client.InvalidURL) or not isinstance(exc, (OSError, http.client.HTTPException)):
+        return True
+    try:
+        ssl.create_default_context()
+    except OSError:
+        return True
+    return False
+
+
+def _error_body(exc: urllib.error.HTTPError) -> str:
+    """The body of an HTTP error response, empty when it cannot be read (the status still counts)."""
+    try:
+        return exc.read().decode("utf-8", errors="replace")
+    except (OSError, http.client.HTTPException):
+        return ""
 
 
 def get(url: str, *, headers: Mapping[str, str], service: str, timeout: float, secret: str = "") -> bytes:

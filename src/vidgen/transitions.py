@@ -196,34 +196,27 @@ def color_problems(config: VideoConfig, theme: Theme) -> list[Problem]:
 def transition_warnings(project: Project) -> list[str]:
     """Transitions longer than the silence at the end of the scene before them: that scene is
     held longer so no narration overlaps (``vidgen validate`` says by how much)."""
-    from vidgen import extensions, registry
-    from vidgen.videoplan import VideoPlan
+    from vidgen.videoplan import VideoPlan, scene_types
 
     config = project.config
     if not has_transitions(config):
         return []
-
-    def collect() -> list[str]:
-        plan = VideoPlan(project, config.format.fps)
-        out = []
-        for i in range(1, len(config.scenes)):
-            slot = plan.transition(i)
-            if slot.hold:
-                before, spec = config.scenes[i - 1], config.scenes[i]
-                out.append(
-                    f"scenes[{i}].transition: the {slot.type} into '{spec.id}' ({slot.seconds:g} s) is longer than the "
-                    f"silence at the end of '{before.id}'; '{before.id}' is held {slot.hold / plan.fps:.2f} s longer "
-                    "so no narration overlaps (shorten the transition or raise narration.pad to avoid it)"
-                )
-        return out
-
-    if all(registry.find(spec.type) is not None for spec in config.scenes):
-        return collect()
+    out = []
     try:
-        with extensions.project_session(project):
-            return collect()
+        with scene_types(project):
+            plan = VideoPlan(project, config.format.fps)
+            for i in range(1, len(config.scenes)):
+                slot = plan.transition(i)
+                if slot.hold:
+                    before, spec = config.scenes[i - 1], config.scenes[i]
+                    out.append(
+                        f"scenes[{i}].transition: the {slot.type} into '{spec.id}' ({slot.seconds:g} s) is longer than the "
+                        f"silence at the end of '{before.id}'; '{before.id}' is held {slot.hold / plan.fps:.2f} s longer "
+                        "so no narration overlaps (shorten the transition or raise narration.pad to avoid it)"
+                    )
     except VidgenError:
-        return []  # reported as problems elsewhere
+        return []  # extensions that do not load, an unreadable MP3: reported elsewhere
+    return out
 
 
 # ----- fade_color and irises inside a scene's render ----------------------------------------------------

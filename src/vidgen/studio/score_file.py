@@ -19,11 +19,13 @@ from typing import Any
 import yaml
 
 from vidgen.errors import VidgenError
+from vidgen.fileio import read_user_text
 from vidgen.sfx import RATE
 from vidgen.studio.effects import EFFECTS, Curve, Duck, Echo, Gate, Reverb, is_off, parse_curve, parse_duck, parse_echo, parse_gate, parse_reverb
 from vidgen.studio.instruments import INSTRUMENTS, Instrument, Setting
 from vidgen.studio.patterns import DYNAMICS, Pattern, accent_steps, parse_accent, parse_steps
 from vidgen.studio.theory import Chord, Key, note_number, parse_chord, parse_key
+from vidgen.yamlload import DuplicateKeyError, load_yaml
 
 #: The score-file format this module reads (``version:``, optional).
 FORMAT_VERSION = 1
@@ -205,15 +207,21 @@ class _Reader:
             return None
 
 
-def load_music_score(path: Path) -> MusicScore:
-    """Read and check the score file at ``path`` (:class:`VidgenError` listing every problem)."""
+def read_score_data(path: Path) -> Any:
+    """The YAML data of the score file at ``path``, not yet checked as a score."""
     if not path.is_file():
         raise VidgenError(f"score file not found: {path}")
     try:
-        data = yaml.safe_load(path.read_text(encoding="utf-8"))
+        return load_yaml(read_user_text(path))
+    except DuplicateKeyError as exc:
+        raise VidgenError(f"{path}: {exc}") from None
     except yaml.YAMLError as exc:
         raise VidgenError(f"{path}: not valid YAML: {exc}") from None
-    return parse_music_score(data, str(path))
+
+
+def load_music_score(path: Path) -> MusicScore:
+    """Read and check the score file at ``path`` (:class:`VidgenError` listing every problem)."""
+    return parse_music_score(read_score_data(path), str(path))
 
 
 def parse_music_score(data: Any, origin: str = "score") -> MusicScore:

@@ -13,6 +13,7 @@ import subprocess
 import urllib.error
 import urllib.parse
 import urllib.request
+import wave
 from email.message import Message
 from pathlib import Path
 from typing import Any
@@ -21,10 +22,11 @@ import pytest
 import yaml
 
 from conftest import LIVE_ZDR_404, minimal_config
+from test_tts import printed_commands
 from vidgen import tts
 from vidgen.cli import main, validate_warnings
 from vidgen.config import VoiceConfig
-from vidgen.errors import VidgenError
+from vidgen.errors import Interrupted, VidgenError
 from vidgen.project import Project
 from vidgen.tts import openrouter as ortts
 from vidgen.tts.run import plan_tts, run_tts
@@ -148,7 +150,7 @@ def write(root: Path, data: dict[str, Any]) -> None:
 
 
 def problems_of(exc: pytest.ExceptionInfo[VidgenError]) -> list[str]:
-    return [str(p) for p in exc.value.problems]
+    return [f"{p.location}: {p.message}" for p in exc.value.problems]
 
 
 # ----- config ------------------------------------------------------------------------------------
@@ -285,7 +287,23 @@ def test_audio_kinds() -> None:
     assert ortts.audio_kind(b'{"error": 1}', "application/json", "pcm") == "unknown"
     assert ortts.pcm_rate("audio/pcm;rate=16000") == 16000 and ortts.pcm_rate(None) == 24000
     with pytest.raises(VidgenError, match="no audio schu-video-generator can read"):
-        ortts.as_mp3(b"<html>oops</html>", "text/html", "mp3")
+        ortts.as_wav(b"<html>oops</html>", "text/html", "mp3")
+
+
+@pytest.mark.parametrize("start", [b"\xff\xff", b"\xff\xfb", b"{\x00", b"<\x00"])
+def test_pcm_that_starts_like_an_mp3_or_text_is_pcm(start: bytes) -> None:
+    pcm = start + b"\x05\x00\xfd\xff" * 50
+    assert ortts.audio_kind(pcm, "audio/pcm;rate=24000", "pcm") == "pcm"
+    if start != b"\xff\xfb":   # a real MP3 frame header: only the Content-Type tells
+        assert ortts.audio_kind(pcm, None, "pcm") == "pcm"
+
+
+def test_mislabelled_answers_are_recognised() -> None:
+    assert ortts.audio_kind(b"ID3\x04", "audio/pcm", "pcm") == "mp3"
+    assert ortts.audio_kind(b"RIFF\x00\x00\x00\x00WAVEfmt ", "audio/pcm", "pcm") == "wav"
+    assert ortts.audio_kind('{"error": "é"}'.encode(), "audio/pcm", "pcm") == "unknown"
+    for frame in (b"\xff\xfb\x90\x00", b"\xff\xf3\x84\xc4"):   # MPEG-1 and MPEG-2 Layer III
+        assert ortts.audio_kind(frame, "application/octet-stream", "mp3") == "mp3"
 
 
 def test_retries_and_errors_without_key(api: FakeOpenRouter) -> None:
@@ -463,6 +481,167 @@ def test_tts_generates_mp3s_hashes_and_reports_cost(make_project, api: FakeOpenR
     assert len(api.posts()) == 6 and api.bodies()[-1]["instructions"] == "slow and warm"
 
 
+# ----- received PCM / WAV is kept until it is an MP3 (no ffmpeg runs) -----------------------------
+
+PCM_VOICE = {"provider": "openrouter", "model": "google/gemini-3.8-flash-lite-tts", "voice": "Kore"}
+WAV = ortts.as_wav(PCM, "audio/pcm", "pcm")
+
+
+@pytest.fixture
+def conversion(monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
+    """Fakes ffmpeg: ``fails`` is raised when set, else the MP3 is ``ID3`` + the input;
+    ``inputs`` lists what was converted."""
+    state: dict[str, Any] = {"fails": VidgenError("disk full"), "inputs": []}
+
+    def fake_ffmpeg(exe: str, args: list[str], what: str) -> None:
+        state["inputs"].append(Path(args[args.index("-i") + 1]).read_bytes())
+        if state["fails"] is not None:
+            raise state["fails"]
+        Path(args[-1]).write_bytes(b"ID3" + state["inputs"][-1])
+
+    monkeypatch.setattr("vidgen.render.ffmpeg.run_ffmpeg", fake_ffmpeg)
+    monkeypatch.setattr("vidgen.render.ffmpeg.find_ffmpeg", lambda: "ffmpeg")
+    return state
+
+
+def one_beat(voice: dict[str, Any], *texts: str, **beat: Any) -> dict[str, Any]:
+    data = or_config(voice)
+    data["scenes"] = data["scenes"][:1]
+    data["scenes"][0]["beats"] = [{"id": f"b{i}", "text": text, **beat} for i, text in enumerate(texts or ("Hello there.",), 1)]
+    return data
+
+
+def kept_wavs(root: Path) -> list[Path]:
+    return sorted((root / "audio" / ".takes").glob("*.wav"))
+
+
+@pytest.mark.parametrize(("voice", "answer"), [(PCM_VOICE, PCM), (VOICE, WAV)], ids=["pcm", "wav"])
+def test_speech_whose_conversion_fails_is_not_paid_for_again(make_project, api: FakeOpenRouter, conversion, capsys, voice, answer) -> None:
+    root = make_project(one_beat(voice))
+    api.speech = [answer]
+    for _ in range(2):   # the second failure is of the stored speech
+        assert run(root) == 1
+        (wav,) = kept_wavs(root)
+        assert f"audio/.takes/{wav.name}" in capsys.readouterr().err
+        assert wav.read_bytes() == WAV and len(api.posts()) == 1
+    with wave.open(str(wav)) as speech:
+        assert speech.getparams()[:3] == (1, 2, 24000) and speech.readframes(speech.getnframes()) == PCM
+
+    plan = run_tts(Project.load(root), dry_run=True)
+    assert plan.synthesised() == [] and plan.characters == 0 and plan.beat_cost(plan.todo[0]) == 0.0
+    assert "would generate b1.mp3 (stored speech, no request)" in capsys.readouterr().out
+    conversion["fails"] = None
+    assert run(root) == 0
+    assert "generated b1.mp3 (stored speech, no request)" in capsys.readouterr().out
+    assert (root / "audio" / "b1.mp3").read_bytes() == b"ID3" + WAV
+    assert {s.state for s in tts.audio_status(Project.load(root))} == {"ok"}
+    assert kept_wavs(root) == [] and len(api.posts()) == 1
+
+
+def test_kept_speech_is_found_after_the_config_gets_its_own_folder(make_project, api: FakeOpenRouter, conversion) -> None:
+    root = make_project(one_beat(PCM_VOICE, "Tea is green."), name="tea.yaml")
+    make_project(one_beat(VOICE, "Coffee is black."))
+    api.speech = [PCM]
+    assert run(root / "tea.yaml") == 1 and len(kept_wavs(root)) == 1
+    conversion["fails"] = None
+    assert run(root) == 0 and len(api.posts()) == 2
+    assert run(root / "tea.yaml") == 0 and len(api.posts()) == 2 and kept_wavs(root) == []
+    assert (root / "audio" / "tea.yaml" / "b1.mp3").read_bytes() == b"ID3" + WAV
+
+
+def test_force_converts_kept_speech_once(make_project, api: FakeOpenRouter, conversion) -> None:
+    root = make_project(one_beat(PCM_VOICE))
+    api.speech = [PCM, PCM, PCM]
+    conversion["fails"] = None
+    assert run(root) == 0
+    conversion["fails"] = KeyboardInterrupt()
+    with pytest.raises(Interrupted):
+        run_tts(Project.load(root), force=True)
+    assert len(kept_wavs(root)) == 1 and len(api.posts()) == 2
+    conversion["fails"] = None
+    assert run(root, "--force") == 0 and kept_wavs(root) == [] and len(api.posts()) == 2
+    assert run(root, "--force") == 0 and len(api.posts()) == 3   # a new take again
+
+
+def test_failed_force_keeps_the_old_mp3_until_the_printed_command_runs(make_project, api: FakeOpenRouter, conversion, capsys) -> None:
+    root = make_project(one_beat(PCM_VOICE))
+    conversion["fails"] = None
+    api.speech = [ortts.as_wav(PCM[:2000], None, "pcm"), PCM]
+    assert run(root) == 0
+    old = (root / "audio" / "b1.mp3").read_bytes()
+    conversion["fails"] = VidgenError("disk full")
+    assert run(root, "--force") == 1
+    err = capsys.readouterr().err
+    assert "the command below converts it without a request" in err and "same command" not in err
+    (command,) = printed_commands(err)
+    conversion["fails"] = None
+    assert run(root) == 0 and (root / "audio" / "b1.mp3").read_bytes() == old and len(kept_wavs(root)) == 1
+    assert main(command) == 0 and (root / "audio" / "b1.mp3").read_bytes() == b"ID3" + WAV
+    assert len(api.posts()) == 2 and not (root / "audio" / ".replaced").exists()
+
+
+def test_force_keeps_the_received_speech_when_the_old_hash_is_locked(make_project, api: FakeOpenRouter, conversion, monkeypatch, capsys) -> None:
+    root = make_project(one_beat(PCM_VOICE))
+    conversion["fails"] = None
+    api.speech = [ortts.as_wav(PCM[:2000], None, "pcm"), PCM]
+    assert run(root) == 0
+
+    def locked(path: Path) -> None:
+        if path.name == "b1.hash":
+            raise VidgenError(f"cannot write {path}")
+        path.unlink(missing_ok=True)
+
+    with monkeypatch.context() as patch:
+        patch.setattr("vidgen.tts.run.remove_file", locked)
+        assert run(root, "--force") == 1
+    err = capsys.readouterr().err
+    (wav,), (command,) = kept_wavs(root), printed_commands(err)
+    assert f"kept in audio/.takes/{wav.name}: the command below converts it without a request" in err and "--force" in command
+    assert main(command) == 0 and (root / "audio" / "b1.mp3").read_bytes() == b"ID3" + WAV
+    assert len(api.posts()) == 2 and kept_wavs(root) == []
+
+
+def test_kept_speech_serves_one_of_two_equal_beats(make_project, api: FakeOpenRouter, conversion) -> None:
+    root = make_project(one_beat(PCM_VOICE, "Hello there.", "Hello there."))
+    api.speech = [PCM, PCM]
+    assert run(root) == 1
+    assert [beat.id for beat in plan_tts(Project.load(root)).synthesised()] == ["b2"]
+    conversion["fails"] = None
+    assert run(root) == 0 and len(api.posts()) == 2
+
+
+@pytest.mark.parametrize("answer", [b'{"error": "busy"}', b"<html>oops</html>", b"", WAV[:44]], ids=["json", "html", "empty", "empty wav"])
+def test_answers_without_speech_are_not_kept(make_project, api: FakeOpenRouter, conversion, answer: bytes) -> None:
+    root = make_project(one_beat(PCM_VOICE))
+    api.speech = [answer]
+    assert run(root) == 1 and kept_wavs(root) == [] and conversion["inputs"] == []
+
+
+def test_a_locked_takes_folder_does_not_stop_the_conversion(make_project, api: FakeOpenRouter, conversion, monkeypatch) -> None:
+    def locked(*args: Any) -> None:
+        raise VidgenError("locked")
+
+    monkeypatch.setattr("vidgen.tts.run.write_received", locked)
+    conversion["fails"] = None
+    root = make_project(one_beat(PCM_VOICE))
+    api.speech = [PCM]
+    assert run(root) == 0 and (root / "audio" / "b1.mp3").is_file()
+
+
+def test_kept_speech_gets_its_emotion_and_effect(make_project, api: FakeOpenRouter, conversion, monkeypatch) -> None:
+    monkeypatch.setattr(ortts, "with_prosody", lambda mp3, emotion, ffmpeg=None: b"ID3 sad " + mp3)
+    monkeypatch.setattr("vidgen.tts.effects.with_effect", lambda mp3, effect, ffmpeg=None: b"ID3 hall " + mp3)
+    root = make_project(one_beat({**VOICE, "effect": "hall"}, emotion="sad"))
+    api.speech = [WAV]
+    assert run(root) == 1
+    (wav,) = kept_wavs(root)
+    assert wav.stem == provider().cache_key("Hello there.")   # the plain speech's hash
+    conversion["fails"] = None
+    assert run(root) == 0 and len(api.posts()) == 1 and kept_wavs(root) == []
+    assert (root / "audio" / "b1.mp3").read_bytes() == b"ID3 hall ID3 sad ID3" + WAV
+    assert (wav.with_suffix(".mp3")).read_bytes() == b"ID3" + WAV
+
+
 def test_dry_run_lists_provider_model_voice_and_cost(make_project, api: FakeOpenRouter, monkeypatch, capsys) -> None:
     monkeypatch.delenv("OPENROUTER_API_KEY")
     root = make_project(or_config())
@@ -504,11 +683,12 @@ def test_dry_run_offline_and_unknown_model(make_project, api: FakeOpenRouter, ca
     assert not api.posts()
 
 
-def test_elevenlabs_dry_run_text_unchanged(make_project, api: FakeOpenRouter, capsys) -> None:
+def test_elevenlabs_dry_run_asks_no_price(make_project, api: FakeOpenRouter, capsys) -> None:
     root = make_project()
     assert run(root, "--dry-run") == 0
     out = capsys.readouterr().out
-    assert out.splitlines()[-1] == "dry run: 3 beat(s) to generate, 43 characters; 0 up to date"
+    assert out.splitlines()[-2] == "dry run: 3 beat(s) to generate, 43 characters; 0 up to date"
+    assert out.splitlines()[-1].startswith("  voice default (elevenlabs eleven_multilingual_v2, voice ")
     assert not api.requests  # no lookup for ElevenLabs
     assert main(["tts", str(root), "--dry-run", "--json"]) == 0
     doc = json.loads(capsys.readouterr().out)

@@ -3,7 +3,7 @@
 # phases differ, so it sounds very like the bed.
 # A slow, warm ambient pad with no beat: each chord held 7.5 s and cross-faded into the next over a
 # quiet sub; an airy layer an octave up swells and fades twice per minute.
-# Change one thing at a time and listen: vidgen music render calm.yaml --out calm.mp3
+# Change one thing at a time and listen: vidgen music render calm.yaml --out calm.wav
 version: 1
 title: Calm (template)
 description: Slow ambient pad in D major, no beat - warm chords of 7.5 s over a sub, an airy layer swelling twice a minute.

@@ -92,6 +92,11 @@ def test_tts_json_dry_run_and_run(make_project, monkeypatch: pytest.MonkeyPatch,
     assert code == 0 and doc["beats"] == [] and doc["up_to_date"] == ["intro_b1", "intro_b2", "custom"] and len(calls) == 3
 
 
+def test_tts_json_says_why_each_beat_is_billed(make_project, capsys: pytest.CaptureFixture[str]) -> None:
+    code, doc, _ = run_json(["tts", str(make_project()), "--dry-run", "--json"], capsys)
+    assert code == 0 and [b["reason"] for b in doc["beats"]] == ["no_recording"] * 3 and doc["paid_characters"] == doc["characters"]
+
+
 def test_imagegen_json_dry_run_and_run(make_project, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
     scene = {"id": "pic", "type": "image", "params": {"generate": PROMPT}, "beats": [{"text": "A picture."}]}
     root = make_project(minimal_config(scenes=[scene]))
@@ -205,11 +210,11 @@ def test_page_of() -> None:
 
 TOOLS = {
     "guide", "init", "plan", "validate", "schema", "lint", "storyboard", "list_scenes", "list_icons", "list_themes", "list_sfx",
-    "list_music", "render", "tts", "imagegen", "readback", "slides", "thumbnail", "export", "gallery", "translate_template",
+    "list_music", "render", "tts", "script", "imagegen", "readback", "slides", "thumbnail", "publish", "export", "review", "subtitles", "dub_track", "gallery", "translate_template",
     "character_sheet", "direct", "screenplay", "cast", "animatic", "music_preview", "story_draft", "shorts_suggest",
-    "music_template", "music_patches", "music_render", "music_check", "music_plan", "audio_check", "motion_check",
+    "music_template", "music_patches", "music_render", "music_check", "music_plan", "audio_check", "motion_check", "at",
     "studio_sessions", "studio_read", "studio_check", "studio_propose", "studio_variations",
-    "generate_plan", "generate_run", "generate_status", "generate_takes", "generate_pick", "generate_host_test", "still", "parts", "space_page",
+    "generate_plan", "generate_run", "generate_status", "generate_takes", "generate_pick", "generate_move_takes", "generate_host_test", "still", "parts", "space_page",
 }
 
 
@@ -275,6 +280,223 @@ def doc_of(result: Any) -> dict[str, Any]:
 def error_text(result: Any) -> str:
     assert attr(result, "is_error", "isError")
     return "\n".join(texts(result))
+
+
+def test_list_scenes_options(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    pytest.importorskip("mcp")
+    import anyio
+
+    from vidgen import mcp_server
+
+    ran: list[list[str]] = []
+
+    async def fake_run(args: Any, cwd: Path, progress: Any = None) -> mcp_server.CommandRun:
+        ran.append(list(args))
+        return mcp_server.CommandRun(0, {"ok": True}, [])
+
+    monkeypatch.setattr(mcp_server, "run_vidgen", fake_run)
+    server = mcp_server.build_server(tmp_path)
+
+    async def body() -> None:
+        for arguments in ({}, {"search": "one number"}, {"type": "stat"}, {"full": True}):
+            await server.call_tool("list_scenes", arguments)
+        for conflict in ({"search": "x", "type": "stat"}, {"type": "stat", "full": True}, {"search": "x", "full": True}):
+            with pytest.raises(Exception, match="only one of search, type and full"):
+                await server.call_tool("list_scenes", conflict)
+
+    anyio.run(body)
+    assert [args[1:-1] for args in ran] == [["--brief"], ["--search=one number"], ["--type=stat"], []]
+
+
+def test_storyboard_changes_option(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    pytest.importorskip("mcp")
+    import anyio
+
+    from vidgen import mcp_server
+
+    ran: list[list[str]] = []
+
+    async def fake_run(args: list[str], root: Path, progress: Any = None) -> mcp_server.CommandRun:
+        ran.append(args)
+        return mcp_server.CommandRun(0, {"ok": True, "sheets": []}, [])
+
+    monkeypatch.setattr(mcp_server, "run_vidgen", fake_run)
+    server = mcp_server.build_server(tmp_path)
+
+    async def body() -> None:
+        await server.call_tool("storyboard", {"changes": True})
+        with pytest.raises(Exception, match="no next page"):
+            await server.call_tool("storyboard", {"changes": True, "image_offset": 3})
+
+    anyio.run(body)
+    assert len(ran) == 1 and "--changes" in ran[0]
+
+
+def test_at_takes_only_times(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    pytest.importorskip("mcp")
+    import anyio
+
+    from vidgen import mcp_server
+
+    ran: list[list[str]] = []
+
+    async def fake_run(args: list[str], root: Path, progress: Any = None) -> mcp_server.CommandRun:
+        ran.append(args)
+        return mcp_server.CommandRun(0, {"ok": True, "moments": []}, [])
+
+    monkeypatch.setattr(mcp_server, "run_vidgen", fake_run)
+    server = mcp_server.build_server(tmp_path)
+
+    async def body() -> None:
+        await server.call_tool("at", {"times": [83.5, "1:02.5"], "around": 0.5})
+        for times in (["../other"], ["--help"], [-1]):   # no project outside the root, no option
+            with pytest.raises(Exception, match="not a time|may not start with"):
+                await server.call_tool("at", {"times": times})
+
+    anyio.run(body)
+    assert ran == [["at", str(tmp_path.resolve()), "83.500000", "62.500000", "--preview", "--around=0.5", "--json"]]
+
+
+def test_script_reads_and_writes_inside_the_root_only(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    pytest.importorskip("mcp")
+    import anyio
+
+    from vidgen import mcp_server
+
+    ran: list[list[str]] = []
+
+    async def fake_run(args: list[str], root: Path, progress: Any = None) -> mcp_server.CommandRun:
+        ran.append(args)
+        return mcp_server.CommandRun(0, {"ok": True}, [])
+
+    monkeypatch.setattr(mcp_server, "run_vidgen", fake_run)
+    server = mcp_server.build_server(tmp_path)
+
+    async def body() -> None:
+        await server.call_tool("script", {"variant": "pt", "format": "txt", "output": "exports/pt.txt"})
+        with pytest.raises(Exception, match="outside the folder"):
+            await server.call_tool("script", {"output": "../script.md"})
+        await server.call_tool("script", {"compare": "exports/pt.txt"})
+        with pytest.raises(Exception, match="outside the folder"):
+            await server.call_tool("script", {"compare": "../script.md"})
+        await server.call_tool("script", {"apply": "exports/pt.txt", "beats": ["a_b1"]})
+        with pytest.raises(Exception, match="outside the folder"):
+            await server.call_tool("script", {"apply": "../script.md"})
+
+    anyio.run(body)
+    root = tmp_path.resolve()
+    page = root / "exports" / "pt.txt"
+    assert ran == [
+        ["script", str(root), "--variant=pt", "--format=txt", f"--output={page}", "--json"], ["script", str(root), f"--compare={page}", "--json"],
+        ["script", str(root), f"--apply={page}", "--beat=a_b1", "--json"],
+    ]
+
+
+def test_the_tts_tool_passes_its_limit_on(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    pytest.importorskip("mcp")
+    import anyio
+
+    from vidgen import mcp_server
+
+    ran: list[list[str]] = []
+
+    async def fake_run(args: list[str], root: Path, progress: Any = None) -> mcp_server.CommandRun:
+        ran.append(args)
+        return mcp_server.CommandRun(0, {"ok": True}, [])
+
+    monkeypatch.setattr(mcp_server, "run_vidgen", fake_run)
+    server = mcp_server.build_server(tmp_path)
+
+    async def body() -> None:
+        await server.call_tool("tts", {"dry_run": False, "confirm_cost": True, "max_chars": 0})
+        await server.call_tool("tts", {})
+        with pytest.raises(Exception, match="max_chars"):
+            await server.call_tool("tts", {"max_chars": -1})
+
+    anyio.run(body)
+    root = str(tmp_path.resolve())
+    assert ran == [["tts", root, "--max-chars=0", "--json"], ["tts", root, "--dry-run", "--json"]]
+
+
+def test_lint_of_all_languages_asks_before_a_paid_transcription(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    pytest.importorskip("mcp")
+    import anyio
+
+    from vidgen import mcp_server
+
+    ran: list[list[str]] = []
+
+    async def fake_run(args: list[str], root: Path, progress: Any = None) -> mcp_server.CommandRun:
+        ran.append(args)
+        return mcp_server.CommandRun(0, {"ok": True}, [])
+
+    monkeypatch.setattr(mcp_server, "run_vidgen", fake_run)
+    variants = {"pt": {"language": "pt", "stt": {"provider": "elevenlabs"}}}
+    config = minimal_config(language="en", stt={"provider": "faster_whisper"}, variants=variants)
+    (tmp_path / "video.yaml").write_text(yaml.safe_dump(config), encoding="utf-8")
+    server = mcp_server.build_server(tmp_path)
+
+    async def body() -> None:
+        for option in ({"readback": True}, {"rule": ["unclear_speech"]}):
+            with pytest.raises(Exception, match="confirm_cost=true"):
+                await server.call_tool("lint", {"all_languages": True, **option})
+        assert ran == []
+        await server.call_tool("lint", {"readback": True})
+        await server.call_tool("lint", {"all_languages": True})
+        await server.call_tool("lint", {"readback": True, "all_languages": True, "confirm_cost": True})
+        (tmp_path / "video.yaml").write_text("title: [broken\n", encoding="utf-8")
+        await server.call_tool("lint", {"readback": True, "all_languages": True})   # the command says what is wrong
+
+    anyio.run(body)
+    assert len(ran) == 4
+
+
+def test_several_variants_in_one_call(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The four tools pass the names on; pictures come from each variant's document (whole-video sheets first)."""
+    pytest.importorskip("mcp")
+    import anyio
+
+    from vidgen import mcp_server
+
+    ran: list[list[str]] = []
+    pictures = {name: tmp_path / f"{name}.png" for name in ("a", "a_video", "b_video")}
+    for k, path in enumerate(pictures.values()):
+        path.write_bytes(png_bytes((24 + k, 16)))
+    sheets = [{"sheets": [{"kind": "scene", "path": str(pictures["a"])}, {"kind": "video", "path": str(pictures["a_video"])}]},
+              {"sheets": [{"kind": "video", "path": str(pictures["b_video"])}]}]
+    thumbnails = [{"path": str(pictures["a"]), "small": str(pictures["b_video"])}] * 5
+
+    async def fake_run(args: list[str], root: Path, progress: Any = None) -> mcp_server.CommandRun:
+        ran.append(args)
+        documents = {"storyboard": sheets, "thumbnail": thumbnails if "--all-variants" in args else thumbnails[:2]}.get(args[0], [{}, {}])
+        return mcp_server.CommandRun(0, {"ok": True, "variants": documents}, [])
+
+    monkeypatch.setattr(mcp_server, "run_vidgen", fake_run)
+    config = minimal_config(variants={"a": {}, "b": {"stt": {"provider": "elevenlabs"}}}, stt={"provider": "faster_whisper"})
+    (tmp_path / "video.yaml").write_text(yaml.safe_dump(config), encoding="utf-8")
+    server = mcp_server.build_server(tmp_path)
+
+    async def content(tool: str, **options: Any) -> list[Any]:
+        result = await server.call_tool(tool, options)
+        return list(result.content if hasattr(result, "content") else result)
+
+    async def body() -> None:
+        for tool in ("lint", "render"):
+            await content(tool, variant=["a", "b"])
+        [text, *images] = await content("storyboard", variant=["a", "b"])
+        assert [Path(p).stem for p in json.loads(text.text)["mcp_images"]["returned"]] == ["a_video", "b_video", "a"] and len(images) == 3
+        [text, *images] = await content("thumbnail", variant=["a", "b"])
+        assert len(images) == 4 and "mcp_images" not in json.loads(text.text)
+        [text, *images] = await content("thumbnail", all_variants=True)
+        assert len(images) == 8 and json.loads(text.text)["mcp_images"]["total"] == 10
+        for paid in ({"variant": ["a", "b"]}, {"all_variants": True}):
+            with pytest.raises(Exception, match="confirm_cost=true"):
+                await content("lint", readback=True, **paid)
+        await content("lint", readback=True, variant=["a"])
+
+    anyio.run(body)
+    assert all(args.count("--variant=a") == args.count("--variant=b") == 1 for args in ran[:4])
+    assert "--all-variants" in ran[4] and ran[5][0] == "lint" and len(ran) == 6
 
 
 @pytest.mark.slow

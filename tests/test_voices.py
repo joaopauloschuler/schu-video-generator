@@ -18,6 +18,8 @@ from vidgen.cli import main, project_problems, validate_warnings
 from vidgen.config import parse_config
 from vidgen.cues import caption_cues
 from vidgen.errors import VidgenError
+from vidgen.imagegen.run import used_keys
+from vidgen.plan_yaml import VOICE as PLAN_VOICE
 from vidgen.project import Project
 from vidgen.render.fingerprint import scene_fingerprint
 from vidgen.runtime import current_theme
@@ -96,6 +98,125 @@ def test_unknown_names_and_the_reserved_default() -> None:
         parse_config(minimal_config(voices={"ana": {"voiceid": "x"}}))
 
 
+@pytest.mark.parametrize("output_format", ["pcm_24000", "ulaw_8000", "alaw_8000"])
+def test_headerless_elevenlabs_formats_are_refused(make_project, output_format: str) -> None:
+    data = minimal_config(voice={"output_format": output_format}, voices={"ana": {"output_format": output_format}, "ben": {"voice_id": "b"}})
+    root = make_project(data)
+    with pytest.raises(VidgenError) as info:
+        Project.load(root)
+    assert [p.location for p in info.value.problems] == ["voice.output_format", "voices.ana.output_format"]
+    assert "mp3_44100_128" in info.value.problems[0].message
+
+
+def test_headerless_format_is_ignored_where_elevenlabs_does_not_speak(make_project) -> None:
+    root = make_project(minimal_config(voice={"output_format": "pcm_24000"}, variants={"local": {"voice": {"provider": "kokoro"}}}))
+    local = Project.load(root, variant="local")
+    assert local.voice().provider == "kokoro"
+    local.audio_dir.mkdir(parents=True)
+    (local.audio_dir / "gone.mp3").write_bytes(b"x")
+    assert [p.name for p in tts.orphaned_audio(local)] == ["gone.mp3"]   # what `vidgen tts` looks at after voicing
+    assert used_keys(local) == set()   # what `vidgen imagegen` looks at
+    with pytest.raises(VidgenError, match="pcm_24000 is raw audio"):
+        Project.load(root)
+    variants = {"raw": {"voice": {"output_format": "ulaw_8000"}}}
+    root = make_project(minimal_config(variants=variants), folder="variant")
+    Project.load(root)
+    with pytest.raises(VidgenError, match="variant 'raw'.*(\n.*)*ulaw_8000 is raw audio"):
+        Project.load(root, variant="raw")
+
+
+# ----- keys of a provider the project does not use ----------------------------------------------
+
+KOKORO_VARIANT = {"local": {"voice": {"provider": "kokoro"}}}
+
+
+def test_a_voice_of_an_unused_provider_stops_before_a_request(make_project, api: FakeAPI, capsys: pytest.CaptureFixture[str]) -> None:
+    root = make_project(minimal_config(voice={"voice": "Rachel", "speed": 1.15, "model": "eleven_v3", "instructions": "warm"}))
+    for command in ("validate", "tts"):
+        assert main([command, str(root)]) == 1
+        err = capsys.readouterr().err
+        assert "voice.voice: voice is an OpenRouter or Kokoro setting, but this video uses elevenlabs: replace it with voice_id, or set provider: openrouter or kokoro\n" in err
+        assert "voice.model: model is an OpenRouter setting, but this video uses elevenlabs: replace it with model_id, or set provider: openrouter\n" in err
+        assert "voice.speed" not in err and "voice.instructions" not in err   # warnings, once it loads
+    assert not api.requests
+
+
+@pytest.mark.parametrize(
+    ("voice", "key", "fix"),
+    [
+        ({"provider": "kokoro", "voice_id": "af_bella"}, "voice_id", "replace it with voice, or set provider: elevenlabs"),
+        ({"provider": "openrouter", "model": "a/b", "voice_id": "x"}, "voice_id", "replace it with voice, or set provider: elevenlabs"),
+        ({"voice_id": "v", "model": "a/b"}, "model", "replace it with model_id, or set provider: openrouter"),
+    ],
+)
+def test_a_choice_key_without_the_providers_own_is_an_error(make_project, voice: dict[str, Any], key: str, fix: str) -> None:
+    with pytest.raises(VidgenError) as info:
+        Project.load(make_project(minimal_config(voice=voice)))
+    assert [(p.location, p.message.partition(": ")[2]) for p in info.value.problems] == [(f"voice.{key}", fix)]
+
+
+@pytest.mark.parametrize(
+    ("voice", "keys"),
+    [
+        ({"provider": "kokoro", "voice": "af_heart", "voice_id": "x", "model_id": "m"}, ["voice_id", "model_id"]),
+        ({"provider": "kokoro", "model_id": "m", "model": "a/b"}, ["model_id", "model"]),   # Kokoro has no model key
+        ({"provider": "openrouter", "model": "a/b", "voice": "x", "voice_id": "v", "model_id": "m"}, ["voice_id", "model_id"]),
+        ({"voice_id": "v", "voice": "Rachel", "model_id": "m", "model": "a/b"}, ["model", "voice"]),
+    ],
+)
+def test_a_leftover_choice_key_only_warns(make_project, voice: dict[str, Any], keys: list[str]) -> None:
+    warnings = [w for w in tts.tts_warnings(Project.load(make_project(minimal_config(voice=voice)))) if "which ignores it: leave it out" in w]
+    assert [w.partition(":")[0] for w in warnings] == [f"voice.{key}" for key in keys]
+
+
+def test_a_plan_draft_switched_to_kokoro_loads_after_the_named_fix(make_project) -> None:
+    """`vidgen plan` writes ElevenLabs' voice_id and model_id: only the voice must be replaced."""
+    voice: dict[str, Any] = {**PLAN_VOICE, "provider": "kokoro"}
+    with pytest.raises(VidgenError) as info:
+        Project.load(make_project(minimal_config(voice=voice)))
+    assert [p.location for p in info.value.problems] == ["voice.voice_id"] and "replace it with voice," in str(info.value)
+    del voice["voice_id"]
+    voice["voice"] = "af_heart"
+    assert Project.load(make_project(minimal_config(voice=voice), folder="fixed")).voice().voice == "af_heart"
+
+
+def test_other_keys_of_an_unused_provider_only_warn(make_project, api: FakeAPI, capsys: pytest.CaptureFixture[str]) -> None:
+    root = make_project(minimal_config(voice={"speed": 1.15, "instructions": "warm", "lang": None}))
+    speed = "voice.speed: speed is an OpenRouter or Kokoro setting, but this video uses elevenlabs, which ignores it: leave it out, or set provider: openrouter or kokoro"
+    warnings = [w for w in tts.tts_warnings(Project.load(root)) if w.startswith("voice.")]
+    assert warnings[0].startswith("voice.instructions: instructions is an OpenRouter setting") and warnings[1:] == [speed]
+    assert run(root) == 0
+    assert f"warning: {speed}\n" in capsys.readouterr().err and len(api.requests) == 3
+
+
+@pytest.mark.parametrize(
+    ("voice", "variants"),
+    [
+        ({"voice_id": "v", "model_id": "m", "settings": {"style": 0.1}}, KOKORO_VARIANT),
+        ({"voice_id": "v", "model_id": "m"}, {"routed": {"voice": {"provider": "openrouter", "model": "a/b"}}}),
+        ({"provider": "kokoro", "voice": "af_heart", "speed": 0.9}, {"paid": {"voice": {"provider": "elevenlabs", "voice_id": "v"}}}),
+        ({"provider": "openrouter", "model": "a/b", "voice": "x"}, {"paid": {"voice": {"provider": "elevenlabs"}}}),
+        ({"voice": "af_heart", "speed": 0.9}, KOKORO_VARIANT),   # the base gives the variant's voice
+    ],
+)
+def test_keys_of_a_variants_provider_are_accepted(make_project, voice: dict[str, Any], variants: dict[str, Any]) -> None:
+    root = make_project(minimal_config(voice=voice, variants={**variants, "odd": {"voice": "not a mapping"}, "wide": {"format": {"width": 320}}}))
+    for variant in (None, *variants, "wide"):
+        assert not [w for w in tts.tts_warnings(Project.load(root, variant)) if "setting, but this video uses" in w]
+
+
+def test_a_bad_key_in_a_variant_fails_only_that_variant(make_project, capsys: pytest.CaptureFixture[str]) -> None:
+    root = make_project(minimal_config(variants={"bad": {"voice": {"voice": "Rachel"}}, "good": {"voice": {"voice_id": "v"}}}))
+    Project.load(root)
+    Project.load(root, "good")
+    with pytest.raises(VidgenError, match="variant 'bad'") as info:
+        Project.load(root, "bad")
+    assert [(p.variant, p.location) for p in info.value.problems] == [("bad", "voice.voice")]
+    assert main(["validate", str(root)]) == 1
+    err = capsys.readouterr().err
+    assert "[variant bad] video.yaml:20  voice.voice: voice is an OpenRouter or Kokoro setting" in err and "variant good" not in err
+
+
 @pytest.mark.slow
 def test_validate_checks_colours_and_warns_about_unused_voices(make_project, capsys: pytest.CaptureFixture[str]) -> None:
     data = dialogue()
@@ -166,18 +287,20 @@ def test_dry_run_shows_voices_and_characters_per_voice(make_project, capsys: pyt
     out = capsys.readouterr().out
     assert "would generate talk_b2.mp3 (21 chars, voice ben)" in out
     assert "would generate intro_b1.mp3 (20 chars, voice default)" in out
-    assert "  voice default (nPczCjzI2devNBz1zQrb): 2 beat(s), 41 characters" in out
-    assert "  voice ana (ana_id): 3 beat(s), 49 characters" in out
-    assert "  voice ben (ben_id): 1 beat(s), 21 characters" in out
+    assert "  voice default (elevenlabs eleven_multilingual_v2, voice nPczCjzI2devNBz1zQrb (vidgen's default voice)): 2 beat(s), 41 characters" in out
+    assert "  voice ana (elevenlabs eleven_multilingual_v2, voice ana_id): 3 beat(s), 49 characters" in out
+    assert "  voice ben (elevenlabs eleven_multilingual_v2, voice ben_id): 1 beat(s), 21 characters" in out
     assert run(root, "--dry-run", "--voice", "ben", "--voice", "default") == 0
     out = capsys.readouterr().out
     assert "dry run: 3 beat(s) to generate, 62 characters" in out and "voice ana" not in out
     assert run(root, "--dry-run", "--voice", "bem") == 1
     assert "unknown voice 'bem'; did you mean 'ben'?" in capsys.readouterr().err
-    # without voices: the output is as before
-    plain = make_project(minimal_config(), folder="plain")
+    # without voices: the beats name none, the total does; a voice the config gives is not called vidgen's default
+    plain = make_project(minimal_config(voice={"voice_id": "nPczCjzI2devNBz1zQrb", "model_id": "eleven_v3"}), folder="plain")
     run(plain, "--dry-run")
-    assert "would generate intro_b1.mp3 (12 chars)\n" in capsys.readouterr().out
+    out = capsys.readouterr().out
+    assert "would generate intro_b1.mp3 (12 chars): no recording\n" in out
+    assert "  voice default (elevenlabs eleven_v3, voice nPczCjzI2devNBz1zQrb): 3 beat(s), 43 characters\n" in out
 
 
 def test_voice_filter_with_beats(make_project) -> None:
@@ -311,6 +434,7 @@ def test_fingerprint_follows_beat_voices_only_with_overlays(make_project) -> Non
     edit(root, lambda d: d["voices"]["ana"].update(label="Ana B."))
     assert scene_fingerprint(Project.load(root), "intro") == before   # no overlays: labels change no pixels
     edit(root, lambda d: d.update(overlays=[{"type": "captions"}]))
-    before = scene_fingerprint(Project.load(root), "intro")
-    edit(root, lambda d: d["scenes"][1].update(voice="ben"))
-    assert scene_fingerprint(Project.load(root), "intro") != before   # captions tag speakers by the order
+    before = {sid: scene_fingerprint(Project.load(root), sid) for sid in ("intro", "talk", "end")}
+    edit(root, lambda d: d["scenes"][0].update(voice="ana"))
+    project = Project.load(root)
+    assert {sid for sid in before if scene_fingerprint(project, sid) != before[sid]} == {"intro", "talk"}   # captions tag speakers by the order

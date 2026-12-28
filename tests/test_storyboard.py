@@ -7,20 +7,24 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 from pathlib import Path
 from typing import Any
 
 import pytest
 from PIL import Image
 
+from conftest import minimal_config, write_files
 from test_json_output import documented, run_json
-from test_render import make_tone, write_project
+from test_render import make_tone, store_warnings, write_project
 from vidgen import sheets
 from vidgen.cli import main
 from vidgen.errors import VidgenError
 from vidgen.project import Project
 from vidgen.render import fingerprint
-from vidgen.render.fingerprint import scene_fingerprint
+from vidgen.render.fingerprint import fingerprint_inputs, scene_fingerprint
+from vidgen.render.pipeline import current_render
+from vidgen.render.worker import scene_timings_path, scene_video_path
 from vidgen.sheets import SheetScene, SheetStill, compose_pages, fit_line, format_time, load_font, wrap_text
 from vidgen.storyboard import make_storyboard, stills_current
 
@@ -186,7 +190,7 @@ def test_fingerprint_inputs(tmp_path: Path) -> None:
     edit_config(root, lambda d: d["theme"].update(background="#000000"))
     assert fps()[0] != a
     a = fps()[0]
-    edit_config(root, lambda d: d.update(title="New title", variants={"v": {"title": "x"}}))
+    edit_config(root, lambda d: d.update(narration={"pad": 0.7}, variants={"v": {"title": "x"}}))
     assert fps()[0] != a  # every section but scenes/variants counts
     a = fps()[0]
     edit_config(root, lambda d: d["variants"].update(w={"title": "y"}))
@@ -201,12 +205,154 @@ def test_fingerprint_inputs(tmp_path: Path) -> None:
     assert fps()[0] != a
 
 
+@pytest.mark.parametrize(("change", "same"), [
+    ({"title": "New title"}, True),
+    ({"output": "film"}, True),
+    ({"output_dir": "films"}, True),
+    ({"preview": {"width": 320, "height": 180, "fps": 5}}, True),
+    ({"render": {"keep_intermediates": False}}, True),
+    ({"render": {"crf": 25, "max_mb": 16}}, True),
+    ({"render": {"intermediate": "compact"}}, False),
+])
+def test_settings_no_scene_draws_keep_the_fingerprint(make_project: Any, change: dict[str, Any], same: bool) -> None:
+    before = scene_fingerprint(Project.load(make_project(minimal_config())), "intro")
+    assert (scene_fingerprint(Project.load(make_project(minimal_config(**change))), "intro") == before) is same
+
+
+@pytest.mark.parametrize(("source", "same"), [
+    ("def heading(project):\n    return project.config.title\n", False),
+    ("def heading(params):\n    return params.title\n", True),
+    ("from manim import config\n", True),
+])
+def test_an_extension_that_reads_the_title_keeps_it_an_input(make_project: Any, source: str, same: bool) -> None:
+    def digest(title: str) -> str:
+        root = make_project(minimal_config(title=title, extensions=["extensions"]))
+        write_files(root, {"extensions/a.py": source})
+        return scene_fingerprint(Project.load(root), "intro")
+
+    assert (digest("One") == digest("Two")) is same
+
+
+def test_a_title_an_end_card_shows_makes_only_that_card_stale(make_project: Any) -> None:
+    def digests(title: str) -> dict[str, str]:
+        project = Project.load(make_project(minimal_config(title=title, cut={"scenes": ["intro", "main"], "end_card": "Full story"})))
+        return {s.id: scene_fingerprint(project, s.id) for s in project.config.scenes}
+
+    one, two = digests("One"), digests("Two")
+    assert [sid for sid in one if one[sid] != two[sid]] == [list(one)[-1]]
+
+
+def test_keep_intermediates_set_in_memory_matches_a_fresh_load(make_project: Any) -> None:
+    root = make_project(minimal_config())
+    project = Project.load(root)
+    project.config.render.keep_intermediates = False   # as --clean-intermediates does
+    assert scene_fingerprint(project, "intro") == scene_fingerprint(Project.load(root), "intro")
+
+
+def test_a_preview_of_another_size_is_not_current(make_project: Any) -> None:
+    root = make_project(minimal_config())
+    project = Project.load(root)
+    fmt = project.config.preview
+    video, timings = scene_video_path(project, True, "intro"), scene_timings_path(project, True, "intro")
+    render = {"width": fmt.width, "height": fmt.height, "fps": fmt.fps, "audio": True, "fingerprint": scene_fingerprint(project, "intro")}
+    write_files(root, {video.relative_to(root).as_posix(): "", timings.relative_to(root).as_posix(): json.dumps({"render": render})})
+    assert current_render(project, True, "intro", no_audio=False)
+    make_project(minimal_config(preview={"width": 320, "height": 180, "fps": 5}))
+    assert not current_render(Project.load(root), True, "intro", no_audio=False)
+
+
+@pytest.mark.parametrize("scene", [
+    {"params": {"text": "assets/music/x.mp3"}},
+    {"type": "web", "params": {"script": "page.js", "params": {"song": "assets/music/x.mp3"}}},   # may be read by Python only
+])
+def test_a_music_file_counts_only_for_the_scene_that_names_it(make_project: Any, scene: dict[str, Any]) -> None:
+    project = naming_project(make_project, scene, {"assets/music/x.mp3": "1", "page.js": ""})
+    named, other = scene_fingerprint(project, "named"), scene_fingerprint(project, "intro")
+    write_files(project.root, {"assets/music/x.mp3": "22"})
+    assert scene_fingerprint(project, "named") != named and scene_fingerprint(project, "intro") == other
+
+
+def test_an_extension_with_the_word_music_keeps_the_music_files_inputs(make_project: Any) -> None:
+    files = {"extensions/a.py": 'BED = "assets/music/x.mp3"\n', "assets/music/x.mp3": "1"}
+    project = naming_project(make_project, {}, files, extensions=["extensions"])
+    before = scene_fingerprint(project, "intro")
+    write_files(project.root, {"assets/music/x.mp3": "22"})
+    assert scene_fingerprint(project, "intro") != before
+
+
+def naming_project(make_project: Any, scene: dict[str, Any], files: dict[str, str], **config: Any) -> Project:
+    """A project with ``files`` whose scene ``named`` is ``scene``, beside two text cards."""
+    data = minimal_config(**config)
+    data["scenes"].append({"id": "named", "type": "text_card", "duration": 2, "params": {"text": "x"}, **scene})
+    root = make_project(data)
+    write_files(root, files)
+    return Project.load(root)
+
+
+@pytest.mark.parametrize(("rel", "scene"), [
+    ("src/a.py", {"type": "code", "params": {"path": "src/a.py"}}),
+    ("takes/1.mp4", {"type": "video_clip", "params": {"path": "takes/1.mp4"}}),
+    ("data/x.csv", {"type": "plot", "params": {"series": [{"data": "data/x.csv", "x": "a", "y": "b"}]}}),
+    ("logos/mark.png", {"overlays": {"watermark": {"image": "logos/mark.png"}}}),
+])
+def test_a_named_file_outside_assets_makes_only_its_scene_stale(make_project: Any, rel: str, scene: dict[str, Any]) -> None:
+    project = naming_project(make_project, scene, {rel: "1"}, overlays=[{"type": "watermark", "text": "W"}])
+    named, other = scene_fingerprint(project, "named"), scene_fingerprint(project, "intro")
+    write_files(project.root, {rel: "22"})
+    assert scene_fingerprint(project, "named") != named
+    assert scene_fingerprint(project, "intro") == other
+    (project.root / rel).unlink()
+    assert scene_fingerprint(project, "named") != named
+
+
+def test_a_file_the_video_settings_name_makes_every_scene_stale(make_project: Any) -> None:
+    project = naming_project(make_project, {}, {}, overlays=[{"type": "watermark", "image": "logos/mark.png"}])
+    before = scene_fingerprint(project, "intro")
+    write_files(project.root, {"logos/mark.png": "1"})   # a file that appears later
+    assert scene_fingerprint(project, "intro") != before
+
+
+@pytest.mark.parametrize("text", [
+    "no such file", "src", "", "assets/a.txt", "./assets/a.txt", "video.yaml", "build/a.txt", "output/a.txt",
+    "extensions/a.py", "//src/a.txt", "x" * 5000, "a\0b",
+])
+def test_text_that_names_no_untracked_file_adds_no_input(make_project: Any, text: str) -> None:
+    files = {f"{folder}/a.txt": "1" for folder in ("src", "assets", "build", "output")}
+    project = naming_project(make_project, {}, {**files, "extensions/a.py": ""}, extensions=["extensions"])
+    project.scene("named").params["text"] = text
+    assert "named_files" not in fingerprint_inputs(project, "named")
+
+
+@pytest.mark.parametrize("rel", ["assets/generated_video/x.mp4", "exports/x.mp4", "../shared/x.py", "output/x.mp4"])
+def test_named_files_other_folders_hold_are_inputs(make_project: Any, rel: str) -> None:
+    # with the deliverables in the project folder itself, output/ is a folder like any other
+    project = naming_project(make_project, {"params": {"text": rel}}, {rel: "1"}, output_dir=".")
+    assert list(fingerprint_inputs(project, "named")["named_files"]) == [rel]
+
+
+def test_the_output_folder_is_the_configured_one(make_project: Any, tmp_path: Path) -> None:
+    project = naming_project(make_project, {"params": {"text": "films/x.mp4"}}, {"films/x.mp4": "1"}, output_dir="films")
+    assert "named_files" not in fingerprint_inputs(project, "named")
+    project.output_dir_override = tmp_path
+    assert "named_files" not in fingerprint_inputs(project, "named")
+
+
+@pytest.mark.parametrize("scene", [
+    {"type": "terminal_compare", "params": {"left": {"label": "A", "path": "x.txt"}, "right": {"label": "B", "path": "x.txt"}}},
+    {"type": "web", "params": {"script": "x.txt"}},
+])
+def test_scene_types_that_track_their_files_by_content_name_none(make_project: Any, scene: dict[str, Any]) -> None:
+    project = naming_project(make_project, scene, {"x.txt": "1"})
+    assert "named_files" not in fingerprint_inputs(project, "named")
+
+
 def test_vidgen_source_digest_skips_non_render_modules() -> None:
     package = Path(fingerprint.__file__).resolve().parent.parent
     assert not fingerprint._render_input(package / "cli.py")
     assert not fingerprint._render_input(package / "tts" / "run.py")
     assert not fingerprint._render_input(package / "sheets.py")
     assert fingerprint._render_input(package / "scene.py")
+    assert fingerprint._render_input(package / "textnorm.py")   # word_anchors.py times actions with it
     assert fingerprint._render_input(package / "scenes" / "bullets.py")
     assert fingerprint._render_input(package / "render" / "worker.py")
     assert len(fingerprint.vidgen_source_digest()) == 64
@@ -260,7 +406,7 @@ def test_storyboard_json_reuse_and_staleness(board_project: Path, capsys: pytest
     assert code == 0 and doc["command"] == "storyboard"
     assert (doc["preview"], doc["per_beat"], doc["variant"]) == (True, 1, None)
     assert doc["format"] == {"width": 96, "height": 54, "fps": 5}
-    assert doc["rendered"] == ["m", "q", "t"] and doc["reused"] == []
+    assert doc["rendered"] == ["m", "q", "t"] and doc["reused"] == [] and doc["changes"] is None
     assert doc["folder"] == str((build / "storyboard").resolve())
     kinds = [(s["kind"], s["scene"], s["page"], s["pages"]) for s in doc["sheets"]]
     assert kinds == [("video", None, 1, 1), ("scene", "m", 1, 1), ("scene", "q", 1, 1), ("scene", "t", 1, 1)]
@@ -286,14 +432,36 @@ def test_storyboard_json_reuse_and_staleness(board_project: Path, capsys: pytest
 
     # a changed scene is rendered again, the others are reused
     edit_config(root, lambda d: d["scenes"][2]["params"].update(text="Hello"))
-    code, doc, _ = run_json(["storyboard", str(root), "--json"], capsys)
+    store_warnings(Project.load(root), True, "q", ["kept with its render"])
+    code, doc, _ = run_json(["storyboard", str(root), "--json", "--changes"], capsys)
     assert doc["rendered"] == ["t"] and doc["reused"] == ["m", "q"]
+    assert [entry for entry in doc["warnings"] if entry["scene"]] == [{"scene": "q", "message": "kept with its render"}]
+    # --changes: only its still, against the one of the last storyboard
+    assert doc["changes"]["compared"] == 4 and [(c["scene"], c["beat"]) for c in doc["changes"]["changed"]] == [("t", "t_b1")]
+    assert [s["kind"] for s in doc["sheets"]] == ["changes"] and Path(doc["sheets"][0]["path"]).name == "changes-1.png"
+    assert [f["path"] for f in doc["sheets"][0]["frames"]] == [doc["changes"]["changed"][0][key] for key in ("before", "after")]
+    assert all(Path(f["path"]).is_file() for f in doc["sheets"][0]["frames"]) and (build / "storyboard" / "video-1.png").is_file()
+    documented("changes", "baseline", "compared", "changed", "share", "before", "after", "removed")
+    assert main(["storyboard", str(root), "--changes"]) == 0
+    assert "changes: none (4 stills compared)" in capsys.readouterr().out
+    assert not list((build / "storyboard").glob("changes*"))
 
     # --scene: only that scene's sheet; the (possibly stale) video sheets are removed
     code, doc, _ = run_json(["storyboard", str(root), "--json", "--scene", "q", "--force"], capsys)
     assert doc["rendered"] == ["q"] and [(s["kind"], s["scene"]) for s in doc["sheets"]] == [("scene", "q")]
     assert not list((build / "storyboard").glob("video-*.png"))
     assert (build / "storyboard" / "scenes" / "m-1.png").is_file()
+
+    # --changes when only q has kept stills: its change, then the usual sheets of the other scenes
+    kept = build / "storyboard_previous" / "1"
+    shutil.rmtree(kept)
+    assert main(["storyboard", str(root), "--scene", "q"]) == 0
+    capsys.readouterr()
+    Image.new("RGB", (96, 54), "red").save(next((kept / "q").glob("*.png")))
+    code, doc, _ = run_json(["storyboard", str(root), "--json", "--changes"], capsys)
+    assert doc["rendered"] == [] and doc["changes"]["uncompared"] == ["m", "t"] and doc["changes"]["new"] == []
+    assert [(s["kind"], s["scene"]) for s in doc["sheets"]] == [("changes", None), ("scene", "m"), ("scene", "t")]
+    documented("uncompared")
 
     # another count of stills per beat renders again; labels group the beat's stills
     code, doc, _ = run_json(["storyboard", str(root), "--json", "--per-beat", "2", "--width", "800"], capsys)

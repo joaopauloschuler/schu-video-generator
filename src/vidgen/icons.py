@@ -3,7 +3,8 @@
 Built-in icons are package data (``vidgen/data/icons``): SVG files of one open-licensed set
 (Lucide, ISC) with a ``manifest.json`` giving each icon's name, category, search tags and
 source, plus ``aliases``: other names that resolve to the icon (Lucide's old names of renamed
-icons such as ``home`` for ``house``, and a few curated synonyms). A project adds or replaces icons by name with ``assets/icons/<name>.svg``; an optional
+icons such as ``home`` for ``house``, and curated common words). A project adds
+or replaces icons by name with ``assets/icons/<name>.svg``; an optional
 ``assets/icons/icons.json`` (``{"icons": [{"name", "category", "tags"}]}``) gives them a
 category and tags for ``vidgen list-icons``.
 
@@ -22,6 +23,7 @@ from pathlib import Path
 from typing import Any
 
 from vidgen.errors import VidgenError
+from vidgen.yamlload import DuplicateJsonKeyError, load_json
 
 #: Folder of the vendored icons (package data) and its manifest.
 ICONS_DIR = Path(__file__).resolve().parent / "data" / "icons"
@@ -39,8 +41,14 @@ CATEGORIES: dict[str, str] = {
     "business": "work, money, growth, goals",
     "people": "persons, groups, communication, thinking",
     "ui": "arrows and interface symbols",
-    "nature": "plants, weather, landscape, water",
+    "nature": "plants, animals, weather, landscape, water",
     "education": "books, learning, ideas, teaching",
+    "food": "food, drinks, cooking",
+    "home": "furniture, household, tools, clothes, shopping, parties",
+    "transport": "vehicles, travel, maps, directions",
+    "sport": "sports, fitness, games, leisure",
+    "media": "photo, film, sound, music, news, stage",
+    "places": "buildings, landmarks, construction",
 }
 #: Category of a project icon that its manifest does not categorise.
 PROJECT_CATEGORY = "project"
@@ -125,7 +133,9 @@ def _project_manifest(folder: Path) -> dict[str, dict[str, Any]]:
     if not path.is_file():
         return {}
     try:
-        data = json.loads(path.read_text(encoding="utf-8-sig"))
+        data = load_json(path.read_text(encoding="utf-8-sig"))
+    except DuplicateJsonKeyError as exc:
+        raise VidgenError(f"{where}: {exc}") from None
     except (OSError, ValueError) as exc:
         raise VidgenError(f"{where}: cannot read icon manifest: {exc}") from None
     entries = data.get("icons") if isinstance(data, dict) else None
@@ -212,29 +222,31 @@ def _words(text: str) -> set[str]:
 
 
 def _score(icon: IconInfo, term: str) -> int | None:
-    """How well ``term`` (lower case) matches: 0 exact name, 1 name prefix or exact alias, 2 a
-    whole word of the name or an alias, 3 an exact tag, 4 a whole word of a tag, 5 part of the
-    name or an alias, 6 part of a tag, 7 the category; ``None``: no match. Whole words rank
-    above substrings, so ``ai`` finds ``bot`` (tag ``ai``) before ``rain``."""
+    """How well ``term`` (lower case) matches: 0 exact name, 1 exact alias, 2 a whole word of the
+    name or an alias, 3 an exact tag, 4 a whole word of a tag, 5 name prefix, 6 part of the name
+    or an alias, 7 part of a tag, 8 the category; ``None``: no match. Whole words rank above
+    prefixes and substrings, so ``car`` finds ``car`` and ``cable-car`` before ``carrot``."""
     name = icon.name.lower()
-    aliases = [a.lower() for a in icon.aliases]
+    names = (name, *(a.lower() for a in icon.aliases))
     tags = [t.lower() for t in icon.tags]
     if term == name:
         return 0
-    if name.startswith(term) or term in aliases:
+    if term in names:
         return 1
-    if any(term in _words(n) for n in (name, *aliases)):
+    if any(term in _words(n) for n in names):
         return 2
     if term in tags:
         return 3
     if any(term in _words(t) for t in tags):
         return 4
-    if term in name or any(term in a for a in aliases):
+    if name.startswith(term):
         return 5
-    if any(term in t for t in tags):
+    if any(term in n for n in names):
         return 6
-    if term == icon.category.lower():
+    if any(term in t for t in tags):
         return 7
+    if term == icon.category.lower():
+        return 8
     return None
 
 
@@ -242,8 +254,8 @@ def search_icons(
     icons: Mapping[str, IconInfo], text: str | None = None, category: str | None = None
 ) -> list[IconInfo]:
     """Icons whose name, aliases or tags contain (or category is) every word of ``text``
-    (case-insensitive), optionally only one ``category``; best matches first (name, then alias,
-    then tag matches), then by name."""
+    (case-insensitive), optionally only one ``category``; best matches first (whole words of
+    names, aliases and tags before parts of words, see :func:`_score`), then by name."""
     terms = (text or "").lower().replace("-", " ").split()
     found: list[tuple[int, str, IconInfo]] = []
     for icon in icons.values():
@@ -260,8 +272,8 @@ def match_icon(
     icons: Mapping[str, IconInfo], term: str, max_score: int = 3, exclude: Iterable[str] = ()
 ) -> IconInfo | None:
     """The best icon for one search ``term`` whose match is at least as good as ``max_score`` (see
-    :func:`search_icons`' ranking: 0 the name, 1 a name prefix or an alias, 2 a whole word of the
-    name or an alias, 3 an exact tag), skipping the names in ``exclude``; ``None`` if none."""
+    :func:`_score`: 0 the name, 1 an alias, 2 a whole word of the name or an alias, 3 an exact
+    tag; the default takes no mere prefixes), skipping the names in ``exclude``; ``None`` if none."""
     term = term.lower().strip()
     skip = set(exclude)
     if not term:

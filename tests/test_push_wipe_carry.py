@@ -20,7 +20,7 @@ import pytest
 import yaml
 
 from vidgen import extensions, registry, runtime
-from vidgen.carry import carried_from, carried_out, carry_problems, carry_warnings, parts_state, read_record, rebuild, write_record
+from vidgen.carry import carried_from, carried_out, carry_problems, carry_warnings, parts_state, read_record, rebuild, record_current, write_record
 from vidgen.cli import main, project_problems, validate_warnings
 from vidgen.config import CarryEntry, TransitionConfig, parse_config
 from vidgen.errors import VidgenError
@@ -365,6 +365,18 @@ def test_with_carried_adds_what_the_carry_needs(make_project: Any) -> None:
         timings.write_text(json.dumps({"render": {"carry_from": fingerprint}}), encoding="utf-8")
         assert with_carried(project, True, ["card"]) == ["card"]
         assert with_carried(project, True, ["a", "c"]) == ["a", "c"]
+
+
+def test_a_record_of_another_size_is_not_current(make_project: Any) -> None:
+    project = Project.load(make_project(_config()))
+    with extensions.project_session(project):
+        fmt = project.render_format(True)
+        path, fingerprint = project.render_dir(True) / "carry" / "card.json", scene_fingerprint(project, "card")
+        write_record(path, "card", fingerprint, {"title": []}, size=[fmt.width, fmt.height, fmt.fps])
+        assert record_current(project, True, "card")
+        project.config.preview.width += 2
+        assert scene_fingerprint(project, "card") == fingerprint
+        assert not record_current(project, True, "card")
 
 
 # ----- a rendered video ----------------------------------------------------------------------------------

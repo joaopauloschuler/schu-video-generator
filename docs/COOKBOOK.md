@@ -70,7 +70,7 @@ vidgen lint --final                # lint on the real frames (slow)
 
 - Storyboard before TTS while you iterate on layout. Voice before the final storyboard, because
   beat durations drive the animation timing.
-- `vidgen render --preview --scene X` gives a fast, low-resolution MP4 of one scene.
+- `vidgen render --preview --only X` gives a fast, low-resolution MP4 of one scene, with sound.
 - Long renders: run them in the background and follow the log, e.g.
   `nohup vidgen render --jobs auto > render.log 2>&1 &`. Re-running `vidgen render` after an
   interruption reuses every finished scene and only re-joins.
@@ -233,6 +233,7 @@ Viewers only see a frame for a few seconds. Every label must make sense on its o
 | `icon_grid` | arguments, recap | `groups: [[0,1],[2,3,4],[5]]` reveals per beat |
 | `timeline` | a sequence of events | |
 | `image` | photos | `ken_burns: true`, `caption` = the credit |
+| `video_clip` | a screen recording, step by step | one beat per action, `steps: [{at: 4.2}, ...]` with the second of the file where it happens; `pace: fit` for slow parts, `freeze: true` to explain a dialog; `redact` for names and keys |
 | `code_walkthrough` | a code snippet | `steps: [{lines: "4-8", note: ...}]` |
 | `text_card` | a single neutral statement | |
 | `end_card` | sources (7 s) and image credits (5 s) | silent, `lines:` list, `icon: book-open` |

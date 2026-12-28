@@ -176,7 +176,7 @@ def _truncated(resolved: Any, add: Any) -> None:
 
 def _bar_chart(params: Any, add: Any) -> None:
     base = float(params.baseline)
-    values = [v for row in [params.values, *params.changes] for v in row]
+    values = params.all_values()
     if base != 0 and values and (all(v >= base for v in values) or all(v <= base for v in values)):
         add("plot_truncated", f"baseline {base:g}: every bar starts at {base:g}, not 0, so their lengths exaggerate the differences (a bar "
                               f"twice as long is not twice the value); say so on screen, or use baseline: 0")

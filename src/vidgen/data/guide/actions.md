@@ -1,8 +1,8 @@
-<!-- topic: actions (also: targets, callouts, highlight, zoom) -->
+<!-- topic: actions (also: targets, callouts, highlight, zoom, keyboard) -->
 ## Pointing at things: beat actions and callouts
 
-A beat can act on named **targets** of its scene while it is spoken: `vidgen list-scenes`
-prints each type's targets (`bar:<label>`, `item<N>`, `node:<id>`, `point:<series>@<x>`...), and
+A beat can act on named **targets** of its scene while it is spoken: `vidgen list-scenes
+--type NAME` prints a type's targets (`bar:<label>`, `item<N>`, `node:<id>`, `point:<series>@<x>`...), and
 `vidgen validate` lists the valid names when one is wrong.
 
 | action | use it to | restraint |
@@ -10,7 +10,10 @@ prints each type's targets (`bar:<label>`, `item<N>`, `node:<id>`, `point:<serie
 | `highlight` | make the thing the voice names stand out (`style: color`, `box`, `underline`, `fill`, `flash`) | one target per beat |
 | `dim` | push the rest back (`opacity`) | pair with a highlight, undo with `until` |
 | `callout` | label or point at something (`kind: box`, `circle`, `arrow`, `label`, `spotlight`, `magnifier`) | one per beat; gone at the next beat |
-| `zoom` | look closer at a detail, then come back (`hold: true`: stay close, e.g. a Short's last shot; `cut: true`: jump there, at 0 of a scene's first beat the scene opens on it); on a `plot`, `x: [from, to]` / `y: [...]` zoom its axes to that region of the data instead of moving the camera | at most one per scene |
+| `mark_as` | strike out a claim or judge an item (`- {mark_as: item2, to: struck, stamp: "MYTH"}`; `to: wrong`: a cross beside it, `to: right`: a check mark) | on the word that judges it (`at`); it stays unless `until` takes it away |
+| `connect` | draw an arrow from one target to another, around what stands between them (`- {connect: bar1, to: bar3, label: "+40%", at: "@grew"}`; `style: dashed`, `both_ways: true`, `route: straight`, `curved` or `side`). Two code lines, table rows or list items are joined by a bracket beside them: `- {connect: line3, to: line7, label: "token", at: "@used", keep: true}` | when the voice relates the two; a label of one to three words; gone at the next beat unless `keep: true` |
+| `press` | show a keyboard shortcut as keycaps, pressed with a click, on any scene (`- press: Ctrl+Shift+P`; `Ctrl+K Ctrl+S`: one after the other; `label: Save`, `position: top`) | on the word that says it (`at`); gone at the next beat |
+| `zoom` | look closer at a detail, then come back (`hold: true`: stay close, e.g. a Short's last shot; `cut: true`: jump there, at 0 of a scene's first beat the scene opens on it); `area: [x, y, w, h]`: a part of a picture, in fractions of it from its top-left corner (`- {zoom: image, area: [0.62, 0.08, 0.25, 0.1], hold: true, at: "@date"}`; `[0, 0, 1, 1]`: back to the full view); on a `plot`, `x: [from, to]` / `y: [...]` zoom its axes to that region of the data instead of moving the camera | at most one per scene, except a tour of a picture with `area` and `hold: true` |
 | `pan` | on a `stage`: move the camera to a character or a mark (`to: right`); on an iso place to a spot (`to: well`) across and up the picture, moving in from the wide view | on a stage wider than the frame (`width: 2`), or on an iso place to look at a thing |
 | `follow` | on a `stage`: keep the camera on a character as it moves (on a platform `level` gently, up and down too; `level: {follow: hero}` follows from the start; on an iso place it zooms in first, to a plain stage's size) | one at a time |
 | `reveal` | bring a later element in early; on an iso place an object with `shown: false` appears (a bridge over the pond) | rarely: the default order is usually right |
@@ -52,7 +55,7 @@ prints each type's targets (`bar:<label>`, `item<N>`, `node:<id>`, `point:<serie
 | `swap_channel` | on a `feynman` scene with several diagrams: morph into another (`- action: swap_channel`, `to: t`): s ↔ t channel, photon ↔ Z, top ↔ W loop | "or they exchange a photon instead" |
 | `boost` | on a `kinematics` scene: speed the last frame up continuously (`- action: boost`, `to: lab`, `rest` or a β such as 0.99): a decay's products swing forward and close up, Σp grows, β and γ count up, the invariant mass stays | "speed the pion up" |
 | `switch_view` | on a `detector` scene: turn the transverse view (x–y, across the beam) into the longitudinal one (r–z, along it) or back (`- action: switch_view`, `to: rz` / `xy`); rings, tracks, towers and hits morph | "seen from the side" |
-| `trace` | on a `function_plot`: move a dot along its curve (`- trace: dot1`, `to: 2`; its value label and tangent follow), an area's right end, a point (`to: [x, y]`) or a vector's tip (`to: [x, y]`, or `scale: 2`), everything drawn from them following; on a `number_line`: a point (`to: 4`); on a `line_chart`: a cursor dot along a series (`- trace: series1`, `to: 4`, the line's value over it) | one movement per beat, timed to the word that says it |
+| `trace` | on a `function_plot`: move a dot along its curve (`- trace: dot1`, `to: 2`; its value label and tangent follow), an area's right end, a point (`to: [x, y]`) or a vector's tip (`to: [x, y]`, or `scale: 2`), everything drawn from them following; on a `number_line`: a point (`to: 4`); on a `line_chart`: a cursor dot along a series (`- trace: series1`, `to: 4`, the line's value over it; on dates and names, `to` counts from 1) | one movement per beat, timed to the word that says it |
 | `sfx` | a sound at that moment (`vidgen guide audio`) | the important moments only |
 | `particles` | rain, snow, sparkles, dust, confetti, smoke, bubbles, leaves or streaks (wind lines) over any scene (`- particles: confetti`; `density`, `area`, `glow: true` to make them shine, `keep: true` for the rest of the scene) | a mood or a celebration, not on dense text |
 | `wind` | on a `stage`: fade the wind to `0.8` or `calm`, `breeze`, `windy`, `gale` (`- wind: gale`; `run_time` = the fade, 2 s) | a storm coming, a gust in the story |
@@ -193,9 +196,11 @@ prints each type's targets (`bar:<label>`, `item<N>`, `node:<id>`, `point:<serie
 
 - `at` times the action to the word it belongs to: name the word, `at: "@gradient"` (quoted;
   `"@gradient#2"` its second time in the beat, `"@gradient-0.2s"` a moment before it,
-  `"@learning rate"` a phrase), or give a fraction of the beat (0–1). A word is timed by the
+  `"@learning rate"` a phrase; case, accents, dashes around a word and the kind of apostrophe do not
+  matter), or give a fraction of the beat (0–1). A word is timed by the
   beat's audio once `vidgen tts` made it, by an estimate from the text before; a word the beat
-  does not say is a `vidgen validate` error that lists the words like it. Every action takes it
+  does not say is a `vidgen validate` error that lists the words like it. In Chinese and Japanese
+  name any characters in a row (`"@模型"`; `#N` if they also occur inside another word). Every action takes it
   (`callout`, `sfx`, the stage's moves and acting too), and so does `lower_third`'s `at`
   (`"@Ada"`). Actions never make a beat longer. Show a label when the narration names it:
   lint's `said_before_shown` warns when a node, callout or stage is named seconds before it
@@ -203,8 +208,13 @@ prints each type's targets (`bar:<label>`, `item<N>`, `node:<id>`, `point:<serie
 - The `stage` actions (`say` to `throw`) take the character as the target and the new
   state as `to:` (`- emote: kit` + `to: happy`). How to use them together for a cartoon:
   `vidgen guide cartoons`.
-- `until: <later beat id>` keeps a highlight / dim / callout on screen; without it a callout
-  disappears at the next beat and a zoom comes back by the beat's end.
+- `until: <later beat id>` ends a highlight, dim, callout, `mark_as` or `connect` at that beat; without it a callout or a `connect`
+  disappears at the next beat and a zoom comes back by the beat's end (several zooms in one beat: in one
+  move, to the view before the first).
+- `highlight`, `dim`, `callout`, `zoom`, `mark_as` and `connect` (both ends) first show a target that has not appeared yet,
+  but leave out one that has left the screen (with a warning): `reveal` it to bring it back.
 - A callout without a target points at an `area: [x, y, w, h]` of the frame (fractions).
+- A callout's label that would cover text moves to free space, joined to its mark by a thin line; when
+  the render warns that no place is free, shorten the label or use `kind: spotlight`.
 - Check actions mid-beat with `vidgen storyboard --scene ID --per-beat 3`.
 

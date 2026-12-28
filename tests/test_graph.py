@@ -204,3 +204,93 @@ def test_a_larger_graph_is_quick_and_clean() -> None:
 
 def boxes_named(ids: list[str]) -> list[GraphNode]:
     return [GraphNode(i, 0.8, 0.4) for i in ids]
+
+
+# ----- labels --------------------------------------------------------------------------------------
+
+LABEL = (1.6, 0.8)
+FAN = [("a", "b"), ("a", "c"), ("a", "d")]
+LABELLED = {
+    "fan": (FAN, [LABEL] * 3),
+    "fan-in": ([(v, u) for u, v in FAN], [LABEL] * 3),
+    "long edge": ([("a", "b"), ("b", "c"), ("c", "d"), ("a", "d")], [LABEL] * 4),
+    "cycle": ([("a", "b"), ("b", "a"), ("b", "c"), ("c", "a")], [LABEL] * 4),
+}
+#: Sizes and label places of two graphs whose labels are clear of each other.
+CLEAR_SIZES = [(5.6, 1.5), (2.5, 3.1)]
+CLEAR_LABELS = [[(-1.05, 0.3), (-1.05, -0.3), (1.25, 0.3), None], [(0.75, 0.65), (-0.425, -0.65), None]]
+
+
+def test_labels_without_conflict_keep_their_place() -> None:
+    edges = [GraphEdge("a", "b", (1.2, 0.3)), GraphEdge("a", "c", (1.0, 0.3)), GraphEdge("b", "d", (0.8, 0.3)), GraphEdge("c", "d")]
+    wide = layered_layout(boxes("abcd"), edges, curved=True)
+    assert (wide.width, wide.height) == CLEAR_SIZES[0]
+    assert [e.label_at for e in wide.edges] == CLEAR_LABELS[0]
+    right_angled = layered_layout(boxes("abcd"), edges[1:], direction="TB", routing="orthogonal", layer_gap=0.8)
+    assert (right_angled.width, right_angled.height) == CLEAR_SIZES[1]
+    assert [e.label_at for e in right_angled.edges] == CLEAR_LABELS[1]
+
+
+def label_boxes(layout: api.GraphLayout, sizes: list[tuple[float, float]]) -> list[api.NodePlace]:
+    return [api.NodePlace(*e.label_at, *size, 0, 0) for e, size in zip(layout.edges, sizes) if e.label_at]
+
+
+def distance_to_route(layout: api.GraphLayout, edge: api.EdgeRoute, curved: bool) -> float:
+    """From an edge's label to the line the edge is drawn as."""
+    assert edge.label_at is not None
+    best = math.inf
+    for a, b in segments(edge.points):
+        c, d = layout.curve_controls(a, b) if curved else (a, b)
+        for i in range(401):
+            t = i / 400
+            w = ((1 - t) ** 3, 3 * t * (1 - t) ** 2, 3 * t * t * (1 - t), t**3)
+            best = min(best, math.dist(edge.label_at, [sum(k * p[axis] for k, p in zip(w, (a, c, d, b))) for axis in (0, 1)]))
+    return best
+
+
+@pytest.mark.parametrize("name", LABELLED)
+@pytest.mark.parametrize("direction", ["LR", "TB"])
+@pytest.mark.parametrize("line", ["curved", "straight", "orthogonal"])
+def test_clashing_labels_move_apart_on_their_own_routes(name: str, direction: str, line: str) -> None:
+    pairs, sizes = LABELLED[name]
+    curved = line == "curved"
+    layout = layered_layout(
+        boxes("abcd"), [GraphEdge(u, v, size) for (u, v), size in zip(pairs, sizes)],
+        direction=direction, routing="orthogonal" if line == "orthogonal" else "straight", curved=curved,  # type: ignore[arg-type]
+    )
+    labels = label_boxes(layout, sizes)
+    assert len(labels) == len(pairs)
+    assert not any(overlap(a, b) for a, b in itertools.combinations(labels, 2))
+    assert not any(overlap(label, node) for label in labels for node in layout.nodes.values())
+    assert all(distance_to_route(layout, e, curved) < 0.05 for e in layout.edges)
+    assert all(abs(b.x) + b.width / 2 <= layout.width / 2 + 1e-6 and abs(b.y) + b.height / 2 <= layout.height / 2 + 1e-6 for b in labels)
+
+
+def test_a_label_slides_before_the_gap_grows() -> None:
+    """The long edge's label finds room further along its route, although it is listed first."""
+    pairs = [("a", "d"), ("a", "b"), ("b", "c"), ("c", "d")]
+    sizes = [(0.6, 0.4), (1.0, 0.4), (1.0, 0.4), (1.0, 0.4)]
+    one = layered_layout(boxes("abcd"), [GraphEdge(*p, s if i else None) for i, (p, s) in enumerate(zip(pairs, sizes))], curved=True)
+    both = layered_layout(boxes("abcd"), [GraphEdge(*p, s) for p, s in zip(pairs, sizes)], curved=True)
+    assert not any(overlap(a, b) for a, b in itertools.combinations(label_boxes(both, sizes), 2))
+    assert both.width == one.width
+
+
+def test_the_labels_of_a_fan_stand_next_to_the_far_ends_of_their_arrows() -> None:
+    size = (1.3, 0.4)
+    down = layered_layout(boxes("abcd"), [GraphEdge(u, v, size) for u, v in FAN], direction="TB", node_gap=1.0)
+    up = layered_layout(boxes("abcd"), [GraphEdge(v, u, size) for u, v in FAN], direction="TB", node_gap=1.0)
+    for layout, sign in ((down, 1), (up, -1)):
+        labels = [e.label_at for e in layout.edges if e.label_at]
+        assert len(labels) == 3 and all(sign * y < sign * layout.nodes["a"].y / 5 for _, y in labels)
+        assert labels[0][1] == pytest.approx(labels[2][1]) and labels[1][1] == pytest.approx(labels[0][1], abs=0.05)
+
+
+def test_a_label_wider_than_the_nodes_counts_in_the_size() -> None:
+    layout = layered_layout(boxes("ab"), [GraphEdge("a", "b", (5.0, 0.4))], direction="TB")
+    assert layout.width == pytest.approx(5.0)
+
+
+def test_curve_controls_follow_the_direction() -> None:
+    assert layered_layout(boxes("ab"), [("a", "b")]).curve_controls((0, 0), (2, 1)) == ((1, 0), (1, 1))
+    assert layered_layout(boxes("ab"), [("a", "b")], direction="TB").curve_controls((0, 0), (1, -2)) == ((0, -1), (1, -1))

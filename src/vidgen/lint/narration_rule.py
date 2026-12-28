@@ -9,7 +9,9 @@ the beats' word times (:func:`vidgen.word_anchors.beat_words`: the TTS alignment
 estimate). A label is *visible* at a frame when the frame records it; it was surely *not yet
 visible* at the last frame before its first one. A ``reveal`` / ``callout`` / ``transform``
 action of that beat narrows the moment: a callout whose label it is, or an action on a word the
-label says (``at: "@decoder"``), shows it at the action's time. Words are compared in lower
+label says (``at: "@decoder"``), shows it at the action's time; a ``press`` action shows the caps
+of its keys, which the narration may call by another name (``Ctrl``: "Control"), a ``mark_as``
+its ``stamp`` and a ``connect`` its ``label`` (without one they show nothing new). Words are compared in lower
 case without accents, with English plural and verb endings removed, stop words and numbers
 left out; a label is a text of at most ``max_words`` words (longer texts are sentences, not
 names). The runner fills :attr:`SceneContext.narration` with :func:`narration_picture`. No manim.
@@ -37,7 +39,7 @@ if TYPE_CHECKING:
 #: plot and calculation actions that bring fits, notes, growing series and worked steps,
 #: the orbit actions that bring sectors, shots, burns with their Δv labels and a flyby.
 SHOWING_ACTIONS = frozenset({
-    "reveal", "callout", "transform",
+    "reveal", "callout", "transform", "press",
     "zoom_to", "advance", "checkpoint", "signal", "knockout", "drug", "inhibit", "amplify", "transcribe", "cap", "splice", "polyadenylate",
     "export", "translate", "target_er", "glycosylate", "fold", "to_golgi", "secrete", "transport", "set_state", "diffuse", "osmosis",
     "action_potential", "motor_walk", "endocytosis", "exocytosis",
@@ -46,6 +48,8 @@ SHOWING_ACTIONS = frozenset({
     "fit", "annotate", "grow", "substitute", "compute", "convert",
     "sweep", "launch", "burn", "flyby",
 })
+#: Actions that bring something new on screen only with a text of their own.
+LABELLING_ACTIONS = frozenset({"mark_as", "connect"})
 
 _WORD = re.compile(r"[^\W\d_]+(?:'[^\W\d_]+)*")
 _STOP_WORDS: dict[str, frozenset[str]] = {
@@ -112,7 +116,8 @@ class ShownLabel:
     ``beat`` and ``time`` of the first frame showing it, ``hidden_until`` the latest scene time
     it is known not to be on screen yet (``None``: from the scene's start on, as far as the
     frames tell), ``screen`` the content words of each other text on screen then, ``obj`` its
-    layout object (the first frame's)."""
+    layout object (the first frame's), ``keys`` for a keycap the words that name the keys of its
+    shortcut."""
 
     text: str
     stems: frozenset[str]
@@ -122,6 +127,7 @@ class ShownLabel:
     hidden_until: float | None
     screen: list[frozenset[str]] = field(default_factory=list)
     obj: dict[str, Any] = field(default_factory=dict)
+    keys: frozenset[str] = frozenset()
 
     def on_screen_elsewhere(self) -> bool:
         """Whether another text on screen around its arrival already says all its words."""
@@ -131,12 +137,14 @@ class ShownLabel:
 @dataclass(frozen=True)
 class ShowingAction:
     """A ``reveal`` / ``callout`` / ``transform`` of a beat at scene time ``time``: the content
-    words of a callout's ``label`` and of the action's word anchor (``None`` when it has none)."""
+    words of a callout's ``label`` and of the action's word anchor (``None`` when it has none),
+    and those of all names of a ``press``'s keys."""
 
     beat: str
     time: float
     label: frozenset[str] | None = None
     anchor: frozenset[str] | None = None
+    keys: frozenset[str] = frozenset()
 
 
 def _label_texts(frame: dict[str, Any], min_opacity: float) -> list[dict[str, Any]]:
@@ -180,9 +188,12 @@ def shown_labels(
 
 def _narrow(label: ShownLabel, frame: dict[str, Any], actions: Sequence[ShowingAction]) -> None:
     """Move ``hidden_until`` to the time of the action of the label's beat that shows it: a
-    callout with its words as label, else an action on a word the label says."""
+    callout with its words as label, a ``press`` with it as a key, else an action on a word the
+    label says."""
     mine = [a for a in actions if a.beat == label.beat and a.time <= float(frame["time"]) + 1e-6]
-    match = next((a for a in mine if a.label == label.stems), None) or next((a for a in mine if a.anchor and a.anchor <= label.stems), None)
+    match = next((a for a in mine if a.label == label.stems or label.stems <= a.keys), None) or next((a for a in mine if a.anchor and a.anchor <= label.stems), None)
+    if match is not None and label.stems <= match.keys:
+        label.keys = match.keys
     if match is not None and (label.hidden_until is None or match.time > label.hidden_until):
         label.hidden_until = match.time
 
@@ -263,35 +274,54 @@ def target_texts(project: Project, scene_id: str | None) -> Callable[[str], str 
     return text
 
 
+def key_words(shortcut: str, language: str | None = None) -> frozenset[str]:
+    """The content words of every name of the keys of a ``press``'s ``shortcut`` (``Ctrl+Shift+P``:
+    ctrl, control, shift), as the narration may say them (none for what is no shortcut)."""
+    from vidgen.errors import VidgenError
+    from vidgen.scenes.press_action import KEY_NAMES, parse_shortcut
+
+    try:
+        chords = parse_shortcut(shortcut)
+    except VidgenError:
+        return frozenset()
+    names = {name for chord in chords for key in chord for name in (key, *KEY_NAMES.get(key, ()))}
+    return frozenset(content_stems([word for name in names for word in words_of(name)], language))
+
+
 def narration_picture(project: Project, layout: dict[str, Any], activity: dict[str, Any], max_words: int, scene_id: str | None = None) -> NarrationPicture:
     """The :class:`NarrationPicture` of a rendered scene: word times from the beats' audio
-    (else the estimate) over the narration times of the activity file; an action without a
-    ``label`` of its own shows its target's on-screen name (:func:`target_texts`)."""
+    (else the estimate) over the narration times of the activity file, up to the cut of an
+    interrupted line; an action without a ``label`` of its own shows its target's on-screen name (:func:`target_texts`)."""
     from vidgen.word_anchors import beat_words, parse_word_anchor
 
     language = project.config.language
     spoken: list[SpokenWord] = []
     actions: list[ShowingAction] = []
     named = target_texts(project, scene_id)
+    interrupted = project.interrupted_lines()
     for entry in activity["beats"]:
         beat = project.beat(entry["id"])
-        seconds = max(float(entry["end"]) - float(entry["start"]), 0.0)
-        _, times = beat_words(project, beat, seconds or None)
         start = float(entry["start"])
-        spoken += spoken_words(beat.id, [(w.text, start + w.start) for w in times], language)
+        seconds = max(float(entry["end"]) - start, 0.0)
+        line_seconds = max(interrupted.get(beat.id, 0.0), seconds)
+        _, times = beat_words(project, beat, line_seconds or None)
+        heard = [w for w in times if w.start < seconds] if line_seconds > seconds else times
+        spoken += spoken_words(beat.id, [(w.text, start + w.start) for w in heard], language)
+        body = float(entry.get("window", seconds))   # what the actions' at counts over
         for act in beat.actions:
-            if act.action not in SHOWING_ACTIONS:
+            label = act.own_text
+            if act.action not in SHOWING_ACTIONS and not (act.action in LABELLING_ACTIONS and (label or "").strip()):
                 continue
-            label = (act.model_extra or {}).get("label")
-            if not isinstance(label, str) and len(act.targets()) == 1:
+            if label is None and len(act.targets()) == 1:
                 label = named(act.targets()[0])
             anchor = parse_word_anchor(act.anchor).words if act.anchor else None
             actions.append(
                 ShowingAction(
                     beat.id,
-                    start + act.fraction * seconds,
-                    frozenset(content_stems(words_of(label), language)) if isinstance(label, str) else None,
+                    start + act.fraction * body,
+                    frozenset(content_stems(words_of(label), language)) if label is not None else None,
                     frozenset(content_stems(words_of(" ".join(anchor)), language)) or None if anchor else None,
+                    key_words(" ".join(act.targets()), language) if act.action == "press" else frozenset(),
                 )
             )
     spoken = [SpokenWord(w.stem, w.word, w.beat, w.time, i) for i, w in enumerate(spoken)]
@@ -316,7 +346,7 @@ def said_before_shown(ctx: SceneContext, settings: SaidBeforeShownRule) -> Itera
         if not mention or mention[0].time + settings.min_lead > label.hidden_until:
             continue
         arrival = [w for w in picture.spoken if w.beat == label.beat and w.time >= label.hidden_until - settings.min_lead]
-        if first_mention(label.stems, arrival):
+        if first_mention(label.stems, arrival) or any(w.stem in label.keys for w in arrival):
             continue  # named again as it shows: the early word was in passing ("a render starts...")
         said, phrase = mention[0], " ".join(w.word for w in mention)
         lead = label.hidden_until - said.time if label.beat == said.beat else None
@@ -346,7 +376,7 @@ def unsaid_reveal(ctx: SceneContext, settings: UnsaidRevealRule) -> Iterator[Iss
         if label.beat not in (None, picture.first_beat) and label.hidden_until is not None and label.words <= settings.max_words:
             by_beat.setdefault(label.beat, []).append(label)
     for beat, labels in by_beat.items():
-        if any(label.stems & said for label in labels):
+        if any((label.stems | label.keys) & said for label in labels):
             continue
         names = ", ".join(f"'{label.text}'" for label in labels[:4]) + ("…" if len(labels) > 4 else "")
         yield Issue(

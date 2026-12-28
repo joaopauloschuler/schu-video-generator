@@ -1,0 +1,121 @@
+import { Vector3 } from '../../src/vidgen/data/three/three.core.js';
+import { damage } from './yard-service.mjs';
+
+export const PRIORITIES = ['balanced', 'drive', 'cooling', 'systems'];
+const clamp = value => Math.max(0, Math.min(1, value));
+
+// Flight electronics stay on first. Then either split the remaining power
+// proportionally or protect the chosen bus before sharing the balance.
+function distribute(f, ship, demand, dt) {
+  const { batteryKWh, outputKW } = ship.report;
+  const capacity = outputKW + Math.min(4 * batteryKWh, f.batteryKWh * 3600 / dt);
+  let available = capacity;
+  const allocation = {};
+  function supply(keys) {
+    const request = keys.reduce((total,key) => total + demand[key], 0);
+    const fraction = request ? clamp(available / request) : 1;
+    for (const key of keys) allocation[key] = fraction;
+    available = Math.max(0, available - request);
+  }
+  supply(['control']);
+  supply(['rcs']);
+  if (f.priority !== 'balanced') supply([f.priority]);
+  supply(['drive','cooling','systems'].filter(key => key !== f.priority));
+  const powerKW = capacity - available;
+  f.batteryKWh = Math.max(0, Math.min(batteryKWh, f.batteryKWh + (outputKW - powerKW) * dt / 3600));
+  return { allocation, powerKW };
+}
+
+function drawFuel(ship, fuelKg, consumed) {
+  for (const [family, amount] of Object.entries(consumed)) {
+    // Cross-feed in proportion to remaining mass so paired tanks stay balanced.
+    const factor = clamp(1 - amount / ship.usable[family]);
+    for (const id of ship.tanks[family]) fuelKg[id] *= factor;
+  }
+}
+
+/** RCS commands specify direction and duty. Braking uses the shortest opposing burn. */
+export function runSystems(f, ship, controls, direction, velocity, dt) {
+  const { drives, report, demand, control, usable } = ship;
+  if (controls.brake && report.rcsN) {
+    direction.copy(velocity).multiplyScalar(-report.massKg / (dt * report.rcsN)).clampLength(0, 1);
+  }
+  const throttle = controls.brake || !control ? 0 : clamp(controls.throttle ?? 0);
+  const rcs = control ? direction.length() : 0;
+  const requested = {};
+  for (const { b,flow } of drives) {
+    requested[b.fuel] = (requested[b.fuel] ?? 0) + flow * dt * (b.rcsN ? rcs : throttle);
+  }
+  demand.rcs = 0;
+  demand.drive = 0;
+  for (const body of drives) {
+    const { b,h } = body;
+    const fraction = requested[b.fuel] ? Math.min(1, usable[b.fuel] / requested[b.fuel]) : 1;
+    body.duty = fraction * (b.rcsN ? rcs : throttle);
+    demand[body.bus] += b.powerKW * h * body.duty;
+  }
+  const { allocation, powerKW } = distribute(f, ship, demand, dt);
+  const consumed = {};
+  direction.normalize();
+  let thrustN = 0, rcsN = 0;
+  for (const body of drives) {
+    const { b, bus, flow, force, rated } = body;
+    body.duty *= allocation[bus] * allocation.control;
+    const value = rated * body.duty;
+    force.addScaledVector(b.rcsN ? direction : b.forward, value);
+    if (b.rcsN) rcsN += value;
+    else thrustN += value;
+    consumed[b.fuel] = (consumed[b.fuel] ?? 0) + body.duty * flow * dt;
+  }
+  drawFuel(ship, f.fuelKg, consumed);
+  let heatKW = 0, coolingKW = 0, peak = 0, hotId = null;
+  for (const { b,h,bus,duty } of ship.bodies) {
+    const level = b.thrustN || b.rcsN ? duty ?? 0 : b.powerKW ? allocation[bus] : 1;
+    const fieldHeat = b.intakeKW && report.contra.intakeKW
+      ? report.contra.wasteKW * b.intakeKW * h / report.contra.intakeKW : 0;
+    const waste = b.heatKW * h * level + fieldHeat;
+    heatKW += waste;
+    coolingKW += b.coolingKW * h * level;
+    if (waste > peak) { peak = waste; hotId = b.id; }
+  }
+  return { powerKW, allocation, heatKW, coolingKW, hotId, thrustN, rcsN };
+}
+
+/** Per-panel lift and parasitic drag using relative wind in the ship frame. */
+export function atmosphere(f, ship, velocity, dt) {
+  const speed = velocity.length();
+  const q = 0.5 * ship.density * speed ** 2;
+  let liftN = 0, dragN = 0, heatKW = 0;
+  if (!q) return { liftN, dragN, q, heatKW };
+  const course = velocity.clone().normalize();
+  const lift = new Vector3();
+  for (const body of ship.bodies) {
+    const { b,h,force } = body;
+    const incidence = course.dot(b.up);
+    const bias = b.part.type === 'wing' ? 0.22 : 0;
+    const coefficient = Math.max(-1.25, Math.min(1.25, bias - 3.5 * incidence));
+    const normal = q * b.liftM2 * h * coefficient;
+    lift.copy(b.up).addScaledVector(course, -incidence).multiplyScalar(normal);
+    const chute = f.chute ? (b.chuteM2 ?? 0) * h : 0;
+    body.drag = q * (b.dragM2 + chute + b.liftM2 * h * 0.07 * coefficient ** 2);
+    force.add(lift);
+    liftN += lift.length();
+    dragN += body.drag;
+    heatKW += b.dragM2 * q * speed * 0.000003;
+    if (chute && q > 1600) damage(f, b.id, dt * (q / 1600 - 1));
+  }
+  // Integrate dv/dt = -k v² over this step. A large canopy on a light
+  // vehicle can otherwise reverse its velocity in one frame.
+  const meanPressure = 1 / (1 + dragN * dt / (ship.report.massKg * speed));
+  for (const body of ship.bodies) body.force.addScaledVector(course, -body.drag * meanPressure);
+  return { liftN, dragN: dragN * meanPressure, q, heatKW };
+}
+
+export function stress(f, ship, forces, systems, air, dt) {
+  const heatKW = systems.heatKW + air.heatKW;
+  const capacityKJ = Math.max(50, ship.report.dryMassKg * 0.5);
+  f.heat = Math.max(0, Math.min(2, f.heat + (heatKW - systems.coolingKW) * dt / capacityKJ));
+  if (f.heat > 1) damage(f, systems.hotId ?? f.blueprint.root, (f.heat - 1) * dt * 0.6);
+  if (forces.loadRatio > 1) damage(f, forces.weakId, (forces.loadRatio - 1) * dt * 0.8);
+  return heatKW;
+}

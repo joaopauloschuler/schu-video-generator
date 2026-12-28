@@ -91,11 +91,11 @@ def cut_audio(ffmpeg: str, source: Path, dest: Path, offset: float, length: floa
 
 def cut_video(ffmpeg: str, source: Path, dest: Path, start: float, length: float) -> None:
     """``dest``: ``source`` from ``start`` for ``length`` seconds, silent (H.264)."""
-    from vidgen.render.ffmpeg import run_ffmpeg
+    from vidgen.render.ffmpeg import copy_color_tags, run_ffmpeg
 
     dest.parent.mkdir(parents=True, exist_ok=True)
     run_ffmpeg(
-        ffmpeg, ["-ss", f"{start:.6f}", "-i", str(source), "-t", f"{length:.6f}", "-an", "-c:v", "libx264", "-pix_fmt", "yuv420p", str(dest)],
+        ffmpeg, ["-ss", f"{start:.6f}", "-i", str(source), "-t", f"{length:.6f}", "-an", "-c:v", "libx264", "-pix_fmt", "yuv420p", *copy_color_tags(source), str(dest)],
         f"cutting the guide render for {dest.parent.name}",
     )
 
@@ -121,14 +121,17 @@ OPENING_CRF = 16
 def make_opening_guide(ffmpeg: str, picture: Path, guide: Path, dest: Path, dissolve_seconds: float) -> None:
     """``dest``: the guide video ``guide`` with ``picture`` (cropped to fill) as its first frame,
     dissolving into the guide over ``dissolve_seconds`` (at most the guide's length); same length,
-    size and frame rate as ``guide``, never longer, silent."""
-    from vidgen.render.ffmpeg import probe, run_ffmpeg
+    size, frame rate and colour matrix as ``guide``, never longer, silent."""
+    from vidgen.render.encode_colors import BT601_MATRIX, BT709_MATRIX
+    from vidgen.render.ffmpeg import color_matrix, color_tags, probe, run_ffmpeg
 
     info = probe(guide)
+    matrix = color_matrix(guide) or BT601_MATRIX
     fade = min(dissolve_seconds, info.duration)
     size = f"{info.width}:{info.height}"
     graph = (
-        f"[0:v]scale={size}:force_original_aspect_ratio=increase,crop={size},setsar=1,format=yuv420p,fps={info.fps},settb=AVTB[p];"
+        f"[0:v]scale={size}:force_original_aspect_ratio=increase:out_color_matrix={'bt709' if matrix == BT709_MATRIX else 'bt601'},"
+        f"format=yuv420p,crop={size},setsar=1,fps={info.fps},settb=AVTB[p];"
         f"[1:v]setsar=1,format=yuv420p,fps={info.fps},settb=AVTB[g];"
         f"[p][g]xfade=transition=fade:duration={fade:.6f}:offset=0,format=yuv420p[v]"
     )
@@ -136,7 +139,7 @@ def make_opening_guide(ffmpeg: str, picture: Path, guide: Path, dest: Path, diss
     run_ffmpeg(
         ffmpeg,
         ["-loop", "1", "-framerate", str(info.fps), "-t", f"{fade:.6f}", "-i", str(picture), "-i", str(guide), "-filter_complex", graph, "-map", "[v]",
-         "-t", f"{info.duration:.6f}", "-an", "-c:v", "libx264", "-crf", str(OPENING_CRF), "-pix_fmt", "yuv420p", "-movflags", "+faststart", str(dest)],
+         "-t", f"{info.duration:.6f}", "-an", "-c:v", "libx264", "-crf", str(OPENING_CRF), "-pix_fmt", "yuv420p", *color_tags(matrix), "-movflags", "+faststart", str(dest)],
         f"putting the starting picture into the guide for {dest.parent.name}",
     )
 
@@ -231,6 +234,7 @@ def make_overlay(ffmpeg: str, picture: Path, guide: Path, dest: Path, *, past_fa
     import numpy as np
     from PIL import Image, ImageFilter, ImageOps
 
+    from vidgen.pictures import open_upright
     from vidgen.render.ffmpeg import run_ffmpeg
 
     with tempfile.TemporaryDirectory(prefix="vidgen-overlay-") as scratch:
@@ -250,8 +254,7 @@ def make_overlay(ffmpeg: str, picture: Path, guide: Path, dest: Path, *, past_fa
             base = opened.convert("RGB")
     size = _overlay_size(base.size)
     enlarged = base.resize(size, Image.BICUBIC)
-    with Image.open(picture) as opened:
-        top = ImageOps.fit(opened.convert("RGB"), size, Image.LANCZOS)
+    top = ImageOps.fit(open_upright(picture).convert("RGB"), size, Image.LANCZOS)
     blended = Image.blend(enlarged, top, 0.5)
     mask = changed_mask(start, base) if at_end else None
     if mask is not None:
@@ -551,21 +554,31 @@ def layout_picture(project: Project, shot: Shot, *, render: Callable[[Project, s
     return dest
 
 
-def film_sound(project: Project, shot: Shot) -> tuple[Path, float]:
-    """The rendered film whose sound ``audio: mix`` cuts and the second of ``shot``'s part in it
-    (its beat's start in the film plus the part's offset)."""
-    film = project.output_path(False)
-    timings = project.render_dir(False) / "timings.json"
-    if not film.is_file() or not timings.is_file():
-        raise VidgenError(f"shot {shot.id}: audio: mix cuts the film's own sound, but the film is not rendered yet ({film.name}): run `vidgen render` first")
+def film_sound(project: Project, shot: Shot) -> tuple[Path, float, str | None]:
+    """The rendered film whose sound ``audio: mix`` cuts, the second of ``shot``'s part in it (its
+    beat's start in the film plus the part's offset) and the note of :func:`~vidgen.render.pipeline.joined_video`."""
+    from vidgen.render.pipeline import _render_command, joined_video, last_join
+
+    film, command = project.output_path(False), _render_command(project, False)
+    not_rendered = f"shot {shot.id}: audio: mix cuts the film's own sound, but the film is not rendered yet ({film.name}): run `{command}` first"
     try:
-        doc = json.loads(timings.read_text(encoding="utf-8"))
-        starts = {b["id"]: float(b["start"]) for scene in doc["scenes"] for b in scene["beats"]}
-    except (OSError, ValueError, KeyError, TypeError):
-        raise VidgenError(f"shot {shot.id}: audio: mix: cannot read the film's timings {timings.name}: run `vidgen render` again") from None
+        join = last_join(project, False)
+        if join is not None:
+            film, note = joined_video(project, False, join[1])
+    except VidgenError as exc:
+        raise VidgenError(f"shot {shot.id}: audio: mix: {exc}") from None
+    if join is None:
+        raise VidgenError(not_rendered)
+    timings_file, timings = join
+    try:
+        starts = {b["id"]: float(b["start"]) for scene in timings["scenes"] for b in scene["beats"]}
+    except (ValueError, KeyError, TypeError):
+        raise VidgenError(f"shot {shot.id}: audio: mix: cannot read the film's timings {timings_file.name}: run `{command}` again") from None
+    if not film.is_file():
+        raise VidgenError(not_rendered)
     if shot.beat.id not in starts:
-        raise VidgenError(f"shot {shot.id}: audio: mix: the rendered film has no beat {shot.beat.id} (it is older than the config): run `vidgen render` again")
-    return film, starts[shot.beat.id] + shot.offset
+        raise VidgenError(f"shot {shot.id}: audio: mix: the rendered film has no beat {shot.beat.id} (it is older than the config): run `{command}` again")
+    return film, starts[shot.beat.id] + shot.offset, note
 
 
 def _write_audio(ffmpeg: str, project: Project, shot: Shot, written: list[Path], out: Callable[[str], None]) -> None:
@@ -575,7 +588,9 @@ def _write_audio(ffmpeg: str, project: Project, shot: Shot, written: list[Path],
 
     dest = project.root / INPUTS_DIR / shot.id / "audio.mp3"
     if shot.spec.audio_source == "mix":
-        film, start = film_sound(project, shot)
+        film, start, note = film_sound(project, shot)
+        if note is not None:
+            out(f"{shot.id}: {note}")
         cut_audio(ffmpeg, film, dest, start, shot.length)
         record_input(dest, mix_source(project, shot))
         written.append(dest)

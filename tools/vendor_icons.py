@@ -19,8 +19,8 @@ category, tags from the package's ``tags.json`` plus ``extra_tags``, aliases, so
 
 Aliases: Lucide keeps the old names of renamed icons as copies of the new file (``home.svg`` =
 ``house.svg``); an icon file that has no entry in ``tags.json`` and draws exactly like a vendored
-icon becomes an alias of it. The curated ``aliases`` add synonyms (they may reuse an upstream
-old name whose icon is not vendored, e.g. ``bar-chart``).
+icon becomes an alias of it. The curated ``aliases`` add synonyms and win over an upstream old
+name (``train`` is ``train-front``, not Lucide's ``tram-front``).
 """
 
 from __future__ import annotations
@@ -121,8 +121,6 @@ def build_manifest(package_dir: Path, icon_set: dict[str, Any], categories: dict
     for alias, target in icon_set.get("aliases", {}).items():
         if target not in seen:
             raise SystemExit(f"alias {alias!r} names an icon not listed: {target!r}")
-        if aliases.get(alias, target) != target:
-            raise SystemExit(f"alias {alias!r} is already Lucide's old name of {aliases[alias]!r}")
         aliases[alias] = target
     for entry in icons:
         entry["aliases"] = sorted(a for a, target in aliases.items() if target == entry["name"])

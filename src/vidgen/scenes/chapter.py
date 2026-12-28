@@ -30,13 +30,13 @@ class Chapter(NarratedScene):
 
     class Params(SceneParams):
         header_synonyms = False   # "title" is the main text here, not a header band
-        title: TranslatableStr = Field(min_length=1)
+        title: TranslatableWords = Field(min_length=1)
         """The chapter's name (wrapped to fit)."""
-        number: int | TranslatableStr | None = None
+        number: int | TranslatableWords | None = None
         """Chapter number: an integer (shown with number_format, e.g. 02) or text such as 'II' or 'Part 2'."""
         number_format: str = "{:02d}"
         """Python format for an integer number: '{:02d}' gives 02, '{}' gives 2, 'Part {}' gives Part 2."""
-        subtitle: TranslatableStr = ""
+        subtitle: TranslatableWords = ""
         """Line under the title."""
         icon: IconName | None = None
         """Optional icon (above the number, or in its place)."""
@@ -58,6 +58,12 @@ class Chapter(NarratedScene):
         """Title text size."""
         subtitle_size: ThemeSize = "subtitle"
         """Subtitle text size."""
+
+        @field_validator("number", mode="before")
+        @classmethod
+        def _number(cls, value: Any) -> Any:
+            refuse_changed_number(value)
+            return value
 
         @field_validator("number_format")
         @classmethod
@@ -142,7 +148,7 @@ class Chapter(NarratedScene):
             lines = [GrowFromCenter(rule) if not side else Create(rule)] if p.rule and rule not in self.mobjects else []
             return [LaggedStart(*lines, *anims, lag_ratio=0.25)] if lines or anims else []
 
-        if sub is not None and len(self.beats) >= 2:
+        if sub is not None and self.full_beats >= 2:
             steps: list = [lambda: reveal_head(False), lambda: self.entrance(sub)]
         else:
             steps = [lambda: reveal_head(True)]

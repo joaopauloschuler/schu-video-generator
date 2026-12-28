@@ -1,8 +1,8 @@
 """Prose into narration beats and on-screen labels, for ``vidgen plan``.
 
 - :func:`split_sentences`: sentence ends at ``. ! ? …`` (and ``。！？``) followed by a capital, a
-  digit or an opening mark; abbreviations of the language (:attr:`LanguageRules.abbreviations`:
-  ``e.g.``, ``Dr.``, ``Sr.``...), initials (``J. R. Tolkien``) and decimals never end one.
+  digit or an opening mark; the period of an abbreviation (``e.g.``, ``Dr.``) or an initial
+  (``J. R. Tolkien``) ends one only where :func:`vidgen.languages.period_role` says so.
 - :func:`narration_beats`: sentences sized to the author guide's pacing rule (beats of 6-15
   words): a long sentence is cut at its best phrase boundaries (:func:`vidgen.cues.phrase_break_cost`:
   clause marks, then conjunctions, then prepositions, never after an article), aiming at
@@ -19,8 +19,8 @@ from __future__ import annotations
 
 import re
 
-from vidgen.cues import phrase_break_cost
-from vidgen.languages import language_rules, primary_language
+from vidgen.cues import COST_CLINGING, phrase_break_cost
+from vidgen.languages import ends_in_period, language_rules, period_role, primary_language
 
 #: The pacing rule of the author guide: beats of 6-15 words, about 10 when a sentence is cut.
 MIN_WORDS = 6
@@ -29,8 +29,6 @@ TARGET_WORDS = 10
 #: Shortest piece a long sentence is cut into (when the sentence allows it).
 MIN_PIECE = 4
 
-#: Abbreviations that may also end a sentence (``etc.`` before a capital does).
-_ENDING_ABBREVIATIONS = frozenset({"etc", "usw", "ecc"})
 _TERMINAL = re.compile(r"([.!?…。！？]+)[\"'”’»)\]]*$")
 _OPENING = re.compile(r"^[\"'“‘«(\[¿¡]*[A-ZÀ-ÖØ-Þ0-9]")
 _PAREN = re.compile(r"\s*\([^()]*\)")
@@ -70,6 +68,18 @@ _ARTICLES: dict[str, frozenset[str]] = {
     "de": frozenset({"der", "die", "das", "den", "dem", "des", "ein", "eine", "einen", "einem", "einer"}),
     "it": frozenset({"il", "lo", "la", "i", "gli", "le", "un", "uno", "una"}),
 }
+#: Words of a limit on a number, before or after it: a beat is not cut there, so that
+#: :mod:`vidgen.amounts` reads the limit with its number.
+_LIMITS_BEFORE = frozenset({
+    "up to", "at least", "at most", "more than", "less than", "fewer than", "mais de", "menos de", "acima de", "abaixo de",
+    "pelo menos", "ao menos", "no máximo", "no mínimo", "bis zu", "mehr als", "weniger als",
+})
+_LIMIT_ENDS = frozenset(pair.split()[1] for pair in _LIMITS_BEFORE) | {"mindestens", "wenigstens", "höchstens", "maximal"}
+_LIMITS_AFTER = frozenset(
+    f"{joiner} {word}"
+    for joiner, following in (("or", "more less fewer higher lower above below"), ("ou", "mais menos"), ("oder", "mehr weniger"))
+    for word in following.split()
+)
 #: A label ``"Step 2: Measure"`` keeps the part after the colon when the part before is one of these.
 _GENERIC_LEADS = re.compile(
     r"^(step|stage|phase|part|tip|note|example|rule|passo|etapa|fase|parte|dica|nota|exemplo|regra)\b", re.IGNORECASE
@@ -81,37 +91,52 @@ def words(text: str) -> int:
     return len(text.split())
 
 
-def _ends_sentence(token: str, following: str, abbreviations: frozenset[str]) -> bool:
+def _ends_sentence(token: str, following: str, language: str | None) -> bool:
     """Whether a sentence ends after ``token`` (the next word being ``following``)."""
     match = _TERMINAL.search(token)
     if match is None:
         return False
-    starts_new = bool(_OPENING.match(following))
-    marks = match[1]
-    if marks[-1] != "." or marks.endswith(".."):
-        return starts_new or marks[-1] in "。！？"
-    core = token[: match.start(1)].lstrip("\"'“‘«([¿¡").lower()
-    if core in abbreviations:
-        return core in _ENDING_ABBREVIATIONS and starts_new
-    if len(core) == 1 and core.isalpha() and token.lstrip("\"'“‘«([")[:1].isupper():
-        return False  # an initial: "J. R. Tolkien"
-    return starts_new
+    if match[1][-1] in "。！？":
+        return True
+    if ends_in_period(token) and period_role(token, following, language) != "end":
+        return False
+    return bool(_OPENING.match(following))
 
 
 def split_sentences(text: str, language: str | None = None) -> list[str]:
     """``text`` cut into sentences by the rules of ``language`` (BCP-47; ``None``: English)."""
     tokens = text.split()
-    abbreviations = language_rules(language).abbreviations
     sentences: list[str] = []
     current: list[str] = []
     for i, token in enumerate(tokens):
         current.append(token)
-        if i + 1 < len(tokens) and _ends_sentence(token, tokens[i + 1], abbreviations):
+        if i + 1 < len(tokens) and _ends_sentence(token, tokens[i + 1], language):
             sentences.append(" ".join(current))
             current = []
     if current:
         sentences.append(" ".join(current))
     return sentences
+
+
+def sentence_spans(text: str, language: str | None = None) -> list[tuple[int, int]]:
+    """Where each sentence of :func:`split_sentences` starts and ends in ``text``."""
+    tokens = [match.span() for match in re.finditer(r"\S+", text)]
+    spans: list[tuple[int, int]] = []
+    first = 0
+    for found in split_sentences(text, language):
+        end = first + words(found)
+        spans.append((tokens[first][0], tokens[end - 1][1]))
+        first = end
+    return spans
+
+
+def _cuts_limit(tokens: list[str], i: int) -> bool:
+    """Whether a cut before ``tokens[i]`` takes a limit from its number ("up | to 40%",
+    "at least | 40%", "40% | or more")."""
+    before, after, following = (_clean_word(t) for t in [*tokens[i - 1 : i + 2], ""][:3])
+    if before in _LIMIT_ENDS and any(c.isdigit() for c in after):
+        return True
+    return f"{before} {after}" in _LIMITS_BEFORE | _LIMITS_AFTER or f"{after} {following}" in _LIMITS_AFTER
 
 
 def split_long(sentence: str, language: str | None = None, max_words: int = MAX_WORDS, target: int = TARGET_WORDS) -> list[str]:
@@ -132,7 +157,7 @@ def split_long(sentence: str, language: str | None = None, max_words: int = MAX_
             size = j - i
             cost = best[i][0] + 0.04 * (size - target) ** 2
             if i > 0:
-                cost += phrase_break_cost(tokens[i - 1], tokens[i], language)
+                cost += phrase_break_cost(tokens[i - 1], tokens[i], language) + (COST_CLINGING if _cuts_limit(tokens, i) else 0)
             if best[j] is None or cost < best[j][0]:
                 best[j] = (cost, [*best[i][1], i])
     found = best[n]

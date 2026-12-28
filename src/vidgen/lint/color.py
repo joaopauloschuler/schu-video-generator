@@ -9,6 +9,8 @@ from dataclasses import dataclass
 from itertools import combinations
 from typing import TYPE_CHECKING
 
+import numpy as np
+
 if TYPE_CHECKING:
     from vidgen.theme import Theme
 
@@ -49,6 +51,14 @@ def relative_luminance(rgb: RGB) -> float:
     """WCAG relative luminance of an sRGB colour (0 black .. 1 white)."""
     r, g, b = (_linear(c) for c in rgb)
     return 0.2126 * r + 0.7152 * g + 0.0722 * b
+
+
+def pixel_contrasts(color: RGB, pixels: np.ndarray) -> np.ndarray:
+    """:func:`contrast_ratio` of ``color`` with each of the 8-bit RGB ``pixels`` (``... x 3``)."""
+    linear = np.array([_linear(value / 255) for value in range(256)])
+    luminances = linear[pixels] @ (0.2126, 0.7152, 0.0722)
+    own = relative_luminance(color)
+    return (np.maximum(luminances, own) + 0.05) / (np.minimum(luminances, own) + 0.05)
 
 
 def contrast_ratio(a: RGB, b: RGB) -> float:

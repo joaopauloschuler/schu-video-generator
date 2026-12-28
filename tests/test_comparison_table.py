@@ -10,6 +10,7 @@ from typing import Any
 
 import numpy as np
 import pytest
+import yaml
 
 from conftest import minimal_config
 from test_actions import beat_total, beats, plays, render
@@ -34,6 +35,10 @@ TABLE = {
     "rows": [["Baseline", 110, 0.812], ["Sparse", 55, 0.809], ["Tiny", 14, 0.742]],
     "number_format": [None, "{:,.0f}M", "{:.1%}"],
     "caption": "Illustrative",
+}
+PLANS = {
+    "header": ["Feature", "Free", "Pro"],
+    "rows": [["Export", True, True], ["Teams", False, True], ["Support", "", "24/7"]],
 }
 
 
@@ -131,8 +136,21 @@ def test_table_texts_alignment_and_formats() -> None:
     assert auto.texts() == [["a", "1,200.0", ""], ["b", "2.5", "x"]]   # one number of decimals per column
     assert [auto.alignment(c) for c in range(3)] == ["center", "right", "left"]
     assert auto.column_count() == 3 and auto.numeric(1) and not auto.numeric(2)
+    small = cls_of("table").validate_params({"rows": [[0.004, 1, 99.999], [0.5, 2, 5]], "number_format": [None, None, "{:.0f}"]}, Theme())
+    assert small.texts() == [["0.004", "1", "100"], ["0.500", "2", "5"]]   # no false 0; a given format stays
     one = cls_of("table").validate_params({"rows": [[1, 2]], "number_format": "{:.2f}", "align": "center"}, Theme())
     assert one.texts() == [["1.00", "2.00"]] and one.alignment(0) == "center"
+
+
+def test_table_number_columns_keep_every_written_decimal() -> None:
+    p = cls_of("table").validate_params({"rows": [["a", 0.125, 0.0625, 0.125], ["b", 0.3, 3, 3.14159]]}, Theme())
+    assert p.texts() == [["a", "0.125", "0.0625", "0.12"], ["b", "0.300", "3.0000", "3.14"]]
+
+
+def test_table_year_columns_have_no_thousands_separator() -> None:
+    rows = [[2015, 1200, 2015.5, 2015], [2020, 12000, 2016, 2020]]   # years, amounts, half years, a given format
+    p = cls_of("table").validate_params({"rows": rows, "number_format": [None, None, None, "{:,.0f}"]}, Theme())
+    assert p.texts() == [["2015", "1,200", "2,015.5", "2,015"], ["2020", "12,000", "2,016.0", "2,020"]]
 
 
 @pytest.mark.parametrize(
@@ -140,7 +158,7 @@ def test_table_texts_alignment_and_formats() -> None:
     [
         ({"header": ["a", "b"], "rows": [["x", 1], ["y"]]}, r"rows\[1\] has 1 cells, expected 2 \(the header has 2\)"),
         ({"rows": [["x", 1], ["y", 2, 3]]}, r"rows\[1\] has 3 cells, expected 2 \(row 1 has 2\)"),
-        ({"rows": [["x", True]]}, r"rows\[0\]\[1\]: True is not text or a number"),
+        ({"rows": [["x", 1], [False, 2]]}, r"rows\[1\]\[0\]: YAML reads unquoted yes, no, .* the first column names the rows; quote it"),
         ({"rows": [["x", None]]}, "is not text or a number"),
         ({"rows": [["x", 1]], "align": ["left"]}, "align has 1 entries, expected one per column"),
         ({"rows": [["x", 1]], "number_format": "{:.1q}"}, "invalid number format"),
@@ -156,6 +174,50 @@ def test_table_params_errors(params: dict[str, Any], message: str) -> None:
         cls_of("table").validate_params(params, Theme())
 
 
+def test_table_marks_are_booleans_and_quoted_words_stay_text() -> None:
+    rows = yaml.safe_load('[[Export, yes, "yes", 1, no], [Teams, no, "no", yes, ""]]')
+    p = cls_of("table").validate_params({"rows": rows}, Theme())
+    assert p.shown_cells() == [["Export", True, "yes", "1", False], ["Teams", False, "no", True, ""]]
+    assert p.texts() == [["Export", "", "yes", "1", ""], ["Teams", "", "no", "", ""]]
+    assert [p.alignment(c) for c in range(5)] == ["left", "center", "left", "left", "center"]
+    given = cls_of("table").validate_params({"rows": rows, "align": "right"}, Theme())
+    assert given.alignment(1) == "right"
+    alone = cls_of("table").validate_params({"rows": [[True], [False]]}, Theme())   # one column: no row names
+    assert alone.alignment(0) == "center" and cls_of("table").target_names(alone) == ["row1", "row2", "col1", "cell1.1", "cell2.1"]
+
+
+@pytest.mark.parametrize(
+    ("ref", "found"),
+    [("col3", ("col", 2)), ("col:Pro", ("col", 2)), ("row2", ("row", 1)), ("row:Teams", ("row", 1)), (None, None)],
+)
+def test_table_highlight_names_a_row_or_column(ref: str | None, found: tuple[str, int] | None) -> None:
+    assert cls_of("table").validate_params({**PLANS, "highlight": ref}, Theme()).highlighted() == found
+
+
+@pytest.mark.parametrize(
+    ("ref", "message"),
+    [
+        ("Pro", "highlight 'Pro': use row<N>, row:<first cell>, col<N> or col:<header>"),
+        ("cell1.2", "use row<N>"),
+        ("col4", r"highlight 'col4': no such column \(columns: Feature, Free, Pro\)"),
+        ("row0", r"no such row \(rows: Export, Teams, Support\)"),
+        ("col:Team", "no such column"),
+        ("row:Pro", "no such row"),
+    ],
+)
+def test_table_highlight_errors(ref: str, message: str) -> None:
+    with pytest.raises(Exception, match=message):
+        cls_of("table").validate_params({**PLANS, "highlight": ref}, Theme())
+
+
+def test_table_highlight_refuses_a_repeated_or_missing_name() -> None:
+    rows = [["Total", 1], ["x", 2], ["Total", 3]]
+    with pytest.raises(Exception, match="highlight 'row:Total': names several rows; use row1 or row3"):
+        cls_of("table").validate_params({"rows": rows, "highlight": "row:Total"}, Theme())
+    with pytest.raises(Exception, match=r"highlight 'col:x': no such column \(columns: 1..2\)"):   # no header
+        cls_of("table").validate_params({"rows": rows, "highlight": "col:x"}, Theme())
+
+
 @pytest.mark.slow
 def test_schema_accepts_points_and_mixed_cells() -> None:
     with registry.isolated():
@@ -164,6 +226,7 @@ def test_schema_accepts_points_and_mixed_cells() -> None:
     scenes = [
         {"id": "c", "type": "comparison", "duration": 2, "params": {"columns": COLUMNS}},
         {"id": "t", "type": "table", "duration": 2, "params": TABLE},
+        {"id": "m", "type": "table", "duration": 2, "params": {**PLANS, "highlight": "col:Pro"}},
     ]
     assert errors(doc, minimal_config(scenes=scenes)) == []
     bad = [{"id": "c", "type": "comparison", "duration": 2, "params": {"columns": [{"heading": "A", "points": [3]}, COLUMNS[1]]}}]
@@ -321,3 +384,39 @@ def test_fill_highlight_lies_under_the_cells_and_is_removed(make_project, media:
     outline = scene.find_targets("col2")[0].outline
     assert plate.width == pytest.approx(outline.width + 2 * 0.12, abs=0.02)
     assert np.allclose(plate.get_center(), outline.get_center(), atol=0.02)
+
+
+def opacity_of(scene: Any, name: str) -> float:
+    """The largest fill or stroke opacity drawn in a target."""
+    family = scene.find_targets(name)[0].mobject.get_family()
+    return max(max(m.get_fill_opacity(), m.get_stroke_opacity()) for m in family if m.has_points())
+
+
+@pytest.mark.render
+@pytest.mark.slow
+@pytest.mark.parametrize("size", [(160, 90), (90, 160)])
+def test_table_marks_and_a_column_highlight(size: tuple[int, int], make_project, media: Path) -> None:
+    acts = beats([{"action": "dim", "target": "row1", "until": "s_b4"}], None, None, None)   # undone after the highlight
+    project = load(make_project, [{"id": "s", "type": "table", "params": {**PLANS, "highlight": "col:Pro"}, "beats": acts}])
+    scene = render(project, "s", media, size=size)
+    marks = {name: scene.find_targets(name)[0].mobject for name in ("cell1.2", "cell2.2", "cell1.3", "cell2.3")}
+    assert [m.icon_name for m in marks.values()] == ["check", "x", "check", "check"]
+    for r in (1, 2):   # centred in their column, on the capitals of their row
+        label = scene.find_targets(f"cell{r}.1")[0].mobject
+        assert marks[f"cell{r}.2"].get_y() == pytest.approx(label[0][0].get_y(), abs=0.03)
+        assert marks[f"cell{r}.2"].get_x() == pytest.approx(scene.find_targets("col2")[0].outline.get_x(), abs=0.01)
+    (band,) = [m for m in scene.mobjects if m.z_index == -0.5]
+    outline = scene.find_targets("col3")[0].outline
+    assert band.get_fill_opacity() == pytest.approx(0.18)
+    assert np.allclose(band.get_center(), outline.get_center(), atol=0.02) and band.width == pytest.approx(outline.width + 0.24, abs=0.02)
+    dimmed = {name: opacity_of(scene, name) for name in ("cell1.1", "cell3.1", "cell1.2", "cell2.2", "cell1.3", "cell3.3")}
+    assert dimmed == pytest.approx({"cell1.1": 1, "cell3.1": 1, "cell1.2": 0.45, "cell2.2": 0.45, "cell1.3": 1, "cell3.3": 1}, abs=0.01)
+
+
+@pytest.mark.render
+@pytest.mark.slow
+def test_table_row_highlight_shares_a_single_beat_and_keeps_the_header(make_project, media: Path) -> None:
+    params = {**PLANS, "reveal": "all", "highlight": "row2"}
+    scene = render(load(make_project, [{"id": "s", "type": "table", "params": params, "beats": three_beats()[:1]}]), "s", media)
+    shown = [opacity_of(scene, name) for name in ("header", "row1", "row2", "row3")]
+    assert shown == pytest.approx([1, 0.45, 1, 0.45], abs=0.01)

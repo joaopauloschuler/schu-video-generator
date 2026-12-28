@@ -6,6 +6,7 @@ from __future__ import annotations
 import logging
 import math
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import numpy as np
@@ -24,6 +25,7 @@ from vidgen.config import ThemeConfig
 from vidgen.errors import VidgenError
 from vidgen.lint.color import contrast_ratio, hex_rgb
 from vidgen.presets import BUILTIN_PRESETS
+from vidgen.layout import format_value
 from vidgen.project import Project
 from vidgen.regions import readable_size
 from vidgen.render.worker import frame_size
@@ -65,6 +67,23 @@ def test_sequential_scale_runs_from_a_tint_to_the_colour_with_even_lightness() -
     lightness = [_oklab(scale(v))[0] for v in np.linspace(0, 10, 11)]
     steps = np.diff(lightness)
     assert all(steps > 0) and steps.max() / steps.min() < 1.6              # monotone, about even
+
+
+def test_heatmap_column_labels_stand_on_one_baseline(make_project, media: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from vidgen import extensions, registry
+    from vidgen.scene import NarratedScene
+
+    monkeypatch.setattr(NarratedScene, "reveal", lambda self, steps, **_: None)
+    monkeypatch.setattr(NarratedScene, "finish", lambda self: None)
+    monkeypatch.setattr(registry.get("heatmap").cls, "_steps", lambda self, title, cap, bar, rows, columns, *_: setattr(self, "columns", columns))
+    params = {"columns": ["Noon", "Morning"], "values": [[1, 2]]}
+    project = Project.load(make_project({"title": "Heat", "scenes": [{"id": "a", "type": "heatmap", "params": params, "duration": 1}]}))
+    with tempconfig({"media_dir": str(media), "verbosity": "ERROR"}):
+        scene = registry.get("heatmap").cls(project.config.scenes[0], project, extensions.activate(project))
+        scene.construct()
+    (noon,), (morning,) = scene.columns
+    assert noon[0].get_bottom()[1] == pytest.approx(morning[0].get_bottom()[1], abs=5e-3)   # N, M
+    assert morning.get_bottom()[1] == pytest.approx(scene._grid.y1 + 0.15)
 
 
 def test_diverging_scale_is_symmetric_around_its_center() -> None:
@@ -113,6 +132,54 @@ def test_color_bar_ticks_inside_the_scale(make_project) -> None:
         runtime.clear_context()
 
 
+@pytest.mark.parametrize(
+    ("values", "options", "ends", "clamps"),
+    [
+        ([0, 20], {"hi": 20}, (0, 20), (False, False)),                        # at the end is not beyond it
+        ([0, 1000], {"hi": 20}, (0, 20), (False, True)),
+        ([2, 10], {"lo": 5}, (5, 10), (True, False)),
+        ([30, 40], {"hi": 20}, (0, 20), (False, True)),                        # every value beyond a fixed end
+        ([20, 1000], {"hi": 20}, (0, 20), (False, True)),
+        ([20, 20], {"hi": 20}, (20, 21), (False, False)),
+        ([-3, -1], {"hi": -5}, (-10, -5), (False, True)),
+        ([1, 2], {"lo": 5}, (5, 10), (True, False)),
+        ([-2, -1], {"lo": 0}, (0, 1), (True, False)),
+        ([-50, 30], {"kind": "diverging", "hi": 20}, (-50, 20), (False, True)),
+        ([-0.3, 0.1], {"kind": "diverging", "center": 0.1, "hi": 1}, (-0.8, 1), (False, False)),
+    ],
+)
+def test_color_scale_says_which_ends_clamp_values(values: list[float], options: dict[str, Any], ends: tuple[float, float], clamps: tuple[bool, bool]) -> None:
+    scale = color_scale(values, theme=Theme(), **options)
+    assert (scale.lo, scale.hi) == pytest.approx(ends) and (scale.clamps_low, scale.clamps_high) == clamps
+
+
+@pytest.mark.parametrize(
+    ("values", "ends", "look", "texts"),
+    [
+        ([0, 1000], (None, 20), {}, ["0", "5", "10", "15", "≥ 20"]),
+        ([0, 1000], (None, 18), {}, ["0", "5", "10", "15", "≥ 18"]),
+        ([0, 1000], (None, 17.6), {}, ["0", "5", "10", "15", "≥ 17.6"]),       # no decimals for the others
+        ([0, 1000], (None, 15.3), {}, ["0", "5", "10", "≥ 15.3"]),             # touches 15
+        ([1.234, 2], (None, 1.2349), {}, ["1.23400", "1.23425", "1.23450", "1.23475", "≥ 1.23490"]),   # not 1.23
+        ([2, 20], (5, None), {}, ["≤ 5", "10", "15", "20"]),
+        ([-9, 1000], (0, 20), {"unit": "%"}, ["≤ 0%", "5%", "10%", "15%", "≥ 20%"]),
+        ([-9, 1000], (0, 20), {"length": 0.8}, ["≤ 0", "10", "≥ 20"]),
+        ([0, 1000], (None, 20), {"length": 3.0, "vertical": False, "unit": " people per km²"}, ["≥ 20 people per km²"]),
+        ([-9, 1000], (0, 20), {"length": 3.0, "vertical": False, "unit": " people per km²"}, ["≤ 0 people per km²", "≥ 20 people per km²"]),
+    ],
+)
+def test_color_bar_marks_the_ends_that_clamp(make_project, values: list[float], ends: tuple[Any, Any], look: dict[str, Any], texts: list[str]) -> None:
+    runtime.set_context(Project.load(make_project(minimal_config())))
+    try:
+        bar, ticks, labels = color_bar(color_scale(values, lo=ends[0], hi=ends[1]), **{"length": 4.0, **look})
+        assert [t.text for t in labels] == [t.replace(" ", "") for t in texts] and len(ticks) == len(texts)
+        assert not any(overlaps(a, b) for a, b in zip(labels, labels[1:]))
+        if "people" in look.get("unit", ""):   # one label per line: under the bar, not beside it
+            assert labels.width < 1.1 * bar.width
+    finally:
+        runtime.clear_context()
+
+
 def test_api_exports_the_colour_helpers() -> None:
     import vidgen.api as api
 
@@ -134,6 +201,109 @@ def test_pie_slices_sorting_grouping_and_shares() -> None:
     assert [s.label for s in pie(sort=True, labels=["a", "b", "c"], values=[1, 3, 2]).slices()] == ["b", "c", "a"]
     assert pie(labels=["a", "b"], values=[999, 1]).percents() == ["99.9%", "0.1%"]
     assert pie(percent_decimals=2).percents()[0] == "62.00%"
+
+
+def test_pie_numbers_never_mislead() -> None:
+    def two(*values: float, **params: Any) -> Any:
+        return pie(labels=["a", "b", "c"][: len(values)], values=list(values), **params)
+
+    assert two(99.97, 0.03).percents() == ["99.97%", "0.03%"]
+    assert two(1e6, 1).percents() == [">99.999%", "<0.001%"]
+    assert two(1e6, 1, percent_decimals=1).percents() == ["100.0%", "0.0%"]
+    assert two(0.7, 0, 0).percents() == ["100%", "0%", "0%"]        # a real whole and real zeros
+    assert two(99.999, 0.5).number(99.999) == "99.999"
+    assert two(99.999, 0.5, value_format="{:.1f}").number(99.999) == "100.0"
+    assert two(0.3333, 0.3333, 0.3333, donut=True).center_text() == "0.9999"
+    grouped = pie(labels=["a", "b", "c", "d"], values=[60, 40, 0.001, 0.999], max_slices=3)
+    assert grouped.number(60) == "60"                               # grouped values have no label
+
+
+@pytest.mark.parametrize(
+    ("values", "shares"),
+    [
+        ([50.4, 49.6], ["50.4%", "49.6%"]),
+        ([12.5, 37.5, 50], ["12.5%", "37.5%", "50.0%"]),            # percentages keep their decimals
+        ([42.5, 42.4, 15.1], ["42.5%", "42.4%", "15.1%"]),
+        ([69.904, 19.998, 10.098], ["70%", "20%", "10%"]),          # but not 3 of them
+        ([50.001, 49.999], ["50.001%", "49.999%"]),                 # unless only they tell slices apart
+        ([0.504, 0.496], ["50.4%", "49.6%"]),
+        ([1201, 1199, 2400], ["25.02%", "24.98%", "50.00%"]),
+        ([1, 1, 1], ["33%"] * 3),
+        ([33.3333, 33.3333, 33.3334], ["33%"] * 3),
+        ([1000001, 1000000], ["50%", "50%"]),                       # 3 decimals cannot tell them apart
+    ],
+)
+def test_pie_shares_keep_different_slices_different(values: list[float], shares: list[str]) -> None:
+    labels = list("abc")[: len(values)]
+    assert pie(labels=labels, values=values).percents() == shares
+    assert pie(labels=labels, values=values, percent_decimals=0).percents() == [f"{100 * v / sum(values):.0f}%" for v in values]
+
+
+def test_pie_shares_ignore_the_float_noise_of_grouping() -> None:
+    grouped = pie(labels=list("abcd"), values=[0.9, 1.4, 0.2, 0.7], max_slices=3)   # 0.2 + 0.7 != 0.9 in floats
+    assert grouped.percents() == ["28%", "44%", "28%"]
+
+
+@pytest.mark.parametrize(
+    ("values", "changes", "texts", "warning"),
+    [
+        ([57, 28, 14], {}, ["57%", "28%", "14%"], None),                       # 99: a rounded source
+        ([35, 15], {}, ["35%", "15%"], 'add up to 50%, but the slices fill the whole circle; add rest: "Everything else" or use bar_chart'),
+        ([70, 50, 30], {}, ["70%", "50%", "30%"], "add up to 150%, but the slices fill the whole circle; answers that overlap need a bar_chart"),
+        ([33.3, 33.3, 33.3], {}, ["33.3%"] * 3, None),
+        ([57.1, 28.2, 14.1], {}, ["57.1%", "28.2%", "14.1%"], "add up to 99.4%"),   # one decimal explains 0.15 only
+        ([57.14, 28.57, 14.29], {"percent_decimals": 0}, ["57%", "29%", "14%"], None),
+        ([57, 28, 14], {"unit": " %", "value_format": "{:.1f}"}, ["57.0 %", "28.0 %", "14.0 %"], None),
+        ([0.35, 0.65], {}, ["35%", "65%"], None),                              # fractions of 1
+        ([0.57, 0.28, 0.14], {"unit": "٪"}, ["57٪", "28٪", "14٪"], None),
+        ([0.3, 0.3, 0.3], {}, ["30%"] * 3, None),                              # one decimal explains 0.15
+        ([1, 0], {}, ["100%", "0%"], None),
+        ([1, 1], {}, ["1%", "1%"], "add up to 2%"),                            # whole numbers are no rounded fractions
+        ([0.35, 0.15], {}, ["0.35%", "0.15%"], "add up to 0.5%, but the slices fill the whole circle; if they are fractions of 1, write 35 for 0.35"),
+        ([0.35, 0.65], {"unit": ""}, ["35%", "65%"], None),
+        ([57, 28, 14], {"unit": ""}, ["58%", "28%", "14%"], None),              # not percentages: shares of 99
+        ([35, 15], {"unit": " GB"}, ["70%", "30%"], None),
+    ],
+)
+def test_pie_writes_percentages_as_given(values: list[float], changes: dict[str, Any], texts: list[str], warning: str | None, caplog: pytest.LogCaptureFixture) -> None:
+    p = pie(**{"labels": list("abc")[: len(values)], "values": values, "unit": "%", "title": "Budget", **changes})
+    assert p.percents() == texts
+    with caplog.at_level(logging.WARNING, logger="vidgen.scenes"):
+        assert cls_of("pie").validate_project(p, None) == []
+    assert len(caplog.records) == (warning is not None)
+    assert warning is None or (warning in caplog.text and f"pie: the values {values[0]}, {values[1]}" in caplog.text)
+
+
+def test_pie_fractions_are_percentages_everywhere() -> None:
+    p = pie(labels=list("abcd"), values=[0.57, 0.4, 0.02, 0.01], unit="%", donut=True, other_below=5)
+    assert [(s.label, s.value) for s in p.slices()] == [("a", 57), ("b", 40), ("Other", 3)]
+    assert p.center_text() == "100%" and p.number(p.slices()[0].value) == "57%"
+    assert pie(labels=["a"], values=[1], unit="%", rest="Else").percents() == ["1%", "99%"]   # 1 is no fraction
+
+
+def test_pie_rest_is_the_last_slice_up_to_100() -> None:
+    p = pie(labels=["Rent", "Food"], values=[15.1, 35.2], unit="%", rest="Else", sort=True, donut=True, highlight="Else")
+    assert [tuple(s) for s in p.slices()] == [("Food", 35.2, None, False), ("Rent", 15.1, None, False), ("Else", 49.7, "dim", False)]
+    assert p.percents() == ["35.2%", "15.1%", "49.7%"] and p.center_text() == "100.0%" and p.sum_warning() is None
+    assert p.highlight_index() == 2 and "slice:Else" in cls_of("pie").target_names(p)
+    grouped = pie(labels=list("abcd"), values=[30, 4, 3, 13], unit="%", rest="Else", other_below=5)   # 4 of 50 is 8 %, 4 of 100 is not
+    assert [(s.label, s.value) for s in grouped.slices()] == [("a", 30), ("d", 13), ("Other", 7), ("Else", 50)]
+    assert [s.label for s in pie(labels=list("abc"), values=[5, 4, 3], unit="%", rest="Else", max_slices=2).slices()] == ["a", "Other", "Else"]
+    assert pie(labels=list("abcdef"), values=[1] * 6, unit="%", rest="Else").uses_legend()
+
+
+def test_pie_labels_write_a_percentage_once_and_rest_differs_from_other() -> None:
+    cls = cls_of("pie")
+    scene = object.__new__(cls)
+    scene.params, scene.theme = pie(labels=list("abc"), values=[30, 4, 3], unit="%", rest="Else", other_below=5, show_values="both"), Theme()
+    slices = scene.params.slices()
+    assert scene._label_texts(slices) == [("a", "30%"), ("Other", "7%"), ("Else", "63%")]
+    assert len(set(scene._colors(slices))) == 3
+    scene.params = pie(show_values="both", unit=" GB")
+    assert scene._label_texts(scene.params.slices())[0] == ("Frames", "62% · 62 GB")
+
+
+def test_pie_center_legend_and_highlight() -> None:
     assert pie(donut=True, unit=" s").center_text() == "100 s" and pie(donut=True, center="").center_text() == ""
     assert not pie().uses_legend() and pie(legend=True).uses_legend()
     assert pie(labels=list("abcdefg"), values=[1] * 7).uses_legend()                     # more than 6 slices
@@ -155,6 +325,12 @@ def test_pie_slices_sorting_grouping_and_shares() -> None:
         ({"labels": [f"s{i}" for i in range(30)], "values": [1] * 30}, "at most 24"),
         ({"labels": ["Other", "b", "c"], "values": [5, 1, 1], "max_slices": 2}, "other_label 'Other' is also a label"),
         ({"hole": 0.95, "donut": True}, "less than or equal to 0.85"),
+        ({"rest": "Else"}, 'rest is what percentages leave to 100; set unit: "%"'),
+        ({"rest": "Else", "unit": "%"}, "rest: the values already add up to 100%"),
+        ({"rest": "Else", "unit": "%", "labels": ["a", "b"], "values": [0.35, 0.15]}, "write 35 for 0.35"),
+        ({"rest": "Else", "unit": "%", "labels": ["a", "b"], "values": [0.36, 0.65]}, "write 35 for 0.35"),
+        ({"rest": "a", "unit": "%", "labels": ["a", "b"], "values": [1, 2]}, "rest 'a' is also the name of another slice"),
+        ({"rest": "Other", "unit": "%", "labels": ["a", "b", "c"], "values": [50, 1, 2], "other_below": 5}, "rest 'Other' is also the name"),
     ],
 )
 def test_pie_params_errors(changes: dict[str, Any], message: str) -> None:
@@ -174,6 +350,102 @@ def test_heatmap_params() -> None:
     assert p.cells_of("cell2.3") == [(1, 2)] and p.cells_of("row:Tue") == [(1, c) for c in range(4)]
     assert p.cells_of("col4") == [(r, 3) for r in range(3)] and p.cells_of("col:9h") == p.cells_of("col1")
     assert heatmap(value_format="{:.1f}", unit="%").number(3) == "3.0%"
+
+
+@pytest.mark.parametrize(
+    ("values", "texts"),
+    [
+        ([0.996, 0.5], ["0.996", "0.500"]),          # not 1.00
+        ([0.004, 1], ["0.004", "1.000"]),            # not 0.00
+        ([-0.004, 7.9996], ["-0.0040", "7.9996"]),
+        ([0.1234, 0.1229], ["0.1234", "0.1229"]),    # as written
+        ([0.12341, 0.12291], ["0.12", "0.12"]),      # alike, but neither reads as a false number
+        ([0.125, 1 / 3, 0.61803], ["0.12", "0.33", "0.62"]),   # one short value among computed ones
+        ([0.125, 0.996, 1 / 3], ["0.125", "0.996", "0.333"]),
+        ([0.00001, 1], ["10⁻⁵", "1"]),               # 4 decimals would not help
+        ([1, 0.1 + 0.2], ["1.0", "0.3"]),
+        ([0.0004, 0.0012], ["0.0004", "0.0012"]),
+    ],
+)
+def test_heatmap_cells_show_no_false_zero_or_whole_number(values: list[float], texts: list[str]) -> None:
+    p = heatmap(values=[values], rows=None, columns=None)
+    assert [p.number(v) for v in values] == texts
+    assert heatmap(values=[values], rows=None, columns=None, value_format="{:.1f}").number(0.996) == "1.0"
+
+
+@pytest.mark.parametrize(("letters", "text"), [(8, "3 × 10⁻⁵"), (4, "0.0"), (2, None)])
+def test_heatmap_drops_powers_of_ten_before_it_hides_values(
+    letters: int, text: str | None, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    scene, size = _measuring_scene(heatmap(values=[[0.00003, 0.5]], rows=None, columns=None), monkeypatch)
+    with caplog.at_level(logging.WARNING, logger="vidgen.scenes"):
+        cell_format, fitting = scene._values_look((letters + 0.5) * size + 0.12, 2 * size, size)
+    assert (None if fitting is None else format_value(0.00003, cell_format)) == text
+    assert ("some values are rounded" in caplog.text) == (text == "0.0")
+
+
+@pytest.mark.parametrize(
+    ("params", "warnings"),
+    [
+        ({"scale_max": 20}, ["heatmap: cell2.2 (1,000) lies beyond scale_max 20 and has its colour"]),
+        ({"scale_min": 5, "scale_max": 1000, "legend": False}, ["heatmap: cell1.1 (0) lies beyond scale_min 5 and has its colour"]),
+        ({"scale_max": 9.5, "title": "Load", "rows": ["Mon", "Tue"], "columns": ["9h", "12h"]},
+         ["heatmap 'Load': cell1.2 Mon/12h (10), cell2.1 Tue/9h (15), cell2.2 Tue/12h (1,000) lie beyond scale_max 9.5 and have its colour"]),
+        ({"values": [[1, 2, 3, None, 4, 5, 6, 7]], "scale_max": 0},
+         ["heatmap: cell1.1 (1), cell1.2 (2), cell1.3 (3), cell1.5 (4), cell1.6 (5) and 2 more lie beyond scale_max 0 and have its colour"]),
+        ({"scale_max": 1000}, []),
+        ({}, []),
+    ],
+)
+def test_validate_names_heatmap_values_beyond_the_scale(make_project, params: dict[str, Any], warnings: list[str], caplog: pytest.LogCaptureFixture) -> None:
+    project = load(make_project, [{"id": "a", "type": "heatmap", "params": {"values": [[0, 10], [15, 1000]], **params}, "beats": n_beats(1)}])
+    with caplog.at_level(logging.WARNING, logger="vidgen.scenes"):
+        assert project_problems(project) == []
+    assert [r.getMessage() for r in caplog.records if r.name == "vidgen.scenes"] == warnings
+
+
+def _measuring_scene(p: Any, monkeypatch: pytest.MonkeyPatch) -> tuple[Any, float]:
+    """A heatmap scene only for measuring (a letter is as wide as its size) and its value size."""
+    cls = cls_of("heatmap")
+    scene = object.__new__(cls)
+    scene.params, scene.theme, scene.spec = p, Theme(), SimpleNamespace(id="h")
+    monkeypatch.setattr(cls, "text", lambda self, text, size: SimpleNamespace(width=len(text) * size, height=size))
+    return scene, float(scene.theme.size(p.value_size))
+
+
+@pytest.mark.parametrize(
+    ("changes", "letters", "text", "message"),
+    [
+        ({}, 5, "0.996", None),
+        ({}, 4, "1.0", "some values are rounded"),                # shown with fewer decimals, not hidden
+        ({"show_values": True}, 3, "1.0", "some values are rounded"),
+        ({}, 2, None, None),                                      # not even 1.0 fits
+        ({"show_values": True}, 2, None, "they are hidden"),
+        ({"show_values": False}, 5, None, None),
+        ({"value_format": "{:.1f}"}, 3, "1.0", None),             # a given format is kept, without a warning
+        ({"value_format": "{:.3f}"}, 4, None, None),
+        ({"value_format": "{:.3f}", "show_values": True}, 4, None, "they are hidden"),
+    ],
+)
+def test_heatmap_drops_decimals_before_it_hides_values(
+    changes: dict[str, Any], letters: int, text: str | None, message: str | None, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    scene, size = _measuring_scene(heatmap(values=[[0.996, 0.5]], rows=None, columns=None, **changes), monkeypatch)
+    with caplog.at_level(logging.WARNING, logger="vidgen.scenes"):
+        cell_format, fitting = scene._values_look((letters + 0.5) * size + 0.12, 2 * size, size)
+    assert (None if fitting is None else cell_format.format(0.996)) == text
+    assert len(caplog.records) == (message is not None)
+    assert message is None or message in caplog.text
+
+
+@pytest.mark.parametrize(("letters", "text"), [(6, "0.9963"), (5, "0.996"), (4, "1.00")])
+def test_heatmap_drops_exact_decimals_first(letters: int, text: str, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture) -> None:
+    scene, size = _measuring_scene(heatmap(values=[[0.9963, 0.25]], rows=None, columns=None), monkeypatch)
+    with caplog.at_level(logging.WARNING, logger="vidgen.scenes"):
+        cell_format, _ = scene._values_look((letters + 0.5) * size + 0.12, 2 * size, size)
+    assert cell_format.format(0.9963) == text
+    assert ("some values are rounded" in caplog.text) == (letters < 6)
+    assert ("zero or whole number" in caplog.text) == (text == "1.00")   # said only when it is so
 
 
 @pytest.mark.parametrize(

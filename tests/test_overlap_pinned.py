@@ -35,9 +35,9 @@ TIMINGS = {
     "scene": "card",
     "duration": 5.8,
     "beats": [
-        {"id": "card_b1", "start": 0.0, "end": 1.5, "text": "one two three"},
-        {"id": "card_b2", "start": 2.0, "end": 3.0, "text": "four five"},
-        {"id": "card_b3", "start": 3.4, "end": 5.4, "text": "six seven eight nine"},
+        {"id": "card_b1", "start": 0.0, "end": 1.5, "source": "estimate", "text": "one two three"},
+        {"id": "card_b2", "start": 2.0, "end": 3.0, "source": "estimate", "text": "four five"},
+        {"id": "card_b3", "start": 3.4, "end": 5.4, "source": "estimate", "text": "six seven eight nine"},
     ],
 }
 
@@ -96,6 +96,7 @@ def test_rendered_timings_and_audio_are_pinned(make_project, tiny: None, monkeyp
             voiced = cls(project.scene("card"), project, audio=True)
             voiced.render()
     expected = []
+    assert [beat["source"] for beat in voiced.timings()["beats"]] == ["audio"] * 3
     for entry in voiced.beat_log:
         wav = project.root / f"{entry.beat_id}.wav"
         write_wav(wav, stereo(decode_audio(project.audio_dir / f"{entry.beat_id}.mp3")))

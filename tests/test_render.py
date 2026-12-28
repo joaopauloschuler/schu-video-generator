@@ -20,14 +20,18 @@ import numpy as np
 import pytest
 import yaml
 
-from conftest import write_files
+from conftest import minimal_config, write_files
+from test_json_output import run_json
+from vidgen import extensions, tts
 from vidgen.cli import main
+from vidgen.config import VoiceConfig
 from vidgen.errors import VidgenError
 from vidgen.project import Project
 from vidgen.render import ffmpeg as ff
-from vidgen.render import pipeline
+from vidgen.render import pipeline, worker
+from vidgen.render.fingerprint import scene_fingerprint
 from vidgen.render.pipeline import render_project
-from vidgen.render.worker import frame_size
+from vidgen.render.worker import frame_size, keep_warnings
 from vidgen.subtitles import format_time
 
 FPS = 10
@@ -174,7 +178,9 @@ def test_full_render_outputs(main_project: Path) -> None:
     assert timings["scenes"][1]["duration"] == pytest.approx(1.0, abs=FRAME)
     # build layout
     build = main_project / "build" / "final"
-    assert sorted(p.name for p in (build / "padded").glob("*.wav")) == ["quiet.wav", "s1.wav", "s3.wav"]
+    assert json.loads((build / "timings" / "s1.json").read_text(encoding="utf-8"))["render"]["config"] == "video.yaml"
+    assert json.loads((main_project / "build" / "outputs.json").read_text(encoding="utf-8")) == {"output/out.mp4": "video.yaml"}
+    assert sorted(p.name for p in (build / "padded" / "scenes").glob("*.wav")) == ["quiet.wav", "s1.wav", "s3.wav"]
     assert not (build / "scenes" / "quiet.wav").exists()  # silent scene: Manim wrote no audio
 
 
@@ -269,6 +275,12 @@ def fake_render(project: Project, preview: bool, scene_id: str, audio: bool = Tr
     timings.write_text(json.dumps({"render": meta}), encoding="utf-8")
 
 
+def store_warnings(project: Project, preview: bool, scene_id: str, stored: Any) -> None:
+    """Put ``warnings`` into the timings of a scene's render."""
+    path = pipeline.scene_timings_path(project, preview, scene_id)
+    path.write_text(json.dumps({**json.loads(path.read_text(encoding="utf-8")), "warnings": stored}), encoding="utf-8")
+
+
 def test_scene_option_renders_that_scene_and_the_scenes_never_rendered(tmp_path: Path) -> None:
     root = four_scenes(tmp_path / "p")
     final, small = Project.load(root), Project.load(root, variant="small")
@@ -303,6 +315,112 @@ def test_scene_option_renders_that_scene_and_the_scenes_never_rendered(tmp_path:
     assert plan(final, False, ["lines"], frames=1) == every
 
 
+def two_configs(root: Path) -> tuple[Project, Project]:
+    """``video.yaml`` and ``teaser.yaml`` (its scene ``one`` is another) of one folder and one ``output:``."""
+    config = yaml.safe_load((four_scenes(root) / "video.yaml").read_text(encoding="utf-8"))
+    config["scenes"][0]["params"]["text"] = "another film"
+    (root / "teaser.yaml").write_text(yaml.safe_dump(config, sort_keys=False), encoding="utf-8")
+    return Project.load(root), Project.load(root / "teaser.yaml")
+
+
+def test_scene_option_does_not_reuse_another_configs_scene(tmp_path: Path) -> None:
+    film, teaser = two_configs(tmp_path / "p")
+    for sid in ("one", "lines", "three", "four"):   # "three" was made before renders recorded their config
+        made = {} if sid == "three" else {"config": "video.yaml"}
+        fake_render(film, False, sid, fingerprint=scene_fingerprint(film, sid), **made)
+    # the scenes both films share have the same inputs: reused, as is a scene of unknown origin
+    assert pipeline.scenes_to_render(teaser, False, ["lines"]) == ["one", "lines"]
+    note = pipeline.also_rendered_note(teaser, False, ["lines"], ["one", "lines"])
+    assert note is not None and "from another config in this folder" in note
+    # its own out-of-date render is still reused, and so is that of a config that was renamed
+    for config in ("teaser.yaml", "before.yaml"):
+        fake_render(teaser, False, "one", config=config)
+        assert pipeline.scenes_to_render(teaser, False, ["lines"]) == ["lines"], config
+
+
+class _Checked(Exception):
+    """Raised where a render goes on after the check for another config's video."""
+
+
+def test_render_does_not_replace_another_configs_video(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    def checked(_project: Project) -> None:
+        raise _Checked
+
+    monkeypatch.setattr(extensions, "project_session", checked)
+    root = tmp_path / "p"
+    film, teaser = two_configs(root)
+
+    def goes_on(project: Project, preview: bool = False) -> None:
+        with pytest.raises(_Checked):
+            render_project(project, preview, force=True)
+
+    video = film.output_path()
+    video.parent.mkdir()
+    video.write_bytes(b"film")
+    goes_on(teaser)   # nothing recorded: made before this record existed
+    pipeline._record_config(film, video)
+    assert json.loads((root / "build" / "outputs.json").read_text(encoding="utf-8")) == {"output/out.mp4": "video.yaml"}
+    with pytest.raises(VidgenError) as stopped:
+        render_project(teaser, force=True)
+    assert str(stopped.value) == (
+        "output/out.mp4 was made from video.yaml, which writes the same file; "
+        "give teaser.yaml its own name (output: teaser), or delete that video to replace it"
+    )
+    goes_on(film)
+    goes_on(teaser, preview=True)
+    goes_on(Project.load(root / "teaser.yaml", variant="small"))
+    goes_on(Project.load(root / "teaser.yaml", output_dir=root / "output"))
+    (root / "build" / "outputs.json").write_text("[", encoding="utf-8")
+    goes_on(teaser)
+    pipeline._record_config(film, video)
+    video.unlink()
+    goes_on(teaser)
+    video.write_bytes(b"film")
+    text = (root / "video.yaml").read_text(encoding="utf-8")
+    (root / "video.yaml").write_text(text.replace("output: out", "output: film"), encoding="utf-8")
+    goes_on(teaser)
+    (root / "video.yaml").rename(root / "film.yaml")
+    goes_on(teaser)
+    pipeline._record_config(teaser, video)   # the last render's config replaces the one before
+    assert pipeline._recorded_configs(teaser) == {"output/out.mp4": "teaser.yaml"}
+
+
+def test_stale_scenes_and_their_warning(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    project = Project.load(four_scenes(tmp_path / "p"))
+    calls: list[tuple[Any, ...]] = []
+
+    def current(_project: Project, *args: Any) -> bool:
+        calls.append(args)
+        return args[1] == "lines"
+
+    monkeypatch.setattr(pipeline, "current_render", current)
+    assert pipeline.stale_scenes(project, True, ["four", "lines", "one"], True, 2, ("depth",)) == ["one", "four"]
+    assert [call[:-1] for call in calls] == [(True, sid, True, 2, ("depth",)) for sid in ("one", "lines", "four")]
+    assert pipeline.stale_join_note([], ["lines"]) is None
+    note = pipeline.stale_join_note(["one", "four"], ["lines"])
+    assert note is not None and "out-of-date renders of scene(s) one, four" in note and "without --scene" in note
+
+
+@pytest.mark.slow   # loads the scene types (no scene is rendered)
+def test_a_scene_a_hook_left_out_is_named_without_scene_advice(tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+                                                              caplog: pytest.LogCaptureFixture) -> None:
+    root = four_scenes(tmp_path / "p")
+    write_files(root, {"extensions/skip.py": 'from vidgen.api import *\n\n@hook("pre_render")\ndef skip(ctx):\n    ctx.data["scenes"].remove("three")\n'})
+    project = Project.load(root)
+    for sid in ("one", "lines", "three", "four"):
+        fake_render(project, False, sid)
+
+    def stop(*_args: Any) -> None:
+        raise VidgenError("stopped at the join")
+
+    monkeypatch.setattr(pipeline, "_render_scenes", lambda _project, _preview, ids, *_args: pipeline.SceneRuns(rendered=list(ids)))
+    monkeypatch.setattr(pipeline, "join_scenes", stop)
+    with pytest.raises(VidgenError, match="stopped at the join"):
+        render_project(project)
+    (warning,) = [r.getMessage() for r in caplog.records if "out-of-date" in r.getMessage()]
+    assert "scene(s) three:" in warning and "pre_render hook" in warning and "--scene" not in warning
+
+
 @pytest.mark.slow   # loads the scene types (no scene is rendered)
 def test_render_with_scene_plans_only_that_scene_and_says_what_else(tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
                                                                     capsys: pytest.CaptureFixture[str]) -> None:
@@ -324,6 +442,86 @@ def test_render_with_scene_plans_only_that_scene_and_says_what_else(tmp_path: Pa
         render_project(Project.load(root), scenes=["lines"], force=True)
     assert planned[1] == ["one", "lines", "three", "four"]
     assert "--scene lines: also rendering 3 other scene(s) (one, three, four)" in capsys.readouterr().out
+
+
+# ----- the warnings of reused renders ---------------------------------------------------------------
+
+
+def test_reused_renders_give_the_warnings_kept_with_them(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    project = Project.load(four_scenes(tmp_path / "p"))
+    for sid in ("one", "lines", "three"):   # four has no render
+        fake_render(project, True, sid)
+        store_warnings(project, True, sid, [f"{sid} 1", f"{sid} 2"])
+    runs = pipeline.SceneRuns(rendered=["three"], warnings=[("three", "drawn now")])
+    pipeline.add_reused_warnings(project, True, runs, ["four", "three", "lines", "one"])
+    assert runs.warnings == [("one", "one 1"), ("one", "one 2"), ("lines", "lines 1"), ("lines", "lines 2"), ("three", "drawn now")]
+    assert capsys.readouterr().err == "warning: one 1\nwarning: one 2\nwarning: lines 1\nwarning: lines 2\n"
+    for damaged in ("text", ["text", 1], {"a": 1}, None):
+        store_warnings(project, True, "one", damaged)
+        runs = pipeline.SceneRuns()
+        pipeline.add_reused_warnings(project, True, runs, ["one"])
+        assert runs.warnings == [], damaged
+
+
+def test_the_worker_keeps_what_was_logged_about_the_scene() -> None:
+    logger = logging.getLogger("vidgen.test")
+    logger.warning("before")
+    with keep_warnings() as kept:
+        assert kept == []
+        for message in ("the page asked", "first line\nsecond", "the page asked"):
+            logger.warning(message)
+        logger.warning("cannot lock", extra={"machine": True})
+        logger.error("an error")
+    logger.warning("after")
+    assert kept == ["the page asked", "first line"]
+
+
+def test_the_worker_shows_a_message_once(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
+    logger, progress = logging.getLogger("vidgen"), logging.getLogger("vidgen.progress")
+    for each in (logger, progress):   # main() sets them up for a process of its own
+        monkeypatch.setattr(each, "handlers", [])
+        monkeypatch.setattr(each, "level", each.level)
+        monkeypatch.setattr(each, "propagate", True)
+
+    def draw(*_args: Any) -> None:
+        for message in ("twice", "once", "twice"):
+            logging.getLogger("vidgen.web").warning(message)
+            progress.info("web frames 1/1")
+        with keep_warnings() as kept:
+            logging.getLogger("vidgen.web").warning("%d items", "wrong")   # reported, but it does not end the render
+        assert kept == []
+
+    monkeypatch.setattr(worker, "render_scene", draw)
+    assert worker.main(["project", "scene"]) == 0
+    lines = capsys.readouterr().err.splitlines()
+    assert [line for line in lines if line.startswith("warning")] == ["warning: twice", "warning: once"]
+    assert lines.count("progress: web frames 1/1") == 3 and "--- Logging error ---" in lines
+
+
+WARNS_EXT = """
+import logging
+from vidgen.api import *
+
+@scene("warns")
+class WarnsScene(NarratedScene):
+    def construct(self):
+        for _ in range(2):
+            logging.getLogger("vidgen.scenes").warning("the labels do not fit")
+        self.add(Dot())
+        self.wait(0.4)
+"""
+
+
+@pytest.mark.render
+@pytest.mark.slow
+def test_a_warning_is_listed_once_whether_the_scene_was_drawn_or_reused(small: Callable[..., Path], capsys: pytest.CaptureFixture[str]) -> None:
+    root = small([{"id": "w", "type": "warns", "params": {}, "duration": 0.4}], {"extensions/warns.py": WARNS_EXT})
+    expected = {"scene": "w", "message": "the labels do not fit"}
+    for status in ("rendered", "reused"):
+        code, doc, err = run_json(["render", str(root), "--preview", "--json"], capsys)
+        assert code == 0 and doc["scenes"][0]["status"] == status
+        assert doc["warnings"] == [expected] and err.count("warning: the labels do not fit\n") == 1, status
+    assert combined_timings(root, "preview")["scenes"][0]["warnings"] == [expected["message"]]
 
 
 # ----- single-scene projects ----------------------------------------------------------------------
@@ -478,7 +676,7 @@ def test_unknown_scene_type_fails_before_rendering(make_project, capsys: pytest.
     (root / "video.yaml").write_text(text, encoding="utf-8")
     assert main(["render", str(root)]) == 1
     assert "unknown scene type 'text_crad'; did you mean 'text_card'?" in capsys.readouterr().err
-    assert not (root / "build").exists()
+    assert [path.name for path in (root / "build").iterdir()] == [".locks"]
 
 
 def test_jobs_must_be_positive(make_project, capsys: pytest.CaptureFixture[str]) -> None:
@@ -486,14 +684,37 @@ def test_jobs_must_be_positive(make_project, capsys: pytest.CaptureFixture[str])
     assert "--jobs must be at least 1" in capsys.readouterr().err
 
 
-def test_audio_warning(make_project, caplog: pytest.LogCaptureFixture) -> None:
-    project = Project.load(make_project())
-    (project.audio_dir).mkdir()
-    (project.audio_dir / "custom.mp3").write_bytes(b"x")
-    with caplog.at_level(logging.WARNING, logger="vidgen.render"):
-        pipeline.warn_audio(project)
-    assert "audio stale for custom; missing for intro_b1, intro_b2;" in caplog.text
-    assert "run `vidgen tts`" in caplog.text
+def test_audio_warning(make_project, caplog: pytest.LogCaptureFixture, monkeypatch: pytest.MonkeyPatch) -> None:
+    root = make_project()
+    make_project(minimal_config(title="Tea", scenes=[{**minimal_config()["scenes"][0], "beats": [{"text": "Tea."}, {"text": "Green."}]}]), name="tea.yaml")
+    monkeypatch.chdir(root)
+    folder = root / "audio"
+    folder.mkdir()
+
+    def warnings() -> list[str]:
+        caplog.clear()
+        with caplog.at_level(logging.WARNING, logger="vidgen.render"):
+            pipeline.warn_audio(Project.load(root))
+        return caplog.messages
+
+    def store(beat_id: str, text: str | None) -> None:
+        (folder / f"{beat_id}.mp3").write_bytes(b"x")
+        if text is not None:
+            (folder / f"{beat_id}.hash").write_text(tts.get_provider(VoiceConfig()).cache_key(text), encoding="utf-8")
+
+    assert warnings() == ["audio missing for intro_b1, intro_b2, custom; timed from the text - run `vidgen tts`"]
+    store("intro_b1", "Tea.")
+    store("intro_b2", "Second beat.")
+    store("custom", "An older text.")
+    assert warnings() == [
+        "audio/intro_b1.mp3 speaks tea.yaml's line, not this film's - run `vidgen tts`",
+        "audio made for another text or voice: custom - run `vidgen tts`",
+    ]
+    store("intro_b2", "Green.")
+    (folder / "custom.hash").unlink()   # the author's own recording: fine as it is
+    assert warnings() == [
+        "audio/intro_b1.mp3, audio/intro_b2.mp3 speak tea.yaml's lines, not this film's - run `vidgen tts`",
+    ]
 
 
 def test_frame_size() -> None:

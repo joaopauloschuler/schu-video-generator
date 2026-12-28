@@ -6,7 +6,10 @@ from __future__ import annotations
 
 import copy
 import re
+import shutil
+import subprocess
 import wave
+from fractions import Fraction
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -22,7 +25,8 @@ from conftest import clip_frame_index, minimal_config, write_clip
 from test_actions import beat_total, beats, render
 from test_builtin_scenes import cls_of
 from test_schema import errors
-from vidgen import api, extensions, registry, schema
+from vidgen import api, clips, extensions, registry, schema
+from vidgen.callouts import pixel_size
 from vidgen.cli import check_project
 from vidgen.clips import ClipMobject, ClipReader, ClipTiming, atempo_chain, clip_audio, fit_speed, probe_clip
 from vidgen.errors import VidgenError
@@ -134,6 +138,154 @@ def test_reader_decodes_in_order_seeks_back_and_crops(clip: Path) -> None:
     cropped.close()
 
 
+def write_shifted(path: Path, start: float, *, sound_start: float | None = None, alpha: bool = False,
+                  movflags: str = "") -> Path:
+    """A 3.6 s, 5 fps clip (18 frames, frame ``n`` the grey of :func:`write_clip`, a key frame every
+    5) whose picture starts at file time ``start``; with silence from ``sound_start`` to the
+    picture's end; with an alpha stream whose frame ``n`` is ``10 n``."""
+    options = {"avoid_negative_ts": "disabled", **({"movflags": movflags} if movflags else {})}
+    with av.open(str(path), "w", options=options) as container:
+        picture = container.add_stream("libx264", rate=FPS, options={"qp": "0", "preset": "ultrafast", "g": "5"})
+        picture.width, picture.height, picture.pix_fmt = 64, 36, "yuv420p"
+        streams = [(picture, lambda n: 11.64 * (n + 1), "rgb24", (36, 64, 3))]
+        if alpha:
+            mask = container.add_stream("ffv1", rate=FPS)
+            mask.width, mask.height, mask.pix_fmt = 64, 36, "gray"
+            mask.metadata["title"] = "alpha"
+            streams.append((mask, lambda n: 10 * n, "gray", (36, 64)))
+        sound = container.add_stream("pcm_s16le", rate=8000, layout="mono") if sound_start is not None else None
+        for n in range(18):
+            for stream, value, pixel_format, shape in streams:
+                frame = av.VideoFrame.from_ndarray(np.full(shape, round(value(n)), np.uint8), format=pixel_format)
+                frame.pts = round(start * FPS) + n
+                container.mux(stream.encode(frame))
+        for stream, *_ in streams:
+            container.mux(stream.encode())
+        if sound is not None and sound_start is not None:
+            for pts in range(round(sound_start * 8000), round((start + 3.6) * 8000), 800):
+                silence = av.AudioFrame.from_ndarray(np.zeros((1, 800), np.int16), format="s16", layout="mono")
+                silence.sample_rate, silence.pts = 8000, pts
+                container.mux(sound.encode(silence))
+            container.mux(sound.encode())
+    return path
+
+
+def shown_at(path: Path, times: tuple[float, ...]) -> list[int]:
+    """The frame number one reader of ``path`` shows at each of ``times``."""
+    reader = ClipReader(path, (32, 18))
+    try:
+        return [grey(reader.frame(t)) for t in times]
+    finally:
+        reader.close()
+
+
+@pytest.mark.parametrize("suffix", [".mp4", ".mkv"])
+def test_a_clip_whose_timestamps_start_at_5_s_plays_like_one_from_0(suffix: str, tmp_path: Path) -> None:
+    path = write_shifted(tmp_path / f"cut{suffix}", 5.0)
+    with av.open(str(path)) as container:
+        assert container.start_time == 5_000_000
+    duration = probe_clip(path).duration
+    assert duration == pytest.approx(3.6, abs=0.002)
+    last = ClipTiming(0, duration).source_time(9.0)
+    # in order, back (seeks), to the start (seeks), further than SEEK_AHEAD (seeks), the last frame
+    assert shown_at(path, (0.0, 0.2, 1.0, 0.4, 0.0, 3.0, last)) == [0, 1, 5, 2, 0, 15, 17]
+
+
+@pytest.mark.parametrize("suffix", [".mov", ".mkv"])
+@pytest.mark.parametrize("sound_start", [0.0, 5.0])
+def test_a_picture_that_starts_after_the_sound_stays_late_and_plays_to_its_end(suffix: str, sound_start: float, tmp_path: Path) -> None:
+    path = write_shifted(tmp_path / f"late{suffix}", sound_start + 0.6, sound_start=sound_start)
+    duration = probe_clip(path).duration
+    assert duration == pytest.approx(4.2, abs=0.002) and clips._sound_start(path) == pytest.approx(0, abs=1e-3)
+    assert shown_at(path, (0.3, 0.6, 0.8, 1.6, ClipTiming(0, duration).source_time(9.0))) == [0, 0, 1, 5, 17]
+
+
+def test_sound_that_starts_late_in_a_shifted_clip_stays_late(tmp_path: Path) -> None:
+    path = write_shifted(tmp_path / "late-sound.mkv", 5.0, sound_start=5.5)
+    assert clips._sound_start(path) == pytest.approx(0.5, abs=1e-3)
+
+
+def test_sound_before_0_alone_does_not_shift_the_picture(tmp_path: Path) -> None:
+    path = write_shifted(tmp_path / "priming.mkv", 0.0, sound_start=-0.3)
+    with av.open(str(path)) as container:
+        assert container.start_time < 0
+    assert probe_clip(path).duration == pytest.approx(3.6, abs=0.002)
+    assert shown_at(path, (0.0, 0.2, 1.0, 0.0, 3.4)) == [0, 1, 5, 0, 17]
+
+
+@pytest.mark.parametrize("start, sound_start", [(5.0, None), (5.0, 4.9), (0.0, -0.1)])
+def test_an_mkv_with_large_pictures_counts_from_its_first_moment(start: float, sound_start: float | None, tmp_path: Path) -> None:
+    path = tmp_path / "large.mkv"
+    noise = np.random.default_rng(1).integers(0, 256, (720, 1280, 3), np.uint8)
+    with av.open(str(path), "w", options={"avoid_negative_ts": "disabled"}) as container:
+        picture = container.add_stream("libx264", rate=FPS, options={"qp": "0", "preset": "ultrafast", "g": "1"})
+        picture.width, picture.height, picture.pix_fmt = 1280, 720, "yuv420p"
+        if sound_start is not None:
+            sound = container.add_stream("pcm_s16le", rate=8000, layout="mono")
+            for k in range(2):
+                silence = av.AudioFrame.from_ndarray(np.zeros((1, 800), np.int16), format="s16", layout="mono")
+                silence.sample_rate, silence.pts = 8000, round(sound_start * 8000) + 800 * k
+                container.mux(sound.encode(silence))
+        for n in range(6):
+            frame = av.VideoFrame.from_ndarray(noise, format="rgb24")
+            frame.pts = round(start * FPS) + n
+            container.mux(picture.encode(frame))
+        container.mux(picture.encode())
+    with av.open(str(path)) as container:   # FFmpeg does not see where the picture starts
+        assert container.start_time == (None if sound_start is None else round(sound_start * 1e6))
+        assert container.streams.video[0].start_time == (None if sound_start is None else round(sound_start * 1000))
+    first = start - sound_start if start and sound_start is not None else 0.0
+    assert probe_clip(path).duration == pytest.approx(first + 1.2, abs=0.002)
+    reader = ClipReader(path, (32, 18))
+    for t in (0.0, 0.2, 1.0):
+        reader.frame(first + t)
+        assert reader._current.time == pytest.approx(start + t, abs=0.002)
+    reader.close()
+
+
+def test_joined_segments_from_the_middle_of_a_stream_have_their_own_length(tmp_path: Path) -> None:
+    whole = write_shifted(tmp_path / "whole.mp4", 0.0, movflags="frag_keyframe+empty_moov+default_base_moof").read_bytes()
+    kept, at, fragments = b"", 0, 0
+    while at < len(whole):                 # leave out the first fragment (1 s): its moof and mdat boxes
+        size, kind = int.from_bytes(whole[at : at + 4], "big"), whole[at + 4 : at + 8]
+        fragments += kind == b"moof"
+        if fragments != 1:
+            kept += whole[at : at + size]
+        at += size
+    path = tmp_path / "segments.mp4"
+    path.write_bytes(kept)
+    duration = probe_clip(path).duration
+    assert duration == pytest.approx(2.6, abs=0.002)
+    assert shown_at(path, (0.0, 0.2, ClipTiming(0, duration).source_time(9.0))) == [5, 6, 17]
+
+
+def test_the_alpha_stream_of_a_shifted_clip_follows_its_picture(tmp_path: Path) -> None:
+    reader = ClipReader(write_shifted(tmp_path / "alpha.mkv", 5.0, alpha=True), (32, 18))
+    for t, n in ((0.0, 0), (1.0, 5), (3.4, 17), (0.2, 1)):
+        pixels = reader.frame(t)
+        assert (grey(pixels), int(pixels[9, 16, 3])) == (n, 10 * n)
+    reader.close()
+
+
+def test_a_damaged_clip_is_named_with_the_time_of_the_damage(tmp_path: Path) -> None:
+    def broken(*_: Any) -> Any:
+        raise av.error.InvalidDataError(1094995529, "Invalid data")
+        yield
+
+    path = write_shifted(tmp_path / "cut.mkv", 5.0)
+    reader = ClipReader(path, (32, 18))
+    reader.frame(1.0)                      # decoded up to the frame after it, at 1.2 s
+    reader._frames = broken()
+    with pytest.raises(VidgenError, match=r"cannot read video cut\.mkv: damaged near 1\.20 s \(Invalid data\)"):
+        reader.frame(2.0)
+    reader._stream = SimpleNamespace(time_base=Fraction(1, 1000))
+    reader._container.close()
+    reader._container = SimpleNamespace(seek=lambda *_, **__: None, decode=broken, close=lambda: None)
+    with pytest.raises(VidgenError, match=r"cannot read video cut\.mkv: damaged near 0\.40 s"):
+        reader.frame(0.4)                  # the first frame after a seek
+    reader.close()
+
+
 @pytest.mark.slow
 def test_clip_audio_hold_loop_speed_and_volume(clip: Path, tmp_path: Path) -> None:
     def levels(path: Path) -> list[float]:
@@ -155,6 +307,117 @@ def test_clip_audio_hold_loop_speed_and_volume(clip: Path, tmp_path: Path) -> No
     assert not clip_audio(write_clip(tmp_path / "mute.mp4", seconds=1, audio=False), out, ClipTiming(0, 1), length=1)
 
 
+# ----- files a player turns, stretches or plays with late sound ---------------------------------------
+
+
+def ffmpeg(*args: str) -> None:
+    subprocess.run([shutil.which("ffmpeg") or "ffmpeg", "-y", "-v", "error", *args], check=True, capture_output=True, timeout=60)
+
+
+@pytest.fixture(scope="module")
+def quadrants(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    """A 1 s, 64 x 36 clip: red, green / blue, white quarters."""
+    path = tmp_path_factory.mktemp("turned") / "quadrants.mp4"
+    boxes = "drawbox=0:0:32:18:red:fill,drawbox=32:0:32:18:lime:fill,drawbox=0:18:32:18:blue:fill"
+    ffmpeg("-f", "lavfi", "-i", f"color=white:s=64x36:r=5:d=1,{boxes}", "-c:v", "libx264", "-qp", "0", "-pix_fmt", "yuv420p", str(path))
+    return path
+
+
+@pytest.mark.parametrize(
+    ("options", "size"),
+    [
+        (["-display_rotation", "90"], (36, 64)),
+        (["-display_rotation", "180"], (64, 36)),
+        (["-display_rotation", "270"], (36, 64)),
+        (["-display_hflip"], (64, 36)),
+        (["-display_rotation", "90", "-display_hflip"], (36, 64)),
+    ],
+    ids=["90", "180", "270", "mirrored", "mirrored-90"],
+)
+def test_a_turned_clip_shows_as_ffmpeg_shows_it(options: list[str], size: tuple[int, int], quadrants: Path, tmp_path: Path) -> None:
+    turned, picture = tmp_path / "turned.mp4", tmp_path / "shown.png"
+    try:
+        ffmpeg(*options, "-i", str(quadrants), "-c", "copy", str(turned))
+    except subprocess.CalledProcessError as exc:
+        if b"display_" in exc.stderr:
+            pytest.skip("this ffmpeg has no -display_rotation / -display_hflip")
+        raise
+    ffmpeg("-i", str(turned), "-frames:v", "1", str(picture))
+    expected = np.asarray(PILImage.open(picture).convert("RGB")).astype(int)
+    info = probe_clip(turned)
+    assert (info.width, info.height) == size == (expected.shape[1], expected.shape[0])
+    whole = ClipReader(turned, size)
+    for t in (0.0, 0.8, 0.2):                                 # the first frame, a later one, after a seek back
+        assert np.abs(whole.frame(t)[..., :3] - expected).max() <= 3
+    whole.close()
+    w, h = size
+    x, y = w // 4, h // 2
+    part = ClipReader(turned, (w // 2, h // 2), crop=(x / w, y / h, 0.5, 0.5))   # the crop is of the picture shown
+    assert np.abs(part.frame(0.0)[..., :3] - expected[y : y + h // 2, x : x + w // 2]).max() <= 3
+    part.close()
+
+
+def test_cover_and_non_square_pixels_on_a_turned_clip(quadrants: Path, tmp_path: Path) -> None:
+    wide, turned = tmp_path / "wide.mp4", tmp_path / "turned.mp4"
+    ffmpeg("-i", str(quadrants), "-vf", "scale=48:36,setsar=4/3", "-c:v", "libx264", "-qp", "0", str(wide))
+    assert (probe_clip(wide).width, probe_clip(wide).height, probe_clip(wide).aspect) == (64, 36, pytest.approx(16 / 9))
+    try:
+        ffmpeg("-display_rotation", "90", "-i", str(wide), "-c", "copy", str(turned))
+    except subprocess.CalledProcessError:
+        pytest.skip("this ffmpeg has no -display_rotation")
+    assert (probe_clip(turned).width, probe_clip(turned).height) == (36, 64)
+    mob = ClipMobject(turned).fit_box(4, 4, "cover").set_resolution()
+    assert mob.crop == pytest.approx((0, (1 - 36 / 64) / 2, 1, 36 / 64))
+    shown = mob.get_pixel_array()
+    n = shown.shape[0]
+    corners = [shown[y, x, :3] > 128 for y in (n // 8, n - n // 8) for x in (n // 8, n - n // 8)]
+    assert np.array_equal(corners, [[0, 1, 0], [1, 1, 1], [1, 0, 0], [0, 0, 1]])   # a quarter turn to the left
+    mob.close()
+
+
+def sound_file(path: Path, start: float, seconds: float, codec: str = "aac") -> Path:
+    """A 4 s grey clip whose tone starts at ``start`` and lasts ``seconds``."""
+    ffmpeg("-f", "lavfi", "-i", "color=gray:s=64x36:r=5:d=4", "-itsoffset", str(start), "-f", "lavfi", "-i", f"sine=f=440:d={seconds}",
+           "-map", "0:v", "-map", "1:a", "-c:v", "libx264", "-preset", "ultrafast", "-c:a", codec, "-strict", "-2", str(path))
+    return path
+
+
+def clip_samples(path: Path, timing: ClipTiming, length: float, monkeypatch: pytest.MonkeyPatch) -> np.ndarray:
+    """The left channel ``clip_audio`` writes; ffmpeg stops at 2 MB, so a filter that never ends cannot fill the disk."""
+    run = clips.run_ffmpeg
+    monkeypatch.setattr(clips, "run_ffmpeg", lambda exe, args, what: run(exe, [*args[:-1], "-fs", "2000000", args[-1]], what))
+    out = path.with_suffix(".wav")
+    assert clip_audio(path, out, timing, length=length, fade=0)
+    monkeypatch.undo()
+    with wave.open(str(out)) as w:
+        return np.frombuffer(w.readframes(w.getnframes()), dtype=np.int16).reshape(-1, 2)[:, 0] / 32768
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize(("suffix", "codec", "tolerance"), [(".mp4", "flac", 0.015), (".mkv", "flac", 0.015), (".mp4", "aac", 0.03)])
+def test_late_sound_stays_late(suffix: str, codec: str, tolerance: float, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    path = sound_file(tmp_path / f"late{suffix}", start=1.0, seconds=3, codec=codec)   # AAC starts with 23 ms of encoder silence
+    for timing, first in [(ClipTiming(0, 4), 1.0), (ClipTiming(0.4, 4), 0.6), (ClipTiming(0, 4, speed=2), 0.5),
+                          (ClipTiming(0, 4, speed=0.5), 2.0), (ClipTiming(1.5, 4), 0.0), (ClipTiming(0.5, 1.5, loop=True), 0.5)]:
+        samples = clip_samples(path, timing, 2.5, monkeypatch)
+        assert len(samples) == 2.5 * 48000
+        assert np.argmax(np.abs(samples) > 0.02) / 48000 == pytest.approx(first, abs=tolerance), timing
+    quiet, loud = samples[round(1.05 * 48000) : round(1.45 * 48000)], samples[round(1.55 * 48000) : round(1.95 * 48000)]
+    assert np.abs(quiet).max() < 0.02 < np.abs(loud).max()    # the second pass of the loop starts silent too
+
+
+@pytest.mark.parametrize(("start", "timing"), [(2.0, ClipTiming(0, 1)), (0.0, ClipTiming(2, 3)), (2.0, ClipTiming(0, 1, speed=2, loop=True))],
+                         ids=["starts-later", "over-before", "looped"])
+def test_a_part_without_sound_is_silence_of_the_exact_length(start: float, timing: ClipTiming, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    samples = clip_samples(sound_file(tmp_path / "part.mp4", start=start, seconds=1), timing, 1.5, monkeypatch)
+    assert len(samples) == 1.5 * 48000 and not samples.any()
+
+
+def test_a_part_that_ends_just_after_the_sound_starts_has_the_exact_length(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    samples = clip_samples(sound_file(tmp_path / "part.mp4", start=1, seconds=1), ClipTiming(0, 1.01), 1.5, monkeypatch)
+    assert len(samples) == 1.5 * 48000    # sample times are rounded, not cut (one sample too many)
+
+
 def test_clip_mobject_follows_the_clock_and_shares_its_playback(clip: Path) -> None:
     fake = SimpleNamespace(renderer=SimpleNamespace(time=0.0))
     mob = ClipMobject(clip, ClipTiming(0, 4, speed=2)).fit_box(4, 4, "contain")
@@ -171,12 +434,21 @@ def test_clip_mobject_follows_the_clock_and_shares_its_playback(clip: Path) -> N
     mob.close()
 
 
+def test_a_zoom_action_asks_for_a_sharper_clip() -> None:
+    extensions.load_builtins()
+    for options, wanted in (({}, 3.0), ({"scale": 2}, 2.0), ({"area": [0, 0, 0.1, 0.1]}, 8.0)):
+        beat = SimpleNamespace(actions=[SimpleNamespace(action="zoom", model_extra=options)])
+        scene = SimpleNamespace(_cameras=[], beats=[beat], frame_width=16.0)
+        assert cls_of("video_clip")._magnification(scene) == wanted
+
+
 def test_clip_mobject_cover_crops_and_resolution(clip: Path) -> None:
     with tempconfig({"pixel_width": 160, "pixel_height": 90, "frame_width": 160 / 90 * 8, "frame_height": 8}):
         mob = ClipMobject(clip).fit_box(4, 4, "cover")
         assert (mob.width, mob.height) == pytest.approx((4, 4))
         x, y, w, h = mob.crop
         assert (y, h) == (0.0, 1.0) and w == pytest.approx(36 / 64) and x == pytest.approx((1 - 36 / 64) / 2)
+        assert pixel_size(mob) == (36, 36)              # of the part shown
         mob.set_resolution(3.0)                         # 45 px shown; the crop has 36: no more detail
         assert mob.playback.size == (45, 45)
         assert mob.resampling_algorithm == PILImage.Resampling.NEAREST

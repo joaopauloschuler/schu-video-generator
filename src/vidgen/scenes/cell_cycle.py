@@ -63,7 +63,7 @@ class CellCycle(NarratedScene):
     mid_still_actions = frozenset({"advance", "checkpoint"})
 
     class Params(SceneParams):
-        title: TranslatableStr = ""
+        title: TranslatableWords = ""
         """Title (in the header band at the top)."""
         mode: Literal["cycle", "mitosis", "meiosis"] = "cycle"
         """cycle: the cell cycle as a ring with the cyclin levels; mitosis or meiosis: a dividing cell."""
@@ -198,7 +198,7 @@ class CellCycle(NarratedScene):
             self.target((name, short) if short else name, mob)
 
         def first() -> list[Animation]:
-            anims: list[Animation] = [FadeIn(title)] if title is not None else []
+            anims = self.entrance("title")   # none without a title, or once it is on screen
             return anims + [FadeIn(self.everything)]
 
         steps.append(first)

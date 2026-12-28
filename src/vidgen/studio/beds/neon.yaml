@@ -3,7 +3,7 @@
 # but the pads' random phases and some details differ, so it sounds very like the bed.
 # A synthwave night drive: soft saw strings, an octave-jumping analog bass on the eighths, a
 # square-wave arpeggio on the 3+3+2 accents, an 80s gated snare and a kick on every beat.
-# Change one thing at a time and listen: vidgen music render neon.yaml --out neon.mp3
+# Change one thing at a time and listen: vidgen music render neon.yaml --out neon.wav
 version: 1
 title: Neon (template)
 description: Synthwave bed in F# minor at 116 BPM - saw strings, octave analog bass, square-pluck arpeggio, gated snare.

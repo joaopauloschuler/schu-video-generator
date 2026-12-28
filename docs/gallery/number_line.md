@@ -45,7 +45,7 @@ From the author guide (`vidgen guide scenes`):
 | `points.name` | `str \| None` |  | Its name (its label by default; target point:<name>). |
 | `points.label` | `str \| None` |  | Its label: {x} and {name} are filled in as it moves; default: its name; '' for none. |
 | `points.color` | `color \| None` |  | Dot colour; default: the colour of the first term its label says, else highlight. |
-| `points.decimals` | `int` | `1` | Decimal places of {x}. |
+| `points.decimals` | `int \| None` |  | Decimal places of {x}; default: what at and the trace goals need, 1 to 4. |
 | `intervals` | `list[str \| LineInterval]` |  | Intervals: '[-1, 3)', '(2, inf)' or {from, to, ends, label, color}. |
 | `intervals.from` | `float \| str` | required | Its left end (-inf, as text too: to the left end of the line). |
 | `intervals.to` | `float \| str` | required | Its right end (inf, as text too: to the right end of the line). |

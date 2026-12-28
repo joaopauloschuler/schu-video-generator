@@ -11,9 +11,10 @@ import pytest
 from pydantic import ValidationError
 
 from conftest import minimal_config
-from test_actions import beat_total, beats, plays, render
+from test_actions import apply_beat_actions, beat_total, beats, laid_out, plays, render
 from test_builtin_scenes import cls_of, expected_duration, render_scene
 from test_comparison_table import safe_area_of
+from test_quiz import frame
 from test_schema import errors
 from vidgen import registry, runtime, schema
 from vidgen.charts import mix_colors
@@ -195,6 +196,17 @@ def test_reveal_action_scrolls_a_line_into_view(make_project, media: Path) -> No
     scene = render(load(make_project, [spec]), "w", media)
     assert scene.is_shown("line28") and not scene.is_shown("line1")
     assert float(scene.renderer.time) == pytest.approx(beat_total(scene), abs=1.5 / FPS)
+
+
+def test_an_action_scrolls_back_to_a_line_that_has_left(make_project, tmp_path: Path) -> None:
+    spec = {**scroll_scene(steps=["1-2"]), "beats": beats([{"highlight": "line1"}])}
+    with frame((160, 90), tmp_path):
+        scene = laid_out(load(make_project, [spec]), "w")
+        for line in ("line1", "line28"):
+            scene.settle_steps([scene.entrance(line)])
+        assert not scene.is_shown("line1")
+        apply_beat_actions(scene, "w_b1")
+        assert scene.is_shown("line1")
 
 
 @pytest.mark.slow

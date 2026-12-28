@@ -1,10 +1,25 @@
-<!-- topic: outputs (also: slides, export, gif, thumbnail, chapters, translations, translate, languages, licence, license, rights) -->
-## Outputs: video, chapters, thumbnail, slides, GIFs, translations
+<!-- topic: outputs (also: slides, article, player, interactive, lesson, review, notes, export, gif, thumbnail, chapters, translations, translate, languages, licence, license, rights) -->
+## Outputs: video, chapters, thumbnail, slides, article, player page, review page, GIFs, translations
 
 - **Video and subtitles**: `vidgen render` writes `output/<output>.mp4` and `<output>.srt`
   (`--preview`: `<output>_preview.mp4`; `--draft`: `<output>_draft.mp4`; `--variant NAME`: `<output>_<variant>.mp4`). The
   chapter list and thumbnail go to `output/` too; `output_dir:` (relative to the project folder)
-  or `--output-dir DIR` moves them. `build/` and `exports/` stay put.
+  or `--output-dir DIR` moves them; `export`, `subtitles` and `motion check` then read the video
+  where the last render wrote it. `build/` and `exports/` stay put. A second config in the folder
+  (`teaser.yaml`) needs its own `output:`: `vidgen render` does not replace another config's video.
+  Name the config in every command (`vidgen export gif teaser.yaml`): each reads its own video.
+  An SRT, chapter list, other text file or thumbnail you edited by hand stays while vidgen's own is the
+  same; when that changes, your file is kept as `<name>_edited.srt` with a warning: copy your edits over.
+- **Every format at once**: `vidgen lint --all-variants` (also `storyboard`, `render`, `thumbnail`), or `--variant` once for each.
+- **One scene with sound**: `vidgen render --preview --only ID` (repeatable) writes
+  `exports/<output>_preview_only_<id>.mp4` with the scene's picture, voice, music and captions. It draws only
+  that scene and leaves the film as it is; the next `vidgen render` reuses the scene. Use it to check a
+  scene you edited in a long film. Music starts from its own beginning there, and music composed for the
+  whole film is left out.
+- **A smaller MP4**: `render: {crf: 25}` (23 good to 35 coarse) encodes the final film once more, for
+  pages with grain or halftone that make large files; `render: {max_mb: 16}` meets an upload limit
+  (MB of 1,000,000 bytes) and leaves a film that fits as it is. A limited film is encoded again at every
+  `vidgen render`, so set the key near the end; previews and drafts ignore it, and no scene is drawn again.
 - **Chapters**: with `chapter` cards or `chapter:` keys the MP4 gets chapter marks and
   `<output>_chapters.txt` the YouTube list (`0:00 Intro`...); `vidgen validate` warns when
   YouTube would ignore it (fewer than 3 chapters, one under 10 s). `metadata:` adds tags. The
@@ -13,6 +28,25 @@
   writes it with the video, `vidgen thumbnail` alone; open the small copy it names
   (`build/.../thumbnail/<name>_small.png`, YouTube's 320 px) and fix the checks it prints. A
   frame of a scene works too: `vidgen thumbnail --scene results --beat 2`.
+  `image: FILE, layout: behind` fills the card with a picture behind the title: pick one whose
+  subject is on the right (9:16: at the top), keep it in the crop with `focus: [x, y]`, raise `shade`
+  (0.75) on a `contrast` warning. `highlight: ["77%"]` colours words of the title; translate
+  them with it.
+- **Upload texts**: after the final render, `vidgen publish` writes `<output>_publish.txt` (title,
+  description with links, chapters, credits and references, tags, to paste into YouTube) and lists
+  what is missing or over YouTube's limits and the warnings of the film's scenes. Beats without a voice in the film are an error: run the
+  commands it names, or set `no_voice: true` in `publish:` for a film meant without one. The person
+  who uploads answers YouTube's question about synthetic content. `credits:` here are written; the
+  top-level `credits:` are spoken.
+
+  ```yaml
+  publish:
+    description: "Why most coasts have two high tides a day."
+    links: [{label: Code, url: "https://example.org/tides"}]
+    hashtags: [tides, physics]   # without #
+    tags: [tides explained, moon]
+    credits: ["Music: Jane Doe"]
+  ```
 - **Audio only** (audiobooks, podcasts, the sound of a video): `vidgen render --audio-only`
   writes `output/<output>.wav` without rendering a scene (voices, music ducked under them,
   effects, stings, loudness). `audio_only: true` makes it the project's render; such a project
@@ -24,12 +58,14 @@
   left out (a warning says so) unless `audio: {scene_sounds: true}` (stage walks, doors, knocks,
   switches, set beds, a video_clip's sound; not levels, iso moves, vehicles, phones). The file:
   `audio_output: {format: mp3 | m4a | ogg | wav, bitrate, channels: mono, sample_rate,
-  loudness: podcast | audiobook | broadcast | drama | custom}`; the render measures it against the
-  preset and says PASS / FAIL (fix what it names: an `audiobook` wants 0.5-1 s of silence before
-  the first sound, so no effect in the first half second). It also writes the transcript
-  (`_transcript.txt` with speakers and chapters), `.srt`, `.vtt` and `_chapters.txt`.
-  `vidgen audio check FILE` (MCP `audio_check`; `render` takes `audio_only`) measures any audio
-  file. Settings: `docs/COOKBOOK-AUDIO.md`.
+  loudness: podcast | audiobook | broadcast | drama | custom, cover: assets/cover.jpg}`. An MP3 or
+  M4A carries the chapters and the `cover` (JPEG or PNG) for players. The render measures the
+  file against the preset and says PASS / FAIL (fix what it names: an `audiobook` wants 0.5-1 s of
+  silence before the first sound, so no effect in the first half second). It also writes the transcript
+  (`_transcript.txt` with speakers and chapters), `.srt`, `.vtt` and `_chapters.txt`;
+  with `--audio-only` on a video project `_audio.srt`, `_audio.vtt` and `_audio_chapters.txt`, so the
+  video's own files stay. `vidgen audio check FILE` (MCP `audio_check`; `render` takes
+  `audio_only`) measures any audio file. Settings: `docs/COOKBOOK-AUDIO.md`.
 - **Stereo and rooms** (opt-in, videos too): `pan: left` (-1..1, `far_left`...`far_right`) on a
   voice of `voices:` or on a beat (`pan: {from: right, to: left}` moves it across the line);
   `audio: {follow_stage: true}` pans stage voices to where their characters stand; `room:
@@ -76,15 +112,53 @@ scenes:
 - **Slides**: `vidgen slides --final` writes a self-contained HTML deck to `exports/` (a slide
   per beat, the narration as speaker notes; `--audio` for a narrated deck); `--format pdf
   --notes` a PDF with notes pages. A video built with one reveal per beat
-  is a good deck for free; check `--mode scene` for a compact one.
+  is a good deck for free; check `--mode scene` for a compact one. `--separate` puts the pictures in
+  `<name>_files/`; it replaces and deletes only files it wrote there.
+- **Article**: `vidgen article --final` writes `exports/<output>_article.md`, the film as a page to read: chapters and
+  scene titles as headings, a picture per scene, the narration, the references (`--format html`: one file).
+  `--video-url https://youtu.be/ID` links it to the video and each heading to its time: run it after the final
+  render. Give scenes a `title:` or `heading:`, or the page has no headings between its pictures.
+- **Player page**: `vidgen player` writes `exports/<output>_player.html`, the rendered video as a page for its viewers that
+  works offline: chapters, a transcript to search, and a stop at each `quiz` scene, which the viewer answers with buttons and
+  gets a score for. For a lesson or a course (`--preview`; `--embed`: with the video inside, one file to send).
+- **Review page**: `vidgen review` writes `exports/<output>_review.html`, a page where the user
+  watches the rendered video and pins notes to its beats (`--preview`; `--embed`: with the video
+  inside, one file to send). They give you the copied text or the downloaded file; `vidgen review
+  --notes FILE` says what each note is about. **Before the voice is paid for**: `vidgen review --animatic`
+  makes the animatic and a page to review that, where they can also change the words of a beat;
+  `vidgen review --notes FILE --apply` writes those words into `video.yaml` (ask the user first).
+- **A remark about a time** ("at 1:23 the label is wrong"): `vidgen at 1:23` (`--preview`) names the scene, the
+  beat, the lines of the YAML they are on and the word being said, and writes that frame to `exports/at/`: look at it.
+  `--around 1` adds a sheet of the frames from 1 s before to 1 s after, for a remark about a movement.
 - **GIFs and clips**: `vidgen export gif --scene ID --max-mb 5` (a palette GIF within a size
   budget, for READMEs and chats), `vidgen export clip --scene ID --with-audio` (an MP4 part).
   Render the video first.
-- **Translations**: add a variant with `language: pt-BR` and `translations:`, run
-  `vidgen translate-template --variant pt`, fill in every `text:` of the file (keep it short:
-  translations run longer), `vidgen validate` (lists what is still untranslated),
-  `vidgen tts --variant pt` (voices only translated beats), then storyboard and lint the
-  variant: longer text can overflow where the source fit.
+- **`--output FILE`** (`export`, `slides`, `article`, `player`, `review`, `script`, `still --out`, `character --png`) never
+  replaces a file the project uses or one its renders write, such as the film: give another name.
+- **Translations**: run `vidgen translate-template --lang pt-BR`: it writes
+  `translations/pt.yaml` and prints the `variants:` entry to paste into `video.yaml`. Fill in every
+  `text:` of the file (keep it short: translations run longer), then `vidgen validate` (lists what
+  is still untranslated), `vidgen tts --variant pt` (voices only translated beats), then storyboard
+  and lint the variant: longer text can overflow where the source fit. After an edit of the source,
+  a translation and its recording stay when the text only moved in its scene or changed a little (a
+  typo): check the lines `keeps its translation, but its source changed`, run `translate-template`
+  again and delete each `stale: true`. After a larger change the source text is spoken: translate it.
+  `validate` also names translations with a wrong number, or without the term that the file's optional
+  `glossary: {learning rate: taxa de aprendizado}` asks for: correct them, or add `checked: true` to a right entry.
+  `vidgen publish --variant pt` reports beats still in the source language as an error, and other
+  texts as a warning; give a name that stays the same a translation equal to its source.
+- **Translated subtitles only**: `vidgen subtitles --variant pt` writes `<output>.pt-BR.srt` and
+  `.vtt` for the rendered base video from the variant's beat texts: no narration, no second render.
+  Captions burned into the video stay in the source language. A later render of the base writes both
+  files again; one you edited is kept, with a warning when its times are old.
+- **An audio track in another language** (YouTube's extra audio languages on one video): render the
+  base, voice the variant (`vidgen tts --variant pt`), then `vidgen dub-track --variant pt` writes
+  `<output>.pt-BR.m4a`, as long as the base video, with its music and effects. A line too long for its
+  beat plays up to 1.2 times faster (`--max-speed`, at most 2); one that still does not fit is an
+  error that says how much is over: shorten its translation and voice it again. Mouths follow the
+  original language, and sounds an extension scene adds with `add_sound` are left out. After another
+  render of the base, `render`, `validate` and `publish` name a track that no longer fits: run the
+  command they print.
 - **Dubbing a cartoon**: the same variant. With Kokoro every speaker gets a voice of the
   language of the same kind automatically (`vidgen validate` prints `dub [pt]: ...` and warns
   when two speakers end up with one voice); name one with `dub: {pt: pm_alex}` on that voice in
@@ -104,10 +178,13 @@ scenes:
     beats: [{text: "Hello and welcome."}]
 ```
 
+- **Phone footage and photos** need no conversion: HDR clips (HLG, PQ; `vidgen validate` names them)
+  and pictures with a colour profile (Display P3) are shown in standard colours.
 - **Generated pictures** (`image` `generate:`): `vidgen imagegen --dry-run` shows prompts and
   cost; placeholders render until you run `vidgen imagegen`. Describe a scene, never text,
   charts or logos (schu-video-generator draws those better), and set one `imagegen: {style: ...}` for the
-  whole video.
+  whole video. When a new picture replaces a different one (`--force`, also one the user
+  retouched), the old one is copied to `assets/generated/.replaced/` and its path printed.
 - **Cartoon backgrounds** (`stage` `generate:`): see "The set" in `vidgen guide cartoons`.
 - **Choosing an image provider**: `openai` (the default; `OPENAI_API_KEY`, gpt-image-1) is one
   good model at a known price. `imagegen: {provider: openrouter, model: author/name}`
@@ -124,7 +201,8 @@ scenes:
   `draw: true` traces then fills them and `recolor: theme` paints them in the theme's colours.
   Worth it for flat illustrations, icons and diagram-like art (few flat colours; ask for
   "flat illustration, simple shapes, few colours"); not for photos or soft lighting (thousands
-  of shapes, capped and thinned: worse than a PNG). Text in an SVG is removed — keep words in
+  of shapes, capped and thinned: worse than a PNG). `opacity` is drawn, a group's on each of its
+  shapes (overlapping ones show through each other). Text in an SVG is removed — keep words in
   schu-video-generator's captions. No SVG model has a ZDR endpoint (2026-10-08).
 - **Generated video shots** (a beat's `generated_shot: {kind: talking | action | establishing,
   model, prompt, setting, ...}`; `docs/COOKBOOK-3D-SCENE-TO-SEEDANCE.md`; `docs/COOKBOOK-DIRECTING-YOUR-AI.md` has the workflow as instructions a person gives an AI): a video model on OpenRouter
@@ -138,7 +216,11 @@ scenes:
   (needs `videogen.budget_usd`; stops at the first failure, never retries, never pays twice) →
   `generate takes` (look at every contact sheet and QA finding) → `generate pick --shot ID
   --take N` → `vidgen render`. A take with QA errors (black, frozen) is not shown unless picked;
-  `--take none` keeps vidgen's own picture. A new take needs a changed request (another `seed`).
+  `--take none` keeps vidgen's own picture. After a beat is inserted or deleted, run `vidgen generate move-takes`
+  (free: takes and picks go to the shots they were made for; an `id:` on the beat avoids it). A new take needs a changed request (another `seed`).
+  Try the flow free with `videogen: {provider: mock}` (test clips): the paid run then replaces them
+  and never starts a `last_of:` shot from one,
+  and `generate status`, `vidgen lint` and `vidgen publish` name any the film still shows.
   After any edit to the scene, the line or its MP3, `generate plan` blocks the shot ("inputs changed
   since they were cut") and `run --pay` refuses: run the command the plan names (`generate inputs`,
   free; `vidgen tts` first when the plan says so).
@@ -164,7 +246,7 @@ scenes:
   ($0.04 flat, `input_references`) paints from the beat's first frame (the layout, whose composition, camera and positions
   it must keep) and the reference pictures, into `assets/frames/<shot>_<key>.png`, inside `videogen.budget_usd`, never
   paid twice. A shot uses it with `first_frame: painted` (blocked until it exists). Leave `name:` off the stand-ins, or the name tags can become text in the picture.
-  `vidgen split-sheet PICTURE --columns N [--rows N] [--gap PX] | --box X,Y,W,H ... --names a,b --scale 3 --out DIR` cuts one sheet into named panels.
+  `vidgen split-sheet PICTURE --columns N [--rows N] [--gap PX] | --box X,Y,W,H ... --names a,b --scale 3 --out DIR` cuts one sheet into named panels (`--force` to replace panels that exist).
   A file reference can say what it shows (`refs: [{file: path, shows: morag}]`); the role sentence names it in real order.
   `generate inputs --guide` also writes `overlay.last.png` (the starting picture over the guide's last frame, with whatever moved or appeared since the guide's first frame at full strength inside a magenta outline) so an object appearing later can be found and checked; both overlays are enlarged to 1600 pixels on the longer side.
   A film of picked takes with hard cuts: `place: false` on the shots, one `video_clip` per take (`path: takes/<shot>/<n>.mp4`, `fade: false`, `region: bleed`, no beats, `duration:` the take's length) in a separate `film.yaml` with its own `output:` name, then `vidgen render film.yaml --preview` (the description file and lint then carry the AI-generated disclosure). A beat lasts its voice plus `pause:` (or `narration.pad` without one), and the rendered scene about 0.5 s more, so the plan's shot window is shorter than the scene. An action shot sends no voice unless `audio: beat`; `vidgen generate plan` notes a shot with a line, `sound: model` and no voice input.
@@ -433,9 +515,13 @@ colab stop -s NAME                                 # only when the user says so
 - Synced to `/content/projects/<folder name>/` on the VM with rsync: files deleted here are deleted
   there; `build/`, `output/`, `exports/`, `media/` are never sent (`--exclude DIR` before NAME
   leaves out more).
-- Brought back: the files the command's JSON document names, the files the run made or changed
-  (takes, picks, ledgers), and `build/` without the render caches (scenes, frames, media, web clips,
-  audio). So inputs made on the VM (`generate inputs --guide`) count here too.
+- Brought back, also after a failed run: the files the command's JSON document names, the files the
+  run made or changed (takes, picks, ledgers), and `build/` without the render caches (scenes, frames,
+  media, web clips, audio). So inputs made on the VM (`generate inputs --guide`) count here too.
+- A file changed here since the run started is kept; the VM's copy goes to `.vidgen-remote/unplaced/<run id>/`.
+  Ledgers are merged.
+- When the connection broke during a run, the next `vidgen remote NAME ...` first fetches that run's
+  results, or stops without sending anything while the run is still going on.
 - Without a local `rsync` (Windows) it syncs with tar: nothing is deleted there and `build/` stays
   there, so make a shot's inputs and its clip on the same machine.
 - After vidgen's code changes, `vidgen remote` stops and prints the `--vidgen-only` setup command.

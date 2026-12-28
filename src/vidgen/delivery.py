@@ -43,7 +43,7 @@ from typing import TYPE_CHECKING, Any
 from pydantic import ValidationError
 
 from vidgen.config import CreditsConfig
-from vidgen.cuts import _moved_origins, _with_beat_ids
+from vidgen.cuts import _listed_beats, _moved_origins, _with_beat_ids
 from vidgen.errors import VidgenError
 from vidgen.includes import Origin
 from vidgen.voices import DEFAULT_VOICE
@@ -104,7 +104,7 @@ def _cold_open(data: dict[str, Any], origins: dict[str, Origin]) -> tuple[dict[s
     for scene in scenes:
         if isinstance(scene, Mapping) and isinstance(scene.get("id"), str):
             filled = _with_beat_ids(dict(scene))
-            for beat in filled.get("beats") or []:
+            for beat in _listed_beats(filled):
                 if isinstance(beat, Mapping):
                     found[str(beat.get("id"))] = (filled, dict(beat))
     for name in wanted:
@@ -138,7 +138,7 @@ def _speaking_voices(scenes: Sequence[Any]) -> tuple[list[str], bool]:
     for scene in scenes:
         if not isinstance(scene, Mapping) or scene.get("id") == COLD_OPEN_ID:   # the cast in the story's order
             continue
-        for beat in scene.get("beats") or []:
+        for beat in _listed_beats(scene):
             beat = {"text": beat} if isinstance(beat, str) else beat
             if not isinstance(beat, Mapping):
                 continue
@@ -300,6 +300,13 @@ def speech_lines(project: Project, timings: Mapping[str, Any]) -> list[tuple[int
     return out
 
 
+def part_titles(project: Project) -> list[str]:
+    """The titles of the files :func:`plan_parts` plans, in order."""
+    from vidgen.chapters import chapter_marks
+
+    return [mark.title for mark in chapter_marks(project.config.scenes)] or [project.config.title]
+
+
 def plan_parts(project: Project, timings: Mapping[str, Any], lead_in: float) -> list[Part]:
     """The files of ``audio_output.split: chapters`` (see the module doc); one part (the title)
     without chapters."""
@@ -308,9 +315,9 @@ def plan_parts(project: Project, timings: Mapping[str, Any], lead_in: float) -> 
     scenes = timings["scenes"]
     duration = float(timings["duration"])
     marks = chapter_marks(project.config.scenes)
+    titles = part_titles(project)
     speech = speech_lines(project, timings)
     starts = [0] + [m.scene_index for m in marks[1:]]
-    titles = [m.title for m in marks] or [project.config.title]
     cuts = [0.0]
     for index in starts[1:]:
         scene_start = float(scenes[index]["start"])
@@ -339,17 +346,34 @@ def _slug(title: str) -> str:
     return re.sub(r"[^a-z0-9]+", "_", title.lower()).strip("_")[:40].strip("_")
 
 
-def part_path(project: Project, preview: bool, part: Part, count: int) -> Path:
+def part_path(project: Project, preview: bool, index: int, title: str, count: int) -> Path:
     """``<output>_<NN>_<title>.<format>`` next to the unsplit file's place."""
     whole = project.audio_path(preview)
     digits = max(2, len(str(count)))
-    slug = _slug(part.title)
-    return whole.with_name(f"{whole.stem}_{part.index:0{digits}d}{'_' + slug if slug else ''}{whole.suffix}")
+    slug = _slug(title)
+    return whole.with_name(f"{whole.stem}_{index:0{digits}d}{'_' + slug if slug else ''}{whole.suffix}")
 
 
 def playlist_path(project: Project, preview: bool) -> Path:
     """``<output>.m3u``."""
     return project.audio_path(preview).with_suffix(".m3u")
+
+
+def part_transcript_path(part_file: Path, kind: str) -> Path:
+    """The transcript ``kind`` (``txt``, ``srt``, ``vtt``) beside the part ``part_file``."""
+    return part_file.with_name(part_file.stem + ("_transcript.txt" if kind == "txt" else f".{kind}"))
+
+
+def _part_transcript_kinds(project: Project) -> list[str]:
+    return [kind for kind in project.config.audio_output.transcript_kinds if kind != "chapters"]
+
+
+def split_outputs(project: Project, preview: bool) -> list[Path]:
+    """Every file a split render writes: the parts, their transcripts and the playlist."""
+    titles = part_titles(project)
+    parts = [part_path(project, preview, index, title, len(titles)) for index, title in enumerate(titles, start=1)]
+    transcripts = [part_transcript_path(part, kind) for part in parts for kind in _part_transcript_kinds(project)]
+    return [*parts, *transcripts, playlist_path(project, preview)]
 
 
 def mix_parts(parts: Sequence[Part], folder: Path) -> list[MixPart]:
@@ -387,16 +411,37 @@ def _tags(project: Project, part: Part, count: int) -> dict[str, str]:
     return {**tags, "title": f"{title}: {clean_title(part.title)}" if clean_title(part.title) != title else title, "track": f"{part.index}/{count}"}
 
 
-def write_playlist(path: Path, title: str, entries: Sequence[tuple[Path, str, float]]) -> None:
+def recorded_parts(project: Project, preview: bool) -> dict[str, int | None]:
+    """The parts the last split render wrote beside this playlist, from its ``timings.json``:
+    file name -> size in bytes (``None`` when the record has none). Empty without a readable
+    record, or when that render wrote its playlist elsewhere (``--output-dir``)."""
+    try:
+        timings = json.loads(_timings_file(project, preview).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    record = timings.get("audio_output", {})
+    playlist = record.get("playlist_path")
+    if playlist is not None and (project.root / playlist).resolve() != playlist_path(project, preview).resolve():
+        return {}
+    return {entry["file"]: entry.get("bytes") for entry in record.get("files", [])}
+
+
+def write_playlist(path: Path, title: str, entries: Sequence[tuple[Path, str, float]], recorded: Mapping[str, int | None]) -> None:
     """An extended M3U (UTF-8) of ``entries`` (file, title, seconds), the files named relative
-    to the playlist; a file the playlist listed before and lists no more is removed."""
+    to the playlist. A file the playlist listed before and lists no more is removed when it is
+    one of ``recorded`` (:func:`recorded_parts`), still has its recorded size and is no file of
+    ``entries`` under another name (a changed letter case of ``output`` on Windows)."""
     from vidgen.fileio import remove_file, write_text_atomic
 
     names = [f.name for f, _, _ in entries]
     if path.is_file():
-        for line in path.read_text(encoding="utf-8").splitlines():
-            if line and not line.startswith("#") and "/" not in line and "\\" not in line and line not in names:
-                remove_file(path.parent / line)
+        # an undecodable name (the user saved the playlist in another encoding) matches no recorded file
+        for line in path.read_text(encoding="utf-8-sig", errors="replace").splitlines():
+            dropped = path.parent / line
+            if line not in recorded or line in names or not dropped.is_file() or recorded[line] not in (None, dropped.stat().st_size):
+                continue
+            if not any(dropped.samefile(file) for file, _, _ in entries):
+                remove_file(dropped)
     lines = ["#EXTM3U", f"#PLAYLIST:{title}"]
     for file, name, seconds in entries:
         lines += [f"#EXTINF:{math.ceil(seconds)},{name}", file.name]
@@ -417,36 +462,40 @@ def write_parts(project: Project, preview: bool, timings: Mapping[str, Any], par
     """The split render's deliverables from the parts' mixes ``mixed`` (see the module doc)."""
     from vidgen import audio_encode
     from vidgen.chapter_export import clean_title
-    from vidgen.fileio import replace_file, write_text_atomic
+    from vidgen.fileio import replace_file
     from vidgen.render.pipeline import video_cues
+    from vidgen.sound_cues import heard_sounds, sounds_between, with_sounds
     from vidgen.subtitles import format_srt
     from vidgen.transcripts import format_vtt, plain_text
+    from vidgen.written_texts import write_text_keeping_edits
 
     out = project.config.audio_output
-    kinds = [k for k in out.transcript_kinds if k != "chapters"]
+    kinds = _part_transcript_kinds(project)
+    has_cues = bool({"srt", "vtt"} & set(kinds))
+    heard = heard_sounds(project, timings) if has_cues else []
     files: list[tuple[Part, Path]] = []
     transcripts: dict[str, Path] = {}
     for part, wav in zip(parts, mixed):
-        path = part_path(project, preview, part, len(parts))
+        path = part_path(project, preview, part.index, part.title, len(parts))
         path.parent.mkdir(parents=True, exist_ok=True)
         if out.format == "wav" and out.channels == "stereo" and out.sample_rate == 48000 and out.bit_depth == 24:
             partial = path.with_name(path.name + ".part")
             shutil.copyfile(wav.path, partial)
             replace_file(partial, path)
         else:
-            audio_encode.encode(wav.path, path, out, _tags(project, part, len(parts)))
+            audio_encode.encode(wav.path, path, out, _tags(project, part, len(parts)), cover=audio_encode.cover_file(project))
         files.append((part, path))
         own = part_timings(timings, part)
-        cues = video_cues(project, own) if {"srt", "vtt"} & set(kinds) else []
+        cues = with_sounds(video_cues(project, own), sounds_between(heard, part.start, part.end), own["duration"]) if has_cues else []
         for kind in kinds:
-            target = path.with_name(path.stem + ("_transcript.txt" if kind == "txt" else f".{kind}"))
+            target = part_transcript_path(path, kind)
             text = plain_text(project, own) if kind == "txt" else format_srt(cues) if kind == "srt" else format_vtt(cues)
-            write_text_atomic(target, text)
+            write_text_keeping_edits(project, preview, target, text)
             transcripts[f"{kind}_{part.index:02d}"] = target
     playlist = playlist_path(project, preview)
     title = project.config.title
     write_playlist(playlist, title, [(path, f"{title} - {clean_title(part.title)}" if clean_title(part.title) != title else title, part.end - part.start)
-                                     for part, path in files])
+                                     for part, path in files], recorded_parts(project, preview))
     return WrittenParts(files, playlist, transcripts)
 
 
@@ -484,10 +533,14 @@ class RenderedFile:
     title: str
 
 
+def _timings_file(project: Project, preview: bool) -> Path:
+    return project.render_dir(preview) / "audio" / "timings.json"
+
+
 def rendered_files(project: Project, preview: bool) -> tuple[list[RenderedFile], dict[str, Any] | None]:
     """The files of ``project``'s last audio-only render (the parts of a split one, else the
     file) and its ``timings.json`` (``None`` when there is none)."""
-    timings_file = project.render_dir(preview) / "audio" / "timings.json"
+    timings_file = _timings_file(project, preview)
     timings = json.loads(timings_file.read_text(encoding="utf-8")) if timings_file.is_file() else None
     written = (timings or {}).get("audio_output", {}).get("files")
     whole = project.audio_path(preview)

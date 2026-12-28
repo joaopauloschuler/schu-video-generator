@@ -22,7 +22,7 @@ import numpy as np
 from vidgen import ambience, composer, music, sfx
 from vidgen.errors import VidgenError
 from vidgen.render.ffmpeg import find_ffmpeg, run_ffmpeg
-from vidgen.sfx import RATE
+from vidgen.sfx import RATE, faded
 from vidgen.studio import MusicScore, load_music_score
 from vidgen.studio.templates import TEMPLATE_DIR
 
@@ -182,16 +182,6 @@ class ListenResult:
 # ----- audio -------------------------------------------------------------------------------------
 
 
-def _faded(x: np.ndarray, fade_in: float, fade_out: float) -> np.ndarray:
-    """``x`` (``(n, c)``) with raised-cosine fades at both ends."""
-    y = x.astype(np.float64)
-    for seconds, part in ((fade_in, slice(None, None)), (fade_out, slice(None, None, -1))):
-        m = min(int(seconds * RATE), len(y))
-        ramp = 0.5 - 0.5 * np.cos(np.pi * np.arange(m) / max(m, 1))
-        y[part][:m] *= ramp[:, None]
-    return y
-
-
 def _gained(x: np.ndarray, gain_db: float) -> np.ndarray:
     """``x`` raised by ``gain_db``, less if its loudest sample would pass :data:`PEAK_CEILING_DB`."""
     peak = float(np.max(np.abs(x))) if x.size else 0.0
@@ -214,7 +204,7 @@ def bed_clip(name: str) -> np.ndarray:
     loop = music.bed_loop(name)
     first = round(bed_clip_start(name) * RATE)
     index = (first + np.arange(round(CLIP_SECONDS * RATE))) % len(loop)
-    return _gained(_faded(loop[index], FADE_IN_SECONDS, FADE_OUT_SECONDS), MUSIC_GAIN_DB)
+    return _gained(faded(loop[index], FADE_IN_SECONDS, FADE_OUT_SECONDS), MUSIC_GAIN_DB)
 
 
 def piece_score(piece: ScorePiece) -> MusicScore:
@@ -270,7 +260,7 @@ def composed_clip(mood: str) -> tuple[np.ndarray, composer.Piece]:
 
     piece = composer.compose_piece(mood)
     audio = synth.render_score(piece.score, soundfont.resolve(None, Path.cwd(), download=False))
-    return _gained(_faded(audio[: round(CLIP_SECONDS * RATE)], FADE_IN_SECONDS / 4, FADE_OUT_SECONDS), MUSIC_GAIN_DB), piece
+    return _gained(faded(audio[: round(CLIP_SECONDS * RATE)], FADE_IN_SECONDS / 4, FADE_OUT_SECONDS), MUSIC_GAIN_DB), piece
 
 
 def write_mp3(samples: np.ndarray, target: Path) -> None:

@@ -99,7 +99,8 @@ def section_location(text: str, sources: Sequence[int | str] | None = None) -> s
 
 def section_problems(problems: Iterable[Problem], sources: Sequence[int | str] | None = None) -> list[Problem]:
     """``problems`` located in the ``sections:`` they come from (:func:`section_location`)."""
-    return [replace(p, location=section_location(p.location, sources), message=section_location(p.message, sources)) for p in problems]
+    return [replace(p, location=section_location(p.location, sources), message=section_location(p.message, sources), merged_location=p.merged_location or p.location)
+            for p in problems]
 
 
 def section_error(exc: VidgenError, sources: Sequence[int | str] | None = None) -> VidgenError:

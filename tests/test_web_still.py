@@ -22,6 +22,7 @@ from vidgen.web.still import (
     Moment,
     contact_sheet,
     frame_numbers,
+    make_web_stills,
     over_background,
     parse_size,
     sheet_columns,
@@ -153,6 +154,18 @@ def test_a_scene_that_is_unknown_or_not_a_web_scene_is_refused(make_project: Any
             web_scene_spec(project, "a_cu")
         with pytest.raises(VidgenError, match="'d_title' is a title scene.*vidgen storyboard --scene d_title --per-beat N"):
             web_scene_spec(project, "d_title")
+
+
+@pytest.mark.parametrize("option", ["out", "sheet"])
+def test_a_still_replaces_no_picture_in_use(make_project: Any, monkeypatch: pytest.MonkeyPatch, option: str) -> None:
+    root = still_project_folder(make_project)
+    config = root / "video.yaml"
+    config.write_text(config.read_text(encoding="utf-8").replace("t0: 3", "t0: used.png"), encoding="utf-8")
+    (root / "used.png").write_bytes(b"mine")
+    monkeypatch.setattr("vidgen.web.still.WebPage", lambda *_args, **_options: pytest.fail("the browser was started"))
+    with pytest.raises(VidgenError, match=rf"data\.t0: used.png is a file this project uses; give --{option} another name"):
+        make_web_stills(root, "a_cut", moments=[Moment("at", 1)], **{option: root / "used.png"})
+    assert (root / "used.png").read_bytes() == b"mine"
 
 
 @pytest.mark.slow

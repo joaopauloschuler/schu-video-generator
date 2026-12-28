@@ -25,8 +25,8 @@ From the author guide (`vidgen guide scenes`):
     title: "The slope of x²"
     functions: ["f(x) = x^2"]
     x_range: [-3, 3]
-    dots: [{x: -2, tangent: true, label: "slope {slope}"}]   # a live label: {x}, {y}, {slope}
-    areas: [{between: [0, 1], label: "A = {area}"}]           # the area under f, its size filled in
+    dots: [{x: -2, tangent: true, label: "slope {slope}"}]   # a live label: {x}, {y}, {slope}; no slope or tangent on a corner or a jump
+    areas: [{between: [0, 1], label: "A = {area}"}]           # the area under f, its size filled in; not across a pole (1/x at 0)
   beats:
     - text: "Here is the parabola, f of x equals x squared."
     - text: "A dot on the curve, with its tangent."
@@ -58,7 +58,7 @@ From the author guide (`vidgen guide scenes`):
 | `dots.guides` | `bool` | `False` | Dashed lines from the dot to both axes. |
 | `dots.color` | `color` | `'highlight'` | Dot colour. |
 | `dots.tangent_color` | `color` | `'accent'` | Tangent colour. |
-| `dots.decimals` | `int` | `1` | Decimal places of the numbers in its label. |
+| `dots.decimals` | `int \| None` |  | Decimal places of the numbers in its label; default: what each needs where the dot rests: {x} as written; {y} and {slope} exact when it ends within 2 places (4 below 1), else at least two significant digits. |
 | `areas` | `list[PlotArea]` |  | Shaded areas: {under, over, between, label}. |
 | `areas.under` | `str \| None` |  | The function above the area (its name); default: the first. |
 | `areas.over` | `str \| None` |  | The function below the area; default: the x axis (y = 0). |
@@ -66,13 +66,13 @@ From the author guide (`vidgen guide scenes`):
 | `areas.label` | `str` |  | Text in the area: {area} (its signed size, the integral), {from}, {to} and {name} are filled in; e.g. 'A = {area}'. |
 | `areas.color` | `color \| None` |  | Fill colour; default: the colour of the function above it. |
 | `areas.opacity` | `float` | `0.3` | Fill opacity. |
-| `areas.decimals` | `int` | `2` | Decimal places of the numbers in its label. |
+| `areas.decimals` | `int \| None` |  | Decimal places of the numbers in its label; default: 2, or up to 4 when {from}, {to} or a small {area} needs them where the area rests; an {area} that 4 places show as 0 is a power of ten. |
 | `points` | `list[list \| PlotPoint]` |  | Points on the plane: [x, y] or {at, name, label, color}; moved by the trace action. |
 | `points.at` | `tuple[float, float]` | required | [x, y]: where it is; the trace action moves it. |
 | `points.name` | `str \| None` |  | Its name (A, B, P): marks and vectors may refer to it, and it is its label by default. |
 | `points.label` | `str \| None` |  | Its label: {x}, {y} and {name} are filled in as it moves ('P({x}, {y})'); default: its name; '' for none. |
 | `points.color` | `color \| None` |  | Dot colour; default: the colour of the first term its label says, else text. |
-| `points.decimals` | `int` | `1` | Decimal places of the numbers in its label. |
+| `points.decimals` | `int \| None` |  | Decimal places of the numbers in its label; default: what each needs where the point rests, 1 to 4. |
 | `vectors` | `list[list \| PlotVector]` |  | Arrows: [x, y] (from the origin) or {from, to \| components \| sum, name, label, color}; sum: [a, b] adds earlier vectors tip to tail; trace moves or scales them. |
 | `vectors.from` | `str \| tuple[float, float] \| None` |  | Its tail: [x, y], a point's name or another vector (its tip); default: the origin. |
 | `vectors.to` | `str \| tuple[float, float] \| None` |  | Its tip: [x, y] (trace moves it) or a point's name (it follows the point). |
@@ -81,7 +81,7 @@ From the author guide (`vidgen guide scenes`):
 | `vectors.name` | `str \| None` |  | Its name (a, v): sums, marks and labels may use it; its label by default. |
 | `vectors.label` | `str \| None` |  | Its label: {x} and {y} (its components), {length} and {name} are filled in as it changes; default: its name; '' for none. |
 | `vectors.color` | `color \| None` |  | Arrow colour; default: the colour of the first term its label says, else the theme palette in order (after the functions). |
-| `vectors.decimals` | `int` | `1` | Decimal places of the numbers in its label. |
+| `vectors.decimals` | `int \| None` |  | Decimal places of the numbers in its label; default: what {x} and {y} each need where the vector rests, 1 to 4; {length} exact when it ends within 2 places (4 below 1), else at least two significant digits. |
 | `marks` | `list[PlotMark]` |  | {segment: [A, B, ...]}, {brace: [A, B]}, {angle: [A, V, B]}, {dimension: [A, B]}, with label; a position is a point's or a vector's name or [x, y]. |
 | `marks.segment` | `list[str \| tuple[float, float]] \| None` |  | [A, B, ...]: straight lines through these positions (closed: back to the first: a polygon). |
 | `marks.brace` | `list[str \| tuple[float, float]] \| None` |  | [A, B]: a curly brace beside the segment A-B, its label beyond it. |
@@ -92,7 +92,7 @@ From the author guide (`vidgen guide scenes`):
 | `marks.color` | `color \| None` |  | Its colour; default: the colour of the first term its label says, else text (accent for an angle, dim for a dimension). |
 | `marks.closed` | `bool` | `False` | Segment: join the last position back to the first. |
 | `marks.dashed` | `bool` | `False` | Segment: draw it dashed. |
-| `marks.decimals` | `int \| None` |  | Decimal places of the numbers in its label (default 1; 0 for an angle). |
+| `marks.decimals` | `int \| None` |  | Decimal places of the numbers in its label; default: a length exact when it ends within 2 places (4 below 1), else at least two significant digits; an angle 0. |
 | `axes` | `bool` | `True` | false: no axes, ticks or grid (pure geometry; positions keep their place). |
 | `x_label` | `str` | `'x'` | Name at the end of the x axis ('' for none). |
 | `y_label` | `str` | `'y'` | Name at the top of the y axis ('' for none). |

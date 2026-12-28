@@ -118,6 +118,113 @@ def test_delete_insert_rename() -> None:
         apply_edits(TEXT, [{"op": "explode", "path": "tempo"}])
 
 
+# ----- edits and anchors (&name / *name) ---------------------------------------------------------
+
+ANCHORED = ["cartoon", "lullaby", "horizon"]
+
+
+def one(text: str, op: str, path: str, **rest: object) -> str:
+    return apply_edits(text, [{"op": op, "path": path, **rest}])
+
+
+@pytest.mark.parametrize("name", ANCHORED)
+def test_section_edits_in_a_template_with_anchors_change_nothing_else(name: str) -> None:
+    text = music_template_text(name)
+    for i, section in enumerate(data(text)["sections"]):
+        expected = data(text)
+        del expected["sections"][i]
+        assert data(one(text, "delete", f"sections[{i}]")) == expected, section["name"]
+        ops, _ = song.remove_section(data(text), section["name"])
+        out = apply_edits(text, ops)
+        assert data(out)["sections"] == expected["sections"] and check_text(out)[1] is not None, section["name"]
+    expected = data(text)
+    expected["sections"][0]["progression"] = "I IV"
+    out = one(text, "set", "sections[0].progression", value="I IV")
+    assert data(out) == expected and check_text(out)[1] is not None
+
+
+def test_removing_a_definition_keeps_the_chord_shared() -> None:
+    out = one(music_template_text("cartoon"), "delete", "sections[0]")
+    assert out.count("&G ") == 1 and "- &G {chord: G,  notes: [G3, B3, D4, G4], bass: G2}\n" in out and "*G" in out
+
+
+@pytest.mark.parametrize(
+    "text, op, path, rest, expected",
+    [
+        # below an alias: only that place is written out
+        ("x: &x {v: 1}\nb: *x\nc: *x\n", "set", "b.v", {"value": 2}, "x: &x {v: 1}\nb: {v: 2}\nc: *x\n"),
+        ("x: &x [1]\nb: *x\n", "insert", "b", {"index": 1, "value": 2}, "x: &x [1]\nb: [1, 2]\n"),
+        # inside a definition, and the definition itself: the others keep their value
+        ("x: &x {v: 1}\nb: *x\nc: *x\n", "set", "x.v", {"value": 2}, "x: {v: 2}\nb: &x {v: 1}\nc: *x\n"),
+        ("x: &x\n  v: 1.5\nb: *x\n", "set", "x.w", {"value": 2}, "x:\n  v: 1.5\n  w: 2\nb: &x {v: 1.5}\n"),
+        ("x: &x {v: 1}\nb: *x\n", "set", "x", {"value": 2}, "x: 2\nb: &x {v: 1}\n"),
+        ("x: &x {v: 1}\nb: *x\n", "delete", "x", {}, "b: &x {v: 1}\n"),
+        ("x: &x {v: 1}\nb: *x\n", "set", "b", {"value": 2}, "x: &x {v: 1}\nb: 2\n"),
+        ("x: &x {v: {w: 1}}\nb: *x\n", "unset", "x.v.w", {}, "x: {v: {}}\nb: &x {v: {w: 1}}\n"),
+        # nested anchors, and an alias that goes with the removed part
+        ("x: &x {k: &y {v: 1}, l: *y}\nb: *x\nc: *y\n", "delete", "x", {}, "b: &x {k: {v: 1}, l: {v: 1}}\nc: &y {v: 1}\n"),
+        ("x: &x {k: &y {v: 1}}\nb: *x\nc: *y\n", "set", "b.k.v", {"value": 2}, "x: &x {k: &y {v: 1}}\nb: {k: {v: 2}}\nc: *y\n"),
+        # an item that ends with an alias, and one on the line below its dash
+        ("x: &x 1\nl:\n  - a: 1\n    b: *x\n  - 2\n", "delete", "l[0]", {}, "x: &x 1\nl:\n  - 2\n"),
+        ("l:\n  - &x\n    v: 1\n  - *x\n", "delete", "l[0]", {}, "l:\n  - &x {v: 1}\n"),
+        ("l:\n  - # a - b\n    v: 1\n  - 2\n", "insert", "l", {"index": 0, "value": 3}, "l:\n  - 3\n  - # a - b\n    v: 1\n  - 2\n"),
+        # merges and keys
+        ("x: &x {v: 1}\nb: {<<: *x, w: 2}\n", "delete", "x", {}, "b: {<<: &x {v: 1}, w: 2}\n"),
+        ("x: &x {v: 1}\nb: {<<: *x, w: 2}\n", "set", "b.v", {"value": 3}, "x: &x {v: 1}\nb: {<<: *x, w: 2, v: 3}\n"),
+        ("&k name: 1\nb: *k\n", "rename", "name", {"to": "n"}, "n: 1\nb: &k name\n"),
+        # empty values
+        ("a:\nb: 1\n", "set", "a", {"value": 3}, "a: 3\nb: 1\n"),
+        ("l:\n  -\n  - 2\n", "set", "l[0]", {"value": 3}, "l:\n  - 3\n  - 2\n"),
+        ("t: {volume, b: 1}\n", "set", "t.volume", {"value": 3}, "t: {volume: 3, b: 1}\n"),
+        # beside a block scalar
+        ("d: |\n  x\n\nb: 1\n", "set", "d", {"value": "y"}, "d: y\n\nb: 1\n"),
+        ("d: >-\n  x\nb: 1\n", "delete", "d", {}, "b: 1\n"),
+        ("t:\n  d: |\n    x\nb: 1\n", "set", "t.e", {"value": 2}, "t:\n  d: |\n    x\n  e: 2\nb: 1\n"),
+        ("d: |+\n  x\n\n", "set", "b", {"value": 2}, "d: |+\n  x\n\nb: 2\n"),
+        ("l:\n  - |\n    x\nb: 1\n", "insert", "l", {"index": 1, "value": 2}, "l:\n  - |\n    x\n  - 2\nb: 1\n"),
+        ("d: |\n  x\n  # text\n# note\nb: 1\n", "delete", "b", {}, "d: |\n  x\n  # text\n"),
+        # keys and values Python compares its own way
+        ("1: {true: .nan, b: 2}\n", "set", "1.b", {"value": True}, "1: {true: .nan, b: true}\n"),
+        ("1: {true: 5}\n", "set", "1.true", {"value": 1e-05}, "1: {true: 1.0e-05}\n"),
+    ],
+)
+def test_an_edit_changes_only_the_place_it_names(text: str, op: str, path: str, rest: dict, expected: str) -> None:
+    assert one(text, op, path, **rest) == expected
+
+
+@pytest.mark.parametrize(
+    "text, op, path, message",
+    [
+        ("a: &a [*a]\nb: 1\n", "delete", "b", r"\*a is inside its own &a"),
+        ("x: &x {v: 1}\nb: {<<: *x, v: 2, w: 3}\n", "delete", "b.v", "delete b.v: this would change other values"),
+        ("x: &x {s: {v: 1, w: 2}}\nb: {<<: *x}\n", "set", "b.s.v", "set b.s.v: this would change other values"),
+        ("x: &x\n  on: 1\n  v: 2\nb: *x\n", "set", "b.v", "set b.v: this would change other values"),
+    ],
+)
+def test_an_edit_that_cannot_stay_in_place_is_refused(text: str, op: str, path: str, message: str) -> None:
+    with pytest.raises(VidgenError, match=message):
+        one(text, op, path, value=5)
+
+
+def test_edits_without_anchors_keep_the_bytes() -> None:
+    ops = [
+        {"op": "set", "path": "tracks.kick.volume", "value": -3},
+        {"op": "insert", "path": "sections", "index": 1, "value": {"name": "c", "bars": 2}},
+        {"op": "rename", "path": "tracks.kick", "to": "drum"},
+        {"op": "unset", "path": "tracks.bass.only"},
+        {"op": "delete", "path": "sections[0]"},
+    ]
+    assert apply_edits(TEXT, ops) == (
+        '# a score\nkey: A minor   # the key\ntempo: 120\nprogression: "i VI"\nsections:\n'
+        "  - {name: c, bars: 2}\n  # the second\n  - name: b\n    bars: 1\ntracks:\n  # the kick\n"
+        '  drum: {instrument: kick, steps: "x... x... x... x...", volume: -3}\n'
+        "  bass:\n    instrument: synth_bass\n    steps: '1.1. 1.1. 1.1. 1.1.'\n"
+    )
+    momentum = music_template_text("momentum")
+    tempo = data(momentum)["tempo"]
+    assert one(momentum, "set", "tempo", value=77) == momentum.replace(f"\ntempo: {tempo}", "\ntempo: 77", 1) != momentum
+
+
 # ----- chords ------------------------------------------------------------------------------------
 
 

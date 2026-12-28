@@ -79,6 +79,11 @@ NAMED_VOICE_KEYS: dict[str, tuple[str, ...]] = {
 }
 
 
+#: Starts of the ElevenLabs output formats without a header: stored as ``audio/<beat>.mp3``, no
+#: program could tell what they are.
+HEADERLESS_FORMATS = ("pcm_", "ulaw_", "alaw_")
+
+
 def _owners(key: str, base: str) -> str:
     """``an OpenRouter or Kokoro`` / ``an ElevenLabs``: the other providers using ``key``."""
     names = [PROVIDER_NAMES[p] for p, keys in PROVIDER_VOICE_KEYS.items() if p != base and key in keys]
@@ -119,6 +124,55 @@ def voice_provider_problems(config: VideoConfig) -> list[Problem]:
             except ValueError as exc:
                 problems.append(Problem(f"voices.{name}.voice", str(exc)))
     return problems + _dub_problems(config)
+
+
+#: Keys that pick the voice or the model of a provider (:func:`ignored_voice_keys`) -> the key
+#: that picks it for another provider.
+_CHOICE_KEYS = {"voice_id": "voice", "voice": "voice_id", "model_id": "model", "model": "model_id"}
+
+
+def ignored_voice_keys(config: VideoConfig, base: VideoConfig) -> tuple[list[Problem], list[Problem]]:
+    """Errors and warnings about the keys ``config``'s ``voice:`` gives that belong to providers
+    the project does not use. A key that picks a voice or a model is an error when the provider in
+    use has its own key for that and it is not given (a default would speak instead), any other key
+    a warning. Used are the providers of ``config``, of the ``base`` config
+    under it and of every variant of ``base``: a variant is merged over the base's keys."""
+    used = config.voice.provider
+    voices = [entry.get("voice") for entry in base.variants.values() if isinstance(entry, Mapping)]
+    providers = [used, base.voice.provider, *(voice.get("provider") for voice in voices if isinstance(voice, Mapping))]
+    given = {key for key in config.voice.model_fields_set if getattr(config.voice, key) is not None}
+    known = {key for provider, keys in PROVIDER_VOICE_KEYS.items() if provider in providers for key in keys}
+    errors: list[Problem] = []
+    warnings: list[Problem] = []
+    for key in dict.fromkeys(key for keys in PROVIDER_VOICE_KEYS.values() for key in keys):
+        if key in known or key not in given:
+            continue
+        message = f"{key} is {_owners(key, used)} setting, but this video uses {used}"
+        switch = "set provider: " + " or ".join(provider for provider, keys in PROVIDER_VOICE_KEYS.items() if key in keys)
+        own = _CHOICE_KEYS.get(key)
+        if own in PROVIDER_VOICE_KEYS[used] and own not in given:
+            errors.append(Problem(f"voice.{key}", f"{message}: replace it with {own}, or {switch}"))
+        else:
+            warnings.append(Problem(f"voice.{key}", f"{message}, which ignores it: leave it out, or {switch}"))
+    return errors, warnings
+
+
+def output_format_problems(config: VideoConfig) -> list[Problem]:
+    """``output_format`` values of an ElevenLabs video whose audio has no header
+    (:data:`HEADERLESS_FORMATS`). Checked only for the variant that is loaded, not for the base
+    config under it: another provider ignores the key."""
+    if config.voice.provider != "elevenlabs":
+        return []
+    formats = [("voice", config.voice.output_format), *((f"voices.{name}", entry.output_format) for name, entry in config.voices.items())]
+    return [
+        Problem(
+            f"{where}.output_format",
+            f"{output_format} is raw audio without a header: it would be stored as an MP3 file that nothing can read; "
+            "use an mp3_ format, e.g. mp3_44100_128",
+        )
+        for where, output_format in formats
+        if output_format is not None and output_format.lower().startswith(HEADERLESS_FORMATS)
+    ]
 
 
 def _dub_problems(config: VideoConfig) -> list[Problem]:

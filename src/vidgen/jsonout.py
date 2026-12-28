@@ -12,6 +12,7 @@ a key, or changes a value's type, bumps :data:`SCHEMA_VERSION` (new keys do not)
 
 from __future__ import annotations
 
+import dataclasses
 import json
 from collections.abc import Iterable, Mapping, Sequence
 from pathlib import Path
@@ -22,9 +23,12 @@ from vidgen.errors import Problem, VidgenError
 from vidgen.project import Project
 
 if TYPE_CHECKING:
+    from vidgen.article import ArticleResult
     from vidgen.animatic import AnimaticResult
     from vidgen.cartoon.directing import DirectedBeat
+    from vidgen.dub_track import DubTrackResult
     from vidgen.export import ExportResult
+    from vidgen.film_at import FilmLook
     from vidgen.gallery import GalleryResult
     from vidgen.guide import GuideTopic
     from vidgen.icons import IconInfo
@@ -34,19 +38,30 @@ if TYPE_CHECKING:
     from vidgen.deck import Deck
     from vidgen.plan import Plan
     from vidgen.plan_yaml import PlanResult
+    from vidgen.player import PlayerPage
+    from vidgen.publish import PublishResult
     from vidgen.random_cast import RandomCast
+    from vidgen.review import CheckedNote, ReviewNotes, ReviewPage
     from vidgen.screenplay import ScreenplayProject
     from vidgen.story_draft import StoryDraft
     from vidgen.shorts_suggest import Suggestions, WriteResult
     from vidgen.slides import SlidesResult
     from vidgen.slides_pdf import PdfResult
     from vidgen.thumbnail import ThumbnailResult
+    from vidgen.translated_subtitles import SubtitlesResult
     from vidgen.translation import TemplateResult
-    from vidgen.render.pipeline import RenderResult
+    from vidgen.render.only import OnlyResult
+    from vidgen.render.pipeline import RenderResult, ScenePlan
     from vidgen.audio_only import AudioRenderResult
     from vidgen.lint import LintResult
+    from vidgen.narration_apply import AppliedTexts
+    from vidgen.narration_edit import PageComparison
+    from vidgen.narration_import import NarrationImport
+    from vidgen.narration_script import NarrationScript
     from vidgen.readback import ReadbackResult
+    from vidgen.sheets import SheetStill
     from vidgen.storyboard import StoryboardResult
+    from vidgen.storyboard_changes import StoryboardChanges
     from vidgen.web.still import StillResult
     from vidgen.cartoon.still import CharacterSheet
 
@@ -112,13 +127,13 @@ def audio_json(project: Project) -> dict[str, Any]:
     from vidgen import tts
 
     statuses = tts.audio_status(project)
-    counts = {state: sum(1 for s in statuses if s.state == state) for state in ("ok", "stale", "missing")}
+    counts = {state: sum(1 for s in statuses if s.state == state) for state in ("ok", "own", "stale", "missing")}
     return {
         "variant": project.variant,
         "dir": _path(project.audio_dir),
         **counts,
         "orphaned": [_path(p) for p in tts.orphaned_audio(project)],
-        "beats": [{"scene": s.scene_id, "beat": s.beat_id, "state": s.state} for s in statuses],
+        "beats": [{"scene": s.scene_id, "beat": s.beat_id, "state": s.state, "text_changed": s.text_changed} for s in statuses],
     }
 
 
@@ -151,6 +166,8 @@ def validate_document(
         "scenes": None,
         "beats": None,
         "estimated_duration": None,
+        "planned_duration": None,
+        "length": None,
         "variants": [],
         "audio": [],
         "pronunciation_defaults": None,
@@ -166,12 +183,14 @@ def validate_document(
             scenes=len(project.config.scenes),
             beats=sum(1 for _ in project.beats()),
             estimated_duration=round(project.estimated_duration(), 2),
+            **length_json(project),
             pronunciation_defaults={beat_id: list(terms) for beat_id, terms in project.builtin_changes().items()},
             variants=[
                 {
                     "name": name,
                     "loaded": variant is not None,
                     "estimated_duration": None if variant is None else round(variant.estimated_duration(), 2),
+                    **({"planned_duration": None, "length": None} if variant is None else length_json(variant)),
                     "problems": sum(1 for p in problems if p.variant == name),
                     "language": None if variant is None else variant.config.language,
                     "translations": None if variant is None else translation_json(variant),
@@ -190,6 +209,21 @@ def validate_document(
     if error is not None:
         doc["error"] = error_json("error", str(error), problems, error.details)
     return doc
+
+
+def length_json(project: Project) -> dict[str, Any]:
+    """``planned_duration`` (seconds; ``null`` when an MP3 cannot be read) and ``length``, the
+    planned length beside the limits of ``length:`` (``null`` without one): ``{target, min, max,
+    planned, over}``, ``over`` above 0 over the maximum and below 0 under the minimum."""
+    from vidgen.video_length import planned_length, seconds_over
+
+    planned, limits = planned_length(project).seconds, project.config.length_limits
+    seconds = None if planned is None else round(planned, 2)
+    if limits is None:
+        return {"planned_duration": seconds, "length": None}
+    bounds = {key: None if value is None else round(value, 2) for key, value in limits._asdict().items()}
+    over = None if planned is None else seconds_over(planned, limits)
+    return {"planned_duration": seconds, "length": {**bounds, "planned": seconds, "over": over}}
 
 
 def images_json(project: Project, images: Iterable[SceneImage]) -> dict[str, Any]:
@@ -316,7 +350,8 @@ def shorts_document(
         shorts=[entry(s) for s in found.shorts],
         teaser=entry(found.teaser) if found.teaser is not None else None,
         written=None if written is None else {
-            "file": _path(written.file), "config_changed": written.config_changed, "backups": [_path(b) for b in written.backups],
+            "file": _path(written.file), "file_changed": written.file_changed, "config_changed": written.config_changed,
+            "backups": [_path(b) for b in written.backups],
         },
         problems=[p.to_json() for p in problems],
     )
@@ -357,12 +392,14 @@ def tts_document(
     project: Project, plan: TTSPlan, dry_run: bool, force: bool, elapsed: float, warnings: Iterable[Mapping[str, Any]] = ()
 ) -> dict[str, Any]:
     """The ``vidgen tts --json`` document (a dry run or a run): every beat to voice (``action``
-    ``generate`` or ``copy`` from the base audio folder, its voice, characters billed and the
-    spoken text when pronunciation changed it (and the built-in entries that did), provider, model and provider voice, Kokoro's
+    ``generate`` (with a ``source`` and 0 characters: an effect or emotion applied to stored speech) or
+    ``copy`` of a stored recording, the ``reason`` it has no current audio, its voice, characters billed and the
+    spoken text when pronunciation changed it (and the built-in entries that did), the copy kept of
+    a replaced MP3 without a valid hash or not written by vidgen (``keeps``), provider, model and provider voice, Kokoro's
     ``lang`` / ``device``, estimated cost), the characters per voice, the estimated total with
     its basis (OpenRouter; Kokoro: 0, "free (local)"), notes and problems, the cost the provider reported in a run, the beats generated (none
-    in a dry run) and up to date, and the orphaned MP3s."""
-    from vidgen.tts.cache import orphaned_audio
+    in a dry run), up to date and left alone as the author's own recordings, those renamed after their line moved, and the orphaned MP3s."""
+    from vidgen.tts.cache import import_commands, orphaned_audio
 
     def engine(voice: Any) -> dict[str, Any]:
         if voice.provider == "kokoro":
@@ -386,7 +423,7 @@ def tts_document(
     scenes = {beat.id: scene.id for scene, beat in project.beats()}
     beats = []
     for beat in plan.todo:
-        source = plan.reuse.get(beat.id)
+        source = plan.reuse.get(beat.id) or plan.dry.get(beat.id) or plan.received.get(beat.id)
         says = plan.say(beat)
         cost = plan.beat_cost(beat)
         beats.append(
@@ -395,12 +432,14 @@ def tts_document(
                 "beat": beat.id,
                 "voice": plan.voice_of(beat),
                 **engine(plan.engine(beat)),
-                "action": "copy" if source is not None else "generate",
+                "action": "copy" if beat.id in plan.reuse else "generate",
+                "reason": plan.reasons[beat.id],
                 "characters": 0 if source is not None else len(says),
                 "estimated_cost": None if cost is None else round(cost, 6),
                 "says": says if says != beat.text else None,
                 "builtin_pronunciation": list(plan.builtin.get(beat.id, ())),
                 "source": None if source is None else _path(source),
+                "keeps": _path(plan.keeps[beat.id]) if beat.id in plan.keeps else None,
             }
         )
     def voice_id(voice: Any) -> str | None:   # an ElevenLabs voice id only means something there
@@ -422,6 +461,7 @@ def tts_document(
         force=force,
         provider=project.voice().provider,
         characters=plan.characters,
+        paid_characters=plan.paid_characters,
         estimated_cost=round(total, 6),
         unknown_cost=unknown,
         price_note=plan.price_note,
@@ -433,8 +473,133 @@ def tts_document(
         beats=beats,
         generated=[] if dry_run else [b["beat"] for b in beats],
         up_to_date=list(plan.up_to_date),
+        own=list(plan.own),
+        moved=[{"beat": beat_id, "from": _path(source)} for beat_id, source in plan.moves.items()],
+        unimported=[
+            {"beat": beat_id, "file": _path(file), "command": import_commands(project, [file])[0]} for beat_id, file in plan.unimported.items()
+        ],
         orphaned=[_path(p) for p in orphaned_audio(project)],
         elapsed=round(elapsed, 3),
+    )
+
+
+def narration_document(project: Project, source: Path, result: NarrationImport, dry_run: bool, elapsed: float) -> dict[str, Any]:
+    """The ``vidgen narration --json`` document: the beats that got (or, in a dry run, would get)
+    a recording, those whose audio already was the file, the files named like no beat, and where
+    each beat was found in a reading (``ok`` false when one was not found)."""
+    return envelope(
+        "narration",
+        not result.not_found,
+        project=_path(project.root),
+        variant=project.variant,
+        audio_dir=_path(result.audio_dir),
+        source=_path(source),
+        dry_run=dry_run,
+        recordings=[
+            {
+                "beat": r.beat_id,
+                "file": _path(r.source),
+                "seconds": round(r.seconds, 3),
+                "cold_open_copy": r.is_copy,
+                "keeps": None if r.keeps is None else _path(r.keeps),
+            }
+            for r in result.recordings
+        ],
+        unchanged=list(result.unchanged),
+        unknown=[{"file": _path(path), "suggestion": suggestion} for path, suggestion in result.unknown.items()],
+        cuts=[
+            {
+                "beat": found.beat_id,
+                "state": found.state,
+                "start": None if found.start is None else round(found.start, 3),
+                "end": None if found.end is None else round(found.end, 3),
+                "takes": found.takes,
+                "error_rate": None if found.error_rate is None else round(found.error_rate, 4),
+                "differences": list(found.differences),
+                "notes": list(found.notes),
+            }
+            for found in result.cuts
+        ],
+        elapsed=round(elapsed, 3),
+    )
+
+
+def script_document(project: Project, script: NarrationScript, output: Path | None) -> dict[str, Any]:
+    """The ``vidgen script --json`` document: the narration's words, seconds of speech and beats
+    per audio state, then every scene with beats; ``output`` is the page written, if any."""
+    return envelope(
+        "script",
+        True,
+        project=_path(project.root),
+        variant=script.variant,
+        language=script.language,
+        file=None if output is None else _path(output),
+        words=script.words,
+        seconds=round(script.seconds, 3),
+        counts=script.counts,
+        scenes=[
+            {
+                "scene": scene.id,
+                "type": scene.type,
+                "chapter": scene.chapter,
+                "beats": [
+                    {
+                        "beat": beat.id,
+                        "voice": beat.voice,
+                        "speaker": beat.speaker,
+                        "text": beat.text,
+                        "spoken": beat.spoken,
+                        "words": beat.words,
+                        "seconds": round(beat.seconds, 3),
+                        "seconds_from": "estimated" if beat.state == "missing" else "recorded",
+                        "state": beat.state,
+                        "text_changed": beat.text_changed,
+                        "copy_of": beat.copy_of,
+                    }
+                    for beat in scene.beats
+                ],
+            }
+            for scene in script.scenes if scene.beats
+        ],
+    )
+
+
+def script_apply_document(project: Project, page: Path, comparison: PageComparison, applied: AppliedTexts) -> dict[str, Any]:
+    """The ``vidgen script --apply FILE --json`` document: :func:`script_comparison_document` with the
+    project as it was, then the beats written and not written (``ok`` false when there is one of those)."""
+    return {
+        **script_comparison_document(project, page, comparison),
+        "ok": not applied.not_written,
+        "action": "apply",
+        **_applied_texts(applied),
+    }
+
+
+def _applied_texts(applied: AppliedTexts) -> dict[str, Any]:
+    """The beats' texts written into the project's files and those not written."""
+    return {
+        "written": [{**dataclasses.asdict(text), "file": _path(text.file)} for text in applied.written],
+        "files": [_path(file) for file in applied.files],
+        "not_written": [{**dataclasses.asdict(text), "file": _path(text.file)} for text in applied.not_written],
+        "tts_characters": applied.characters,
+        "record_again": list(applied.record_again),
+        "stale_translations": [{"variant": stale.variant, "file": _path(stale.file), "beats": list(stale.beats)} for stale in applied.stale],
+    }
+
+
+def script_comparison_document(project: Project, page: Path, comparison: PageComparison) -> dict[str, Any]:
+    """The ``vidgen script --compare FILE --json`` document: every beat's text on the edited ``page``
+    against the project's, the most characters to voice again, and the text of no beat."""
+    return envelope(
+        "script",
+        True,
+        action="compare",
+        project=_path(project.root),
+        variant=project.variant,
+        file=_path(page),
+        beats=[dataclasses.asdict(edit) for edit in comparison.beats],
+        characters=comparison.characters,
+        ignored=[dataclasses.asdict(ignored) for ignored in comparison.ignored],
     )
 
 
@@ -445,10 +610,11 @@ def imagegen_document(
     with its scenes, prompt sent, provider, model, size (OpenRouter: aspect ratio and
     resolution), estimated cost and what it is based on, notes and problems (OpenRouter: options
     the model ignores or refuses), the total estimate, the cost the provider reported in a run,
-    the pictures generated (none in a dry run) and up to date, and the orphaned pictures."""
+    the kept reply a picture is stored from, the copy kept of the picture it replaced, the pictures generated (none in a dry run) and up to date, and the orphaned pictures."""
     total, unknown = plan.cost
     images = []
     for r in plan.todo:
+        kept = plan.kept.get(r.key)
         quote = plan.quote(r)
         images.append(
             {
@@ -464,8 +630,10 @@ def imagegen_document(
                 "format": r.format,
                 "quality": r.quality,
                 "seed": r.seed,
-                "estimated_cost": quote.cost,
-                "price_basis": quote.basis,
+                "estimated_cost": quote.cost if kept is None else 0.0,
+                "price_basis": quote.basis if kept is None else "paid already",
+                "kept_reply": _path(kept.path) if kept is not None else None,
+                "kept_copy": _path(plan.kept_copies[r.key]) if r.key in plan.kept_copies else None,
                 "notes": list(plan.notes.get(r.key, [])),
                 "problems": list(plan.problems.get(r.key, [])),
                 "path": _path(r.path),
@@ -508,6 +676,36 @@ def list_scenes_document(project: Project | None, warnings: Iterable[Mapping[str
         actions=[action_type_json(entry) for entry in registry.all_actions()],
         overlays=[overlay_type_json(entry) for entry in registry.all_overlays()],
     )
+
+
+#: What ``vidgen list-scenes --search`` says when no scene type matches.
+NO_SCENE_TYPE_HINT = "no scene type matches every word; try fewer or other words, or --brief for all of them"
+
+
+def brief_scenes_document(project: Project | None, search: str | None) -> dict[str, Any]:
+    """The ``vidgen list-scenes --brief`` / ``--search`` JSON document: names and purposes only."""
+    from vidgen.describe import brief_scene_types
+
+    found = brief_scene_types(search)
+    return envelope(
+        "list-scenes",
+        True,
+        project=None if project is None else _path(project.root),
+        search=search,
+        scene_types=found,
+        hint=None if found else NO_SCENE_TYPE_HINT,
+    )
+
+
+def scene_type_document(project: Project | None, name: str) -> dict[str, Any]:
+    """The ``vidgen list-scenes --type NAME`` JSON document: that type's full entry and its YAML
+    ``example``."""
+    from vidgen import registry
+    from vidgen.describe import scene_type_json
+    from vidgen.gallery import scene_type_example
+
+    entry = {**scene_type_json(registry.get(name)), "example": scene_type_example(name, project)}
+    return envelope("list-scenes", True, project=None if project is None else _path(project.root), scene_types=[entry])
 
 
 # ----- list-themes -------------------------------------------------------------------------------
@@ -869,6 +1067,46 @@ def listen_page_document(result: Any, warnings: Iterable[Mapping[str, Any]] = ()
 # ----- render ------------------------------------------------------------------------------------
 
 
+def _joined_scenes(result: RenderResult | OnlyResult) -> list[dict[str, Any]]:
+    """The ``scenes`` of a render's document: each scene of the video it joined."""
+    return [
+        {
+            "id": scene["id"],
+            "type": scene["type"],
+            "status": "rendered" if scene["id"] in result.rendered else "reused",
+            **({"stale": True} if scene["id"] in result.stale else {}),
+            "start": scene["start"],
+            "duration": scene["duration"],
+            "render_seconds": result.render_seconds.get(scene["id"]),
+            "beats": [{"id": b["id"], "start": b["start"], "end": b["end"]} for b in scene["beats"]],
+        }
+        for scene in result.timings["scenes"]
+    ]
+
+
+def render_only_document(project: Project, result: OnlyResult, preview: bool, elapsed: float) -> dict[str, Any]:
+    """The ``vidgen render --only --json`` document: the video of the scenes asked for."""
+    timings = result.timings
+    return envelope(
+        "render",
+        True,
+        [warning(message, scene) for scene, message in result.warnings],
+        project=_path(project.root),
+        variant=project.variant,
+        preview=preview,
+        draft=project.draft,
+        audio=timings["audio"],
+        format=timings["format"],
+        only=[scene["id"] for scene in timings["scenes"]],
+        outputs={"video": _path(result.output)},
+        duration=result.duration,
+        elapsed=round(elapsed, 3),
+        mix=timings.get("mix"),
+        scenes=_joined_scenes(result),
+        changed_during_render=result.changed_during_render,
+    )
+
+
 def render_document(
     project: Project,
     result: RenderResult,
@@ -880,18 +1118,6 @@ def render_document(
     clips, free on its disk and deleted in this run)."""
     timings = result.timings
     worker_warnings = [warning(message, scene) for scene, message in result.warnings]
-    scenes = [
-        {
-            "id": scene["id"],
-            "type": scene["type"],
-            "status": "rendered" if scene["id"] in result.rendered else "reused",
-            "start": scene["start"],
-            "duration": scene["duration"],
-            "render_seconds": result.render_seconds.get(scene["id"]),
-            "beats": [{"id": b["id"], "start": b["start"], "end": b["end"]} for b in scene["beats"]],
-        }
-        for scene in timings["scenes"]
-    ]
     return envelope(
         "render",
         True,
@@ -914,11 +1140,43 @@ def render_document(
         duration=result.duration,
         elapsed=round(elapsed, 3),
         mix=timings.get("mix"),
+        encode=timings.get("encode"),
         chapters=timings.get("chapters", []),
-        scenes=scenes,
+        scenes=_joined_scenes(result),
+        changed_during_render=result.changed_during_render,
         disk=None if result.disk is None else {
             "build": result.disk.total, "frames_clips": result.disk.frames_clips, "free": result.disk.free, "removed": result.removed,
         },
+    )
+
+
+def total_seconds(plan: Sequence[ScenePlan]) -> float | None:
+    """Roughly how long the scenes to render now take one after the other; ``None`` when one is unknown."""
+    seconds = [scene.seconds for scene in plan if scene.status == "render"]
+    known = [value for value in seconds if value is not None]
+    return round(sum(known), 1) if len(known) == len(seconds) else None
+
+
+def render_plan_document(
+    project: Project, plan: Sequence[ScenePlan], join_changes: list[str] | None, preview: bool, audio: bool, elapsed: float
+) -> dict[str, Any]:
+    """The ``vidgen render --dry-run --json`` document: what a render would do with each scene, and what
+    changed of all that the join adds to them (``None``: unknown)."""
+    fmt = project.render_format(preview)
+    return envelope(
+        "render",
+        True,
+        project=_path(project.root),
+        variant=project.variant,
+        preview=preview,
+        draft=project.draft,
+        dry_run=True,
+        audio=audio,
+        format={"width": fmt.width, "height": fmt.height, "fps": fmt.fps},
+        scenes=[dataclasses.asdict(scene) for scene in plan],
+        total_seconds=total_seconds(plan),
+        join_changes=join_changes,
+        elapsed=round(elapsed, 3),
     )
 
 
@@ -985,6 +1243,7 @@ def thumbnail_document(
         width=result.width,
         height=result.height,
         bytes=result.bytes,
+        kept_edit=result.kept_edit,
         jpeg=None if result.jpeg is None else _path(result.jpeg),
         jpeg_bytes=result.jpeg_bytes,
         small=_path(result.small),
@@ -993,6 +1252,27 @@ def thumbnail_document(
         rendered=result.rendered,
         elapsed=round(elapsed, 3),
     )
+
+
+def publish_document(project: Project, result: PublishResult, warnings: Iterable[Mapping[str, Any]] = ()) -> dict[str, Any]:
+    """The ``vidgen publish --json`` document: the file, its texts and the ``checks``
+    (``{name, status, message}``); ``ok`` is false (exit code 1) when a check is an error."""
+    doc = envelope(
+        "publish",
+        not result.failed,
+        warnings,
+        project=_path(project.root),
+        variant=project.variant,
+        file=_path(result.path),
+        title=result.texts.title,
+        description=result.texts.description,
+        tags=result.texts.tags,
+        checks=[check.to_json() for check in result.checks],
+    )
+    if result.failed:
+        errors = [f"{check.name}: {check.message}" for check in result.checks if check.status == "error"]
+        doc["error"] = error_json("error", f"not ready to upload: {'; '.join(errors)}")
+    return doc
 
 
 def translate_template_document(project: Project, result: TemplateResult, warnings: Iterable[Mapping[str, Any]] = ()) -> dict[str, Any]:
@@ -1009,20 +1289,24 @@ def translate_template_document(project: Project, result: TemplateResult, warnin
         rel=result.rel,
         language=result.language,
         linked=result.linked,
+        new_variant=result.new_variant,
+        variants_entry=result.variants_entry,
         texts=result.total,
         translated=s.translated,
         untranslated=s.untranslated,
         stale=s.stale,
         moved=s.moved,
         obsolete=s.obsolete,
+        removed=s.removed,
         dropped=s.dropped,
         references=result.references,
     )
 
 
 def translation_json(project: Project) -> dict[str, Any] | None:
-    """``{file, language, applied, stale, unknown, untranslated}`` of the project's translation
-    file (key lists except ``applied``, a count), or ``None`` without one."""
+    """``{file, language, applied, moved, reworded, stale, unknown, clashing, untranslated}`` of the
+    project's translation file (``applied`` a count, ``moved`` key -> key in the file, ``reworded``
+    a list of objects, the others key lists), or ``None`` without one."""
     report = project.translation
     if report is None:
         return None
@@ -1030,8 +1314,11 @@ def translation_json(project: Project) -> dict[str, Any] | None:
         "file": report.file,
         "language": report.language,
         "applied": len(report.applied),
+        "moved": dict(report.moved),
+        "reworded": [{"key": key, **change._asdict()} for key, change in report.reworded.items()],
         "stale": list(report.stale),
         "unknown": list(report.unknown),
+        "clashing": list(report.clashing),
         "untranslated": list(report.untranslated),
     }
 
@@ -1064,6 +1351,154 @@ def export_document(
         within_budget=result.within_budget,
         attempts=result.attempts,
         elapsed=round(elapsed, 3),
+    )
+
+
+def at_document(project: Project, look: FilmLook, preview: bool) -> dict[str, Any]:
+    """The ``vidgen at --json`` document: the film and what it shows at each time."""
+    return envelope(
+        "at",
+        True,
+        project=_path(project.root),
+        variant=project.variant,
+        preview=preview,
+        video=_path(look.video),
+        duration=look.duration,
+        fps=look.fps,
+        moments=[
+            {**dataclasses.asdict(m), "picture": _path(m.picture), "sheet": _path(m.sheet) if m.sheet is not None else None}
+            for m in look.moments
+        ],
+    )
+
+
+def review_document(project: Project, page: ReviewPage, preview: bool, warnings: Iterable[Mapping[str, Any]] = ()) -> dict[str, Any]:
+    """The ``vidgen review --json`` document: the page and the video it plays."""
+    return envelope(
+        "review",
+        True,
+        [*warnings, *(warning(message, scene) for scene, message in page.warnings)],
+        project=_path(project.root),
+        variant=project.variant,
+        preview=preview,
+        animatic=page.animatic,
+        path=_path(page.path),
+        bytes=page.bytes,
+        source=_path(page.video),
+        embedded=page.embedded,
+        duration=page.duration,
+        scenes=page.scenes,
+        beats=page.beats,
+    )
+
+
+def player_document(project: Project, page: PlayerPage, preview: bool) -> dict[str, Any]:
+    """The ``vidgen player --json`` document: the page and the video it plays."""
+    return envelope(
+        "player",
+        True,
+        project=_path(project.root),
+        variant=project.variant,
+        preview=preview,
+        path=_path(page.path),
+        bytes=page.bytes,
+        source=_path(page.video),
+        embedded=page.embedded,
+        duration=page.duration,
+        scenes=page.scenes,
+        beats=page.beats,
+        chapters=page.chapters,
+        quizzes=page.quizzes,
+    )
+
+
+def review_notes_document(
+    project: Project,
+    file: Path,
+    notes: ReviewNotes,
+    checked: Sequence[CheckedNote],
+    preview: bool,
+    applied: AppliedTexts | None = None,
+    warnings: Iterable[Mapping[str, Any]] = (),
+) -> dict[str, Any]:
+    """The ``vidgen review --notes FILE --json`` document: each note and what it is about now; with
+    ``--apply`` also the beats written and not written (``ok`` false when there is one of those)."""
+    from vidgen.review import NOTES_CAUTION
+
+    return envelope(
+        "review",
+        applied is None or not applied.not_written,
+        warnings,
+        project=_path(project.root),
+        variant=project.variant,
+        preview=preview,
+        animatic=notes.animatic,
+        file=_path(file),
+        caution=NOTES_CAUTION,
+        notes=[
+            {
+                "status": entry.status,
+                "scene": entry.note.scene,
+                "beat": entry.note.beat,
+                "offset": entry.note.offset,
+                "time": entry.time,
+                "text": entry.note.text,
+                "current_text": entry.current_text,
+                "reviewed_text": entry.note.beat_text,
+                "reviewed_time": entry.note.time,
+                "new_text": entry.note.new_text,
+                "is_applied": entry.is_applied,
+            }
+            for entry in checked
+        ],
+        **(_applied_texts(applied) if applied is not None else {}),
+    )
+
+
+def subtitles_document(
+    project: Project, variant: str, result: SubtitlesResult, preview: bool, warnings: Iterable[Mapping[str, Any]] = ()
+) -> dict[str, Any]:
+    """The ``vidgen subtitles --json`` document: the files, the video they are for and the ids of
+    the beats without a current translation or changed since the render."""
+    return envelope(
+        "subtitles",
+        True,
+        warnings,
+        project=_path(project.root),
+        variant=variant,
+        preview=preview,
+        srt=_path(result.srt),
+        vtt=_path(result.vtt),
+        source=_path(result.source),
+        language=result.language,
+        cues=result.cues,
+        untranslated=result.untranslated,
+        stale=result.stale,
+        outdated=result.outdated,
+    )
+
+
+def dub_track_document(
+    project: Project, variant: str, result: DubTrackResult, preview: bool, warnings: Iterable[Mapping[str, Any]] = ()
+) -> dict[str, Any]:
+    """The ``vidgen dub-track --json`` document: the file, the video it is for, the beats that play
+    faster than recorded or are cut, and those without a current translation or changed since the render."""
+    return envelope(
+        "dub-track",
+        True,
+        warnings,
+        project=_path(project.root),
+        variant=variant,
+        preview=preview,
+        file=_path(result.file),
+        source=_path(result.source),
+        language=result.language,
+        seconds=round(result.seconds, 3),
+        speeds=[{"beat": beat_id, "speed": speed} for beat_id, speed in result.speeds.items()],
+        cut=result.cut,
+        untranslated=result.untranslated,
+        stale=result.stale,
+        outdated=result.outdated,
     )
 
 
@@ -1124,6 +1559,30 @@ def slides_document(project: Project, result: SlidesResult, elapsed: float, warn
         reused=deck.reused,
         elapsed=round(elapsed, 3),
         slides=_deck_slides(deck),
+    )
+
+
+def article_document(project: Project, result: ArticleResult, elapsed: float) -> dict[str, Any]:
+    """The ``vidgen article --json`` document: the page and what is on it."""
+    deck, article = result.deck, result.article
+    return envelope(
+        "article",
+        True,
+        [warning(message, scene) for scene, message in deck.warnings],
+        project=_path(project.root),
+        variant=project.variant,
+        language=project.config.language,
+        output_format=result.page_format,
+        preview=deck.preview,
+        path=_path(result.path),
+        files_dir=None if result.files_dir is None else _path(result.files_dir),
+        pictures=result.pictures,
+        words=article.words,
+        video_url=article.video_url,
+        time_links=bool(article.time_links),
+        rendered=deck.rendered,
+        reused=deck.reused,
+        elapsed=round(elapsed, 3),
     )
 
 
@@ -1198,10 +1657,28 @@ def still_document(result: StillResult, elapsed: float) -> dict[str, Any]:
     )
 
 
+def _changes_json(changes: StoryboardChanges) -> dict[str, Any]:
+    def place(still: SheetStill) -> dict[str, Any]:
+        return {"scene": still.scene_id, "beat": still.beat_id, "k": still.k, "mid": still.mid}
+
+    return {
+        "baseline": changes.baseline,
+        "compared": changes.compared,
+        "changed": [
+            {**place(c.still), "n": c.still.n, "share": c.share, "before": _path(c.before), "after": _path(c.still.path)}
+            for c in changes.changed
+        ],
+        "new": [{**place(still), "path": _path(still.path)} for still in changes.new],
+        "removed": [place(still) for still in changes.removed],
+        "uncompared": changes.uncompared,
+    }
+
+
 def storyboard_document(
     project: Project, result: StoryboardResult, elapsed: float, warnings: Iterable[Mapping[str, Any]] = ()
 ) -> dict[str, Any]:
-    """The ``vidgen storyboard --json`` document: every sheet page with the stills it shows."""
+    """The ``vidgen storyboard --json`` document: every sheet page with the stills it shows, and with
+    ``--changes`` what differs from the last storyboard."""
     worker_warnings = [warning(message, scene) for scene, message in result.warnings]
     sheets = [
         {
@@ -1244,6 +1721,7 @@ def storyboard_document(
         reused=result.reused,
         elapsed=round(elapsed, 3),
         sheets=sheets,
+        changes=None if result.changes is None else _changes_json(result.changes),
     )
 
 

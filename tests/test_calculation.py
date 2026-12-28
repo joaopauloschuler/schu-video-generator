@@ -42,6 +42,14 @@ def test_params_work_the_calculation() -> None:
     assert worked.symbols["r"].tex == "r" and worked.symbols["M_sun"].tex == r"M_{\odot}"
 
 
+def test_log_warns_once_per_calculation(caplog: pytest.LogCaptureFixture) -> None:
+    p = params(symbols=[{"name": "x", "value": "2.0"}],
+               calculations=[{"name": "y", "expr": "log(x) + log(2*x)"}, {"name": "z", "expr": "ln(x) + log10(x)"}])
+    assert cls().validate_project(p, None) == []
+    (message,) = [r.getMessage() for r in caplog.records if "natural logarithm" in r.getMessage()]
+    assert message.startswith("calculations[1] (y)") and "log10(x)" in message
+
+
 @pytest.mark.parametrize(
     ("p", "message"),
     [

@@ -26,6 +26,7 @@ from __future__ import annotations
 
 import difflib
 import hashlib
+import io
 import json
 import re
 import subprocess
@@ -33,6 +34,7 @@ import tempfile
 import time
 import urllib.error
 import urllib.parse
+import wave
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
 from functools import lru_cache
@@ -59,6 +61,7 @@ from vidgen.imagegen.openrouter import (
     read_api_key,
 )
 from vidgen.tts import prosody
+from vidgen.tts.audio_reply import is_markup
 
 API_URL = f"{API_BASE}/audio/speech"
 #: Every text-to-speech model with ``supported_voices`` and list ``pricing`` (public).
@@ -316,17 +319,20 @@ def policy_message(model: str, zdr: Callable[..., list[str] | None] | None = Non
 
 
 def audio_kind(data: bytes, content_type: str | None, requested: str) -> str:
-    """``mp3``, ``wav``, ``pcm`` or ``unknown`` for a response body (its first bytes, then its
-    ``Content-Type``, then the format asked for)."""
-    if data[:3] == b"ID3" or (len(data) > 1 and data[0] == 0xFF and data[1] & 0xE0 == 0xE0):
+    """``mp3``, ``wav``, ``pcm`` or ``unknown`` for a response body: by an ID3 or WAV header, then
+    a PCM ``Content-Type`` (samples can look like an MP3 frame), then an MP3 frame, then the
+    other ``Content-Type``s, then the format asked for."""
+    if data[:3] == b"ID3":
         return "mp3"
     if data[:4] == b"RIFF" and data[8:12] == b"WAVE":
         return "wav"
-    kind = (content_type or "").lower()
-    if data.lstrip()[:1] in (b"{", b"<"):
+    if is_markup(data):
         return "unknown"
+    kind = (content_type or "").lower()
     if "pcm" in kind or "l16" in kind:
         return "pcm"
+    if len(data) > 1 and data[0] == 0xFF and data[1] & 0xE6 == 0xE2:   # sync bits and Layer III: not FF FF, the sample -1
+        return "mp3"
     if "mpeg" in kind or "mp3" in kind:
         return "mp3"
     return "pcm" if requested == "pcm" and not kind.startswith(("text/", "application/")) else "unknown"
@@ -358,17 +364,26 @@ def convert_to_mp3(
         return target.read_bytes()
 
 
-def as_mp3(data: bytes, content_type: str | None, requested: str, ffmpeg: str | None = None) -> bytes:
-    """The response audio as MP3: MP3 kept as sent, WAV and raw PCM (16-bit mono) converted."""
+def as_wav(data: bytes, content_type: str | None, requested: str) -> bytes | None:
+    """The response audio as WAV: WAV as sent, raw PCM (16-bit mono) with a header; ``None`` for
+    MP3, which needs no conversion. An empty or unreadable response raises."""
     kind = audio_kind(data, content_type, requested)
     if kind == "mp3":
-        return data
+        return None
     if kind == "wav":
-        return convert_to_mp3(data, [], ffmpeg)
+        if len(data.partition(b"data")[2]) <= 4:   # nothing after the data chunk's size
+            raise VidgenError("OpenRouter returned an empty audio stream")
+        return data
     if kind == "pcm":
         if len(data) < 2:
             raise VidgenError("OpenRouter returned an empty audio stream")
-        return convert_to_mp3(data, ["-f", "s16le", "-ar", str(pcm_rate(content_type)), "-ac", "1"], ffmpeg)
+        target = io.BytesIO()
+        with wave.open(target, "wb") as wav:
+            wav.setnchannels(1)
+            wav.setsampwidth(2)
+            wav.setframerate(pcm_rate(content_type))
+            wav.writeframes(data[: len(data) // 2 * 2])
+        return target.getvalue()
     preview = data[:200].decode("utf-8", errors="replace").strip()
     raise VidgenError(f"OpenRouter returned no audio schu-video-generator can read ({content_type or 'no content type'}): {preview}")
 
@@ -402,20 +417,58 @@ def _pcm_only_error(message: str) -> bool:
 # ----- the provider -------------------------------------------------------------------------------
 
 
+def _spec_key(spec: dict[str, Any], text: str) -> str:
+    head = json.dumps(spec, sort_keys=True, ensure_ascii=False)
+    return hashlib.sha1(f"{head}|{text}".encode("utf-8")).hexdigest()
+
+
+class _PlainSpeech:
+    """``provider``'s speech before its emotion is applied, hashed as the voice without an emotion.
+    Requests go through ``provider``, which counts them."""
+
+    name = "openrouter"
+
+    def __init__(self, provider: OpenRouterTTSProvider) -> None:
+        self._provider = provider
+
+    def cache_key(self, text: str) -> str:
+        """The provider's hash without the emotion."""
+        return _spec_key({key: value for key, value in self._provider.spec().items() if key != "emotion"}, text)
+
+    def matches(self, text: str, stored: str) -> bool:
+        """True if a stored hash is this speech's for ``text``."""
+        return stored.strip() == self.cache_key(text)
+
+    def check_credentials(self) -> None:
+        """The provider's check."""
+        self._provider.check_credentials()
+
+    def synthesize(self, text: str, previous_text: str | None = None, next_text: str | None = None) -> bytes:
+        """The model's speech for ``text`` as MP3."""
+        return self.request_speech(text)
+
+    def request_speech(self, text: str, keep: Callable[[bytes], None] | None = None) -> bytes:
+        """The provider's :meth:`~OpenRouterTTSProvider.request_speech`."""
+        return self._provider.request_speech(text, keep)
+
+
 class OpenRouterTTSProvider:
     """Synthesise speech with one OpenRouter TTS voice configuration (model, voice, instructions,
     speed). Neighbouring beats are not sent (the API has no context fields) and no character
     timings come back.
 
-    ``retries`` transient failures (HTTP 429 / 5xx / 524 / 529, timeouts, dropped connections)
-    are retried with exponential backoff (``backoff * 2**attempt`` seconds, or ``Retry-After``,
-    capped at ``max_wait``). ``sleep``, ``zdr`` (TTS models with a ZDR endpoint, for the
+    ``retries`` transient failures (HTTP 429 / 5xx / 529, OpenRouter not reached) are retried
+    with exponential backoff (``backoff * 2**attempt`` seconds, or ``Retry-After``, capped at
+    ``max_wait``); a request that was sent and got no answer is sent again once, with a warning
+    (it may be billed twice). ``sleep``, ``zdr`` (TTS models with a ZDR endpoint, for the
     data-policy message) and ``ffmpeg`` are injectable for tests. ``generations`` collects the
     ``X-Generation-Id`` of each request (for :meth:`reported_cost`; ``sleep`` also paces its
     waits).
     """
 
     name = "openrouter"
+    #: What :meth:`apply` adds to stored speech (shown by ``vidgen tts``).
+    applies = "emotion"
 
     def __init__(
         self,
@@ -498,8 +551,7 @@ class OpenRouterTTSProvider:
 
     def cache_key(self, text: str) -> str:
         """sha1 of ``json(spec, sorted keys) | text``."""
-        head = json.dumps(self.spec(), sort_keys=True, ensure_ascii=False)
-        return hashlib.sha1(f"{head}|{text}".encode("utf-8")).hexdigest()
+        return _spec_key(self.spec(), text)
 
     def matches(self, text: str, stored: str) -> bool:
         """True if a stored hash says the audio for ``text`` is up to date."""
@@ -529,10 +581,40 @@ class OpenRouterTTSProvider:
         """Raise :class:`VidgenError` with setup instructions if ``OPENROUTER_API_KEY`` is unset."""
         read_api_key("tts")
 
+    def check_ffmpeg(self) -> None:
+        """Raise :class:`VidgenError` when a request is known to need ffmpeg afterwards (a model
+        that returns PCM, an emotion applied to the audio) and it is missing."""
+        from vidgen.render.ffmpeg import find_ffmpeg
+
+        if self._ffmpeg is None and (self._pcm or self.keeps_dry_speech):
+            find_ffmpeg()
+
+    @property
+    def keeps_dry_speech(self) -> bool:
+        """Whether the emotion is applied to the audio after the request (a model without
+        instructions): ``vidgen tts`` then keeps the paid speech of :attr:`inner` first."""
+        return self.emotion is not None and not self.takes_instructions
+
+    @property
+    def inner(self) -> _PlainSpeech:
+        """The speech :meth:`apply` starts from (only with :attr:`keeps_dry_speech`)."""
+        return _PlainSpeech(self)
+
+    def apply(self, audio: bytes) -> bytes:
+        """``audio`` (:attr:`inner`'s) with the emotion (only with :attr:`keeps_dry_speech`)."""
+        assert self.emotion is not None
+        return with_prosody(audio, self.emotion, self._ffmpeg)
+
     def synthesize(self, text: str, previous_text: str | None = None, next_text: str | None = None) -> bytes:
         """MP3 bytes for ``text`` (neighbours are not sent: the API has no context fields), with
         the emotion applied to the audio on a model without instructions (:func:`with_prosody`).
         Raises :class:`VidgenError` on any failure."""
+        speech = self.request_speech(text)
+        return self.apply(speech) if self.keeps_dry_speech else speech
+
+    def request_speech(self, text: str, keep: Callable[[bytes], None] | None = None) -> bytes:
+        """The model's own speech for ``text`` as MP3 (one paid request). Speech that has to be
+        converted goes to ``keep`` first, as WAV: the conversion can fail."""
         try:
             data, headers = self._send(text)
         except VidgenError as exc:
@@ -547,10 +629,12 @@ class OpenRouterTTSProvider:
         generation = headers.get("x-generation-id")
         if generation:
             self.generations.append(generation.strip())
-        mp3 = as_mp3(data, headers.get("content-type"), self.response_format, self._ffmpeg)
-        if self.emotion is not None and not self.takes_instructions:
-            return with_prosody(mp3, self.emotion, self._ffmpeg)
-        return mp3
+        wav = as_wav(data, headers.get("content-type"), self.response_format)
+        if wav is None:
+            return data
+        if keep is not None:
+            keep(wav)
+        return convert_to_mp3(wav, [], self._ffmpeg)
 
     def _send(self, text: str) -> tuple[bytes, dict[str, str]]:
         key = read_api_key("tts")
@@ -560,7 +644,7 @@ class OpenRouterTTSProvider:
         got: dict[str, str] = {}
         data = httpapi.post_with_retries(
             API_URL, json.dumps(self.request_body(text)).encode("utf-8"), headers=headers, service=SERVICE, secret=key,
-            timeout=self.timeout, retries=self.retries, backoff=self.backoff, max_wait=self.max_wait, sleep=self._sleep,
+            timeout=self.timeout, retries=self.retries, resends=1, backoff=self.backoff, max_wait=self.max_wait, sleep=self._sleep,
             transient=lambda status, body: status in TRANSIENT_STATUS, response_headers=got,
         )
         return data, got

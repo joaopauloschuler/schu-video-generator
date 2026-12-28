@@ -23,10 +23,12 @@ narration track (no Manim sound mixing involved).
 from __future__ import annotations
 
 import difflib
+import hashlib
 import io
 import logging
 import math
 import re
+import struct
 import wave
 import zlib
 from collections.abc import Callable, Mapping, Sequence
@@ -70,6 +72,8 @@ AUTO_ACTION_SFX: dict[str, tuple[str, float, dict[str, float]]] = {
     "reveal": ("pop", -3.0, {}),
     "highlight": ("tick", -3.0, {}),
     "callout": ("click", -2.0, {}),
+    "mark_as": ("tick", -3.0, {}),
+    "connect": ("tick", -3.0, {}),
     "zoom": ("whoosh", -6.0, {"duration": 0.5}),
     "transform": ("swoosh", -6.0, {}),
 }
@@ -1178,9 +1182,16 @@ def unknown_sound_message(name: str, names: Sequence[str]) -> str:
 
 def config_problems(config: VideoConfig, root: Path | None) -> list[tuple[str, str]]:
     """``(location, message)`` problems of the scenes' ``sfx:`` lists (unknown sounds, params
-    that do not fit; the cues' structure is checked by the config model)."""
+    that do not fit; the cues' structure is checked by the config model) and of the project's sound
+    files that cannot be read, whatever plays them (a cue, a sting, an action)."""
+    from vidgen.media_check import read_audio
+
     library = SoundLibrary(root)
     found: list[tuple[str, str]] = []
+    for path in library.custom.values():
+        _, problem = read_audio(path)
+        if problem is not None:
+            found.append(((PROJECT_SFX_DIR / path.name).as_posix(), f"cannot read the sound: {problem} (or delete the file if nothing plays it)"))
     for i, scene in enumerate(config.scenes):
         for k, cue in enumerate(scene.sfx):
             for key, message in library.problems(cue.sound, cue.params.model_dump(exclude_none=True)):
@@ -1435,19 +1446,76 @@ def read_wav(path: Path) -> np.ndarray:
     return (data.reshape(-1, channels) / 32768).astype(np.float32)
 
 
-def wav_bytes(samples: np.ndarray) -> bytes:
-    """Float samples (mono ``(n,)`` or ``(n, c)``, 48 kHz) as the bytes of a 16-bit PCM WAV file."""
+def _pcm(samples: np.ndarray) -> tuple[bytes, int]:
+    """Float samples (mono ``(n,)`` or ``(n, c)``) as 16-bit PCM, and the number of channels."""
     x = samples.reshape(len(samples), -1)
+    return np.clip(np.round(x * 32767), -32768, 32767).astype("<i2").tobytes(), x.shape[1]
+
+
+def _pcm_wav(pcm: bytes, channels: int) -> bytes:
+    """16-bit PCM at 48 kHz as the bytes of a WAV file."""
     buffer = io.BytesIO()
     with wave.open(buffer, "wb") as out:
-        out.setnchannels(x.shape[1])
+        out.setnchannels(channels)
         out.setsampwidth(2)
         out.setframerate(RATE)
-        out.writeframes(np.clip(np.round(x * 32767), -32768, 32767).astype("<i2").tobytes())
+        out.writeframes(pcm)
     return buffer.getvalue()
 
 
-def write_wav(path: Path, samples: np.ndarray) -> None:
-    """Write float samples (mono ``(n,)`` or ``(n, c)``, 48 kHz) as a 16-bit PCM WAV."""
+def wav_bytes(samples: np.ndarray) -> bytes:
+    """Float samples (mono ``(n,)`` or ``(n, c)``, 48 kHz) as the bytes of a 16-bit PCM WAV file."""
+    return _pcm_wav(*_pcm(samples))
+
+
+#: The software name (``ISFT``) in a WAV that ``vidgen music render`` wrote.
+_RENDER_TOOL = b"vidgen music render"
+
+
+def _riff_chunk(name: bytes, payload: bytes) -> bytes:
+    return name + struct.pack("<I", len(payload)) + payload + b"\0" * (len(payload) % 2)
+
+
+def _render_mark(pcm: bytes) -> bytes:
+    """The ``LIST``/``INFO`` chunk that marks a render: the tool and the SHA-256 of its samples."""
+    digest = b"sha256:" + hashlib.sha256(pcm).hexdigest().encode("ascii")
+    return _riff_chunk(b"LIST", b"INFO" + _riff_chunk(b"ISFT", _RENDER_TOOL + b"\0") + _riff_chunk(b"ICMT", digest + b"\0"))
+
+
+def _marked_wav(pcm: bytes, channels: int) -> bytes:
+    """:func:`_pcm_wav` with :func:`_render_mark` after the samples."""
+    wav = _pcm_wav(pcm, channels) + _render_mark(pcm)
+    return wav[:4] + struct.pack("<I", len(wav) - 8) + wav[8:]
+
+
+def is_own_render(path: Path) -> bool:
+    """Whether ``path`` is a WAV exactly as :func:`write_wav` with ``mark`` wrote it. ``False``
+    for a file without the mark, changed since (samples, header or added chunks) or unreadable."""
+    try:
+        with path.open("rb") as file:
+            file.seek(-len(_render_mark(b"")), io.SEEK_END)
+            if _RENDER_TOOL not in file.read():   # a long recording is not read whole
+                return False
+        content = path.read_bytes()
+        with wave.open(io.BytesIO(content), "rb") as src:
+            channels, pcm = src.getnchannels(), src.readframes(src.getnframes())
+    except (OSError, EOFError, wave.Error):
+        return False
+    return content == _marked_wav(pcm, channels)
+
+
+def faded(x: np.ndarray, fade_in: float, fade_out: float) -> np.ndarray:
+    """``x`` (``(n, c)``, 48 kHz) with raised-cosine fades of so many seconds at its ends, as a new array."""
+    y = x.copy()
+    for seconds, part in ((fade_in, slice(None, None)), (fade_out, slice(None, None, -1))):
+        m = min(int(seconds * RATE), len(y))
+        ramp = 0.5 - 0.5 * np.cos(np.pi * np.arange(m) / max(m, 1))
+        y[part][:m] *= ramp[:, None]
+    return y
+
+
+def write_wav(path: Path, samples: np.ndarray, *, mark: bool = False) -> None:
+    """Write float samples (mono ``(n,)`` or ``(n, c)``, 48 kHz) as a 16-bit PCM WAV; ``mark``:
+    marked as vidgen's own render (:func:`is_own_render`)."""
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_bytes(wav_bytes(samples))
+    path.write_bytes(_marked_wav(*_pcm(samples)) if mark else wav_bytes(samples))

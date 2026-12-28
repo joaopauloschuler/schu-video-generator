@@ -12,6 +12,8 @@ beat are reused), then joins them with ffmpeg alone, no Manim:
 - the audio of the video as ``vidgen render`` makes it (:func:`vidgen.render.pipeline.prepare_join`:
   narration, sound effects, music, ambience, mixed and normalised);
 - :func:`vidgen.render.ffmpeg.join_stills`: the concat demuxer with a duration per still.
+
+Its combined timings are kept (:func:`last_animatic_timings`) for ``vidgen review --animatic``.
 """
 
 from __future__ import annotations
@@ -28,7 +30,8 @@ from PIL import Image, ImageDraw
 
 from vidgen.config import FormatConfig
 from vidgen.errors import VidgenError
-from vidgen.fileio import write_bytes_atomic
+from vidgen.fileio import write_bytes_atomic, write_text_atomic
+from vidgen.output_guard import refuse_overwriting_sources
 from vidgen.project import Project
 from vidgen.subtitles import Cue
 
@@ -146,8 +149,8 @@ def draw_captions(image: Image.Image, texts: Sequence[str]) -> Image.Image:
 class AnimaticResult:
     """What :func:`make_animatic` made: the MP4 ``output``, its length, format, whether it has
     audio and drawn captions, the ``holds`` (without the caption cuts), the scenes rendered for
-    their stills and those reused, the workers' ``(scene_id, message)`` warnings and the mix
-    report (``None`` without audio)."""
+    their stills and those reused, the workers' ``(scene_id, message)`` warnings, the mix
+    report (``None`` without audio) and the combined ``timings`` (as for a rendered video)."""
 
     output: Path
     duration: float
@@ -159,11 +162,32 @@ class AnimaticResult:
     reused: list[str] = field(default_factory=list)
     warnings: list[tuple[str, str]] = field(default_factory=list)
     mix: dict[str, Any] | None = None
+    timings: dict[str, Any] = field(default_factory=dict)
 
 
 def animatic_dir(project: Project) -> Path:
     """``<preview render_dir>/animatic``: the animatic's captioned stills, tracks and lists."""
     return project.render_dir(True) / "animatic"
+
+
+def _timings_file(project: Project) -> Path:
+    return animatic_dir(project) / "timings.json"
+
+
+def last_animatic_timings(project: Project) -> dict[str, Any] | None:
+    """The combined timings of the animatic made last; ``None`` when there is none. :class:`VidgenError`
+    when another config of the folder made it, or the file is damaged."""
+    file = _timings_file(project)
+    if not file.is_file():
+        return None
+    try:
+        timings = json.loads(file.read_text(encoding="utf-8"))
+        maker = timings["config"]
+    except (OSError, ValueError, KeyError, TypeError):
+        raise VidgenError(f"{file}, the record of the animatic, is damaged; make the animatic again") from None
+    if maker != project.config_file.name:
+        raise VidgenError(f"the animatic made last in {file.parent} is of {maker}, not of {project.config_file.name}")
+    return timings
 
 
 def captions_default(project: Project) -> bool:
@@ -219,15 +243,17 @@ def make_animatic(project: Project, *, no_audio: bool = False, captions: bool | 
     """
     from vidgen import extensions
     from vidgen.render import ffmpeg as ff
-    from vidgen.render.pipeline import SceneRuns, audio_language, prepare_join, render_scenes, video_cues
+    from vidgen.render.pipeline import SceneRuns, add_reused_warnings, audio_language, prepare_join, render_scenes, video_cues
     from vidgen.storyboard import stills_current
 
     if jobs < 1:
         raise VidgenError("--jobs must be at least 1")
+    refuse_overwriting_sources(project, [project.animatic_path()])
     known = [s.id for s in project.config.scenes]
     to_render = [sid for sid in known if not stills_current(project, True, sid, None)]
     # current stills mean the scenes were checked when they were rendered from this config
     runs = render_scenes(project, True, to_render, jobs=jobs, frames=1) if to_render else SceneRuns()
+    add_reused_warnings(project, True, runs, known)
     ffmpeg = ff.find_ffmpeg()
     fmt = project.render_format(True)
     work = animatic_dir(project)
@@ -257,6 +283,7 @@ def make_animatic(project: Project, *, no_audio: bool = False, captions: bool | 
             mix=parts.mix,
             language=audio_language(project),
         )
+    write_text_atomic(_timings_file(project), json.dumps({**timings, "config": project.config_file.name}, indent=2))
     return AnimaticResult(
         output=output,
         duration=timings["duration"],
@@ -268,4 +295,5 @@ def make_animatic(project: Project, *, no_audio: bool = False, captions: bool | 
         reused=[sid for sid in known if sid not in runs.rendered],
         warnings=runs.warnings,
         mix=timings.get("mix"),
+        timings=timings,
     )

@@ -63,6 +63,62 @@ def test_regex_entries_and_one_pass() -> None:
 
 
 @pytest.mark.parametrize(
+    ("entries", "text", "spoken"),
+    [
+        ({"GPU": "G"}, "使用GPU很快，GPU、GPU는 GPUのGPU", "使用G很快，G、G는 GのG"),
+        ({"GPU": "G"}, "GPUs很 GPU3很 很_GPU 는GPUs", "GPUs很 GPU3很 很_GPU 는GPUs"),
+        ({"重庆": "崇庆"}, "我在重庆工作", "我在崇庆工作"),
+        ({"データ": "D"}, "このデータを", "このDを"),
+        ({"行": "形"}, "银行不行", "银形不形"),
+        ({"行": "形", "银行": "银行"}, "银行不行", "银行不形"),   # the longer entry protects its word
+        ({"이": "I", "서울": "S"}, "이것 이 서울은 서울", "이것 I 서울은 S"),
+        ({"서울": PronunciationEntry(say="S", whole_word=False)}, "서울은", "S은"),
+        ({"gpu": PronunciationEntry(say="G", case_sensitive=False)}, "用GPU和Gpu는 GPUs", "用G和G는 GPUs"),
+        ({r"v(\d+)": PronunciationEntry(say=r"version \1", regex=True)}, "用v3很快 v4는 av5很 v6b", "用version 3很快 version 4는 av5很 v6b"),
+        ({"C++": "C plus"}, "用C++写 aC++", "用C plus写 aC++"),
+        ({"မြန်မာ": "X"}, "ကျွန်တော်မြန်မာစကားပြောတယ်", "ကျွန်တော်Xစကားပြောတယ်"),   # Burmese: words end in a mark, no spaces
+    ],
+)
+def test_whole_words_in_scripts_with_few_or_no_spaces(entries: dict[str, Any], text: str, spoken: str) -> None:
+    assert rules(entries).say(text) == spoken
+
+
+@pytest.mark.parametrize("is_regex", [False, True])
+@pytest.mark.parametrize(
+    ("term", "text", "spoken"),
+    [
+        ("कल", "यह कला है। कल मिलेंगे, कल।", "यह कला है। X मिलेंगे, X।"),
+        ("कला", "कलाकार की कला", "कलाकार की X"),                      # the term ends in a vowel sign
+        ("ला", "कला ला", "कला X"),
+        ("कल है", "कल है।", "X।"),
+        ("கல", "கலை கல", "கலை X"),
+        ("cafe", "cafe\u0301 cafe", "cafe\u0301 X"),
+        ("cafe\u0301", "cafe\u0301s cafe\u0301", "cafe\u0301s X"),
+        ("محمد", "محمد\u064c محمد", "محمد\u064c X"),
+        ("か", "か\u3099", "X\u3099"),                                 # kana and Han take a mark or a variant selector
+        ("葛", "葛\U000e0100", "X\U000e0100"),
+        ("GPU", "か\u3099GPU は GPU는 使用GPU很快", "か\u3099X は X는 使用X很快"),
+        ("1", "1\ufe0f\u20e3", "X\ufe0f\u20e3"),
+    ],
+)
+def test_vowel_signs_and_accents_belong_to_the_word(term: str, text: str, spoken: str, is_regex: bool) -> None:
+    assert rules({term: PronunciationEntry(say="X", regex=is_regex)}).say(text) == spoken
+
+
+@pytest.mark.parametrize("term", ["K-Phi-3", "GPU", "é", "C++", ".md", "New York"])
+@pytest.mark.parametrize("is_regex", [False, True])
+def test_whole_words_in_latin_text_need_a_non_word_character(term: str, is_regex: bool) -> None:
+    import re
+
+    text = "K-Phi-3's GPU, GPUs _GPU GPU_ 3GPU (GPU) “GPU” ΩGPU GPUд é été caf\u00e9 é. C++ C++x aC++ a.md .md New York's New Yorker"
+    start = r"(?<!\w)" if is_regex or re.match(r"\w", term) else ""
+    end = r"(?!\w)" if is_regex or re.search(r"\w$", term) else ""
+    expected = [m.span() for m in re.finditer(start + re.escape(term) + end, text)]
+    rule = compile_rule(re.escape(term) if is_regex else term, PronunciationEntry(say="x", regex=is_regex))
+    assert expected and [m.span() for m in rule.pattern.finditer(text)] == expected
+
+
+@pytest.mark.parametrize(
     ("entries", "message"),
     [
         ({r"v(\d": {"say": "x", "regex": True}}, "not a valid regular expression"),
@@ -128,6 +184,39 @@ def test_srt_keeps_the_written_text_timed_by_the_spoken(tmp_path: Path) -> None:
     assert second.start == pytest.approx(spoken.index("It") * 0.1)
 
 
+def _stored(project: Project, beat_id: str, start: float) -> str:
+    """A 6 s MP3 of ``beat_id`` with stored times: a character every 0.1 s from ``start``, which no
+    estimate gives; returns the spoken text."""
+    spoken = project.spoken(project.beat(beat_id)).spoken
+    mp3 = tone(project.audio_dir / f"{beat_id}.mp3", 0.0, 6.0, 0.0)
+    write_alignment(project.audio_dir, beat_id, spoken, mp3.read_bytes(), alignment_of(spoken, start=start))
+    return spoken
+
+
+def test_video_cues_use_the_stored_times_of_a_line_with_an_emotion_tag(make_project) -> None:
+    from vidgen.render.pipeline import video_cues
+
+    text = "This is small. It saves memory on every layer of the model, which is a lot."
+    scene = narrated("a", text)
+    scene["beats"][0]["emotion"] = "sad"
+    project = Project.load(make_project(minimal_config(scenes=[scene], voice={"model_id": "eleven_v3"})))
+    spoken = _stored(project, "a_b1", 0.0)
+    assert spoken.startswith("[")
+    cues = video_cues(project, {"scenes": [{"beats": [{"id": "a_b1", "text": text, "start": 0.0, "end": 6.0}]}]})
+    assert " ".join(c.text.replace("\n", " ") for c in cues) == text
+    assert next(c for c in cues if c.text.startswith("It")).start == pytest.approx(spoken.index("It") * 0.1)
+
+
+def test_directing_uses_the_stored_times_of_the_spoken_words(make_project) -> None:
+    from vidgen.cartoon.directing import _beat_words
+
+    project = Project.load(make_project(minimal_config(scenes=[narrated("a", "K-Phi-3 is *small*.")], pronunciation=KPHI)))
+    spoken = _stored(project, "a_b1", 2.0)
+    seconds, words = _beat_words(project, project.beat("a_b1"))
+    assert seconds == pytest.approx(6.0) and [w.text for w in words] == ["K-Phi-3", "is", "*small*."]
+    assert [w.start for w in words] == pytest.approx([2.0, 2.0 + spoken.index("is") * 0.1, 2.0 + spoken.index("small") * 0.1])
+
+
 @pytest.mark.slow
 def test_karaoke_captions_highlight_the_written_word_while_it_is_said(make_project) -> None:
     project = load(make_project, [narrated("a", "K-Phi-3 is small.")], [{"type": "captions", "style": "karaoke"}], pronunciation=KPHI)
@@ -162,7 +251,7 @@ def test_tts_sends_the_spoken_text_and_hashes_it(make_project, api: FakeAPI, cap
     assert [s.state for s in tts.audio_status(Project.load(root))] == ["ok", "stale", "stale"]
     assert run(root, "--dry-run") == 0
     out = capsys.readouterr().out
-    assert "would generate a_b2.mp3 (17 chars)\n    says: plane words here." in out
+    assert "would generate a_b2.mp3 (17 chars): what the voice says changed\n    says: plane words here." in out
     assert "a_b1" not in out and "dry run: 2 beat(s) to generate, 36 characters; 1 up to date" in out
     assert run(root) == 0
     assert api.texts()[3:] == ["plane words here.", "Another plane beat."]
@@ -284,6 +373,24 @@ def test_lint_counts_the_spoken_words() -> None:
     assert timing_rules.spoken_words(said) == 6
 
 
+@pytest.mark.parametrize("interrupt", [False, True])
+def test_talked_over_uses_the_stored_times_of_the_spoken_words(make_project, interrupt: bool) -> None:
+    from vidgen.lint.run import _timing_findings
+    from vidgen.render.worker import scene_activity_path
+
+    project = Project.load(make_project(minimal_config(scenes=[narrated("a", "Now small K-Phi-3.", "Stop.")], pronunciation=KPHI)))
+    spoken = _stored(project, "a_b1", 0.0)
+    said_at = spoken.index("kay") * 0.1
+    follower = said_at - 0.1   # the last word is still to come (an estimate over the 6 s starts it later)
+    line = {"id": "a_b1", "start": 0.0, "end": follower if interrupt else 6.0, "busy": 0.0, "source": "audio", "text": "Now small K-Phi-3."}
+    reply = {"id": "a_b2", "start": follower, "end": 8.0, "busy": 0.0, "source": "estimate", "text": "Stop.", "overlap": 6.0 - follower, "interrupt": interrupt}
+    path = scene_activity_path(project, True, "a")
+    path.parent.mkdir(parents=True)
+    path.write_text(json.dumps({"fps": 5, "pad": 0.4, "beats": [line, reply], "plays": []}), encoding="utf-8")
+    (finding,), _ = _timing_findings(project, True, "a", 0.0, ["talked_over"], {})
+    assert '"K-Phi-3."' in finding.message and finding.value == 1 and finding.time == pytest.approx(said_at)
+
+
 def test_render_fingerprint(make_project) -> None:
     plain = Project.load(make_project(config(), folder="plain"))
     said = Project.load(make_project(config(pronunciation=KPHI), folder="said"))
@@ -292,7 +399,8 @@ def test_render_fingerprint(make_project) -> None:
     with_captions = {"overlays": [{"type": "captions"}]}
     plain = Project.load(make_project(config(**with_captions), folder="plain2"))
     said = Project.load(make_project(config(pronunciation=KPHI, **with_captions), folder="said2"))
-    assert scene_fingerprint(plain, "b") != scene_fingerprint(said, "b")   # captions' word times change
+    changed = {sid for sid in ("a", "b") if scene_fingerprint(plain, sid) != scene_fingerprint(said, sid)}
+    assert changed == {"a"}   # captions' word times change where the term is said
 
 
 def test_the_documented_example_does_what_the_docs_say() -> None:

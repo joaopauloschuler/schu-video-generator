@@ -236,7 +236,7 @@ class Cell(CellExpression, CellTraffic, NarratedScene):
     mid_still_actions = frozenset({"zoom_to", "motor_walk", "endocytosis", "exocytosis", "transcribe", "export", "translate", "to_golgi", "secrete"})
 
     class Params(SceneParams):
-        title: TranslatableStr = ""
+        title: TranslatableWords = ""
         """Title (in the header band at the top)."""
         cell: CellBody = Field(default_factory=CellBody)
         """The cell: 'animal', 'plant', 'bacterium' or {kind, size (µm or '20 um'), aspect, gram, capsule, wall, plasmodesmata}."""

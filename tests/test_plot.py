@@ -3,7 +3,9 @@ project with units in its headers, targets and legends, and tiny renders in 16:9
 
 from __future__ import annotations
 
+import math
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -37,6 +39,8 @@ def test_inline_series_forms() -> None:
     (panel,) = p.resolve()
     a, b = panel.series
     assert a.xs == [0, 1, 2] and a.ys[1] != a.ys[1] and b.xs == [0, 2]   # null is a gap (nan)
+    with pytest.raises(Exception, match="finite number"):   # a gap is written null
+        params(series=[{"name": "a", "x": [0, 1, 2], "y": [1, math.nan, 3]}])
     assert panel.x.label == "" and panel.y.scale == "linear"
 
 
@@ -92,6 +96,14 @@ def test_a_csv_in_the_project_gives_columns_and_units(make_project) -> None:
     assert [p.message for p in project_problems(project)] == []
     (panel,) = cls().validate_params(good).resolve(project)
     assert (panel.x.label, panel.x.unit, panel.y.label, panel.y.unit) == ("time", "d", "activity", "Bq")
+
+    (root / "assets" / "decay.csv").write_text(DECAY_CSV, encoding="utf-8-sig")   # Excel's "CSV UTF-8"
+    assert [p.message for p in project_problems(project)] == []
+    (root / "assets" / "decay.csv").write_text(DECAY_CSV + "# größe\n", encoding="cp1252")
+    line = DECAY_CSV.count("\n") + 1
+    assert [p.message for p in project_problems(project)] == [
+        f'assets/decay.csv: not UTF-8 text (line {line}); save it as UTF-8 (Excel: "CSV UTF-8")']
+    (root / "assets" / "decay.csv").write_text(DECAY_CSV, encoding="utf-8")
 
     def problem(p: dict[str, Any]) -> str:
         found = [m.message for m in project_problems(Project.load(make_project(minimal_config(scenes=[scene(p)], narration=NARRATION))))]
@@ -165,6 +177,15 @@ def test_errors_histograms_and_fits_resolve() -> None:
     assert list(hs.y_err[0]) == pytest.approx([1, 2**0.5, 3**0.5, 2**0.5, 1])
     (pfit,) = h.resolve().fits
     assert pfit.discrete and pfit.result.params[0] == pytest.approx(3.0) and pfit.lines()[0] == "μ = 3.0 ± 0.6"
+    # range cuts a distribution's raw values: the steps and the residuals stay inside it
+    counts = {"name": "h", "values": [0, 1, 1, 2, 2, 2, 3, 3, 3, 4, 4, 5, 6], "bins": "integers"}
+    (cut,) = params(series=[counts], fits=[{"series": "h", "model": "poisson", "range": [1, 4], "residuals": True}]).resolve().fits
+    assert cut.result.extra["n"] == 10 and (cut.lo, cut.hi) == (1, 4) and list(cls()._residuals(cut)[0]) == [1, 2, 3, 4]
+    lay = SimpleNamespace(x=SimpleNamespace(lo=-1.0, hi=7.0))
+    assert cls()._curve_points(cls(), cut, lay)[0] == [0.5, 1.5, 1.5, 2.5, 2.5, 3.5, 3.5, 4.5]
+    waits = {"name": "h", "values": [0.2, 0.4, 0.9, 1.1, 1.6, 2.3, 3.4, 5.2], "bins": [0, 1, 2, 3, 4, 5, 6]}
+    (cut,) = params(series=[waits], fits=[{"series": "h", "model": "exponential", "range": [0.3, 10], "residuals": True}]).resolve().fits
+    assert list(cls()._residuals(cut)[0]) == [1.5, 2.5, 3.5, 4.5, 5.5]   # not the bin the limit goes through
     dens = params(series=[{"name": "h", "values": [1, 2, 2, 3, 3, 3], "bins": [0.5, 1.5, 3.5], "density": True}])
     assert dens.resolve()[0].y.label == "density"
     with pytest.raises(ValidationError, match=r"fits\[1\] \(power fit\): a power fit needs positive x values"):

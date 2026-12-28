@@ -132,7 +132,7 @@ def test_unknown_type_suggests_close_matches(builtins_loaded: None) -> None:
     assert "unknown scene type 'text_crd'" in message
     assert "did you mean 'text_card'" in message
     assert message.endswith(f"(known types: {', '.join(sorted(registry.names()))})")
-    assert "known types: 3d, bar_chart, branching, branching_pie, bullets, " in message and "text_card, timeline, title, video_clip, web)" in message
+    assert "known types: 3d, bar_chart, box_plot, branching, branching_pie, bullets, " in message and "text_card, timeline, title, video_clip, waterfall, web)" in message
 
 
 def test_snapshot_restore_and_isolated() -> None:

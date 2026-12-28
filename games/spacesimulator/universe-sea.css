@@ -1,0 +1,54 @@
+#cityHUD:not([data-view=sea]) :is(.seaInfo,.seaActions,.seaDialog),
+#cityHUD[data-view=sea] :is(.cityTitle,.cityGroup,#cityFocus,#watchPort,[data-city-view=elevator]),
+#cityHUD[data-frame] :is(.seaInfo,.seaActions) { display:none }
+#seaDive { justify-self:start; margin-top:4px }
+.seaInfo { display:grid; gap:4px; font-weight:600; max-width:330px }
+.seaInfo strong { font-size:clamp(23px,2.6vw,40px); letter-spacing:-.04em; line-height:1.1 }
+.seaInfo :is(.overline,span:last-child),#seaReturn { color:var(--cyan) }
+.seaActions,.seaReply { display:flex; gap:6px; align-items:flex-start }
+#cityHUD[data-view=sea] .cityTools { display:grid; gap:6px }
+#cityHUD[data-view=sea]:not([data-frame]) .cityFoot {
+  display:flex;
+  justify-content:flex-end;
+  position:absolute;
+  right:0;
+  bottom:0;
+}
+#cityHUD[data-view=sea] .cityHint { max-width:calc(100% - 335px) }
+.seaDialog {
+  text-align:center;
+  background:#091e32ea;
+  border:var(--edge);
+  border-radius:11px;
+  padding:11px;
+}
+.seaDialog strong { display:block; margin-bottom:8px; color:var(--cyan) }
+.seaReply button { color:var(--amber); font:700 18px var(--mono); min-width:44px; flex:1 }
+#cityHUD[data-lit] .seaReply button { color:var(--cyan) }
+@media(max-width:810px), (max-height:550px) {
+  #cityHUD[data-view=sea] .cityHint { display:none }
+  .seaInfo { font-size:12px; gap:2px }
+  .seaInfo strong { font-size:21px }
+  .seaInfo .overline { letter-spacing:.65px; font-size:10px }
+  .seaDialog { font-size:12px; padding:7px }
+  .seaDialog strong { margin-bottom:5px }
+  #cityHUD[data-view=sea] button,#seaDive { padding-inline:7px; font-size:13px }
+  #cityHUD[data-view=sea] .seaReply button { font-size:16px }
+}
+@media(max-width:710px) and (min-height:551px), (max-width:565px) {
+  .seaActions { display:grid; width:110px }
+  #cityHUD[data-view=sea] #fieldCamera { width:110px }
+  #cityHUD[data-view=sea] .cityPad { justify-content:center }
+  #cityHUD[data-view=sea]:not([data-frame]) .cityFoot { position:static; justify-content:center }
+}
+@media(max-height:550px) {
+  #cityHUD[data-view=sea] .cityTools { gap:3px; max-width:55vw }
+  #cityHUD[data-view=sea] button,#seaDive { min-height:30px }
+  .seaActions { flex-wrap:wrap; justify-content:end; gap:4px }
+  #cityHUD[data-view=sea] .cityPad button,.seaReply button { min-width:34px }
+}
+@media(max-height:550px) and (max-width:565px) {
+  .seaActions { display:flex; width:auto }
+  #cityHUD[data-view=sea] .cityHead { position:absolute; inset:0 0 auto }
+  #cityHUD[data-view=sea] .cityPad { justify-content:flex-start }
+}

@@ -1,7 +1,7 @@
 """``icon_grid``: icons with labels in a grid, revealed beat by beat."""
 
 import math
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from typing import Any, Literal, NamedTuple
 
 import numpy as np
@@ -9,6 +9,7 @@ import numpy as np
 from vidgen.api import *
 
 from .actions import dim_to
+from .baselines import text_baseline
 
 
 class _Plan(NamedTuple):
@@ -28,14 +29,28 @@ class _Plan(NamedTuple):
     score: tuple[bool, float]
 
 
+def labelled_index(ref: int | str, labels: Sequence[str], where: str) -> int:
+    """Index of the item ``ref`` names: an index from 0, or one of ``labels`` that no other item
+    has. ``where`` is the param the ``ValueError`` names."""
+    if isinstance(ref, int):
+        if not 0 <= ref < len(labels):
+            raise ValueError(f"{where}: index {ref} out of range (0..{len(labels) - 1})")
+        return ref
+    matches = [i for i, label in enumerate(labels) if label == ref]
+    if len(matches) != 1:
+        problem = "is not one of the labels" if not matches else "names several items; use an index"
+        raise ValueError(f"{where}: {ref!r} {problem}")
+    return matches[0]
+
+
 class GridItem(SceneParams):
     """One cell of the grid: ``{icon, label, sublabel?}``."""
 
     icon: IconName
     """The icon (name or alias, see `vidgen list-icons`)."""
-    label: TranslatableStr
+    label: TranslatableWords = Field(min_length=1)
     """Short label under the icon (wrapped to the cell)."""
-    sublabel: TranslatableStr = ""
+    sublabel: TranslatableWords = ""
     """Optional second line, smaller and dimmer."""
 
 
@@ -64,7 +79,7 @@ class IconGrid(NarratedScene):
     class Params(SceneParams):
         items: list[GridItem] = Field(min_length=1, max_length=16)
         """The cells, {icon, label, sublabel?}, in reading order (2-12 look best)."""
-        heading: TranslatableStr = ""
+        heading: TranslatableWords = ""
         """Optional heading, shown with the first step."""
         columns: int | None = Field(default=None, ge=1, le=16)
         """Number of columns; default: chosen for the frame (grid_shape)."""
@@ -110,16 +125,7 @@ class IconGrid(NarratedScene):
 
         def item_index(self, ref: int | str, where: str = "item") -> int:
             """Index of the item ``ref`` names (0-based index or label)."""
-            n = len(self.items)
-            if isinstance(ref, int):
-                if not 0 <= ref < n:
-                    raise ValueError(f"{where}: index {ref} out of range (0..{n - 1})")
-                return ref
-            matches = [i for i, item in enumerate(self.items) if item.label == ref]
-            if len(matches) != 1:
-                problem = "is not one of the labels" if not matches else "names several items; use an index"
-                raise ValueError(f"{where}: {ref!r} {problem}")
-            return matches[0]
+            return labelled_index(ref, [item.label for item in self.items], where)
 
     #: Cell proportions (width / height) tried with :func:`grid_shape`: narrow cells for short
     #: labels, wide ones for long words; the shape whose layout keeps text and icons largest wins.
@@ -192,7 +198,7 @@ class IconGrid(NarratedScene):
         steps: list = [reveal_items(group, k == 0) for k, group in enumerate(order)]
         if p.highlight is not None:
             steps.append(self._focus(items, p.item_index(p.highlight)))
-        self.reveal(steps, fraction=0.7, cap=1.2)
+        self.reveal(steps, fraction=0.7, cap=1.2, closing=1 if p.highlight is not None else 0)
         self.finish()
 
     def item_colors(self) -> list[str]:
@@ -285,12 +291,12 @@ class IconGrid(NarratedScene):
             visual = self._visual(i, size, colors[i]).move_to(np.array([x, top - size / 2, 0.0]))
             label = plan.labels[i]
             # by baselines, so labels and sublabels line up across a row whatever letters they have
-            label.shift(np.array([x - label.get_x(), top - size - self.icon_gap - label_cap - _baseline(label[0]), 0.0]))
+            label.shift(np.array([x - label.get_x(), top - size - self.icon_gap - label_cap - text_baseline(label[0]), 0.0]))
             cell = VGroup(visual, label)
             sub = plan.subs[i]
             if sub is not None:
-                target = _baseline(label[-1]) - self._sub_gap(plan.label_size) - sub_cap
-                sub.shift(np.array([x - sub.get_x(), target - _baseline(sub[0]), 0.0]))
+                target = text_baseline(label[-1]) - self._sub_gap(plan.label_size) - sub_cap
+                sub.shift(np.array([x - sub.get_x(), target - text_baseline(sub[0]), 0.0]))
                 cell.add(sub)
             cells.append(cell)
         grid_group = VGroup(*cells)
@@ -333,9 +339,3 @@ class IconGrid(NarratedScene):
             return anims
 
         return build
-
-
-def _baseline(line: Mobject) -> float:
-    """Approximate baseline of a line of text: the median bottom of its glyphs."""
-    glyphs = [g for g in line.submobjects if g.has_points()] or [line]
-    return float(np.median([g.get_bottom()[1] for g in glyphs]))

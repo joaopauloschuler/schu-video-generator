@@ -8,14 +8,15 @@ import json
 import logging
 import math
 import os
-import re
 import shutil
 import sys
+import tempfile
 import time
 import traceback
 from collections import Counter
-from collections.abc import Callable, Iterator, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from contextlib import contextmanager, redirect_stdout
+from functools import partial
 from pathlib import Path
 from typing import Any, NoReturn
 
@@ -23,13 +24,18 @@ from pydantic import ValidationError
 
 from vidgen import __version__, jsonout
 from vidgen.colab import via_arg
-from vidgen.config import validation_problems
+from vidgen.config import preview_warnings
 from vidgen.describe import describe_params
-from vidgen.errors import Problem, VidgenError
-from vidgen.project import CONFIG_NAMES, Project, find_config_file
+from vidgen.errors import Interrupted, Problem, VidgenError
+from vidgen.includes import project_relative
+from vidgen.next_command import go_on_text, render_command, tts_command
+from vidgen.project import CONFIG_NAMES, CONFIG_SUFFIXES, Project, find_config_file
+from vidgen.registry import SceneType
 from vidgen.render.jobs import AUTO as AUTO_JOBS, PER_JOB_BYTES, JobsChoice, choose_jobs
-from vidgen.sheets import DEFAULT_WIDTH as DEFAULT_SHEET_WIDTH
+from vidgen.scene_checks import backdrop_problems, each_warning_once, reveals_problems, scene_file_problems, themed_params
+from vidgen.sheets import DEFAULT_WIDTH as DEFAULT_SHEET_WIDTH, parse_time
 from vidgen.theme import Theme
+from vidgen.validation import validation_problems
 
 TEMPLATES_DIR = Path(__file__).parent / "templates"
 #: Template files copied as ``.<name>`` by ``vidgen init``.
@@ -37,16 +43,13 @@ TEMPLATE_DOTFILES: tuple[str, ...] = ("gitignore",)
 #: Subcommands that accept ``--json``.
 JSON_COMMANDS: tuple[str, ...] = (
     "validate", "list-scenes", "list-themes", "list-icons", "list-sfx", "list-music", "list-pronunciation", "render", "schema", "storyboard", "lint",
-    "thumbnail", "export", "translate-template", "slides", "readback", "guide", "gallery", "plan",
+    "thumbnail", "export", "subtitles", "dub-track", "translate-template", "slides", "article", "review", "player", "readback", "guide", "gallery", "plan",
     "init", "tts", "imagegen", "character-sheet", "direct", "screenplay", "cast", "animatic", "music", "story", "shorts", "audio",
-    "generate", "motion", "parts", "space-page",
+    "generate", "motion", "at", "parts", "space-page", "publish", "narration", "script",
 )
 
 #: What a command function returns: an exit code, or (with ``--json``) the JSON document.
 CommandResult = int | dict[str, Any]
-
-#: ``validate_project`` messages start with the param they are about: ``"path: file not found"``.
-_PARAM_MESSAGE = re.compile(r"^([A-Za-z_][\w.\[\]]*): (.*)$", re.DOTALL)
 
 
 def _format_seconds(seconds: float) -> str:
@@ -88,18 +91,20 @@ def scaffold_project(target: Path, example: str = "minimal") -> None:
 
 
 def cmd_plan(args: argparse.Namespace) -> CommandResult:
-    """Write a draft project from a Markdown outline or a plain-text script."""
+    """Write a draft project from a Markdown outline, a plain-text script or a PowerPoint deck."""
     from vidgen.languages import normalize_language
     from vidgen.outline import parse_outline
     from vidgen.plan import PlanOptions, make_plan
     from vidgen.plan_yaml import write_plan
+    from vidgen.pptx_outline import DECK_SUFFIXES, Deck, read_deck
     from vidgen.presets import BUILTIN_PRESETS
 
     source = Path(args.input)
     if not source.is_file():
-        raise VidgenError(f"{source}: no such file (give a Markdown outline or a plain-text script)")
+        raise VidgenError(f"{source}: no such file (give a Markdown outline, a plain-text script or a PowerPoint deck)")
+    is_deck = source.suffix.lower() in DECK_SUFFIXES
     try:
-        text = source.read_text(encoding="utf-8-sig")
+        text = "" if is_deck else source.read_text(encoding="utf-8-sig")
     except (OSError, UnicodeDecodeError) as exc:
         raise VidgenError(f"{source}: cannot read it as UTF-8 text: {exc}") from None
     try:
@@ -110,18 +115,24 @@ def cmd_plan(args: argparse.Namespace) -> CommandResult:
         close = difflib.get_close_matches(args.preset, list(BUILTIN_PRESETS), n=1)
         hint = f"; did you mean '{close[0]}'?" if close else ""
         raise VidgenError(f"unknown theme preset '{args.preset}'{hint} (presets: {', '.join(BUILTIN_PRESETS)})")
-    blocks = parse_outline(text, plain=source.suffix.lower() in (".txt", ".text"))
-    if not blocks:
-        raise VidgenError(f"{source}: no text to plan from")
-    options = PlanOptions(
-        title=args.title,
-        default_title=source.stem.replace("_", " ").replace("-", " ").strip().capitalize() or "Untitled",
-        language=language,
-        base=source.resolve().parent,
-    )
-    plan = make_plan(blocks, options)
-    output = Path(args.output) if args.output else Path(source.stem)
-    result = write_plan(plan, output, fmt=args.format, preset=args.preset, source=source.name, force=args.force)
+    with tempfile.TemporaryDirectory(prefix="vidgen-plan-") as pictures:  # those inside a deck
+        if is_deck:
+            deck = read_deck(source, Path(pictures))
+        else:
+            deck = Deck(parse_outline(text, plain=source.suffix.lower() in (".txt", ".text")))
+        if not deck.blocks:
+            raise VidgenError(f"{source}: no text to plan from")
+        options = PlanOptions(
+            title=args.title,
+            default_title=source.stem.replace("_", " ").replace("-", " ").strip().capitalize() or "Untitled",
+            language=language,
+            base=Path(pictures) if is_deck else source.resolve().parent,
+            chapters=not is_deck,  # every slide would get a card
+        )
+        plan = make_plan(deck.blocks, options)
+        plan.notes.extend(deck.notes)
+        output = Path(args.output) if args.output else Path(source.stem)
+        result = write_plan(plan, output, fmt=args.format, preset=args.preset, source=source.name, force=args.force)
     project = Project.load(result.config)
     problems, _ = validate_all(project, keep_going=True)
     if args.json:
@@ -166,7 +177,7 @@ def cmd_screenplay(args: argparse.Namespace) -> CommandResult:
     output = Path(args.out) if args.out else Path(source.stem)
     cast, include = None, None
     if args.cast:
-        from vidgen.includes import project_relative, read_include_file
+        from vidgen.includes import read_include_file
 
         cast_file = Path(args.cast)
         if not cast_file.is_file():
@@ -210,8 +221,8 @@ def cmd_story(args: argparse.Namespace) -> CommandResult:
     """Draft a story cartoon project from a story in prose."""
     from vidgen import kokoro_voices
     from vidgen.fileio import write_text_atomic
-    from vidgen.plan_yaml import write_project
-    from vidgen.story_draft import DraftOptions, draft_story, report_markdown, story_yaml
+    from vidgen.plan_yaml import target_paths, write_project
+    from vidgen.story_draft import DraftOptions, draft_story, free_report_path, report_markdown, story_yaml
     from vidgen.story_text import read_story
 
     source = Path(args.input)
@@ -232,8 +243,11 @@ def cmd_story(args: argparse.Namespace) -> CommandResult:
     options = DraftOptions(style=args.style, fmt=args.format, narrator=args.narrator, default_title=title, seed=args.seed, audio=args.audio)
     draft = draft_story(story, options)
     output = Path(args.out) if args.out else Path(source.stem)
-    result = write_project(story_yaml(draft, source.name), output, force=args.force)
-    report = result.root / "story_draft.md"
+    root, config_file = target_paths(output)
+    if config_file.exists() and config_file.samefile(source):
+        raise VidgenError(f"{config_file} is the story itself; choose another --out")
+    report = free_report_path(root, source, args.force)
+    result = write_project(story_yaml(draft, source.name, report.name), output, force=args.force)
     write_text_atomic(report, report_markdown(draft, source.name, result.config.name))
     project = Project.load(result.config)
     problems, _ = validate_all(project, keep_going=True)
@@ -253,9 +267,9 @@ def cmd_story(args: argparse.Namespace) -> CommandResult:
     for problem in problems:
         print(f"problem: {problem}", file=sys.stderr)
     if args.audio:
-        print("next: read story_draft.md, then `vidgen validate`; `vidgen tts` when it reads well, then `vidgen render` (the .wav)")
+        print(f"next: read {report.name}, then `vidgen validate`; `vidgen tts` when it reads well, then `vidgen render` (the .wav)")
     else:
-        print("next: read story_draft.md, then `vidgen validate`, `vidgen storyboard`, `vidgen lint`; `vidgen tts` when it reads well")
+        print(f"next: read {report.name}, then `vidgen validate`, `vidgen storyboard`, `vidgen lint`; `vidgen tts` when it reads well")
     return 1 if problems else 0
 
 
@@ -283,7 +297,7 @@ def cmd_shorts(args: argparse.Namespace) -> CommandResult:
         return 0
     print(report_text(found))
     if written is not None:
-        print(f"wrote {written.file}" + (f"; {project.config_file.name} includes it" if written.config_changed else ""))
+        print(f"{'wrote' if written.file_changed else 'unchanged:'} {written.file}" + (f"; {project.config_file.name} includes it" if written.config_changed else ""))
         for backup in written.backups:
             print(f"  backup: {backup}")
         for problem in problems:
@@ -344,15 +358,17 @@ def project_problems(project: Project) -> list[Problem]:
     and runs the type's ``validate_project`` (e.g. missing asset files); checks the beats'
     ``actions`` (action names, options, targets of the scene) and the ``overlays`` (types,
     options, scene references); also checks the project's ``assets/icons``,
-    the sounds of the scenes' ``sfx:`` lists, the ``music:`` sources, the
+    the sounds of the scenes' ``sfx:`` lists and ``assets/sfx``, the ``music:`` sources, the narration MP3s, the
     ``soundfont:`` file, a designed
-    ``thumbnail:``'s icon, image, preset and background and the ``characters:`` colours,
+    ``thumbnail:``'s icon, image, highlight, preset and background and the ``characters:`` colours,
     SVG files and the shapes of their own poses, and the host's floor colour and a
-    scene's own ``host:`` on a type that draws none. Each problem points where its
+    scene's own ``host:`` on a type that draws none, the ``backdrop:`` pictures, an audio
+    file's cover, and that no render would overwrite a file the config names. Each problem points where its
     value is written: an ``include:`` file, a set.
     """
     from vidgen import extensions, registry
     from vidgen.actions import scene_actions
+    from vidgen.audio_encode import cover_problems
     from vidgen.carry import carry_problems
     from vidgen.cartoon.cast import character_color_problems, character_look_problems, character_pose_problems
     from vidgen.cartoon.host import host_color_problems
@@ -360,14 +376,18 @@ def project_problems(project: Project) -> list[Problem]:
     from vidgen.imagegen import imagegen_problems
     from vidgen.music import config_problems as music_problems
     from vidgen.videogen.shots import shot_problems
+    from vidgen.output_guard import overwrite_problems, possible_outputs
     from vidgen.overlays import overlay_problems
     from vidgen.clip_join import match_previous_problems
+    from vidgen.clip_pace import pace_problems
     from vidgen.sfx import config_problems as sfx_problems
+    from vidgen.sound_cues import config_problems as sound_name_problems
     from vidgen.soundfont import soundfont_problems
     from vidgen.thumbnail import thumbnail_problems
     from vidgen.terms import term_color_problems
     from vidgen.transitions import color_problems as transition_color_problems
     from vidgen.transitions import iris_problems
+    from vidgen.tts.cache import narration_problems
     from vidgen.voices import voice_color_problems
 
     problems: list[Problem] = []
@@ -391,19 +411,14 @@ def project_problems(project: Project) -> list[Problem]:
                     problems.append(Problem(f"scenes[{i}].beats", f"type '{scene.type}' {beat_problem}"))
                 if scene.host not in (None, False) and not entry.cls.takes_host:
                     problems.append(Problem(f"scenes[{i}].host", f"type '{scene.type}' draws no host (remove host: here; the video's host: skips it)"))
-                try:
-                    params = entry.cls.validate_params(scene.params, theme)
-                except ValidationError as exc:
-                    problems.extend(validation_problems(exc, ("scenes", i, "params"), entry.cls.params_model()))
-                    params = None
+                problems.extend(reveals_problems(i, scene, entry))
+                params, param_problems = themed_params(i, scene, entry, theme)
+                problems.extend(param_problems)
                 _, action_problems = scene_actions(scene.type, entry.cls, scene, params, theme)
                 problems.extend(Problem(f"scenes[{i}].{loc}", message) for loc, message in action_problems)
-                if params is None:
-                    continue
-                try:
-                    problems.extend(_param_problem(i, p) for p in _project_checks(entry, params, project))
-                except VidgenError as exc:
-                    problems.append(Problem(f"scenes[{i}]", str(exc)))
+                if params is not None:
+                    problems.extend(scene_file_problems(i, entry, params, project))
+                    problems.extend(backdrop_problems(i, scene, entry, params, project))
             problems.extend(overlay_problems(project, theme))
             problems.extend(voice_color_problems(project.config, theme))
             problems.extend(character_color_problems(project.config, theme))
@@ -415,10 +430,15 @@ def project_problems(project: Project) -> list[Problem]:
             problems.extend(iris_problems(project.config))
             problems.extend(carry_problems(project.config))
             problems.extend(match_previous_problems(project.config))
+            problems.extend(pace_problems(project.config))
             problems.extend(Problem(loc, message) for loc, message in sfx_problems(project.config, project.root))
+            problems.extend(Problem(loc, message) for loc, message in sound_name_problems(project.config, project.root))
             problems.extend(Problem(loc, message) for loc, message in music_problems(project.config, project.root))
             problems.extend(Problem(loc, message) for loc, message in soundfont_problems(project.config.soundfont, project.root))
+            problems.extend(narration_problems(project))
             problems.extend(thumbnail_problems(project, theme))
+            problems.extend(cover_problems(project))
+            problems.extend(overwrite_problems(project, possible_outputs(project)))
             problems.extend(Problem(loc, message) for loc, message in imagegen_problems(project))
             problems.extend(Problem(loc, message) for loc, message in shot_problems(project))
     except VidgenError as exc:
@@ -431,42 +451,19 @@ def check_project(project: Project) -> list[str]:
     return [str(p) for p in project_problems(project)]
 
 
-def _param_problem(index: int, message: str) -> Problem:
-    """A ``validate_project`` message (``"<param>: <text>"`` by convention) as a Problem."""
-    match = _PARAM_MESSAGE.match(message)
-    if match is None:
-        return Problem(f"scenes[{index}].params", message)
-    return Problem(f"scenes[{index}].params.{match[1]}", match[2])
-
-
-def _project_checks(entry: Any, params: Any, project: Project) -> list[str]:
-    """``entry.cls.validate_project(params, project)``; a scene type whose check raises or does
-    not return a list of strings becomes a :class:`VidgenError` naming the type and its file."""
-    where = f"validate_project of scene type '{entry.name}' ({entry.origin})"
-    try:
-        result = entry.cls.validate_project(params, project)
-    except VidgenError as exc:
-        raise VidgenError(f"{where} failed: {exc}") from None
-    except Exception as exc:
-        tb = exc.__traceback__.tb_next if exc.__traceback__ is not None else None
-        details = "".join(traceback.format_exception(type(exc), exc, tb)).rstrip()
-        raise VidgenError(f"{where} failed: {type(exc).__name__}: {exc}\n{details}") from None
-    if not isinstance(result, list) or not all(isinstance(p, str) for p in result):
-        raise VidgenError(f"{where} must return a list of strings, got {result!r}")
-    return result
-
-
+@each_warning_once()
 def validate_all(
     project: Project, keep_going: bool = False
 ) -> tuple[list[Problem], dict[str, Project | None]]:
     """Check ``project`` and every variant; returns the problems and the loaded variants.
 
-    Problems of a variant that equal the base config's are not repeated. A variant whose
-    config does not load raises its :class:`VidgenError`, or with ``keep_going`` adds its
-    problems and maps the variant to ``None``.
+    Problems and logged warnings of a variant that equal the base config's are not repeated. Each
+    problem has the line and the scene it is written in (:meth:`Project.located`).
+    A variant whose config does not load raises its :class:`VidgenError`, or with
+    ``keep_going`` adds its problems and maps the variant to ``None``.
     """
     base = project_problems(project)
-    problems = list(base)
+    problems = project.located(base)
     variants: dict[str, Project | None] = {}
     for name in project.config.variants:
         try:
@@ -478,7 +475,7 @@ def validate_all(
             problems.extend(exc.problems or [Problem("", str(exc), name)])
             continue
         variants[name] = variant
-        problems.extend(p.in_variant(name) for p in project_problems(variant) if p not in base)
+        problems.extend(p.in_variant(name) for p in variant.located(p for p in project_problems(variant) if p not in base))
     return problems, variants
 
 
@@ -496,6 +493,18 @@ def theme_warnings(project: Project) -> list[str]:
     return [f"theme contrast: {check}" for check in checks if not check.ok]
 
 
+def missing_font_warnings(project: Project) -> list[str]:
+    """One message per font family of the theme that is not installed; empty when the theme cannot
+    be resolved, as in :func:`theme_warnings`."""
+    from vidgen.fonts import missing_font_message
+    from vidgen.render.fingerprint import missing_theme_fonts
+
+    try:
+        return [missing_font_message(family, project.root) for family in missing_theme_fonts(project)]
+    except VidgenError:
+        return []
+
+
 def pronunciation_warnings(project: Project) -> list[str]:
     """``pronunciation:`` entries that match no beat, never apply or collide;
     built-in entries are not reported."""
@@ -506,10 +515,12 @@ def pronunciation_warnings(project: Project) -> list[str]:
 
 def validate_warnings(project: Project) -> list[str]:
     """What ``vidgen validate`` warns about (not problems): :func:`theme_warnings`,
+    :func:`missing_font_warnings`,
     :func:`pronunciation_warnings`, named voices no beat uses and transitions that hold the
     scene before them longer, carries through a transition that moves them,
     a YouTube chapter list YouTube would ignore, texts a translation file leaves in
-    the source language and base pronunciations kept in another language, generated
+    the source language, words to highlight on the thumbnail that lack a translation and base
+    pronunciations kept in another language, generated
     pictures not made yet and prompts asking for words in a picture, OpenRouter TTS models
     and voices not in the bundled list and ``timestamps`` it cannot honour, and SVG
     characters' unavailable actions and part warnings, parts the characters' own
@@ -517,37 +528,57 @@ def validate_warnings(project: Project) -> list[str]:
     character that lacks the parts they need, front views asked of SVG characters,
     a host speaking only in its own voice without one, lines that overlap a
     line of their own voice, dubbed voices that lose their kind or merge and
-    composed music without the ``music`` extra or the SoundFont, and a Short that is not
-    vertical or longer than its ``max_seconds``, ``3d`` scenes without Playwright or
-    its Chromium, and ``.woff2`` files in the project's ``fonts/`` folder, which vidgen does not read."""
+    composed music without the ``music`` extra or the SoundFont, a cut that leaves out the scene of
+    the thumbnail, a Short that is not vertical or longer than its ``max_seconds``, a planned length outside
+    ``length:`` or an MP3 it cannot be planned with, ``3d`` scenes without Playwright or its Chromium,
+    ``.woff2`` files in the project's ``fonts/`` folder, which vidgen does not read,
+    emoji left out of on-screen texts, formulas and other marks drawn as written, narration the voice would read literally, text YAML drops as a comment, unused ``vars``, a
+    ``preview`` of another shape than the ``format``, redacted files shown elsewhere and generated takes made for another shot."""
     from vidgen.carry import carry_warnings
-    from vidgen.cuts import shorts_warnings
+    from vidgen.cuts import cut_warnings, shorts_warnings
     from vidgen.cartoon.cast import acting_warnings, character_look_warnings, character_pose_warnings, front_view_warnings, shared_voice_warnings
     from vidgen.cartoon.host import host_warnings
     from vidgen.chapter_export import chapter_warnings
     from vidgen.dubbing import dub_warnings
+    from vidgen.drawable import emoji_warnings
     from vidgen.fonts import font_warnings
     from vidgen.imagegen import imagegen_warnings
+    from vidgen.inline_marks import mark_warnings
     from vidgen.music import music_warnings
     from vidgen.music_pieces import piece_warnings
+    from vidgen.narration_text import narration_text_warnings
     from vidgen.overlap import overlap_warnings
     from vidgen.browser.chromium import install_warnings
+    from vidgen.redact import redact_warnings
+    from vidgen.thumbnail import thumbnail_warnings
     from vidgen.transitions import transition_warnings
-    from vidgen.translation import language_warnings, translation_warnings
+    from vidgen.translation import has_own_translations, language_warnings, translation_warnings, untranslated_warnings
     from vidgen.tts import tts_warnings
+    from vidgen.variables import variable_warnings
+    from vidgen.video_length import length_warnings
     from vidgen.voices import voice_warnings
+    from vidgen.videogen.take_moves import take_warnings
+    from vidgen.word_anchors import word_anchor_warnings
+    from vidgen.yaml_comments import yaml_comment_warnings
 
     return (
-        theme_warnings(project)
+        yaml_comment_warnings(project)
+        + variable_warnings(project)
+        + preview_warnings(project.config)
+        + theme_warnings(project)
+        + missing_font_warnings(project)
         + font_warnings(project.root)
         + pronunciation_warnings(project)
+        + narration_text_warnings(project)
         + voice_warnings(project.config, project.origins)
         + tts_warnings(project)
         + transition_warnings(project)
         + carry_warnings(project.config)
         + chapter_warnings(project)
         + translation_warnings(project)
+        + ([] if has_own_translations(project) else untranslated_warnings(project))   # its own file: warned about above
         + language_warnings(project)
+        + thumbnail_warnings(project)
         + imagegen_warnings(project)
         + character_look_warnings(project.config, project.root)
         + character_pose_warnings(project.config, project.root)
@@ -556,17 +587,26 @@ def validate_warnings(project: Project) -> list[str]:
         + front_view_warnings(project.config)
         + host_warnings(project.config)
         + overlap_warnings(project.config)
+        + word_anchor_warnings(project)
         + dub_warnings(project)
         + music_warnings(project.config)
         + piece_warnings(project.config, project.root)
+        + cut_warnings(project)
         + shorts_warnings(project)
+        + length_warnings(project)
         + install_warnings(project)
+        + emoji_warnings(project)
+        + mark_warnings(project)
+        + redact_warnings(project)
+        + take_warnings(project)
     )
 
 
 def log_validate_warnings(project: Project, variants: dict[str, Project | None]) -> None:
     """Log :func:`validate_warnings` of ``project`` and of every loaded variant (a variant's
-    warning that equals the base config's is not repeated)."""
+    warning that equals the base config's is not repeated), then those about files."""
+    from vidgen.translated_files import last_film_warnings
+
     log = logging.getLogger("vidgen")
     base = validate_warnings(project)
     for message in base:
@@ -576,6 +616,42 @@ def log_validate_warnings(project: Project, variants: dict[str, Project | None])
             for message in validate_warnings(variant):
                 if message not in base:
                     log.warning("[%s] %s", name, message)
+    for message in variant_path_warnings(project, variants) + shared_output_warnings(project) + last_film_warnings(project):
+        log.warning(message)
+
+
+def shared_output_warnings(project: Project) -> list[str]:
+    """One warning for each other config in the project folder that writes the same video."""
+    video = project_relative(project.base_output_path(), project.root)
+    return [
+        f"{other} writes the same {video} as {project.config_file.name}: vidgen render refuses to replace the video of one "
+        f"with that of the other; {project.own_name_advice(other)}"
+        for other in project.configs_sharing_output()
+    ]
+
+
+def variant_path_warnings(project: Project, variants: dict[str, Project | None]) -> list[str]:
+    """One warning for each pair of the video and its loaded ``variants`` whose renders write the
+    same video or build folder (letter case ignored, as Windows and macOS do)."""
+    warnings: list[str] = []
+    seen: list[tuple[str | None, dict[str, tuple[Path, str]]]] = []
+    for name, loaded in ((None, project), *variants.items()):
+        if loaded is None:
+            continue
+        written = {str(path).casefold(): (path, render) for path, render in loaded.written_paths().items()}
+        for other, others in seen:
+            shared = next((key for key in written if key in others), None)
+            if shared is None:
+                continue
+            path, (other_path, render) = written[shared][0], others[shared]
+            shown = path.relative_to(project.root).as_posix() if path.is_relative_to(project.root) else str(path)
+            warnings.append(
+                f"variant '{name}' writes {shown}, which the {render} of {'the video' if other is None else f'variant {other!r}'} also writes"
+                + ("" if path == other_path else " (Windows and macOS ignore letter case)")
+                + (": rename the variant" if other is None else ": rename one of the variants")
+            )
+        seen.append((name, written))
+    return warnings
 
 
 def _invalid_project(project: Project, problems: list[Problem]) -> VidgenError:
@@ -603,7 +679,7 @@ def cmd_validate(args: argparse.Namespace) -> CommandResult:
     print(f"title:     {config.title}")
     print(f"scenes:    {len(config.scenes)}")
     print(f"beats:     {n_beats}")
-    print(f"duration:  ~{_format_seconds(project.estimated_duration())} (estimated from word count)")
+    print(f"duration:  {duration_summary(project)}")
     if project.included_files:
         print(f"included:  {', '.join(project.included_labels)}")
     if config.variants:
@@ -621,6 +697,8 @@ def cmd_validate(args: argparse.Namespace) -> CommandResult:
         print(line)
     for entry in music_summary(config, project.root):
         print(f"music:     {music_summary_line(entry)}")
+    for line in hdr_summary_lines([project, *(v for v in variants.values() if v is not None)]):
+        print(line)
     print("ok")
     return 0
 
@@ -639,6 +717,26 @@ def _validate_json(path: str) -> dict[str, Any]:
 
     images = [jsonout.images_json(p, found) for p, found in variant_images(project, variants)]
     return jsonout.validate_document(project, problems, variants, error, images=images, music=music_summary(project.config, project.root))
+
+
+def duration_summary(project: Project) -> str:
+    """``~3:44 (planned; 27 of 27 beats timed by their recordings)``: the planned length and what
+    it comes from; the word-count estimate when it cannot be planned."""
+    from vidgen import tts
+    from vidgen.video_length import planned_length
+
+    seconds = planned_length(project).seconds
+    if seconds is None:
+        return f"~{_format_seconds(project.estimated_duration())} (estimated from word count)"
+    states = Counter(status.state for status in tts.audio_status(project))
+    recorded = states.total() - states["missing"]
+    if recorded:
+        basis = f"planned; {recorded} of {states.total()} beats timed by their recordings"
+        if states["stale"]:
+            basis += f", {states['stale']} outdated"
+    else:
+        basis = "planned from word count" if states else "planned"
+    return f"~{_format_seconds(seconds)} ({basis})"
 
 
 def pronunciation_summary_lines(project: Project) -> list[str]:
@@ -668,7 +766,8 @@ def language_summary_lines(project: Project, variants: dict[str, Project | None]
             continue
         what = p.config.language or "not set"
         if report is not None:
-            what += f" ({report.file}: {len(report.applied)} translated" + (f", {len(report.stale)} stale" if report.stale else "") + ")"
+            counts = [f"{len(report.applied)} translated", *(f"{len(keys)} {word}" for word, keys in (("stale", report.stale), ("clashing", report.clashing)) if keys)]
+            what += f" ({report.file}: {', '.join(counts)})"
         label = "language:" if p.variant is None else f"language [{p.variant}]:"
         lines.append(f"{label:<10} {what}" if p.variant is None else f"{label} {what}")
         dubbed = dub_summary(p)
@@ -731,6 +830,43 @@ def images_summary_lines(project: Project, variants: dict[str, Project | None]) 
     return lines
 
 
+def _clip_names(project: Project) -> Iterator[str]:
+    """The files of ``project``'s ``video_clip`` scenes, and of its ``picture_in_picture`` and
+    ``cutaways`` overlays, as written."""
+    from vidgen.clips import CLIP_SUFFIXES
+    from vidgen.overlays import overlay_entries
+
+    config = project.config
+    yield from (str(spec.params["path"]) for spec in config.scenes if spec.type == "video_clip" and spec.params.get("path"))
+    for entry in overlay_entries(project)[0]:
+        if entry.config.type == "picture_in_picture":
+            for options in (entry.raw, *(entry.override(spec) or {} for spec in config.scenes)):
+                yield from map(str, (options.get("clips") or {}).values())
+        elif entry.config.type == "cutaways":
+            for options in (entry.raw, *(entry.override(spec) or {} for spec in config.scenes)):
+                paths = (str(item.get("path")) for item in options.get("items") or [] if isinstance(item, dict))
+                yield from (path for path in paths if path.lower().endswith(CLIP_SUFFIXES))
+
+
+def hdr_summary_lines(projects: Sequence[Project]) -> list[str]:
+    """``clips: assets/phone.mov is HDR (HLG); vidgen shows it in standard colours``: a line per
+    kind of HDR among the clips that ``projects`` (a config and its variants) show."""
+    from vidgen.clips import probe_clip
+
+    by_kind: dict[str, list[str]] = {}
+    for name, root in dict.fromkeys((name, p.root) for p in projects for name in _clip_names(p)):
+        try:
+            hdr = probe_clip(root / name).hdr
+        except VidgenError:  # a scene type of the project's own may draw what is no clip
+            continue
+        if hdr is not None:
+            by_kind.setdefault(hdr, []).append(name)
+    return [
+        f"{'clips:':<10} {', '.join(names)} {'is' if len(names) == 1 else 'are'} HDR ({hdr}); vidgen shows {'it' if len(names) == 1 else 'them'} in standard colours"
+        for hdr, names in by_kind.items()
+    ]
+
+
 def cmd_imagegen(args: argparse.Namespace) -> CommandResult:
     """Generate the pictures of ``generate:`` params that are missing."""
     from vidgen.imagegen.run import run_imagegen
@@ -743,44 +879,243 @@ def cmd_imagegen(args: argparse.Namespace) -> CommandResult:
     return 0
 
 
-def each_language(args: argparse.Namespace, command: str, run: Callable[[str | None], CommandResult]) -> CommandResult:
-    """``run(variant)`` for ``--variant`` alone, or with ``--all-languages`` for the base config
-    and every variant in another language (:func:`vidgen.dubbing.language_variants`) in turn: a heading line before each, the worst exit code, or with ``--json`` one document
-    whose ``languages`` lists each one's."""
-    if not getattr(args, "all_languages", False):
-        return run(args.variant)
+def variants_to_run(args: argparse.Namespace) -> dict[str | None, str | None]:
+    """The variants a command runs, in order, each with its language (``None``: the base config):
+    the ``--variant`` names, with ``--all-variants`` the base config and every variant, with
+    ``--all-languages`` the base config and every variant in another language. Several: every config
+    is loaded and the ``--scene`` / ``--only`` ids are looked up in it, before anything runs."""
     from vidgen.dubbing import language_variants
 
-    if args.variant:
-        raise VidgenError("--all-languages makes the base config and every variant in another language: leave out --variant")
-    base = Project.load(args.project)
+    options = vars(args)   # `tts` takes one --variant, `storyboard` and `thumbnail` no --all-languages
+    all_languages, all_variants = options.get("all_languages", False), options.get("all_variants", False)
+    names = options["variants"] if "variants" in options else [args.variant] if args.variant is not None else []
+    chosen: list[str | None] = list(dict.fromkeys(names))
+    if all_languages or all_variants:
+        option, what = ("--all-variants", "every variant") if all_variants else ("--all-languages", "every variant in another language")
+        others = [name for name, given in (("--variant", chosen), ("--all-languages", all_languages and all_variants)) if given]
+        if others:
+            raise VidgenError(f"{option} makes the base config and {what}: leave out {' and '.join(others)}")
+        base = Project.load(args.project)
+        chosen = [None, *(base.config.variants if all_variants else [name for name, _ in language_variants(base)])]
+    elif len(chosen) < 2:   # its own run loads and checks it
+        return {(chosen[0] if chosen else None): None}
+    scene = options.get("scene") or []   # `thumbnail` takes one, not a list
+    scene_ids = [*([scene] if isinstance(scene, str) else scene), *options.get("only", [])]
+    languages: dict[str | None, str | None] = {}
+    for name in chosen:
+        project = Project.load(args.project, variant=name, output_dir=options.get("output_dir"), draft=options.get("draft", False))
+        for scene_id in scene_ids:
+            try:
+                project.scene(scene_id)
+            except VidgenError as exc:
+                raise VidgenError(f"{'base config' if name is None else f'variant {name!r}'}: {exc}") from None
+        languages[name] = project.config.language
+    return languages
+
+
+def each_variant(
+    args: argparse.Namespace, command: str, variants: Mapping[str | None, str | None], run: Callable[[str | None], CommandResult]
+) -> CommandResult:
+    """``run(variant)`` for each of ``variants`` (:func:`variants_to_run`) in turn. One variant asked
+    for: its own result. Else a heading line before each and the worst exit code, or with ``--json``
+    one document whose ``variants`` (``--all-languages``: ``languages``) lists each one's."""
+    all_languages, all_variants = (vars(args).get(name, False) for name in ("all_languages", "all_variants"))
+    if len(variants) == 1 and not all_languages and not all_variants:
+        return run(next(iter(variants)))
     results: list[CommandResult] = []
-    for variant, language in [(None, base.config.language), *language_variants(base)]:
+    for variant, language in variants.items():
         if not args.json:
             print(f"== {variant or 'base config'} ({language or 'no language'}) ==", flush=True)
         results.append(run(variant))
     if args.json:
         docs = [r for r in results if isinstance(r, dict)]
-        return jsonout.envelope(command, all(d.get("ok", True) for d in docs), languages=docs)
+        return jsonout.envelope(command, all(d.get("ok", True) for d in docs), **{"languages" if all_languages else "variants": docs})
     return max((r for r in results if isinstance(r, int)), default=0)
 
 
 def cmd_tts(args: argparse.Namespace) -> CommandResult:
     """Generate narration audio for beats whose MP3 is missing or stale (``--all-languages``: for
-    every language, :func:`each_language`)."""
-    return each_language(args, "tts", lambda variant: _tts(args, variant))
+    every language, :func:`each_variant`, when all together are within the limit)."""
+    variants = variants_to_run(args)
+    planned = _paid_by_language(args, list(variants)) if args.all_languages and not args.dry_run else {}
+    billed: dict[str | None, int] = {}
+
+    def run(variant: str | None) -> CommandResult:
+        try:
+            result, billed[variant] = _tts(args, variant, planned.get(variant))
+            return result
+        except (VidgenError, KeyboardInterrupt) as exc:
+            if args.all_languages and args.force and not args.dry_run:
+                error = exc if isinstance(exc, VidgenError) else Interrupted()
+                command = partial(tts_command, force=True, beat_ids=args.beat, voices=args.voice)
+                raise _with_variants_left(args, list(variants), variant, error, "languages not voiced", command) from None
+            raise
+
+    result = each_variant(args, "tts", variants, run)
+    if args.all_languages and args.dry_run:
+        from vidgen.tts.run import paid_limit
+
+        limit = paid_limit(Project.load(args.project), args.max_chars)
+        problem = None if limit is None else limit.problem(sum(billed.values()), _all_languages(billed))
+        print(f"dry run of all languages: {sum(billed.values())} characters to bill")
+        if problem is not None:
+            print(f"  problem: {problem} (a real run refuses)")
+        if isinstance(result, dict):
+            result |= {"paid_characters": sum(billed.values()), "problems": [problem] if problem is not None else []}
+    return result
 
 
-def _tts(args: argparse.Namespace, variant: str | None) -> CommandResult:
+def _all_languages(billed: Mapping[str | None, int]) -> str:
+    """``all languages together (base config 400, pt 450)``."""
+    parts = [f"{variant or 'base config'} {paid}" for variant, paid in billed.items()]
+    return f"all languages together ({', '.join(parts)})"
+
+
+def _paid_by_language(args: argparse.Namespace, variants: Sequence[str | None]) -> dict[str | None, int]:
+    """The characters ``vidgen tts --all-languages`` would bill for each of ``variants`` (``None``: the
+    base config); refused when all together are over ``--max-chars`` or the base config's limit, or one is
+    over its own. Empty when no limit is set."""
+    from vidgen import extensions
+    from vidgen.tts.run import over_limit_error, paid_limit, plan_without_writing
+
+    projects = [Project.load(args.project, variant=name) for name in variants]
+    limits = {project.variant: paid_limit(project, args.max_chars) for project in projects}
+    if not any(limits.values()):
+        return {}
+    billed: dict[str | None, int] = {}
+    for project in projects:
+        with extensions.project_session(project):
+            billed[project.variant] = plan_without_writing(project, beat_ids=args.beat, force=args.force, voices=args.voice).paid_characters
+    command = partial(tts_command, projects[0].config_file, force=args.force, beat_ids=args.beat, voices=args.voice, dry_run=True)
+    if (total := limits[None]) is not None and (problem := total.problem(sum(billed.values()), _all_languages(billed))) is not None:
+        raise over_limit_error(problem, command(all_languages=True))
+    for variant, limit in limits.items():
+        if limit is not None and (problem := limit.problem(billed[variant], variant or "the base config")) is not None:
+            raise over_limit_error(problem, command(variant=variant))
+    return billed
+
+
+def _with_variants_left(
+    args: argparse.Namespace, variants: Sequence[str | None], failed: str | None, error: VidgenError, not_done: str, command: Callable[..., str]
+) -> VidgenError:
+    """``error`` of a run of several ``variants`` in the variant ``failed``, with the commands
+    (``command(config_file, variant=...)``) for those that are ``not_done`` ("variants not rendered"):
+    with ``--force`` or ``--scene`` the same command would make the finished ones again. Without, the
+    text keeps saying to run it again, and only the details' ``commands`` name each variant."""
+    left = list(variants[variants.index(failed):])
+    started = error.details.get("commands", [])   # the beats or scenes left in the failed variant
+    if "remaining" in error.details:   # these commands, or none when only a later step failed, finish it
+        left = left[1:]
+    if not left or len(left) == len(variants):   # the error says how to go on, or nothing was made
+        return error
+    commands = [command(find_config_file(args.project), variant=name) for name in left]
+    text = str(error)
+    if args.force or vars(args).get("scene"):
+        text += f"\n{not_done} yet: {len(left)}; {'then ' if started else ''}{go_on_text(commands)}"
+    error_type = Interrupted if isinstance(error, Interrupted) else VidgenError
+    return error_type(text, problems=error.problems, details=error.details | {"commands": [*started, *commands]})
+
+
+def _log_untranslated(project: Project) -> None:
+    """Warn, before anything is voiced or rendered, that a language variant speaks the source text or
+    keeps translations of texts that changed."""
+    from vidgen.translation import reworded_warnings, untranslated_warnings
+
+    for message in untranslated_warnings(project) + reworded_warnings(project):
+        logging.getLogger("vidgen").warning(message)
+
+
+def _tts(args: argparse.Namespace, variant: str | None, planned: int | None) -> tuple[CommandResult, int]:
+    """``vidgen tts`` of one variant, and the characters it bills. ``planned``: what the check of all
+    languages counted for it; it may not bill more."""
     from vidgen import extensions
     from vidgen.tts.run import run_tts
 
     started = time.monotonic()
     project = Project.load(args.project, variant=variant)
+    _log_untranslated(project)
     with extensions.project_session(project):
-        plan = run_tts(project, beat_ids=args.beat, force=args.force, dry_run=args.dry_run, voices=args.voice)
+        plan = run_tts(
+            project, beat_ids=args.beat, force=args.force, dry_run=args.dry_run, voices=args.voice,
+            max_chars=args.max_chars if planned is None else planned,
+            limit_source="--max-chars" if planned is None else "what the check of all languages counted",
+        )
     if args.json:
-        return jsonout.tts_document(project, plan, args.dry_run, args.force, time.monotonic() - started)
+        return jsonout.tts_document(project, plan, args.dry_run, args.force, time.monotonic() - started), plan.paid_characters
+    return 0, plan.paid_characters
+
+
+def cmd_narration(args: argparse.Namespace) -> CommandResult:
+    """``vidgen narration import``: the author's own recordings into the audio folder, by beat id
+    or cut from one long reading (exit code 1 when a beat was not found in it)."""
+    from vidgen.narration_import import import_narration
+
+    started = time.monotonic()
+    project = Project.load(args.project, variant=args.variant)
+    source = Path(args.path)
+    result = import_narration(project, source, beat_ids=args.beat, dry_run=args.dry_run)
+    if args.json:
+        return jsonout.narration_document(project, source, result, args.dry_run, time.monotonic() - started)
+    return 1 if result.not_found else 0
+
+
+def _print_any_language(text: str) -> None:
+    """Print ``text``, which may be in any language, also when stdout is redirected on Windows: a
+    redirected page gets a legacy code page there, which lacks most scripts."""
+    if not sys.stdout.isatty() and hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8", errors="backslashreplace")
+    print(text, end="")
+
+
+def cmd_script(args: argparse.Namespace) -> CommandResult:
+    """Print the whole narration on one page, or write it to ``--output``; with ``--compare``
+    print what an edited page changes, with ``--apply`` write that into the project's files (exit
+    code 1 when a changed beat was not written)."""
+    from vidgen.narration_script import narration_script, script_page, write_script_page
+
+    if args.beat and args.apply is None:
+        raise VidgenError("--beat: only with --apply")
+    if args.compare is not None or args.apply is not None:
+        return _read_script_page(args)
+    project = Project.load(args.project, variant=args.variant)
+    _log_untranslated(project)
+    script = narration_script(project)
+    output = Path(args.output).resolve() if args.output else None
+    page = script_page(script, args.format, output)
+    if output is not None:
+        write_script_page(project, page, output)
+    if args.json:
+        return jsonout.script_document(project, script, output)
+    if output is None:
+        _print_any_language(page)
+    else:
+        print(f"script: {output}")
+    return 0
+
+
+def _read_script_page(args: argparse.Namespace) -> CommandResult:
+    """``vidgen script --compare`` and ``--apply``."""
+    from vidgen.narration_apply import apply_page, apply_report
+    from vidgen.narration_edit import compare_page, comparison_report, load_page
+
+    option = "--compare" if args.compare is not None else "--apply"
+    wrong = [name for name, given in (("--output", args.output), ("--format", args.format)) if given]
+    if wrong:
+        raise VidgenError(f"{', '.join(wrong)}: only for writing the page, not with {option}")
+    file = Path(args.compare if args.compare is not None else args.apply)
+    page = load_page(file)
+    project = Project.load(args.project, variant=args.variant)
+    _log_untranslated(project)
+    if args.apply is not None:
+        comparison, applied = apply_page(project, page, args.beat)
+        if args.json:
+            return jsonout.script_apply_document(project, file, comparison, applied)
+        _print_any_language(apply_report(project, comparison, applied) + "\n")
+        return 1 if applied.not_written else 0
+    comparison = compare_page(project, page)
+    if args.json:
+        return jsonout.script_comparison_document(project, file, comparison)
+    _print_any_language(comparison_report(comparison) + "\n")
     return 0
 
 
@@ -799,24 +1134,38 @@ def cmd_readback(args: argparse.Namespace) -> CommandResult:
     return 0
 
 
+def _config_text(data: dict[str, Any], config_file: Path) -> str:
+    """``data`` in the format of ``config_file`` (JSON or YAML), to paste into it."""
+    import yaml
+
+    if config_file.suffix.lower() == ".json":
+        return json.dumps(data, indent=2, ensure_ascii=False)
+    return yaml.safe_dump(data, sort_keys=False, allow_unicode=True).rstrip("\n")
+
+
 def cmd_translate_template(args: argparse.Namespace) -> CommandResult:
     """Write (or update) a variant's translation file: every translatable text with its source,
-    keeping the translations it already holds."""
-    from vidgen.translation import write_template
+    keeping the translations it already holds. For a variant not in the config yet, print the
+    entry to add."""
+    from vidgen.translation import load_for_template, write_template
 
-    project = Project.load(args.project, variant=args.variant)
+    project, new_variant = load_for_template(args.project, args.variant, args.lang)
     output = Path(args.output).resolve() if args.output else None
-    result = write_template(project, language=args.lang, output=output)
+    result = write_template(project, language=args.lang, output=output, new_variant=new_variant)
     if args.json:
         return jsonout.translate_template_document(project, result)
     s = result.stats
     print(f"translations: {result.path}")
     print(f"language:     {result.language or 'not set (give --language, e.g. --language pt-BR)'}")
     parts = [f"{s.translated} translated", f"{len(s.untranslated)} to translate"]
-    for name, keys in (("stale", s.stale), ("moved", s.moved), ("obsolete", s.obsolete), ("dropped", s.dropped)):
+    for name, keys in (("stale", s.stale), ("moved", s.moved), ("obsolete", s.obsolete), ("removed", s.removed), ("dropped", s.dropped)):
         if keys:
             parts.append(f"{len(keys)} {name}")
     print(f"texts:        {result.total} ({', '.join(parts)}); {result.references} references")
+    if result.variants_entry is not None:
+        print(f"next: add this to {project.config_file.name} (under an existing `variants:`, only the inner part), fill in the texts, then `vidgen validate`")
+        print(_config_text({"variants": result.variants_entry}, project.config_file))
+        return 0
     if not result.linked:
         where = f"variant '{project.variant}'" if project.variant else "config"
         print(f"next: add `translations: {result.rel}` to the {where}, fill in the texts, then `vidgen validate`")
@@ -827,26 +1176,59 @@ def cmd_translate_template(args: argparse.Namespace) -> CommandResult:
 
 def cmd_render(args: argparse.Namespace) -> CommandResult:
     """Render what changed (every scene with ``--force``, or the ``--scene`` ones), join the
-    scenes and write the MP4 and SRT (``--all-languages``: of every language, :func:`each_language`)."""
+    scenes and write the MP4 and SRT (of each variant asked for, :func:`each_variant`)."""
     if args.jobs < 1:
         raise VidgenError("--jobs must be at least 1")
     if args.frames_per_beat is not None and args.frames_per_beat < 1:
         raise VidgenError("--frames-per-beat must be at least 1")
-    return each_language(args, "render", lambda variant: _render(args, variant))
+    whole_film = [name for name, given in (
+        ("--scene", args.scene), ("--max-scenes", args.max_scenes), ("--audio-only", args.audio_only), ("--frames", args.frames),
+        ("--frames-per-beat", args.frames_per_beat), ("--guide-passes", args.guide_passes), ("--keep-going", args.keep_going), ("--dry-run", args.dry_run),
+    ) if given]
+    if args.only and whole_film:
+        raise VidgenError(f"--only: not with {', '.join(whole_film)}")
+    variants = variants_to_run(args)
+
+    def run(variant: str | None) -> CommandResult:
+        try:
+            return _render(args, variant)
+        except VidgenError as exc:
+            more_to_name = args.force or args.scene or "remaining" in exc.details   # the last: --max-scenes, whose details name commands
+            if len(variants) > 1 and more_to_name and not args.audio_only and not args.dry_run:
+                command = partial(
+                    render_command, preview=args.preview, draft=args.draft, output_dir=Path(args.output_dir).resolve() if args.output_dir else None,
+                    force=args.force, scene_ids=args.scene, max_scenes=args.max_scenes, no_audio=args.no_audio, keep_going=args.keep_going,
+                    jobs=args.jobs, frames=_stills_per_beat(args), guide_passes=_guide_passes(args), intermediate=args.intermediate,
+                    clean_intermediates=args.clean_intermediates, only=args.only,
+                )
+                raise _with_variants_left(args, list(variants), variant, exc, "variants not rendered", command) from None
+            raise
+
+    return each_variant(args, "render", variants, run)
+
+
+def _stills_per_beat(args: argparse.Namespace) -> int:
+    """The stills per beat ``--frames`` / ``--frames-per-beat`` ask for (0: none)."""
+    return args.frames_per_beat or (1 if args.frames else 0)
 
 
 def _render(args: argparse.Namespace, variant: str | None) -> CommandResult:
     from vidgen.render.pipeline import render_project
+    from vidgen.render.size_limit import encode_text
 
-    frames = args.frames_per_beat or (1 if args.frames else 0)
     started = time.monotonic()
     project = Project.load(args.project, variant=variant, output_dir=args.output_dir, draft=args.draft)
-    if args.audio_only or project.config.audio_only:
+    _log_untranslated(project)
+    if args.audio_only or (project.config.audio_only and not args.only):
         return _render_audio(args, project, started)
     if args.intermediate is not None:   # the command line wins over render: in the config
         project.config.render.intermediate = args.intermediate
     if args.clean_intermediates:
         project.config.render.keep_intermediates = False
+    if args.only:
+        return _render_only(args, project, started)
+    if args.dry_run:
+        return _render_dry_run(args, project, started)
     result = render_project(
         project,
         preview=args.preview or args.draft,
@@ -854,7 +1236,7 @@ def _render(args: argparse.Namespace, variant: str | None) -> CommandResult:
         no_audio=args.no_audio,
         keep_going=args.keep_going,
         jobs=args.jobs,
-        frames=frames,
+        frames=_stills_per_beat(args),
         force=args.force,
         max_scenes=args.max_scenes,
         guide_passes=_guide_passes(args),
@@ -864,6 +1246,8 @@ def _render(args: argparse.Namespace, variant: str | None) -> CommandResult:
     reused = f", {len(result.reused)} reused" if result.reused else ""
     print(f"rendered {len(result.rendered)} scene(s){reused}")
     print(f"video:     {result.output}")
+    if "encode" in result.timings:
+        print(f"encoded:   {encode_text(result.timings['encode'])}")
     print(f"subtitles: {result.srt}")
     if result.chapters is not None:
         print(f"chapters:  {result.chapters}")
@@ -879,6 +1263,57 @@ def _render(args: argparse.Namespace, variant: str | None) -> CommandResult:
         print(f"loudness:  {_loudness_line(mix)}")
     if result.disk is not None:
         print(f"build:     {_build_line(project, args.preview or args.draft, result)}")
+    return 0
+
+
+def _render_only(args: argparse.Namespace, project: Project, started: float) -> CommandResult:
+    """``vidgen render --only``: the scenes asked for with their sound, in a file of their own."""
+    from vidgen.render.only import render_only
+
+    preview = args.preview or args.draft
+    result = render_only(project, preview, args.only, no_audio=args.no_audio, jobs=args.jobs, force=args.force)
+    if args.json:
+        return jsonout.render_only_document(project, result, preview, time.monotonic() - started)
+    scenes = result.timings["scenes"]
+    reused = len(scenes) - sum(scene["id"] in result.rendered for scene in scenes)
+    print(f"rendered {len(result.rendered)} scene(s)" + (f", {reused} reused" if reused else ""))
+    print(f"video:     {result.output}")
+    for scene in scenes:
+        print(f"  {_format_seconds(scene['start'])}  {scene['id']} ({scene['duration']:.2f} s)")
+    print(f"duration:  {_format_seconds(result.duration)} ({result.duration:.2f} s)")
+    if "mix" in result.timings:
+        print(f"loudness:  {_loudness_line(result.timings['mix'])}")
+    return 0
+
+
+def _render_dry_run(args: argparse.Namespace, project: Project, started: float) -> CommandResult:
+    """``vidgen render --dry-run``: which scenes would be rendered, why and roughly how long it takes; writes nothing."""
+    from vidgen.browser.frames_clip import duration_text
+    from vidgen.render.pipeline import plan_render, planned_join_changes
+    from vidgen.render.reasons import reasons_text
+
+    preview = args.preview or args.draft
+    plan = plan_render(
+        project, preview, args.scene or None, args.no_audio, _stills_per_beat(args), args.force, args.max_scenes, _guide_passes(args),
+    )
+    join_changes = planned_join_changes(project, preview)
+    if args.json:
+        return jsonout.render_plan_document(project, plan, join_changes, preview, not args.no_audio, time.monotonic() - started)
+    width = max(len(scene.id) for scene in plan)
+    said = {"render": "render", "later": "later run", "current": "current", "stale": "reused, out of date"}
+    for scene in plan:
+        time_text = f"~{duration_text(scene.seconds)}" if scene.seconds is not None else "time unknown" if scene.status in ("render", "later") else ""
+        print("  ".join(part for part in (f"{scene.id:<{width}}", said[scene.status], reasons_text(scene.reasons), time_text) if part))
+    to_render, later = ([scene for scene in plan if scene.status == status] for status in ("render", "later"))
+    total = jsonout.total_seconds(plan)
+    line = f"{len(to_render)} of {len(plan)} scene(s) to render"
+    if to_render:
+        line += f", {'time unknown' if total is None else f'~{duration_text(total)}'} with one job, without the join"
+    if later:
+        line += f"; {len(later)} more in later runs (--max-scenes), then the video is joined"
+    elif join_changes:
+        line += f"; the video is joined again: {', '.join(join_changes)} changed"
+    print(line)
     return 0
 
 
@@ -910,7 +1345,7 @@ def _render_audio(args: argparse.Namespace, project: Project, started: float) ->
     video_only = [name for name, given in (
         ("--scene", args.scene), ("--no-audio", args.no_audio), ("--frames", args.frames or args.frames_per_beat),
         ("--max-scenes", args.max_scenes), ("--keep-going", args.keep_going), ("--guide-passes", args.guide_passes),
-        ("--intermediate", args.intermediate), ("--clean-intermediates", args.clean_intermediates),
+        ("--intermediate", args.intermediate), ("--clean-intermediates", args.clean_intermediates), ("--dry-run", args.dry_run),
     ) if given]
     if video_only:
         raise VidgenError(f"{', '.join(video_only)}: not with an audio-only render (no scene is rendered)")
@@ -1034,13 +1469,13 @@ def _loudness_line(mix: dict[str, Any], limiter: bool = False) -> str:
 
 def cmd_motion(args: argparse.Namespace) -> CommandResult:
     """``vidgen motion check FILE|PROJECT``: watch a rendered video at low resolution for blank
-    frames, flashes, flicker, pops, strobing, frozen stretches and jumps at cuts, with a contact
-    strip per finding; nothing is rendered."""
+    frames, flashes, flicker, pops, strobing, flashing that can trigger seizures, frozen stretches
+    and jumps at cuts, with a contact strip per finding; nothing is rendered."""
     from vidgen import motion_check
 
     target = Path(args.target)
     thresholds = motion_check.Thresholds().with_overrides(args.threshold)
-    if target.is_dir() or target.name in CONFIG_NAMES:
+    if target.is_dir() or target.suffix.lower() in CONFIG_SUFFIXES:
         project = Project.load(target, variant=args.variant, output_dir=args.output_dir, draft=args.draft)
         preview = args.preview or args.draft
         source = motion_check.project_source(project, preview, args.source)
@@ -1058,12 +1493,46 @@ def cmd_motion(args: argparse.Namespace) -> CommandResult:
     return 1 if failed else 0
 
 
+def cmd_at(args: argparse.Namespace) -> CommandResult:
+    """``vidgen at [PROJECT] TIME...``: the scene, the beat, their lines in the config and the word at times of the
+    rendered film, each with its picture."""
+    from vidgen.film_at import look_at, look_text
+
+    folder, times = _project_and_times(args.times)
+    project = Project.load(folder, variant=args.variant, output_dir=args.output_dir)
+    look = look_at(project, args.preview, times, args.around, args.count)
+    if args.json:
+        return jsonout.at_document(project, look, args.preview)
+    _print_any_language(look_text(look) + "\n")
+    return 0
+
+
+def _project_and_times(values: Sequence[str]) -> tuple[str, list[float]]:
+    """``[PROJECT] TIME...``, told apart by their form (a folder named ``12`` is written ``./12``)."""
+    times: list[float] = []
+    others: list[tuple[str, ValueError]] = []
+    for value in values:
+        try:
+            times.append(parse_time(value))
+        except ValueError as exc:
+            others.append((value, exc))
+    if len(others) > 1 or not times:
+        raise VidgenError(str(others[-1][1]))
+    return others[0][0] if others else ".", times
+
+
 def cmd_storyboard(args: argparse.Namespace) -> CommandResult:
-    """Render what is needed with frame stills and write contact sheets (PNG) of the video."""
+    """Render what is needed with frame stills and write contact sheets (PNG) of the video (of each
+    variant asked for, :func:`each_variant`)."""
+    return each_variant(args, "storyboard", variants_to_run(args), partial(_storyboard, args))
+
+
+def _storyboard(args: argparse.Namespace, variant: str | None) -> CommandResult:
     from vidgen.storyboard import make_storyboard
+    from vidgen.storyboard_changes import changes_text
 
     started = time.monotonic()
-    project = Project.load(args.project, variant=args.variant)
+    project = Project.load(args.project, variant=variant)
     result = make_storyboard(
         project,
         preview=not args.final,
@@ -1072,11 +1541,14 @@ def cmd_storyboard(args: argparse.Namespace) -> CommandResult:
         width=args.width,
         jobs=args.jobs,
         force=args.force,
+        changes=args.changes,
     )
     if args.json:
         return jsonout.storyboard_document(project, result, time.monotonic() - started)
     reused = f", {len(result.reused)} reused" if result.reused else ""
     print(f"rendered {len(result.rendered)} scene(s){reused}")
+    if result.changes is not None:
+        print(changes_text(result.changes))
     print(f"storyboard: {result.folder}")
     for sheet in result.sheets:
         rel = sheet.path.relative_to(result.folder).as_posix()
@@ -1122,7 +1594,7 @@ def _cli_thumbnail(project: Project, args: argparse.Namespace) -> Any:
             jpeg=project.config.thumbnail.jpeg if project.config.thumbnail is not None else False,
         )
     except ValidationError as exc:
-        raise VidgenError("; ".join(str(p) for p in validation_problems(exc, ("thumbnail",)))) from None
+        raise VidgenError("; ".join(str(p) for p in validation_problems(exc, ("thumbnail",), ThumbnailConfig))) from None
     problems = project.config.thumbnail_problems(spec)
     if problems:
         raise VidgenError("; ".join(problems))
@@ -1130,13 +1602,18 @@ def _cli_thumbnail(project: Project, args: argparse.Namespace) -> Any:
 
 
 def cmd_thumbnail(args: argparse.Namespace) -> CommandResult:
-    """Write the video's thumbnail (the config's ``thumbnail:``, or a frame chosen with ``--scene``)."""
-    from vidgen.thumbnail import make_thumbnail
-
+    """Write the video's thumbnail (the config's ``thumbnail:``, or a frame chosen with ``--scene``),
+    of each variant asked for (:func:`each_variant`)."""
     if args.jobs < 1:
         raise VidgenError("--jobs must be at least 1")
+    return each_variant(args, "thumbnail", variants_to_run(args), partial(_thumbnail, args))
+
+
+def _thumbnail(args: argparse.Namespace, variant: str | None) -> CommandResult:
+    from vidgen.thumbnail import make_thumbnail
+
     started = time.monotonic()
-    project = Project.load(args.project, variant=args.variant, output_dir=args.output_dir)
+    project = Project.load(args.project, variant=variant, output_dir=args.output_dir)
     spec = _cli_thumbnail(project, args)
     result = make_thumbnail(project, preview=args.preview, spec=spec, jpeg=True if args.jpeg else None, jobs=args.jobs)
     if args.json:
@@ -1147,15 +1624,33 @@ def cmd_thumbnail(args: argparse.Namespace) -> CommandResult:
         what += f" @ {source['time']:.2f} s" + ("" if source["overlays"] else ", no overlays")
     else:
         what = f"designed, title {source['title_px']} px"
-    print(f"thumbnail: {result.path}  ({result.width}x{result.height}, {what}, {result.bytes / 1e3:.0f} KB)")
+    if result.kept_edit:
+        print(f"thumbnail: {result.path}  (your edited file, left as it is)")
+    else:
+        print(f"thumbnail: {result.path}  ({result.width}x{result.height}, {what}, {result.bytes / 1e3:.0f} KB)")
     if result.jpeg is not None and result.jpeg_bytes is not None:
         print(f"jpeg:      {result.jpeg}  ({result.jpeg_bytes / 1e3:.0f} KB)")
-    print(f"small:     {result.small}  (as YouTube shows it small; look at it)")
+    if not result.kept_edit:   # the small copy shows vidgen's own picture
+        print(f"small:     {result.small}  (as YouTube shows it small; look at it)")
     if result.rendered:
         print(f"rendered {len(result.rendered)} scene(s) for it: {', '.join(result.rendered)}")
     for check in result.checks:
         print(str(check))
     return 0
+
+
+def cmd_publish(args: argparse.Namespace) -> CommandResult:
+    """Write the final video's upload texts and print what is still missing; exit code 1 when a check is an error."""
+    from vidgen.publish import write_publish
+
+    project = Project.load(args.project, variant=args.variant, output_dir=args.output_dir)
+    result = write_publish(project)
+    if args.json:
+        return jsonout.publish_document(project, result)
+    print(f"publish: {result.path}")
+    for check in result.checks:
+        print(str(check))
+    return 1 if result.failed else 0
 
 
 def cmd_still(args: argparse.Namespace) -> CommandResult:
@@ -1432,6 +1927,34 @@ def cmd_slides(args: argparse.Namespace) -> CommandResult:
     return 0
 
 
+def cmd_article(args: argparse.Namespace) -> CommandResult:
+    """Write the film as a page to read: a picture per scene, the narration as paragraphs, the references."""
+    from vidgen.article import make_article
+
+    started = time.monotonic()
+    project = Project.load(args.project, variant=args.variant, output_dir=args.output_dir)
+    _log_untranslated(project)
+    result = make_article(
+        project,
+        page_format=args.format,
+        video_url=args.video_url,
+        preview=not args.final,
+        output=Path(args.output).resolve() if args.output else None,
+        jobs=args.jobs,
+        force=args.force,
+    )
+    if result.no_time_links is not None:
+        logging.getLogger("vidgen").warning(f"article: no links to times in the video: {result.no_time_links}")
+    if args.json:
+        return jsonout.article_document(project, result, time.monotonic() - started)
+    deck = result.deck
+    print(f"rendered {len(deck.rendered)} scene(s){f', {len(deck.reused)} reused' if deck.reused else ''}")
+    print(f"article: {result.path}  ({result.pictures} picture{'' if result.pictures == 1 else 's'}, {result.article.words} words)")
+    if result.files_dir is not None:
+        print(f"pictures: {result.files_dir}")
+    return 0
+
+
 def cmd_export(args: argparse.Namespace) -> CommandResult:
     """Export a part of the rendered video (a scene, or ``--from`` / ``--to``) as a GIF or an MP4 clip."""
     from vidgen.export import export_clip, export_gif
@@ -1461,10 +1984,105 @@ def cmd_export(args: argparse.Namespace) -> CommandResult:
     return 0
 
 
+def cmd_review(args: argparse.Namespace) -> CommandResult:
+    """Write the page a person watches the video (``--animatic``: its animatic) in and pins notes to its
+    beats, or with ``--notes`` print what the notes of such a page are about; ``--apply`` writes their new
+    words into the project's files (exit code 1 when a beat was not written)."""
+    from vidgen.narration_apply import applied_lines, apply_notes
+    from vidgen.review import check_notes, make_review_page, notes_report, read_notes
+
+    if args.jobs is not None and not args.animatic:
+        raise VidgenError("--jobs: only with --animatic")
+    if args.notes is None:
+        if args.apply:
+            raise VidgenError("--apply: only with --notes FILE")
+        project = Project.load(args.project, variant=args.variant, output_dir=args.output_dir)
+        page = make_review_page(
+            project, args.preview, args.embed, Path(args.output).resolve() if args.output else None, animatic=args.animatic, jobs=args.jobs or 1,
+        )
+        if args.json:
+            return jsonout.review_document(project, page, args.preview)
+        print(f"review: {page.path}  ({page.beats} beats in {page.scenes} scenes, {page.bytes / 1e6:.1f} MB)")
+        print(_page_video_line(page.video, page.embedded))
+        apply_hint = ", and --apply writes the new words into the YAML" if page.animatic else ""
+        print(f"next: open the page in a browser, add notes and download them; then `vidgen review PROJECT --notes FILE` says what each is about{apply_hint}")
+        return 0
+    wrong = [name for name, given in (("--animatic", args.animatic), ("--embed", args.embed), ("--output", args.output)) if given]
+    if wrong:
+        raise VidgenError(f"{', '.join(wrong)}: only for writing the page, not with --notes")
+    notes = read_notes(Path(args.notes))
+    if notes.animatic and args.preview:
+        raise VidgenError("--preview: these notes are about the animatic; leave it out")
+    project = Project.load(args.project, variant=args.variant, output_dir=args.output_dir)
+    preview = args.preview or notes.preview
+    checked = check_notes(project, notes, preview)
+    applied = apply_notes(project, checked) if args.apply else None
+    if args.json:
+        return jsonout.review_notes_document(project, Path(args.notes), notes, checked, preview, applied)
+    lines = [notes_report(checked)]
+    if applied is not None:
+        lines += ["", *applied_lines(project, applied)]
+    elif any(entry.note.new_text is not None and not entry.is_applied for entry in checked):
+        lines += ["", "next: the same command with --apply writes the new words into the YAML"]
+    _print_any_language("\n".join(lines) + "\n")
+    return 1 if applied is not None and applied.not_written else 0
+
+
+def cmd_player(args: argparse.Namespace) -> CommandResult:
+    """Write the page viewers watch the rendered video in: chapters, a transcript to search, questions to answer."""
+    from vidgen.player import make_player_page
+
+    project = Project.load(args.project, variant=args.variant, output_dir=args.output_dir)
+    page = make_player_page(project, args.preview, args.embed, Path(args.output).resolve() if args.output else None)
+    if args.json:
+        return jsonout.player_document(project, page, args.preview)
+    print(f"player: {page.path}  (chapters: {page.chapters}, questions: {page.quizzes}, {page.bytes / 1e6:.1f} MB)")
+    print(_page_video_line(page.video, page.embedded))
+    return 0
+
+
+def _page_video_line(video: Path, is_embedded: bool) -> str:
+    return f"video:  {video} ({'inside the page' if is_embedded else 'linked: do not move the page without it, or use --embed'})"
+
+
+def cmd_subtitles(args: argparse.Namespace) -> CommandResult:
+    """Write a language variant's translated subtitles for the base video."""
+    from vidgen.translated_subtitles import write_translated_subtitles
+
+    base = Project.load(args.project, output_dir=args.output_dir)
+    result = write_translated_subtitles(base, Project.load(args.project, variant=args.variant), args.preview)
+    if args.json:
+        return jsonout.subtitles_document(base, args.variant, result, args.preview)
+    print(f"subtitles [{result.language}]: {result.cues} cues for {result.source.name}")
+    print(f"srt: {result.srt}")
+    print(f"vtt: {result.vtt}")
+    return 0
+
+
+def cmd_dub_track(args: argparse.Namespace) -> CommandResult:
+    """Write a language variant's narration as an audio track for the base video."""
+    from vidgen.dub_track import write_dub_track
+
+    base = Project.load(args.project, output_dir=args.output_dir)
+    result = write_dub_track(base, Project.load(args.project, variant=args.variant), args.preview, args.format, args.max_speed)
+    if args.json:
+        return jsonout.dub_track_document(base, args.variant, result, args.preview)
+    print(f"dub track [{result.language}]: {result.seconds:.2f} s for {result.source.name}")
+    if result.speeds:
+        print(f"sped up: {', '.join(f'{beat_id} {speed:g}x' for beat_id, speed in result.speeds.items())}")
+    if result.cut:
+        print(f"cut by the next line: {', '.join(result.cut)}")
+    print(f"file: {result.file}")
+    return 0
+
+
 def cmd_lint(args: argparse.Namespace) -> CommandResult:
     """Check the layout of every beat-end still (rendering what is needed) and report problems
-    (``--all-languages``: in every language, :func:`each_language`)."""
-    return each_language(args, "lint", lambda variant: _lint(args, variant))
+    (in each variant asked for, :func:`each_variant`)."""
+    variants = variants_to_run(args)
+    if args.all_languages and (unchecked := [name for name in Project.load(args.project).config.variants if name not in variants]):
+        logging.getLogger("vidgen").warning(f"not checked: {', '.join(unchecked)} (same language as the base); --all-variants checks them")
+    return each_variant(args, "lint", variants, partial(_lint, args))
 
 
 def _lint(args: argparse.Namespace, variant: str | None) -> CommandResult:
@@ -1474,6 +2092,9 @@ def _lint(args: argparse.Namespace, variant: str | None) -> CommandResult:
     project = Project.load(args.project, variant=variant)
     if (not args.rule or "contrast" in args.rule) and project.config.lint.rules.contrast.severity != "off":
         for message in theme_warnings(project):  # the theme itself, as `vidgen validate` does
+            logging.getLogger("vidgen").warning(message)
+    if not args.final:
+        for message in preview_warnings(project.config):
             logging.getLogger("vidgen").warning(message)
     result = lint_project(
         project,
@@ -1493,10 +2114,8 @@ def _lint(args: argparse.Namespace, variant: str | None) -> CommandResult:
     return 1 if result.failed else 0
 
 
-def _print_scene_types() -> None:
-    from vidgen import registry
-
-    entries = registry.all()
+def _print_scene_entries(entries: Sequence[SceneType]) -> None:
+    """Print each scene type with its origin, beats, params and targets."""
     width = max((len(e.name) for e in entries), default=0)
     for entry in entries:
         marker = "  (overrides builtin)" if entry.overrides is not None else ""
@@ -1510,6 +2129,36 @@ def _print_scene_types() -> None:
             print(f"    {line}")
         if entry.cls.target_patterns:
             print(f"    targets: {', '.join(entry.cls.target_patterns)}")
+
+
+def _print_scene_type(name: str, project: Project | None) -> None:
+    """Print one scene type in full with its YAML example."""
+    from vidgen import registry
+    from vidgen.gallery import scene_type_example
+
+    _print_scene_entries([registry.get(name)])
+    example = scene_type_example(name, project)
+    print()
+    print("example: none (no scene of this type in video.yaml)" if example is None else f"example:\n{example.rstrip()}")
+
+
+def _print_brief_scene_types(search: str | None) -> None:
+    """Print one line per scene type: its name and what it is for."""
+    from vidgen.describe import brief_scene_types
+
+    found = brief_scene_types(search)
+    width = max((len(t["name"]) for t in found), default=0)
+    for t in found:
+        print(f"{t['name']:<{width}}  {t['purpose']}".rstrip())
+    if not found:
+        print(jsonout.NO_SCENE_TYPE_HINT)
+
+
+def _print_scene_types() -> None:
+    """Print every scene type, beat action and overlay type with its params."""
+    from vidgen import registry
+
+    _print_scene_entries(registry.all())
     actions = registry.all_actions()
     if actions:
         print()
@@ -1557,8 +2206,22 @@ def scene_types_session(path: str, lenient: bool = False) -> Iterator[tuple[Proj
 
 
 def cmd_list_scenes(args: argparse.Namespace) -> CommandResult:
-    """Print every scene type (built-ins and the project's extensions) with its params."""
-    with scene_types_session(args.project) as (project, _):
+    """Print the scene types (built-ins and the project's extensions): every one with its params,
+    a short list (``--brief``, ``--search``) or one in full with an example (``--type``)."""
+    brief = args.brief or args.search is not None
+    if args.type is not None and brief:
+        raise VidgenError("--type shows one scene type in full; use it without --brief and --search")
+    with scene_types_session(args.project, lenient=True) as (project, _):
+        if args.type is not None:
+            if args.json:
+                return jsonout.scene_type_document(project, args.type)
+            _print_scene_type(args.type, project)
+            return 0
+        if brief:
+            if args.json:
+                return jsonout.brief_scenes_document(project, args.search)
+            _print_brief_scene_types(args.search)
+            return 0
         if args.json:
             return jsonout.list_scenes_document(project)
         _print_scene_types()
@@ -1823,9 +2486,9 @@ def _section_instruments(track: dict[str, Any]) -> str:
 
 
 def _music_render(args: argparse.Namespace) -> CommandResult:
-    """``vidgen music render SCORE.yaml [--out FILE.wav|FILE.mp3]``: play a score file."""
+    """``vidgen music render SCORE.yaml [--out FILE.wav|FILE.mp3] [--force]``: play a score file."""
     from vidgen import loudness
-    from vidgen.sfx import RATE, write_wav
+    from vidgen.sfx import RATE, is_own_render, write_wav
     from vidgen.studio import load_music_score, render_music_score, score_outline
 
     from vidgen.music import BUILTIN_BEDS, bed_loop
@@ -1838,14 +2501,18 @@ def _music_render(args: argparse.Namespace) -> CommandResult:
     out = Path(args.out) if args.out else Path(stem + ".wav")
     if out.suffix.lower() not in (".wav", ".mp3"):
         raise VidgenError(f"music render: --out must be a .wav or .mp3 file, got {out}")
-    if kind == "bed":  # a bed made by its own code: its loop as it plays
+    if found is not None and found.suffix.lower() not in (".yaml", ".yml"):
+        raise VidgenError(f"music render: {found} is not a score file (.yaml); vidgen music check {found} measures an audio file")
+    score = None if found is None else load_music_score(found)
+    if out.is_dir():
+        raise VidgenError(f"music render: {out} is a folder; give another file name with --out")
+    if not args.force and out.exists() and not is_own_render(out):
+        why = ("exists, and an MP3 has no mark that tells vidgen's renders from other files" if out.suffix.lower() == ".mp3"
+               else "exists and is not an unchanged render of vidgen's (a render from an older vidgen has no mark to tell)")
+        raise VidgenError(f"music render: {out} {why}; give another name with --out, or --force to replace it")
+    if found is None or score is None:  # a bed made by its own code: its loop as it plays
         bed = BUILTIN_BEDS[args.project]
         return _write_bed(bed, bed_loop(bed.name), out, args.json)
-    assert found is not None
-    if found.suffix.lower() not in (".yaml", ".yml"):
-        raise VidgenError(f"music render: {found} is not a score file (.yaml); vidgen music check {found} measures an audio file")
-    path = found
-    score = load_music_score(path)
     notes: list[str] = []
     audio = render_music_score(score, notes)
     if out.suffix.lower() == ".mp3":
@@ -1853,7 +2520,7 @@ def _music_render(args: argparse.Namespace) -> CommandResult:
 
         write_mp3(audio, out)
     else:
-        write_wav(out, audio)
+        write_wav(out, audio, mark=True)
     meter = loudness.measure(len(audio), lambda a, b: audio[a:b])
     outline = score_outline(score)
     if args.json:
@@ -1861,7 +2528,7 @@ def _music_render(args: argparse.Namespace) -> CommandResult:
         return jsonout.music_render_document(outline, out, len(audio) / RATE, meter.integrated, meter.true_peak, warnings)
     for note in notes:
         print(f"warning: {note}", file=sys.stderr)
-    print(f"{outline['title'] or path.stem}: {score.key.name}, {score.tempo:g} BPM, {outline['time']}, {score.bars} bars = {score.seconds:.2f} s "
+    print(f"{outline['title'] or found.stem}: {score.key.name}, {score.tempo:g} BPM, {outline['time']}, {score.bars} bars = {score.seconds:.2f} s "
           f"({'a seamless loop' if score.loop else f'one pass, {len(audio) / RATE:.2f} s with its ending'})")
     for s in outline["sections"]:
         print(f"    {s['start']:7.2f} s  {s['name']:<10} {s['bars']:>3} bars  {s['key']:<10} {' '.join(s['chords'])}")
@@ -1883,7 +2550,7 @@ def _write_bed(bed: Any, audio: Any, out: Path, as_json: bool) -> CommandResult:
 
         write_mp3(audio, out)
     else:
-        write_wav(out, audio)
+        write_wav(out, audio, mark=True)
     meter = loudness.measure(len(audio), lambda a, b: audio[a:b])
     if as_json:
         outline = {"title": bed.name, "bed": bed.name, "key": bed.key, "tempo": bed.tempo, "time": "4/4", "bars": None, "loop": True, "seed": None,
@@ -1939,7 +2606,7 @@ def _music_template(args: argparse.Namespace) -> CommandResult:
     copy = out.with_name(f"{out.stem}_v1{out.suffix}")
     print(f"next: give it a title, keep a copy ({copy.name}), change one thing at a time and check it: "
           f"vidgen music check {out} --compare {copy}")
-    print(f"to listen: vidgen music render {out} --out {out.with_suffix('.mp3')}")
+    print(f"to listen: vidgen music render {out} --out {out.with_suffix('.wav')}")
     return 0
 
 
@@ -2196,7 +2863,7 @@ def cmd_generate(args: argparse.Namespace) -> CommandResult:
         return _generate_host_test(args)
     if args.action in ("plan", "sheets", "inputs", "frames", "subjects"):
         return _generate_shots(args)
-    if args.action in ("run", "status", "takes", "pick"):
+    if args.action in ("run", "status", "takes", "pick", "move-takes"):
         return _generate_workflow(args)
     if args.action == "resolve":
         return _generate_resolve(args)
@@ -2425,7 +3092,7 @@ def cmd_split_sheet(args: argparse.Namespace) -> CommandResult:
 
     panels = split_sheet(
         Path(args.picture), out_dir=Path(args.out) if args.out else None, names=args.names.split(",") if args.names else None,
-        columns=args.columns, rows=args.rows, gap=args.gap, boxes=args.box or None, scale=args.scale,
+        columns=args.columns, rows=args.rows, gap=args.gap, boxes=args.box or None, scale=args.scale, force=args.force,
     )
     if args.json:
         return jsonout.envelope("split-sheet", True, panels=[{"name": p.name, "path": str(p.path), "box": list(p.box), "size": list(p.size)} for p in panels])
@@ -2436,7 +3103,8 @@ def cmd_split_sheet(args: argparse.Namespace) -> CommandResult:
 
 
 def _generate_workflow(args: argparse.Namespace) -> CommandResult:
-    """``vidgen generate run | status | takes | pick``."""
+    """``vidgen generate run | status | takes | pick | move-takes``."""
+    from vidgen.videogen.take_moves import accept_pick, move_takes
     from vidgen.videogen.takes import chosen_take, pick_take, take_speed, takes_of
     from vidgen.videogen.workflow import catalog_or_none, known_shots, run_shots, status_lines, take_speed_lines
 
@@ -2454,6 +3122,15 @@ def _generate_workflow(args: argparse.Namespace) -> CommandResult:
             print(f"next: `vidgen generate takes` (look at the contact sheets), `vidgen generate pick --shot {made[0]} --take N`; "
                   "a later part of a split beat then needs `vidgen generate inputs --guide` (its first frame is this take's last)")
         return 0
+    if args.action == "move-takes":
+        moves, check = move_takes(project, print)
+        if args.json:
+            return jsonout.envelope("generate", True, action="move-takes", moves=[m.to_json() for m in moves], warnings=check.warnings)
+        if not moves:
+            print("nothing to move" + ("" if check.warnings else ": every take shown was made for its shot"))
+        for text in check.warnings:
+            print(f"warning: {text}")
+        return 0
     catalog = catalog_or_none()
     if args.action == "status":
         lines, doc = status_lines(project, catalog)
@@ -2467,6 +3144,7 @@ def _generate_workflow(args: argparse.Namespace) -> CommandResult:
         if not args.shot or len(args.shot) != 1 or args.take is None:
             raise VidgenError("pick needs one --shot ID and --take N (or --take none: vidgen's own picture; --take auto: the newest take without QA errors)")
         shown = pick_take(root, args.shot[0], args.take, known)
+        accept_pick(project, args.shot[0])
         text = f"take {shown.number} ({shown.path.relative_to(root).as_posix()})" if shown else "vidgen's own picture (no take)"
         if args.json:
             return jsonout.envelope("generate", True, action="pick", shot=args.shot[0], shown=shown.number if shown else None)
@@ -2619,8 +3297,37 @@ class UsageError(Exception):
 class _Parser(argparse.ArgumentParser):
     """An ArgumentParser whose errors raise :class:`UsageError`, so ``--json`` can report them."""
 
+    #: The list of positionals that also takes the ones written after an option (argparse stops at the first group).
+    late_positionals: str | None = None
+
+    def parse_known_args(self, args: Any = None, namespace: Any = None) -> tuple[Any, list[str]]:
+        found, rest = super().parse_known_args(args, namespace)
+        if self.late_positionals is not None and not any(value.startswith("-") for value in rest):
+            getattr(found, self.late_positionals).extend(rest)
+            rest = []
+        return found, rest
+
     def error(self, message: str) -> NoReturn:
         raise UsageError(self, message)
+
+
+def _time_value(text: str) -> float:
+    """The type of an option that takes a time (:func:`vidgen.sheets.parse_time`)."""
+    try:
+        return parse_time(text)
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError(str(exc)) from None
+
+
+class _OneVariantAction(argparse.Action):
+    """``--variant`` of a command that takes one: a second one is an error, not a silent change of mind."""
+
+    def __call__(self, parser: argparse.ArgumentParser, namespace: argparse.Namespace, values: Any, option_string: str | None = None) -> None:
+        first = getattr(namespace, self.dest, None)
+        if first is not None:
+            every = ", or use --all-languages" if "all_languages" in namespace else ""
+            parser.error(f"argument {option_string}: given twice ({first}, {values}); {parser.prog} takes one variant{every}")
+        setattr(namespace, self.dest, values)
 
 
 class _MomentAction(argparse.Action):
@@ -2667,6 +3374,16 @@ def build_parser() -> argparse.ArgumentParser:
             "default: output_dir: in video.yaml, else <project>/output)",
         )
 
+    def variant_arg(p: argparse.ArgumentParser, help: str = "apply a named variant", repeatable: bool = False, required: bool = False) -> None:
+        if not repeatable:
+            p.add_argument("--variant", action=_OneVariantAction, required=required, metavar="NAME", help=help)
+            return
+        p.add_argument(
+            "--variant", dest="variants", action="append", default=[], required=required, metavar="NAME",
+            help=f"{help} (repeatable: these variants one after the other, without the base config)",
+        )
+        p.add_argument("--all-variants", action="store_true", help="the base config and then every variant, one after the other; not with --variant")
+
     def all_languages_arg(p: argparse.ArgumentParser) -> None:
         p.add_argument(
             "--all-languages", action="store_true",
@@ -2680,10 +3397,10 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--example", choices=examples, default="minimal", help="template (default: minimal)")
     p.set_defaults(func=cmd_init)
 
-    p = sub.add_parser("plan", help="draft a project from a Markdown outline or a plain-text script (scenes, beats, TODOs; no AI)")
-    p.add_argument("input", help="the outline (.md) or script (.txt)")
+    p = sub.add_parser("plan", help="draft a project from a Markdown outline, a plain-text script or a PowerPoint deck (scenes, beats, TODOs; no AI)")
+    p.add_argument("input", help="the outline (.md), script (.txt) or deck (.pptx: its slides, pictures and speaker notes)")
     p.add_argument("--output", "-o", metavar="DIR|FILE", help="project folder to create, or a .yaml file to write (default: a folder named after INPUT)")
-    p.add_argument("--title", help="the video's title (default: the outline's top heading, else the file name)")
+    p.add_argument("--title", help="the video's title (default: the outline's top heading or the first slide's title, else the file name)")
     p.add_argument("--format", choices=["16:9", "9:16"], default="16:9", help="frame: 16:9 (default) or 9:16 (vertical)")
     p.add_argument("--preset", default="dark_tech", metavar="NAME", help="theme preset (default: dark_tech; `vidgen list-themes`)")
     p.add_argument("--language", metavar="TAG", help="language of the text (BCP-47, e.g. pt-BR): sentence and phrase rules, written as language:")
@@ -2708,7 +3425,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--narrator", metavar="VOICE", help="the narrator's Kokoro voice (default: bf_emma; told in the first person: the protagonist's voice)")
     p.add_argument("--seed", type=int, default=0, help="seed of the random looks given once the built-in ones are used (default: 0)")
     p.add_argument("--audio", action="store_true", help="an audio-only project (an audiobook): sections of lines with the voices and emotions, no pictures")
-    p.add_argument("--force", action="store_true", help="write into a folder that is not empty, or replace an existing config")
+    p.add_argument("--force", action="store_true", help="write into a folder that is not empty, or replace an existing config and story_draft.md (never the story itself; without --force an existing story_draft.md is kept and the report is story_draft_2.md, ...)")
     p.set_defaults(func=cmd_story)
 
     p = sub.add_parser("shorts", help="suggest Shorts cut from the video: scored 30-60 s windows with a hook each, written as cut: variants on request (no AI)")
@@ -2720,8 +3437,8 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--teaser", action="store_true", help="also a teaser: about 15 s of the best short lines across the film, ending on the title")
     p.add_argument("--spoilers", action="store_true", help="do not mark down windows that hold the film's ending")
     p.add_argument("--end-card", default="Full story on the channel", metavar="TEXT", help="the end card's line under the title (default: Full story on the channel)")
-    p.add_argument("--write", action="store_true", help="write the variants to shorts.yaml (backed up first) and include it from the config (backed up first)")
-    p.add_argument("--out", default="shorts.yaml", metavar="FILE", help="the file the variants go to, next to the config (default: shorts.yaml)")
+    p.add_argument("--write", action="store_true", help="write the variants to shorts.yaml and include it from the config (a file that changes is backed up first)")
+    p.add_argument("--out", default="shorts.yaml", metavar="FILE", help="the file the variants go to, next to the config (default: shorts.yaml); an existing file this command did not write is refused")
     p.set_defaults(func=cmd_shorts)
 
     p = sub.add_parser("cast", help="write a cast of characters that differ clearly (looks, colours, voices) as an include file (no AI)")
@@ -2751,6 +3468,9 @@ def build_parser() -> argparse.ArgumentParser:
 
     p = sub.add_parser("list-scenes", help="list available scene types")
     project_arg(p)
+    p.add_argument("--brief", action="store_true", help="one line per type: its name and what it is for")
+    p.add_argument("--search", metavar="WORDS", help="as --brief, only types with every word of WORDS (quote several) in their name, purpose or description")
+    p.add_argument("--type", metavar="NAME", help="only this type, in full, with a YAML example")
     p.set_defaults(func=cmd_list_scenes)
 
     p = sub.add_parser("list-themes", help="list theme presets (built-in and the project's) and type scales")
@@ -2822,7 +3542,8 @@ def build_parser() -> argparse.ArgumentParser:
                    "space-air: space scenes in the air and beside giant ships (a skim at sunset, a descent, a chase over a range, a hull pass, into a bay)")
     p.add_argument("--narration", metavar="FILE", help="check: the demo's voice (an audio file; default: a 20 s narration sample shipped with schu-video-generator)")
     p.add_argument("--compare", metavar="OTHER", help="check: a second score or audio file (or a piece's or bed's name): a side-by-side table and a two-row spectrogram")
-    p.add_argument("--force", action="store_true", help="template: overwrite the --out file if it exists; plan: write the draft into a folder that is not empty")
+    p.add_argument("--force", action="store_true", help="render: replace the file even if it is not vidgen's own unchanged WAV (an existing .mp3 always needs --force); "
+                   "template: overwrite the --out file if it exists; plan: write the draft into a folder that is not empty")
     p.add_argument("--no-composed", dest="composed", action="store_false", help="page: leave out the composed moods' clips")
     p.set_defaults(func=cmd_music)
 
@@ -2849,17 +3570,39 @@ def build_parser() -> argparse.ArgumentParser:
 
     p = sub.add_parser("tts", help="generate narration audio (ElevenLabs, or OpenRouter with voice.provider: openrouter)")
     project_arg(p)
-    p.add_argument("--force", action="store_true", help="regenerate even if up to date")
+    p.add_argument("--force", action="store_true", help="regenerate even if up to date or your own recording")
     p.add_argument("--dry-run", action="store_true", help="only list what would be generated (OpenRouter: with its estimated cost)")
-    p.add_argument("--beat", action="append", default=[], metavar="ID", help="only this beat (repeatable)")
+    p.add_argument("--beat", action="append", default=[], metavar="ID", help="only this beat, also when you recorded it (repeatable)")
     p.add_argument("--voice", action="append", default=[], metavar="NAME", help="only the beats of this voice (a voices: name or default; repeatable)")
-    p.add_argument("--variant", metavar="NAME", help="apply a named variant (may have its own voice)")
+    variant_arg(p, "apply a named variant (may have its own voice)")
+    p.add_argument("--max-chars", type=_character_limit, metavar="N", help="refuse a run that would bill more characters than N, before anything is sent "
+                   "(0: only free work; with --all-languages: all together; default: narration.max_paid_chars)")
     all_languages_arg(p)
     p.set_defaults(func=cmd_tts)
 
+    p = sub.add_parser("narration", help="import puts your own recordings (one file per beat, named by beat id, or one long reading to cut) in the audio folder, where `vidgen tts` leaves them alone")
+    p.add_argument("action", choices=["import"], help="import: copy or convert the recordings; a replaced one is kept")
+    p.add_argument("path", help="a folder with files such as intro_b1.wav (mp3, wav, m4a, flac, ogg), one such file, or a reading of several beats, which is transcribed (stt:) and cut")
+    project_arg(p)
+    p.add_argument("--beat", action="append", default=[], metavar="ID", help="only this beat (repeatable); in a reading: its last complete take, also out of order")
+    variant_arg(p, "apply a named variant (its audio folder)")
+    p.add_argument("--dry-run", action="store_true", help="check every file and say what would be imported; write no audio (the transcript of a reading is kept in build/)")
+    p.set_defaults(func=cmd_narration)
+
+    p = sub.add_parser("script", help="the whole narration on one page (speaker, words, seconds, recorded or not, text), to approve the words before `vidgen tts` or to read them aloud")
+    project_arg(p)
+    variant_arg(p, "apply a named variant (its texts, voices and audio folder)")
+    p.add_argument("--format", choices=["md", "txt"], help="md (Markdown, the default) or txt (plain text, the default for an --output ending in .txt)")
+    p.add_argument("--output", "-o", metavar="FILE", help="write the page here, a .md or .txt file, instead of printing it; never replaces a file the project uses")
+    edited = p.add_mutually_exclusive_group()
+    edited.add_argument("--compare", metavar="FILE", help="read an edited page (Markdown or plain text) back and list the beats it changes and the characters to voice again; writes nothing")
+    edited.add_argument("--apply", metavar="FILE", help="write the texts changed on an edited page into the project's YAML (only those `text:` values) and list those it cannot write (exit code 1)")
+    p.add_argument("--beat", action="append", default=[], metavar="ID", help="with --apply: write only this beat (repeatable), also when its text changed in the project too")
+    p.set_defaults(func=cmd_script)
+
     p = sub.add_parser("readback", help="transcribe the narration (speech to text) and compare it with the beat texts: misheard, missing or extra words, unclear words and pauses")
     project_arg(p)
-    p.add_argument("--variant", metavar="NAME", help="apply a named variant (its audio folder and language)")
+    variant_arg(p, "apply a named variant (its audio folder and language)")
     p.add_argument("--beat", action="append", default=[], metavar="ID", help="only this beat (repeatable)")
     p.add_argument("--max-wer", type=float, metavar="RATE", help="flag beats whose word error rate is above this, 0-1 (default: lint.rules.readback.max_wer, 0.1)")
     p.add_argument("--force", action="store_true", help="transcribe again even when a cached transcript exists")
@@ -2870,19 +3613,19 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--dry-run", action="store_true", help="only list what would be generated, with an estimated cost (no API key needed)")
     p.add_argument("--force", action="store_true", help="generate again even when the picture exists")
     p.add_argument("--scene", action="append", default=[], metavar="ID", help="only this scene's pictures (repeatable)")
-    p.add_argument("--variant", metavar="NAME", help="apply a named variant (its format, prompts and imagegen settings)")
+    variant_arg(p, "apply a named variant (its format, prompts and imagegen settings)")
     p.set_defaults(func=cmd_imagegen)
 
     p = sub.add_parser(
         "generate",
         help="generated video shots through OpenRouter's video API: models lists the video models; plan lists the shots with their inputs "
         "and cost; sheets makes the reference sheets; inputs cuts the shots' inputs; run makes the clips (a dry run unless --pay); status, "
-        "takes and pick show and choose the takes the film shows; subjects makes the subjects' sheet panels with the image model on the ComfyUI server; ledger shows the spending and budget; host-test checks the Cloudflare "
+        "takes and pick show and choose the takes the film shows; move-takes puts takes back on their shots after beats changed; subjects makes the subjects' sheet panels with the image model on the ComfyUI server; ledger shows the spending and budget; host-test checks the Cloudflare "
         "quick tunnel that shares audio / video inputs (free); frames paints shots' starting pictures from their 3D scene and reference "
         "pictures (a dry run unless --pay)",
     )
     p.add_argument(
-        "action", choices=["models", "plan", "sheets", "subjects", "inputs", "frames", "run", "status", "takes", "pick", "ledger", "resolve", "host-test"],
+        "action", choices=["models", "plan", "sheets", "subjects", "inputs", "frames", "run", "status", "takes", "pick", "move-takes", "ledger", "resolve", "host-test"],
         help="models: OpenRouter's video models with durations, resolutions, aspect ratios, frame images and estimated prices "
         "(public list, no key; cached, works offline from the cache); plan: every generated shot with its inputs, length, estimated cost "
         "and what the budget has left (a dry run); sheets: the reference sheets' pictures (a dry run; --pay makes them); subjects: make the "
@@ -2893,14 +3636,15 @@ def build_parser() -> argparse.ArgumentParser:
         "the budget, stopping at the first failure, never retrying; with videogen.host: quick_tunnel each shot's voice / guide is shared "
         "through its own quick tunnel while its job runs) and keep each clip as a take with QA and a contact sheet; status: each "
         "shot's takes and the one shown, the credit line; takes: every take with its QA findings and contact sheet; pick: choose a shot's "
-        "take (--shot ID --take N | none | auto); ledger: the project's paid jobs, what they cost and what the budget has left; resolve: "
+        "take (--shot ID --take N | none | auto); move-takes: after a beat was inserted, deleted or renamed, move the takes and picks to the "
+        "shots they were made for (free; status shows them first; a take another config uses is copied); ledger: the project's paid jobs, what they cost and what the budget has left; resolve: "
         "say what happened to a submit whose outcome is unknown (--intent ID and --not-charged, --job JOB_ID or --charged [--cost USD]); host-test: "
         "share one tiny generated text file through a Cloudflare quick tunnel, fetch it back through the public address and close "
         "(free: needs cloudflared, sends nothing to OpenRouter)",
     )
     project_arg(p)
     p.add_argument("--refresh", action="store_true", help="models: fetch the list again even when the cached copy is recent")
-    p.add_argument("--variant", metavar="NAME", help="plan, sheets, inputs, frames, run, status, takes, pick: apply a named variant")
+    variant_arg(p, "plan, sheets, inputs, frames, run, status, takes, pick, move-takes: apply a named variant")
     p.add_argument("--shot", action="append", metavar="ID", help="plan, inputs, frames, run, takes: only this shot or beat (repeatable); pick: the shot")
     p.add_argument("--sheet", action="append", metavar="NAME", help="sheets: only this character's sheet, or style (repeatable)")
     p.add_argument("--subject", action="append", metavar="NAME", help="subjects: only this subject's panels (repeatable)")
@@ -2935,13 +3679,14 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--names", metavar="A,B,C", help="file names of the panels, in order (default panel1, panel2, ...)")
     p.add_argument("--scale", type=float, default=1.0, metavar="N", help="scale each panel by this factor with Lanczos resampling (default 1)")
     p.add_argument("--out", metavar="DIR", help="folder for the panels (default <sheet name>_panels beside the picture)")
+    p.add_argument("--force", action="store_true", help="replace panel files that exist (never the sheet picture itself)")
     json_arg(p)
     p.set_defaults(func=cmd_split_sheet)
 
     p = sub.add_parser("translate-template", help="write or update a variant's translation file (every text to translate)")
     project_arg(p)
-    p.add_argument("--variant", metavar="NAME", help="the variant to translate (its translations: file, else translations/NAME.yaml)")
-    p.add_argument("--lang", "--language", dest="lang", metavar="TAG", help="language of the translation (BCP-47, e.g. pt-BR; default: the variant's language)")
+    variant_arg(p, "the variant to translate (its translations: file, else translations/NAME.yaml); a new NAME needs --lang")
+    p.add_argument("--lang", "--language", dest="lang", metavar="TAG", help="language of the translation (BCP-47, e.g. pt-BR; default: the variant's language); without --variant: the variant in that language, or a new one (prints the entry to add to the config)")
     p.add_argument("--output", "-o", metavar="FILE", help="write here instead of the variant's translations: file")
     p.set_defaults(func=cmd_translate_template)
 
@@ -2960,7 +3705,12 @@ def build_parser() -> argparse.ArgumentParser:
         help="render only this scene (repeatable) and join the video again from it and the other scenes' existing renders, "
              "as they are; a scene with no render at this quality and variant yet is rendered too (a line says which)",
     )
-    p.add_argument("--variant", metavar="NAME", help="apply a named variant")
+    p.add_argument(
+        "--only", action="append", default=[], metavar="ID",
+        help="make a video of this scene alone (repeatable: of these scenes, in the film's order), with sound and captions, in "
+             "exports/<output>_only_<id>-<id>.mp4: only these scenes are rendered, where they changed, and the film is left as it is",
+    )
+    variant_arg(p, repeatable=True)
     p.add_argument("--no-audio", action="store_true", help="render without narration audio")
     p.add_argument(
         "--audio-only", action="store_true",
@@ -2974,6 +3724,10 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p.add_argument("--force", action="store_true", help="render every scene again, even those whose render is current (with --scene: only those scenes)")
     p.add_argument(
+        "--dry-run", action="store_true",
+        help="render nothing: say which scenes these options would render, why, and roughly how long each takes",
+    )
+    p.add_argument(
         "--guide-passes", nargs="?", const="all", metavar="LIST",
         help="also draw guide passes of every 3d scene, beside its 3D clip (build/.../three_d/<scene>.<pass>.mkv): depth (near white, "
         "far dark), outline (white edges on black, like a line drawing), mask (each object one flat colour; table <scene>.mask-colors.json); "
@@ -2981,8 +3735,8 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p.add_argument(
         "--max-scenes", type=int, metavar="N",
-        help="render at most N scenes in this run, then stop without joining if more are left (run again to go on; "
-        "finished scenes are kept): a long project in steps",
+        help="render at most N scenes in this run, then stop without joining if more are left (run again to go on, or with "
+        "--force or --scene run the command it prints; finished scenes are kept): a long project in steps",
     )
     p.add_argument(
         "--intermediate", choices=["lossless", "compact"],
@@ -3016,7 +3770,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--mono", action="store_true",
         help="exit code 1 also when a stereo file does not fold to mono well (its mono compatibility line: channel correlation, mono fold loss)",
     )
-    p.add_argument("--variant", metavar="NAME", help="a project's variant (its rendered file)")
+    variant_arg(p, "a project's variant (its rendered file)")
     quality = p.add_mutually_exclusive_group()
     quality.add_argument("--preview", action="store_true", help="a project's preview render")
     quality.add_argument("--draft", action="store_true", help="a project's draft render")
@@ -3026,7 +3780,8 @@ def build_parser() -> argparse.ArgumentParser:
     p = sub.add_parser(
         "motion",
         help="motion check: watch a rendered video (a file or a project's render) at low resolution for blank or black frames, "
-        "one-frame flashes, flicker, popping, strobing, frozen stretches and jumps at cuts, and in dark (space) pictures for "
+        "one-frame flashes, flicker, popping, strobing, flashing that can trigger seizures (more than three flashes in a second over a "
+        "quarter of the frame), frozen stretches and jumps at cuts, and in dark (space) pictures for "
         "over-exposed discs, shimmering stars, banding and empty frames; a contact strip PNG per finding",
     )
     p.add_argument("action", choices=["check"], help="check: decode the video at 160 px wide and report each fault with its time, frame, scene and severity")
@@ -3034,7 +3789,7 @@ def build_parser() -> argparse.ArgumentParser:
                    "else its rendered scene clips (default: .)")
     p.add_argument("--source", choices=["auto", "video", "scenes"], default="auto",
                    help="a project's rendered video, or its scene clips in build/ (auto: the video if rendered, else the clips; nothing is rendered)")
-    p.add_argument("--variant", metavar="NAME", help="a project's variant (its render)")
+    variant_arg(p, "a project's variant (its render)")
     quality = p.add_mutually_exclusive_group()
     quality.add_argument("--preview", action="store_true", help="a project's preview render")
     quality.add_argument("--draft", action="store_true", help="a project's draft render")
@@ -3049,22 +3804,36 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--fail-on", choices=["error", "warning", "info", "never"], default="error", help="lowest severity that makes the exit code 1 (default: error)")
     p.set_defaults(func=cmd_motion)
 
+    p = sub.add_parser(
+        "at", help="what is on screen at a time of the rendered film: the scene, the beat, their lines in the config, the word being said, and the picture (exports/at/)",
+        usage="%(prog)s [PROJECT] TIME [TIME ...] [--around SECONDS [--count N]] [--preview] [--variant NAME] [--output-dir DIR] [--json]",
+    )
+    p.late_positionals = "times"   # `vidgen at . --preview 0:01`
+    p.add_argument("times", nargs="+", metavar="TIME", help="seconds, M:SS or H:MM:SS (83.5, 1:23.5); an argument of another form is the project (default: .)")
+    p.add_argument("--around", type=float, metavar="SECONDS", help="also a sheet (PNG) of the frames from this long before to this long after each time, at most 30")
+    p.add_argument("--count", type=int, metavar="N", help="with --around: frames on the sheet, 3 to 25, odd (default: 9)")
+    variant_arg(p)
+    p.add_argument("--preview", action="store_true", help="the preview render")
+    output_dir_arg(p)
+    p.set_defaults(func=cmd_at)
+
     p = sub.add_parser("storyboard", help="contact sheets (PNG) of the video's frames, for review")
     project_arg(p)
     p.add_argument("--scene", action="append", default=[], metavar="ID", help="only this scene's sheet (repeatable)")
     p.add_argument("--per-beat", type=int, default=1, metavar="N", help="stills per beat, the last at its end (default: 1)")
-    p.add_argument("--variant", metavar="NAME", help="apply a named variant")
+    variant_arg(p, repeatable=True)
     quality = p.add_mutually_exclusive_group()
     quality.add_argument("--preview", action="store_true", help="use the preview format (the default)")
     quality.add_argument("--final", action="store_true", help="use the final format (slower)")
     p.add_argument("--width", type=int, default=DEFAULT_SHEET_WIDTH, metavar="PX", help=f"sheet width in pixels (default: {DEFAULT_SHEET_WIDTH})")
     jobs_arg(p)
     p.add_argument("--force", action="store_true", help="render the scenes again even if their stills are current")
+    p.add_argument("--changes", action="store_true", help="list only before/after sheets of the stills that differ from the last storyboard")
     p.set_defaults(func=cmd_storyboard)
 
     p = sub.add_parser("animatic", help="the storyboard's stills timed to the narration, with audio and captions, as an MP4 (no Manim when the stills are current)")
     project_arg(p)
-    p.add_argument("--variant", metavar="NAME", help="apply a named variant")
+    variant_arg(p)
     p.add_argument("--no-audio", action="store_true", help="a silent animatic (no narration, effects or music)")
     p.add_argument(
         "--captions", action=argparse.BooleanOptionalAction, default=None,
@@ -3076,7 +3845,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     p = sub.add_parser("thumbnail", help="write the video's thumbnail (<output>_thumbnail.png) from the thumbnail: config or a scene's frame")
     project_arg(p)
-    p.add_argument("--variant", metavar="NAME", help="apply a named variant")
+    variant_arg(p, repeatable=True)
     p.add_argument("--preview", action="store_true", help="take frames from the preview render (fast; ..._preview_thumbnail.png)")
     p.add_argument("--scene", metavar="ID", help="a frame of this scene instead of the configured thumbnail")
     p.add_argument("--beat", metavar="ID|N", help="with --scene: the beat (its id or number from 1; default: the last)")
@@ -3086,6 +3855,12 @@ def build_parser() -> argparse.ArgumentParser:
     jobs_arg(p, when=" when scenes must be rendered")
     output_dir_arg(p)
     p.set_defaults(func=cmd_thumbnail)
+
+    p = sub.add_parser("publish", help="write the final video's upload texts (<output>_publish.txt: title, description, tags for YouTube) and check what is still missing; uploads nothing")
+    project_arg(p)
+    variant_arg(p)
+    output_dir_arg(p)
+    p.set_defaults(func=cmd_publish)
 
     p = sub.add_parser(
         "still", help="single frames (PNG) of a web scene's page at exact times, without rendering its clip; several in one browser, a contact sheet on request")
@@ -3097,9 +3872,9 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--count", type=int, metavar="N", help="N stills spread evenly over the scene")
     p.add_argument("--size", default="final", metavar="final|preview|draft|WxH",
                    help="the render the page is drawn for: the final format (default), the preview's, the draft's, or a frame of WIDTHxHEIGHT at the final frame rate")
-    p.add_argument("--variant", metavar="NAME", help="apply a named variant")
-    p.add_argument("--out", "-o", metavar="FILE|DIR", help="a .png file (one still) or a folder (default: <project>/exports/stills/; files <scene>_<seconds>s.png)")
-    p.add_argument("--sheet", metavar="FILE", help="also write a contact sheet of the stills (PNG or JPEG), each labelled with its time and frame")
+    variant_arg(p)
+    p.add_argument("--out", "-o", metavar="FILE|DIR", help="a .png file (one still) or a folder (default: <project>/exports/stills/; files <scene>_<seconds>s.png); never replaces a file the project uses")
+    p.add_argument("--sheet", metavar="FILE", help="also write a contact sheet of the stills (PNG or JPEG), each labelled with its time and frame; never replaces a file the project uses")
     p.add_argument("--columns", type=int, metavar="N", help="with --sheet: stills per row (default: chosen from their number)")
     p.add_argument("--exact", action="store_true",
                    help="step the page through every frame before each still, as the render does (for a page that keeps state from frame to frame; slower)")
@@ -3130,10 +3905,10 @@ def build_parser() -> argparse.ArgumentParser:
     p = sub.add_parser("character", help="show a character of characters: (its look and colours); --png writes one still of it")
     p.add_argument("name", help="the character's name (from characters:)")
     project_arg(p)
-    p.add_argument("--variant", metavar="NAME", help="apply a named variant")
+    variant_arg(p)
     p.add_argument(
         "--png", nargs="?", const="", metavar="FILE",
-        help="write a still of the character to FILE (default: <project>/exports/character_<name>.png)",
+        help="write a still of the character to FILE (default: <project>/exports/character_<name>.png); never replaces a file the project uses",
     )
     p.add_argument("--facing", choices=["right", "left", "front"], default="right", help="which way the character faces in the still: right, left or front (its front view; default: right)")
     p.set_defaults(func=cmd_character)
@@ -3144,21 +3919,21 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("name", nargs="?", help="the character's name (from characters:; default: every character)")
     project_arg(p)
     p.add_argument("--all", action="store_true", help="every character; the one positional is then the project (vidgen character-sheet --all PROJECT)")
-    p.add_argument("--variant", metavar="NAME", help="apply a named variant")
-    p.add_argument("--output", metavar="FILE", help="with NAME: write the sheet to FILE (default: <project>/exports/character_sheet_<name>.png)")
+    variant_arg(p)
+    p.add_argument("--output", metavar="FILE", help="with NAME: write the sheet to FILE, a .png file (default: <project>/exports/character_sheet_<name>.png); never replaces a file the project uses")
     p.set_defaults(func=cmd_character_sheet)
 
     p = sub.add_parser("direct", help="show the looks and reactions auto_direct adds to the stage scenes' beats; --print writes them as YAML")
     project_arg(p)
     p.add_argument("--print", action="store_true", help="write the added actions as YAML to paste into video.yaml and edit")
     p.add_argument("--scene", action="append", default=[], metavar="ID", help="only this scene (repeatable)")
-    p.add_argument("--variant", metavar="NAME", help="apply a named variant")
+    variant_arg(p)
     p.set_defaults(func=cmd_direct)
 
     p = sub.add_parser("slides", help="an HTML (or PDF) slide deck of the video's key frames, narration as speaker notes (exports/)")
     project_arg(p)
     p.add_argument("--format", choices=["html", "pdf"], default="html", help="an HTML deck (default) or a PDF")
-    p.add_argument("--variant", metavar="NAME", help="apply a named variant (a language variant gives translated notes)")
+    variant_arg(p, "apply a named variant (a language variant gives translated notes)")
     quality = p.add_mutually_exclusive_group()
     quality.add_argument("--preview", action="store_true", help="use the preview format (the default; fast)")
     quality.add_argument("--final", action="store_true", help="use the final format (sharp slides; renders at full size)")
@@ -3176,28 +3951,81 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--paper", choices=["a4", "letter"], help="PDF: paper of the notes pages (default: a4)")
     p.add_argument(
         "--output", "-o", metavar="FILE",
-        help="write here instead of exports/<output>[_<variant>][_preview]_slides.html (PDF: _slides.pdf, _notes.pdf with --notes)",
+        help="write here instead of exports/<output>[_<variant>][_preview]_slides.html (PDF: _slides.pdf, _notes.pdf with --notes); never replaces a file the project uses",
     )
     jobs_arg(p)
     p.add_argument("--force", action="store_true", help="render the scenes again even if their stills are current")
     output_dir_arg(p)
     p.set_defaults(func=cmd_slides)
 
+    p = sub.add_parser("article", help="the film as a page to read: chapters and scene titles as headings, a picture per scene, the narration, the references (exports/)")
+    project_arg(p)
+    p.add_argument("--format", choices=["md", "html"], help="md (Markdown with the pictures in <name>_files/, the default) or html (one file with the pictures inside, the default for an --output ending in .html)")
+    p.add_argument("--video-url", metavar="URL", help="where the film is online: the page links to it, and each heading to its time in a YouTube video (needs the up-to-date final render)")
+    variant_arg(p, "apply a named variant (a language variant gives the page in that language)")
+    quality = p.add_mutually_exclusive_group()
+    quality.add_argument("--preview", action="store_true", help="pictures from the preview format (the default; fast)")
+    quality.add_argument("--final", action="store_true", help="pictures from the final format (sharp; renders at full size)")
+    p.add_argument("--output", "-o", metavar="FILE", help="write here instead of exports/<output>[_<variant>][_preview]_article.md (.html); never replaces a file the project uses")
+    jobs_arg(p)
+    p.add_argument("--force", action="store_true", help="render the scenes again even if their pictures are current")
+    output_dir_arg(p)
+    p.set_defaults(func=cmd_article)
+
     p = sub.add_parser("export", help="export a scene or part of the rendered video as a GIF or MP4 clip (exports/)")
     p.add_argument("kind", choices=["gif", "clip"], help="gif (palette GIF) or clip (MP4)")
     project_arg(p)
     p.add_argument("--scene", metavar="ID", help="this scene; --from / --to then count from its start")
-    p.add_argument("--from", dest="from_", type=float, metavar="SECONDS", help="start (default: the scene's start, or 0)")
-    p.add_argument("--to", type=float, metavar="SECONDS", help="end (default: the scene's end, or the video's)")
-    p.add_argument("--variant", metavar="NAME", help="apply a named variant")
+    p.add_argument("--from", dest="from_", type=_time_value, metavar="TIME", help="start, in seconds or as M:SS (default: the scene's start, or 0)")
+    p.add_argument("--to", type=_time_value, metavar="TIME", help="end (default: the scene's end, or the video's)")
+    variant_arg(p)
     p.add_argument("--preview", action="store_true", help="export from the preview render")
     p.add_argument("--width", type=int, metavar="PX", help="width in pixels (GIF default: 480, 270 for 9:16; clip: the video's)")
     p.add_argument("--fps", type=float, metavar="F", help="frame rate (GIF default: 12; clip: the video's)")
     p.add_argument("--max-mb", type=float, metavar="MB", help="GIF: lower the frame rate, then the width, until the file is at most this big")
     p.add_argument("--with-audio", action="store_true", help="clip: keep the sound")
-    p.add_argument("--output", "-o", metavar="FILE", help="write here instead of exports/<output>_<scene>[_<from>-<to>s].gif|mp4")
+    p.add_argument("--output", "-o", metavar="FILE", help="write here (gif: a .gif file, clip: an .mp4 file) instead of exports/<output>_<scene>[_<from>-<to>s].gif|mp4; never replaces a file the project uses")
     output_dir_arg(p)
     p.set_defaults(func=cmd_export)
+
+    p = sub.add_parser("review", help="a page to watch the rendered video or its animatic in and pin notes to its beats (exports/); --notes reads the notes back")
+    project_arg(p)
+    p.add_argument("--notes", metavar="FILE", help="write no page: say which scene and beat each note of this file (saved by the page) is about, and whether its text changed")
+    p.add_argument("--apply", action="store_true", help="with --notes: write the notes' new words into the project's YAML, only those text: values")
+    variant_arg(p)
+    source = p.add_mutually_exclusive_group()
+    source.add_argument("--preview", action="store_true", help="the preview render (default: the final one; with --notes: the one the notes were made on)")
+    source.add_argument("--animatic", action="store_true", help="make the animatic (as `vidgen animatic`; no voice or render needed first) and review that; its page can also change the words")
+    jobs_arg(p, when=" for --animatic")
+    p.add_argument("--embed", action="store_true", help="put the video into the page, one file to send, instead of linking to it")
+    p.add_argument("--output", "-o", metavar="FILE", help="write here instead of exports/<output>[_<variant>][_preview|_animatic]_review.html")
+    output_dir_arg(p)
+    p.set_defaults(func=cmd_review, jobs=None)
+
+    p = sub.add_parser("player", help="the rendered video as a page for its viewers, offline: chapters, a transcript to search, and a stop at each quiz to answer it (exports/)")
+    project_arg(p)
+    variant_arg(p)
+    p.add_argument("--preview", action="store_true", help="the preview render (default: the final one)")
+    p.add_argument("--embed", action="store_true", help="put the video into the page, one file to send, instead of linking to it")
+    p.add_argument("--output", "-o", metavar="FILE", help="write here instead of exports/<output>[_<variant>][_preview]_player.html; never replaces a file the project uses")
+    output_dir_arg(p)
+    p.set_defaults(func=cmd_player)
+
+    p = sub.add_parser("subtitles", help="a language variant's translated subtitles for the base video (SRT and WebVTT beside it)")
+    project_arg(p)
+    variant_arg(p, "the variant whose language and beat texts to use", required=True)
+    p.add_argument("--preview", action="store_true", help="for the preview render")
+    output_dir_arg(p)
+    p.set_defaults(func=cmd_subtitles)
+
+    p = sub.add_parser("dub-track", help="a language variant's narration with the base video's music and effects, as one audio file as long as that video")
+    project_arg(p)
+    variant_arg(p, "the variant whose language and recordings to use", required=True)
+    p.add_argument("--max-speed", type=float, default=1.2, metavar="X", help="speed up a line that is too long for its beat at most this much, 1 to 2 (default: 1.2)")
+    p.add_argument("--format", choices=("m4a", "mp3", "wav"), default="m4a", help="the audio format (default: m4a)")
+    p.add_argument("--preview", action="store_true", help="for the preview render")
+    output_dir_arg(p)
+    p.set_defaults(func=cmd_dub_track)
 
     p = sub.add_parser("gallery", help="render every scene type's sample (16:9 and 9:16) into a Markdown gallery with stills, GIFs and YAML")
     p.add_argument("project", nargs="?", default=None, help="also show this project's own scene types, in its theme (default: the project in . if any)")
@@ -3214,7 +4042,7 @@ def build_parser() -> argparse.ArgumentParser:
     project_arg(p)
     p.add_argument("--scene", action="append", default=[], metavar="ID", help="only this scene (repeatable)")
     p.add_argument("--rule", action="append", default=[], metavar="NAME", help="only this rule (repeatable)")
-    p.add_argument("--variant", metavar="NAME", help="apply a named variant")
+    variant_arg(p, repeatable=True)
     quality = p.add_mutually_exclusive_group()
     quality.add_argument("--preview", action="store_true", help="use the preview format (the default)")
     quality.add_argument("--final", action="store_true", help="use the final format (slower)")
@@ -3260,6 +4088,22 @@ class _LevelFormatter(logging.Formatter):
         return f"{record.levelname.lower()}: {record.getMessage()}"
 
 
+class _OncePerCommand(logging.Filter):
+    """Drops a repeated message logged with ``extra={"once": True}``; a handler of a command has its own."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.shown: set[str] = set()
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        if not getattr(record, "once", False):
+            return True
+        message = record.getMessage()
+        repeated = message in self.shown
+        self.shown.add(message)
+        return not repeated
+
+
 class _CollectHandler(logging.Handler):
     """Collects log records as ``--json`` ``warnings`` entries."""
 
@@ -3281,6 +4125,7 @@ def _cli_logging(collect: list[dict[str, Any]] | None = None) -> Iterator[None]:
     handlers: list[logging.Handler] = [handler] if collect is None else [handler, _CollectHandler(collect)]
     saved = (logger.level, logger.propagate)
     for h in handlers:
+        h.addFilter(_OncePerCommand())
         logger.addHandler(h)
     logger.setLevel(logging.WARNING)
     logger.propagate = False
@@ -3291,6 +4136,17 @@ def _cli_logging(collect: list[dict[str, Any]] | None = None) -> Iterator[None]:
             logger.removeHandler(h)
         logger.setLevel(saved[0])
         logger.propagate = saved[1]
+
+
+def _character_limit(text: str) -> int:
+    """A ``--max-chars`` value: a whole number from 0."""
+    try:
+        limit = int(text)
+    except ValueError:
+        limit = -1
+    if limit < 0:
+        raise argparse.ArgumentTypeError(f"invalid value: {text!r} (a whole number, 0 or more)")
+    return limit
 
 
 def _jobs_value(text: str) -> int | str:
@@ -3329,29 +4185,37 @@ def _usage_error(exc: UsageError, argv: Sequence[str], json_mode: bool) -> int:
     return 2
 
 
+#: Exit code of a command stopped with Ctrl+C (128 + SIGINT, as shells report it).
+EXIT_INTERRUPTED = 130
+
+
 def _run_json(func: Callable[[argparse.Namespace], CommandResult], args: argparse.Namespace) -> int:
     """Run a command with ``--json``: everything it prints goes to stderr, then its document (or
-    the error document) is printed on stdout; exit code 0 if ``ok``, else 1."""
+    the error document) is printed on stdout; exit code 0 if ``ok``, 130 after Ctrl+C, else 1."""
     warnings: list[dict[str, Any]] = []
+    failure_code = 1
     jobs: JobsChoice | None = None
     try:
         with _cli_logging(warnings), redirect_stdout(sys.stderr):
             jobs = _resolve_auto_jobs(args)
             doc = func(args)
-    except VidgenError as exc:
-        doc = jsonout.error_document(args.command, exc)
+    except (VidgenError, KeyboardInterrupt) as exc:
+        error = exc if isinstance(exc, VidgenError) else Interrupted()
+        doc = jsonout.error_document(args.command, error)
+        if isinstance(error, Interrupted):
+            failure_code = EXIT_INTERRUPTED
     except BrokenPipeError:
         raise
     except Exception as exc:  # noqa: BLE001 - an agent needs a JSON answer even for a bug
         details = {"traceback": traceback.format_exc()}
-        error = jsonout.error_json("internal", f"{type(exc).__name__}: {exc}", details=details)
-        doc = jsonout.envelope(args.command, False, error=error)
+        internal = jsonout.error_json("internal", f"{type(exc).__name__}: {exc}", details=details)
+        doc = jsonout.envelope(args.command, False, error=internal)
     assert isinstance(doc, dict)
     doc["warnings"] = warnings + doc["warnings"]
     if jobs is not None:
         doc["jobs"] = jobs.to_json()
     _print_json(doc)
-    return 0 if doc["ok"] else 1
+    return 0 if doc["ok"] else failure_code
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -3376,9 +4240,12 @@ def main(argv: Sequence[str] | None = None) -> int:
                 result = args.func(args)
         except VidgenError as exc:
             print(f"error: {exc}", file=sys.stderr)
-            return 1
+            return EXIT_INTERRUPTED if isinstance(exc, Interrupted) else 1
         assert isinstance(result, int)
         return result
+    except KeyboardInterrupt:
+        print(f"error: {Interrupted()}", file=sys.stderr)
+        return EXIT_INTERRUPTED
     except BrokenPipeError:  # output piped into e.g. `head` or `more`, which stopped reading
         try:
             sys.stdout = open(os.devnull, "w", encoding="utf-8")  # noqa: SIM115 - silence the flush at exit

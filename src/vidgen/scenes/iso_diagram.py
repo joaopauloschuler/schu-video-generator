@@ -81,7 +81,7 @@ class IsoLayer(_Named):
 
     id: str
     """Name used by edges and targets (letters, digits, spaces, _ . -)."""
-    label: TranslatableStr = ""
+    label: TranslatableWords = ""
     """Text beside the layer (default: the id)."""
     shape: BlockShape = "slab"
     """slab (default), box, tile, cylinder or database; it covers the stack's footprint."""
@@ -101,7 +101,7 @@ class IsoBlock(_Named):
 
     id: str
     """Name used by edges, groups and targets (letters, digits, spaces, _ . -)."""
-    label: TranslatableStr = ""
+    label: TranslatableWords = ""
     """Text shown with the block (default: the id): on its top when it fits, else beside it; a stack's caption under it (a stack of one layer has one label: its layer's, else this)."""
     shape: BlockShape | None = None
     """box (default: 1x1, 0.8 high), slab (2x2, 0.3), cylinder (1x1, 0.9), database (a cylinder with bands) or tile (a flat 2x2 platform, 0.12); not on a stack."""
@@ -158,7 +158,7 @@ class IsoGroup(SceneParams):
     """Name used by targets (group:<id>)."""
     blocks: list[str] = Field(min_length=1)
     """Ids of the blocks and stacks on the plate (whole stacks, not their layers)."""
-    label: TranslatableStr = ""
+    label: TranslatableWords = ""
     """Optional caption by the plate's front edge."""
     color: ThemeColor | None = None
     """Plate tint (default: dim)."""
@@ -179,7 +179,7 @@ class IsoEdge(SceneParams):
     """Block or stack id the connector starts at."""
     to: str
     """Block or stack id it points to."""
-    label: TranslatableStr = ""
+    label: TranslatableWords = ""
     """Optional text along the connector."""
     style: EdgeStyle | None = None
     """solid (a flat arrow), dashed or pipe (a raised channel, no arrowhead); default: the scene's edge_style ('-->' is dashed)."""
@@ -336,7 +336,7 @@ class IsoDiagram(NarratedScene):
         """Plates under blocks that belong together: {id, blocks, label?, color?}."""
         edges: list[IsoEdge] = Field(default_factory=list, max_length=40)
         """Connectors along the grid: 'a -> b', 'a -> b: label', 'a --> b' (dashed), chains 'a -> b -> c', or {from, to, label?, style?, color?}."""
-        heading: TranslatableStr = ""
+        heading: TranslatableWords = ""
         """Optional heading above the diagram."""
         arrange: Literal["auto", "row", "column", "grid", "zigzag"] = "auto"
         """How blocks without 'at' are placed, in the order written: row (along the columns, to the lower right), column (along the rows, to the lower left), grid, zigzag (right, down-left, right...: two columns down a tall frame) or auto (row; zigzag in 9:16)."""

@@ -1,0 +1,237 @@
+import { Matrix3, Vector3 } from '../../src/vidgen/data/three/three.core.js';
+import { PITCH, links, stats, forward, orient, validateBlueprint } from './yard-blueprint.mjs';
+import { contraPerformance, G } from './yard-contra.mjs';
+
+export const BUDGET = 65000;
+export { G };
+const layouts = new WeakMap();
+
+// Keep immutable geometry and a shortest path to the root for each joint.
+function layout(bp) {
+  if (layouts.has(bp)) return layouts.get(bp);
+  const byId = new Map(bp.parts.map(part => [part.id, {
+    ...stats(part), part, id: part.id, at: new Vector3(...part.at).multiplyScalar(PITCH),
+    forward: new Vector3(...forward(part)), up: new Vector3(...orient(part, [0,1,0])),
+    neighbors: [], parent: -1,
+  }]));
+  for (const [a,b] of links(bp)) {
+    byId.get(a.id).neighbors.push(byId.get(b.id));
+    byId.get(b.id).neighbors.push(byId.get(a.id));
+  }
+  const root = byId.get(bp.root);
+  const ordered = [root];
+  for (const [index, block] of ordered.entries()) {
+    for (const other of block.neighbors) {
+      if (other === root || other.parent !== -1) continue;
+      other.parent = index;
+      ordered.push(other);
+    }
+  }
+  layouts.set(bp, ordered);
+  return ordered;
+}
+
+export function checkLoads(bp, loads) {
+  if (!Array.isArray(loads) || loads.length > 256) throw new Error('Invalid payload list.');
+  return loads.map(load => {
+    if (!load || !bp.parts.some(p => p.id === load.id) ||
+        !Number.isFinite(load.massKg) || load.massKg <= 0 || load.massKg > 1e9 ||
+        !Array.isArray(load.at) || load.at.length !== 3 ||
+        ![0,1,2].every(i => Number.isFinite(load.at[i]) && Math.abs(load.at[i]) <= 1e5)) {
+      throw new Error('Mount each payload on a block and specify mass in kg and centre in metres.');
+    }
+    return { id: load.id, massKg: load.massKg, at: [...load.at] };
+  });
+}
+
+function addInertia(tensor, r, mass, side = 0) {
+  const { x,y,z } = r, d = side * side / 6;
+  const m = tensor.elements;
+  m[0] += mass * (y*y + z*z + d);
+  m[4] += mass * (x*x + z*z + d);
+  m[8] += mass * (x*x + y*y + d);
+  m[1] = m[3] -= mass * x*y;
+  m[2] = m[6] -= mass * x*z;
+  m[5] = m[7] -= mass * y*z;
+}
+
+/** Rebuild mass properties and available systems from the remaining tanks and hardware. */
+export function vehicle(bp, state, ambient) {
+  const blocks = layout(bp);
+  const health = state.health, fuel = state.fuelKg;
+  const air = state.environment === 'air';
+  const altitude = Math.max(0, state.position?.[1] ?? 1200);
+  const density = ambient?.densityKgM3 ?? (air ? 1.225 * Math.exp(-altitude / 8500) : 0);
+  const com = new Vector3();
+  const inertia = new Matrix3().multiplyScalar(0);
+  const report = {
+    massKg: 0, dryMassKg: 0, fuelKg: 0, loadKg: 0, payloadKg: 0, crew: 0, cost: 0, stage: 0,
+    batteryKWh: 0, outputKW: 0, coolingKW: 0, liftM2: 0, dragM2: 0, rcsN: 0, propellant: {},
+  };
+  const demand = { control: 0, cooling: 0, systems: 0, drive: 0, rcs: 0 };
+  const usable = {}, tanks = {}, drives = [], engines = [];
+  let control = 0, intakeKW;
+  const bodies = blocks.map(b => {
+    const h = health?.[b.id] ?? 1;
+    const kg = fuel?.[b.id] ?? b.fuelKg;
+    const mass = b.massKg + kg;
+    report.massKg += mass;
+    report.dryMassKg += b.massKg;
+    report.fuelKg += kg;
+    report.stage = Math.max(report.stage, b.part.stage);
+    report.cost += b.price;
+    report.dragM2 += b.dragM2;
+    report.crew += b.crew;
+    for (const key of ['liftM2','outputKW','coolingKW','batteryKWh','payloadKg']) report[key] += b[key] * h;
+    com.addScaledVector(b.at, mass);
+    if (b.fuelKg) {
+      report.propellant[b.fuel] = (report.propellant[b.fuel] ?? 0) + kg;
+      if (h && kg > 0) {
+        usable[b.fuel] = (usable[b.fuel] ?? 0) + kg;
+        (tanks[b.fuel] ??= []).push(b.id);
+      }
+    }
+    if (b.control) control += h * b.part.scale ** 2;
+    if (b.intakeKW) intakeKW = (intakeKW ?? 0) + b.intakeKW * h;
+    const bus = b.control ? 'control' : b.coolingKW ? 'cooling' : 'systems';
+    if (!b.thrustN && !b.rcsN) demand[bus] += b.powerKW * h;
+    return { b, h, bus, mass, jointMass: mass, arm: b.at.clone(), force: new Vector3() };
+  });
+  for (const load of state.loads ?? []) {
+    report.loadKg += load.massKg;
+    report.massKg += load.massKg;
+    com.addScaledVector(new Vector3(...load.at), load.massKg);
+    bodies.find(item => item.b.id === load.id).jointMass += load.massKg;
+  }
+  com.divideScalar(report.massKg);
+  if (intakeKW !== undefined) {
+    report.contra = contraPerformance({
+      intakeKW, massKg: report.massKg, field: state.field, climbMS: state.velocity?.[1],
+      densityKgM3: density, temperatureK: air ? Math.max(216.65,288.15 - .0065 * altitude) : 0,
+      ...ambient,
+    });
+    report.outputKW += report.contra.outputKW;
+  }
+  for (const load of state.loads ?? []) addInertia(inertia, new Vector3(...load.at).sub(com), load.massKg);
+  for (const body of bodies) {
+    const { b, arm, mass, h } = body;
+    arm.sub(com);
+    addInertia(inertia, arm, mass, 1.6 * b.part.scale);
+    if (!h || !(b.thrustN || b.rcsN)) continue;
+    engines.push(body);
+    if (!usable[b.fuel]) continue;
+    const inlet = b.airOnly ? Math.min(1, density / 0.9) : 1;
+    if (!inlet) continue;
+    body.bus = b.rcsN ? 'rcs' : 'drive';
+    body.rated = (b.rcsN || b.thrustN) * h * inlet;
+    body.flow = body.rated / (G * b.ispS);
+    if (!b.rcsN) demand.drive += b.powerKW * h;
+    if (b.rcsN) report.rcsN += body.rated;
+    drives.push(body);
+  }
+  return { report, bodies, com, inertia, density, control, demand, usable, tanks, drives, engines };
+}
+
+/** Resolve body forces, torque and joint reactions from the tips to the root. */
+export function resolveForces(ship, omega = new Vector3(), torque = new Vector3()) {
+  const force = new Vector3();
+  for (const body of ship.bodies) {
+    force.add(body.force);
+    torque.add(body.arm.clone().cross(body.force));
+  }
+  const accel = force.clone().divideScalar(ship.report.massKg);
+  let loadRatio = 0, weakId = null;
+  for (let i = ship.bodies.length - 1; i >= 0; i--) {
+    const { b, h, arm, jointMass, force: applied } = ship.bodies[i];
+    const reaction = omega.clone().cross(omega.clone().cross(arm)).add(accel).multiplyScalar(jointMass);
+    reaction.sub(applied);
+    const ratio = Math.max(reaction.length(), applied.length()) / (b.maxLoadN * (0.35 + 0.65 * h));
+    if (ratio > loadRatio) { loadRatio = ratio; weakId = b.id; }
+    if (b.parent >= 0) ship.bodies[b.parent].force.sub(reaction);
+  }
+  return { force, torque, loadRatio, weakId };
+}
+
+// Integrate one ideal rocket-equation segment per propellant depletion.
+// All installed main engines fire together, with no intermediate staging.
+function endurance({ drives, usable, report }) {
+  let mass = report.massKg, burnS = 0, deltaV = 0;
+  const groups = {};
+  for (const { b, rated, flow } of drives) {
+    if (b.rcsN) continue;
+    const group = groups[b.fuel] ??= { flow: 0, force: new Vector3() };
+    group.flow += flow;
+    group.force.addScaledVector(b.forward, rated);
+    group.end = usable[b.fuel] / group.flow;
+  }
+  const groupsByEnd = Object.values(groups).sort((a,b) => a.end - b.end);
+  while (groupsByEnd.length) {
+    const force = new Vector3();
+    let flow = 0;
+    for (const g of groupsByEnd) { force.add(g.force); flow += g.flow; }
+    const end = groupsByEnd.shift().end;
+    const next = mass - (end - burnS) * flow;
+    deltaV += force.length() / flow * Math.log(mass / next);
+    burnS = end;
+    mass = next;
+  }
+  return { burnS, deltaV };
+}
+
+function checks(ship, report, options) {
+  const { outputKW, batteryKWh, powerKW, coolingKW, heatKW, cost, thrustN, rcsN, budget, loadRatio } = report;
+  const { bodies, demand, engines, usable } = ship;
+  const issues = [], warnings = [];
+  if (cost > budget) issues.push(`Reduce the build cost by ${cost - budget} credits.`);
+  if (!ship.control) issues.push('Repair a command block.');
+  if (outputKW < demand.control + demand.systems + demand.cooling) issues.push('Add solar arrays or a reactor for idle power.');
+  for (const family of new Set(engines.map(({ b }) => b.fuel))) {
+    if (!usable[family]) issues.push(`Fit or refill a ${family} tank.`);
+  }
+  const station = options.environment !== 'air' && bodies.some(({ b, h }) => h && b.part.type === 'dock');
+  if (!thrustN && !rcsN && !station && !(report.contra?.relief >= 1)) {
+    issues.push('Fit a working drive, RCS or an orbital docking port.');
+  }
+  if (loadRatio > 1) issues.push(`Reinforce ${report.weakId} or reduce thrust.`);
+  if (ship.engines.some(({ b }) => b.airOnly) && !ship.density) warnings.push('Air turbines are offline in orbit.');
+  if (powerKW > outputKW + 4 * batteryKWh) issues.push('Add power or batteries to reach full thrust.');
+  else if (powerKW > outputKW) warnings.push('Full thrust drains the battery.');
+  if (heatKW > coolingKW) warnings.push('Add cooling or shorten burns to avoid overheating.');
+  if (new Vector3(...report.torqueNm).length() > 1) warnings.push('Offset thrust turns the ship. Balance engines around the centre of mass.');
+  if (!rcsN) warnings.push('Fit RCS for translation and braking.');
+  if (options.environment === 'air' && !report.liftM2) {
+    if (!report.contra) warnings.push('No lifting surfaces. Pitch up and use thrust to stay aloft.');
+    else if (report.contra.relief < 1) warnings.push('The field offsets only part of your weight. Add thrust to stay aloft.');
+  }
+  if (options.mode !== 'engineering') return { warnings: [...issues, ...warnings], errors: [], canLaunch: true };
+  return { warnings, errors: issues, canLaunch: !issues.length };
+}
+
+/** Estimate simultaneous full main thrust at the current mass and inlet density. */
+export function analyze(blueprint, options = {}) {
+  const bp = validateBlueprint(blueprint);
+  const budget = options.budget ?? BUDGET;
+  if (!Number.isFinite(budget) || budget < 0) throw new Error('Use a nonnegative credit budget.');
+  const ship = vehicle(bp, { ...options, loads: checkLoads(bp, options.loads ?? []) });
+  const { bodies, report, drives, inertia, demand, com } = ship;
+  const centre = new Vector3();
+  let grossThrustN = 0, heatKW = report.contra?.wasteKW ?? 0;
+  for (const { b,h } of bodies) if (!b.thrustN && !b.rcsN) heatKW += b.heatKW * h;
+  for (const { b,h,rated,force } of drives) {
+    if (b.rcsN) continue;
+    grossThrustN += rated;
+    centre.addScaledVector(b.at, rated);
+    heatKW += b.heatKW * h;
+    force.addScaledVector(b.forward, rated);
+  }
+  const { force, torque, loadRatio, weakId } = resolveForces(ship);
+  const thrustN = force.length(), acceleration = thrustN / report.massKg;
+  Object.assign(report, endurance(ship), {
+    com: com.toArray(), inertia: [0,4,8].map(i => inertia.elements[i]),
+    thrustN, grossThrustN, thrust: force.toArray(), torqueNm: torque.toArray(),
+    thrustCenter: grossThrustN ? centre.divideScalar(grossThrustN).toArray() : null,
+    acceleration, twr: acceleration / G, heatKW, budget, loadRatio, weakId,
+    powerKW: demand.control + demand.cooling + demand.systems + demand.drive,
+  });
+  return Object.assign(report, checks(ship, report, options));
+}

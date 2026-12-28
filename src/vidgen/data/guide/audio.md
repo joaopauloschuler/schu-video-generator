@@ -3,7 +3,8 @@
 
 **Voice.** One narrator (`voice: {voice_id: ...}`) for explainers. `voices:` plus a scene's or
 beat's `voice:` for interviews and dialogue; label speakers (`label`) so subtitles and captions
-can name them (`subtitles: {speakers: name}`).
+can name them (`subtitles: {speakers: name}`). In a story, `subtitles: {sounds: true}` also describes
+sounds and music (`[thunder rumbles]`) for viewers without sound; `sound_names` gives your own files words.
 
 **Choosing a voice provider.** ElevenLabs, the default provider (key `ELEVENLABS_API_KEY`), sounds the most
 natural, sends the neighbouring beats for smooth intonation and can time every word exactly
@@ -14,9 +15,12 @@ models with one pay-as-you-go key, most of them far cheaper per character (e.g.
 word timings (captions use estimates) and no `language_code`: the language follows the text and
 the voice. Read `vidgen tts --dry-run`: it names provider, model and voice, prints the price per
 character and the estimated cost (or why it is unknown) and `note:` / `problem:` lines — fix them
-before a real run. Then listen to one beat (`vidgen tts --beat ID`, `vidgen readback`) before
+before a real run. Each beat's line ends with why it is billed; `vidgen tts --max-chars N` (or `narration:
+{max_paid_chars: N}`) refuses a run that would bill more, before anything is sent. Then listen to one beat (`vidgen tts --beat ID`, `vidgen readback`) before
 voicing the whole video. One provider per video: named `voices:` change `voice` / `instructions`
 / `speed`, not `provider`; try another provider in a variant (it gets its own `audio/<variant>/`).
+ElevenLabs takes `voice_id` and `model_id`, Kokoro `voice`, OpenRouter `voice` and `model`: another
+provider's key instead of the right one is a config error, beside it a warning.
 If the account requires Zero Data Retention, pick a model with a ZDR endpoint (most TTS models
 have one; schu-video-generator's error lists them when a model is refused). A real run ends with what
 OpenRouter charged, or `cost not reported by openrouter yet (...)` when its cost records lag:
@@ -91,6 +95,34 @@ voices:
   guest: {voice: Puck, instructions: "curious guest, a little faster, rising tone on questions", label: Guest}
 ```
 
+**Another take.** `vidgen tts --force --beat ID` voices a beat again. If a `--force` run fails
+part-way, run the commands the error prints (`go on with: ...`), not the same command: that would
+pay for the finished beats again. The old take is copied first and its path printed
+(`kept a copy of b1.mp3: audio/.rejected/b1-….mp3`): if the user liked it better, copy every file of
+that name back over the beat's (`audio/b1.mp3`, `b1.hash`, ...); that is free.
+
+**The person's own voice.** `vidgen script --output script.md` writes the whole narration on one page to
+read from (`vidgen script --apply script.md` writes the texts they change on it into `video.yaml`).
+They read the whole script in one recording, repeating a line that went wrong:
+`vidgen narration import reading.m4a --dry-run` transcribes it once and shows where each beat
+is; the same command without `--dry-run` cuts it into `audio/`. Ask the person to listen to the
+`doubtful` beats and to record the `not found` ones; `--beat ID` takes a line that was read again
+out of order. Or they record one file per beat, named by beat id (`intro_b1.wav`):
+`vidgen narration import takes/` puts them in `audio/` (`--dry-run` checks every file). An MP3 saved
+over `audio/<beat>.mp3` counts as theirs too. A WAV, M4A, FLAC or OGG saved in `audio/` is not used
+yet, and `vidgen tts` does not pay for its beat: run the free `vidgen narration import audio/intro_b1.wav`
+that `vidgen validate`, `tts`, `render` and `publish` print.
+`vidgen tts` then voices only the other beats and prints `own recording kept: ...`; `--beat ID` or
+`--force` voices a recorded beat after all. After an edit of its text, `vidgen validate` warns:
+ask for a new take. After a beat without `id:` is inserted or deleted, `vidgen tts` first renames the
+recordings to the beats that say their lines (free, no key). Captions and `@word` times are estimates
+for a file imported by beat id or saved by hand.
+
+**Several films in one folder.** `video.yaml` and `tea.yaml` may use the same beat ids:
+`vidgen tts tea.yaml` never replaces a line of `video.yaml`. If an id says something else there, it
+voices `tea.yaml` into `audio/tea.yaml/` and copies the lines already recorded. When `vidgen render`
+warns that an MP3 `speaks video.yaml's line`, run the command it names.
+
 **Pronunciation.** Write the text as it should be **read** on screen and in subtitles; fix
 how it is **said** with `pronunciation:` (applied to the TTS text only). Run
 `vidgen tts --dry-run` and read every `says:` line; after `vidgen tts`, `vidgen readback` finds
@@ -101,6 +133,13 @@ schu-video-generator already respells some words for some voices (built-in lists
 voices say `epoch` as `E pock`, `README` as `readme`, `JSON` as `Jason`): `vidgen list-pronunciation`
 shows them; `vidgen validate` prints the beats they change (`pronounce: ...`). Your entry for the
 same term wins, `term: null` drops one, `pronunciation_defaults: false` turns them off.
+Entries match whole words, but Chinese and Japanese text has no spaces: `行` also changes `银行`
+unless that word has its own entry (`银行: 银行`). In Korean, `서울` in `서울은` needs `whole_word: false`;
+so do Thai, Lao and Khmer. Vowel signs and accents belong to the word: `कल` leaves `कला` alone.
+A voice may read Markdown (`**fast**`), URLs, `[pause]`, `[warmly]`, `<b>` and TODO as written:
+`vidgen validate` and `vidgen tts` warn. Use the beat's `pause:` and `emotion:`, or a `pronunciation:` entry.
+`vidgen tts` refuses a beat with nothing to say (`...`, `♪`): for a silence, set `pause: S` on the beat before it instead.
+Pauses that sound uneven come from the silence at the ends of the MP3s: `narration: {pad_from: speech}` counts `pad` and `pause:` between the speech.
 
 ```yaml
 pronunciation:
@@ -138,7 +177,8 @@ scenes:
 walkthroughs), `bright` (launches, upbeat social), `cartoon` (playful pizzicato: cartoons,
 comic scenes), `lullaby` (music box: bedtime stories, soft endings). It is ducked under the
 voice automatically and the mix is normalised to −16 LUFS. Leave the defaults; turn it off over
-clips with their own sound (`music: false` on the scene).
+clips with their own sound (`music: false` on the scene). A song's words can show as they are sung:
+the `lyrics` overlay (`vidgen guide overlays`).
 
 Five documentary beds add a soft kick and a synth bass under the chords. **For presentations and
 documentaries, suggest `momentum` first** (`music: {source: momentum, volume: -2}`); the others
@@ -312,7 +352,8 @@ again only when the file changes). You cannot hear it, so work from measurements
    with a scene, split it into two cues and start the second at the section:
    `[{source: my_theme, to: setup, fade_out: 0.5}, {source: my_theme, from: results, section: lift, fade_in: 0.3}]`.
 6. **Let a human choose**: offer the demo MP3s or `vidgen music render ... --out x.mp3` of two
-   versions and a bed; the numbers say whether it fits under a voice, not whether it is good.
+   versions and a bed (a new name each time: an existing MP3 is replaced only with `--force`, a WAV
+   that `music render` wrote always); the numbers say whether it fits under a voice, not whether it is good.
    (Both commands also take names: `vidgen music check my_theme --compare momentum` in the
    project's folder.)
 

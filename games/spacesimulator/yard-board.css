@@ -1,0 +1,32 @@
+#shipyardLink {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  margin-left: auto;
+  min-height: 44px;
+  padding: 0 16px;
+  border: 1px solid #ffc57585;
+  border-radius: 9px;
+  background: #302a26;
+  color: var(--amber);
+  font: 600 15px Arial, sans-serif;
+  text-decoration: none;
+}
+#shipyardLink svg {
+  width: 19px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linejoin: round;
+}
+#shipyardLink:is(:hover, :focus-visible) { color: #0b1b2b; background: var(--amber) }
+@media (max-width: 480px) {
+  #board .board-heading { gap: 5px }
+  #board #boardHeading { font-size: clamp(15px, 4.45vw, 21px) }
+  #board :is(#back, #shipyardLink) { padding: 0 9px; font-size: 13px }
+  #shipyardLink svg { width: 16px }
+}
+@media (max-width: 363px) {
+  #shipyardLink svg { display: none }
+}

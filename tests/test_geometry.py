@@ -13,7 +13,7 @@ import pytest
 from pydantic import ValidationError
 
 from conftest import minimal_config
-from test_actions import beat_total, render
+from test_actions import beat_total, laid_out, render
 from test_builtin_scenes import cls_of
 from test_comparison_table import safe_area_of
 from vidgen import runtime
@@ -216,6 +216,9 @@ def test_interval_notation_and_number_line_params() -> None:
     assert [(i.start, i.to, i.closed) for i in p.intervals] == [(-1, 3, (True, False)), (-np.inf, 0, (False, True)), (1, np.inf, (True, False))]
     assert cls_of("number_line").target_names(p) == ["line", "point1", "point2", "point:a", "interval1", "interval2", "interval3", "jump1", "jump2"]
     assert [s.focus for s in cls_of("number_line").reveal_steps(p)] == ["point1", "point2", "interval1", "interval2", "interval3", "jump1", "jump2"]
+    assert line(intervals=[{"from": -np.inf, "to": np.inf}]).intervals[0].closed == (False, False)   # .inf in YAML
+    with pytest.raises(Exception, match="not nan"):
+        line(intervals=[{"from": np.nan, "to": 3}])
     assert signed(3) == "+3" and signed(-2) == "−2" and signed(0.5) == "+0.5"
     assert jump_heights([(0, 3), (3, 5), (5, 1)], [3.0, 2.0, 4.0]) == pytest.approx([1.1, 0.84, 1.1 + 2 * 0.32])
     assert interval_lanes([(0, 2), (3, 4), (1, 3.5), (5, 6)]) == [0, 0, 1, 0]
@@ -300,3 +303,57 @@ def test_lint_reads_operators_as_low_glyphs() -> None:
     from vidgen.lint.layout_rules import cap_height
 
     assert cap_height({"kind": "text", "text": "x = −3", "font_px": 10.0}) == cap_height({"kind": "text", "text": "x x −3", "font_px": 10.0})
+
+
+# ----- decimals of moving labels --------------------------------------------------------------------
+
+
+def test_a_line_points_label_shows_the_decimals_its_stops_need(make_project) -> None:
+    beats = [{"text": "one"}, {"text": "two", "actions": [{"trace": "point:p", "to": 0.25}]}]
+    points = [{"at": 1, "name": "p", "label": "{x}"}, {"at": 0.375, "label": "{x}"}, {"at": 0.25, "label": "{x}", "decimals": 1}]
+    scene = laid_out(load(make_project, [{"id": "n", "type": "number_line", "params": {"range": [0, 2], "points": points}, "beats": beats}]), "n")
+    assert [p.live.content for p in scene.points] == ["1.00", "0.375", "0.2"]
+    scene.points[0].place(0.25)
+    assert scene.points[0].live.content == "0.25"
+
+
+def test_a_line_points_label_too_small_for_its_decimals_is_a_power_of_ten(make_project) -> None:
+    beats = [{"text": "one"}, {"text": "two", "actions": [{"trace": "point1", "to": 0.001}]}]
+    points = [{"at": 0.00004, "label": "{x}"}, {"at": 0.00004, "label": "{x}", "decimals": 2}]
+    scene = laid_out(load(make_project, [{"id": "n", "type": "number_line", "params": {"range": [0, 0.001], "points": points}, "beats": beats}]), "n")
+    assert [p.live.content for p in scene.points] == ["4 × 10⁻⁵", "0.00"]
+    scene.points[0].place(0.000041)   # on its way
+    assert scene.points[0].live.content == "0.000"
+
+
+def test_figure_labels_show_the_decimals_their_stops_need(make_project) -> None:
+    beats = [{"text": "one"}, {"text": "two", "actions": [{"trace": "point:P", "to": [0.25, 2], "until": "g_b3"}]},
+             {"text": "three", "actions": [{"trace": "vector:a", "scale": 0.5}]}]
+    params = {"x_range": [-1, 4], "y_range": [-1, 3], "points": [{"at": [1, 1], "name": "P", "label": "{x} {y}"}, {"at": [0.25, 0.5], "label": "{x} {y}", "decimals": 1}],
+              "vectors": [{"components": [0.5, 1], "name": "a", "label": "{x} {y}"}, {"to": [1, 0], "name": "b"},
+                          {"sum": ["a", "b"], "label": "{x} {y}"}, {"to": "P", "label": "{x}"}],
+              "marks": [{"dimension": [[0, 1], "P"]}, {"dimension": [[0, 0], [0.25, 0]]}, {"dimension": [[0, 0], [0.25, 0]], "decimals": 1},
+                        {"angle": [[1, 0], [0, 0], "P"], "label": "{angle}"}]}
+    geo = laid_out(load(make_project, [{"id": "g", "type": "function_plot", "params": params, "beats": beats}]), "g").geometry
+
+    def texts(items: list[Any]) -> list[str]:
+        return [item.label.content for item in items]
+
+    assert texts(geo.points) == ["1.00 1.0", "0.2 0.5"]
+    assert texts(geo.vectors) == ["0.50 1.0", "b", "1.50 1.0", "1.00"]           # the sum and the follower too
+    assert texts(geo.marks) == ["1.0", "0.25", "0.2", "45"]
+    a = geo.traced("vector", 0)
+    a.place(a.goal(None, 0.5))
+    assert texts(geo.vectors) == ["0.25 0.5", "b", "1.25 0.5", "1.00"]
+    geo.traced("point", 0).place(np.array([0.25, 2.0]))
+    assert texts(geo.points)[0] == "0.25 2.0" and texts(geo.vectors)[3] == "0.25"
+
+
+def test_figure_decimals_count_moves_after_an_undone_trace(make_project) -> None:
+    beats = [{"text": "one", "actions": [{"trace": "point:A", "to": [1.5, 0], "until": "g_b2"}]},
+             {"text": "two", "actions": [{"trace": "point:B", "to": [2.75, 0]}]}]
+    params = {"x_range": [-1, 4], "y_range": [-1, 3], "points": [{"at": [0, 0], "name": "A"}, {"at": [2, 0], "name": "B"}], "marks": [{"dimension": ["A", "B"]}]}
+    geo = laid_out(load(make_project, [{"id": "g", "type": "function_plot", "params": params, "beats": beats}]), "g").geometry
+    assert len(geo._resting_figures()) == 5 and geo.marks[0].label.content == "2.00"
+    geo.traced("point", 1).place(np.array([2.75, 0.0]))
+    assert geo.marks[0].label.content == "2.75"

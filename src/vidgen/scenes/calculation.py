@@ -77,7 +77,7 @@ class CalcSymbol(SceneParams):
     """Significant figures to show it with (its full value is used); default: as written, constants with 4."""
     tex: str = ""
     """TeX of its symbol; default from the name (M_sun -> M_⊙, k_B -> k_B, lambda -> λ, t_half -> t_1/2) or the constant's."""
-    meaning: TranslatableStr = ""
+    meaning: TranslatableWords = ""
     """What it is ('distance from the Sun'), shown under it in the table; a constant's meaning by default."""
     source: str = ""
     """Where the value comes from ('NIST', 'measured'), shown after the meaning; a constant's source by default."""
@@ -130,7 +130,7 @@ class CalcStep(SceneParams):
     convert: str | list[str] = []
     """Units to convert the result into, shown as a last step (km/s, [eV, J])."""
     sig: int | None = None
-    """Significant figures of the result; default: from the inputs (products: the fewest; sums: the coarsest decimal place)."""
+    """Significant figures of the result; default: from the inputs (products: the fewest; sums: the coarsest decimal place; logarithms: as many decimals as the argument has figures)."""
     format: Literal["auto", "decimal", "sci", "fraction", "percent"] = "auto"
     """How the result is written: auto (an exact fraction as a fraction and its decimal, else decimals or scientific notation), decimal, sci, fraction, percent."""
     tex: str = ""
@@ -314,13 +314,14 @@ class Calculation(NarratedScene):
 
     outro = 0.5
     calculation_actions = True
+    takes_reveals = False   # it spreads calculations and their lines over the beats itself
     target_patterns = ("title", "table", "symbol:<name>", "row:<name>", "calc<N>", "calc:<name>", "formula<N>", "substitution<N>",
                        "result<N>", "result:<name>", "conversion<N>")
     #: Formulas in a vertical frame may grow by this factor (they are still fitted to the width).
     portrait_growth = 1.15
 
     class Params(SceneParams):
-        title: TranslatableStr = ""
+        title: TranslatableWords = ""
         """Heading above the calculation."""
         symbols: list[CalcSymbol] = []
         """The symbol table: [{name, value, unit, meaning, source}, {name: G, constant: G}, {name: v, from_scene: orbit}]."""
@@ -340,7 +341,7 @@ class Calculation(NarratedScene):
         """Colour of the box around each result."""
         meaning_color: ThemeColor = "dim"
         """Colour of the meanings and sources in the table."""
-        caption: TranslatableStr = ""
+        caption: TranslatableWords = ""
         """Note under the calculation."""
         caption_size: ThemeSize = "caption"
         """Caption text size."""
@@ -401,6 +402,9 @@ class Calculation(NarratedScene):
     def validate_project(cls, params: Any, project: Any) -> list[str]:
         if not latex_available():
             log.warning("calculation scenes need LaTeX, which was not found on PATH; rendering them will fail")
+        for k, c in enumerate(params.calculations, start=1):
+            if any(n.kind == "call" and n.value == "log" for n in quantities.parse(c.expr).walk()):
+                log.warning("calculations[%d] (%s): log is the natural logarithm and is drawn ln; write ln(x), or log10(x) for base 10", k, c.name)
         problems = super().validate_project(params, project)
         if any(s.from_scene for s in params.symbols):
             try:
@@ -776,7 +780,7 @@ class Calculation(NarratedScene):
             named = self._named.get(k, set())
             stop = min(named) if named else len(calc.rows)
             auto.append([(lambda k=k, j=j: self._step(k, j)) for j in range(stop)])
-        n_beats = max(1, len(self.beats))
+        n_beats = max(1, self.full_beats)
         beat_steps: list[list[Callable[[], list[Animation]]]] = [[] for _ in range(n_beats)]
         if len(self._calcs) >= n_beats:
             for b, ks in enumerate(distribute(len(self._calcs), n_beats)):
@@ -790,6 +794,8 @@ class Calculation(NarratedScene):
                     beat_steps[b] = [auto[k][i] for i in idx]
         if not beat_steps[0]:
             beat_steps[0] = [self._intro]
+        kept = self.kept_plan(beat_steps)
         for i, d in self.timeline():
-            self.play_steps(d, beat_steps[i] if i < len(beat_steps) else [], fraction=0.6, cap=1.6)
+            self.settle_steps(kept[i].settled)
+            self.play_steps(d, kept[i].own, fraction=0.6, cap=1.6)
         self.finish()

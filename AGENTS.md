@@ -15,7 +15,7 @@ context before you start. `vidgen guide --list` lists the topics; `vidgen guide 
 
 You write a project folder: `video.yaml` (scenes, each with narration split into **beats**) plus
 `assets/`. vidgen voices the beats, animates every scene and joins everything into one MP4 with
-subtitles (and, if you like, chapters, a thumbnail, GIFs, slides, a 9:16 variant).
+subtitles (and, if you like, chapters, a thumbnail, GIFs, slides, an article to read, a 9:16 variant).
 
 You cannot watch the video, so vidgen gives you eyes and a critic: `vidgen storyboard` writes
 contact sheets (PNGs: open them as images) and `vidgen lint` reports layout and timing problems
@@ -91,7 +91,8 @@ vidgen render                     # the final, full size
 
 Repeat validate, storyboard and lint until the stills read well and lint is clean: re-runs only
 render the scenes that changed. `vidgen render --draft` and `vidgen animatic` are quicker looks at
-the timing; `vidgen readback` checks what the voice said. Starting from an outline or a script?
+the timing; `vidgen readback` checks what the voice said. When the user says that something is wrong
+at 1:23, `vidgen at 1:23` names the scene, the beat and their YAML lines and writes the picture. Starting from an outline or a script?
 `vidgen plan outline.md --json` drafts a project from Markdown. Every command takes `--json` (one
 document `{version, ok, warnings, ..., error?}`); `vidgen mcp` serves the same commands as MCP
 tools. The details of every step: `vidgen guide workflow`.
@@ -120,8 +121,11 @@ tools. The details of every step: `vidgen guide workflow`.
     `vidgen tts --dry-run` / `vidgen imagegen --dry-run`, tell the user the cost, and run the
     paid command only after they agree (MCP: `dry_run: false` with `confirm_cost: true`).
 12. **Commit `audio/` and `assets/generated/`**: they cannot be made again identically.
+    **Never put a personal email address or an agent session link in a git commit**; use a no-reply
+    address.
 13. **Never run two vidgen commands at once**; run Kokoro `tts` alone. Under a time limit per
-    command, `vidgen render --max-scenes N` renders N scenes and stops; run it again to go on.
+    command, `vidgen render --max-scenes N` renders N scenes and stops; run it again to go on
+    (with `--force` or `--scene`: the command it prints); `--dry-run` lists the scenes, why and the time.
 14. **Ask the user before starting a Colab GPU** (it bills by the hour); nothing stops a session
     for you (`vidgen guide outputs`).
 15. **Original characters and media you may use**: never imitate a known character, mascot,
@@ -131,8 +135,10 @@ tools. The details of every step: `vidgen guide workflow`.
 
 ## Which scene type
 
-`vidgen list-scenes` lists every scene type with its params; `vidgen schema --scene stat` gives
-one type's JSON Schema. `vidgen guide scenes` is the chooser ("you want to show -> type -> key
+`vidgen list-scenes --search WORDS` finds a scene type by what you want to show (`--brief`: all of
+them, one line each); then `vidgen list-scenes --type stat` prints that type's params, targets and a
+YAML example (`vidgen schema --scene stat`: its JSON Schema). Without options `list-scenes` prints
+everything, which is very long. `vidgen guide scenes` is the chooser ("you want to show -> type -> key
 params") with a YAML snippet for every type; `vidgen gallery` renders every type (the repository's
 `docs/gallery/README.md` shows them). For a one-off picture no type draws, write a `web` scene
 (`vidgen guide web`) before writing a Python scene type (`docs/EXTENDING.md`).
@@ -148,8 +154,8 @@ The `vidgen guide <topic>` names work everywhere (a pip install ships them). The
 | narration, beats and on-screen text | `pacing`, `examples` | `docs/COOKBOOK.md` |
 | a vertical video, a YouTube Short | `social` | `docs/COOKBOOK-YOUTUBE-SHORT-FOR-CODING.md` |
 | choosing scene types | `scenes` | `docs/gallery/README.md` |
-| themes, colour, icons, accessibility | `design` | `docs/ICONS.md` |
-| highlights, callouts, zooms on the words | `actions` | |
+| themes, a background picture, colour, icons, accessibility | `design` | `docs/ICONS.md` |
+| highlights, callouts, zooms, keyboard shortcuts on the words | `actions` | |
 | a cartoon with characters on a stage | `cartoons` | |
 | a platform story (levels, jumps, doors) | `platform` | |
 | an isometric village or rooms | `iso` | `docs/COOKBOOK-ISO-CARTOONS.md` |
@@ -164,7 +170,7 @@ The `vidgen guide <topic>` names work everywhere (a pip install ships them). The
 | overlays, transitions, continuity | `overlays` | |
 | voices, pronunciation, effects, music | `audio` | `docs/COOKBOOK-MUSIC.md` |
 | an audiobook or podcast, a dramatized audiobook | `audio`, `outputs` | `docs/COOKBOOK-AUDIO.md`, `docs/COOKBOOK-AUDIODRAMA.md` |
-| slides, chapters, thumbnail, GIFs, translations, rights | `outputs` | |
+| slides, an article to read, a lesson page where viewers answer the quizzes, chapters, thumbnail, a page for the user's notes, upload texts, GIFs, translations, rights | `outputs` | |
 | generated video shots (Seedance) | `outputs` | `docs/COOKBOOK-3D-SCENE-TO-SEEDANCE.md` |
 | films with LTX-2.3 on Colab (starting picture + stylesheet, no guide) | `outputs` | `docs/COOKBOOK-LTX-ON-COLAB.md` |
 | a film a person directs in short prompts | `workflow` | `docs/COOKBOOK-DIRECTING-YOUR-AI.md` |
@@ -181,7 +187,8 @@ prompt means and where to stop.
 - `pacing`: story structure, the hook, beat length, writing for the ear, on-screen text limits.
 - `social`: vertical (9:16) videos, captions, Shorts cut from a long video.
 - `scenes`: which scene type for what you want to show, with a snippet for every type.
-- `design`: theme presets, colour roles, one colour per concept, icons, layout, accessibility.
+- `design`: theme presets, a picture or clip behind the content (`backdrop:`), colour roles, one
+  colour per concept, icons, layout, accessibility.
 - `actions`: beat actions and callouts (highlight, zoom, pointers), with when to hold back.
 - `cartoons`: characters on a stage: looks, staging, shots, expressions, comic timing.
 - `platform`: platform stories: levels, moves, keys and doors, story props.
@@ -197,8 +204,8 @@ prompt means and where to stop.
 - `overlays`: overlays, transitions and continuity between scenes.
 - `audio`: voices and providers, pronunciation, sound effects, music beds, composed music.
 - `examples`: good vs bad: before-and-after pairs with YAML.
-- `outputs`: slides, chapters, thumbnail, GIFs, translations, generated pictures and video shots,
-  Colab, stylesheets, your rights to your content.
+- `outputs`: slides, article, chapters, thumbnail, player page with quizzes, review page, GIFs, translations, generated
+  pictures and video shots, Colab, stylesheets, your rights to your content.
 - `troubleshooting`: validate and lint messages, what they mean and how to fix them.
 
 ## Finding a key without reading the reference
@@ -206,7 +213,7 @@ prompt means and where to stop.
 - `docs/CONFIG.md` (repository) is the reference of every key. It is far too long to read: list
   its sections with `grep -n "^## \|^### " docs/CONFIG.md` and search it for a key
   (`grep -n "lint_ignore" docs/CONFIG.md`), then read only that section.
-- `vidgen schema --scene TYPE` gives one scene type's params; `vidgen list-scenes`,
+- `vidgen schema --scene TYPE` gives one scene type's params; `vidgen list-scenes --brief`,
   `vidgen list-icons --search growth`, `vidgen list-themes`, `vidgen list-sfx` and
   `vidgen list-music` list what exists.
 - `vidgen validate --json` names the wrong key and usually the fix (did-you-mean names, the

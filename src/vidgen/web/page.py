@@ -371,7 +371,8 @@ class WebPage:
     when ``VIDGEN_BAKED_CACHE_MB=0``; ``False``: none; or a store); :attr:`baked_log` lists
     ``("hit" | "damaged" | "stored" | "baked", name, bytes)`` per bake (``baked``: not kept).
     :attr:`loaded` maps every file served so far (project path, or ``__vidgen__/...``)
-    to its SHA-256, a missing project file to ``None``."""
+    to its SHA-256, a missing project file to ``None``. :attr:`warnings`: what was logged about the page
+    so far (not a baked map that could not be kept, which is about this computer)."""
 
     def __init__(self, root: Path, entry: WebEntry, *, scene_id: str, size: tuple[int, int], fps: int, frames: int,
                  theme: dict[str, Any] | None = None, data: dict[str, Any] | None = None,
@@ -400,12 +401,17 @@ class WebPage:
         #: Sentences the page left for vidgen's log at load (``globalThis.__vidgenNotes``: a space scene's checks).
         self.notes: list[str] = []
         self.loaded: dict[str, str | None] = {}
+        self.warnings: list[str] = []
         self._chromium: Chromium | None = None
         self._page: Any = None
         self._cdp: Any = None
         self._advanced = False
         self._device_scale: float = 1
         self._limit = _TimeLimit([])
+
+    def _warn(self, message: str) -> None:
+        self.warnings.append(message)
+        log.warning("%s", message)
 
     # ----- serving -------------------------------------------------------------------------------
 
@@ -422,7 +428,7 @@ class WebPage:
                 self.refused.append(url)
                 families = google_font_families(url)
                 if families is None:
-                    log.warning("scene '%s': refused %s (a web scene cannot reach the internet; put the file in the project folder)", self.scene_id, url)
+                    self._warn(f"scene '{self.scene_id}': refused {url} (a web scene cannot reach the internet; put the file in the project folder)")
                 else:
                     self._warn_google_fonts(families)
             route.abort("blockedbyclient")
@@ -435,14 +441,14 @@ class WebPage:
         if addon is not None:
             if addon not in self.unshipped:
                 self.unshipped.append(addon)
-                log.warning("scene '%s': the three.js add-on %s is not shipped with vidgen", self.scene_id, addon)
+                self._warn(f"scene '{self.scene_id}': the three.js add-on {addon} is not shipped with vidgen")
             route.fulfill(status=404, body="", headers={"Content-Type": CONTENT_TYPES[".txt"]})
             return
         lib = unshipped_lib(rel)
         if lib is not None:
             if lib not in self.unshipped_libs:
                 self.unshipped_libs.append(lib)
-                log.warning("scene '%s': %s is not shipped with vidgen", self.scene_id, lib)
+                self._warn(f"scene '{self.scene_id}': {lib} is not shipped with vidgen")
             route.fulfill(status=404, body="", headers={"Content-Type": CONTENT_TYPES[".txt"]})
             return
         path = served_file(self.root, rel)
@@ -451,7 +457,7 @@ class WebPage:
                 self.loaded[rel] = None   # created later, it draws the clip again
             if rel not in self.missing and rel != "favicon.ico":
                 self.missing.append(rel)
-                log.warning("scene '%s': the page asked for %s, which is not in the project folder", self.scene_id, rel)
+                self._warn(f"scene '{self.scene_id}': the page asked for {rel}, which is not in the project folder")
             route.fulfill(status=404, body="", headers={"Content-Type": CONTENT_TYPES[".txt"]})
             return
         body = path.read_bytes()
@@ -551,7 +557,7 @@ class WebPage:
                     raise
                 self.baked_log.append(("stored" if stored else "baked", name, sum(sizes)))
         except Exception as exc:  # noqa: BLE001 - the cache never stops a page: the bake stands, it is only not kept
-            log.warning("scene '%s': a baked map was not kept in the cache: %s", self.scene_id, first_line(exc))
+            log.warning("scene '%s': a baked map was not kept in the cache: %s", self.scene_id, first_line(exc), extra={"machine": True})
         finally:
             try:
                 self._page.evaluate("() => { if (globalThis.__vidgenBaked) globalThis.__vidgenBaked.length = 0; }")
@@ -581,7 +587,7 @@ class WebPage:
             key = _family_key(family or "")
             if key not in self._google_fonts:
                 self._google_fonts.add(key)
-                log.warning("%s", google_font_message(self.scene_id, family, key in declared))
+                self._warn(google_font_message(self.scene_id, family, key in declared))
 
     # ----- the page ------------------------------------------------------------------------------
 
@@ -667,7 +673,7 @@ class WebPage:
         self._store_baked()
         self.notes = [str(n) for n in self._page.evaluate("() => Array.isArray(globalThis.__vidgenNotes) ? globalThis.__vidgenNotes.map(String) : []")]
         for note in self.notes:
-            log.warning("scene '%s': %s", self.scene_id, note)
+            self._warn(f"scene '{self.scene_id}': {note}")
 
     def _wait_until_ready(self, is_script: bool) -> None:
         """Wait until the page has loaded (and, for a ``script:``, its module has finished, with

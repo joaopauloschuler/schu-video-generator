@@ -19,6 +19,7 @@ import re
 from collections.abc import Iterator
 from typing import TYPE_CHECKING, Any
 
+from vidgen.inline_marks import plain_text
 from vidgen.lint.rules import Issue, SceneContext, rule
 from vidgen.lint.science_rule import ScienceIssue, _issues, _params
 from vidgen.quantities import accuracy as qa
@@ -125,7 +126,8 @@ def _who(c: qa.Candidate, scene_id: str) -> str:
 
 def screen_texts(spec: SceneConfig) -> list[tuple[str, str]]:
     """``(where, text)`` of a scene's own words on screen: the params of :data:`SCREEN_KEYS`
-    (strings and lists of strings), a plot's notes and labels, callout labels."""
+    (strings and lists of strings), a plot's notes and labels, callout labels; without the marks
+    of formulas, code and bold words."""
     out: list[tuple[str, str]] = []
     for key in SCREEN_KEYS:
         value = spec.params.get(key)
@@ -139,10 +141,10 @@ def screen_texts(spec: SceneConfig) -> list[tuple[str, str]]:
                 out.append((f"annotations[{k}].text", a["text"]))
     for beat in spec.beats:
         for act in beat.actions:
-            label = act.options.get("label")
-            if isinstance(label, str):
+            label = act.own_text
+            if label is not None:
                 out.append((f"beat '{beat.id}' {act.action} label", label))
-    return out
+    return [(where, plain_text(text)) for where, text in out]
 
 
 def calc_issues(project: Project, scene_id: str, rules: LintRules) -> list[ScienceIssue]:
@@ -221,7 +223,7 @@ def _check_sentence(sentence: str, quoted: str, own: list[qa.Candidate], others:
             continue
         c, matched = target
         if matched:
-            if c.result and c.sig is not None and v.sig is not None and v.sig_sure and v.sig > c.sig and v.per is None:
+            if c.result and c.value != 0 and c.sig is not None and v.sig is not None and v.sig_sure and v.sig > c.sig and v.per is None:
                 add("calc_sigfigs", f"{quoted}: {qa.said_name(v)} gives {v.sig} significant figures, but {_who(c, scene_id)} is known to "
                                     f"{c.sig} (its inputs): say {qa.in_unit_text(c.value, v.unit, c.sig)}")
             continue

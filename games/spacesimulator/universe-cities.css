@@ -1,0 +1,177 @@
+#universe[data-mode=surface] #dock { display:none }
+#universe[data-mode=surface] #vista { cursor:grab }
+#universe[data-mode=surface] #vista:active { cursor:grabbing }
+#modeHUD #cityHUD {
+  position:absolute;
+  inset:0;
+  display:flex;
+  flex-direction:column;
+  justify-content:space-between;
+  pointer-events:none;
+  text-shadow:0 1px 6px #020913,0 0 18px #020913;
+  background:linear-gradient(#05112496,transparent 27%,transparent 73%,#030d1ce0);
+}
+#cityHUD :is(button,select) { pointer-events:auto }
+.cityHead,.cityFoot {
+  display:flex;
+  justify-content:space-between;
+  align-items:flex-start;
+  gap:8px;
+  padding-inline:var(--inset);
+}
+.cityHead { padding-top:clamp(10px,2.8vh,34px) }
+.cityTitle { display:grid; min-width:0; gap:3px }
+.cityTitle .overline { color:var(--cyan) }
+.cityTitle h1 {
+  line-height:1.12;
+  font-size:clamp(24px,3.1vw,48px);
+  letter-spacing:-.04em;
+  overflow:hidden; white-space:nowrap; text-overflow:ellipsis;
+  margin-bottom:4px;
+}
+.cityTitle span { font-size:15px; font-weight:600 }
+.cityTools { display:grid; justify-items:end; gap:7px }
+.cityActions { display:flex; gap:6px }
+#cityFrame { width:40px; padding:0 }
+#universe:has(#cityHUD[data-frame]) #mast,
+#cityHUD[data-frame] :is(.cityTitle,.cityFoot,.cityHint,#cityFocus,#leaveCity) { display:none }
+#modeHUD #cityHUD[data-frame] { background:none }
+#cityHUD[data-frame] .cityHead { justify-content:flex-end; padding-top:calc(10px + env(safe-area-inset-top)) }
+#cityHUD[data-frame] #cityFrame { background:#07142494; color:white; border:var(--edge) }
+#cityHUD[data-frame] #cityFrame:not(:hover,:focus-visible) { opacity:.46 }
+#cityFocus { max-width:clamp(128px,24vw,248px); background:#0c2034e6 }
+#leaveCity { color:var(--cyan) }
+.cityFoot { padding-bottom:calc(16px + env(safe-area-inset-bottom)) }
+.cityGroup {
+  display:flex;
+  border:var(--edge);
+  background:#081a2ced;
+  border-radius:10px;
+  overflow:hidden;
+}
+.cityGroup button {
+  border:none;
+  background:transparent;
+  border-radius:0;
+  flex:1 0 auto;
+  white-space:nowrap;
+}
+.cityGroup button+button { border-left:var(--edge) }
+.cityGroup [data-light=sunset][aria-pressed=true] { color:#271b12; background:var(--amber) }
+.cityGroup [data-years] { color:var(--amber) }
+.cityGroup :focus-visible { outline-offset:-3px }
+.cityHint { margin:auto var(--inset) 10px; font-size:14px; color:#e4f4ff }
+.cityPad {
+  margin:auto var(--inset) 12px;
+  display:flex;
+  gap:5px;
+}
+.cityPad:not([hidden])+.cityHint { margin-top:0 }
+.cityPad button {
+  font-size:20px;
+  min-width:48px;
+  touch-action:none;
+  -webkit-touch-callout:none;
+  background:#091d31d9;
+}
+@media (max-width:900px) {
+  .cityGroup button { padding-inline:8px; font-size:13px }
+  .cityFoot { padding-bottom:calc(10px + env(safe-area-inset-bottom)) }
+}
+@media (max-width:710px) and (min-height:551px), (max-width:600px) {
+  .cityHead { padding-top:14px }
+  .cityTitle { gap:1px }
+  .cityTitle .overline { letter-spacing:.7px; font-size:10px }
+  .cityTitle span { font-size:12px }
+  #cityFocus { padding-inline:5px; font-size:13px }
+  .cityHint { display:none }
+  .cityFoot { display:grid; gap:5px }
+  .cityGroup { grid-column:1/-1 }
+  .cityFoot { grid-template-columns:1fr }
+  .cityGroup button { min-height:40px }
+}
+@media (max-height:550px) {
+  .cityHead { padding-top:6px }
+  .cityTitle { gap:1px }
+  .cityTitle h1 { font-size:20px; margin-bottom:1px }
+  .cityTitle span,.cityTitle .overline { font-size:11px }
+  .cityHint { display:none }
+  .cityFoot { gap:4px; padding-bottom:calc(5px + env(safe-area-inset-bottom)) }
+  .cityGroup button { min-height:33px; font-size:12px; padding-inline:5px }
+  .cityTools { display:flex; align-items:center }
+  .cityPad { margin-bottom:7px }
+}
+@media (max-height:550px) and (max-width:600px) {
+  .cityFoot { display:flex; flex-wrap:wrap }
+  .cityGroup { flex:auto }
+  .cityPad button { min-height:30px; padding:1px 6px }
+}
+.cityDoors {
+  display:flex;
+  align-self:center;
+  gap:6px;
+  margin:auto var(--inset) 12px;
+}
+#cityHUD[data-frame] .cityDoors { display:none }
+.cityDoors:not([hidden]) + .cityPad,.cityDoors:not([hidden]) ~ .cityHint { margin-top:0 }
+.cityQuiz { display:flex; gap:6px; flex-wrap:wrap }
+#cityHUD[data-view=street] .cityTitle span { display:none }
+@media (min-width:760px) {
+  #cityHUD[data-view=street] .cityDoors { align-self:flex-end; margin-bottom:-40px }
+}
+@media (max-height:550px), (max-width:710px) {
+  #cityHUD[data-view=street] .cityPad { align-self:center }
+  .cityDoors { margin-bottom:6px }
+}
+@media (max-height:550px) and (min-width:530px) {
+  #cityHUD[data-view=street] .cityDoors { align-self:flex-end; margin-bottom:-40px }
+  #cityHUD[data-view=street] .cityPad { align-self:flex-start }
+  .cityDoors button { padding-inline:7px; font-size:12px }
+}
+#cityHUD:not([data-trip]) :is(.tripInfo,.tripActions,.tripTime,#roverStop),
+#cityHUD[data-trip] :is(.cityTitle,#cityFocus,.cityFoot>:first-child,.cityGroup:has([data-years])),
+#cityHUD[data-frame] :is(.tripInfo,.tripActions,#roverStop,.cityPad) { display:none }
+[data-city-view=rover],#roverMonth { color:var(--amber) }
+.tripInfo { display:grid; gap:3px; font-weight:600 }
+.tripInfo .overline,.tripInfo span:nth-of-type(2),.wildNotes { color:var(--cyan) }
+.tripInfo strong { font-size:clamp(22px,2.4vw,36px); letter-spacing:-.04em }
+.tripActions { display:flex; gap:6px }
+#roverStop { background:#0c2034e6; width:100% }
+#cityHUD[data-trip]:not([data-frame]) .cityFoot { display:flex }
+@media (max-width:980px) {
+  #cityHUD:not([data-trip]) .cityFoot { flex-wrap:wrap }
+  .cityGroup button { padding-inline:7px }
+}
+@media (max-height:550px), (max-width:710px) {
+  .tripInfo,.tripActions button,#roverStop { font-size:12px }
+  .tripInfo .overline { font-size:10px; letter-spacing:.5px }
+  .tripInfo { gap:1px }
+  #roverStop { max-width:150px }
+  #cityHUD[data-trip] .cityTools { display:grid }
+  #cityHUD[data-trip] .cityPad { justify-content:center }
+  .tripActions button { padding-inline:8px }
+  #cityHUD[data-trip] .cityGroup button { padding-inline:6px }
+}
+@media (max-height:550px) {
+  #cityHUD[data-trip] .cityTools { gap:4px }
+  #cityHUD[data-trip] .cityTools :is(select,button) { min-height:31px }
+  #cityHUD[data-trip] .cityPad { justify-content:flex-start }
+}
+@media (max-width:710px) and (min-height:551px), (max-width:600px) {
+  #cityHUD:not([data-trip],[data-frame]) .cityFoot { display:grid }
+  .cityGroup button { padding-inline:4px; font-size:12px }
+  .cityGroup button svg { display:none }
+}
+.wildTools { display:flex; gap:6px; align-items:flex-start }
+.wildNotes { white-space:pre-line }
+#cityHUD[data-frame] .wildTools,
+#modeHUD:has(#cityHUD[data-frame]) #fieldFocus { display:none }
+@media (max-width:710px), (max-height:550px) {
+  .wildTools { flex-direction:column; width:110px }
+  .wildTools button { width:100%; padding-inline:4px; font-size:12px }
+  .wildNotes { font-size:11px }
+  #cityHUD:has(.wildTools:not([hidden])) .tripInfo strong { display:none }
+}
+@media (max-height:550px) {
+  .wildTools { position:absolute; bottom:54px; right:var(--inset); gap:4px }
+}

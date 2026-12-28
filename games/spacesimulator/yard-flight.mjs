@@ -1,0 +1,212 @@
+import { Vector3, Quaternion } from '../../src/vidgen/data/three/three.core.js';
+import { STEP } from './flight.mjs';
+import { stats, validateBlueprint } from './yard-blueprint.mjs';
+import { analyze, checkLoads, G, resolveForces, vehicle } from './yard-engineering.mjs';
+import { atmosphere, PRIORITIES, runSystems, stress } from './yard-systems.mjs';
+import { impact, moveSuit, resumeEVA } from './yard-service.mjs';
+
+export { STEP, analyze, PRIORITIES };
+export { BUDGET } from './yard-engineering.mjs';
+export { resolveHatch } from './yard-hatches.mjs';
+export { REACH, startEVA, evaDistance, board, repair, stage, impact } from './yard-service.mjs';
+
+function number(value, low, high) {
+  if (!Number.isFinite(value) || value < low || value > high) throw new Error('Invalid flight data.');
+  return value;
+}
+
+function vector(value, length = 3) {
+  if (!Array.isArray(value) || value.length !== length) throw new Error('Invalid flight vector.');
+  return Array.from(value, n => number(n, -1e15, 1e15));
+}
+
+function attitude(q) {
+  const copy = vector(q, 4);
+  number(Math.hypot(...copy), 0.999999, 1.000001);
+  return copy;
+}
+
+function initialFlight(bp, options) {
+  const { mode = 'creative', environment = 'orbit', priority = 'balanced' } = options;
+  if (!['creative','engineering'].includes(mode) || !['orbit','air'].includes(environment) ||
+      !PRIORITIES.includes(priority)) throw new Error('Unknown flight settings.');
+  const air = environment === 'air';
+  const health = {}, fuelKg = {};
+  for (const part of bp.parts) {
+    const spec = stats(part);
+    health[part.id] = 1;
+    if (spec.fuelKg) fuelKg[part.id] = spec.fuelKg;
+  }
+  const device = bp.parts.some(part => part.type === 'contra');
+  const stationary = device && !bp.parts.some(part => part.type === 'wing');
+  const field = options.field === 'hover' ? 'hover' : number(options.field ?? 1, 0, 1);
+  return {
+    blueprint: bp, mode, environment, priority, health, fuelKg,
+    ...(device && { field }),
+    loads: checkLoads(bp, options.loads ?? []),
+    position: vector(options.position ?? [0, air ? 1200 : 0, 0]),
+    velocity: vector(options.velocity ?? [0, 0, air && !stationary ? -96 : 0]),
+    quaternion: attitude(options.quaternion ?? [0,0,0,1]),
+    omega: vector(options.omega ?? [0,0,0]), heat: 0, elapsed: 0, chute: false,
+    eva: null, result: null, readings: null,
+  };
+}
+
+/** Position is the grid origin in metres. Velocity is world COM m/s. Omega is body rad/s. */
+export function createFlight(blueprint, options = {}) {
+  const bp = validateBlueprint(blueprint);
+  const f = initialFlight(bp, options);
+  const report = analyze(bp, { ...f, budget: options.budget });
+  if (!report.canLaunch) throw new Error(report.errors.join(' '));
+  f.batteryKWh = report.batteryKWh;
+  f.budget = report.budget;
+  return f;
+}
+
+export const inspectFlight = f => analyze(f.blueprint, f);
+
+/** Check a JSON snapshot without reapplying launch checks to a damaged vehicle. */
+export function restoreFlight(raw) {
+  if (!raw || typeof raw.chute !== 'boolean' ||
+      ['mode','environment','priority','loads','position','velocity','quaternion','omega'].some(key => raw[key] == null)) {
+    throw new Error('Incomplete flight data.');
+  }
+  const bp = validateBlueprint(raw.blueprint);
+  const f = initialFlight(bp, raw);
+  f.budget = number(raw.budget, 0, Number.MAX_VALUE);
+  f.elapsed = number(raw.elapsed, 0, 1e12);
+  f.heat = number(raw.heat, 0, 2);
+  f.chute = raw.chute;
+  if (raw.result !== null && (f.environment !== 'air' || !['Landed', 'Crashed'].includes(raw.result))) {
+    throw new Error('Invalid flight result.');
+  }
+  f.result = raw.result;
+  for (const id of Object.keys(f.health)) f.health[id] = number(raw.health?.[id], 0, 1);
+  for (const id of Object.keys(f.fuelKg)) {
+    f.fuelKg[id] = number(raw.fuelKg?.[id], 0, f.health[id] ? f.fuelKg[id] : 0);
+  }
+  const cap = vehicle(bp, f).report.batteryKWh;
+  f.batteryKWh = Math.min(cap, number(raw.batteryKWh, 0, cap + 1e-8));
+  if (raw.eva !== null) {
+    resumeEVA(f,{
+      hatchId:raw.eva?.hatchId, hatch:vector(raw.eva?.hatch), position:vector(raw.eva?.position),
+      hatchFace:raw.eva?.hatchFace === undefined ? undefined : vector(raw.eva.hatchFace),
+    });
+  }
+  return f;
+}
+
+/** Replace the attached point masses. Each load has a mount id and a local centre in metres. */
+export function setLoads(f, loads) {
+  f.loads = checkLoads(f.blueprint, loads);
+}
+
+export function worldDirection(f, local) {
+  return new Vector3(...local).applyQuaternion(new Quaternion(...f.quaternion)).toArray();
+}
+
+export function worldPoint(f, local) {
+  return worldDirection(f, local).map((n,i) => n + f.position[i]);
+}
+
+export function pointVelocity(f, local, com = vehicle(f.blueprint, f).com.toArray()) {
+  const offset = new Vector3(...local).sub(new Vector3(...com));
+  const spin = new Vector3(...f.omega).cross(offset);
+  return worldDirection(f, spin.toArray()).map((n,i) => n + f.velocity[i]);
+}
+
+const axis = x => Math.max(-1, Math.min(1, x ?? 0));
+
+function demandRate(controls, q) {
+  if (controls.align) {
+    const error = q.clone().conjugate().multiply(new Quaternion(...controls.align));
+    return new Vector3(error.x, error.y, error.z).multiplyScalar(error.w < 0 ? -5 : 5).clampLength(0, 0.9);
+  }
+  return new Vector3(axis(controls.pitch), -axis(controls.yaw), -axis(controls.roll)).multiplyScalar(0.85);
+}
+
+// Embedded command wheels and wing surfaces track a requested body rate.
+// Their torque limit leaves an unbalanced drive free to overpower stabilization.
+function turn(q, omega, controls, ship, torque, systems, air) {
+  const authority = ship.control ? systems.allocation.control *
+    (ship.control * 18000 + air.q * ship.report.liftM2 * 2) : 0;
+  const momentum = omega.clone().applyMatrix3(ship.inertia);
+  const gyro = omega.clone().cross(momentum);
+  const desired = demandRate(controls, q);
+  if (controls.assist !== false) {
+    desired.sub(omega).multiplyScalar(8).applyMatrix3(ship.inertia).add(gyro).sub(torque);
+  } else {
+    desired.multiplyScalar(authority);
+  }
+  torque.add(desired.clampLength(0, authority));
+  const acceleration = torque.sub(gyro).applyMatrix3(ship.inertia.clone().invert());
+  omega.addScaledVector(acceleration, STEP).clampLength(0, 3);
+  if (omega.lengthSq() < 1e-20) omega.set(0,0,0);
+  if (omega.lengthSq()) {
+    const delta = new Quaternion().setFromAxisAngle(omega.clone().normalize(), omega.length() * STEP);
+    q.multiply(delta).normalize();
+  }
+}
+
+function touchdown(f, ship, q) {
+  let low = Infinity, contact;
+  for (const { b,h } of ship.bodies) {
+    const wheel = b.part.type === 'gear' && h > 0 && b.up.clone().applyQuaternion(q).y > 0.93;
+    const height = f.position[1] + b.at.clone().applyQuaternion(q).y - (wheel ? 1.45 : 0.8) * b.part.scale;
+    if (height < low) { low = height; contact = { b,wheel }; }
+  }
+  if (low > 0) return;
+  const [vx,vy,vz] = pointVelocity(f, contact.b.at.toArray(), ship.com.toArray());
+  const speed = Math.hypot(vx,vz);
+  const excess = Math.hypot(Math.max(0, speed - (contact.wheel ? 115 : 2)),
+    Math.max(0, -vy - (contact.wheel ? 4 : 1.5)));
+  f.position[1] -= low;
+  f.result = excess > 0 ? 'Crashed' : 'Landed';
+  if (excess) impact(f, contact.b.id, excess + 1);
+  f.velocity = [0,0,0];
+  f.omega = [0,0,0];
+}
+
+/** Mutate by one fixed STEP. Optional external acceleration is world m/s², torque is body N m. */
+export function stepFlight(f, controls = {}) {
+  if (f.result) return f;
+  if (f.field !== undefined && !f.eva && controls.field !== undefined) {
+    f.field = controls.field === 'hover' ? 'hover' : number(controls.field, 0, 1);
+  }
+  const ship = vehicle(f.blueprint, f);
+  const { contra, massKg } = ship.report;
+  const q = new Quaternion(...f.quaternion), omega = new Vector3(...f.omega);
+  const velocity = new Vector3(...f.velocity);
+  const bodyVelocity = velocity.clone().applyQuaternion(q.clone().conjugate());
+  const input = new Vector3(axis(controls.right), axis(controls.up), -axis(controls.forward)).clampLength(0,1);
+  if (f.eva) {
+    moveSuit(f, input, controls.reel, STEP);
+    input.set(0,0,0);
+    controls = { acceleration: controls.acceleration, torqueNm: controls.torqueNm };
+  }
+  const systems = runSystems(f, ship, controls, input, bodyVelocity, STEP);
+  const air = atmosphere(f, ship, bodyVelocity, STEP);
+  const forces = resolveForces(ship, omega, new Vector3(...(controls.torqueNm ?? [0,0,0])));
+  const accel = forces.force.divideScalar(ship.report.massKg).applyQuaternion(q);
+  if (controls.acceleration) accel.add(new Vector3(...controls.acceleration));
+  if (f.environment === 'air') accel.y += (contra?.liftN ?? 0) / massKg - G;
+  const centre = new Vector3(...f.position).add(ship.com.clone().applyQuaternion(q));
+  centre.addScaledVector(velocity, STEP).addScaledVector(accel, STEP * STEP / 2);
+  velocity.addScaledVector(accel, STEP);
+  if (controls.brake && velocity.lengthSq() < 1e-20) velocity.set(0,0,0);
+  turn(q, omega, controls, ship, forces.torque, systems, air);
+  f.position = centre.sub(ship.com.clone().applyQuaternion(q)).toArray();
+  f.quaternion = q.toArray();
+  f.velocity = velocity.toArray();
+  f.omega = omega.toArray();
+  f.elapsed += STEP;
+  const heatKW = stress(f, ship, forces, systems, air, STEP);
+  f.readings = {
+    thrustN: systems.thrustN, rcsN: systems.rcsN, powerKW: systems.powerKW,
+    allocation: systems.allocation, heatKW, coolingKW: systems.coolingKW,
+    ...(contra && { contra }),
+    liftN: air.liftN + (contra?.liftN ?? 0), dragN: air.dragN, loadRatio: forces.loadRatio, weakId: forces.weakId,
+  };
+  if (f.environment === 'air') touchdown(f, ship, q);
+  return f;
+}

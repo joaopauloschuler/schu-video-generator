@@ -102,7 +102,8 @@ class LiveText:
 
     def _shape(self, s: str) -> tuple[Any, list[int]] | None:
         """The text laid out with its digits as 0 and, per character, the index of its glyph
-        (-1: a space); ``None`` when glyphs and characters do not pair up."""
+        (-1: a space); ``None`` when glyphs and characters do not pair up (right-to-left letters:
+        the glyphs are in another order)."""
         key = "".join("0" if c in DIGITS else c for c in s)
         if key not in self._shapes:
             if len(self._shapes) >= CACHE_LIMIT:
@@ -115,7 +116,7 @@ class LiveText:
                 else:
                     index.append(k)
                     k += 1
-            self._shapes[key] = (m, index) if k == len(m.submobjects) else None
+            self._shapes[key] = (m, index) if k == len(m.submobjects) and not getattr(m, "glyphs_in_visual_order", False) else None
         return self._shapes[key]
 
     def text(self, s: str) -> VGroup:

@@ -289,6 +289,7 @@ def test_branching_scene_params() -> None:
     assert len(top.values) == 3 and "3 largest" in top.caption
     z = BranchingPie.parse_params({"particle": "Z"}, "z")
     assert "hadrons" in z.labels and "PDG 2024" in z.caption
+    assert BranchingPie.parse_params({"particle": "Z", "modes": 2}, "z").sum_warning() is None   # the caption says so
     with pytest.raises(VidgenError, match="no branching ratios"):
         Branching.parse_params({"particle": "proton"}, "b")
     with pytest.raises(VidgenError, match="type: bar_chart"):

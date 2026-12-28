@@ -1,0 +1,395 @@
+:root {
+  color-scheme: dark;
+  font: 14px/1.4 Arial, Helvetica, sans-serif;
+  --mono: 'SFMono-Regular', Consolas, 'Liberation Mono', monospace;
+  --edge: 1px solid #99cfff32;
+  --ink: #f1f8ff;
+  --muted: #afc5da;
+  --panel: #0b192a;
+  --amber: #ffc577;
+  --cyan: #73f3df;
+  --red: #ff927e;
+  color: var(--ink);
+  background: #061324;
+}
+* { box-sizing: border-box }
+body { margin: 0; overflow: hidden }
+[hidden] { display: none !important }
+#workbench {
+  --left: clamp(236px, 19vw, 304px);
+  --right: clamp(265px, 21vw, 320px);
+  display: grid;
+  grid-template-columns: var(--left) minmax(0, 1fr) var(--right);
+  grid-template-rows: auto auto minmax(0,1fr);
+  grid-template-areas: 'header header header' 'tabs bay stats' 'sheet bay stats';
+  height: 100dvh;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  background: var(--panel);
+  user-select: none;
+}
+#workbench > * { min-width: 0; min-height: 0 }
+#workbench, dialog { scrollbar-color: #416079 transparent; scrollbar-width: thin }
+#workbench :is(h1,h2,h3,p,dl,dd), dialog :is(h2,h3,dd,p) { margin: 0 }
+#workbench h1 { font-size: 21px; letter-spacing: -.5px; border-left: var(--edge); padding-left: 22px }
+:is(#workbench, dialog) h2 { display: flex; gap: 8px; align-items: center; font-size: 17px }
+:is(#workbench, dialog) h3 {
+  color: var(--muted);
+  text-transform: uppercase;
+  font-size: 11px;
+  letter-spacing: 1.7px;
+}
+:is(#workbench, dialog) :is(small,p) { color: var(--muted); font-size: 12px; line-height: 1.45 }
+:is(#workbench, dialog) .row { display: flex; align-items: center; gap: 6px }
+:is(#workbench, dialog) :is(button, select, input) {
+  min-height: 36px;
+  border-radius: 7px;
+  border: var(--edge);
+  font: 600 13px/1.25 Arial, sans-serif;
+  color: var(--ink);
+  background: #13273c;
+  padding: 5px 10px;
+  min-width: 0;
+  touch-action: manipulation;
+}
+:is(#workbench, dialog) button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  gap: 6px;
+  transition: background .12s, border-color .12s;
+}
+:is(#workbench, dialog) :is(button, h2, i) svg {
+  width: 17px;
+  height: 17px;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+:is(#workbench, dialog) h2 svg { color: var(--cyan); width: 21px; height: 21px }
+:is(#workbench, dialog) button svg:only-child { pointer-events: none }
+:is(#workbench, dialog) input { font-weight: normal; background: #071525; user-select: text }
+:is(#workbench, dialog) input::placeholder { color: #99afc4 }
+#workbench select {
+  cursor: pointer;
+  padding: 5px;
+  text-overflow: ellipsis;
+}
+:is(#workbench, dialog) :focus-visible { outline: 2px solid var(--amber); outline-offset: -2px }
+:is(#workbench, dialog) :is(button,select):disabled { cursor: default; opacity: .4 }
+:is(#workbench, dialog) .danger { background: #352431; border-color: #ff927e50; color: var(--red) }
+:is(#workbench, dialog) .primary { color: #171b24; background: var(--amber) }
+:is(#workbench, dialog) .ready { color: var(--cyan) }
+:is(#workbench, dialog) .error { color: var(--red) }
+:is(#workbench, dialog) .warn { color: var(--amber) }
+@media (hover:hover) {
+  :is(#workbench, dialog) :is(button,select):enabled:hover { background: #234057; color: white; border-color: #90c0ed88 }
+}
+#workbench button[aria-pressed=true] { border-color: #ffb4518a; background: #342c26; color: var(--amber) }
+#workbench button:enabled:active, dialog button:active { background: #304f6b }
+#workbench .yard-header {
+  grid-area: header;
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  padding: 12px 20px;
+  border-bottom: var(--edge);
+  background: #081625;
+}
+#workbench .brand {
+  display: flex;
+  align-items: center;
+  font-size: 18px;
+  letter-spacing: 4px;
+  font-weight: bold;
+  gap: 8px;
+  line-height: 1.2;
+  color: inherit;
+  text-decoration: none;
+}
+#workbench .brand :is(svg,small) { color: var(--cyan) }
+#workbench .brand small { display: block; font-size: 10px; text-transform: uppercase; letter-spacing: 1px }
+#workbench .brand:hover { color: var(--amber) }
+#workbench .identity { margin-right: auto; min-width: 0; width: min(42vw,460px) }
+#workbench .identity label { display: flex; align-items: center; gap: 5px; width: fit-content; max-width: 100% }
+#workbench .identity i { display: flex; color: #95b6d1 }
+#workbench .identity svg { width: 13px; height: 13px }
+#workbench #name {
+  padding: 0;
+  border-radius: 0;
+  background: transparent;
+  border: none;
+  font-weight: 600;
+  font-size: 16px;
+  min-height: 23px;
+  field-sizing: content;
+  text-overflow: ellipsis;
+}
+#workbench #name:focus { outline-offset: 2px }
+#workbench #storage { display: block; font-size: 11px }
+#workbench #yardActions:empty { display: none }
+#workbench .yard-header button { height: 39px; padding-inline: 15px }
+#workbench #save { color: var(--amber); border-color: #ffb4516b }
+#workbench .scroll, #catalog { overflow: auto; overscroll-behavior: contain; scrollbar-width: thin }
+#workbench .sheets {
+  grid-area: tabs;
+  display: flex;
+  padding: 12px;
+  gap: 5px;
+  border-right: var(--edge);
+}
+#workbench .sheets button { flex: 1; padding: 0 4px }
+#workbench .sheets [data-sheet=stats], #workbench .sheets [data-sheet=view] { display: none }
+#workbench .sheets [data-tone=warn] svg { color: var(--amber) }
+#workbench .sheets [data-tone=error] svg { color: var(--red) }
+#workbench #count { font: 12px var(--mono) }
+#parts, #edit { grid-area: sheet; border-right: var(--edge) }
+#parts { display: grid; grid-template-columns: minmax(0,1fr); grid-template-rows: auto minmax(0,1fr) }
+#workbench[data-sheet=edit] #parts, #workbench:not([data-sheet=edit]) #edit { display: none }
+#parts .filters { padding: 0 12px 9px }
+#parts .filters > * { flex: 1 }
+#workbench #group { max-width: 46% }
+#catalog {
+  display: grid;
+  grid-template-columns: repeat(2,minmax(0,1fr));
+  gap: 6px;
+  align-content: start;
+  padding: 0 11px 20px;
+}
+#catalog :is(h3,p) { grid-column: 1/-1; scroll-margin-top: 12px }
+#workbench #catalog h3 { margin: 10px 0 2px }
+#workbench #catalog button {
+  min-height: 99px;
+  display: flex;
+  flex-direction: column;
+  justify-content: start;
+  padding: 4px 4px 7px;
+  gap: 3px;
+  font-size: 12px;
+  line-height: 1.2;
+  background: radial-gradient(ellipse at 50% 26%, #223e55, #112438 75%);
+  border-color: #97c0dd24;
+  cursor: grab;
+  touch-action: pan-y;
+}
+#catalog canvas { width: 74px; height: 55px; touch-action: none }
+#workbench #catalog button:is(:hover, .dragging) { color: var(--amber); border-color: #ffbf66a8 }
+#workbench #catalog .dragging { cursor: grabbing }
+#edit { padding: 0 12px 16px }
+#edit .row > *, #edit :is(#stop,#remove,#root) { flex: 1; width: 100% }
+#workbench #cancel { flex: 0 0 35px }
+#edit #partInfo { display: grid; gap: 4px; margin: 14px 0 }
+#edit #partInfo b { font: 12px var(--mono); color: var(--cyan) }
+#edit .fields { display: grid; gap: 9px; margin: 14px 0; padding: 12px 0; border-block: var(--edge) }
+#edit label { display: grid; grid-template-columns: 55px 1fr; align-items: center; font-size: 13px }
+#workbench #edit [data-axis] { padding: 0; gap: 3px; font-size: 12px }
+#edit :is(#placement,#modify) { display: grid; gap: 8px }
+#workbench #place { flex: 0 0 auto; width: auto }
+
+#bay { grid-area: bay; display: grid; grid-template-rows: auto minmax(0,1fr) auto; background: #102338 }
+#workbench #bay .row { padding: 10px 14px; background: #0d2034 }
+#workbench #bay .toolbar { border-bottom: var(--edge) }
+#workbench #bay .viewbar { border-top: var(--edge) }
+#workbench #bay button { flex: none; background-color: #0a192ad9; padding-inline: 9px }
+#workbench #bay button[aria-pressed=true] { background: #342c26 }
+#workbench #bay button:enabled:hover { border-color: #82b0d3 }
+#workbench #help { margin-left: auto }
+#workbench #hint { color: #c4d7e9; flex: 1; font-size: 12px; text-align: center }
+#bay .viewport { position: relative; min-height: 0; overflow: hidden }
+#hangar { position: absolute; inset: 0; width: 100%; height: 100%; display: block; cursor: grab }
+#hangar:active { cursor: grabbing }
+#hangar.placing { cursor: crosshair }
+#legend, #notice, #loading {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  text-align: center;
+  border: var(--edge);
+  border-radius: 8px;
+  color: var(--cyan);
+  background: #061524eb;
+  box-shadow: 0 4px 25px #06152445;
+  pointer-events: none;
+  width: max-content;
+  max-width: 94%;
+  font-size: 13px;
+  font-weight: bold;
+  padding: 8px 12px;
+  overflow-wrap: anywhere;
+}
+#notice { bottom: 14px }
+#loading { top: 45% }
+#legend { top: 12px; color: var(--amber); font-size: 12px }
+#legend span { color: var(--cyan); margin-left: 10px }
+
+#stats { grid-area: stats; padding: 16px; border-left: var(--edge) }
+#workbench #stats h2 { margin-bottom: 12px }
+#mode { flex: 1.25 }
+#environment { flex: 1 }
+#readiness {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 600;
+  font-size: 13px;
+  padding: 10px 12px;
+  margin-top: 12px;
+  border-radius: 6px;
+  background: #10303a;
+}
+#readiness.warn { background: #342c26 }
+#readiness.error { background: #38252b }
+#readiness::before { content:''; width: 7px; height: 7px; background: currentColor; border-radius: 50% }
+#metrics .values {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 13px 6px;
+  margin-block: 18px;
+  border-bottom: var(--edge);
+  padding-bottom: 16px;
+}
+#metrics .values small { display: block; font-size: 12px; margin: 0 0 2px }
+#metrics .values b { font: bold clamp(14px,1.2vw,18px) var(--mono); letter-spacing: -.5px }
+#metrics .collector {
+  display: grid;
+  gap: 4px;
+  font-size: 13px;
+  margin-bottom: 16px;
+  padding-bottom: 13px;
+  border-bottom: var(--edge);
+}
+.gauge { display: grid; grid-template-columns: auto 1fr; gap: 6px; margin-bottom: 16px; align-items: center }
+.gauge span { color: var(--muted); font-size: 13px }
+.gauge b { font: 13px var(--mono); text-align: right }
+.gauge > div { grid-column: 1/-1; background: #243b51; border-radius: 4px; height: 4px; overflow: hidden }
+.gauge i { display: block; height: 100%; background: var(--cyan) }
+.gauge.warn i { background: var(--amber) }
+#stats details { border-block: var(--edge); padding: 10px 0 }
+#stats summary { cursor: pointer; font-weight: bold; font-size: 13px }
+#stats #estimates, #guide dl { display: grid; grid-template-columns: auto 1fr; gap: 7px; margin-block: 14px; font-size: 12px }
+:is(#guide,#stats) dt { color: var(--muted) }
+:is(#guide,#stats) dd { text-align: right; font: 12px var(--mono); overflow-wrap: anywhere }
+#checks > :is(h3,p) { margin-top: 11px }
+
+dialog {
+  background: #0c1e31;
+  border: 1px solid #91c8ed52;
+  border-radius: 14px;
+  width: min(470px, 96vw);
+  max-height: 90dvh;
+  padding: 20px;
+  box-shadow: 0 30px 80px #01061385;
+  overflow-wrap: anywhere;
+}
+dialog::backdrop { background: #010913b0; backdrop-filter: blur(4px) }
+dialog .row { margin-bottom: 14px }
+dialog .row > :first-child { margin-right: auto }
+dialog:not(#guide) .row button:not([data-close]) { flex: 1 }
+dialog #newName { width: 100%; margin-bottom: 14px }
+dialog form .row:last-child { margin: 0 }
+dialog #explanation { margin: 14px 0 }
+dialog #starters { display: grid; gap: 6px; grid-template-columns: 1fr 1fr }
+dialog #starters button { justify-content: start; text-align: left; min-height: 46px }
+dialog #starters [data-starter=blank] { grid-column: 1/-1; color: var(--amber); min-height: 36px }
+dialog #starters [data-starter=cirrus] { grid-column: 1/-1; color: var(--cyan); border-color: #73f3df70 }
+dialog #starters svg { color: var(--amber) }
+#blueprints h3 { margin: 18px 0 9px }
+#saved .library-item { display: grid; grid-template-columns: 1fr repeat(3, auto); gap: 5px; margin-top: 5px }
+#saved .library-item button:first-child { display: block; text-align: left; overflow-wrap: anywhere }
+#saved .library-item small { display: block; font-weight: normal }
+#guide p { margin-block: 10px; font-size: 14px }
+
+@media (max-width: 1010px) {
+  #workbench .yard-header { gap: 12px; padding: 10px 14px }
+  #workbench .yard-header button { padding-inline: 10px }
+  #workbench #bay .row { padding: 8px; gap: 4px }
+  #workbench #bay button { padding-inline: 7px }
+  #workbench #symmetry svg, #workbench #balance svg { display: none }
+  #workbench #hint { font-size: 11px }
+}
+@media (max-width: 895px) {
+  #workbench {
+    --left: 268px;
+    grid-template-areas: 'header header' 'tabs bay' 'sheet bay';
+    grid-template-columns: var(--left) minmax(0,1fr);
+  }
+  #workbench #stats { grid-area: sheet; border-right: var(--edge); border-left: 0 }
+  #workbench:not([data-sheet=stats]) #stats, #workbench:is([data-sheet=stats],[data-sheet=view]) #parts { display: none }
+  #workbench .sheets [data-sheet=stats] { display: flex }
+  #workbench .sheets { padding: 8px }
+  #workbench .sheets button { gap: 4px; font-size: 12px }
+  #workbench .sheets button svg { width: 15px; height: 15px }
+  #workbench [data-sheet=edit] svg { display: none }
+  #workbench .identity { width: auto; flex: 1 }
+  #workbench .yard-header { gap: 10px }
+  #workbench h1 { padding-left: 12px; font-size: 18px }
+  #workbench .brand svg { width: 28px }
+  #workbench .brand { font-size: 15px; letter-spacing: 3px; gap: 3px }
+}
+@media (max-width: 640px) {
+  #workbench {
+    --tray: clamp(160px,34dvh,330px);
+    grid-template-areas: 'header' 'bay' 'tabs' 'sheet';
+    grid-template-columns: minmax(0,1fr);
+    grid-template-rows: auto minmax(0,1fr) auto min(var(--tray),max(0px,100dvh - 365px));
+  }
+  #workbench[data-sheet=view] { grid-template-rows: auto minmax(0,1fr) auto 0 }
+  #workbench .yard-header { padding: 6px 9px; gap: 6px; flex-wrap: wrap }
+  #workbench .brand span { display: none }
+  #workbench h1 { font-size: 15px; padding-left: 0; border: none }
+  #workbench .identity { position: relative }
+  #workbench #name { font-size: 13px; min-height: 21px }
+  #workbench #name:focus { font-size: 16px }
+  #workbench #storage { font-size: 10px }
+  #workbench .identity i { display: none }
+  #workbench .yard-header button { min-height: 36px; padding-inline: 7px; font-size: 12px }
+  #workbench .yard-header nav svg { display: none }
+  #workbench .yard-header .row { gap: 4px }
+  #workbench .sheets { border-top: var(--edge); padding: 6px 8px; border-right: none }
+  #workbench .sheets [data-sheet=view] { display: flex; flex: 0 0 36px }
+  #workbench .sheets button { font-size: 13px }
+  #workbench .sheets [data-sheet=edit] svg { display: inline }
+  #workbench #bay .row { padding: 5px 8px }
+  #workbench #bay button { min-height: 36px; padding-inline: 8px; font-size: 12px }
+  #workbench #bay .viewbar { background: #0b1d30 }
+  #workbench #hint { line-height: 1.35 }
+  #workbench #stats, #workbench #edit, #workbench #parts { border: none }
+  #workbench #stats { padding: 4px 12px 18px }
+  #workbench #stats h2 { display: none }
+  #workbench #readiness { margin-top: 7px; padding-block: 6px }
+  #workbench #metrics .values { margin-block: 9px; padding-bottom: 8px; gap: 6px }
+  #catalog { grid-template-columns: repeat(auto-fit,minmax(90px,1fr)) }
+  #workbench #catalog h3 { margin-top: 3px }
+  #workbench #catalog button { min-height: 85px; padding: 2px; justify-content: center }
+  #catalog canvas { width: 67px; height: 50px }
+  #parts .filters { padding: 0 8px 5px }
+  #parts .filters input { font-size: 16px }
+  #workbench #edit { padding-top: 3px }
+  #workbench #partInfo { gap: 3px; margin: 6px 0 }
+  #edit #partInfo > * { display: inline; margin-right: 7px }
+  #edit #partInfo { display: block }
+  #edit #partInfo small { display: block }
+  #edit .fields { margin-block: 8px; padding-block: 8px }
+  #edit .fields label { grid-template-columns: 44px 1fr }
+  #legend, #notice { font-size: 12px; padding: 6px 9px }
+  #notice { bottom: 7px }
+  dialog { padding: 13px }
+}
+@media (max-width: 365px) {
+  #workbench #bay button { padding-inline: 5px }
+  #workbench .sheets button svg { display: none }
+  #workbench .sheets [data-sheet=view] svg { display: inline }
+  #workbench .sheets [data-sheet=edit] svg { display: none }
+}
+@media (max-height: 530px) and (max-width: 640px) {
+  #workbench { grid-template-rows: auto minmax(0,1fr) auto 34dvh }
+  #workbench #bay .row { padding-block: 0 }
+  #workbench .sheets { padding-block: 2px }
+  #workbench .yard-header { padding-block: 2px }
+}
+@media (max-height: 500px) and (min-width: 641px) {
+  #workbench .yard-header, #workbench #bay .row { padding-block: 4px }
+}

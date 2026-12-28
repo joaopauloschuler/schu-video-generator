@@ -7,6 +7,7 @@ from __future__ import annotations
 import base64
 import json
 import os
+import unicodedata
 import urllib.request
 import wave
 from pathlib import Path
@@ -22,6 +23,7 @@ from test_tts import KEY, FakeAPI, provider
 from vidgen import api, extensions
 from vidgen.cues import caption_cues, phrase_break_cost, segment_cues, split_cues
 from vidgen.errors import VidgenError
+from vidgen.languages import period_role
 from vidgen.lint import timing_rules
 from vidgen.overlays import Overlay, scene_overlays
 from vidgen.project import Project
@@ -78,6 +80,32 @@ def test_syllables_and_pauses() -> None:
     assert pause_after("so—") == pause_after("First,")
     # moved from the lint package, still importable there
     assert timing_rules.spoken_words is spoken_words and timing_rules.speech_bounds is speech_bounds
+
+
+def test_syllables_of_many_scripts() -> None:
+    counts = {
+        "Привет": 2, "молоко": 3, "мой": 1, "καλημέρα": 4, "ρολόι": 3, "Μαΐου": 3, "안녕하세요": 5, "GPU는": 4,
+        "dziękuję": 3, "ılık": 2, "½": 1, "%": 1, "—": 0, "«…»": 0, "1,000": 4,
+    }
+    assert {word: syllables(word) for word in counts} == counts
+    assert syllables(unicodedata.normalize("NFD", "안녕하세요")) == 5 and syllables(unicodedata.normalize("NFD", "café")) == 2
+    assert syllables("مرحبا") == pytest.approx(5 / 2.25) and syllables("نم") == 1
+    assert syllables("1.500", "de") == 8 and syllables("1.500") == 10
+
+
+@pytest.mark.parametrize(
+    ("language", "counts"),
+    [
+        ("en", {"beautiful": 3, "make": 1, "table": 2, "don't": 1, "rhythm": 1}),
+        ("pt-BR", {"coração": 3, "você": 2, "músculos": 3, "cidade": 3}),
+        ("es", {"corazón": 3, "niño": 2, "pingüino": 3}),
+        ("fr", {"élève": 2, "naïve": 1, "cœur": 1, "bouche": 1}),
+        ("de", {"Straße": 2, "Übung": 2, "schöne": 2}),
+        ("it", {"perché": 2, "città": 2, "più": 1}),
+    ],
+)
+def test_syllables_of_latin_words(language: str, counts: dict[str, int]) -> None:
+    assert {word: syllables(word, language) for word in counts} == counts
 
 
 def test_estimated_word_times_follow_syllables_and_punctuation() -> None:
@@ -160,6 +188,38 @@ def test_phrase_break_costs() -> None:
     assert phrase_break_cost("beats", "and") < phrase_break_cost("list", "of") < phrase_break_cost("write", "beats")
     assert phrase_break_cost("the", "narration") > phrase_break_cost("write", "beats")
     assert phrase_break_cost("one", "—") == phrase_break_cost("one,", "two")
+
+
+@pytest.mark.parametrize(("word", "following", "role"), [
+    # titles
+    ("Dr.", "Smith", "title"), ("(Mr.", "Jones", "title"), ("Dr.", "No", "title"), ("St.", "Peter", "title"),
+    ("St.", "The", "end"), ("Sr.", "Silva", "abbreviation"), ("Jr.", "He", "end"),
+    # initials
+    ("J.", "Smith", "title"), ("J.", "A.", "title"), ("J.", "O'Brien", "title"), ("B.", "Then", "end"), ("B.", "It's", "end"),
+    # "no", "ms"
+    ("No.", "5", "abbreviation"), ("no.", "Then", "end"), ("ms.", "Smith", "end"),
+    # et cetera
+    ("etc.", "Bob", "end"), ("etc.)", "“Bob", "end"), ("etc.", "and", "abbreviation"),
+    # other abbreviations
+    ("U.S.", "Army", "abbreviation"), ("U.S.", "IT", "abbreviation"), ("U.S.", "The", "end"), ("a.m.", "We'll", "end"),
+    ("Inc.", "said", "abbreviation"), ("vs.", "The", "abbreviation"), ("Fig.", "A", "abbreviation"), ("approx.", "five", "abbreviation"),
+    # anything else, end of text
+    ("beats.", "Then", "end"), ("beats.", "then", "end"), ("Dr.", "", "end"),
+])
+def test_period_roles(word: str, following: str, role: str) -> None:
+    assert period_role(word, following) == role
+
+
+def test_abbreviations_do_not_break_cues_or_pause() -> None:
+    lines = [line for cue in split_cues("We met Dr. Smith and Mr. Jones at the lab.", 24) for line in cue]
+    assert not any(line.endswith(("Dr.", "Mr.")) for line in lines), lines
+    assert phrase_break_cost("Dr.", "Smith") == phrase_break_cost("the", "lab")
+    assert phrase_break_cost("approx.", "five") == phrase_break_cost("U.S.", "Army") == phrase_break_cost("write", "beats")
+    assert phrase_break_cost("vs.", "the") > 0
+    assert phrase_break_cost("Dr...", "Smith") == phrase_break_cost("Dr!", "Smith") == phrase_break_cost("Dr.", "") == 0
+    assert pause_after("Dr.") == pause_after("beats.", "Then") > pause_after("Dr.", "Smith") == pause_after("e.g.", "tests") == 0
+    times = estimate_word_times("Ask Dr. Smith about beats. Then go.".split(), 0.0, 4.0)
+    assert times[2].start == pytest.approx(times[1].end) and times[5].start - times[4].end > 0.1
 
 
 def test_segment_cues_limits_and_long_words() -> None:
@@ -271,6 +331,31 @@ def test_reserve_defaults_and_silent_scenes(make_project) -> None:
     assert top.reserves and top.built.get_top()[1] == pytest.approx(4 - 0.5, abs=0.01)  # type: ignore[attr-defined]
 
 
+@pytest.mark.parametrize("position", ["bottom", "top", "center"])
+@pytest.mark.parametrize("style", ["subtitles", "karaoke"])
+def test_captions_keep_one_baseline_and_plate_height_from_cue_to_cue(make_project, style: str, position: str) -> None:
+    texts = ["two hundred", "play one chord", "a gypsy, quay", "рыба", "сосна"]
+    standing = ["h", "h", "a", "а", "а"]   # a letter of each on the baseline
+    options = {"type": "captions", "style": style, "position": position, "size": 56, "max_words": 3}
+    project = load(make_project, [narrated("a", *texts)], [options])
+    (cap,) = built(project, "a", size=(1080, 1920))
+    _, *cues = cap.built.submobjects  # type: ignore[attr-defined]
+    pixel = frame_size(1080, 1920)[0] / 1080
+    bottoms = [cue[1][text.replace(" ", "").index(letter)].get_bottom()[1] for cue, text, letter in zip(cues, texts, standing, strict=True)]
+    assert max(bottoms) - min(bottoms) < 2 * pixel
+    assert [cue[0].height for cue in cues] == pytest.approx([cues[0][0].height] * len(cues))
+    assert [cue[0].get_y() for cue in cues] == pytest.approx([cues[0][0].get_y()] * len(cues))
+
+
+def test_a_caption_plate_grows_round_a_tall_letter_and_the_text_stays(make_project) -> None:
+    (cap,) = built(load(make_project, [narrated("a", "Hello."), narrated("b", "Élan.")], [{"type": "captions"}]), "a")
+    (tall,) = built(load(make_project, [narrated("a", "Hello."), narrated("b", "Élan.")], [{"type": "captions"}]), "b")
+    (plate, line), (tall_plate, tall_line) = cap.built[1], tall.built[1]  # type: ignore[attr-defined]
+    assert tall_line[1].get_bottom()[1] == pytest.approx(line[2].get_bottom()[1])   # both an l
+    assert tall_plate.get_bottom()[1] == pytest.approx(plate.get_bottom()[1])
+    assert tall_plate.get_top()[1] > plate.get_top()[1] and tall_plate.get_top()[1] > tall_line.get_top()[1] + 0.05
+
+
 def test_plate_opacity_rises_until_the_text_reads(make_project) -> None:
     scenes = [narrated("a", "Hello there.")]
     (cap,) = built(load(make_project, scenes, [{"type": "captions", "background_opacity": 0.1}]), "a")
@@ -319,6 +404,96 @@ def test_api_exports() -> None:
         assert name in api.__all__ and name in api.VIDGEN_NAMES and getattr(api, name).__doc__
 
 
+def test_a_caption_line_with_an_emoji_left_out_keeps_its_gene_symbols_italic_and_its_words_apart(make_project) -> None:
+    from vidgen.scenes.captions import _glyph_map
+
+    project = load(make_project, [narrated("a", "The *TP53* gene.")], [{"type": "captions"}])
+    (cap,) = built(project, "a")
+    cap._genes = frozenset({"TP53"})   # type: ignore[attr-defined]
+    (with_emoji, plain), _ = cap._lines(["Go 🚀 TP53", "Go TP53"], 24, "NORMAL", ["#FFFFFF"] * 2, 50.0, 1.0)   # type: ignore[attr-defined]
+    assert with_emoji.width == pytest.approx(plain.width)
+    assert _glyph_map(with_emoji, "Go 🚀 TP53", ["Go", "🚀", "TP53"]) == [[0, 1], [], [2, 3, 4, 5]]
+    assert _glyph_map(plain, "Go TP53", ["Go", "TP53"]) == [[0, 1], [2, 3, 4, 5]]
+
+
+def test_karaoke_highlights_the_words_beside_an_emoji_left_out(make_project) -> None:
+    project = load(make_project, [narrated("a", "Go 🚀 now 1\ufe0f\u20e3 time.")], [{"type": "captions", "style": "karaoke", "max_words": 5}])
+    (cap,) = built(project, "a")
+    [part] = [part for cue in cap._cues for part in cue.parts]   # type: ignore[attr-defined]
+    assert all(part.glyphs)
+    highlight = ManimColor(current_theme().color("highlight")).to_hex()
+    for word, letters in enumerate(len(glyphs) for _, glyphs in part.glyphs):
+        posed = cap.pose(cap.built, (0, (word,)))   # type: ignore[attr-defined]
+        assert sum(glyph.get_fill_color().to_hex() == highlight for glyph in posed.family_members_with_points()) == letters
+
+
+def test_a_hebrew_caption_line(make_project) -> None:
+    """Built though Manim's ``Text`` refuses it, its words not told apart, its letters on the baseline."""
+    from vidgen.scenes.captions import _glyph_map
+
+    line = "מודל GPT-4 לומד, מהר."
+    project = load(make_project, [narrated("a", line)], [{"type": "captions", "style": "karaoke", "max_words": 4}], language="he")
+    (cap,) = built(project, "a")
+    (hebrew, latin), _ = cap._lines([line, "Hxn"], 24, "NORMAL", ["#FFFFFF"] * 2, 50.0, 1.0)   # type: ignore[attr-defined]
+    assert len(hebrew) == len(line.replace(" ", "")) and _glyph_map(hebrew, line, line.split()) is None
+    assert latin[0].get_bottom()[1] == pytest.approx(-1.0, abs=0.01)
+    assert sum(abs(glyph.get_bottom()[1]) < 0.02 for glyph in hebrew) > len(hebrew) / 2
+
+
+# ----- text whose letters join, accents apart, long words ------------------------------------------
+
+
+def line_glyphs(cap: Any, line: str, max_width: float = 50.0) -> tuple[Any, list[list[int]] | None]:
+    """``line`` as the overlay draws it, and the glyphs of each of its words."""
+    from vidgen.scenes.captions import _glyph_map
+
+    (mob,), _ = cap._lines([line], 24, "NORMAL", ["#FFFFFF"], max_width, 1.0)
+    return mob, _glyph_map(mob, line, line.split())
+
+
+def test_caption_lines_whose_letters_join_or_have_accents_apart(make_project) -> None:
+    (cap,) = built(load(make_project, [narrated("a", "Card.")], [{"type": "captions"}]), "a", size=(640, 360))
+    plain, words = line_glyphs(cap, "A to B")
+    assert words == [[0], [1, 2], [3]]
+    arrow, words = line_glyphs(cap, "A -> B")
+    assert words is None and arrow.family_members_with_points()
+    assert arrow.get_bottom()[1] == pytest.approx(plain.get_bottom()[1], abs=0.02)   # both on the baseline
+    composed, words = line_glyphs(cap, "Le café était")
+    apart, words_apart = line_glyphs(cap, unicodedata.normalize("NFD", "Le café était"))
+    assert words_apart == words is not None and apart.width == pytest.approx(composed.width)
+    thai, words = line_glyphs(cap, "น้ำ ดำ")   # more glyphs than letters: none is lost
+    assert words is None and len(thai) > len("น้ำดำ")
+    even, words = line_glyphs(cap, "ดำ -> ขาว")   # one glyph more and one less: the count alone does not tell
+    assert words is None and len(even) == len("ดำ->ขาว")
+
+
+def test_a_font_with_ligatures_keeps_the_words_of_a_caption_line_apart(make_project) -> None:
+    project = load(make_project, [narrated("a", "Card.")], [{"type": "captions"}], theme={"font": "DejaVu Serif"})
+    (cap,) = built(project, "a")
+    assert line_glyphs(cap, "office")[1] == [[0, 1, 2, 3, 4, 5]]
+
+
+def test_a_word_wider_than_the_picture_is_shrunk_with_all_its_letters(make_project, tmp_path: Path) -> None:
+    (cap,) = built(load(make_project, [narrated("a", "Card.")], [{"type": "captions"}]), "a", size=(180, 320))
+    for letter in "xW":
+        # ``built`` has left its tiny frame; Manim would reuse a drawing made in a wider one
+        with tempconfig({"pixel_width": 180, "pixel_height": 320, "media_dir": tmp_path}):
+            word, letters = line_glyphs(cap, letter * 70, max_width=3.0)
+        assert letters == [list(range(70))] and len(word.family_members_with_points()) == 70
+        assert word.width == pytest.approx(3.0)
+        assert word[69].width == pytest.approx(word[0].width, rel=0.01)
+
+
+@pytest.mark.parametrize("style", ["subtitles", "karaoke"])
+def test_hindi_captions_show_without_a_highlight(make_project, style: str) -> None:
+    text = "नमस्ते दुनिया, यह एक परीक्षण है।"
+    project = load(make_project, [narrated("a", text)], [{"type": "captions", "style": style}], language="hi")
+    (cap,) = built(project, "a")
+    states = {state for t in np.arange(0, 5, 0.1) if (state := cap.state(t)) is not None}
+    assert states and all(cap.pose(cap.built, state).family_members_with_points() for state in states)   # type: ignore[attr-defined]
+    assert project.scene("a").beats[0].text == text
+
+
 # ----- ElevenLabs with timestamps (mocked) ----------------------------------------------------------
 
 
@@ -337,7 +512,7 @@ def test_synthesize_timed_uses_the_timestamps_endpoint(monkeypatch: pytest.Monke
     req = fake.requests[0]
     assert req.full_url == "https://api.elevenlabs.io/v1/text-to-speech/abc/with-timestamps?output_format=mp3_44100_128"
     assert req.get_header("Accept") == "application/json" and fake.body(0)["next_text"] == "Next."
-    with pytest.raises(VidgenError, match="unreadable with-timestamps"):
+    with pytest.raises(VidgenError, match="ElevenLabs returned no audio .*not json"):
         p.synthesize_timed("Hi.")
     assert p.synthesize_timed("Hi.") == (b"ABC", None)   # audio without timings
 

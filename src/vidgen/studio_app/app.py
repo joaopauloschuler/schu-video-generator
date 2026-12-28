@@ -35,6 +35,7 @@ from vidgen.studio_app.edits import apply_edits
 from vidgen.studio_app.session import StudioSession, list_sessions, normal_text, studio_dir, write_open_marker
 from vidgen.studio_app.song import describe_score
 from vidgen.studio_app.stems import FAST_FFT, THREADS, StemCache, meter_levels, score_stems
+from vidgen.yamlload import UniqueKeyLoader
 
 #: Bump when the studio's renders of the same score change (their cache key includes it).
 #: 2 (Step 194): a render's facts hold its loudness per bar (the timeline's energy curve).
@@ -151,7 +152,7 @@ def check_text(text: str) -> tuple[Any, Any, list[dict[str, Any]]]:
     there are problems (each ``{where, message, line}``), ``data`` when the YAML parsed."""
     from vidgen.studio import parse_music_score
 
-    loader = yaml.SafeLoader(text)  # yaml.safe_load, with a look at the document before it is built
+    loader = UniqueKeyLoader(text)  # load_yaml, with a look at the document before it is built
     try:
         node = loader.get_single_node()
         if node is not None and expanded_nodes(node, {}) > MAX_YAML_NODES:

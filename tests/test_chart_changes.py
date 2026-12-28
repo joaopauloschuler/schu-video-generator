@@ -19,9 +19,11 @@ from test_builtin_scenes import cls_of
 from test_comparison_table import safe_area_of
 from vidgen.charts import value_axis
 from vidgen.cli import check_project
+from vidgen.layout import format_value, honest_format
 from vidgen.project import Project
 from vidgen.scenes.bar_chart import BarChart
 from vidgen.scenes.chart_changes import needs_rescale, state_axes
+from vidgen.scenes.line_chart import _cursor_format, _cursor_pattern
 from vidgen.theme import Theme
 
 FPS = 5
@@ -59,6 +61,12 @@ def test_bar_states_targets_and_steps() -> None:
     assert cls_of("bar_chart").target_names(params("bar_chart", labels=["a"], values=[1])) == ["bar1", "bar:a"]   # one state: unchanged
 
 
+def test_bar_labels_of_every_state_decide_the_decimals() -> None:
+    assert params("bar_chart", labels=["a", "b"], values=[1, 2]).label_format() == "{:,.0f}"
+    assert params("bar_chart", labels=["a", "b"], values=[1, 2], changes=[[0.004, 2]]).label_format() == "{:,.3f}"
+    assert params("bar_chart", labels=["a"], values=[0.004], value_format="{:.1f}").label_format() == "{:.1f}"
+
+
 @pytest.mark.parametrize(
     ("raw", "message"),
     [({"labels": ["a", "b"], "values": [1, 2], "changes": [[1]]}, "changes[0] has 1 values but there are 2 bars"),
@@ -90,12 +98,18 @@ def test_line_states_keep_series_a_change_leaves_out() -> None:
     [([[1, 2, 3, 4]], "changes[0] is a list of values, but the chart has 2 series: write {name: [values]}"),
      ([{"los": [1, 2, 3, 4]}], "changes[0]: 'los' is not a series (series: loss, acc)"),
      ([{"loss": [1, 2]}], "changes[0].loss has 2 values but x has 4"),
-     ([{}], "changes[0] is empty")],
+     ([{}], "changes[0] is empty"),
+     ([{"loss": [5, 1, 1, 1]}, {"acc": [1, 2, 9, 1]}], "changes[1].acc value 3 (9) is above y_max (5); raise y_max or leave it out")],
 )
 def test_line_change_checks(changes: list[Any], message: str) -> None:
     with pytest.raises(ValidationError) as info:
-        params("line_chart", **{**LINES, "changes": changes})
+        params("line_chart", **{**LINES, "changes": changes, "y_max": 5})
     assert message in str(info.value)
+
+
+def test_a_change_given_as_a_list_is_checked_against_the_axis() -> None:
+    with pytest.raises(ValidationError, match=r"changes\[0\]\.s value 1 \(-3\) is below y_min \(0\); lower y_min or leave it out"):
+        params("line_chart", x=[1, 2], series={"s": [1, 2]}, changes=[[-3, 4]], y_min=0)
 
 
 def test_the_y_axis_rescales_when_values_leave_it_or_would_look_flat() -> None:
@@ -118,7 +132,8 @@ def test_the_y_axis_rescales_when_values_leave_it_or_would_look_flat() -> None:
     [("series1", {"to": 3}, [1, 2, 4], None),
      ("series:s", {"to": 5}, [1, 2, 4], "5 is outside the x values [1, 4]"),
      ("series1", {"to": 3}, ["Q1", "Q2", "Q3"], None),
-     ("series1", {"to": 4}, ["Q1", "Q2", "Q3"], "a position from 1 to 3 (to: 2 is 'Q2'), not 4"),
+     ("series1", {"to": 4}, ["Q1", "Q2", "Q3"], "categories, so to is a position from 1 to 3 (to: 2 is 'Q2'), not 4"),
+     ("series1", {"to": 2024}, ["2023", "2024"], "dates, so to is a position from 1 to 2 (to: 2 is '2024'), not 2024"),
      ("series1", {"to": [1, 2]}, [1, 2], "to is where the cursor stops on the x axis"),
      ("series1", {"scale": 2}, [1, 2], "scale is for a function_plot's vector"),
      ("point:s@1", {"to": 1}, [1, 2], "trace sweeps a cursor along a line_chart series")],
@@ -131,6 +146,23 @@ def test_trace_checks_on_a_line_chart(target: str, options: dict[str, Any], x: l
         assert found == []
     else:
         assert any(problem in m for m in found), found
+
+
+@pytest.mark.parametrize(
+    ("value", "given", "text"),
+    [(0.00003, [0.00003, 0.5], "3 × 10⁻⁵"), (0.00002, [0, 0.5], "0.0"), (0.25, [0, 0.5], "0.2"), (0.00002, [0.00001, 0.00003], "2 × 10⁻⁵")],
+)
+def test_a_cursor_writes_powers_of_ten_only_where_they_do_not_flicker(value: float, given: list[float], text: str) -> None:
+    fmt = honest_format([0.00003, 0.5])   # shared with a larger line
+    assert format_value(value, _cursor_format(value, fmt, given)) == text
+
+
+@pytest.mark.parametrize(
+    ("given", "ends", "text"),
+    [([0.125, 0.5], [0.5], "0.125"), ([0.125, 1 / 3, 0.5], [0.5], "0.12"), ([0.125, 0.5], [0.5, 0.0625], "0.1250")],
+)
+def test_a_cursor_shows_the_written_decimals_of_its_line(given: list[float], ends: list[float], text: str) -> None:
+    assert format_value(0.125, _cursor_pattern(honest_format(ends, given), given)) == text
 
 
 def test_unknown_change_and_trace_on_a_bar_chart_are_refused(make_project) -> None:

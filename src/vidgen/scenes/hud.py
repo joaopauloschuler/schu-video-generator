@@ -137,7 +137,6 @@ class Hud(Overlay):
     # timed in its scene as a lower third is: ``scene``, ``at``, ``duration``, ``across_cuts``
     validate_project = classmethod(LowerThird.validate_project.__func__)   # type: ignore[attr-defined]
     window = LowerThird.window
-    _start_in_scene = LowerThird._start_in_scene
 
     # ----- building ---------------------------------------------------------------------------
 

@@ -58,13 +58,11 @@ def test_rsh_quotes_each_word_for_rsync() -> None:
     assert colab_rsync.literal("output/[x]*.mp4") == r"output/\[x\]\*.mp4"
 
 
-def test_down_rules_bring_back_named_files_and_build_without_its_caches() -> None:
-    rules = colab_rsync.down_filters(EXCLUDE, ["output/clips/v.mp4"])
-    assert rules.index("--include=/output/") < rules.index("--include=/output/clips/") < rules.index(
-        "--include=/output/clips/v.mp4") < rules.index("--exclude=/output")
+def test_down_rules_bring_back_only_build_without_its_caches() -> None:
+    rules = colab_rsync.down_filters()
     assert "--include=/build/videogen/***" in rules and "--exclude=/build/*/scenes/" in rules
     assert rules.index("--include=/build/videogen/***") < rules.index("--exclude=/build/*/scenes/")
-    assert "--exclude=/build" not in rules and "--exclude=/ltx-test" in rules and "--exclude=/media" in rules
+    assert rules[-2:] == ["--include=/build/", "--exclude=/*"]   # nothing but build/
 
 
 def test_a_dropped_connection_reconnects_once_and_a_failure_is_an_error(tmp_path: Path) -> None:
@@ -133,32 +131,32 @@ def test_real_rsync_deletes_there_but_never_touches_the_excluded_dirs(tmp_path: 
 
 
 @needs_rsync
-def test_real_rsync_brings_back_build_without_caches_and_keeps_local_edits(tmp_path: Path, fake_ssh: Path) -> None:
+def test_real_rsync_brings_back_only_build_without_caches_and_keeps_newer_files(tmp_path: Path, fake_ssh: Path) -> None:
     here, vm = tmp_path / "here", tmp_path / "vm"
-    _write(here, {"video.yaml": "edited here during the run", "output/old.mp4": "o"})
-    _write(vm, {"video.yaml": "as sent", "audio/new.mp3": "made by the run",
+    _write(here, {"build/final/chapters.txt": "newer here", "build/old.txt": "o"})
+    _write(vm, {"video.yaml": "as sent", "audio/new.mp3": "comes in the result tar", "build/final/chapters.txt": "older",
                 "build/videogen/hook_b1/guide.mp4": "g", "build/videogen/web/first_frame.png": "f",
                 "build/final/storyboard/sheet.png": "sb", "build/final/timings.json": "t",
                 "build/final/scenes/s.mp4": "big", "build/preview/web/c.mkv": "big", "build/final/web/c.json": "record",
                 "build/final/web/c.depth.json": "record", "build/final/web/c.depth.mkv": "big", "build/final/frames/1.png": "big",
                 "build/final/padded/mix.wav": "big", "build/final/media/videos/x.mp4": "big", "build/music/m.wav": "big",
-                "output/v.mp4": "named", "output/other.mp4": "not named", "exports/stills/s.png": "named too",
+                "output/v.mp4": "comes in the result tar",
                 "ltx-test/x": "vm only", ".vidgen-remote/run.log": "log"})
-    os.utime(vm / "video.yaml", (1_000_000, 1_000_000))   # older than the local edit
+    os.utime(vm / "build/final/chapters.txt", (1_000_000, 1_000_000))
     link = _link(tmp_path, local_runner)
-    args = colab_rsync.down_args(link, str(vm), str(here), EXCLUDE, ["output/v.mp4", "exports/stills/s.png"])
+    args = colab_rsync.down_args(link, str(vm), str(here))
     moved = colab_rsync.run(link, args, "bring back")
-    assert (here / "video.yaml").read_text() == "edited here during the run"
-    for rel in ("audio/new.mp3", "build/videogen/hook_b1/guide.mp4", "build/videogen/web/first_frame.png",
-                "build/final/storyboard/sheet.png", "build/final/timings.json", "output/v.mp4", "exports/stills/s.png",
+    assert (here / "build/final/chapters.txt").read_text() == "newer here"
+    for rel in ("build/videogen/hook_b1/guide.mp4", "build/videogen/web/first_frame.png",
+                "build/final/storyboard/sheet.png", "build/final/timings.json",
                 "build/final/web/c.json", "build/final/web/c.depth.json"):
         assert (here / rel).is_file(), rel
     assert sorted(p.name for p in (here / "build/final/web").iterdir()) == ["c.depth.json", "c.json"]   # no clips
     for rel in ("build/final/scenes", "build/preview/web/c.mkv", "build/final/frames", "build/final/padded", "build/final/media",
-                "build/music", "output/other.mp4", "ltx-test", ".vidgen-remote"):
+                "build/music", "output", "audio", "video.yaml", "ltx-test", ".vidgen-remote"):
         assert not (here / rel).exists(), rel
-    assert (here / "output" / "old.mp4").is_file()   # nothing deleted here
-    assert "output/v.mp4" in moved.files and "video.yaml" not in moved.files
+    assert (here / "build" / "old.txt").is_file()   # nothing deleted here
+    assert "build/final/timings.json" in moved.files and "build/final/chapters.txt" not in moved.files
 
 
 def test_colab_modules_are_not_render_inputs() -> None:

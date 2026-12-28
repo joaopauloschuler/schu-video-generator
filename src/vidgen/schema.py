@@ -37,6 +37,7 @@ from pydantic import BaseModel
 
 from vidgen import __version__
 from vidgen.config import ACTION_KEYS, HEX_COLOR_PATTERN, OVERLAY_KEYS, VideoConfig, parse_config
+from vidgen.data_files import DATA_FILE_KEYS
 from vidgen.describe import other_names, scene_doc
 from vidgen.errors import VidgenError
 from vidgen.presets import code_styles
@@ -93,9 +94,9 @@ def project_themes(project: Project | None, theme: Theme) -> list[Theme]:
 
 
 def lenient_project(path: str) -> Project:
-    """Load the project at ``path`` for exporting its schema, even if its config is invalid.
+    """Load the project at ``path`` for its schema or scene types, even if its config is invalid.
 
-    A schema is most needed while a config is broken, so when :meth:`Project.load` fails the
+    Both are most needed while a config is broken, so when :meth:`Project.load` fails the
     project is loaded from a placeholder config that keeps the file's ``extensions`` and
     ``theme`` (each only if valid) and a warning is logged. A missing project still raises.
     """
@@ -117,7 +118,7 @@ def lenient_project(path: str) -> Project:
                 continue
             data[key] = raw[key]
     log.warning(
-        "%s is not valid (run `vidgen validate`); the schema uses its extensions and theme "
+        "%s is not valid (run `vidgen validate`); only its extensions and theme are used, "
         "as far as they are valid. First problem: %s",
         config_file.name,
         first,
@@ -209,6 +210,8 @@ def _params(entry: SceneType, tokens: dict[str, list[str]], prefix: str) -> tupl
         _apply_theme(part, tokens)
         _fix_dict_keys(part)
         _fix_union_lengths(part)
+    if entry.name in DATA_FILE_KEYS and "data" in model.model_fields:   # `data:` gives what is required
+        schema["anyOf"] = [{"required": schema.pop("required")}, {"required": ["data"]}]
     return schema, defs
 
 
@@ -282,7 +285,7 @@ def _scene_schema(
         defs[name] = params
         defs.update(nested)
         then: dict[str, Any] = {"properties": {"params": {"$ref": _REF_PREFIX + name}}}
-        if params.get("required"):
+        if params.get("required") or "anyOf" in params:
             then["required"] = ["params"]
         limits = _beat_limits(entry)
         if limits is not None:
@@ -505,6 +508,9 @@ def config_schema(
     props = schema["properties"]
     # A variant is a partial config deep-merged onto this one: the same keys, none required.
     variant_props = {key: copy.deepcopy(value) for key, value in props.items() if key != "variants"}
+    # ... and so is a variable's mapping, merged onto the base's.
+    for choice in variant_props["vars"]["additionalProperties"]["anyOf"]:
+        choice.pop("required", None)
     props["variants"]["additionalProperties"] = {
         "type": "object",
         "description": "Partial config deep-merged onto the base config (mappings merge, lists replace).",

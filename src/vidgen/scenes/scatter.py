@@ -7,6 +7,7 @@ import numpy as np
 from vidgen.api import *
 
 from .actions import dim_to
+from .chart_numbers import UnchangedFloat
 
 #: Point marker radius (Manim units) by the number of points drawn: (up to n points, radius).
 _RADII = ((20, 0.11), (60, 0.085), (150, 0.065))
@@ -18,9 +19,9 @@ class ScatterPoint(SceneParams):
     also_accepts = (list,)
     text_shorthand = {list: ("fields", ("x", "y", "label"))}
 
-    x: float
+    x: UnchangedFloat
     """Horizontal value."""
-    y: float
+    y: UnchangedFloat
     """Vertical value."""
     label: TranslatableStr = ""
     """Name written beside the point (see show_labels); also names its target point:<series>@<label>."""
@@ -100,11 +101,11 @@ class Scatter(NarratedScene):
     class Params(SceneParams):
         series: dict[TranslatableStr, list[ScatterPoint]] | list[ScatterSeries] = Field(min_length=1)
         """{name: [points]} or a list of {name, points, color, marker}; a point is [x, y], [x, y, label] or {x, y, label, group}."""
-        title: TranslatableStr = ""
+        title: TranslatableWords = ""
         """Chart title (in the header band at the top)."""
-        x_label: TranslatableStr = ""
+        x_label: TranslatableWords = ""
         """X axis label."""
-        y_label: TranslatableStr = ""
+        y_label: TranslatableWords = ""
         """Y axis label."""
         x_min: float | None = None
         """Left end of the x axis; default: from the data (rounded out to a tick)."""
@@ -129,7 +130,7 @@ class Scatter(NarratedScene):
         trend: Literal["none", "each", "all"] = "none"
         """Least-squares trend line: none, one per series (each), or one through every point (all); drawn in a step of its own."""
         trend_label: Literal["none", "equation", "r2", "both"] = "none"
-        """Text at the trend line: its equation (y = ax + b), R², or both."""
+        """Text at the trend line: its equation (y = ax + b, 3 significant digits; whole numbers from 1,000 on), R² (2 decimals, up to 4 when 2 would write a false 0 or 1), or both."""
         trend_color: ThemeColor | None = None
         """Trend line color; default: the series color (each), text (all)."""
         reveal: Literal["series", "groups", "all"] = "series"
@@ -146,7 +147,7 @@ class Scatter(NarratedScene):
         """Marker radius in Manim units; default: from the number of points (0.11 to 0.05)."""
         label_size: ThemeSize = "caption"
         """Size of tick labels, axis labels, point labels, the legend and the trend text (never below the readable minimum)."""
-        caption: TranslatableStr = ""
+        caption: TranslatableWords = ""
         """Note under the chart (e.g. the data source)."""
         caption_size: ThemeSize = "caption"
         """Caption text size."""
@@ -256,8 +257,8 @@ class Scatter(NarratedScene):
 
         points = [pt for s in series for pt in s.points]
         portrait = self.is_portrait
-        x_axis = value_axis([q.x for q in points], lo=p.x_min, hi=p.x_max, max_ticks=4 if portrait else 7, log=p.x_log, fmt=p.x_format, unit=p.x_unit, title=p.x_label)
-        y_axis = value_axis([q.y for q in points], lo=p.y_min, hi=p.y_max, max_ticks=8 if portrait else 6, log=p.y_log, fmt=p.y_format, unit=p.y_unit, title=p.y_label)
+        x_axis = value_axis([q.x for q in points], lo=p.x_min, hi=p.x_max, max_ticks=4 if portrait else 7, log=p.x_log, fmt=p.x_format, unit=p.x_unit, title=p.x_label, years=True)
+        y_axis = value_axis([q.y for q in points], lo=p.y_min, hi=p.y_max, max_ticks=8 if portrait else 6, log=p.y_log, fmt=p.y_format, unit=p.y_unit, title=p.y_label, years=True)
 
         def layout(top: float = 0.0) -> ChartAxes:
             return chart_axes(body, x_axis, y_axis, size=size, grid="both", lines="xy", top=top)
@@ -346,7 +347,7 @@ class Scatter(NarratedScene):
             line = Line(a, b, color=color, stroke_width=3.5).set_z_index(1)   # under the markers and labels
             label = None
             if p.trend_label != "none":
-                parts = ([fit.equation()] if p.trend_label in ("equation", "both") else []) + ([f"R² = {fit.r2:.2f}"] if p.trend_label in ("r2", "both") else [])
+                parts = ([fit.equation()] if p.trend_label in ("equation", "both") else []) + ([fit.r2_text()] if p.trend_label in ("r2", "both") else [])
                 label = self.text("   ".join(parts), size=size, color=color)
                 if label.width > axes.plot.width * 0.9:
                     label = VGroup(*[self.text(t, size=size, color=color) for t in parts]).arrange(DOWN, buff=0.12, aligned_edge=LEFT)
@@ -518,7 +519,7 @@ class Scatter(NarratedScene):
             steps.append(lambda: self.entrance(trend_target))
         if highlighted:
             steps.append(lambda: self._focus(sorted(highlighted), radius))
-        self.reveal(steps, fraction=0.8, cap=2.0)
+        self.reveal(steps, fraction=0.8, cap=2.0, closing=(trend_target is not None) + bool(highlighted))
         self.finish()
 
     def _focus(self, chosen: list[tuple[int, int]], radius: float) -> list[Animation]:

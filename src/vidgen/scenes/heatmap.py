@@ -2,13 +2,16 @@
 
 import logging
 import re
-from typing import Any, Literal
+from collections.abc import Sequence
+from typing import Annotated, Any, Literal
 
 import numpy as np
 
 from vidgen.api import *
 
 from .actions import dim_to
+from .baselines import baseline_reach, text_baseline
+from .chart_numbers import UnchangedFloat, warn_clamped
 from .pie import window
 
 log = logging.getLogger("vidgen.scenes")
@@ -54,14 +57,20 @@ class Heatmap(NarratedScene):
             names += [f"col{c + 1}"] + ([f"col:{params.columns[c]}"] if params.columns else [])
         return names + [f"cell{r + 1}.{c + 1}" for r in range(n_rows) for c in range(n_cols)]
 
+    @classmethod
+    def validate_project(cls, params: Any, project: Any) -> list[str]:
+        """No problems of its own; warns about values beyond ``scale_min`` / ``scale_max``."""
+        warn_clamped("heatmap", params.title, params.value_scale(), params.named_values())
+        return super().validate_project(params, project)
+
     class Params(SceneParams):
-        values: list[list[float | None]] = Field(min_length=1)
+        values: list[list[UnchangedFloat | None]] = Field(min_length=1)
         """The matrix, row by row (null: no data, drawn as an empty cell)."""
-        rows: list[TranslatableStr] = Field(default_factory=list)
+        rows: list[Annotated[TranslatableWords, Field(min_length=1)]] = Field(default_factory=list)
         """Row labels (left of the rows; unique)."""
-        columns: list[TranslatableStr] = Field(default_factory=list)
+        columns: list[Annotated[TranslatableWords, Field(min_length=1)]] = Field(default_factory=list)
         """Column labels (above the columns; unique)."""
-        title: TranslatableStr = ""
+        title: TranslatableWords = ""
         """Chart title (in the header band at the top)."""
         scale: Literal["auto", "sequential", "diverging"] = "auto"
         """Colour scale: sequential (low to high), diverging (two colours either side of center); auto: diverging when the values have both signs around center."""
@@ -80,12 +89,12 @@ class Heatmap(NarratedScene):
         show_values: bool | None = None
         """Write each value in its cell; default: when the cells are large enough for readable text."""
         value_format: str | None = None
-        """Python format for cell values and legend ticks, e.g. '{:.2f}'; default: the decimals the values need."""
+        """Python format for cell values and legend ticks, e.g. '{:.2f}'; default: the decimals the values need, in the cells up to 4 if they fit (longer values: 2, or more so that none reads as a false 0 or whole number)."""
         unit: TranslatableStr = ""
         """Appended to cell values and legend ticks."""
         legend: bool = True
         """Show the colour scale as a bar with ticks (right of the matrix; below it in 9:16)."""
-        legend_label: TranslatableStr = ""
+        legend_label: TranslatableWords = ""
         """Title over the legend bar (what the colour means)."""
         reveal: Literal["all", "rows"] = "all"
         """all: every cell in beat 1 (a wave from the top left); rows: row i at beat i."""
@@ -97,7 +106,7 @@ class Heatmap(NarratedScene):
         """Size of row / column labels and legend ticks (never below the readable minimum)."""
         value_size: ThemeSize = "caption"
         """Largest size of the values in the cells (they shrink to fit, down to the readable minimum, else they are hidden)."""
-        caption: TranslatableStr = ""
+        caption: TranslatableWords = ""
         """Note under the chart (e.g. the data source)."""
         caption_size: ThemeSize = "caption"
         """Caption text size."""
@@ -157,6 +166,20 @@ class Heatmap(NarratedScene):
             known = self.known()
             return "diverging" if known and min(known) < self.center < max(known) else "sequential"
 
+        def value_scale(self) -> ColorScale:
+            """The cells' colour scale."""
+            return color_scale(self.known(), kind=self.kind(), color=self.color, low_color=self.low_color, high_color=self.high_color, center=self.center, lo=self.scale_min, hi=self.scale_max)
+
+        def named_values(self) -> dict[str, float]:
+            """Every value that is not null, by its cell: ``cell2.1``, with labels ``cell2.1 Tue/9h``."""
+            named = {}
+            for r, row in enumerate(self.values):
+                for c, v in enumerate(row):
+                    labels = "/".join(names[i] for names, i in ((self.rows, r), (self.columns, c)) if names)
+                    if v is not None:
+                        named[" ".join(f"cell{r + 1}.{c + 1} {labels}".split())] = float(v)
+            return named
+
         def cells_of(self, ref: str) -> list[tuple[int, int]]:
             """The 0-based ``(row, col)`` cells a highlight ``ref`` names."""
             n_rows, n_cols = self.shape()
@@ -180,8 +203,23 @@ class Heatmap(NarratedScene):
             return [(r, c) for r in range(n_rows)]
 
         def number(self, value: float) -> str:
-            """A value as written in a cell."""
-            return format_value(value, self.value_format or auto_format(self.known()), self.unit)
+            """A value as written in a cell with room for it."""
+            return format_value(value, self.cell_format(), self.unit)
+
+        def cell_format(self) -> str:
+            """``value_format``, or the format that shows every value as written, else
+            :meth:`shorter_format`."""
+            if self.value_format:
+                return self.value_format
+            known = self.known()
+            return self.shorter_format() if exact_decimals(known) is None else honest_format(known)
+
+        def shorter_format(self) -> str:
+            """The format of the value that needs the most decimals not to read as a false zero or
+            whole number. Values that round alike stay so: telling them apart would take too many
+            decimals in a large matrix."""
+            known = self.known()
+            return honest_format([max(known, key=lambda v: honest_decimals([v], most=4, exact=False))], known, exact=False)
 
     #: Text shrunk to fit stops this much above the readable minimum (lint measures lowercase-only
     #: labels a little smaller than the capital H the minimum is based on).
@@ -201,8 +239,7 @@ class Heatmap(NarratedScene):
         if p.caption:
             cap = chart_caption(p.caption, body, size=p.caption_size, color=p.caption_color)
             body = body.above(cap, gap=0.3)
-        known = p.known()
-        scale = color_scale(known, kind=p.kind(), color=p.color, low_color=p.low_color, high_color=p.high_color, center=p.center, lo=p.scale_min, hi=p.scale_max)
+        scale = p.value_scale()
         self._scale = scale
         size = chart_label_size(p.label_size)
         floor = readable_size() * self.floor_margin
@@ -226,14 +263,14 @@ class Heatmap(NarratedScene):
         left = grid_area.x0 + (row_w + 0.2 if row_labels else 0.0)
         cell_w = min((grid_area.x1 - left) / n_cols, MAX_CELL)
         col_labels = self._column_labels(cell_w, size, floor)
-        col_h = max((m.height for m in col_labels), default=0.0)
+        col_h, col_drop = self._labels_reach(col_labels)
         top = grid_area.y1 - (col_h + 0.15 if col_labels else 0.0)
         cell_h = min((top - grid_area.y0) / n_rows, MAX_CELL)
         cell_h = min(cell_h, cell_w)            # no cells taller than wide
         cell_w = min(cell_w, cell_h * 2.5)      # nor very wide slabs
         if col_labels and cell_w < max(m.width for m in col_labels) + 0.05:   # narrower than planned: refit
             col_labels = self._column_labels(cell_w, size, floor)
-            col_h = max(m.height for m in col_labels)
+            col_h, col_drop = self._labels_reach(col_labels)
         if min(cell_w, cell_h) < MIN_CELL:
             log.warning("scene '%s': the heatmap's %d x %d cells do not fit this frame at a readable size (cells %.2f x %.2f units); split the matrix or show fewer rows / columns", self.spec.id, n_rows, n_cols, cell_w, cell_h)
 
@@ -251,7 +288,7 @@ class Heatmap(NarratedScene):
         for r, label in enumerate(row_labels):
             label.move_to([x0 - 0.2 - label.width / 2, y1 - cell_h * (r + 0.5), 0])
         for c, label in enumerate(col_labels):
-            label.move_to([x0 + cell_w * (c + 0.5), y1 + 0.15 + label.height / 2, 0])
+            label.shift([x0 + cell_w * (c + 0.5) - label.get_x(), y1 + 0.15 + col_drop - text_baseline(label[-1]), 0])
         if bar is not None:
             if self.is_portrait:
                 bar.move_to([body.center[0], self._grid.y0 - 0.45 - bar.height / 2, 0])
@@ -276,14 +313,20 @@ class Heatmap(NarratedScene):
         log.warning("scene '%s': heatmap column labels do not fit their columns at a readable size; shorten them", self.spec.id)
         return [fit_text(t, room, size=floor, min_size=floor) for t in p.columns]
 
+    @staticmethod
+    def _labels_reach(labels: Sequence[Paragraph]) -> tuple[float, float]:
+        """The height that column labels with their last lines on one baseline take, and what of
+        it is below that baseline."""
+        _, drop = baseline_reach(label[-1] for label in labels)
+        return max((label.get_top()[1] - text_baseline(label[-1]) for label in labels), default=0.0) + drop, drop
+
     def _cells(self, cell_w: float, cell_h: float, floor: float) -> tuple[list[list[VMobject]], list[list[Mobject | None]]]:
         """The cell rectangles (opaque, coloured by the scale; ``surface`` for null) and their
         value texts (colour chosen per cell for contrast; ``None`` when values are hidden)."""
         p = self.params
         g = self._grid
         gap = min(0.05, 0.06 * min(cell_w, cell_h))
-        strings = [[None if v is None else p.number(float(v)) for v in row] for row in p.values]
-        size = self._value_size(strings, cell_w - gap, cell_h - gap, floor)
+        cell_format, size = self._values_look(cell_w - gap, cell_h - gap, floor)
         cells: list[list[VMobject]] = []
         texts: list[list[Mobject | None]] = []
         for r, row in enumerate(p.values):
@@ -298,25 +341,41 @@ class Heatmap(NarratedScene):
                     rect.set_fill(self._scale(float(v)), opacity=1).set_stroke(width=0)
                 cells[r].append(rect)
                 text = None
-                if size is not None and strings[r][c] is not None:
-                    text = self.text(strings[r][c], size=size, color=text_color_on(self._scale(float(v)))).move_to(center)
+                if size is not None and v is not None:
+                    text = self.text(format_value(float(v), cell_format, p.unit), size=size, color=text_color_on(self._scale(float(v)))).move_to(center)
                 texts[r].append(text)
         return cells, texts
 
-    def _value_size(self, strings: list[list[str | None]], width: float, height: float, floor: float) -> float | None:
-        """The largest size (``value_size`` down to the readable minimum) at which every value
-        fits its cell, or ``None`` (values hidden; a warning if ``show_values: true``)."""
+    def _values_look(self, width: float, height: float, floor: float) -> tuple[str, float | None]:
+        """The format of the cell values and the largest size at which they all fit, ``None`` to
+        hide them. Where the decimals of ``cell_format`` do not fit but those of
+        ``shorter_format``, or else of :func:`auto_format`, do, the values are shown with these and
+        a warning."""
         p = self.params
+        cell_format = p.cell_format()
         if p.show_values is False:
-            return None
-        flat = sorted({s for row in strings for s in row if s is not None}, key=lambda t: (len(t), t))[-4:]   # the longest
-        wanted = max(float(self.theme.size(p.value_size)), floor)
-        for s in dict.fromkeys([wanted * f for f in (1.0, 0.9, 0.8, 0.7) if wanted * f >= floor] + [floor]):
-            probe = [self.text(t, size=s) for t in flat]
-            if max(m.width for m in probe) <= width - 0.12 and max(m.height for m in probe) <= height - 0.1:
-                return s
+            return cell_format, None
+        formats = [cell_format] if p.value_format else [cell_format, p.shorter_format(), auto_format(p.known())]   # the last two may differ only in powers of ten
+        for k, fmt in enumerate(formats):
+            size = self._fitting_size(fmt, width, height, floor)
+            if size is not None:
+                if k > 0:
+                    log.warning("scene '%s': the heatmap's cells are too small for all decimals: some values are rounded%s; use fewer cells, or set value_format (\"%s\" keeps these numbers)", self.spec.id, " to a zero or whole number they are not" if k == 2 else "", fmt)
+                return fmt, size
         if p.show_values:
             log.warning("scene '%s': the heatmap's cells are too small for readable values; they are hidden (show_values: false silences this)", self.spec.id)
+        return cell_format, None
+
+    def _fitting_size(self, cell_format: str, width: float, height: float, floor: float) -> float | None:
+        """The largest size (``value_size`` down to the readable minimum) at which every value
+        written with ``cell_format`` fits ``width`` x ``height``, else ``None``."""
+        p = self.params
+        longest = sorted({format_value(v, cell_format, p.unit) for v in p.known()}, key=lambda t: (len(t), t))[-4:]
+        wanted = max(float(self.theme.size(p.value_size)), floor)
+        for s in dict.fromkeys([wanted * f for f in (1.0, 0.9, 0.8, 0.7) if wanted * f >= floor] + [floor]):
+            probe = [self.text(t, size=s) for t in longest]
+            if max(m.width for m in probe) <= width - 0.12 and max(m.height for m in probe) <= height - 0.1:
+                return s
         return None
 
     # ----- steps -----------------------------------------------------------------------------
@@ -393,7 +452,7 @@ class Heatmap(NarratedScene):
             steps += [(lambda r=r: self._row_entrance(r, row_labels, pop, cell_t)) for r in range(1, n_rows)]
         if p.highlight:
             steps.append(self._focus)
-        self.reveal(steps, fraction=0.75, cap=1.6)
+        self.reveal(steps, fraction=0.75, cap=1.6, closing=1 if p.highlight else 0)
         self.finish()
 
     def _row_entrance(self, r: int, row_labels: list[Paragraph], pop: Any, cell_t: dict) -> list[Animation]:

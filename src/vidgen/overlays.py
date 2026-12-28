@@ -14,6 +14,7 @@ so an overlay looks the same on both sides of a cut.
 from __future__ import annotations
 
 import math
+import re
 from collections.abc import Callable, Hashable, Sequence
 from dataclasses import dataclass, field
 from functools import cached_property
@@ -24,9 +25,10 @@ from manim import Mobject, VMobject
 from manim.mobject.types.image_mobject import AbstractImageMobject
 from pydantic import BaseModel, ConfigDict, ValidationError
 
-from vidgen.config import OVERLAY_KEYS, OVERLAY_OVERRIDE_KEYS, OverlayConfig, SceneConfig, validation_problems
+from vidgen.config import OVERLAY_KEYS, OVERLAY_OVERRIDE_KEYS, OverlayConfig, SceneConfig
 from vidgen.errors import Problem, VidgenError
 from vidgen.regions import Region
+from vidgen.validation import validation_problems
 from vidgen.videoplan import Chapter, SceneSlot, VideoPlan
 
 if TYPE_CHECKING:
@@ -36,6 +38,12 @@ if TYPE_CHECKING:
 
 #: Gap (units) kept between a reserved overlay and the scene's shrunken safe area.
 RESERVE_GAP = 0.2
+
+#: Built-in overlay types that show the same on a scene wherever it is in the video.
+SCENE_OVERLAYS = frozenset({"captions", "watermark", "cutaways"})
+
+#: What a ``validate_project`` message names before its ``": "``: an option or an item of a list option.
+_OPTION_PATH = re.compile(r"[^\W\d]\w*(\[\d+\](\.[^\W\d]\w*)?)?")
 
 
 class OverlayOptions(BaseModel):
@@ -132,10 +140,20 @@ class Overlay:
     #: Whether it keeps its texts off the characters' faces: the layer then
     #: gives it :attr:`faces`, and the layout dump marks it for lint ``overlay_face``.
     avoids_faces: ClassVar[bool] = False
+    #: Whether its options are checked against each scene they apply to: :meth:`validate_project`
+    #: then gets a scene's own options with that scene only, and the entry's options with the
+    #: scenes that do not change them (default: always all the scenes the entry is drawn on).
+    checked_per_scene: ClassVar[bool] = False
     #: How many pieces it is drawn in (0: one). With pieces, :meth:`state` returns a tuple of one
     #: state per piece (``None``: that piece hidden) and :meth:`pose_piece` draws each: a piece
     #: whose state stays the same is drawn once and reused (a HUD's frame while its meters move).
     pieces: ClassVar[int] = 0
+    #: The pieces whose state is new on nearly every frame (a clip's picture): drawn each time, not
+    #: kept for reuse (the kept drawings of a whole clip would fill the memory).
+    redrawn_pieces: ClassVar[tuple[int, ...]] = ()
+    #: Whether its picture covers the whole frame while it shows (a cutaway): transitions blend, move
+    #: and fade it with the scene's picture, and ``vidgen lint`` does not judge what is under it.
+    covers_frame: ClassVar[bool] = False
 
     def __init__(
         self,
@@ -207,6 +225,13 @@ class Overlay:
         """With :attr:`pieces`: piece ``index`` drawn for its ``state`` (never ``None``)."""
         raise NotImplementedError
 
+    def frame_pixels(self, piece: int, state: Hashable) -> np.ndarray | None:
+        """Piece ``piece`` (0 without :attr:`pieces`) in ``state`` as the whole frame's pixels
+        (height x width x 4, uint8, straight alpha): drawn as they are, which is much faster for a
+        full-frame picture than through Manim's cameras. :meth:`pose` or :meth:`pose_piece` must
+        show the same, for the layout dump. Default ``None``: draw the posed mobject."""
+        return None
+
     def posed_whole(self, mobject: Mobject, state: Hashable) -> Mobject:
         """The whole overlay as drawn for ``state``: :meth:`pose`, or its pieces together."""
         if not self.pieces:
@@ -220,6 +245,15 @@ class Overlay:
         ``vidgen lint`` checks only settled overlays, as it checks only settled beat ends.
         Default: always."""
         return True
+
+    def hidden_spans(self) -> list[tuple[float, float]]:
+        """When it hides the scene completely, ``(start, end)`` in seconds from the scene's start:
+        ``vidgen lint`` reports the scene's steps that nobody sees (``cutaway_hides``). Default: never."""
+        return []
+
+    def close(self) -> None:
+        """Release what it holds open (a clip file), after the scene's last frame. Asked only when
+        :meth:`build` made something to draw. Default: nothing."""
 
     # ----- helpers for subclasses ------------------------------------------------------------
 
@@ -263,16 +297,17 @@ class Overlay:
 
 
 def with_opacity(mobject: Mobject, factor: float) -> Mobject:
-    """A copy of ``mobject`` with every part's opacity (fill, stroke, image alpha) times
-    ``factor``."""
+    """A copy of ``mobject`` with every part's opacity (fill, stroke, background stroke,
+    image alpha) times ``factor``."""
     copy = mobject.copy()
     for part in copy.get_family():
         if isinstance(part, VMobject):
-            for getter, setter in ((part.get_fill_rgbas, "fill_rgbas"), (part.get_stroke_rgbas, "stroke_rgbas")):
-                rgbas = np.array(getter(), dtype=float)
+            for name, rgbas in (("fill_rgbas", part.get_fill_rgbas()), ("stroke_rgbas", part.get_stroke_rgbas()),
+                                ("background_stroke_rgbas", part.get_stroke_rgbas(background=True))):
                 if len(rgbas):
-                    rgbas[:, 3] *= factor
-                    setattr(part, setter, rgbas)
+                    scaled = np.array(rgbas, dtype=float)
+                    scaled[:, 3] *= factor
+                    setattr(part, name, scaled)
         elif isinstance(part, AbstractImageMobject):
             pixels = np.array(part.pixel_array, dtype=float)
             pixels[:, :, 3] *= factor
@@ -333,6 +368,14 @@ class OverlayEntry:
             if isinstance(value, dict):
                 return value
         return None
+
+
+def follows_video(entry: OverlayEntry) -> bool:
+    """Whether what the entry shows on a scene may depend on the rest of the video: always but for the
+    built-in :data:`SCENE_OVERLAYS` without ``from`` / ``to``. Ask in a session of the project:
+    an extension may override a built-in type."""
+    own_scene = entry.kind is not None and entry.kind.builtin and entry.kind.name in SCENE_OVERLAYS
+    return not own_scene or entry.config.from_ is not None or entry.config.to is not None
 
 
 def _default_ids(configs: Sequence[OverlayConfig]) -> list[str]:
@@ -473,23 +516,26 @@ def overlay_problems(project: Project, theme: Theme | None) -> list[Problem]:
         options, found = _validate_options(entry, entry.raw, theme)
         add(entry.location, found)
         written = {(p.location, p.message) for p in found}
-        if options is not None:
-            add(entry.location, _type_checks(entry, options, project, scenes))
+        overrides = {}
         for j, spec in enumerate(specs):
             override = entry.override(spec)
-            if override is None or not entry.selects(spec):
-                continue
-            merged, found = _validate_options(entry, {**entry.raw, **{k: v for k, v in override.items() if k not in OVERLAY_KEYS}}, theme)
+            if override is not None and entry.selects(spec):
+                overrides[j] = _validate_options(entry, {**entry.raw, **{k: v for k, v in override.items() if k not in OVERLAY_KEYS}}, theme)
+        per_scene = entry.kind.cls.checked_per_scene
+        changed = {specs[j].id for j, (merged, _) in overrides.items() if merged != options} if per_scene else set()
+        if options is not None:
+            add(entry.location, _type_checks(entry, options, project, [s for s in scenes if s not in changed]))
+        for j, (merged, found) in overrides.items():
             where = f"scenes[{j}].overlays.{entry.id}"
             add(where, [p for p in found if (p.location, p.message) not in written])
             if merged is not None and merged != options:
-                add(where, _type_checks(entry, merged, project, scenes))
+                add(where, _type_checks(entry, merged, project, [specs[j].id] if per_scene else scenes))
     return problems
 
 
 def _type_checks(entry: OverlayEntry, options: OverlayOptions, project: Project, scenes: Sequence[str]) -> list[Problem]:
     """The type's ``validate_project`` messages as problems (``"<option>: <text>"`` → location
-    ``<option>``)."""
+    ``<option>``, also an item of a list: ``notes[1]``, ``notes[1].at``)."""
     assert entry.kind is not None
     where = f"validate_project of overlay type '{entry.kind.name}' ({entry.kind.origin})"
     try:
@@ -501,7 +547,7 @@ def _type_checks(entry: OverlayEntry, options: OverlayOptions, project: Project,
     out = []
     for message in result:
         head, sep, rest = message.partition(": ")
-        out.append(Problem(head, rest) if sep and head.isidentifier() else Problem("", message))
+        out.append(Problem(head, rest) if sep and _OPTION_PATH.fullmatch(head) else Problem("", message))
     return out
 
 

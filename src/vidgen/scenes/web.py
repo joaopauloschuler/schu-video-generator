@@ -40,7 +40,7 @@ class Web(NarratedScene):
     bundled three.js; ``ctx.aspect`` (``16:9``, ``9:16``...) and ``<html data-aspect="9:16"
     data-orientation="portrait">`` let one page lay itself out for each shape of the video. What
     the page leaves transparent (a page without a background, the bare page of a script) shows
-    the video's background. A page built in fixed pixels needs no rewrite: ``design_width: 1280``
+    the video's background (or its ``backdrop:``). A page built in fixed pixels needs no rewrite: ``design_width: 1280``
     lays it out in a window that wide and draws it at the video's size. Nothing is fetched from the internet. The page is on screen from the
     first frame, beat 1 fades the title in, the scene fades out at the end. Drawn in headless
     Chromium (once: ``python -m playwright install chromium``).
@@ -49,6 +49,7 @@ class Web(NarratedScene):
     """
 
     outro = 0.5
+    takes_reveals = False   # its page draws every beat
     target_patterns = ("view", "title")
     drawn_in_browser = True
 
@@ -66,7 +67,7 @@ class Web(NarratedScene):
         """A JavaScript module in the project folder (``extensions/gears.js``), loaded into a bare
         page with one canvas (``id="vidgen-canvas"``, the page's size; also ``ctx.canvas``) on a
         transparent background (what it does not draw shows the video's background)."""
-        title: TranslatableStr = ""
+        title: TranslatableWords = ""
         """Heading drawn by vidgen: on a plate over the top of the page with region: bleed, above it with region: body."""
         region: Literal["bleed", "body"] = "bleed"
         """Where the page goes: bleed (the whole frame, edge to edge) or body (the safe area below the title; the page is laid out at that size)."""

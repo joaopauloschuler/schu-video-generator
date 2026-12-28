@@ -17,6 +17,7 @@ from test_comparison_table import safe_area_of
 from vidgen.cli import check_project
 from vidgen.project import Project
 from vidgen.scenes.code_morph import code_tokens, diff_code
+from vidgen.drawable import drawable_text
 from vidgen.theme import Theme
 
 FPS = 5
@@ -59,6 +60,12 @@ def test_an_edited_line_keeps_its_shared_tokens() -> None:
     # "def", "fib", "(", "n" keep glyphs 0-7 in place; ")" (8) and ":" (9) find the ones after "int"
     assert kept[:8] == [(k, k) for k in range(8)]
     assert (8, 12) in kept and (9, 18) in kept
+
+
+def test_an_emoji_counts_as_one_glyph() -> None:
+    old, new = ([drawable_text(line)[0]] for line in ("say(👨‍💻, x)", "say(👨‍💻, ✅, x)"))
+    diff = diff_code(old, new)
+    assert [(a, b) for _, a, _, b in diff.glyphs] == [(k, k) for k in range(6)] + [(6, 8), (7, 9)]
 
 
 def test_added_removed_and_reindented_lines() -> None:
@@ -121,6 +128,10 @@ def test_files_are_checked_in_the_project(make_project) -> None:
     (root / "v1.py").write_text("a = 1\n", encoding="utf-8")
     (root / "v2.py").write_text("a = 2\n", encoding="utf-8")
     assert any("versions[1].highlight '4': version 2 has only 1 lines" in p for p in check_project(project))
+    (root / "v2.py").write_text("a = 1\nb = 'é'\n", encoding="cp1252")
+    assert [p for p in check_project(project) if "versions[" in p] == [
+        'scenes[0].params.versions[1].path: v2.py: not UTF-8 text (line 2); save it as UTF-8 (Excel: "CSV UTF-8")']
+    (root / "v1.py").write_text("a = 1\n", encoding="utf-8-sig")
     (root / "v2.py").write_text("a = 1\n", encoding="utf-8")
     assert any("versions[1] is the same code as versions[0]" in p for p in check_project(project))
 

@@ -1,7 +1,8 @@
 """``vidgen export gif|clip``: a part of the rendered video as an animated GIF or
 an MP4 clip, written to ``<project>/exports/``.
 
-The source is the joined video ``<output>[_<variant>][_preview].mp4`` and its
+The source is the joined video ``<output>[_<variant>][_preview].mp4`` (wherever the last render
+wrote it: :func:`vidgen.render.pipeline.joined_video`) and its
 ``build/.../timings.json`` (where each scene starts): with a scene, ``--from`` / ``--to`` count
 from the scene's start and default to its whole length; without one they are times in the video.
 
@@ -10,14 +11,14 @@ from the scene's start and default to its whole length; without one they are tim
   again, so still parts do not shimmer). With a size budget (``max_mb``) the frame rate and then
   the width are lowered until the file fits (:func:`next_try`), down to :data:`MIN_GIF_FPS` /
   :data:`MIN_GIF_WIDTH`.
-- **Clip**: stream-copied (no quality loss, instant) when it starts on a keyframe of the video
-  (scene starts are keyframes in a joined video without transitions) and keeps the size and
-  frame rate; else re-encoded (H.264 CRF 18, frame-accurate). Silent unless ``audio``.
+- **Clip**: stream-copied (no quality loss, instant) when it starts on a keyframe of the video,
+  ends on one or at the video's end (scene starts are keyframes in a joined video without
+  transitions) and keeps the size and frame rate; else re-encoded (H.264 CRF 18,
+  frame-accurate). Silent unless ``audio``.
 """
 
 from __future__ import annotations
 
-import json
 import logging
 import math
 from dataclasses import dataclass, field
@@ -26,8 +27,10 @@ from typing import Any
 
 from vidgen.errors import VidgenError
 from vidgen.fileio import remove_file, replace_file
+from vidgen.output_guard import refuse_replacing_used_file
 from vidgen.project import Project
 from vidgen.render import ffmpeg as ff
+from vidgen.render.encode_colors import BT601_MATRIX
 
 log = logging.getLogger("vidgen.export")
 
@@ -70,17 +73,29 @@ class ExportResult:
         return None if self.max_mb is None else self.bytes <= self.max_mb * 1e6
 
 
-def source_video(project: Project, preview: bool) -> tuple[Path, dict[str, Any]]:
-    """The joined video and its combined timings; a :class:`VidgenError` when there is none."""
-    video = project.output_path(preview)
-    timings_file = project.render_dir(preview) / "timings.json"
-    if not video.is_file() or not timings_file.is_file():
-        hint = " (or add --preview to export from the preview render)" if not preview and project.output_path(True).is_file() else ""
-        raise VidgenError(f"no rendered video {video.name} to export from; run `vidgen render{' --preview' if preview else ''}` first{hint}")
-    timings = json.loads(timings_file.read_text(encoding="utf-8"))
+def source_video(
+    project: Project, preview: bool, purpose: str = "export from", outdated_hint: str | None = None
+) -> tuple[Path, dict[str, Any]]:
+    """The joined video and its combined timings; a :class:`VidgenError` when there is none ("no rendered video
+    to ``purpose``"), only another config's, or another film is in its place, a logged warning when it is elsewhere,
+    changed or out of date (then also ``outdated_hint``)."""
+    from vidgen.render.pipeline import _render_command, joined_video, last_join, outdated_video_note
+
+    video, note = project.output_path(preview), None
+    join = last_join(project, preview)
+    if join is not None:
+        video, note = joined_video(project, preview, join[1])
+    if not video.is_file() or join is None:
+        hint = f" (or add --preview to {purpose} the preview render)" if not preview and project.output_path(True).is_file() else ""
+        raise VidgenError(f"no rendered video {video.name} to {purpose}; run `{_render_command(project, preview)}` first{hint}")
+    timings_file, timings = join
     duration = ff.probe(video).duration
     if abs(duration - float(timings["duration"])) > 0.1:
-        raise VidgenError(f"{timings_file} does not describe {video.name} (another render?); render it again")
+        raise VidgenError(f"{timings_file} does not describe {video.name} (another render?); run `{_render_command(project, preview)}` again")
+    outdated = outdated_video_note(project, timings, video)
+    for message in (note, outdated, outdated_hint if outdated is not None else None):
+        if message is not None:
+            log.warning("%s", message)
     return video, timings
 
 
@@ -111,6 +126,24 @@ def default_path(project: Project, preview: bool, kind: str, scene: str | None, 
     if start is not None or end is not None:
         name += f"_{start or 0:g}-{'end' if end is None else f'{end:g}'}s"
     return project.exports_dir / f"{name}.{'gif' if kind == 'gif' else 'mp4'}"
+
+
+def _check_output(project: Project, kind: str, output: Path | None) -> None:
+    """A :class:`VidgenError` when ``output``, the file ``--output`` names, lacks the suffix of ``kind`` or is a file of the project."""
+    if output is None:
+        return
+    suffix = ".gif" if kind == "gif" else ".mp4"
+    if output.suffix.lower() != suffix:
+        raise VidgenError(f"--output must be {'a' if kind == 'gif' else 'an'} {suffix} file for vidgen export {kind}, not {output.name}")
+    refuse_replacing_used_file(project, output)
+
+
+def _refuse_source(path: Path, tmp: Path, video: Path) -> None:
+    """A :class:`VidgenError` when writing ``path`` (through ``tmp``) would overwrite ``video``."""
+    for target in (path, tmp):
+        # samefile: hard links, and another letter case on Windows
+        if target.resolve() == video.resolve() or (target.exists() and target.samefile(video)):
+            raise VidgenError(f"exporting to {path} would overwrite {video}, the video it is made from; choose another --output")
 
 
 def next_try(width: int, fps: float, size: int, budget: float) -> tuple[int, float]:
@@ -184,6 +217,7 @@ def export_gif(
     """Write a palette GIF of a part of the rendered video (see the module docs)."""
     from PIL import Image
 
+    _check_output(project, "gif", output)
     if max_mb is not None and max_mb <= 0:
         raise VidgenError("--max-mb must be positive")
     video, timings = source_video(project, preview)
@@ -194,20 +228,21 @@ def export_gif(
     if width < 16 or fps <= 0:
         raise VidgenError("--width must be at least 16 px and --fps positive")
     path = output or default_path(project, preview, "gif", scene, start, end)
-    path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_name(f"{path.stem}.partial.gif")
+    _refuse_source(path, tmp, video)
+    path.parent.mkdir(parents=True, exist_ok=True)
     ffmpeg = ff.find_ffmpeg()
     attempts: list[dict[str, Any]] = []
-    while True:
-        size = write_gif(ffmpeg, video, tmp, width, fps, first, last)
-        attempts.append({"width": width, "fps": fps, "bytes": size})
-        if max_mb is None or size <= max_mb * 1e6 or len(attempts) >= MAX_ATTEMPTS:
-            break
-        lower = next_try(width, fps, size, max_mb * 1e6)
-        if lower == (width, fps):  # at the smallest width and frame rate already
-            break
-        width, fps = lower
     try:
+        while True:
+            size = write_gif(ffmpeg, video, tmp, width, fps, first, last)
+            attempts.append({"width": width, "fps": fps, "bytes": size})
+            if max_mb is None or size <= max_mb * 1e6 or len(attempts) >= MAX_ATTEMPTS:
+                break
+            lower = next_try(width, fps, size, max_mb * 1e6)
+            if lower == (width, fps):  # at the smallest width and frame rate already
+                break
+            width, fps = lower
         replace_file(tmp, path)
     finally:
         remove_file(tmp)
@@ -238,6 +273,15 @@ def keyframe_times(video: Path) -> list[float]:
     return sorted(times)
 
 
+def _copy_start(keyframes: list[float], first: float, last: float, duration: float, tolerance: float) -> float | None:
+    """The keyframe a stream copy of ``first``-``last`` starts at; ``None`` when either end is off
+    a keyframe (the video's end, ``duration``, also counts as an end)."""
+    # an end inside a group of pictures would cut in decode order: with B-frames, frames go missing
+    if not any(abs(k - last) <= tolerance for k in (*keyframes, duration)):
+        return None
+    return next((k for k in keyframes if abs(k - first) <= tolerance), None)
+
+
 def export_clip(
     project: Project,
     preview: bool = False,
@@ -250,6 +294,7 @@ def export_clip(
     output: Path | None = None,
 ) -> ExportResult:
     """Write an MP4 clip of a part of the rendered video (see the module docs)."""
+    _check_output(project, "clip", output)
     video, timings = source_video(project, preview)
     first, last = resolve_range(timings, scene, start, end)
     fmt = timings["format"]
@@ -261,11 +306,12 @@ def export_clip(
     retime = fps is not None and fps != fmt["fps"]
     keyframe = None
     if not resize and not retime:
-        tolerance = 0.5 / fmt["fps"]
-        keyframe = next((k for k in keyframe_times(video) if abs(k - first) <= tolerance), None)
+        # just under half a frame: at exactly half, the frame count below could round either way
+        keyframe = _copy_start(keyframe_times(video), first, last, float(timings["duration"]), 0.49 / fmt["fps"])
     path = output or default_path(project, preview, "clip", scene, start, end)
-    path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_name(f"{path.stem}.partial.mp4")
+    _refuse_source(path, tmp, video)
+    path.parent.mkdir(parents=True, exist_ok=True)
     if keyframe is not None:
         method, first = "copy", round(keyframe, 6)
         # the sound is decoded from a second, sample-accurate seek (copied AAC packets would start
@@ -273,12 +319,14 @@ def export_clip(
         inputs = ["-ss", f"{first:.6f}", "-i", str(video)] + (["-ss", f"{first:.6f}", "-i", str(video)] if audio else [])
         streams = ["-map", "0:v:0"] + (["-map", "1:a:0?"] if audio else ["-an"])
         codecs = ["-c:v", "copy", "-frames:v", str(round((last - first) * fmt["fps"])), "-avoid_negative_ts", "make_zero"]
+        codecs += ff.copy_color_tags(video)   # an old film may be untagged
     else:
         method = "encode"
         inputs = ["-ss", f"{first:.6f}", "-i", str(video)]
         streams = ["-map", "0:v:0"] + (["-map", "0:a:0?"] if audio else ["-an"])
         filters = ([f"scale={width}:-2:flags=lanczos"] if resize else []) + ([f"fps={fps:g}"] if retime else [])
-        codecs = (["-vf", ",".join(filters)] if filters else []) + ["-c:v", "libx264", "-crf", ff.VIDEO_CRF, "-pix_fmt", "yuv420p"]
+        tags = ff.color_tags(ff.color_matrix(video) or BT601_MATRIX)   # neither filter changes the matrix
+        codecs = (["-vf", ",".join(filters)] if filters else []) + ["-c:v", "libx264", "-crf", ff.VIDEO_CRF, "-pix_fmt", "yuv420p", *tags]
     codecs += ["-c:a", "aac", "-b:a", ff.AUDIO_BITRATE] if audio else []
     try:
         ff.run_ffmpeg(

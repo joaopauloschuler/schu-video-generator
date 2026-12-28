@@ -3,7 +3,7 @@
 # but the pad's random phases and some details differ, so it sounds very like the bed.
 # An uplifting, light bed: a shimmering pad, a plucked arpeggio an octave up in eighths and a sparse
 # soft bell melody two octaves up on beats 1 and 3.
-# Change one thing at a time and listen: vidgen music render bright.yaml --out bright.mp3
+# Change one thing at a time and listen: vidgen music render bright.yaml --out bright.wav
 version: 1
 title: Bright (template)
 description: Uplifting light bed in C major at 120 BPM - shimmering pad, plucked arpeggio, sparse bell melody.

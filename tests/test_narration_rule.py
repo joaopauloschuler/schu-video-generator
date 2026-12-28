@@ -28,6 +28,7 @@ from vidgen.lint.narration_rule import (
     words_of,
 )
 from vidgen.project import Project
+from vidgen.sound_design import word_offset
 
 
 def frame(beat: str, time: float, *objects: dict[str, Any], k: int = 1, n: int = 1) -> dict[str, Any]:
@@ -245,3 +246,19 @@ def _dumps(project: Project) -> tuple[dict[str, Any], dict[str, Any]]:
 
     return (json.loads(scene_layout_path(project, True, "intro").read_text(encoding="utf-8")),
             json.loads(scene_activity_path(project, True, "intro").read_text(encoding="utf-8")))
+
+
+@pytest.mark.parametrize("interrupt", [False, True])
+def test_words_and_actions_of_a_beat_the_next_one_joins(make_project: Any, interrupt: bool) -> None:
+    line = "alpha bravo charlie delta foxtrot hotel india juliet kilo lima mango oscar"
+    beats = [{"text": line, "actions": [{"reveal": "text", "at": "@foxtrot"}]}, {"text": "Stop.", "overlap": 2.0, "interrupt": interrupt}]
+    config = minimal_config(narration={"words_per_second": 2.0})
+    config["scenes"][0]["beats"] = beats
+    project = Project.load(make_project(config))
+    entries = [{"id": "intro_b1", "start": 1.0, "end": 5.0 if interrupt else 7.0, "window": 4.0}, {"id": "intro_b2", "start": 5.0, "end": 5.5}]
+    shown = {"frames": [{"beat": "intro_b1", "time": time, "objects": objects} for time, objects in ((1.0, []), (5.0, [text("f", [0, 0, 9, 9], "Foxtrot")]))]}
+    picture = narration_picture(project, shown, {"beats": entries}, max_words=4)
+    own = {w.word: w.time for w in picture.spoken if w.beat == "intro_b1"}
+    assert own["foxtrot"] == pytest.approx(1.0 + word_offset(project, project.beat("intro_b1"), "@foxtrot"))
+    assert picture.labels[0].hidden_until == pytest.approx(own["foxtrot"])   # the reveal lands on the word
+    assert ("oscar" in own) is not interrupt and (max(own.values()) < 5.0) is interrupt

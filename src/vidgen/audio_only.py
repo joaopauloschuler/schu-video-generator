@@ -48,8 +48,11 @@ from vidgen import __version__, audio_encode, chapter_export, delivery, mix, mus
 from vidgen.audio_check import CheckItem, LoudnessPreset, PresetResult, check, files_check, measure_file, mix_targets, mono_check, project_preset
 from vidgen.chapters import chapter_marks
 from vidgen.config import BeatConfig, PacingConfig, SceneConfig
+from vidgen.errors import VidgenError
 from vidgen.fileio import remove_file, replace_file
-from vidgen.overlap import BeatWindow, VoiceShape, beat_lines, beat_windows, shape_voice
+from vidgen.includes import project_relative
+from vidgen.output_guard import audio_outputs, refuse_overwriting_sources
+from vidgen.overlap import BeatWindow, VoiceShape, beat_lines, beat_speech, beat_windows, shape_voice
 from vidgen.project import Project
 from vidgen.sfx import RATE, STING_SOUNDS, SfxEvent, SoundLibrary, decode_audio, stereo
 from vidgen.sound_design import BeatSlot, SceneSlot, ambience_entries, clip_sound, cue_events, designs_ambience, stage_sounds, word_offset
@@ -57,6 +60,7 @@ from vidgen.staging import VoiceStaging, beat_staging, params_stage_pan, stage_v
 from vidgen.transcripts import write_transcripts
 from vidgen.videoplan import VideoPlan, beat_seconds
 from vidgen.voicesounds import SOUND_GAIN_DB, VOICE_SOUNDS, beat_sound_spans
+from vidgen.word_anchors import latest_fraction
 
 log = logging.getLogger("vidgen.audio")
 
@@ -153,10 +157,10 @@ def _scene_events(project: Project, spec: SceneConfig, start: float) -> list[Sfx
     return events
 
 
-def _action_events(project: Project, spec: SceneConfig, beat: BeatConfig, start: float, body: float, fps: int | None) -> list[SfxEvent]:
-    """The beat's ``sfx`` actions at audio times: ``at`` of its narration (``body`` seconds), in
-    whole frames at ``fps`` as the action runner cues them (``None``: exact), repeated and in a
-    room as they ask."""
+def _action_events(project: Project, spec: SceneConfig, beat: BeatConfig, start: float, window: BeatWindow, fps: int | None) -> list[SfxEvent]:
+    """The beat's ``sfx`` actions at audio times: ``at`` of its narration, before the next line starts
+    (the gap here can be shorter than the video's pause), in whole frames at ``fps`` as the action
+    runner cues them (``None``: exact), repeated and in a room as they ask."""
     events = []
     for act in beat.actions:
         if act.action != "sfx":
@@ -165,7 +169,7 @@ def _action_events(project: Project, spec: SceneConfig, beat: BeatConfig, start:
         sound = options.get("sound") or (targets[0] if len(targets) == 1 else None)
         if not sound:
             continue
-        offset = act.fraction * body
+        offset = min(act.fraction, latest_fraction(window.body, window.window)) * window.body
         if fps:
             offset = round(offset * fps) / fps
         params = {k: v for k, v in dict(options.get("params") or {}).items() if v is not None}
@@ -189,7 +193,7 @@ def _beat_events(project: Project, spec: SceneConfig, beat: BeatConfig, start: f
         if span.generated and (cut is None or span.start < cut):
             sound = VOICE_SOUNDS[span.kind].sfx or ""
             events.append(SfxEvent(round(max(start + span.start, 0.0), 6), sound, SOUND_GAIN_DB, 0.0, "start", {}, beat.id))
-    return events + _action_events(project, spec, beat, start, window.body, fps)
+    return events + _action_events(project, spec, beat, start, window, fps)
 
 
 def _left_out(project: Project) -> list[str]:
@@ -246,7 +250,7 @@ def _ends_with_sting(beat: BeatConfig) -> bool:
 
 def _sting_time(project: Project, beat: BeatConfig, start: float, heard: float, before: float) -> float:
     """When a beat's sting sounds: ``before`` seconds ahead of its line starting at ``start``, as
-    it ends (``heard`` seconds later) or on a word it says."""
+    it ends (``heard`` seconds later), on a word it says or at a fraction of it."""
     at = beat.sting.placed_at if beat.sting is not None else "start"
     if at == "end":
         return start + heard
@@ -309,38 +313,60 @@ class _SpeechTimer:
             out.append(gap)
         return out
 
+    def silent_duration(self, i: int) -> float:
+        """The length of silent scene ``i``, with the tail after the last scene."""
+        specs = self.project.config.scenes
+        seconds = (specs[i].duration or 0.0) if self.pacing.silent is None else self.pacing.silent
+        return seconds + self.pacing.tail if i + 1 == len(specs) else seconds
+
+    def windows(self, i: int) -> list[BeatWindow]:
+        """The window of each line of narrated scene ``i``."""
+        beats = self.project.config.scenes[i].beats
+        lines = beat_lines(self.project, beats, lambda b: beat_seconds(self.project, b.id, b.text))
+        return beat_windows([replace(line, pause=gap) for line, gap in zip(lines, self.gaps(i))], self.line_gap)
+
+    def lead(self) -> float:
+        """The silence before the first line, long enough for a sting before that line (a silent
+        first scene is the lead-in itself)."""
+        beats = self.project.config.scenes[0].beats
+        if not beats:
+            return 0.0
+        return max(self.pacing.lead_in, self.pacing.sting_before) if _starts_with_sting(beats[0]) else self.pacing.lead_in
+
+    def durations(self) -> list[float]:
+        """The length of each scene, as :meth:`timeline` has them."""
+        lengths = [
+            self.silent_duration(i) if spec.silent else sum(window.window for window in self.windows(i))
+            for i, spec in enumerate(self.project.config.scenes)
+        ]
+        lengths[0] += self.lead()
+        return lengths
+
     def scene(self, i: int, start: float, lead: float = 0.0) -> AudioScene:
         """Scene ``i`` starting at ``start`` (seconds), its first line ``lead`` seconds later."""
         project, spec = self.project, self.project.config.scenes[i]
         scene = AudioScene(spec, start, 0.0, events=_scene_events(project, spec, start))
         if spec.silent:
-            scene.duration = (spec.duration or 0.0) if self.pacing.silent is None else self.pacing.silent
-            if i + 1 == len(project.config.scenes):
-                scene.duration += self.pacing.tail
+            scene.duration = self.silent_duration(i)
             return scene
         seconds = [beat_seconds(project, b.id, b.text) for b in spec.beats]
-        lines = beat_lines(project, spec.beats, lambda b: beat_seconds(project, b.id, b.text))
-        windows = beat_windows([replace(line, pause=gap) for line, gap in zip(lines, self.gaps(i))], self.line_gap)
         clock = start + lead
-        for beat, window, d in zip(spec.beats, windows, seconds):
+        for beat, window, d in zip(spec.beats, self.windows(i), seconds):
             scene.beats.append(PlacedBeat(beat.id, clock, clock + window.heard, beat.text, window.shape, _staging(project, spec, beat), window.body))
-            sting_at = _sting_time(project, beat, clock, window.heard, self.pacing.sting_before)
+            # gaps from speech to speech hold the silence this MP3 starts with: the sting is ahead of the speech, not of the MP3
+            silence = beat_speech(project.audio_dir, beat.id, d)[0] if project.config.narration.pad_from == "speech" else 0.0
+            sting_at = _sting_time(project, beat, clock, window.heard, self.pacing.sting_before - silence)
             scene.events += _beat_events(project, spec, beat, clock, window, d, sting_at, None)
             clock += window.window
         scene.duration = clock - start
         return scene
 
     def timeline(self) -> tuple[list[AudioScene], float]:
-        """Every scene, the first starting at 0 with the lead-in before its first line (long
-        enough for a sting before that line; a silent first scene is the lead-in itself)."""
-        specs = self.project.config.scenes
-        lead = 0.0
-        if specs[0].beats:
-            lead = max(self.pacing.lead_in, self.pacing.sting_before) if _starts_with_sting(specs[0].beats[0]) else self.pacing.lead_in
+        """Every scene, the first starting at 0 with the lead-in before its first line."""
         clock = 0.0
         scenes = []
-        for i in range(len(specs)):
-            scenes.append(self.scene(i, clock, lead if i == 0 else 0.0))
+        for i in range(len(self.project.config.scenes)):
+            scenes.append(self.scene(i, clock, self.lead() if i == 0 else 0.0))
             clock += scenes[-1].duration
         return scenes, clock
 
@@ -368,6 +394,18 @@ def plan_audio(project: Project, preview: bool = False) -> AudioPlan:
         scenes, duration = _SpeechTimer(project, pacing).timeline()
     _design_sound(project, scenes, duration)
     return AudioPlan(pacing.timing, scenes, duration, _left_out(project))
+
+
+def planned_durations(project: Project) -> tuple[list[float], float]:
+    """The length of each scene and of the whole audio-only render (seconds), as
+    :func:`plan_audio` times them; no sound effect is read or checked, so also for a project
+    with problems."""
+    pacing = effective_pacing(project)
+    if pacing.timing == "video":
+        plan = VideoPlan(project, project.config.format.fps)
+        return [slot.duration for slot in plan.scenes], plan.duration
+    lengths = _SpeechTimer(project, pacing).durations()
+    return lengths, sum(lengths)
 
 
 def scene_slots(project: Project, scenes: Sequence[AudioScene]) -> list[SceneSlot]:
@@ -479,12 +517,17 @@ def render_audio(project: Project, preview: bool = False) -> AudioRenderResult:
     checked as for a render, missing or stale narration is warned about (those beats are timed
     from their text and stay silent), and what the plan leaves out is logged. ``preview`` only
     names the files (``_preview``) and, with ``timing: video``, times it at the preview's fps.
+    It never replaces a file the config names (:class:`VidgenError`, before any work).
     ``pre_render`` / ``post_render`` hooks are not dispatched (no video is made)."""
     from vidgen import extensions
     from vidgen.render.pipeline import _check_scenes, warn_audio
     from vidgen.render.worker import write_json
 
     with extensions.project_session(project):
+        refuse_overwriting_sources(project, audio_outputs(project, preview))
+        bad_cover = project.attributed(audio_encode.cover_problems(project))
+        if bad_cover:
+            raise VidgenError("\n".join(str(problem) for problem in bad_cover), problems=bad_cover)
         _check_scenes(project)
         warn_audio(project)
         plan = plan_audio(project, preview)
@@ -524,7 +567,7 @@ def render_audio(project: Project, preview: bool = False) -> AudioRenderResult:
             write_json(timings_file, timings)
             return AudioRenderResult(written.playlist, timings_file, plan.duration, timings, plan.timing, plan.left_out, written.transcripts, checked,
                                      [path for _, path in written.files])
-        output = write_output(project, mixed, preview)
+        output = write_output(project, mixed, preview, timings)
         transcripts = write_transcripts(project, timings, preview, project.config.audio_output.transcript_kinds)
         checked = None
         lines = preset is not None and preset.dialogue
@@ -556,7 +599,7 @@ def _check_parts(project: Project, timings: dict[str, Any], written: delivery.Wr
                  staged: bool) -> PresetResult | None:
     """Measure each file of a split render against ``preset`` and for mono
     compatibility (``staged``), and the files against each other; records ``audio_output``
-    ``{split, playlist, files: [{file, title, start, end, check, stereo}], files_check, check}``
+    ``{split, playlist, playlist_path, files: [{file, bytes, title, start, end, check, stereo}], files_check, check}``
     (and ``stereo``: the first file that folds badly, else the first) in ``timings``; returns
     every file's items (``NN name``) and the files' in one result."""
     lines = preset is not None and preset.dialogue
@@ -565,7 +608,7 @@ def _check_parts(project: Project, timings: dict[str, Any], written: delivery.Wr
     total = PresetResult(preset.name, preset.description) if preset is not None else None
     stereo: list[PresetResult] = []
     for part, path in written.files:
-        entry: dict[str, Any] = {"file": path.name, "title": part.title, "start": part.start, "end": part.end}
+        entry: dict[str, Any] = {"file": path.name, "bytes": path.stat().st_size, "title": part.title, "start": part.start, "end": part.end}
         m = measure_file(path, momentary=lines) if preset is not None or staged else None
         if staged:
             assert m is not None
@@ -585,7 +628,8 @@ def _check_parts(project: Project, timings: dict[str, Any], written: delivery.Wr
                 misses = "; ".join(f"{i.name} {i.value} (wanted {i.target})" for i in checked.failures)
                 log.warning("%s misses the %s preset: %s (vidgen audio check)", path.name, preset.name, misses)
         entries.append(entry)
-    timings["audio_output"] = {"split": "chapters", "playlist": written.playlist.name, "files": entries}
+    timings["audio_output"] = {"split": "chapters", "playlist": written.playlist.name,
+                               "playlist_path": project_relative(written.playlist, project.root), "files": entries}
     if stereo:
         timings["stereo"] = next((s for s in stereo if not s.ok), stereo[0]).to_json()
     if total is None:
@@ -601,10 +645,11 @@ def _check_parts(project: Project, timings: dict[str, Any], written: delivery.Wr
     return total
 
 
-def write_output(project: Project, mixed: Path, preview: bool) -> Path:
+def write_output(project: Project, mixed: Path, preview: bool, timings: dict[str, Any]) -> Path:
     """The deliverable :meth:`Project.audio_path` from the mix: copied when ``audio_output`` asks
     for the mix as it is (48 kHz stereo 24-bit WAV, no preset), else encoded
-    (:func:`vidgen.audio_encode.encode`, tagged with the ``metadata``)."""
+    (:func:`vidgen.audio_encode.encode`: tagged with the ``metadata``, with the chapters of
+    ``timings`` unless ``chapters.metadata`` is off, and the cover)."""
     out = project.config.audio_output
     output = project.audio_path(preview)
     output.parent.mkdir(parents=True, exist_ok=True)
@@ -613,5 +658,6 @@ def write_output(project: Project, mixed: Path, preview: bool) -> Path:
         shutil.copyfile(mixed, partial)
         replace_file(partial, output)
     else:
-        audio_encode.encode(mixed, output, out, chapter_export.video_tags(project.config))
+        chapters = [chapter_export.chapter_from_json(c) for c in timings["chapters"]] if project.config.chapters.metadata else []
+        audio_encode.encode(mixed, output, out, chapter_export.video_tags(project.config), chapters, audio_encode.cover_file(project))
     return output

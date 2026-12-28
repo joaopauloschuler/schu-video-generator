@@ -4,6 +4,7 @@ fail_on), the CLI and JSON, the config section, and one render test."""
 from __future__ import annotations
 
 import json
+import string
 from pathlib import Path
 from typing import Any
 
@@ -14,12 +15,12 @@ from PIL import Image
 
 from conftest import minimal_config
 from test_json_output import documented, run_json
-from test_render import write_project
+from test_render import store_warnings, write_project
 from vidgen import config as config_module
 from vidgen.cli import main
-from vidgen.config import LINT_RULES, LintConfig, LintRules, parse_config
+from vidgen.config import LINT_RULES, FormatConfig, LintConfig, LintRules, parse_config
 from vidgen.errors import VidgenError
-from vidgen.lint import RULES, StillContext, lint_project
+from vidgen.lint import RULES, LintResult, StillContext, lint_project
 from vidgen.lint.color import blend, contrast_ratio, hex_rgb
 from vidgen.lint.layout_rules import cap_height
 from vidgen.project import Project
@@ -80,6 +81,21 @@ def test_cap_height_corrects_for_lowercase() -> None:
     assert sparse == pytest.approx(baseline, rel=0.1)
     assert cap_height(text("c", [0, 0, 1, 1], "HELLO 42", font=20)) == pytest.approx(20)
     assert cap_height(text("d", [0, 0, 1, 1], "x^2", font=20, kind="math")) == 20  # LaTeX source: as measured
+
+
+def test_cap_height_of_cyrillic_and_cjk() -> None:
+    def measured(words: str, em: float) -> float:   # drawn in a font whose cap height is 20 px
+        return cap_height(text("t", [0, 0, 1, 1], words, font=20 * em / 0.73))
+
+    assert measured("мониторинг", 0.55) == pytest.approx(20, rel=0.1)
+    assert measured("心脏每天跳动", 0.87) == pytest.approx(20, rel=0.1)
+    assert measured("심장은 매일", 0.87) == pytest.approx(20, rel=0.1)
+    assert measured("ひらがな", 0.76) == pytest.approx(20, rel=0.1)
+    heights = {0.55: "acemnorsuvwxzαεικνοπστυω", 0.76: "gpqyγημρςφχψ", 0.95: "j",
+               0.73: "bdfhiklt" + string.ascii_uppercase + string.digits + "βδζθλξΑΩ"}
+    for em, chars in heights.items():
+        for char in chars:
+            assert measured(char, em) == pytest.approx(20), char
 
 
 # ----- rules -------------------------------------------------------------------------------------
@@ -166,6 +182,11 @@ def test_min_font_relative_to_shorter_side() -> None:
     assert not check("min_font", [text("t", [0, 0, 1, 1], "Readable", font=30)], size=(1080, 1920))
     assert not check("min_font", [text("t", [0, 0, 1, 1], "+", font=5)])  # a lone symbol
     assert not check("min_font", [text("t", [0, 0, 1, 1], "Small", font=25)], min_size=0.02, error_size=0.01)
+    # lowercase Cyrillic measures its x-height, Han more than a cap height (readable: 0.02625 * 1080 px)
+    readable = 0.02625 * 1080 / 0.73
+    assert not check("min_font", [text("t", [0, 0, 1, 1], "мониторинг", font=readable * 0.55)])
+    assert not check("min_font", [text("t", [0, 0, 1, 1], "心脏每天跳动", font=readable * 0.87)])
+    assert len(check("min_font", [text("t", [0, 0, 1, 1], "心脏每天跳动", font=27.5)])) == 1
 
 
 def test_contrast() -> None:
@@ -195,6 +216,13 @@ def test_max_words() -> None:
     assert not check("max_words", [*texts, text("x", [0, 0, 1, 1], "and more")], max_words=50)
     # lone characters are tiles (a row of DNA bases, Step 220), not words
     assert not check("max_words", [*texts, *[text(f"b{i}", [0, 0, 1, 1], b) for i, b in enumerate("ATCATCTTT")]])
+
+
+def test_max_words_counts_chinese_characters() -> None:
+    assert not check("max_words", [text("t", [0, 0, 1, 1], "心" * 80)])
+    for count in (81, 82):
+        issues = check("max_words", [text("t", [0, 0, 1, 1], "心" * count)])
+        assert [i.value for i in issues] == [41] and isinstance(issues[0].value, int)
 
 
 def test_label_spacing() -> None:
@@ -369,7 +397,10 @@ def test_findings_merge_group_and_sort(faked: Path) -> None:
 
 def test_rules_scenes_and_fail_on(faked: Path) -> None:
     project = Project.load(faked)
+    for scene_id in ("intro", "main"):
+        store_warnings(project, True, scene_id, ["kept with its render"])
     only = lint_project(project, rules=["contrast"], scenes=["main"])
+    assert only.warnings == [("main", "kept with its render")]
     assert [f.rule for f in only.findings] == ["contrast"] and only.scenes == ["main"] and only.rules == ["contrast"]
     assert not only.failed and lint_project(project, rules=["contrast"], fail_on="warning").failed
     assert not lint_project(project, fail_on="never").failed
@@ -443,6 +474,21 @@ def test_lint_warns_about_the_theme_contrast(faked: Path, capsys: pytest.Capture
     (faked / "video.yaml").write_text(yaml.safe_dump(data), encoding="utf-8")
     assert main(["lint"]) == 0
     assert "theme contrast" not in capsys.readouterr().err
+
+
+@pytest.mark.parametrize(
+    ("preview", "options", "warns"),
+    [((854, 480), [], True), ((854, 480), ["--final"], False), ((480, 854), [], False), ((360, 640), [], False), (None, [], False)],
+)
+def test_lint_warns_about_a_preview_of_another_shape(make_project, monkeypatch, capsys, preview, options, warns) -> None:
+    config = minimal_config(format={"width": 1080, "height": 1920})
+    if preview is not None:
+        config["preview"] = {"width": preview[0], "height": preview[1]}
+    root = make_project(config)
+    result = LintResult(FormatConfig(), preview=not options, fail_on="error", rules=[], scenes=[])
+    monkeypatch.setattr("vidgen.lint.lint_project", lambda *args, **kwargs: result)
+    assert main(["lint", str(root), *options]) == 0   # no finding, no effect on the exit code
+    assert ("another shape than format 1080x1920" in capsys.readouterr().err) == warns
 
 
 def test_same_text_in_copies_of_a_component_is_one_finding(make_project) -> None:

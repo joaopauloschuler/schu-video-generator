@@ -10,30 +10,33 @@ approved): with a changed prompt it is blocked until ``approved: false``.
 
 Making pictures costs money: :func:`run_sheets` is a dry run (pictures, estimated price) unless
 ``pay``; paying needs ``videogen.budget_usd`` (checked against the estimate before paying) and
-records each picture in the video ledger (``image-<key>`` jobs, with the cost OpenRouter reported
-in ``usage.cost`` or, without one, counted at the estimate: ``cost_source``), so the cap covers
-sheets and clips together.
+records each request in the video ledger as its own job (``image-<key>``, ``image-<key>-2``, ...),
+so the cap covers sheets and clips together. A job counts the cost OpenRouter reported in
+``usage.cost``; without one its estimate, also when no answer came; and $0 when the request was
+refused or never sent (``cost_source``). A picture stored from a kept reply
+(:mod:`vidgen.imagegen.received`) is not recorded again.
 """
 
 from __future__ import annotations
 
 import dataclasses
-import json
 import re
 import time
 from collections.abc import Callable, Sequence
+from contextlib import nullcontext
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
 from vidgen.config import ReferenceSheet, StyleSheet
-from vidgen.errors import VidgenError
-from vidgen.fileio import write_bytes_atomic, write_text_atomic
+from vidgen.errors import Interrupted, VidgenError
+from vidgen.httpapi import NotBilled
 from vidgen.imagegen import GenerateImage, ImageProvider, ImageRequest, get_image_provider, image_request, style_words
-from vidgen.imagegen.run import ImagegenPlan, cost_words, price_plan, sidecar_document
+from vidgen.imagegen.received import Reply, find_kept, request_reply
+from vidgen.imagegen.run import ImagegenPlan, check_before_paying, cost_words, kept_copy_text, price_plan, store_picture
 from vidgen.project import Project
 from vidgen.videogen import MOCK_PROVIDER, did_you_mean
-from vidgen.videogen.ledger import BudgetState, Ledger, refusal
+from vidgen.videogen.ledger import BudgetState, Ledger, paid_run_lock, refusal
 from vidgen.videogen.models import money
 
 #: Where sheet pictures are stored, relative to the project.
@@ -240,11 +243,14 @@ class SheetsPlan:
 
 def plan_sheets(
     project: Project, owners: Sequence[str] = (), *, lookup: Callable[[list[str]], dict[str, Any]] | None = None, ledger: Ledger | None = None,
+    provider: ImageProvider | None = None,
 ) -> SheetsPlan:
     """The pictures missing from the selected sheets (``owners``; default all), priced (a free
-    public lookup for OpenRouter models; ``lookup`` replaces it in tests)."""
+    public lookup for OpenRouter models; ``lookup`` replaces it in tests). ``provider`` (default:
+    the configured one) reads the kept replies."""
     from vidgen.videogen.run import ledger_path
 
+    provider = provider if provider is not None else get_image_provider(project)
     sheets = _select(project_sheets(project), owners)
     plan = ImagegenPlan()
     blocked = []
@@ -257,7 +263,7 @@ def plan_sheets(
             if picture.request.exists:
                 plan.up_to_date.append(picture.request.key)
             elif picture.request.key not in [r.key for r in plan.todo]:
-                plan.todo.append(picture.request)
+                plan.add(picture.request, find_kept(provider, picture.request))
     if plan.todo:
         price_plan(plan, lookup=lookup)
     ledger = ledger or Ledger(ledger_path(project.root, project.config.videogen.provider))
@@ -275,6 +281,10 @@ def sheet_lines(result: SheetsPlan, root: Path, *, prompts: bool = True) -> list
             lines.append(f"  {picture.label}: {req.path.relative_to(root).as_posix()} ({state})")
     plan = result.plan
     for request in plan.todo:
+        if request.key in plan.kept:
+            lines.append(f"would store {request.path.name} from the kept reply, no request (paid already)")
+            lines += [f"    problem: {p}" for p in plan.problems.get(request.key, [])]
+            continue
         quote = plan.quote(request)
         price = money(quote.cost) if quote.cost is not None else "price unknown"
         lines.append(f"would make {request.path.name}: {request.shape}, {request.provider} {request.model}, {price}")
@@ -295,31 +305,33 @@ def run_sheets(
 ) -> SheetsPlan:
     """Plan the selected sheets and, with ``pay``, make their missing pictures (one request
     each, no retries), each recorded in the video ledger. Refuses (:class:`VidgenError`) without
-    a budget, with a price unknown or above what the budget has left, or with a problem."""
+    a budget, with a price unknown or above what the budget has left, with a problem, or while
+    another paid run of the project goes on."""
     from vidgen.videogen.run import ledger_path
 
     name = provider.name if provider is not None else "openrouter"
     ledger = Ledger(ledger_path(project.root, MOCK_PROVIDER if name == MOCK_PROVIDER else "openrouter"))
-    result = plan_sheets(project, owners, lookup=lookup, ledger=ledger)
-    for line in sheet_lines(result, project.root):
-        out(line)
-    if not pay or not result.plan.todo:
+    chosen = provider if provider is not None else get_image_provider(project, retries=0)   # each request is a job of its own
+    with paid_run_lock(project) if pay else nullcontext():   # before the plan: it says what to pay for
+        result = plan_sheets(project, owners, lookup=lookup, ledger=ledger, provider=chosen)
+        for line in sheet_lines(result, project.root):
+            out(line)
+        if not pay or not result.plan.todo:
+            return result
+        plan = result.plan
+        if project.config.videogen.key_via_proxy and hasattr(chosen, "key_via_proxy"):
+            chosen.key_via_proxy = True   # the proxy adds the OpenRouter key for the sheets too
+        result.paid = pay_for_pictures(plan, result.budget, chosen, ledger, out, root=project.root, what="sheet picture", then="look at them, then set approved: true")
         return result
-    plan = result.plan
-    chosen = provider if provider is not None else get_image_provider(project)
-    if project.config.videogen.key_via_proxy and hasattr(chosen, "key_via_proxy"):
-        chosen.key_via_proxy = True   # the proxy adds the OpenRouter key for the sheets too
-    result.paid = pay_for_pictures(plan, result.budget, chosen, ledger, out, what="sheet picture", then="look at them, then set approved: true")
-    return result
 
 
 def pay_for_pictures(
-    plan: ImagegenPlan, budget: BudgetState, chosen: ImageProvider, ledger: Ledger, out: Callable[[str], None], *, what: str, then: str,
+    plan: ImagegenPlan, budget: BudgetState, chosen: ImageProvider, ledger: Ledger, out: Callable[[str], None], *, root: Path, what: str, then: str,
 ) -> float:
-    """Make every picture of ``plan.todo`` (one request each), each recorded in the video ledger
-    and written beside its sidecar; returns the US dollars counted (reported, else estimated).
+    """Make every picture of ``plan.todo`` (one request each, recorded in the video ledger; none for
+    a kept reply), written beside its sidecar; returns the US dollars counted (reported, else estimated).
     Refuses (:class:`VidgenError`) with a problem, with no budget, or with a price unknown or above
-    what ``budget`` has left. ``what`` names one picture in messages; ``then`` ends the last line."""
+    what ``budget`` has left. ``root``: the project's; ``what`` names one picture in messages; ``then`` ends the last line."""
     problems = [p for r in plan.todo for p in plan.problems.get(r.key, [])]
     if problems:
         raise VidgenError("cannot make these pictures:\n  " + "\n  ".join(problems))
@@ -327,36 +339,53 @@ def pay_for_pictures(
     why = refusal(budget, None if unknown else total, plan.todo[0].model)
     if why:
         raise VidgenError(f"not paying for the {what}s: {why}")
-    chosen.check_credentials()
-    check_requests = getattr(chosen, "check_requests", None)
-    if callable(check_requests):
-        check_requests(plan.todo)
+    if plan.to_pay:
+        check_before_paying(chosen, plan.to_pay)
     reported = estimated = 0.0
     for n, request in enumerate(plan.todo, start=1):
         estimate = plan.quote(request).cost
-        job = f"image-{request.key}"
-        ledger.append("submit", job_id=job, provider=chosen.name, model=request.model, request_hash=request.key, estimate_usd=estimate)
         started = time.monotonic()
+        kept = plan.kept.get(request.key)
         try:
-            picture = chosen.generate(request)
-        except VidgenError as exc:
-            ledger.append("failed", job_id=job, cost_usd=None, cost_source="estimate")
-            raise VidgenError(f"{what} {request.path.name}: {exc}\n({n - 1} of {len(plan.todo)} made before the error; run again to continue)") from None
-        source = "reported" if picture.cost is not None else "estimate"
-        ledger.append("completed", job_id=job, cost_usd=picture.cost, cost_source=source)
-        write_bytes_atomic(request.path, picture.data)
-        doc = sidecar_document(request, picture.revised_prompt, plan.scenes[request.key], picture.cost, estimate=estimate, usage=picture.usage)
-        write_text_atomic(request.sidecar, json.dumps(doc, indent=2, ensure_ascii=False) + "\n")
-        if picture.cost is not None:
-            reported += picture.cost
+            reply = kept or _pay(chosen, ledger, request, estimate)
+            copy = store_picture(request, reply, plan.scenes[request.key], estimate)
+        except (VidgenError, OSError, KeyboardInterrupt) as exc:
+            error_type, cause = (Interrupted, "interrupted") if isinstance(exc, KeyboardInterrupt) else (VidgenError, exc)
+            raise error_type(f"{what} {request.path.name}: {cause}\n({n - 1} of {len(plan.todo)} made before the error; run again to continue)") from None
+        reply.discard()
+        if copy is not None:
+            plan.kept_copies[request.key] = copy
+            out(kept_copy_text(request, copy, root))
+        if kept is not None:
+            out(f"[{n}/{len(plan.todo)}] stored {request.path.name} from the kept reply, no request")
+            continue
+        if reply.cost is not None:
+            reported += reply.cost
         else:
             estimated += estimate or 0.0
-        out(f"[{n}/{len(plan.todo)}] made {request.path.name} ({time.monotonic() - started:.1f} s, {cost_words(picture.cost, estimate, chosen.name)})")
+        out(f"[{n}/{len(plan.todo)}] made {request.path.name} ({time.monotonic() - started:.1f} s, {cost_words(reply.cost, estimate, chosen.name)})")
     counted = [f"{money(reported)} reported by {chosen.name}"] if reported or not estimated else []
     if estimated:
         counted.append(f"{money(estimated)} estimated (not reported)")
     out(f"done: {len(plan.todo)} picture(s) made ({' + '.join(counted)}); {then}")
     return reported + estimated
+
+
+def _pay(chosen: ImageProvider, ledger: Ledger, request: ImageRequest, estimate: float | None) -> Reply:
+    """Request the picture of ``request``, with its cost in the ledger, also when the reply is refused."""
+    earlier = sum(j.request_hash == request.key for j in ledger.jobs())
+    job = f"image-{request.key}" + (f"-{earlier + 1}" if earlier else "")   # its own id: each request counts
+    ledger.append("submit", job_id=job, provider=chosen.name, model=request.model, request_hash=request.key, estimate_usd=estimate)
+    try:
+        reply = request_reply(chosen, request)
+    except NotBilled:
+        ledger.append("failed", job_id=job, cost_usd=0.0, cost_source="not_billed")
+        raise
+    except (VidgenError, OSError, KeyboardInterrupt):
+        ledger.append("failed", job_id=job, cost_usd=None, cost_source="estimate")
+        raise
+    ledger.append("completed", job_id=job, cost_usd=reply.cost, cost_source="reported" if reply.cost is not None else "estimate")
+    return reply
 
 
 __all__ = ["SHEETS_DIR", "STYLE", "Sheet", "SheetPicture", "SheetsPlan", "character_sheet", "plan_sheets", "project_sheets", "run_sheets", "sheet_lines", "style_sheet"]

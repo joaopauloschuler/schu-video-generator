@@ -22,7 +22,7 @@ from vidgen.cartoon.directing import project_directions
 from vidgen.cartoon.visemes import VisemeCue, VisemeTrack
 from vidgen.cli import validate_warnings
 from vidgen.config import LintConfig, VideoConfig
-from vidgen.cues import CaptionCue, overlapping_beats, stack_cues
+from vidgen.cues import CaptionCue, caption_cues, caption_ends, overlapping_beats, stack_cues
 from vidgen.lint import timing_rules
 from vidgen.lint.rules import SceneContext
 from vidgen.overlap import (
@@ -204,6 +204,180 @@ def test_srt_shows_both_lines(tmp_path: Path) -> None:
     assert cues[-1].text == "Fine." and cues[-1].end == 6.0
     plain = cues_from_timings({"scenes": [{"beats": [timings["scenes"][0]["beats"][0]]}]})
     assert any("\n" in c.text for c in plain)   # alone it keeps two lines
+
+
+FIRST_LINE = "This is a fairly long line that goes on for a while so it needs two lines"
+SECOND_LINE = "The answer to it is just as long, so that it needs two lines of its own"
+
+
+def _two_lines(second_start: float) -> dict[str, Any]:
+    """Timings of a line of 3.91 s and one that starts at ``second_start``."""
+    return {"scenes": [{"beats": [
+        {"id": "a", "start": 0.0, "end": 3.91, "text": FIRST_LINE},
+        {"id": "b", "start": second_start, "end": second_start + 4.0, "text": SECOND_LINE},
+    ]}]}
+
+
+def _speech_ends_at(monkeypatch: pytest.MonkeyPatch, audio_dir: Path, seconds: float) -> None:
+    """Beat ``a`` has an MP3 whose speech ends at ``seconds``."""
+    (audio_dir / "a.mp3").write_bytes(b"")
+    monkeypatch.setattr("vidgen.speech.speech_bounds", lambda path: (0.0, seconds))
+
+
+def test_a_line_that_starts_half_a_frame_early_does_not_overlap() -> None:
+    cues = cues_from_timings(_two_lines(3.9))   # 3.91 s at 30 fps: 117 frames
+    assert [(c.start, c.end) for c in cues] == [(0.0, 3.9), (3.9, 7.9)] and all("\n" in c.text for c in cues)
+
+
+@pytest.mark.parametrize(("speech_end", "second_start", "first_end"), [
+    (3.4, 3.4, 3.4),    # overlap: 0
+    (3.4, 3.33, 3.33),  # a small overlap of the speech
+    (3.4, 3.8, 3.8),    # the voice rests before the next line starts: the caption stays until then
+])
+def test_a_caption_does_not_last_through_a_silent_tail(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, speech_end: float, second_start: float, first_end: float,
+) -> None:
+    _speech_ends_at(monkeypatch, tmp_path, speech_end)
+    first, second = cues_from_timings(_two_lines(second_start), tmp_path)
+    assert first.end == first_end and second.start == second_start and "\n" in first.text and "\n" in second.text
+
+
+def test_lines_spoken_together_still_stack(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    _speech_ends_at(monkeypatch, tmp_path, 3.4)
+    cues = cues_from_timings(_two_lines(2.9), tmp_path)
+    assert all("\n" not in c.text for c in cues)
+    assert [c.end for c in cues if c.start < 2.9][-1] == 3.4   # shown with the second line while both speak
+
+
+def test_caption_ends(tmp_path: Path) -> None:
+    beats = [("a", 0.0, 2.0), ("b", 1.9, 3.0), ("c", 2.5, 4.0), ("d", 4.5, 5.0)]
+    assert caption_ends(beats, None) == [1.9, 3.0, 4.0, 5.0]   # 0.1 s is ignored, 0.5 s is not
+    (tmp_path / "b.mp3").write_bytes(b"not audio")
+    assert caption_ends(beats, tmp_path) == [1.9, 3.0, 4.0, 5.0]
+    assert caption_ends([("a", 0.0, 5.0), ("b", 1.0, 2.0), ("c", 4.95, 6.0)], None) == [4.95, 2.0, 6.0]   # not only the next beat
+
+
+def test_a_third_line_does_not_bring_the_silent_tail_back(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    _speech_ends_at(monkeypatch, tmp_path, 3.0)
+    assert caption_ends([("a", 0.0, 5.0), ("b", 2.0, 6.0), ("c", 4.9, 7.0)], tmp_path) == [3.0, 6.0, 7.0]
+
+
+@pytest.mark.parametrize("starts", [[0.0, 1.0, 1.98], [0.0, 1.92, 1.98], [0.0, 1.0, 1.7]])
+def test_the_last_words_are_shown_when_the_captions_end_before_them(starts: list[float]) -> None:
+    words = [WordTime(w, a, b) for w, a, b in zip("We did it".split(), starts, [*starts[1:], 2.05])]
+    cues = caption_cues("We did it", 0.0, 1.95, words=words, max_words=1)
+    assert [c.text for c in cues] == ["We", "did", "it"] and cues[-1].end == 1.95
+    assert all(c.end - c.start >= 0.1 - 1e-9 for c in cues)
+    if starts[-1] < 1.85:
+        assert [c.start for c in cues] == starts   # early enough: as spoken
+
+
+@pytest.mark.parametrize("overlap", [None, 0.0, 0.5])
+def test_burned_in_captions_overlap_where_the_srt_does(make_project, monkeypatch: pytest.MonkeyPatch, overlap: float | None) -> None:
+    from vidgen.render.pipeline import video_cues
+    from vidgen.scenes.captions import Captions
+
+    second = {"text": SECOND_LINE, "voice": "kit_voice"} | ({} if overlap is None else {"overlap": overlap})
+    config = _video({"text": FIRST_LINE, "voice": "pip_voice"}, second, overlays=[{"type": "captions"}])
+    config["narration"] = {"pad": 0.0, "words_per_second": len(FIRST_LINE.split()) / 3.93}
+    project = Project.load(make_project(config))
+    if overlap is not None:
+        from test_scene import make_tone
+
+        make_tone(project.audio_dir / "talk_b1.mp3", 3.93)
+        monkeypatch.setattr("vidgen.speech.speech_bounds", lambda path: (0.0, 3.4))
+    (cap,) = built(project, "talk")
+    assert isinstance(cap, Captions)
+    burned = [(k, cue) for k, cue, _ in cap._cue_texts(20.0, "NORMAL", 5.0)]
+    slots = VideoPlan(project, 10).scenes[0].beats
+    assert slots[0].end > slots[1].start
+    written = video_cues(project, {"scenes": [{"beats": [{"id": b.id, "start": b.start, "end": b.end, "text": b.text} for b in slots]}]})
+    one_line = overlap == 0.5
+    assert all((len(cue.lines) == 1) == one_line for _, cue in burned) and all(("\n" not in c.text) == one_line for c in written)
+    first_end = max(cue.end for k, cue in burned if k == 0)
+    assert first_end == pytest.approx(3.4 if one_line else slots[1].start)
+    assert any(c.end == pytest.approx(first_end) for c in written)
+    assert (max(len(s.parts) for s in stack_cues(burned)) == 2) == one_line
+
+
+RAMBLE = "I went to the market this morning, and then I bought some apples, some pears, and a very large melon for everyone at home."
+
+
+def _interrupted(make_project, cut: float, stored: bool = False, folder: str = "p", **extra: Any) -> tuple[Project, dict[str, Any]]:
+    """A project whose 8 s line is interrupted at ``cut``, and its video's timings."""
+    from vidgen.speech import estimate_word_times
+
+    config = _video({"text": RAMBLE, "voice": "pip_voice"}, {"text": "Stop!", "voice": "kit_voice", "interrupt": True, "overlap": 8.0 - cut}, **extra)
+    config["narration"]["words_per_second"] = len(RAMBLE.split()) / 8.0
+    project = Project.load(make_project(config, folder=folder))
+    if stored:
+        _aligned_tone(project.audio_dir, "talk_b1", 8.0, [tuple(w) for w in estimate_word_times(RAMBLE.split(), 0.0, 8.0)])
+    slots = VideoPlan(project, 10).scenes[0].beats
+    return project, {"scenes": [{"id": "talk", "beats": [{"id": b.id, "start": b.start, "end": b.end, "text": b.text} for b in slots]}]}
+
+
+@pytest.mark.parametrize("stored", [False, True])
+def test_subtitles_of_an_interrupted_line_end_at_the_cut(make_project, stored: bool) -> None:
+    from vidgen.render.pipeline import video_cues
+
+    def line(cut: float, folder: str) -> list[tuple[float, float, str]]:
+        project, timings = _interrupted(make_project, cut, stored, folder=folder)
+        assert timings["scenes"][0]["beats"][0]["end"] == pytest.approx(cut, abs=0.05)
+        *own, reply = video_cues(project, timings)
+        assert reply.text == "Stop!" and reply.start == own[-1].end
+        return [(c.start, c.end, c.text.replace("\n", " ")) for c in own]
+
+    ((start, end, text),) = line(4.0, "a")
+    assert (start, end) == (0.0, pytest.approx(4.0, abs=0.05)) and "melon" not in text
+    first, second = line(6.0, "b")
+    assert first[2] == text and first[1] == second[0] < 6.0 and second[1] == pytest.approx(6.0, abs=0.05) and "melon" in second[2]
+
+
+def test_the_config_decides_which_lines_are_cut(make_project) -> None:
+    from vidgen.render.pipeline import video_cues
+
+    beats = [{"text": RAMBLE, "voice": "pip_voice"}, {"text": "Stop!", "voice": "kit_voice", "interrupt": True}]
+    project = Project.load(make_project(_video(*beats)))
+    assert project.interrupted_lines() == {"talk_b1": pytest.approx(len(RAMBLE.split()) / 2.0)}
+    slots = VideoPlan(project, 10).scenes[0].beats
+    timings = {"scenes": [{"beats": [{"id": b.id, "start": b.start, "end": b.end, "text": b.text} for b in slots]}]}
+    assert " ".join(c.text for c in video_cues(project, timings)[:-1]).split() == RAMBLE.split()   # cut inside the last word: all shown
+    for join in ({}, {"overlap": 0.5}):   # heard whole: nothing is cut
+        kept = Project.load(make_project(_video(beats[0], {"text": "Stop!", "voice": "kit_voice", **join}), folder=f"kept{len(join)}"))
+        assert kept.interrupted_lines() == {} and video_cues(kept, timings) == cues_from_timings(timings)
+
+
+def test_a_cue_starting_just_before_the_cut_is_left_out() -> None:
+    words = [WordTime("one", 0.0, 0.5), WordTime("two", 0.95, 1.4), WordTime("three", 1.5, 2.0)]
+    cues = caption_cues("one two three", 0.0, 1.0, words=words, max_words=1, cut=True)
+    assert [(c.text, c.start, c.end) for c in cues] == [("one", 0.0, 1.0)]
+    assert [c.text for c in caption_cues("one two three", 0.0, 1.1, words=words, max_words=1, cut=True)] == ["one", "two"]
+    assert [c.text for c in caption_cues("one two", 0.0, 0.05, max_words=1, cut=True)] == ["one"]   # the first always stays
+
+
+@pytest.mark.parametrize("style", ["subtitles", "karaoke"])
+def test_burned_in_captions_of_an_interrupted_line_end_at_the_cut(make_project, style: str) -> None:
+    from vidgen.scenes.captions import Captions
+
+    project, timings = _interrupted(make_project, 4.0, overlays=[{"type": "captions", "style": style}])
+    cut = timings["scenes"][0]["beats"][0]["end"]
+    (cap,) = built(project, "talk")
+    assert isinstance(cap, Captions)
+    entries = cap._cue_texts(20.0, "NORMAL", 5.0)
+    own = [cue for k, cue, _ in entries if k == 0]
+    assert own[-1].end == pytest.approx(cut) and all(c.end > c.start and c.start < cut for c in own)
+    assert "melon" not in " ".join(c.text for c in own) and "market" in " ".join(c.text for c in own)
+
+
+def test_page_words_of_an_interrupted_line_keep_their_times(make_project) -> None:
+    from vidgen.web.inputs import scene_page_inputs
+
+    project, timings = _interrupted(make_project, 4.0)
+    spans = [SimpleNamespace(**beat) for beat in timings["scenes"][0]["beats"]]
+    scene = SimpleNamespace(project=project, beats=project.scene("talk").beats, theme=extensions.activate(project))
+    _, (line, reply) = scene_page_inputs(scene, spans)
+    assert line["end"] == pytest.approx(4.0, abs=0.05) and line["words"][-1]["end"] == pytest.approx(8.0)
+    assert reply["words"][-1]["end"] == pytest.approx(reply["end"])
 
 
 @pytest.mark.slow

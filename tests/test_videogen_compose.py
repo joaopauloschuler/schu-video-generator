@@ -21,13 +21,14 @@ from vidgen import cli
 from vidgen.errors import VidgenError
 from vidgen.generated_layer import color_gains
 from vidgen.project import Project
-from vidgen.videogen.compose import credit_line, scene_placements
+from vidgen.videogen import request_hash
+from vidgen.videogen.compose import ShownTake, credit_line, mock_takes, scene_placements
 from vidgen.videogen.ledger import Ledger
 from vidgen.videogen.mock import MockOpenRouter, MockVideoProvider, clip_size, synthetic_clip
 from vidgen.videogen.models import Catalog, parse_models
 from vidgen.videogen.qa import check_clip, contact_sheet
-from vidgen.videogen.run import ledger_path
-from vidgen.videogen.shots import project_shots
+from vidgen.videogen.run import clip_path, ledger_path
+from vidgen.videogen.shots import plan_shots, project_shots
 from vidgen.videogen.takes import add_take, chosen_take, load_picks, pick_take, takes_of
 from vidgen.videogen.workflow import DISCLOSURE, run_shots, status_lines
 
@@ -124,6 +125,44 @@ def test_takes_dedupe_number_and_pick(tmp_path: Path) -> None:
     assert [t.number for t in takes_of(root, "s1")] == [1, 2]
 
 
+def test_a_paid_clip_becomes_a_take_beside_the_mock_take_of_its_request(tmp_path: Path) -> None:
+    mock, paid = clip(tmp_path, "mock", seconds=1.0), clip(tmp_path, "paid", "black", seconds=1.0)
+
+    def add(source: Path, provider: str) -> tuple[int, bool]:
+        take, new = add_take(tmp_path, "s1", source, key="k1", model="a/b", provider=provider, job_id=None, cost=None, length=1.0, width=W, height=H)
+        return take.number, new
+
+    assert add(mock, "mock") == (1, True)
+    assert add(mock, "openrouter") == (1, False)   # the mock clip, still in the cache, is not kept as a paid take
+    assert add(paid, "openrouter") == (2, True) and add(paid, "openrouter") == (2, False)
+    record = tmp_path / "takes" / "s1" / "1.json"
+    record.write_text(json.dumps({"key": "k1", "qa": {}}), encoding="utf-8")
+    assert add(paid, "openrouter") == (1, False)   # a record without a provider counts by its key
+
+
+@pytest.mark.parametrize("step", ["write_bytes_atomic", "_finish_take", "take_speed"])
+def test_an_interrupted_take_is_finished_under_its_number(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, step: str) -> None:
+    source = clip(tmp_path, "good", seconds=1.0)
+
+    def add(job_id: str | None, cost: float | None) -> Any:
+        return add_take(tmp_path, "s1", source, key="k1", model="a/b", provider="mock", job_id=job_id, cost=cost, length=1.0, width=W, height=H)
+
+    def interrupt(*args: Any, **kwargs: Any) -> None:
+        raise KeyboardInterrupt
+
+    with monkeypatch.context() as patch:
+        patch.setattr(f"vidgen.videogen.takes.{step}", interrupt)
+        with pytest.raises(KeyboardInterrupt):
+            add("j1", 0.1)
+    left = [(t.info["key"], t.info["job_id"], t.info["cost_usd"]) for t in takes_of(tmp_path, "s1")]
+    assert left == ([] if step == "write_bytes_atomic" else [("k1", "j1", 0.1)])   # a take is never without its record
+    add(None, None)                                 # the rerun: the clip comes from the cache, without a job
+    (take,) = takes_of(tmp_path, "s1")
+    assert take.number == 1 and take.qa["summary"] == "QA ok" and take.contact.is_file() and take.path.read_bytes() == source.read_bytes()
+    assert take.info["job_id"] == (None if step == "write_bytes_atomic" else "j1")
+    assert add(None, None)[1] is False
+
+
 # ----- placing ---------------------------------------------------------------------------------------
 
 
@@ -141,6 +180,53 @@ def test_color_gains() -> None:
     assert 1.0 > half[0] > gains[0] and np.allclose(color_gains(cast, 0.0), 1.0)
     dark = np.full((2, 2, 3), 40, dtype=np.uint8)
     assert np.allclose(color_gains(dark, 1.0), 1.25)     # exposure, within the limits
+
+
+def fake_take(root: Path, shot: str, number: int, provider: str | None, model: str = "google/veo-3.1-lite") -> None:
+    """A take whose clip is never decoded."""
+    folder = root / "takes" / shot
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / f"{number}.mp4").write_bytes(b"clip")
+    (folder / f"{number}.json").write_text(json.dumps({"key": f"k{number}", "model": model, "provider": provider, "qa": {}}), encoding="utf-8")
+
+
+def test_a_paid_take_is_shown_before_a_newer_mock_one(tmp_path: Path) -> None:
+    fake_take(tmp_path, "s1", 1, "mock")
+    fake_take(tmp_path, "s1", 2, "mock")
+    assert chosen_take(tmp_path, "s1").number == 2   # only mock takes: the newest
+    fake_take(tmp_path, "s1", 3, "openrouter")
+    fake_take(tmp_path, "s1", 4, "mock")
+    assert chosen_take(tmp_path, "s1").number == 3
+    assert pick_take(tmp_path, "s1", "4", ["s1"]).number == 4   # a pick wins
+
+
+def test_mock_takes_are_reported_and_not_credited(make_project) -> None:
+    from vidgen.publish import write_publish
+
+    root = make_project(wide_config())
+    fake_take(root, "w1", 1, "mock", "m/mock")
+    fake_take(root, "w2", 1, None, "m/paid")   # a record without a provider counts as paid
+    project = Project.load(root)
+    assert [(t.shot, t.number) for t in mock_takes(project)] == [("w1", 1)] and mock_takes(project, "other") == []
+    assert credit_line(project) == "Includes AI-generated footage (m/paid)."
+    lines, doc = status_lines(project, CATALOG)
+    assert doc["mock_takes"] == [{"shot": "w1", "take": 1}] and any("the mock provider's test clip: w1 (take 1);" in line for line in lines)
+    (check,) = [c for c in write_publish(project).checks if c.name == "footage"]
+    assert check.status == "error" and "w1 (take 1)" in check.message
+    pick_take(root, "w1", "none", ["w1", "w2"])
+    project = Project.load(root)
+    assert status_lines(project, CATALOG)[1]["mock_takes"] == [] and all(c.name != "footage" for c in write_publish(project).checks)
+
+
+@pytest.mark.slow
+def test_a_mock_run_keeps_a_cached_paid_clip_as_a_paid_take(make_project) -> None:
+    project = Project.load(make_project(wide_config()))
+    first = plan_shots(project, catalog=CATALOG, shot_ids=["w1"]).shots[0]
+    cache = clip_path(project.root, request_hash(first.request))
+    clip(cache.parent, "paid").replace(cache)
+    cache.with_suffix(".json").write_text(json.dumps({"provider": "openrouter"}), encoding="utf-8")
+    report = run_shots(project, pay=True, catalog=CATALOG, provider=MockVideoProvider(MockOpenRouter()), shot_ids=["w1"], out=quiet)
+    assert report.shots[0].status == "cached" and report.shots[0].take.provider == "openrouter"
 
 
 def film_config(**videogen: Any) -> dict[str, Any]:
@@ -183,7 +269,7 @@ def test_placements_windows_fades_and_fingerprints(make_project, tmp_path: Path)
     before = scene_fingerprint(project, "a")
     assert scene_placements(project) == [] and credit_line(project) == ""
     add_take(root, "wide", clip(tmp_path, "good", seconds=4.0), key="k1", model="google/veo-3.1-lite", provider="mock", job_id="j", cost=0.12, length=1.8, width=W, height=H)
-    add_take(root, "last", clip(tmp_path, "good2", seconds=4.0), key="k2", model="google/veo-3.1-lite", provider="mock", job_id="j2", cost=0.12, length=1.2, width=W, height=H)
+    add_take(root, "last", clip(tmp_path, "good2", seconds=4.0), key="k2", model="google/veo-3.1-lite", provider="openrouter", job_id="j2", cost=0.12, length=1.2, width=W, height=H)
     project = Project.load(root)
     placed = scene_placements(project)
     wide, last = placed
@@ -225,7 +311,7 @@ def test_render_lays_takes_under_the_overlays(make_project, tmp_path: Path) -> N
     blue = tmp_path / "blue.mp4"   # a solid colour, 16:9, with a sound of its own (never used)
     subprocess.run([shutil.which("ffmpeg") or "ffmpeg", "-y", "-v", "error", "-f", "lavfi", "-i", "color=c=0x2060c0:s=160x90:r=12:d=4",
                     "-f", "lavfi", "-i", "sine=f=440:d=4", "-c:v", "libx264", "-qp", "0", "-pix_fmt", "yuv444p", "-c:a", "aac", "-shortest", str(blue)], check=True)
-    add_take(root, "wide", blue, key="k1", model="google/veo-3.1-lite", provider="mock", job_id="j", cost=0.12, length=1.8, width=W, height=H)
+    add_take(root, "wide", blue, key="k1", model="google/veo-3.1-lite", provider="openrouter", job_id="j", cost=0.12, length=1.8, width=W, height=H)
     project = Project.load(root)
     assert scene_placements(project) == []                  # a still picture is a QA error: not shown unless picked
     pick_take(root, "wide", "1", ["wide", "last"])
@@ -312,7 +398,7 @@ def test_run_dry_then_pay_then_cached(make_project) -> None:
     again = run_shots(project, pay=True, catalog=CATALOG, provider=MockVideoProvider(api), out=quiet)
     assert [s.status for s in again.shots] == ["cached", "cached"] and len(api.submits) == 2 and not any(s.new_take for s in again.shots)
     lines, doc = status_lines(project, CATALOG)
-    assert doc["credit"] == "Includes AI-generated footage (google/veo-3.1-lite)." and DISCLOSURE in lines
+    assert doc["credit"] is None and DISCLOSURE not in lines and [t["shot"] for t in doc["mock_takes"]] == ["w1", "w2"]
     assert [s["shown"] for s in doc["shots"]] == [1, 1]
 
 
@@ -370,3 +456,6 @@ def test_disclosure_lint_rule() -> None:
     ctx.generated = [("w1", 2, "google/veo-3.1-lite")]
     issue = next(iter(entry.check(ctx, GeneratedFootageRule())))
     assert "w1 (take 2, google/veo-3.1-lite)" in issue.message and "Altered or synthetic content" in issue.message
+    ctx.mock_takes = [ShownTake("w2", 1, "google/veo-3.1-lite", True)]
+    mock, disclosure = entry.check(ctx, GeneratedFootageRule())
+    assert mock.severity == "warning" and "the mock provider's test clip: w2 (take 1);" in mock.message and disclosure == issue

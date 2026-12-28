@@ -1,0 +1,461 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Runway to Kestrel · schu-space-simulator</title>
+  <link rel="stylesheet" href="flight.css">
+  <link rel="stylesheet" href="yard-board.css">
+  <link rel="stylesheet" href="titan.css">
+  <link rel="stylesheet" href="proxima.css">
+  <link rel="stylesheet" href="universe-entry.css">
+  <link rel="icon" href="data:,">
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "../../src/vidgen/data/three/three.module.js",
+      "three/addons/": "../../src/vidgen/data/three/addons/",
+      "vidgen/music-time": "../../src/vidgen/data/web/modules/music-time.js",
+      "vidgen/baked": "../../src/vidgen/data/web/modules/baked.js",
+      "vidgen/space-effects": "../../src/vidgen/data/web/modules/space-effects.js",
+      "vidgen/space-air": "../../src/vidgen/data/web/modules/space-air.js",
+      "vidgen/space-clouds": "../../src/vidgen/data/web/modules/space-clouds.js",
+      "vidgen/space-scale": "../../src/vidgen/data/web/modules/space-scale.js",
+      "vidgen/space-sky": "../../src/vidgen/data/web/modules/space-sky.js",
+      "vidgen/space-light": "../../src/vidgen/data/web/modules/space-light.js",
+      "vidgen/space-sky-stars": "../../src/vidgen/data/web/modules/space-sky-stars.js",
+      "vidgen/space-phenomena": "../../src/vidgen/data/web/modules/space-phenomena.js",
+      "vidgen/space-plane": "../../src/vidgen/data/web/modules/space-plane.js",
+      "vidgen/space-craft": "../../src/vidgen/data/web/modules/space-craft.js",
+      "vidgen/space-bodies": "../../src/vidgen/data/web/modules/space-bodies.js"
+    }
+  }
+  </script>
+</head>
+<body>
+  <canvas id="space" aria-label="Flight, docking, surface and underwater cameras"></canvas>
+  <canvas id="orbitMap" hidden aria-label="Earth orbit map. Mint rescue ship and amber Lark."></canvas>
+  <div id="loading" role="status">Preparing flight deck…</div>
+  <main hidden>
+    <header>
+      <button class="brand" id="openMissions" title="Mission board (M)" aria-keyshortcuts="M" aria-haspopup="dialog">
+        <svg viewBox="0 0 48 48" width="44" height="44" aria-hidden="true">
+          <circle cx="24" cy="24" r="16" fill="none" stroke="currentColor" stroke-width="2"/>
+          <path d="M3 37 30 11 25 24 38 24Z" fill="currentColor"/>
+          <circle cx="38" cy="11" r="4" fill="#fff"/>
+        </svg>
+        <span><b>SCHU</b><small>Missions ▾</small></span>
+      </button>
+      <div id="recorderHeader" hidden>
+        <small>Flight recorder</small>
+        <span id="recordedKeys" title="Recorded controls"></span>
+      </div>
+      <div class="mission">
+        <small id="missionName"></small>
+        <time id="clock">00:00</time><span id="practice" hidden>Practice</span>
+      </div>
+      <nav aria-label="Flight">
+        <button id="pause" aria-label="Pause and show help" title="Pause and show help (P)">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14M16 5v14" stroke-width="4"/></svg>
+        </button>
+        <button id="reset" aria-label="Reset flight" title="Reset flight (R)">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11a8 8 0 1 1 2 7M4 4v7h7"/></svg>
+        </button>
+      </nav>
+      <button id="backToDebrief" hidden title="Back to debrief (Esc)" aria-keyshortcuts="Escape">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12H4m7-7-7 7 7 7"/></svg>
+        Debrief
+      </button>
+    </header>
+
+    <ol id="route" aria-label="Flight plan" hidden></ol>
+    <section id="odysseyHud" aria-label="Odyssey status" hidden>
+      <div id="odysseyProgress" aria-hidden="true"></div>
+      <div class="resources">
+        <span><span id="fuelSource">Fuel</span> <b id="odysseyFuel"></b></span>
+        <span><span id="hullLabel">Hull</span> <b id="odysseyCondition"></b></span>
+        <span id="odysseyKit"></span>
+        <strong id="odysseySave"></strong>
+      </div>
+    </section>
+
+    <svg class="reticle" width="54" height="54" aria-hidden="true">
+      <circle id="offsetRing" cx="50%" cy="50%"/>
+      <svg viewBox="-30 -30 60 60">
+        <path d="M-28 0h18M28 0H10M0-28v18M0 28V10"/>
+        <circle r="3"/>
+      </svg>
+    </svg>
+    <div id="target" aria-hidden="true">
+      <svg viewBox="-20 -20 40 40">
+        <g class="diamond">
+          <path d="M0-14 14 0 0 14-14 0Z"/>
+          <circle r="2"/>
+        </g>
+        <path class="chevron" d="M-7-12 7 0-7 12" stroke-width="5" stroke-linecap="round"/>
+      </svg>
+    </div>
+
+    <section class="instruments" aria-label="Flight instruments">
+      <div id="guidance" role="status"></div>
+      <dl id="readouts" hidden></dl>
+      <dl id="departure" hidden>
+        <div><dt>Speed</dt><dd><span id="airspeed"></span> m/s</dd><small id="speedGoal"></small></div>
+        <div><dt>Altitude</dt><dd><span id="altitude"></span> km</dd><small id="heightGoal"></small></div>
+        <div><dt>Pitch</dt><dd><span id="pitch"></span>°</dd><small id="pitchGoal"></small></div>
+        <div><dt>Power</dt><dd><span id="throttle"></span>%</dd><small id="scale"></small></div>
+      </dl>
+      <dl id="docking">
+        <div><dt id="rangeLabel">Range</dt><dd><span id="range"></span> m</dd><small id="contactTime">to port</small></div>
+        <div><dt>Closing</dt><dd><span id="closing"></span> m/s</dd><small id="closingLimit"></small></div>
+        <div><dt>Offset</dt><dd><span id="offset"></span> m</dd><small id="offsetLimit"></small></div>
+        <div><dt>Drift</dt><dd><span id="drift"></span> m/s</dd><small id="driftLimit"></small></div>
+      </dl>
+    </section>
+    <section class="controls" aria-label="Flight controls">
+      <div class="pad">
+        <button data-code="KeyW" aria-label="Move up, W">W <i>↑</i><span></span></button>
+        <button data-code="KeyA" aria-label="Move left, A">A <i>←</i><span></span></button>
+        <button data-code="KeyS" aria-label="Move down, S">S <i>↓</i><span></span></button>
+        <button data-code="KeyD" aria-label="Move right, D">D <i>→</i><span></span></button>
+      </div>
+      <div class="axial">
+        <button data-code="KeyE"><kbd>E</kbd><span>Forward</span></button>
+        <button data-code="KeyQ"><kbd>Q</kbd><span>Reverse</span></button>
+      </div>
+      <button id="brake" data-code="Space"><kbd>Space</kbd><span>Brake</span></button>
+    </section>
+    <section id="recorder" hidden aria-label="Flight recorder">
+      <button id="playback" title="Play or pause (P)" aria-keyshortcuts="P">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path class="play" fill="currentColor" d="M6 4l13 8L6 20Z"/>
+          <path class="pause" d="M8 5v14M16 5v14" stroke-width="4"/>
+        </svg>
+        <span>Play</span>
+      </button>
+      <button id="rate" title="Change playback speed">1×</button>
+      <div class="track">
+        <span id="elapsed"></span><span id="duration"></span>
+        <input id="timeline" type="range" min="0" step="1" aria-label="Flight time">
+        <div id="marks" aria-hidden="true"></div>
+      </div>
+      <select id="chapters" aria-label="Jump to flight event">
+        <option value="" disabled selected>Jump to…</option>
+      </select>
+      <button id="takeover">Take over<small>Practice</small></button>
+    </section>
+  </main>
+  <dialog id="panel" aria-labelledby="heading">
+    <small id="destination"></small>
+    <h1 id="heading"></h1>
+    <p id="detail"></p>
+    <p id="award" hidden></p>
+    <p id="expeditionNote" hidden></p>
+    <section id="odysseyReport" aria-label="Odyssey log" hidden>
+      <strong id="odysseyReportTitle"></strong>
+      <span id="odysseyStats"></span>
+      <span id="odysseyCheckpoint"></span>
+    </section>
+    <table id="debrief" hidden>
+      <caption></caption>
+      <thead>
+        <tr><th scope="col">Metric</th><th scope="col">Final</th><th scope="col">Limit</th><th scope="col">Check</th></tr>
+      </thead>
+      <tbody>
+        <tr data-metric="speed"><th scope="row">Speed (m/s)</th><td></td><td></td><td></td></tr>
+        <tr data-metric="sink"><th scope="row">Sink (m/s)</th><td></td><td></td><td></td></tr>
+        <tr data-metric="bank"><th scope="row">Bank (°)</th><td></td><td></td><td></td></tr>
+        <tr data-metric="offset"><th scope="row">Offset (m)</th><td></td><td></td><td></td></tr>
+        <tr data-metric="range"><th scope="row">Range (m)</th><td></td><td></td><td></td></tr>
+        <tr data-metric="drift"><th scope="row">Drift (m/s)</th><td></td><td></td><td></td></tr>
+        <tr data-metric="closing"><th scope="row">Closing (m/s)</th><td></td><td></td><td></td></tr>
+      </tbody>
+    </table>
+    <button id="expeditionAction" hidden></button>
+    <button id="restoreOdyssey" hidden>Restore checkpoint</button>
+    <button id="retry" hidden></button>
+    <button id="next" hidden></button>
+    <button id="review" class="secondary" hidden>
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <circle cx="12" cy="12" r="10"/><path fill="currentColor" d="M10 8l6 4-6 4Z"/>
+      </svg>
+      Flight recorder
+    </button>
+    <button id="resume"></button>
+    <button id="chooseMission" class="secondary" aria-haspopup="dialog">Missions</button>
+  </dialog>
+
+  <dialog id="board" aria-labelledby="boardHeading">
+    <div class="board-top">
+      <div class="board-heading">
+        <h1 id="boardHeading">Mission board</h1>
+        <a id="shipyardLink" href="shipyard.html">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 2 7.5v9L12 22l10-5.5v-9ZM2 7.5l10 5.4 10-5.4M12 13v9M7 5l10 5.5"/></svg>
+          Shipyard
+        </a>
+        <a id="universeLink" href="universe.html"><img src="universe-mark.svg" alt="">Universe</a>
+        <button id="back" class="secondary">Back</button>
+      </div>
+      <div class="board-modes" role="group" aria-label="Flight mode">
+        <button id="missionsTab" aria-controls="singleMissions">Single missions</button>
+        <button id="expeditionTab" aria-controls="expedition">Expedition · 5 legs</button>
+        <button id="odysseyTab" aria-controls="odyssey" aria-label="Earth–Moon Odyssey">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 15A9 9 0 0 1 9 3a9 9 0 1 0 11 12Z"/><path d="M17 3v7m-3.5-3.5h7"/></svg>
+          <span><span>Earth–Moon </span>Odyssey</span>
+        </button>
+        <button id="marsTab" aria-controls="mars" aria-label="Mars Sample Return">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M4 8h7l3-4M3 12l6 1 3 4 8-2M16 9l5 2"/></svg>
+          <span>Mars<span> Sample Return</span></span>
+        </button>
+        <button id="europaTab" aria-controls="europa" aria-label="Europa — Beneath the Ice">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m8 4 4 6-2 4 5 6M4 15l6-1 6-4 5 1M13 3l3 7"/></svg>
+          <span>Europa<span> — Beneath the Ice</span></span>
+        </button>
+        <button id="titanTab" aria-controls="titan" aria-label="Titan — The Orange Frontier">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <circle cx="12" cy="12" r="7"/>
+            <path d="M17 7c9-2 6 2-4 7S-2 18 5 13"/>
+          </svg>
+          <span>Titan<span> — The Orange Frontier</span></span>
+        </button>
+        <button id="proximaTab" aria-controls="proxima" aria-label="Interstellar — The First Crossing">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M4 5 17 8 20 21 7 18Z M4 5l16 16M7 18 17 8M2 22l6-6M18 4h5m-2.5-2.5v5"/>
+          </svg>
+          <span>Interstellar</span>
+        </button>
+      </div>
+    </div>
+    <div id="singleMissions">
+      <label class="progress"><span id="completed"></span><progress id="progress"></progress></label>
+      <p>Pick a mission for a fresh flight. Finish for bronze or meet the medal targets. Rewinds are for practice.</p>
+      <div id="missionCards"></div>
+    </div>
+    <div id="expedition" hidden>
+      <section aria-labelledby="expeditionHeading">
+        <div class="card-line">
+          <small id="expeditionStatus"></small>
+          <span id="spares"></span>
+        </div>
+        <h2 id="expeditionHeading"></h2>
+        <p id="briefing"></p>
+        <div id="expeditionChoices"></div>
+        <p id="expeditionSave"></p>
+      </section>
+      <section class="itinerary" aria-label="Expedition route">
+        <small id="routeProgress"></small>
+        <ol id="expeditionTrack" class="flight-track"></ol>
+        <button id="restartExpedition" class="secondary">Start over</button>
+        <div id="confirmRestart" hidden>
+          <p>Replace this expedition and its medal log? Personal bests stay on file.</p>
+          <button id="keepExpedition" class="secondary">Keep expedition</button>
+          <button id="replaceExpedition">Replace and launch</button>
+        </div>
+      </section>
+    </div>
+    <div id="odyssey" class="journey" hidden>
+      <section aria-labelledby="odysseyHeading">
+        <div class="odyssey-banner">
+          <svg viewBox="0 0 360 112" aria-hidden="true">
+            <defs>
+              <radialGradient id="ocean" cx=".7" cy=".1">
+                <stop stop-color="#94f9ff"/><stop offset=".5" stop-color="#256ab1"/><stop offset="1" stop-color="#102840"/>
+              </radialGradient>
+              <radialGradient id="regolith" cx=".2" cy=".25">
+                <stop stop-color="#ffffff"/><stop offset="1" stop-color="#587699"/>
+              </radialGradient>
+            </defs>
+            <g stroke="#87cbea" fill="none" stroke-opacity=".3">
+              <circle cx="53" cy="117" r="95"/><circle cx="53" cy="117" r="134"/>
+              <circle cx="296" cy="43" r="36"/><circle cx="296" cy="43" r="55"/>
+            </g>
+            <circle cx="53" cy="117" r="75" fill="url(#ocean)" stroke="#abffff" stroke-width="2"/>
+            <circle cx="296" cy="43" r="22" fill="url(#regolith)"/>
+            <path d="M88 64C151 12 278 0 314 22S298 103 152 94L105 86" stroke="#74ffe0" fill="none" stroke-dasharray="4 4"/>
+            <path d="M191 31l19-12-12 17-2-6Z" fill="#ffc575" transform="rotate(20 196 30)"/>
+            <g fill="#fff"><circle cx="88" cy="64" r="3"/><circle cx="105" cy="86" r="3"/><circle cx="23" cy="20" r="1.5"/><circle cx="179" cy="67" r="1"/><circle cx="250" cy="34" r="1.5"/><circle cx="329" cy="93" r="1"/></g>
+          </svg>
+        </div>
+        <small id="odysseyStatus"></small>
+        <h2 id="odysseyHeading">Earth–Moon Odyssey</h2>
+        <p id="odysseyBrief"></p>
+      </section>
+      <section class="itinerary" aria-label="Odyssey route">
+        <small>Flight plan · 8 legs</small>
+        <ol id="odysseyTrack" class="flight-track"></ol>
+      </section>
+    </div>
+    <div id="mars" class="journey" hidden>
+      <section aria-labelledby="marsHeading">
+        <div class="odyssey-banner">
+          <svg viewBox="0 0 360 112" aria-hidden="true">
+            <defs>
+              <radialGradient id="lakebed" cx=".28" cy=".2" r=".82">
+                <stop stop-color="#ffce91"/><stop offset=".54" stop-color="#e46139"/>
+                <stop offset=".86" stop-color="#7c2827"/><stop offset="1" stop-color="#301927"/>
+              </radialGradient>
+              <clipPath id="marsDisk"><circle cx="270" cy="99" r="84"/></clipPath>
+            </defs>
+            <g stroke="#ff9765" fill="none" stroke-opacity=".38">
+              <circle cx="270" cy="99" r="90"/><circle cx="270" cy="99" r="116"/>
+              <circle cx="49" cy="76" r="27"/><circle cx="49" cy="76" r="44"/>
+            </g>
+            <circle cx="49" cy="76" r="15" fill="#326fc1" stroke="#90e5ff"/>
+            <path d="M35 72q2-9 13-10l7 6-10 3-3 6Zm12 6 13-4-1 6-9 9Z" fill="#8fe2dc"/>
+            <circle cx="270" cy="99" r="84" fill="url(#lakebed)" stroke="#ffbb84"/>
+            <g clip-path="url(#marsDisk)">
+              <path d="M216 23q29-13 37 0l32-2 22-4-34-12Z" fill="#ffe1ce"/>
+              <path d="M194 48q13 6 43-4t36 5l27 7-14-12 9-6 44 14 2 17-28-3-31 6-43-13-41 4Z" fill="#b94a28" opacity=".58"/>
+              <path d="M188 83l38-8 22 3 15-5 52 11-68-5-17 6Zm11 18 42-6 13-7 32 6 46-5-56 17-54-4Z" fill="#6a2523" opacity=".66"/>
+              <g fill="#80261d" opacity=".42"><circle cx="285" cy="46" r="4"/><circle cx="270" cy="64" r="3"/><circle cx="317" cy="78" r="8"/></g>
+            </g>
+            <path d="M49 61C87 5 192-6 228 68" stroke="#74ffe0" stroke-dasharray="4 4" stroke-width="1.5" fill="none"/>
+            <path d="M128 19l23-4-18 12 1-6Z" fill="#ffdf91"/>
+            <circle cx="228" cy="68" r="8" fill="none" stroke="#fff"/><circle cx="228" cy="68" r="3" fill="#fff"/>
+            <g fill="#fff"><circle cx="21" cy="23" r="1"/><circle cx="102" cy="81" r="1.6"/><circle cx="164" cy="53" r="1"/><circle cx="334" cy="19" r="1.4"/></g>
+          </svg>
+        </div>
+        <small id="marsStatus"></small>
+        <h2 id="marsHeading">Mars Sample Return</h2>
+        <p id="marsBrief"></p>
+      </section>
+      <section class="itinerary" aria-label="Mars Sample Return route">
+        <small>Flight plan · 8 legs</small>
+        <ol id="marsTrack" class="flight-track"></ol>
+      </section>
+    </div>
+    <div id="europa" class="journey" hidden>
+      <section aria-labelledby="europaHeading">
+        <div class="odyssey-banner">
+          <svg viewBox="0 0 360 112" aria-hidden="true">
+            <defs>
+              <radialGradient id="jovianLight" cx=".62" cy=".16" r=".8">
+                <stop stop-color="#ffe4ba"/><stop offset=".62" stop-color="#cd865a"/><stop offset="1" stop-color="#492533"/>
+              </radialGradient>
+              <radialGradient id="iceShell" cx=".25" cy=".23" r=".8">
+                <stop stop-color="#ffffff"/><stop offset=".54" stop-color="#a1e2ff"/>
+                <stop offset=".91" stop-color="#346791"/><stop offset="1" stop-color="#102543"/>
+              </radialGradient>
+              <clipPath id="jupiterDisk"><circle cx="38" cy="103" r="95"/></clipPath>
+              <clipPath id="europaDisk"><circle cx="271" cy="64" r="42"/></clipPath>
+            </defs>
+            <g fill="#e1faff">
+              <circle cx="109" cy="18" r="1.5"/><circle cx="187" cy="95" r="1"/><circle cx="194" cy="16" r="1"/>
+              <circle cx="283" cy="8" r="1.5"/><circle cx="321" cy="31" r="1"/><circle cx="341" cy="79" r="1.6"/>
+            </g>
+            <circle cx="38" cy="103" r="95" fill="url(#jovianLight)" stroke="#ffdda5"/>
+            <g clip-path="url(#jupiterDisk)" transform="rotate(-12 38 103)" fill="none">
+              <path d="M-30 6Q40 57 115 12M-42 45Q48 92 137 42M-61 86Q0 108 57 103T145 85" stroke="#984125" stroke-width="9"/>
+              <path d="M-24 23Q44 67 106 23M-45 63Q44 107 141 56M-38 75Q40 109 137 71" stroke="#ffdfaa" stroke-width="6"/>
+              <ellipse cx="70" cy="100" rx="20" ry="9" fill="#b64528" stroke="#ffc890" stroke-width="3"/>
+              <ellipse cx="70" cy="100" rx="11" ry="4" stroke="#e78346" stroke-width="2"/>
+            </g>
+            <circle cx="271" cy="64" r="42" fill="url(#iceShell)" stroke="#bfefff"/>
+            <g clip-path="url(#europaDisk)" fill="none" stroke="#923c24" stroke-opacity=".64">
+              <path d="M245 24q-2 30 27 44t33 33M226 81l25-6q32-32 58-43M288 16l-8 29 4 24-23 42" stroke-width="2"/>
+              <path d="M225 51q26-5 71 15l28 1M231 94l22-30 8-47M254 111q17-45 63-28M240 30q5 30 32 41l20 19"/>
+            </g>
+            <path d="M121 64Q178 0 245 48" stroke="#74ffe0" stroke-dasharray="4 4" stroke-width="1.5" fill="none"/>
+            <path d="M174 31l24-4-20 12 1-6Z" fill="#ffda82"/>
+            <circle cx="245" cy="48" r="7" stroke="#114466" fill="none"/><circle cx="245" cy="48" r="3" fill="#114466"/>
+          </svg>
+        </div>
+        <small id="europaStatus"></small>
+        <h2 id="europaHeading">Europa — Beneath the Ice</h2>
+        <p id="europaBrief"></p>
+      </section>
+      <section class="itinerary" aria-label="Europa route">
+        <small>Flight plan · 9 legs</small>
+        <ol id="europaTrack" class="flight-track"></ol>
+      </section>
+    </div>
+    <div id="titan" hidden>
+      <div class="titan-banner">
+        <small>Saturn VI · Kraken Mare</small>
+        <h2 id="titanHeading">Titan — The Orange Frontier</h2>
+      </div>
+      <section class="titan-route" aria-labelledby="titanExpeditionHeading">
+        <small id="titanStatus"></small>
+        <h3 id="titanExpeditionHeading">Expedition</h3>
+        <p id="titanBrief"></p>
+        <details>
+          <summary>Flight plan · 8 legs</summary>
+          <ol id="titanTrack" class="flight-track"></ol>
+        </details>
+      </section>
+      <section class="titan-route" aria-labelledby="titanFreeHeading">
+        <small id="titanFreeStatus"></small>
+        <h3 id="titanFreeHeading">Free exploration</h3>
+        <p id="titanFreeBrief"></p>
+        <details>
+          <summary>Field guide · 10 sites</summary>
+          <p>Use M to set a waypoint. The gold diamond marks your target. Climb for wider radar coverage, then descend to survey. Red patches mark storms. Press P for vehicle controls.</p>
+        </details>
+      </section>
+      <p class="titan-notes">The two flights save separately and share the atlas. Press P for help or R to restore a checkpoint.</p>
+      <section id="titanAtlas" aria-labelledby="titanAtlasHeading">
+        <div class="atlas-heading">
+          <h3 id="titanAtlasHeading">Survey atlas</h3>
+          <strong id="titanProgress"></strong>
+        </div>
+        <canvas id="titanChart" width="480" height="480" aria-label="North-up radar survey of Kraken Mare"></canvas>
+        <div id="titanSites" role="group" aria-label="Survey sites"></div>
+        <div id="titanFieldNotes" aria-live="polite">
+          <small id="titanMethod"></small>
+          <h4 id="titanSiteName"></h4>
+          <div id="titanCoordinates"></div>
+          <p id="titanFinding"></p>
+        </div>
+        <div id="titanTargets" hidden>
+          <button id="titanWaypoint">Set waypoint</button>
+          <button id="titanAuto" class="secondary">Auto guidance</button>
+        </div>
+        <p id="titanAtlasNote"></p>
+      </section>
+    </div>
+    <div id="proxima" class="journey" hidden>
+      <section aria-labelledby="proximaHeading">
+        <img class="odyssey-banner" src="proxima-banner.svg" width="400" height="132" alt="">
+        <small id="proximaStatus"></small>
+        <h2 id="proximaHeading">Interstellar — The First Crossing</h2>
+        <p id="proximaBrief"></p>
+        <section id="proximaLog" aria-label="Dusk field journal" hidden></section>
+      </section>
+      <section class="itinerary" aria-label="Interstellar route">
+        <small id="proximaPlan">8 legs · Then explore Proxima b</small>
+        <ol id="proximaTrack" class="flight-track"></ol>
+      </section>
+    </div>
+  </dialog>
+  <template id="journeyActions">
+    <button data-action="launch">Launch from Runway 36</button>
+    <button data-action="resume" hidden></button>
+    <p class="storage"></p>
+    <button data-action="restart" class="secondary" hidden>Start over</button>
+    <div data-action="confirm" hidden>
+      <p>Replace your <span></span> progress with a fresh launch from Earth?</p>
+      <button data-action="keep" class="secondary">Keep progress</button>
+      <button data-action="replace">Replace and launch</button>
+    </div>
+  </template>
+  <template id="missionCard">
+    <button class="mission-card">
+      <span class="card-line">
+        <small class="number"></small>
+        <span class="best"></span>
+      </span>
+      <strong></strong>
+      <span class="conditions"></span>
+      <span class="objective"></span>
+      <span class="card-line">
+        <span class="targets"><span class="Gold"></span><span class="Silver"></span></span>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h17M13 5l7 7-7 7"/></svg>
+      </span>
+    </button>
+  </template>
+  <script type="module">
+    import './game.mjs';
+    if (location.hash === '#missions') document.getElementById('openMissions').click();
+  </script>
+</body>
+</html>

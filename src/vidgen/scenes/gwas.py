@@ -59,6 +59,8 @@ class GwasScene(NarratedScene):
     ``simulated``."""
 
     outro = 0.5
+    #: It writes numbers of its own in its English sentences.
+    local_numbers = False
     target_patterns = ("title", "manhattan", "points", "chromosome:<n>", "thresholds", "significance", "suggestive", "peaks",
                        "peak:<label>", "qq", "lambda", "regional", "simulated")
     #: The action regional acts on this scene type.
@@ -66,7 +68,7 @@ class GwasScene(NarratedScene):
     mid_still_actions = frozenset({"regional"})
 
     class Params(SceneParams):
-        title: TranslatableStr = ""
+        title: TranslatableWords = ""
         """Title (in the header band at the top)."""
         trait: TranslatableStr = ""
         """The trait studied (body mass index), written on the plot."""
@@ -114,8 +116,7 @@ class GwasScene(NarratedScene):
             rows = None
             if self.data is not None:
                 proj = project if project is not None else current_project()
-                text = proj.asset(self.data).read_text(encoding="utf-8")
-                rows = gw.read_rows(text, self.data)
+                rows = gw.read_rows(proj.asset_text(self.data), self.data)
             return gw.plan_gwas(self.spec(rows))
 
         @model_validator(mode="after")
@@ -504,7 +505,7 @@ class GwasScene(NarratedScene):
         manual = bool(held & late)
 
         def first() -> list[Animation]:
-            anims: list[Animation] = [FadeIn(title)] if title is not None else []
+            anims = self.entrance("title")   # none without a title, or once it is on screen
             if self.man_area is not None and "manhattan" not in held:
                 anims.append(FadeIn(self.m_frame))
             if self.man_area is None and "qq" not in held:

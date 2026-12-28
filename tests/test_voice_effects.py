@@ -4,6 +4,7 @@ real ffmpeg run over a fake Kokoro voice."""
 from __future__ import annotations
 
 import io
+import json
 import typing
 import wave
 from typing import Any
@@ -12,6 +13,7 @@ import numpy as np
 import pytest
 import yaml
 
+from test_tts import FakeAPI, api, edit, lines_config, recorded, run  # noqa: F401 (api: a fixture)
 from test_tts_kokoro import KOKORO, Factory, fake, kokoro_config  # noqa: F401 (fake: a fixture)
 from vidgen import config, tts
 from vidgen.cli import main
@@ -21,6 +23,7 @@ from vidgen.project import Project
 from vidgen.speech import audio_duration, read_alignment
 from vidgen.tts import kokoro as kk
 from vidgen.tts.effects import EffectProvider, level_match, with_effect
+from vidgen.tts.elevenlabs import ElevenLabsProvider
 from vidgen.tts.run import describe_voice, plan_tts
 from vidgen.voice_effects import (
     MATCH_LIMIT,
@@ -126,6 +129,142 @@ def test_the_wrapper_is_its_provider_otherwise() -> None:
         wrapped.check_credentials()
     with pytest.raises(AttributeError):
         _ = wrapped.reported_cost
+
+
+# ----- a paid provider's dry speech is kept (no ffmpeg runs) ----------------------------------------
+
+
+@pytest.fixture
+def effects(monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
+    """Fakes ``with_effect`` (``<preset>(<dry audio>)``) and ``find_ffmpeg``; ``problem`` makes either fail."""
+    fails: dict[str, Any] = {"effect": None, "ffmpeg": None}
+
+    def fake_effect(mp3: bytes, effect: VoiceEffect, ffmpeg: str | None = None) -> bytes:
+        if fails["effect"]:
+            raise VidgenError(fails["effect"])
+        return f"{'+'.join(effect.names)}({mp3.decode()})".encode()
+
+    def fake_find() -> str:
+        if fails["ffmpeg"]:
+            raise VidgenError(fails["ffmpeg"])
+        return "ffmpeg"
+
+    monkeypatch.setattr("vidgen.tts.effects.with_effect", fake_effect)
+    monkeypatch.setattr("vidgen.render.ffmpeg.find_ffmpeg", fake_find)
+    return fails
+
+
+def set_effect(root: Any, effect: str | None) -> None:
+    edit(root, lambda d: d.update(voice={"effect": effect} if effect else {}))
+
+
+def test_no_request_without_ffmpeg(make_project, api: FakeAPI, effects, capsys) -> None:   # noqa: F811
+    root = make_project(lines_config("A.", "B.", voice={"effect": "hall"}))
+    effects["ffmpeg"] = "ffmpeg not found"
+    assert run(root) == 1
+    assert "ffmpeg not found" in capsys.readouterr().err and api.requests == []
+
+
+def test_a_failed_effect_does_not_lose_the_paid_speech(make_project, api: FakeAPI, effects) -> None:   # noqa: F811
+    root = make_project(lines_config("A.", voice={"effect": "hall"}))
+    effects["effect"] = "ffmpeg failed"
+    assert run(root) == 1 and len(api.requests) == 1
+    effects["effect"] = None
+    assert run(root) == 0 and len(api.requests) == 1 and recorded(root) == [b"hall(MP3:A.)"]
+
+
+def test_a_failed_effect_after_force_still_replaces_the_take(make_project, api: FakeAPI, effects) -> None:   # noqa: F811
+    root = make_project(lines_config("A.", voice={"effect": "hall"}))
+    api.responses = [b"rejected", b"good"]
+    run(root)
+    effects["effect"] = "ffmpeg failed"
+    assert run(root, "--force") == 1
+    effects["effect"] = None
+    assert run(root) == 0 and recorded(root) == [b"hall(good)"] and len(api.requests) == 2
+    assert not (root / "audio" / ".replaced").exists()   # hall(rejected) lost its hash, but is a kept take
+
+
+def test_force_drops_dry_speech_with_an_older_hash(make_project, api: FakeAPI, effects) -> None:   # noqa: F811
+    root = make_project(lines_config("D."))   # its older hash sorts before the current one
+    api.responses = [b"rejected", b"good"]
+    run(root)
+    voice = ElevenLabsProvider(VoiceConfig())
+    (root / "audio" / "talk_b1.hash").write_text(str(voice.legacy_cache_key("D.")), encoding="utf-8")
+    set_effect(root, "hall")
+    run(root)
+    run(root, "--force")
+    set_effect(root, "echo")
+    assert run(root) == 0 and recorded(root) == [b"echo(good)"] and len(api.requests) == 2
+
+
+def test_adding_or_changing_an_effect_needs_no_request(make_project, api: FakeAPI, effects, monkeypatch, capsys) -> None:   # noqa: F811
+    root = make_project(lines_config("A.", "B."))
+    run(root)
+    monkeypatch.delenv("ELEVENLABS_API_KEY")   # nor a key
+    set_effect(root, "hall")
+    capsys.readouterr()
+    assert run(root, "--dry-run") == 0
+    assert "would generate talk_b1.mp3 (effect on audio/talk_b1.mp3, no request)" in capsys.readouterr().out
+    assert run(root, "--dry-run", "--json") == 0
+    doc = json.loads(capsys.readouterr().out)
+    assert [(b["action"], b["characters"], b["estimated_cost"], b["source"] is None) for b in doc["beats"]] == [("generate", 0, 0, False)] * 2
+    assert (doc["characters"], doc["estimated_cost"], doc["unknown_cost"], doc["voices"]) == (0, 0, 0, {})
+    for effect in ("hall", "echo", "hall"):
+        set_effect(root, effect)
+        assert run(root) == 0 and recorded(root) == [f"{effect}(MP3:A.)".encode(), f"{effect}(MP3:B.)".encode()]
+    set_effect(root, None)
+    assert run(root) == 0 and recorded(root) == [b"MP3:A.", b"MP3:B."]
+    assert len(api.requests) == 2
+
+
+def test_an_effect_added_to_moved_lines_needs_no_request_for_them(make_project, api: FakeAPI, effects) -> None:   # noqa: F811
+    root = make_project(lines_config("A.", "B."))
+    run(root)
+    make_project(lines_config("New.", "A.", "B.", voice={"effect": "hall"}))
+    assert run(root) == 0
+    assert api.texts()[2:] == ["New."] and recorded(root) == [b"hall(MP3:New.)", b"hall(MP3:A.)", b"hall(MP3:B.)"]
+
+
+def test_force_replaces_the_dry_speech_too(make_project, api: FakeAPI, effects) -> None:   # noqa: F811
+    root = make_project(lines_config("A."))
+    api.responses = [b"rejected", b"good", b"better"]
+    run(root)
+    for effect in ("hall", "echo"):
+        set_effect(root, effect)
+        run(root)
+    assert recorded(root) == [b"echo(rejected)"]
+    assert run(root, "--force") == 0 and recorded(root) == [b"echo(good)"]
+    set_effect(root, "hall")
+    assert run(root) == 0 and recorded(root) == [b"hall(good)"]   # not the kept hall(rejected)
+    set_effect(root, None)
+    assert run(root) == 0 and recorded(root) == [b"good"] and len(api.requests) == 2
+    assert run(root, "--force") == 0 and recorded(root) == [b"better"]
+    set_effect(root, "hall")
+    assert run(root) == 0 and recorded(root) == [b"hall(better)"] and len(api.requests) == 3
+
+
+@pytest.mark.parametrize("copy", ["base", "other variant"])
+def test_after_a_failed_force_the_new_speech_goes_before_another_folders_recording(make_project, api: FakeAPI, effects, copy: str) -> None:   # noqa: F811
+    lines = lines_config("Um.", "Dois.")["scenes"]   # pt/ has no recording of its own yet
+    variants = {name: {"scenes": lines} for name in ("a_copy", "pt")}
+    root = make_project(lines_config("Um." if copy == "base" else "A.", "B.", voice={"effect": "hall"}, variants=variants))
+    options = [] if copy == "base" else ["--variant", "a_copy"]
+    api.responses = [b"rejected"]
+    assert run(root, *options, "--beat", "talk_b1") == 0
+    api.responses, effects["effect"] = [b"good"], "ffmpeg failed"
+    assert run(root, "--variant", "pt", "--beat", "talk_b1", "--force") == 1
+    effects["effect"] = None
+    assert run(root, "--variant", "pt") == 0 and recorded(root, variant="pt") == [b"hall(good)", b"hall(MP3:Dois.)"]
+    assert api.texts() == ["Um.", "Um.", "Dois."]
+
+
+def test_a_variant_with_another_effect_uses_the_speech_of_a_variant(make_project, api: FakeAPI, effects) -> None:   # noqa: F811
+    lines = lines_config("Sim.", "Sim.")["scenes"]
+    root = make_project(lines_config("A.", variants={"pt": {"scenes": lines}, "robot": {"scenes": lines, "voice": {"effect": "robot"}}}))
+    api.responses = [b"first", b"second"]
+    run(root, "--variant", "pt")
+    assert run(root, "--variant", "robot") == 0 and len(api.requests) == 2
+    assert recorded(root, variant="robot") == [b"robot(first)", b"robot(second)"]
 
 
 # ----- a real run (ffmpeg) over the fake Kokoro ---------------------------------------------------

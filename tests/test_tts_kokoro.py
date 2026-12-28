@@ -105,7 +105,7 @@ def write(root: Path, data: dict[str, Any]) -> None:
 
 
 def problems_of(exc: pytest.ExceptionInfo[VidgenError]) -> list[str]:
-    return [str(p) for p in exc.value.problems]
+    return [f"{p.location}: {p.message}" for p in exc.value.problems]
 
 
 # ----- config, languages, one provider per video --------------------------------------------------
@@ -254,6 +254,15 @@ def test_language_packages_and_espeak_are_named(monkeypatch: pytest.MonkeyPatch)
     assert kk.explain(ValueError("odd"), "a", "cpu") == "Kokoro could not voice the text: ValueError: odd"
 
 
+def test_too_new_pytorch_is_named_with_the_fix() -> None:
+    message = kk.explain(AttributeError("module 'torch.jit' has no attribute 'script'"), "a", "cpu")
+    assert message.startswith("PyTorch 2.16 and later removed torch.jit.script")
+    assert '`python -m pip install "torch<2.16"`' in message
+    assert message.endswith("(AttributeError: module 'torch.jit' has no attribute 'script')")
+    other = "'NoneType' object has no attribute 'phonemes'"
+    assert kk.explain(AttributeError(other), "a", "cpu") == f"Kokoro could not voice the text: AttributeError: {other}"
+
+
 # ----- alignment from Kokoro's word timings -------------------------------------------------------
 
 
@@ -350,6 +359,17 @@ def test_failures_are_vidgen_errors(make_project, fake: Factory, monkeypatch: py
     assert run(root) == 1
     err = capsys.readouterr().err
     assert "beat 'intro_b1': cannot download Kokoro-82M from Hugging Face" in err and "0 of 3 done before the error" in err
+
+
+def test_speech_that_cannot_be_written_is_made_again(make_project, fake: Factory, monkeypatch: pytest.MonkeyPatch, capsys) -> None:
+    """Kokoro is free, and a kept copy would lose the phonemes the lip sync uses."""
+    def failing(*args: Any) -> None:
+        raise OSError("disk full")
+
+    root = make_project(kokoro_config())
+    monkeypatch.setattr("vidgen.tts.run.write_alignment", failing)
+    assert run(root, "--beat", "intro_b1") == 1
+    assert "paid speech" not in capsys.readouterr().err and not (root / "audio" / ".takes").exists()
 
 
 def test_stdout_stays_clean_for_json(make_project, fake: Factory, monkeypatch: pytest.MonkeyPatch, capfd: pytest.CaptureFixture[str]) -> None:

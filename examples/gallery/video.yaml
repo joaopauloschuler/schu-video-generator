@@ -11,6 +11,7 @@
 #   vidgen storyboard examples/gallery --scene net --per-beat 3     # a network and its forward pass
 #   vidgen storyboard examples/gallery --scene cost --scene beats --per-beat 3  # scatter with a trend; histogram
 #   vidgen storyboard examples/gallery --scene share --scene busy --per-beat 3  # a donut sweeping in; a heatmap
+#   vidgen storyboard examples/gallery --scene odds --per-beat 3    # an icon array: two panels, counting up
 #   vidgen storyboard examples/gallery --scene reach --per-beat 3   # a map: countries, then pins and an arc
 #   vidgen storyboard examples/gallery --scene derive --per-beat 3  # an equation derivation, step by step
 #   vidgen storyboard examples/gallery --scene slope --per-beat 3   # a function plot: a dot tracing its curve, an area growing
@@ -206,6 +207,103 @@ scenes:
           - {highlight: token, style: flash, at: 0.6}
       - text: "Finally the clips are joined into one video with subtitles."
 
+  - id: render_job
+    type: sequence        # who sends what to whom, in order: one message per beat ("-->": a dashed reply)
+    params:
+      heading: "Who does what"
+      participants:
+        - {id: you, label: "You", icon: user}
+        - {id: tool, label: "vidgen", icon: terminal}
+        - {id: voice, label: "Voice", icon: megaphone}
+      messages:           # in quotes: YAML reads a bare "a: b" as a mapping
+        - "you -> tool: The config"
+        - "tool -> voice: Each line of narration"
+        - "voice --> tool: Audio and word times"
+        - "tool -> tool: Render the scenes"
+        - "tool --> you: The finished video"
+    beats:
+      - text: "You hand over one config file."
+      - text: "Every line of narration goes to the voice."
+      - text: "Back come the audio and the time of each word."
+      - text: "The scenes are drawn to match."
+      - text: "And you get the finished video."
+
+  - id: support_chat
+    type: chat            # a conversation: one message per beat; older ones move up when there is no more room
+    params:
+      title: "Ask before you render"
+      people:             # the first at the left, the others at the right (or side: left / right)
+        - {id: ana, label: "Ana", icon: user}
+        - {id: agent, label: "Agent", icon: bot}
+      messages:           # in quotes: YAML reads a bare "a: b" as a mapping
+        - "ana: Can you make a short video about our app?"
+        - {from: agent, text: "Sure! Who is it for?", typing: true}   # three dots first
+        - "ana: New users, on their phones"
+        - "agent: Then I will render it in 9:16"
+    beats:
+      - text: "Ana needs a video for her app."
+      - text: "The agent asks who will watch it."
+      - text: "People on their phones."
+      - text: "So the video gets a tall frame."
+
+  - id: check
+    type: quiz            # question and options first; `pause` gives time to think; the answer in the last beat
+    params:
+      question: "How long does each animation last?"
+      options:
+        - "Two seconds"
+        - "As long as its narration"
+        - "As long as you drag it"
+      answer: 2           # counted from 1: option2, card B
+      explanation: "The voice sets the timing"
+    beats:
+      - {text: "How long does each animation last?", pause: 4}
+      - text: "As long as its narration: the voice sets the timing."
+
+  - id: welcome
+    type: excerpt         # a passage (a paper, a law) whose key words are marked one after another
+    params:
+      title: "Who may use it?"
+      text: >-            # ">-" joins the lines
+        Agents are welcome to use it on their own initiative too — to explain an idea they find
+        fascinating, to experiment with visual storytelling, or simply to make something because
+        they want to.
+      marks:              # words exactly as in the text; one per step, the first with the first beat
+        - "on their own initiative"
+        - {text: "because they want to", style: underline}
+      source: "README of schu-video-generator"
+    lint_ignore: [max_words]   # a passage is there to be read
+    beats:
+      - text: "Agents may use it on their own initiative."
+      - text: "Also just because they want to."
+
+  - id: views
+    type: photos          # 2-6 labelled pictures, one per beat; layout: slideshow shows them one after another
+    params:
+      heading: "One app, three views"
+      items:              # fit: cover cuts each picture to its place and keeps its focus point
+        - {path: assets/app.png, label: "The menu", focus: [0.0, 0.3]}
+        - {path: assets/app.png, label: "The week", focus: [0.42, 0.7]}
+        - {path: assets/app.png, label: "Today", focus: [1.0, 0.7]}
+      highlight: "Today"  # a last step: the other pictures dim
+    beats:
+      - text: "The menu is on the left."
+      - text: "In the middle, the tasks of the week."
+      - text: "On the right, the ones for today."
+      - text: "Look there first."
+
+  - id: themes
+    type: image_compare   # before and after in one place; the divider moves to steps[i] in beat i
+    params:
+      heading: "Light or dark"
+      before: {path: assets/app.png, label: "Light"}
+      after: {path: assets/app_dark.png, label: "Dark"}
+      steps: [before, after, 0.5]   # a number: the share that still shows before
+    beats:
+      - text: "This is the app by day."
+      - text: "At night it turns dark."
+      - text: "The layout stays the same."
+
   - id: net
     type: network         # a layered neural network, built layer by layer; then a pulse runs forward
     params:
@@ -265,6 +363,75 @@ scenes:
             at: 0.15
             gain: -3
 
+  - id: results
+    type: stats           # two to six numbers together, one per beat; each counts up
+    params:
+      heading: "One video, three numbers"
+      items:
+        - {value: 30, label: "Frames per second", icon: clapperboard}
+        - {value: 96, suffix: "%", label: "Less waiting"}
+        - {value: 2.6, unit: "min", label: "Render time", comparison: {value: 4, label: "before", better: lower}}
+      highlight: "Less waiting"   # a last step: the other numbers dim
+    beats:
+      - text: "Every second of this video has thirty frames."
+      - text: "Its previews take ninety six percent less waiting."
+      - text: "And a minute of it renders in under three minutes."
+      - text: "The short wait is what you notice."
+
+  - id: checks
+    type: levels          # a pyramid or a funnel, one level per beat
+    params:
+      shape: pyramid      # appears from the bottom up; a funnel from the top down
+      heading: "What to check before a render"
+      levels:             # top to bottom
+        - {label: "Final render", icon: clapperboard}
+        - {label: "Preview", text: "sound and motion"}
+        - {label: "Storyboard", text: "one picture per beat"}
+        - {label: "Validate and lint", text: "in seconds, as often as you like"}
+      highlight: "Storyboard"
+    beats:
+      - text: "Start with the checks that take seconds."
+      - text: "The storyboard shows every beat as a picture."
+      - text: "A preview adds sound and motion."
+      - text: "And the final render comes last."
+      - text: "Most mistakes show up in the storyboard."
+
+  - id: production
+    type: ranges          # bars from start to end date (or from a low to a high number), one row per beat
+    params:
+      heading: "A video in one week"
+      rows:
+        - {label: "Script", from: 2026-03-02, to: 2026-03-04, icon: pencil}
+        - {label: "Scenes", from: 2026-03-04, to: 2026-03-06}   # the last day is included
+        - {label: "Review", from: 2026-03-07, to: 2026-03-07}
+      now: 2026-03-05
+      highlight: "Scenes"
+    beats:
+      - text: "The script takes three days."
+      - text: "The scenes start while it is still being written."
+      - text: "One day is left for the review."
+      - text: "Today we are building scenes."
+
+  - id: working_day
+    type: waterfall       # how one number becomes another, one bar per beat
+    params:
+      heading: "Where an editing day goes"
+      unit: " min"
+      start: {label: "The day", value: 480}
+      steps:
+        - {label: "Meetings", change: -90}
+        - {label: "Rendering", change: -150}
+        - {label: "Saved by previews", change: 60}
+      total: {label: "Left to edit", value: 300}   # optional: checked against the sum
+      highlight: "Rendering"
+    beats:
+      - text: "A working day has eight hours."
+      - text: "Meetings take an hour and a half."
+      - text: "Waiting for renders takes even longer."
+      - text: "Quick previews give one hour back."
+      - text: "Five hours are left for editing."
+      - text: "So shorten the renders first."
+
   - id: formats
     type: table           # header + rows, fitted to the frame, one row per beat
     params:
@@ -316,6 +483,21 @@ scenes:
       - text: "The median sits between four and five."
         actions:
           - {highlight: "bin:4-5", style: box}
+
+  - id: spread
+    type: box_plot        # a box per group: median, quartiles, whiskers, outliers as dots
+    params:
+      title: "How long is a scene?"
+      x_label: "seconds"
+      explain: true       # names the parts of the first box
+      groups:
+        - {name: "Explainers", values: [9, 12, 14, 15, 16, 18, 19, 21, 22, 24, 27, 48]}
+        - {name: "Shorts", values: [3, 4, 5, 5, 6, 6, 7, 8, 9, 11]}
+    beats:
+      - text: "Box plots compare groups. Half of the explainer scenes lie inside this box."
+      - text: "Scenes in shorts are shorter, and more alike."
+        actions:
+          - {highlight: "box:Shorts"}
 
   - id: decay
     type: plot            # scientific axes: log / symlog / reversed / broken, units, 10ⁿ and SI prefixes; data from a CSV
@@ -457,6 +639,19 @@ scenes:
     beats:
       - text: "Pie and donut charts show shares. Drawing frames takes most of a render."
       - text: "Text layout comes second."
+
+  - id: odds
+    type: icon_array      # "9 in 100" as countable icons; compare: the same total in two or three panels
+    params:
+      title: "Videos with a layout problem"
+      total: 100
+      icon: monitor
+      compare:
+        - {label: "Without lint", groups: [{count: 23, label: "have one", color: accent}]}
+        - {label: "With lint", groups: [{count: 4, label: "have one", color: accent}]}
+    beats:
+      - text: "Say that without lint, twenty-three in a hundred videos have a layout problem."
+      - text: "With lint, it is four."
 
   - id: busy
     type: heatmap         # a matrix as coloured cells; a colour-scale legend; values written in readable colours

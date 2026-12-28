@@ -19,6 +19,7 @@ from .code import (
     parse_line_spec,
     readable_band,
     style_names,
+    warn_placeholders,
 )
 from .pie import window as during
 
@@ -191,7 +192,7 @@ class CodeMorph(CodeListing):
         """The versions in order (at least two): each the code (a string) or {code | path, highlight}; version i shows at beat i."""
         language: str | None = None
         """Pygments lexer name; default: from the first file name, else python."""
-        title: TranslatableStr = ""
+        title: TranslatableWords = ""
         """Window title."""
         line_numbers: bool = True
         """Show line numbers."""
@@ -244,8 +245,8 @@ class CodeMorph(CodeListing):
                 texts.append(version.code)
                 continue
             try:
-                texts.append((project.asset(version.path) if project is not None else current_project().asset(version.path)).read_text(encoding="utf-8"))
-            except (VidgenError, OSError, UnicodeDecodeError):
+                texts.append((project if project is not None else current_project()).asset_text(version.path))
+            except (VidgenError, OSError):
                 return None
         return texts
 
@@ -274,14 +275,19 @@ class CodeMorph(CodeListing):
     @classmethod
     def validate_project(cls, params: Any, project: Any) -> list[str]:
         problems = super(CodeListing, cls).validate_project(params, project)   # not code's: no code / path here
+        texts = []
         for k, version in enumerate(params.versions):
-            if version.path is not None and not (project.root / version.path).is_file():
+            if version.path is None:
+                texts.append(version.code)
+            elif not (project.root / version.path).is_file():
                 problems.append(f"versions[{k}].path: file not found: {version.path} (looked for {project.root / version.path})")
+            else:
+                try:
+                    texts.append(project.asset_text(version.path))
+                except VidgenError as exc:
+                    problems.append(f"versions[{k}].path: {exc}")
         if problems:
             return problems
-        texts = cls._texts(params, project)
-        if texts is None:
-            return ["versions: a file could not be read as UTF-8 text"]
         try:
             params.check_versions(texts)
         except ValueError as exc:
@@ -295,7 +301,9 @@ class CodeMorph(CodeListing):
         problems = type(self).validate_project(p, self.project)
         if problems:
             raise VidgenError(f"scene '{self.spec.id}': {problems[0]}")
-        versions = [_lines(text) for text in type(self)._texts(p, self.project) or []]
+        drawn = [drawable_text(text) for text in type(self)._texts(p, self.project) or []]
+        warn_placeholders(self.spec.id, [(f"versions[{k}]", placeholders) for k, (_, placeholders) in enumerate(drawn)])
+        versions = [_lines(text) for text, _ in drawn]
         first_path = next((v.path for v in p.versions if v.path is not None), None)
         body = self.safe_area
         title = None

@@ -58,6 +58,12 @@ def test_spans_whole_words_any_case_and_plurals() -> None:
     assert found == [("Loss", "loss"), ("losses", "loss"), ("GRADIENTS", "gradient"), ("loss", "loss")]
 
 
+def test_spans_keep_vowel_signs_and_accents_with_their_word() -> None:
+    terms = (Term("कल", "#123456"), Term("cafe", "#654321"))
+    assert [(a, b) for a, b, _ in term_spans("कला कल cafe\u0301 cafes", terms)] == [(4, 6), (13, 18)]
+    assert term_spans("か\u3099GPU", (Term("GPU", "#123456"),))
+
+
 def test_spans_phrase_across_spaces_and_longest_first() -> None:
     rate = Term("rate", "#123456")
     text = "a learning\n rate, then a rate"

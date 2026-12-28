@@ -145,10 +145,10 @@ looked up for you: `ctx.theme.colors[ctx.data.color]`.
 
 **Pictures that follow the music.** `music_data: true` in a scene's `params` gives the page
 `ctx.music`: the music the video plays (its `music:`: a score file, a bed or a music file, with
-its `start`, `loop`, `volume` and fades) measured at every video frame, and, when it is a score
+its `start`, `loop`, fades and ducking) measured at every video frame, and, when it is a score
 file, every track's hits and notes. No script of your own, no JSON beside the page: vidgen
 measures the music once (from the music it renders for the video anyway, kept in
-`build/music`), and an edit to the score draws the scene again.
+`build/music`), and an edit that changes what the scene hears draws it again.
 
 ```yaml
 music: tidewater              # a score bed; or your piece (assets/music/*.yaml) or a music file
@@ -176,9 +176,9 @@ export function frame(t, ctx) {
   the music's `start:`, the scene's place in the video; through a loop's repeats it counts on),
   so `T = t0 + t` and `ctx.music.now()` is the song time of the frame drawn. No `t0` by hand;
   `music_data: {t0: 41.6}` sets one where you want another.
-- **Measured per frame** (each 0..1, normalised over the whole video and smoothed with a fast
-  rise and a slow fall): `band(i)` (`bandCount` bands, 16 by default, log-spaced from 40 Hz to
-  12 kHz, edges in `edges`; `bands()` all of them), `level()`, `low()` (under 150 Hz),
+- **Measured per frame** (each 0..1, where 1 is the song's own loudest, smoothed with a fast rise
+  and a slow fall; quiet passages, fades and ducking read lower, the cue's `volume` changes
+  nothing): `band(i)` (`bandCount` bands, 16 by default, log-spaced from 40 Hz to 12 kHz, edges in `edges`; `bands()` all of them), `level()`, `low()` (under 150 Hz),
   `onset()` (how much the sound grew since the frame before: drum hits, note starts). The page is
   sent the scene's frames and 5 s on each side; further away it reads the nearest of them.
 - **From the score** (`ctx.music.score`: `tempo`, `bar`, `beat`, `sections`, `seconds`; `tracks`:
@@ -1141,11 +1141,15 @@ severity: `blank` (black or flat frames entered abruptly inside a scene: a frame
 draw, e.g. a NaN in a shader; **error**), `flash` (one or two frames much brighter or darker than
 both neighbours), `flicker` (the light going up and down every frame or two), `pop` (a region
 shown for one or two frames), `strobe` (a pattern turning about half its repeat a frame),
+`flashing` (more than three flashes in a second over a quarter of the frame or more: can trigger
+seizures; **error**, on the beat too: slow the flashes down, soften them or make them smaller),
 `frozen` (no visible change for 1.5 s or more) and `cut_jump` (a big change of brightness across
 a cut). Flashes, pops and pulses on the score's drum hits and note starts are info: a reaction to
-the music, not a fault. Each finding has a contact strip PNG (`build/<quality>/motion/`, the
-finding's frames framed in red): open the errors' and warnings' strips, then `vidgen still` the
-scene at that time to find the cause. Without a whole render, `--source scenes` reads the scene
+the music, not a fault. No `flashing` finding does not mean that the video is safe: smaller areas,
+saturated red and fine reversing patterns are not checked, and a draft has too few frames to show
+most flashing (check the final render). Each finding has a contact strip PNG
+(`build/<quality>/motion/`, the finding's frames framed in red): open the errors' and warnings'
+strips, then `vidgen still` the scene at that time to find the cause. Without a whole render, `--source scenes` reads the scene
 clips in `build/`. Thresholds: `--threshold NAME=VALUE` (`docs/CONFIG.md`, "Motion check"); MCP
 `motion_check` returns the strips as pictures.
 

@@ -1,7 +1,8 @@
 <!-- topic: troubleshooting (also: errors, fixes, lint, validate, problems) -->
 ## Troubleshooting: messages and fixes
 
-**`vidgen validate`** (each problem names a config path; `--json` lists them all):
+**`vidgen validate`** (each problem names its line, its scene and a config path; `--json` lists them all;
+`render`, `storyboard` and `lint` stop with `invalid scenes` and the same lines for the scenes they are about to draw):
 
 | message says | fix |
 |---|---|
@@ -10,14 +11,25 @@
 | `a scene without beats (silent scene) needs a 'duration'` | add `duration: 2.5`, or give it beats |
 | `'duration' is only allowed on silent scenes` | remove `duration`: beats set the length |
 | `duplicate beat id` | beat ids are unique in the whole video; rename one |
+| `differ only in letter case` | Windows and macOS keep both ids in one file; rename one |
 | `unknown target 'x' ...; did you mean ... (targets: ...)` | pick a name from the list (labels are case-sensitive: `bar:4K`) |
 | `until 'x' is not a later beat of scene 'y'` | `until` names a later beat id of the same scene |
-| `unknown action 'x'` / `unknown option` | actions are `reveal`, `dim`, `highlight`, `zoom`, `pan`, `follow`, `transform`, `callout`, `sfx`, `particles`, `say`, `look_at`, `turn`, `emote`, `pose`, `react`, `walk_to`, `run_to`, `enter`, `exit`, `wander`, `meet`, `gesture`, `jump`, `keyframes`, `move_along`, `pick_up`, `hold`, `put_down`, `give`, `throw`, `open`, `close`, `let_go`, `pour`, `switch_on`, `switch_off`, `hide`, `drop_fruit`, `birds`, `sit_on`, `lean_on`, `stand_up`, `get_in`, `ride_to`, `get_out`, `light`, `wind`, `blow_away`, `effect` |
+| `unknown action 'x'` / `unknown option` | actions are `reveal`, `dim`, `highlight`, `zoom`, `pan`, `follow`, `transform`, `callout`, `mark_as`, `connect`, `press`, `sfx`, `particles`, `say`, `look_at`, `turn`, `emote`, `pose`, `react`, `walk_to`, `run_to`, `enter`, `exit`, `wander`, `meet`, `gesture`, `jump`, `keyframes`, `move_along`, `pick_up`, `hold`, `put_down`, `give`, `throw`, `open`, `close`, `let_go`, `pour`, `switch_on`, `switch_off`, `hide`, `drop_fruit`, `birds`, `sit_on`, `lean_on`, `stand_up`, `get_in`, `ride_to`, `get_out`, `light`, `wind`, `blow_away`, `effect` |
 | `labels has 2 entries but values has 3` | one value per label |
 | `unknown theme color 'x'` | use a token (`primary`, `highlight`...) or quoted hex `"#0B5FFF"`, or add it to `theme.colors` |
 | `invalid hex color` | `#RGB`, `#RRGGBB` or `#RRGGBBAA`, in quotes (YAML reads `#` as a comment) |
+| `YAML reads "#1 in the world" as a comment, so it is lost` | the whole text in quotes (`text: "We are #1 in the world"`); a comment needs a space: `# note` |
+| `10:30 is read as the number 630; put it in quotes` | write `"10:30"`: YAML reads an unquoted time, ratio (`16:9`) or leading zero (`02134`) as another number |
+| `2:05:30 is read as the number 7530; write 7530, or the number you mean in one unit` | chart data are numbers: write a time in one unit (`125.5`, with `unit: " min"`); quotes do not help |
+| `'1,234' may be 1234 or 1.234; add decimal: "," or decimal: "."` | a chart's `data` file has numbers that can be read in two ways: `data: {file: ..., decimal: "."}` (the comma separates thousands) or `decimal: ","` |
+| `invalid YAML: while parsing a flow mapping` at `{value: ${price}}` | quote a variable inside `{...}`: `{value: "${price}"}` |
+| `${prise}: no variable 'prise'; did you mean ${price}?` | correct the name, or declare it in the top-level `vars:` |
 | `unknown icon 'x'; did you mean 'y'?` | `vidgen list-icons --search WORD` |
+| `🚀 cannot be drawn (left out)` / `(shown as □)` | an `icon:` where the scene has one, or no emoji (✅ ❌ ⚠️ ⭐ are drawn as symbols) |
+| `the voice may read '**fast**' literally` | plain words in the beat's `text`: no Markdown, tags or TODO; `[pause]` is the beat's `pause:`, `[warmly]` its `emotion:`; a URL as it is spoken, or a `pronunciation:` entry |
 | `file not found: assets/...` | paths are relative to the project folder |
+| `cannot read the picture x.jpg: ...` / `cannot read the music file ...` / `audio/x.mp3 cannot be read: ...` | the file is cut off, empty or not what its name says (a saved web page, a Git LFS pointer): get it again as the message says |
+| `cannot read video x.mp4: damaged near 3.20 s` | the clip file is broken at that time: export or download it again, or `trim:` that part out |
 | `starts chapter 'x' right after the chapter card` | put the `chapter:` key on the card instead |
 
 LaTeX in YAML: write formulas in single quotes (`'\frac{1}{2}'`). Equations need a LaTeX
@@ -100,34 +112,59 @@ install; `vidgen validate` warns when it is missing.
 | `shorts_safe_area` | in a Short (`shorts:`), text or a face where the app covers the frame (bottom 20 %, right 15 %), or a caption / the hook over a face | a closer `shot` or `zoom` with the faces higher; move the scene's text inwards |
 | `overlay_face` | a `hud`'s text or plate over a character's face (outside Shorts) | frame the face away from the corners, `compact: true`, fewer `lines` |
 | `shorts_length` (error) | a Short longer than `shorts.max_seconds` (60) | leave out beats or scenes in `cut:`, a shorter `end_card` |
-| `generated_footage` (info) | the scene shows AI-generated video takes | nothing to fix: when publishing, mark the video as altered or synthetic content where the platform asks |
+| `generated_footage` (info) | the scene shows AI-generated video takes | nothing to fix: when publishing, mark the video as altered or synthetic content where the platform asks. A warning, "shows the mock provider's test clip": make the real clip (`generate run --pay` without `provider: mock`) or pick another take |
 | `three_d_off_frame` | in a `3d` scene, an object the beat is about (its actions name it, or a stand-in says the line) is mostly outside the frame | `camera_fly_to` / `camera_look_at` it, or move it into view |
 | `three_d_hidden` | in a `3d` scene, an object the beat is about is mostly hidden behind a nearer one | `camera_orbit` round it, or move one of them |
 | `web_clipped` (error) | in a `web` scene, page text cut by its own box or an ancestor's (`overflow: hidden`), or by the page's box (`region: body`) | shorter or smaller text, a box that grows; `data-vidgen-lint="off"` on text cut on purpose |
 | `space_scene` (warning) | in a `space` scene, a globe turning too fast under the orbit data's speed-up, an enlarged body covering another, worlds placed inside each other | `spin: locked` or a stated spin in seconds, a smaller speedup; a smaller enlarge factor for that body; move a world (`at`) |
+| `quiz_answer` | in a `quiz` scene, the last beat says another option than `answer:` ("The answer is A.", "Mercury.") | correct the line, or `answer:` (its number counts from 1: 2 is B) |
 | `concept_colors` | the `terms:` colours: more than 5, too faint on the background, or a term coloured otherwise by a scene setting | fewer colours (related terms may share one), a readable theme token, or leave the scene's colour setting out |
 | `look_alike` | two characters too alike to tell apart | change what the message names on the second (body, hair, species, clothes colour); or `vidgen cast --random N` |
 | `dead_air` | nothing moved for over 6 s | split the beat, add a reveal or an action, shorten a silent `duration` |
 | `narration_speed` | words per second outside 1.8–3.5 (English) | shorten or lengthen the beat's text; without audio it is only `info` (an estimate) |
 | `animation_overrun` | animations ran past the narration | a custom scene's animations are too long for the beat |
 | `rushed_animation` | animations squeezed into a short beat | merge two short beats, or reveal fewer things per beat |
+| `cutaway_hides` | a step of the scene plays behind a cutaway | start the cutaway after the step (`at: "@word"` later in the beat), or end it before the next beat |
 | `talked_over` | an `overlap` hides whole words of the line before, or an `interrupt` cuts them | a shorter `overlap` (none for an interrupt), or `interrupt: true` to cut the line |
 | `readback` | the audio does not say what the text says | add a `pronunciation:` entry, `vidgen tts`, check again |
 | `unclear_speech` | (only with `--readback`) a word heard unclearly or after an odd pause | respell it in `pronunciation:`, or another voice, speed or `emotion:` for the beat; `vidgen tts`, check again |
 
 **Other things that go wrong**
 
-- *The storyboard did not change after an edit to a file outside `assets/`*: `--force`.
+- *The storyboard did not change after an edit to a file*: it is outside `assets/`, the config does
+  not name it and no extension's Python code opens it (another file refers to it, a database or another
+  program reads it, or the code only lists its folder): `--force`.
 - *A table / diagram / timeline "does not fit at the readable size"* (render warning): it was
   scaled down; split it into two scenes or shorten the texts.
 - *Preview timing is wrong*: until `vidgen tts`, beats are timed from word counts; numbers and
   acronyms take longer to say. Re-check pacing after the real audio.
-- *`vidgen render --scene ID` re-joins the other scenes as they are*: render the scene before a
-  new transition or carry too.
+- *`vidgen render --scene ID` re-joins the other scenes as they are*: a warning names those whose
+  render is out of date; run it without `--scene` to render them. Render the scene before a new
+  transition or carry too.
+- *`x.mp4 is out of date: scene(s) a, b changed since it was joined`* (`vidgen export`, `subtitles`,
+  `motion check`): the command used the old video. Run the `vidgen render` command the message
+  names, then the command again. When it names only
+  `music, chapters changed` or the like, that render just joins the scenes again.
 - *`vidgen render --scene ID` rendered every scene*: the video is joined from every scene, so a
   scene with no render yet at that quality and variant (`--preview`, `--draft` and each
-  `--variant` keep their own renders) is rendered too; a line `--scene ID: also rendering ...`
-  names them. The next `--scene ID` renders only that scene. To look at one scene without the
-  others, use `vidgen storyboard --scene ID`.
+  `--variant` keep their own renders), or only another config's, is rendered too; a line
+  `--scene ID: also rendering ...` names them. The next `--scene ID` renders only that scene. To
+  watch one scene without the others, use `vidgen render --preview --only ID`; for stills, `vidgen storyboard --scene ID`.
+- *`output/film.mp4 was made from video.yaml, which writes the same file`*: two configs in the folder
+  have the same output name. Give one its own `output:`, or delete that video to replace it.
+- *`interview.mp4 is a file this project uses; rendering would overwrite it`*: the film (or its SRT,
+  chapter list, thumbnail, sound) has the name of a file the config names. Change `output:` or
+  `output_dir:`. To show the film's own earlier version, copy it to `assets/` and name the copy.
+- *`another run of vidgen (process 1234) is writing the renders in build/preview/`* (or `the
+  narration in audio/`, `the pictures in assets/generated/`): an earlier `render`, `storyboard`,
+  `lint`, `tts` or `imagegen` still runs. Wait for it to finish, or stop that process, then run the command again. Do not delete `build/.locks/`.
+- *`... may have been billed: check your usage with OpenAI ...`* (or ElevenLabs, OpenRouter): the paid
+  service got the request, but no answer came back. Look at the usage page of your account there,
+  then run the command again (after `--force`, the command the message prints): it pays for that
+  request again.
+- *`The paid reply ($0.040 reported) is kept in .../.received/<key>.json`* (`vidgen imagegen`,
+  `generate sheets`, `generate frames`): the reply cannot be used as asked, and no run pays for that
+  picture again by itself. Do what the first line of the error says (`add format: svg ...`), or
+  delete the file to pay for a new picture. (`The paid picture is kept in ...`: run again, free.)
 - *`ffmpeg not found`*: install it and open a new terminal.
 - *`ffmpeg X.Y is too old`*: install ffmpeg 4.4 or newer.

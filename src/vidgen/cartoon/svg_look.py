@@ -6,8 +6,8 @@ by element ids:
 - ``id="<part>"`` (a :data:`~vidgen.cartoon.character.PART_NAMES` name: ``head``, ``mouth``,
   ``arm_left``, ...) is that part's rest shape; ``id="<part>_<shape>"`` (``mouth_A``,
   ``eyes_closed``, ``arm_left_up``) is another shape of the part, usually hidden in the file
-  (``display="none"``). The rest shape of ``eyes`` is called ``open`` and that of ``mouth``
-  ``smile``, as on generated characters; other rest shapes are called ``rest``.
+  (``display="none"`` or ``visibility="hidden"``). The rest shape of ``eyes`` is called ``open``
+  and that of ``mouth`` ``smile``, as on generated characters; other rest shapes are called ``rest``.
 - An element with a part id takes everything inside it, except elements with another part's id
   (so ``eyes`` may sit inside ``head``); ``<part>_...`` ids inside the part's own element are
   just pieces of it. Shapes outside every named part belong to ``body``; shapes hidden in the

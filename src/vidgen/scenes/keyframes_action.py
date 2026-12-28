@@ -142,7 +142,10 @@ class Keyframes(_Keyed):
 
     def _seconds(self, scene: NarratedScene) -> list[float]:
         beat = scene.current_beat
-        beat_seconds = scene.beat_duration(beat) if beat is not None else 0.0
+        beat_seconds = 0.0
+        if beat is not None:
+            window = scene.beat_window(beat)
+            beat_seconds = scene.beat_duration(beat) if window.joined else window.body   # the whole line, also under the next one
         return [key_seconds(key.t, beat_seconds) for key in self.options.keys]
 
     def run_time_for(self, scene: NarratedScene, targets: list[Target]) -> float | None:

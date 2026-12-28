@@ -157,6 +157,11 @@ def explain(exc: BaseException, lang: str | None, device: str) -> str:
         if "espeak" in missing or "phonemizer" in missing:
             return espeak_message(lang, detail)
         return f"{install_message()} ({detail})"
+    if isinstance(exc, AttributeError) and "torch.jit" in text:
+        return (
+            "PyTorch 2.16 and later removed torch.jit.script, which Kokoro's English needs: "
+            f'run `python -m pip install "torch<2.16"` in this environment ({detail})'
+        )
     if "espeak" in text:
         return espeak_message(lang, detail)
     if "cuda" in text and device != "cpu":

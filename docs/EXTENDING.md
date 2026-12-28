@@ -91,7 +91,8 @@ Timing rules:
 - `with self.narrate(beat) as d:` starts the beat's audio, and when the block ends waits until
   `d + narration.pad` seconds have passed. If your animations take longer, nothing is cut.
 - `for beat, d in self.narrate_all():` narrates every beat in order.
-- Without audio (before `vidgen tts`), `d` is estimated from the word count.
+- Without audio (before `vidgen tts`), `d` is estimated from the word count. With `narration.pad_from: speech`
+  it ends with the speech, without the silence at the MP3's end.
 - A **silent scene** (no beats, `duration: 3` in the config) is held to its duration
   automatically; `self.hold()` holds earlier.
 - If you override `tear_down`, call `super().tear_down()`.
@@ -111,7 +112,8 @@ Theme sizes are in Manim font points, so text has the same size relative to the 
 both orientations; wide content needs to wrap, stack or scale in portrait.
 
 Params errors are reported with their config path, e.g.
-`scenes[2].params.values.x: Input should be a valid number`. Unknown keys are errors.
+`scenes[2].params.values[0]: Input should be a valid number, unable to parse string as a number; got 'many'`.
+Unknown keys are errors.
 `@scene` always takes the name in parentheses: `@scene("big_number")`.
 
 ## 2. Building blocks: params, layout, timing, validation
@@ -348,13 +350,18 @@ Params can nest: use another `SceneParams` class as a field type (also in lists)
 are checked inside nested models too, and `vidgen list-scenes` prints the nested fields. A nested
 model that also takes a shorthand (the built-in `bullets` items are a string or `{text, icon}`:
 a `model_validator(mode="before")` turns the string into `{text: ...}`) sets `also_accepts =
-(str,)` on the class, so `list-scenes` shows `list[str | BulletItem]`.
+(str,)` on the class, so `list-scenes` shows `list[str | BulletItem]`. NaN and infinity are
+errors in every number; a model that needs them sets `model_config = {"allow_inf_nan": True}`
+(for its own fields; nested models set their own).
 
 **Text to translate.** A param shown on screen as text is typed `TranslatableStr` (`title:
 TranslatableStr = ""`, `labels: list[TranslatableStr]`, `TranslatableStr | None`, or as a mapping
 key: `dict[TranslatableStr, list[float]]`): `vidgen translate-template` lists it and a
 translation file replaces it (docs/CONFIG.md "Languages and translations"); ids, paths, colours,
-number formats, code and LaTeX stay `str`. A param that names such a text (a `highlight` by
+number formats, code and LaTeX stay `str`. A text that `fit_text` draws on its own is better typed
+`TranslatableWords`: a value of only spaces is then `""` (skip it with `if p.note:`), or fails
+`vidgen validate` with `Field(min_length=1)`; as `TranslatableStr` it stops the render. In a list write
+`list[Annotated[TranslatableWords, Field(min_length=1)]]`. A param that names such a text (a `highlight` by
 label) is typed `TextRef`: it follows the text's translation, as do action targets
 `kind:<text>`. A nested model's shorthand that holds text says so with the class attribute
 `text_shorthand`, keyed by the raw value's type: `{str: "text"}` (the string is the text, like a
@@ -382,8 +389,9 @@ params:
 ```
 
 **Project-aware checks.** Override the classmethod `validate_project(params, project)` for
-checks a `Params` model cannot do (a file exists, a data file parses...). It runs in `vidgen
-validate` after the params validated; return one message per problem, starting with the param
+checks a `Params` model cannot do (a file exists, a data file parses...). It runs after the params
+validated, in `vidgen validate` and before `vidgen render`, `storyboard` or `lint` draws the scene (a
+problem stops them before any scene is drawn; keep it fast); return one message per problem, starting with the param
 name. Messages are reported as `scenes[i].params.<message>` (in `vidgen validate --json`, the
 part before the first `: ` becomes the problem's `location`, e.g. `scenes[2].params.data`). Log warnings with `logging` (they
 are printed as `warning: ...`). Repeat the check in `construct()` if rendering cannot work
@@ -417,7 +425,10 @@ away, given to someone not next to the giver, a seat taken, a walk of a characte
   the video's [host](CONFIG.md#a-host-beside-any-scene-host) (a cartoon character beside the
   content, `self.host`) take, so lay out in it, not on the frame's centre. A scene type that
   fills the frame itself (a full-frame design, its own characters) sets the class attribute
-  `takes_host = False` (as `stage` and `card` do); it then gets no host. A type that draws its
+  `takes_host = False` (as `stage` and `card` do); it then gets no host. A type that covers the
+  whole frame overrides the classmethod `takes_backdrop(params)` (validated params) to return
+  `False`, always or for the params that make it do so; the video's
+  [`backdrop:`](CONFIG.md#a-picture-behind-any-scene-backdrop) then skips the scene. A type that draws its
   frames with a web page in headless Chromium sets `drawn_in_browser = True` (`web` and `3d` do,
   and their subclasses inherit it): `vidgen gallery` shows it in the web gallery (`web/`).
 - `self.region(name)` (or `region(name, area=None)`; `area` is a `Region` or another region's
@@ -503,7 +514,8 @@ part alone (`FadeIn(group[0])`) adds that part by itself and dissolves the group
 - `fit_text(text, max_width, max_height=None, size="body", color="text", weight=NORMAL,
   align="center", highlights={"77%": "highlight"}, squeeze=1.0, font=None, ...)` — wraps by
   measured width, lowers the font size (down to `min_size`) until the block fits `max_height`,
-  then scales down if still needed. Returns a Manim `Paragraph` (one submobject per line).
+  then scales down if still needed. A word wider than `max_width` lowers the size of the whole text
+  until the word fits, even below `min_size`. Returns a Manim `Paragraph` (one submobject per line).
   `font` defaults to the theme font; pass `role="heading"` (or any font role; the same as
   `font=self.theme.font_for("heading")`) so your scene follows the theme's font roles like the
   built-ins (docs/CONFIG.md "Fonts"). `self.text`, `self.markup`, `T`, `MT` and
@@ -511,29 +523,65 @@ part alone (`FadeIn(group[0])`) adds that part by itself and dissolves the group
   bundled families (Inter, Source Serif 4, JetBrains Mono NL) are registered before any scene
   code runs, so `self.text("x", font="Source Serif 4")` works without an installed font.
   `balance=True` evens out wrapped lines (the narrowest width with as many lines: no lone last
-  word), as the `timeline` scene's event texts do.
+  word), as the `timeline` scene's event texts do. `rich=True` (also in `measure_text` and
+  `fit_marked_text`) draws `$formula$`, `` `code` `` and `**bold**`
+  ([the rules](CONFIG.md#formulas-code-and-bold-inside-text)). Name the params you draw so in the class
+  attribute `inline_marks = ("heading", "items")`, also those whose marks your own code draws:
+  `vidgen validate` warns that marks in the others are drawn as written.
 - `measure_text(text, max_width, size=..., weight=..., role=..., balance=False)` — how
   `fit_text` would wrap the text, without building it: `TextMeasure(lines, width, height,
   fits)` (`fits` is false when a word is wider than the width). Cheap, so a layout can try many
   sizes or widths and build only the one it keeps; estimates are a few percent short, so
   measure a little narrower (x0.97) and check the built result.
+- `widest_piece(text, size=..., weight=..., rich=...)` — the width a box needs so that no word, formula or
+  piece of code is broken or makes `fit_text` shrink the text.
+- `fit_marked_text(text, spans, max_width, max_height, ...)` — `fit_text` that also says where some
+  words end up: `(block, font size, boxes)`, one group of invisible rectangles per `(start, end)` span,
+  a rectangle per line (what `excerpt` draws its marks from). With `glyphs=True` the groups hold the
+  block's own letters instead, to recolour or fade in place, and spans may overlap (`text_card`'s key
+  words and sentences). `whole_word_pattern(words)` is a regex
+  that finds them; `reads_right_to_left(text)` tells the direction.
 - `shrink_to_fit(mobject, max_width, max_height)` — scale down only, never up.
+- `with text_canvas(lines, size):` — build a long `Text`, `Paragraph` or `Code` of your own in it:
+  Manim leaves out letters that do not fit the output's pixel size (`fit_text` does this by itself).
 - `wrap_lines(text, max_chars)`, `normalize_text(text)` — pure helpers.
-- `nice_ticks(lo, hi, max_ticks)`, `auto_format(values)`, `format_value(v, fmt, unit)`,
-  `check_format(fmt)` — chart axes and labels without LaTeX (the chart helpers below build on
-  them).
+- `prose_text(text)` — `text` with its [emoji](CONFIG.md#emoji-in-on-screen-text) as symbols or left out;
+  `T`, `MT` and `fit_text` apply it, a direct `Text(...)` needs it. `drawable_text(text)` keeps one
+  character per emoji for listings, and returns the (line, emoji) of each drawn as □ too.
+- `plain_text(text)` — `text` as `rich=True` draws it, without its marks and with formulas as characters
+  (`πr²`): the `spans` of a rich `fit_marked_text` are places in `normalize_text(prose_text(plain_text(text)))`.
+  `masked=True` puts letters for code and formulas, to find sentences or words in the rest.
+- `nice_ticks(lo, hi, max_ticks)`, `auto_format(values, max_decimals=None)`,
+  `honest_format(values, unlabelled=(), years=False, exact=True)` (value labels: up to 4 decimals where these show every value as
+  written (not with `exact=False`), else 2, or more so that none reads as a false 0 or like a different value; with `years=True` whole numbers that all lie in 1000–2100 have no thousands separator; `format_value`
+  writes a value too small for this format as a power of ten, `3 × 10⁻⁵`, which `str(fmt)` turns off; `honest_decimals` is the count alone, `exact_decimals(values, most=4)` the count that shows every value exactly, or `None`), `format_value(v, fmt, unit, marks=None)`,
+  `minus_first(text)` (`$-5` → `-$5`; `format_value` applies it),
+  `check_format(fmt)` — chart axes and labels without LaTeX (the chart helpers below build on them).
+  `format_value`, `tick_texts`, `short_number`, `LinearFit`, `counter` and the `plotcore` axes and readouts write a number with the
+  [marks of the video](CONFIG.md#number-marks-number_marks) (`1.234,5` in German; English outside a scene). Pass
+  `marks=ENGLISH_MARKS` where your code reads the text again or uses it in a target name. A scene
+  that writes other numbers with f-strings passes each through `localized_number(f"{v:,.1f}")` (the number alone, not
+  the text around it), or a value through `marked_number(v)` into a user's `str.format` pattern; `localized_formula(text)`
+  changes the decimal marks in a formula (`max(0,5; x)`). Or it sets `local_numbers = False` on its class: then all its numbers are English.
+- `refuse_changed_number(value, where="", *, field="text")` — for a `mode="before"` validator: a
+  `ValueError` for an unquoted `10:30` (YAML reads 630) or `02134` (1116); numbers written plainly
+  pass. The message says to put it in quotes, for a param that takes text or a number and draws it as
+  written. For a param that takes only numbers give `field="number"`, or `field="whole"` for whole
+  numbers: the message then says to write the number.
 
 **Graphs.** `layered_layout(nodes, edges, direction="LR", layer_gap=1.0, node_gap=0.5,
 routing="straight")` places a directed graph in layers (what the `diagram` scene draws with):
 `nodes` are ids or `GraphNode(id, width, height, shape)` (`shape` `box`, `ellipse`,
 `diamond` or `stadium`: the outline edges are clipped to), `edges` are `(source, target)` pairs
 or `GraphEdge(source, target, label=(w, h))` (room for a label is kept in the gap next to the
-source). It returns a `GraphLayout`: `nodes[id]` → `NodePlace(x, y, width, height, layer,
-order)` centred on the origin (y up), `edges` → `EdgeRoute(source, target, points, reversed,
+source; labels that would cover each other move along their routes). It returns a
+`GraphLayout`: `nodes[id]` → `NodePlace(x, y, width, height, layer, order)` centred on the origin (y up), `edges` → `EdgeRoute(source, target, points, reversed,
 label_at)` in input order (`points` run from the source's outline to the target's; `reversed`
 marks an edge that closes a cycle and runs backwards), `layers`, `width`, `height` and
 `crossings`. `direction="TB"` stacks the layers top to bottom; `routing="orthogonal"` gives
-right-angled routes. Pure Python and deterministic; unknown ids and self-loops raise
+right-angled routes. If you draw the straight routes as smooth curves, pass `curved=True` and use
+the Bézier control points `layout.curve_controls(a, b)` between neighbouring points of a route: the
+labels then lie on these curves. Pure Python and deterministic; unknown ids and self-loops raise
 `VidgenError`. Draw the routes however your scene likes:
 
 ```python
@@ -551,11 +599,13 @@ scales like them (docs/CONFIG.md "Charts: common to all chart types"):
   self.safe_area.below(title, gap=0.45)`. `chart_caption(text, area)` sits at the bottom of
   `area` (then `area.above(caption, gap=0.3)`).
 - `value_axis(values, lo=None, hi=None, max_ticks=6, log=False, fmt=None, unit="", title="",
-  include_zero=False)` → a `ChartAxis(lo, hi, ticks, labels, log, title)` with round ticks
+  include_zero=False, years=False)` → a `ChartAxis(lo, hi, ticks, labels, log, title, uneven)` with round ticks
   (`axis_ticks(lo, hi, max_ticks, log=)`; decades on a log axis) and their labels
-  (`tick_texts(ticks, fmt, unit, log=)`: shared decimals, `20k` / `3.4M` from 10 000 on,
+  (`tick_texts(ticks, fmt, unit, log=, years=, marks=)`: shared decimals, enough for the step (`0.025`), `20k` / `3.4M` from 10 000 on,
+  with `years=True` `2015` instead of `2,015` when all ticks lie in 1000–2100,
   `short_number(v)`). Build a `ChartAxis` yourself for other ticks (categories: positions 0..n-1
-  with their names as labels).
+  with their names as labels; ticks at irregular distances, such as dates: `uneven=True` leaves
+  out colliding labels one by one instead of every k-th).
 - `chart_axes(area, x, y, size="caption", grid="y"|"x"|"both"|"none", lines="x"|"xy",
   right=0, top=0, tick_width=0)` → `ChartAxes`: tick labels left and below, axis titles, dashed gridlines,
   axis lines, colliding labels thinned; `axes.plot` (the data `Region`), `axes.point(x, y)`,
@@ -570,13 +620,14 @@ scales like them (docs/CONFIG.md "Charts: common to all chart types"):
   and returns `(legend, centre)`, or `(legend, None)` when you must put it above the plot.
   `legend_spot(size, plot, points)` is the corner search alone.
 - `chart_marker(kind, radius, color)` (`CHART_MARKERS`: circle, square, triangle, diamond) and
-  `linear_fit(xs, ys)` → `LinearFit(slope, intercept, r2)` (callable; `.equation()`).
+  `linear_fit(xs, ys)` → `LinearFit(slope, intercept, r2)` (callable; `.equation()`, `.r2_text()`).
 - `color_scale(values, kind="sequential"|"diverging", color="primary", low_color="primary",
   high_color="accent", center=0, lo=None, hi=None)` → a `ColorScale`: `scale(v)` is the hex
   colour of a value (interpolated in OKLab between theme colours; sequential from a faint tint
   of `color` to `color`, diverging symmetric around `center`), `scale.at(fraction)`,
   `scale.fraction(v)`. `color_bar(scale, length, vertical=True, title="", fmt=None, unit="")`
-  draws it as a legend (gradient, round ticks, labels at a readable size). Write text on a
+  draws it as a legend (gradient, round ticks, labels at a readable size; `≤` / `≥` at an end
+  that clamps values: `scale.clamps_low`, `scale.clamps_high`). Write text on a
   filled shape with `text_color_on(fill)` (the theme's text or background colour, whichever
   reaches 4.5:1; else white / black) and predict a faded fill with `mix_colors(fill,
   theme.background, opacity)`.
@@ -602,7 +653,9 @@ coordinates `[x, y]` / `[x, y, w, h]` (top-left corner and size) relative to `wi
 any mobject, a region; default: the frame), as fractions 0–1 or, with `units="px"`, pixels of an
 image (`callout_area(area, within, units=)` does the conversion and returns a `Region`):
 - `callout_box(area, label="")`, `callout_circle(area, label="")` — a rounded frame / an ellipse
-  around the area (`padding`), the label as a tag on its edge.
+  around the area (`padding`), the label as a tag on its edge; where that would cover a box of
+  `avoid`, in free space with a line to the mark (`label_blocked` is true when nothing is free;
+  `callout_spotlight` does the same).
 - `callout_arrow(area, label="", curved=False, prefer_off=None)` — the label placed away from the
   area (`label_spot`: eight directions, inside `bounds`, clear of `avoid`, preferably off
   `prefer_off`; also `clearance=` (soft room from `avoid`), `rivals=` (boxes it must not stand
@@ -619,7 +672,7 @@ image (`callout_area(area, within, units=)` does the conversion and returns a `R
 - `callout(kind, area, label, **options)` picks the helper by name (`CALLOUT_KINDS`).
 
 All take `color` (theme token), `label_size`, `side` (`auto`, `top`, `bottom`, `left`, `right`),
-`bounds` (default: the safe area), `avoid` (regions to keep labels off: pass the `extent()` of the
+`bounds` (default: the safe area), `avoid` (regions to keep labels off: pass the `boxes()` of the
 callouts already placed) and `scale` (build smaller for a camera zoomed in by `1 / scale`). Each
 returns a `Callout` (a `Group`: `.mark`, `.tag`, `.area`, `.kind`); `callout.draw()` gives the
 animations that bring it on screen (mark, then label), to play together.
@@ -633,7 +686,7 @@ class Annotated(NarratedScene):
         boxes = VGroup(*[Square(1.2).set_fill(self.theme.color("primary"), 0.6) for _ in range(3)]).arrange(RIGHT, buff=0.8)
         place(boxes, self.region("body"), fit="none")
         middle = callout_box(boxes[1], "The middle one")
-        corner = callout_arrow([0.85, 0.8], "A point of the frame", avoid=[middle.extent()])
+        corner = callout_arrow([0.85, 0.8], "A point of the frame", avoid=middle.boxes())
         self.reveal([FadeIn(boxes), middle.draw(), corner.draw()])
         self.finish()
 ```
@@ -641,7 +694,7 @@ class Annotated(NarratedScene):
 **Video clips.** `ClipMobject(path, timing)` is an image whose picture is a video file's frame at
 the scene's current time (the `video_clip` scene uses it). `ClipTiming(start, end, speed=1.0,
 loop=False)` says which seconds of the file play and how (`probe_clip(path)` gives a
-`ClipInfo`: size, fps, duration, audio; `fit_speed(span, window)` a speed that fits a span into a
+`ClipInfo`: size, fps, duration, audio, hdr; `fit_speed(span, window)` a speed that fits a span into a
 window). Size it like any mobject — `fit_box(width, height, "contain" | "cover")` fits or fills a
 box (cover crops the picture, `clip.crop`) — call `set_resolution(scale)` when the camera will
 zoom in, then `play(self)` to start it on the scene's clock (it runs through plays and waits; a
@@ -668,6 +721,11 @@ class ClipAndNote(NarratedScene):
         self.clip.close()
         super().tear_down()
 ```
+
+**Hidden areas.** A scene that shows a picture file can offer `redact:` as the built-ins do
+([areas](CONFIG.md#redacted-areas-redact)): a param `redact: list[Redaction] = []`,
+`redact_picture(pixels, redact, units="fraction")` for the RGBA array with the areas hidden, and in
+`validate_project` the messages of `redact_problems(redact, units, (width, height))`.
 
 **Maps.** The bundled world map (Natural Earth 1:110m countries, the data behind the `map`
 scene) is open to project scenes. `find_country(name)` looks a country up by ISO code, name or
@@ -811,8 +869,9 @@ in a scene type that takes a host returns `super().auto_actions(project, spec, p
 own. What the host points at and reacts to comes from the class method `reveal_steps(cls,
 params)`: one `RevealStep(focus, result=None)` per step the scene passes to `self.reveal(...)`,
 `focus` a target name of the scene and `result` `"rise"`, `"fall"`, `"error"` or `None`
-(`value_trend(values)` and `has_error_text(lines)` decide the built-ins'); the default returns
-none, and the host then only looks at written highlights.
+(`value_trend(values)` and `has_error_text(lines)` decide the built-ins'); mark the steps you
+pass as `closing` with `RevealStep(..., closing=True)`. The default returns none, and the host
+then only looks at written highlights.
 
 ```python
 @classmethod
@@ -822,11 +881,27 @@ def reveal_steps(cls, params):
 
 **Timing.** Beat-driven reveals without arithmetic:
 - `self.reveal(steps)` narrates the whole scene: step *i* at beat *i*; more steps than beats are
-  spread evenly (`distribute(n_steps, n_beats)` gives the plan), extra beats hold. A step is an
+  spread evenly (`distribute(n_steps, n_beats, closing=0)` gives the plan), extra beats hold.
+  In a [cut](CONFIG.md#cuts-and-shorts-cut-shorts) each kept beat plays its own steps of the full
+  video, with the earlier ones on screen from its first frame. `intro=step` plays a step before the
+  first beat's others.
+  When the last steps show no new item (a highlight, a verdict), pass their number,
+  `self.reveal(steps, closing=1)`: with as many beats as items, every item keeps its beat and
+  the closing steps share the last one. A beat's `reveals: N`
+  ([CONFIG.md](CONFIG.md#which-beat-shows-what-reveals)) changes the plan; when it leaves the first
+  beat no step and you pass no `intro`, that beat plays the entrance of your target `heading` or
+  `title` (so build that part of your first step with `self.entrance(...)`, which never plays twice).
+  A step is an
   animation, a list of animations played together, or a callable returning them (built when it
   plays — use this when a step depends on what happened before).
 - `self.play_steps(d, steps, fraction=0.7, cap=1.2)` spreads steps over `d` seconds; each
   animation lasts `min(cap, fraction * slot)`, so a beat is never stretched by its animations.
+- A `construct` that loops over the beats itself takes its plan from `self.step_plan(n_steps)`, not
+  `distribute`, so that cuts work: `plan[i].settled` are the steps to put on screen at once with
+  `self.settle_steps(...)`, `plan[i].own` those to play in beat `i`. `self.full_beats` is the number
+  of beats in the full video.
+- A type that uses neither `reveal` nor `step_plan` cannot follow a beat's `reveals`: set the class
+  attribute `takes_reveals = False`, and `vidgen validate` refuses the key (else the render warns).
 - `self.timeline()` is `narrate_all()` that also works for silent scenes (yields `(index, d)`;
   a silent scene yields one step of its `duration`).
 - When the next beat has `overlap` or `interrupt`, `narrate` yields the time
@@ -868,7 +943,10 @@ def reveal_steps(cls, params):
   capture object, or `None` (internal: schu-video-generator's own tools attach to it). Check your scene
   with `vidgen storyboard --scene ID` (add `--variant vertical` for 9:16): it shows those
   stills with their narration. Its reuse of stills tracks the `.py` files of your extension
-  folders and `assets/`; if your scene reads other files, use `--force` after changing them.
+  folders, `assets/`, every file the scene's params name (a path relative to the project
+  folder) and the project files your scene's code opened with Python in its last render
+  (`open`, `read_text`, `numpy.loadtxt`...). Use `--force` after adding a file to a folder your code
+  lists, or changing one that only a database, another program or a native library opens.
 - The same frames are described in `build/.../layout/<scene>.json` (docs/CONFIG.md "Layout
   dump"), the input of `vidgen lint --scene ID` (docs/CONFIG.md "Lint"): run it on new scene
   types at 16:9 and `--variant vertical`. It checks the end of each beat, so a beat should end
@@ -1024,16 +1102,20 @@ Event data:
 
 | event         | `ctx.data` keys |
 |---------------|-----------------|
-| `pre_tts`     | `beats` (list of beat ids about to be generated; remove ids to skip them), `audio_dir`, `force`, `dry_run` |
-| `post_tts`    | `generated` (beat ids written, in order), `audio_dir` |
+| `pre_tts`     | `beats` (list of beat ids about to be generated; remove ids to skip them), `audio_dir`, `force`, `dry_run`; before a real run with a limit of characters (`--max-chars`) also dispatched with `dry_run` true |
+| `post_tts`    | `generated` (beat ids written, in order), `audio_dir`; an MP3 the hook changes in place still counts as vidgen's, not as the author's recording |
 | `pre_render`  | `scenes` (scene ids about to be rendered, config order; remove ids to reuse their existing render), `preview`, `variant`, `no_audio`, `render_dir` |
 | `post_scene`  | `scene_id`, `video` (the scene's MP4, before audio padding), `timings` (the scene's timings dict), `frames` (folder of the scene's stills with `--frames`, else `None`), `preview`, `variant` |
 | `post_render` | `output` (final MP4), `srt`, `timings` (combined timings dict), `timings_file`, `frames_index` (`frames/index.json` with `--frames`, else `None`), `chapters` (the YouTube chapter list `<output>_chapters.txt`, `None` without chapters or with `chapters: {youtube: false}`), `thumbnail` (`<output>_thumbnail.png` when a `thumbnail:` config wrote one, else `None`; the hook runs after it), `preview`, `variant` |
 
 Render hooks run in the `vidgen render` process (not in the per-scene worker processes);
 `post_scene` runs once per scene rendered in this run (not for reused renders).
+What a `post_render` hook changes in `srt`, `<output>_chapters.txt` and the thumbnail that a `thumbnail:`
+config wrote (PNG and JPEG) counts as vidgen's work, not as an edit by hand. When the author edited one of them and it stays, the hook can read it, but what the
+hook changes in it is undone.
 `vidgen storyboard` dispatches `post_scene` for the scenes it renders, but not `pre_render` or
-`post_render` (it does not make a video).
+`post_render` (it does not make a video). `vidgen render --only` dispatches `pre_render` and
+`post_scene`, but not `post_render` (it does not make the film).
 
 ```python
 @hook("pre_tts")
@@ -1087,9 +1169,13 @@ as the built-ins (every built-in scene type, e.g. `bullets`/`bar_chart`, and
   moves it later); `on_fill` lists `(text, shape)` pairs of text written on a filled shape of
   the target (a value on a cell, a label on a plate): `dim` and `highlight` then give the text
   the colour that reads on the shape's new look instead of fading or painting it with the
-  shape. Give backdrops (cards,
-  stripes) a negative `z_index`, and keep them out of the target's `mobject`, so a `fill`
-  highlight lies between them and the text and a `color` highlight does not paint them. When
+  shape. A `color` highlight needs no declaration to keep text readable: a text, number or
+  icon whose centre lies in a shape of at least 0.5 fill opacity in the same target belongs to
+  that plate, which keeps its fill (its outline and text take the colour) when the colour
+  contrasts 4.5:1 or more with it, and is treated as `on_fill` otherwise. List a shape in
+  `on_fill` when a highlight should always paint it (a cell, a bar, a slice) and for `dim`.
+  Give backdrops (cards, stripes) a negative `z_index`, and keep them out of the target's
+  `mobject`, so a `fill` highlight lies between them and the text. When
   your scene dims a target on its own (as `bullets`' `dim_previous`), set `target.scene_dim =
   factor` (its share of full opacity), so undoing a `dim` action (`until`) keeps that dimming.
 - `labelled(kind, label) -> list[str]` builds the `kind:label` name for a label, or `[]` when
@@ -1176,12 +1262,19 @@ class Checklist(NarratedScene):
 ```
 
 `needs_visible = True` (default) first reveals targets that are not on screen yet;
+`skips_gone_targets = True` (the built-in `highlight`, `dim`, `callout`, `zoom`, `mark_as` and `connect`) leaves
+out targets that were on screen and have left, with a warning, instead of revealing them again (a
+scene type whose view moves back to such a target returns `True` from `returns_to(self, target)`);
 `needs_target = False` allows an action without `target`. `temporary = True` (with
 `reversible`) has the runner play `revert` so that it ends with the beat (or, with `until:`,
-with the beat before that one), like `zoom`; `moves_camera = True` keeps two such actions from
+with the beat before that one), like `zoom`; override `is_temporary()` to choose per use, by an option, and
+`take_over(earlier)` when undoing the action also undoes an earlier one of its type that lasts no longer (two
+zooms go back in one move); `moves_camera = True` keeps two such actions from
 playing at once and starts the action before the others due with it; `after_camera = True` (the built-in `callout`) plays after a camera move due at
 the same moment, so it is built for the new view; `target_options = ("into",)` names options whose values are target names
-(checked by `vidgen validate` like `target`; look them up with `scene.find_targets(name)`).
+(checked by `vidgen validate` like `target`; look them up with `scene.find_targets(name)`);
+`acts_on_target_options = True` (the built-in `connect`) treats those like the target: brought on
+screen first, left out when gone, and passed to `apply` after the targets of `target`.
 `until_next_beat = True` (with `reversible`) undoes the action when the next beat starts unless
 the use gives `until` (the built-in `callout`); override `default_until(later)` (the ids of the
 beats after the action's own) to choose per use, e.g. by an option. `problems()` returns
@@ -1189,7 +1282,9 @@ beats after the action's own) to choose per use, e.g. by an option. `problems()`
 `provides()` the target names the use registers when applied (`scene.target(name, mob)` in
 `apply`), which later actions of the scene may then use — `vidgen validate` checks both.
 `scene_problems(scene_cls, params)` returns the problems that depend on the scene (the built-in
-`pan` checks its `to` with `scene_cls.camera_place(params, to)`).
+`pan` checks its `to` with `scene_cls.camera_place(params, to)`). There
+`match_names(pattern, scene_cls.target_names(params))` gives the target names a name or a `*`/`?`
+pattern selects (the built-in `connect` checks that its ends are two different targets).
 `character_needs()` names the entry of `vidgen.cartoon.cast.ACTION_NEEDS` (`"say"`, `"look_at"`,
 `"emote"`, ...) the use needs of the characters it targets; `vidgen validate` then warns when one
 lacks those parts (the built-in acting actions in `src/vidgen/scenes/acting.py`).
@@ -1250,7 +1345,10 @@ the screen: the scene's camera and fades never touch it. A project adds overlay 
 adds actions: a class registered with `@overlay("name")`, its `Options` (an `OverlayOptions`
 model) being the extra keys of the `overlays:` entry. The built-ins are in
 `src/vidgen/scenes/overlays.py` (`lower_third`, `watermark`), `src/vidgen/scenes/progress.py`
-(`progress_bar`, `chapter_indicator`) and `src/vidgen/scenes/captions.py` (`captions`).
+(`progress_bar`, `chapter_indicator`), `src/vidgen/scenes/captions.py` (`captions`),
+`src/vidgen/scenes/lyrics.py` (`lyrics`), `src/vidgen/scenes/picture_in_picture.py`
+(`picture_in_picture`), `src/vidgen/scenes/side_picture.py` (`side_picture`),
+`src/vidgen/scenes/side_notes.py` (`side_notes`) and `src/vidgen/scenes/cutaways.py` (`cutaways`).
 
 ```python
 # extensions/badge.py
@@ -1316,16 +1414,30 @@ overlays:
   way through a scene's slot, which leaves it out of that scene's render: nothing drawn, nothing
   reserved (the chapter indicator on chapter cards). Default `True`.
 - classmethod `validate_project(options, project, scenes) -> list[str]`: checks `vidgen
-  validate` runs (a file exists, a beat id exists), one `"option: message"` per problem.
-- Class attributes: `layer` (drawing order between overlays, default 0), `lint_skip` (rules not
+  validate` runs (a file exists, a beat id exists), one `"option: message"` per problem (`"option[1]: message"`
+  for an item of a list). `scenes` are all the scenes the overlay is drawn on; with the class attribute
+  `checked_per_scene = True` a scene's own options are checked with that scene only, and the entry's with the others.
+- Class attributes: `layer` (drawing order between overlays, default 0; the built-in `side_picture` and `side_notes` have -2,
+  `cutaways` -1, `hud` 9, `captions` 10, `hook` 11), `covers_frame` (`True` for a picture over the whole frame:
+  transitions blend, move and fade it with the scene, and lint does not judge what is under it), `lint_skip` (rules not
   applied to its objects, e.g. `("contrast",)` for something faint on purpose), `yields`
   (default `False`; `True`: built after the scene's other overlays, with `self.clear_of` = the
   boxes of those that reserve room; in `build`, `free = self.clear_area(area, mobject)` gives the
   area without the boxes the placed mobject comes near — place it again there, as the built-in
   `lower_third` does to move above bottom captions).
 - `default_reserve()`: whether scenes keep clear of it when the entry gives no `reserve`
-  (default `False`; the built-in `captions` say `True` at the top or bottom); `self.reserves` is
+  (default `False`; the built-in `captions` and `lyrics` say `True` at the top or bottom, `picture_in_picture`,
+  `side_picture` and `side_notes` always); `self.reserves` is
   the answer for this entry and scene.
+- `hidden_spans()`: when it hides the scene completely, `(start, end)` in seconds from the scene's start (default
+  none): lint `cutaway_hides` reports the scene's steps in them.
+- `close()`: releases what the overlay holds open (a clip file), after the scene's last frame.
+
+An overlay can draw a clip: `reader = ClipReader(path, (width, height), cover_crop(info.aspect,
+width / height))` (`info`: `probe_clip(path)`) fills a box of that many pixels, and
+`reader.frame(t)` is its RGBA array `t` seconds into the file. Call `reader.close()` in `close()`.
+A picture over the whole frame draws several times faster when `frame_pixels(piece, state)` returns its pixels (frame
+height x width x 4, RGBA, `uint8`; `piece` is 0 for an overlay without `pieces`); `pose` must show the same.
 
 Overlays are composited into each frame as the scene renders, so stills, the layout dump
 (objects with `overlay: <id>`) and `vidgen lint` (`overlay_overlap`) see them; a reserving
@@ -1353,7 +1465,7 @@ scene that shows the narration its own way):
   ElevenLabs alignment (`voice.timestamps`), else estimated within the MP3's speech, else over the
   beat. `estimate_word_times(words, start, end)` is the estimate alone (by `syllables(word)`,
   with pauses after punctuation); `speech_bounds(path)` finds the speech in an audio file;
-  `spoken_words(text)` counts spoken words (numbers, acronyms).
+  `spoken_words(text, language)` counts spoken words (numbers, acronyms).
   With a project `pronunciation:` (docs/CONFIG.md "Pronunciation") or voice sounds (`[laugh]`,
   docs/CONFIG.md "Voice sounds") the MP3 says something else than the written text: pass
   `spoken=project.spoken(beat)` (a `Spoken`: `text`, `spoken`, `replacements`, `word_groups()`;
@@ -1369,7 +1481,8 @@ scene that shows the narration its own way):
   with an example on bad syntax), and `locate_word_anchor(project, scene_id, anchor, beats) ->
   (beat_id, seconds)` finds it in a scene's beats (`beats`: `(id, narration seconds or None)`,
   e.g. from `self.context.scene.beats` as `(b.id, b.end - b.start)`; a `ValueError` naming the
-  beat and the words like it when no beat says it), timed as the captions are.
+  beat and the words like it when no beat says it), timed as the captions are; a word only the
+  source text of a translated beat says keeps its moment there, as a fraction of the line.
 - **One colour per concept** (docs/CONFIG.md "One colour per concept"): text a scene builds with
   `T`, `fit_text` or `readable_text` draws the video's `terms:` in their colours by itself (an
   explicit `t2c` / `highlights` wins where both colour a letter); pass `terms=False` for text on
@@ -1383,7 +1496,10 @@ scene that shows the narration its own way):
   -> MathExpression` parses f(x) as `function_plot` does (whitelisted, never `eval`; a
   `ValueError` naming the problem and its column); `expr(xs)` evaluates a numpy array (`nan`
   where undefined), `expr.at(x)`, `expr.slope(x)`; `known` maps names to earlier
-  `MathExpression`s it may call. `split_definition("f(x) = x^2") -> ("f", "x^2")`,
+  `MathExpression`s it may call. `integral(function, start, end) -> Integral` (`value`, and
+  `problem`: `None`, or why the value cannot be trusted, `grows without bound near x = 0`) takes
+  any function of a numpy array; `slope_problem(expr, x, span)` says why there is no slope at x
+  (`has a corner at x = 0`; `span`: the width of the plot), else `None`. `split_definition("f(x) = x^2") -> ("f", "x^2")`,
   `pretty_expression("x^2")` -> `"x²"` (for a label); `MATH_FUNCTIONS`, `MATH_CONSTANTS` and
   `MATH_NAMES` list what an expression knows.
 - **Geometry marks** (docs/CONFIG.md `function_plot` "Geometry on the plane"), in frame
@@ -1396,16 +1512,28 @@ scene that shows the narration its own way):
   figure), `angle_between(vertex, start, end)` the `(start angle, sweep)` in radians. Draw them on
   a diagram, a picture or your own scene.
 - `caption_cues(text, start, end, *, words=None, widths=None, space=1, max_width=42,
-  max_lines=2, max_words=None, until=None, prefix="", prefix_width=None) -> [CaptionCue(start,
-  end, lines, words, prefix)]`: the text cut at phrase boundaries into cues (`segment_cues`, costs
+  max_lines=2, max_words=None, until=None, prefix="", prefix_width=None,
+  cut=False) -> [CaptionCue(start, end, lines, words, prefix)]`: the text cut at phrase boundaries into cues (`segment_cues`, costs
   by `phrase_break_cost`), each timed from its first word to the next cue — the same cutting as
-  the SRT (widths in characters there, measured with `measure_text` in `captions`). `prefix` (a
-  speaker tag) starts the first cue, glued to the first word, and is not one of its `words`.
+  the SRT (widths in characters there, measured with `timing_unit_width` in `captions`). `widths` and
+  `words` have one entry per item of `timing_units(text)`: the words, and in Chinese and Japanese
+  each character (times: `beat_word_times(..., units=True)`; widths: `timing_unit_width(unit,
+  size=..., weight=...)`). `prefix` (a
+  speaker tag) starts the first cue, glued to the first word, and is not one of its `words`. `cut=True`: the line is
+  cut off at `end` (times of the whole line: pass `beat_word_times` the end from
+  `project.interrupted_lines()`, beat id → full length in seconds), so later cues are left out.
+- **Song lyrics** (docs/CONFIG.md `lyrics`): `SongLyrics(project, file, plan, offset=0)` (`plan`:
+  `self.context.plan`) reads an `.lrc` file for an overlay of your own. Its `window` is the video
+  time `(start, end)` of the scenes the music plays over, its `lines` have `line.text`, `start` and
+  `end` (video seconds), and `word_times(line)` gives a `WordTime` in video seconds per item of
+  `timing_units(line.line.text)`. `SongLyrics.problems(project, file)` is the list for
+  `validate_project`. When `music.start`, `from` or `to` changes, schu-video-generator renders the scenes
+  again only for the built-in `lyrics`; for your own overlay use `vidgen render --force`.
 - **Language** (docs/CONFIG.md "Languages and translations"): pass `language=
   project.config.language` to `caption_cues`, `segment_cues`, `phrase_break_cost`,
   `beat_word_times`, `estimate_word_times` and `syllables(word, language)` to cut and time a
   text by its language's rules; `language_rules(tag)` gives them (`LanguageRules`: word lists,
-  `abbreviations` whose period does not end a sentence, `words_per_second` range, `iso639_2`,
+  `abbreviations` whose period does not end a sentence, the `titles` among them, `pronouns`, `words_per_second` range, `iso639_2`,
   `known`). `None` means the English rules.
 - **Speakers** (docs/CONFIG.md "Multiple voices"): `project.voice_names()` (beat id → voice name,
   `None` for the base voice), `project.beat_voice(beat_id)` (its effective `VoiceConfig`),

@@ -11,7 +11,8 @@ entry for a term the voice gets wrong, regenerating a beat that lost words...).
   differences grouped into :class:`Edit` objects covering whole written words. A difference
   that disappears when the words are joined (``over parameterized`` / ``overparameterized``)
   or when the STT wrote the term as written (``K-Phi-3`` for a beat that says ``kay fye three``)
-  is not an error.
+  is not an error. Chinese and Japanese are compared by character: their written and spoken
+  "words" here are the :func:`~vidgen.text_units.timing_units` of the text.
 - Transcripts are cached in ``build/readback/<key>.json``, keyed by the MP3's content and the
   STT settings (:func:`vidgen.stt.stt_settings`): a beat is transcribed again only when its audio
   or the settings change. The ``readback`` lint rule reads only this cache.
@@ -36,6 +37,7 @@ from vidgen.config import UnclearSpeechRule
 from vidgen.errors import VidgenError
 from vidgen.fileio import write_text_atomic
 from vidgen.stt import STTProvider, Transcript, stt_settings
+from vidgen.text_units import CJK_CHAR, CJK_LETTER, timing_units, word_spans
 from vidgen.textnorm import Token, normalize_text, normalize_words
 from vidgen.voicesounds import heard_sound_words
 
@@ -170,8 +172,8 @@ class BeatReadback:
     """The comparison of one beat's text with what its MP3 says. ``transcript`` is what was
     heard; ``heard_spoken`` maps each heard word that was compared (index into
     :meth:`Transcript.word_texts`; voice sounds' words are left out) to the spoken word it was
-    aligned with (``None``: an extra word); ``flags`` the words to check
-    (:mod:`vidgen.speech_flags`, filled by :func:`run_readback`)."""
+    aligned with (the first of several; ``None``: an extra word) and ``heard_last`` to the last
+    one; ``flags`` the words to check (:mod:`vidgen.speech_flags`, filled by :func:`run_readback`)."""
 
     scene: str
     beat: str
@@ -188,6 +190,7 @@ class BeatReadback:
     suggestions: list[str] = field(default_factory=list)
     transcript: Transcript | None = field(default=None, repr=False)
     heard_spoken: dict[int, int | None] = field(default_factory=dict, repr=False)
+    heard_last: dict[int, int] = field(default_factory=dict, repr=False)
     flags: list[Any] = field(default_factory=list)
 
     @property
@@ -217,8 +220,14 @@ class BeatReadback:
 
 
 #: Punctuation stripped from the ends of a written word.
-EDGE_CHARS = ".,;:!?\"'()[]{}…“”‘’«»¿¡"
-_SENTENCE_END = re.compile(r"[.!?…:][\"'”’)\]]*$")
+EDGE_CHARS = ".,;:!?\"'()[]{}…“”‘’«»¿¡。，、！？：；「」『』（）《》〈〉【】"
+_SENTENCE_END = re.compile(r"[.!?…:。！？：][\"'”’)\]」』）]*$")
+_SPACE_BETWEEN_CJK = re.compile(f"(?<={CJK_CHAR.pattern}) (?={CJK_CHAR.pattern})")
+
+
+def joined(words: Iterable[str]) -> str:
+    """``words`` with spaces between them, but not between Chinese or Japanese characters."""
+    return _SPACE_BETWEEN_CJK.sub("", " ".join(words))
 
 
 def term_core(word: str) -> str:
@@ -233,9 +242,10 @@ def term_core(word: str) -> str:
 def hard_term(words: Sequence[str], index: int) -> bool:
     """Whether written word ``index`` is the kind of term a voice may say wrongly and a
     pronunciation entry can fix: one with a digit, two capitals (``GPU``, ``LaMini``), a letter
-    outside ASCII (``João``), or a capitalised word inside a sentence (a name)."""
+    outside ASCII (``João``), or a capitalised word inside a sentence (a name). Never a Chinese or
+    Japanese character: alone it is no term."""
     core = term_core(words[index])
-    if not core or not any(ch.isalnum() for ch in core):
+    if not any(ch.isalnum() for ch in core) or CJK_LETTER.search(core):
         return False
     if any(ch.isdigit() for ch in core) or sum(ch.isupper() for ch in core) >= 2:
         return True
@@ -248,7 +258,7 @@ def hard_term(words: Sequence[str], index: int) -> bool:
 def _audio_tags(spoken: Spoken, spoken_words: Sequence[str]) -> set[int]:
     """Indices of the spoken words that are audio tags no written word says (an ElevenLabs v3
     ``[excited]`` or ``[laughs]`` inserted before or between words): never heard as words."""
-    claimed = {s for group in spoken.word_groups() for s in group}
+    claimed = {s for group in spoken.word_groups(units=True) for s in group}
     return {i for i, word in enumerate(spoken_words) if i not in claimed and re.fullmatch(r"\[[^\[\]]+\]", word)}
 
 
@@ -256,7 +266,7 @@ def written_owner(spoken: Spoken, count: int) -> list[int]:
     """Spoken word index -> the written word it says (the nearest earlier one for a word no
     written word claims)."""
     owner = [-1] * count
-    for w, group in enumerate(spoken.word_groups()):
+    for w, group in enumerate(spoken.word_groups(units=True)):
         for s in group:
             if 0 <= s < count and owner[s] == -1:
                 owner[s] = w
@@ -271,11 +281,27 @@ def written_owner(spoken: Spoken, count: int) -> list[int]:
 def entries_by_word(spoken: Spoken) -> dict[int, str]:
     """Written word index -> the pronunciation entry replaced in it."""
     out: dict[int, str] = {}
-    for w, match in enumerate(re.finditer(r"\S+", spoken.text)):
+    for w, (start, end) in enumerate(word_spans(spoken.text, units=True)):
         for r in spoken.replacements:
-            if r.start < match.end() and r.end > match.start():
+            if r.start < end and r.end > start:
                 out.setdefault(w, r.term)
     return out
+
+
+def written_text(spoken: Spoken, first: int, last: int) -> str:
+    """The written words ``first`` to ``last`` as they stand in the text, without edge punctuation;
+    a Chinese or Japanese term that a pronunciation entry replaces is given whole."""
+    spans = word_spans(spoken.text, units=True)
+    start, end = spans[first][0], spans[last][1]
+    for r in spoken.replacements:
+        if r.start < end < r.end and CJK_LETTER.search(spoken.text, r.start, r.end):
+            end = r.end
+    return _phrase(spoken.text[start:end])
+
+
+def _phrase(text: str) -> str:
+    """``text`` with single spaces and without edge punctuation."""
+    return " ".join(text.split()).strip(EDGE_CHARS)
 
 
 def entry_hint(spoken: Spoken, term: str, problem: str) -> str:
@@ -332,8 +358,8 @@ def compare_beat(
     docstring), each with a suggestion. Heard words in ``skip_heard`` (normalised: what a
     transcript shows for the beat's voice sounds, ``ha``, ``hmm``) that the text does not say are
     left out."""
-    written_words = spoken.text.split()
-    spoken_words = spoken.spoken.split()
+    written_words = timing_units(spoken.text)
+    spoken_words = timing_units(spoken.spoken)
     tags = _audio_tags(spoken, spoken_words)
     ref = [t for t in normalize_words(spoken_words, language) if t.source not in tags]
     heard_words = transcript.word_texts()
@@ -368,7 +394,7 @@ def compare_beat(
                 break
             end = nxt
         block = ops[k:end]
-        edit = _edit(block, ref, hyp, written_words, spoken_words, owner, word_of[k], word_of[end - 1], times, entries, spoken, language)
+        edit = _edit(block, ref, hyp, written_words, owner, word_of[k], word_of[end - 1], times, entries, spoken, language)
         if edit is not None:
             edits.append(edit)
             for op in block:
@@ -380,11 +406,14 @@ def compare_beat(
                     counts["insertions"] += 1
         k = end
     heard_spoken: dict[int, int | None] = {}
+    heard_last: dict[int, int] = {}
     for op in ops:
         if op.hyp is not None:
             heard_spoken.setdefault(hyp[op.hyp].source, None if op.ref is None else ref[op.ref].source)
+            if op.ref is not None:
+                heard_last[hyp[op.hyp].source] = ref[op.ref].source
     result = BeatReadback(scene, beat, spoken.text, spoken.spoken, transcript.text, len(ref), sum(counts.values()), counts, edits)
-    result.transcript, result.heard_spoken = transcript, heard_spoken
+    result.transcript, result.heard_spoken, result.heard_last = transcript, heard_spoken, heard_last
     return result
 
 
@@ -393,7 +422,6 @@ def _edit(
     ref: Sequence[Token],
     hyp: Sequence[Token],
     written_words: Sequence[str],
-    spoken_words: Sequence[str],
     owner: Sequence[int],
     w_first: int,
     w_last: int,
@@ -405,7 +433,7 @@ def _edit(
     expected = [ref[op.ref].text for op in block if op.ref is not None]
     heard = [hyp[op.hyp].text for op in block if op.hyp is not None]
     has_ref = bool(expected)
-    written = " ".join(written_words[w_first : w_last + 1]).strip(EDGE_CHARS) if has_ref else ""
+    written = written_text(spoken, w_first, w_last) if has_ref else ""
     # not a difference in speech: words joined or split, or the STT wrote the term as written
     if "".join(expected) == "".join(heard):
         return None
@@ -414,13 +442,13 @@ def _edit(
     kinds = {op.op for op in block if op.op != "equal"}
     kind: EditKind = "insertion" if kinds == {"insert"} else "deletion" if kinds == {"delete"} else "substitution"
     errors = sum(1 for op in block if op.op != "equal")
-    said_words = [spoken_words[s] for s in range(len(spoken_words)) if w_first <= owner[s] <= w_last] if has_ref else []
-    said = " ".join(said_words).strip(EDGE_CHARS)
+    said_spans = [span for span, w in zip(word_spans(spoken.spoken, units=True), owner) if w_first <= w <= w_last] if has_ref else []
+    said = _phrase(spoken.spoken[said_spans[0][0] : said_spans[-1][1]]) if said_spans else ""
     # when the difference is heard: its first differing word heard, else the block's first
     sources = [hyp[op.hyp].source for op in block if op.hyp is not None and op.op != "equal"]
     sources += [hyp[op.hyp].source for op in block if op.hyp is not None and op.op == "equal"]
     at = next((t[0] for t in (times[s] for s in sources if s < len(times)) if t is not None), None)
-    edit = Edit(kind, " ".join(expected), " ".join(heard), written, said if said and said != written else None, errors, at)
+    edit = Edit(kind, joined(expected), joined(heard), written, said if said and said != written else None, errors, at)
     edit.heard_indices = tuple(sorted({hyp[op.hyp].source for op in block if op.hyp is not None}))
     edit.written_index = w_first
     if not has_ref and written_words:
@@ -453,12 +481,12 @@ def _suggestion(edit: Edit, spoken: Spoken) -> str:
     return "heard differently: may be a transcription slip; listen to the beat and regenerate it if the voice is wrong"
 
 
-def beat_suggestions(result: BeatReadback) -> list[str]:
+def beat_suggestions(result: BeatReadback, import_command: str | None = None) -> list[str]:
     """What to do about a beat: the edits' suggestions (once each, the beat id filled in), a
-    note first when the audio is stale."""
+    note first when the audio is stale (``import_command``: the author's newer recording waits for it)."""
     out: list[str] = []
     if result.audio == "stale":
-        out.append(f"the audio is stale (the text or voice changed since it was generated): run `vidgen tts --beat {result.beat}` and readback again")
+        out.append(f"the audio is stale (the text or voice changed since it was generated): run `{import_command or f'vidgen tts --beat {result.beat}'}` and readback again")
     for edit in result.edits:
         text = edit.suggestion.replace("<id>", result.beat)
         if text not in out:
@@ -601,9 +629,9 @@ class ReadbackResult:
         return term_reports(self.beats)
 
 
-def _beats_with_audio(project: Project, beat_ids: Sequence[str]) -> tuple[list[tuple[str, str, Path, str]], list[tuple[str, str]]]:
-    """``(scene, beat, mp3, audio state)`` of the selected beats that have an MP3, and the
-    skipped ``(beat, reason)``."""
+def _beats_with_audio(project: Project, beat_ids: Sequence[str]) -> tuple[list[tuple[str, str, Path, str]], list[tuple[str, str]], dict[str, str]]:
+    """``(scene, beat, mp3, audio state)`` of the selected beats that have an MP3, the skipped
+    ``(beat, reason)``, and the import command of each beat whose recording waits for it."""
     from vidgen import tts
 
     known = [beat.id for _, beat in project.beats()]
@@ -611,14 +639,16 @@ def _beats_with_audio(project: Project, beat_ids: Sequence[str]) -> tuple[list[t
     if unknown:
         raise VidgenError(f"unknown beat(s): {', '.join(unknown)}")
     chosen, skipped = [], []
-    for status in tts.audio_status(project):
+    statuses = tts.audio_status(project)
+    imports = {beat_id: tts.import_commands(project, [file])[0] for beat_id, file in tts.import_sources(project, statuses).items()}
+    for status in statuses:
         if beat_ids and status.beat_id not in beat_ids:
             continue
         if status.state == "missing":
-            skipped.append((status.beat_id, "no audio (run `vidgen tts`)"))
+            skipped.append((status.beat_id, f"not imported yet (run `{imports[status.beat_id]}`, free)" if status.beat_id in imports else "no audio (run `vidgen tts`)"))
         else:
             chosen.append((status.scene_id, status.beat_id, status.mp3, status.state))
-    return chosen, skipped
+    return chosen, skipped, imports
 
 
 def run_readback(
@@ -642,7 +672,7 @@ def run_readback(
     threshold = project.config.lint.rules.readback.max_wer if max_wer is None else max_wer
     if not 0 <= threshold < 1:
         raise VidgenError("--max-wer must be at least 0 and below 1")
-    chosen, skipped = _beats_with_audio(project, beat_ids)
+    chosen, skipped, imports = _beats_with_audio(project, beat_ids)
     result = ReadbackResult(settings, threshold, skipped=skipped, flag_settings=project.config.lint.rules.unclear_speech)
     pending: list[tuple[int, str, Path, Path, str]] = []
     transcripts: dict[str, Transcript] = {}
@@ -672,7 +702,7 @@ def run_readback(
         compared.audio = state
         compared.cached = beat not in {p[1] for p in pending}
         compared.flagged = compared.wer > threshold
-        compared.suggestions = beat_suggestions(compared) if compared.edits else []
+        compared.suggestions = beat_suggestions(compared, imports.get(beat)) if compared.edits else []
         compared.flags = beat_flags(project, compared, result.flag_settings)
         result.beats.append(compared)
     set_video_times(result.flags, beat_video_starts(project))

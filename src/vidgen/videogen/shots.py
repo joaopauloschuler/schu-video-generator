@@ -80,7 +80,7 @@ from typing import Any
 
 from vidgen.config import DRAWN_FIRST_FRAME, PAINTED_FIRST_FRAME, RESTYLED_FIRST_FRAME, BeatConfig, FileRef, FirstFrameIn, GeneratedShot, SceneConfig, SoundChoice, VideoConfig
 from vidgen.errors import VidgenError
-from vidgen.project import Project
+from vidgen.project import Project, require_confined
 from vidgen.videogen import COMFYUI_PROVIDER, MOCK_PROVIDER, MediaInput, VideoRequest, did_you_mean, request_hash
 from vidgen.videogen.chain import lead_frames
 from vidgen.videogen.ledger import BudgetState, Ledger, SubmitIntent, intent_refusal, intent_text
@@ -89,7 +89,7 @@ from vidgen.videogen.models import (
 )
 from vidgen.videogen.sheets import STYLE, Sheet, character_sheet, plan_sheets, style_sheet
 from vidgen.videogen.subjects import PanelSources
-from vidgen.videogen.takes import Take, chosen_take, load_picks, takes_of
+from vidgen.videogen.takes import Take, chosen_take, is_reusable, load_picks, showable_takes, takes_of
 
 #: Where the cut inputs of each shot are written, relative to the project (rebuilt any time).
 INPUTS_DIR = Path("build") / "videogen"
@@ -412,6 +412,11 @@ def _sentence(text: str) -> str:
     return text if text.endswith((".", "!", "?", '."', '!"', '?"')) else text + "."
 
 
+def quoted_line(text: str) -> str:
+    """A beat's text as the prompt quotes it."""
+    return '"' + " ".join(text.replace('"', "'").split()) + '"'
+
+
 def without_framing(words: str) -> tuple[str, list[str]]:
     """``words`` (a character's sheet text) without its picture-framing instructions, and the
     pieces left out. A sentence with a framing clause loses its framing clauses and the clauses
@@ -477,8 +482,7 @@ def _prompt_text(project: Project, shot: Shot, sheets: dict[str, Sheet | None], 
             described.append(f"{display_name(name)} ({words})" if words else display_name(name))
         parts.append("Characters: " + "; ".join(described))
     if spec.line:
-        text = " ".join(shot.beat.text.replace('"', "'").split())
-        parts.append(f'{display_name(shot.speaker)} says: "{text}"' if shot.speaker else f'Spoken over the shot: "{text}"')
+        parts.append(f"{display_name(shot.speaker) + ' says' if shot.speaker else 'Spoken over the shot'}: {quoted_line(shot.beat.text)}")
     guide = spec.guide_source
     if guide in GUIDE_PROMPTS:
         parts.append(GUIDE_PROMPTS[guide])
@@ -541,8 +545,7 @@ def _subjects_sheet(project: Project, shot: Shot, panels: PanelSources, size: tu
 def _sheet_input(project: Project, shot: Shot, panels: PanelSources | None = None) -> None:
     """Set ``shot.sheet`` from ``sheet:`` (a picture file with the clip's aspect ratio) or from
     ``subjects:`` (``panels``: their current sources), else a problem or a blocked reason."""
-    from PIL import Image
-
+    from vidgen.pictures import upright_size
     from vidgen.videogen.comfyui import find_workflow
 
     spec, where = shot.spec, f"{shot.location}.sheet"
@@ -555,8 +558,7 @@ def _sheet_input(project: Project, shot: Shot, panels: PanelSources | None = Non
     if path is None:
         return
     try:
-        with Image.open(path) as picture:
-            sheet_w, sheet_h = picture.size
+        sheet_w, sheet_h = upright_size(path)
     except OSError as exc:
         shot.problems.append(f"{where}: cannot read the picture {spec.sheet}: {exc}")
         return
@@ -629,15 +631,17 @@ def _left_out_notes(shot: Shot, sheets: dict[str, Sheet | None]) -> list[str]:
     return notes
 
 
-def _paid_under_earlier_wording(root: Path, ledger: Ledger, shot: Shot, request: VideoRequest) -> bool:
-    """Whether a clip of ``shot`` under its earlier prompt wording was paid for (a clip, a take or a
-    job of that request; ``request``'s inputs exist)."""
-    from vidgen.videogen.run import clip_path
+def _paid_under_earlier_wording(root: Path, ledger: Ledger, provider: str, shot: Shot, request: VideoRequest) -> bool:
+    """Whether a clip of ``shot`` under its earlier prompt wording was paid for (a clip or a take that
+    ``provider`` can use, or a job of that request; ``request``'s inputs exist)."""
+    from vidgen.videogen.run import clip_path, is_clip_reusable
 
     if not shot.earlier_prompt:
         return False
     key = request_hash(replace(request, prompt=shot.earlier_prompt))
-    if clip_path(root, key).is_file() or any(t.info.get("key") == key for t in takes_of(root, shot.id)):
+    if is_clip_reusable(clip_path(root, key), provider):
+        return True
+    if any(t.info.get("key") == key and is_reusable(t.provider, provider) for t in takes_of(root, shot.id)):
         return True
     return any(j.request_hash == key and j.status in (None, "completed") for j in ledger.jobs())
 
@@ -664,6 +668,11 @@ def _mask_names(project: Project, scene_id: str) -> list[str]:
 
 def _picture(project: Project, value: str, where: str, problems: list[str]) -> Path | None:
     path = project.root / value
+    try:
+        require_confined(path)
+    except VidgenError as exc:
+        problems.append(f"{where}: {exc}")
+        return None
     if path.suffix.lower() not in PICTURE_SUFFIXES:
         problems.append(f"{where}: {value!r} is not a character, style or a picture file ({', '.join(PICTURE_SUFFIXES)})")
         return None
@@ -926,9 +935,10 @@ def project_shots(project: Project, catalog: Catalog | None) -> list[Shot]:
 
 def _link_last_of(project: Project, shots: Sequence[Shot], *, parts_known: bool) -> None:
     """Find the source of every ``first_frame: last_of:`` shot among ``shots``: its problems (an
-    unknown shot, itself, a cycle), or the take to cut from, or why it is blocked. A beat's id
-    means its last part; ``parts_known`` false (no model list): ``<beat>_p<n>`` is taken on trust.
-    A later part of a split beat with a starting picture starts from the part before it."""
+    unknown shot, itself, a cycle), or the take to cut from, or why it is blocked (also a mock take
+    in a run that is not mock). A beat's id means its last part; ``parts_known`` false (no model
+    list): ``<beat>_p<n>`` is taken on trust. A later part of a split beat with a starting picture
+    starts from the part before it."""
     ids = {s.id: s for s in shots}
     last_part = {s.beat.id: s.id for s in shots}
     sources: dict[str, str] = {}
@@ -974,6 +984,9 @@ def _link_last_of(project: Project, shots: Sequence[Shot], *, parts_known: bool)
                 "then plan this shot again: a run never pays for a shot and the clip it starts from in one pass"
             )
             continue
+        if not is_reusable(take.provider, project.config.videogen.provider):
+            shot.blocked.append(_mock_source_blocked(project.root, source, take))
+            continue
         unpicked = _unpicked_takes(project.root, source) if shot.spec.last_of_shot is not None else 0
         if unpicked:
             shot.blocked.append(
@@ -985,13 +998,24 @@ def _link_last_of(project: Project, shots: Sequence[Shot], *, parts_known: bool)
         shot.last_of_take, shot.last_of_picture = take, project.root / INPUTS_DIR / shot.id / last_of_name(source, take.number, shot.spec.continue_frames)
 
 
+def _mock_source_blocked(root: Path, source: str, take: Take) -> str:
+    """Why a run that is not mock does not start a shot from ``take``, the mock take shot ``source`` shows."""
+    if all(t.is_mock for t in takes_of(root, source)):
+        fix = f"Make a real take first (`vidgen generate run --pay --shot {source}`), look at it"
+    else:
+        fix = (f"Look at its other takes (`vidgen generate takes --shot {source}`), pick a real one "
+               f"(`vidgen generate pick --shot {source} --take N`)")
+    return (f"first_frame: last_of:{source}: shot {source} shows take {take.number}, a test clip of the mock provider, "
+            f"so this shot would start from a test picture. {fix}, then plan this shot again")
+
+
 def _unpicked_takes(root: Path, shot_id: str) -> int:
-    """How many takes without QA errors shot ``shot_id`` has when there are several and none is
-    picked in ``takes/picks.json`` (0: one take, or a pick decides)."""
+    """How many takes shot ``shot_id`` could show (:func:`~vidgen.videogen.takes.showable_takes`) when
+    there are several and none is picked in ``takes/picks.json`` (0: one take, or a pick decides)."""
     if shot_id in load_picks(root):
         return 0
-    good = sum(1 for t in takes_of(root, shot_id) if not t.qa_errors)
-    return good if good > 1 else 0
+    showable = len(showable_takes(takes_of(root, shot_id)))
+    return showable if showable > 1 else 0
 
 
 def _fill_shot(project: Project, shot: Shot, sheets: dict[str, Sheet | None], panels: PanelSources | None) -> None:
@@ -1356,7 +1380,7 @@ def plan_shots(
                 item.unresolved_intent = clip.unresolved_intent
                 if clip.unresolved_intent is not None:
                     shot.blocked.append(intent_refusal(clip.unresolved_intent))
-                elif not clip.cached and clip.previous_job is None and _paid_under_earlier_wording(project.root, ledger, shot, item.request):
+                elif not clip.cached and clip.previous_job is None and _paid_under_earlier_wording(project.root, ledger, settings.provider, shot, item.request):
                     shot.blocked.append(EARLIER_WORDING_BLOCKED)
                 item.check = clip.check
                 item.estimate = clip.estimate or estimate(item.request, shot.model, duration=shot.priced_seconds)
@@ -1390,6 +1414,6 @@ def plan_shots(
 
 
 __all__ = [
-    "EARLIER_WORDING_BLOCKED", "FIRST_FRAME_WITH_REFERENCES_PROBLEM", "project_sheet_map", "reference_inputs", "GUIDED_TALKING_FRAMING", "GUIDE_PROMPTS", "INPUTS_DIR", "is_no_guide_workflow", "NO_HOST_BLOCKED", "RESTYLED_NAME", "Shot", "ShotInput", "ShotPlan", "VideoGenPlan", "lowest_resolution", "guide_name", "inputs_command", "last_of_name", "pick_aspect", "plan_shots", "project_shots",
+    "EARLIER_WORDING_BLOCKED", "FIRST_FRAME_WITH_REFERENCES_PROBLEM", "project_sheet_map", "reference_inputs", "GUIDED_TALKING_FRAMING", "GUIDE_PROMPTS", "INPUTS_DIR", "is_no_guide_workflow", "NO_HOST_BLOCKED", "RESTYLED_NAME", "Shot", "ShotInput", "ShotPlan", "VideoGenPlan", "lowest_resolution", "guide_name", "inputs_command", "last_of_name", "pick_aspect", "plan_shots", "project_shots", "quoted_line",
     "shot_problems", "shot_prompt", "video_ratio", "without_framing",
 ]

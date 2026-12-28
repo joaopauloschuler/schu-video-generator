@@ -31,9 +31,10 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from vidgen.ambience import BEDS, set_ambience
-from vidgen.config import AmbienceConfig, BeatConfig, SceneConfig
+from vidgen.config import ActionConfig, AmbienceConfig, BeatConfig, SceneConfig
 from vidgen.sfx import SfxEvent, repeated
 from vidgen.staging import cue_room, repeat_pans, stage_pan
+from vidgen.word_anchors import latest_fraction
 
 if TYPE_CHECKING:
     from vidgen.project import Project
@@ -79,6 +80,11 @@ class SceneSlot:
     def end(self) -> float:
         return self.start + self.duration
 
+    @property
+    def windows(self) -> list[tuple[BeatSlot, float]]:
+        """Each beat with the time the next one starts (the last: the scene's end)."""
+        return list(zip(self.beats, [*(b.start for b in self.beats[1:]), self.end]))
+
 
 # ----- beds ------------------------------------------------------------------------------------------
 
@@ -99,15 +105,19 @@ def designs_ambience(scenes: Sequence[SceneConfig]) -> bool:
     return any(s.ambience not in (None, False) or any(b.ambience is not None for b in s.beats) for s in scenes)
 
 
-def word_offset(project: Project, beat: BeatConfig, at: str) -> float:
+def word_offset(project: Project, beat: BeatConfig, at: float | str) -> float:
     """Seconds from a beat's start to the word anchor ``at`` (``"@door"``, ``"@door#2+0.3s"``):
     the word's time in the beat's audio, else estimated (:func:`vidgen.word_anchors.beat_words`),
-    moved by the anchor's seconds, within the line."""
+    moved by the anchor's seconds, within the line; or to a fraction ``at`` of the line."""
+    from vidgen.overlap import line_seconds
+    from vidgen.text_units import timing_units
     from vidgen.word_anchors import beat_words, find_words, parse_word_anchor
 
+    seconds, times = beat_words(project, beat, units=True)
+    if not isinstance(at, str):
+        return at * line_seconds(project, beat.id, seconds)
     anchor = parse_word_anchor(at)
-    seconds, times = beat_words(project, beat)
-    index = find_words(anchor, beat.text.split(), beat.id)
+    index = find_words(anchor, timing_units(beat.text), beat.id)
     word = times[index].start if index < len(times) else 0.0
     return min(max(word + anchor.offset, 0.0), seconds)
 
@@ -200,6 +210,12 @@ def _stage_params(spec: SceneConfig) -> Any | None:
     return entry.cls.Params.model_validate(spec.params)
 
 
+def _action_start(beat: BeatSlot, until: float, act: ActionConfig) -> float:
+    """The audio time an action of ``beat`` starts: before the next line starts at ``until`` (the gap
+    here can be shorter than the video's pause)."""
+    return beat.start + min(act.fraction, latest_fraction(beat.body, until - beat.start)) * beat.body
+
+
 def _foley_on(project: Project, params: Any) -> bool:
     return params.foley if params.foley is not None else project.config.foley
 
@@ -220,11 +236,11 @@ def _set_beds(project: Project, params: Any, slot: SceneSlot) -> list[dict[str, 
     else:
         setting = True if given == "auto" else [given] if isinstance(given, str) else list(given)
     lights: list[tuple[float, str | None]] = [(0.0, params.light if isinstance(params.light, str) else None)]
-    for beat in slot.beats:
+    for beat, until in slot.windows:
         for act in beat.beat.actions:
             if act.action == "light":
                 names = act.targets()
-                at = beat.start - slot.start + act.fraction * beat.body + (act.run_time or 2.0) / 2
+                at = _action_start(beat, until, act) - slot.start + (act.run_time or 2.0) / 2
                 lights.append((at, names[0] if names and not act.options.get("tint") else None))
     iso = params.iso
     room = params.room is not None or (iso is not None and iso.place == "indoor")
@@ -339,15 +355,14 @@ def stage_sounds(project: Project, slot: SceneSlot) -> tuple[list[SfxEvent], lis
     kinds = _door_kinds(params)
     room = cue_room(project.config, slot.spec, None)
     cues: list[tuple[float, Any, float, str | None]] = []
-    ends = [b.start for b in slot.beats[1:]] + [slot.end]
-    for k, (beat, until) in enumerate(zip(slot.beats, ends)):
+    for k, (beat, until) in enumerate(slot.windows):
         # the set fades in over the first beat (STAGE_ENTRANCE of it, at most a second): its actions wait
         wait = min(STAGE_ENTRANCE[0] * beat.body, STAGE_ENTRANCE[1]) if k == 0 else 0.0
         for act in beat.beat.actions:
             if act.action not in STAGE_SOUND_ACTIONS:
                 continue
             animates = act.action not in ("knock", "switch_on", "switch_off")   # these are cued as their beat starts
-            at = beat.start + max(act.fraction * beat.body, wait if animates else 0.0)
+            at = max(_action_start(beat, until, act), beat.start + (wait if animates else 0.0))
             limit = until - at
             targets = act.targets()
             if act.action in ("walk_to", "run_to", "enter", "exit"):
@@ -388,33 +403,58 @@ def _cue(time: float, sound: str, gain: float, params: dict[str, float] | None =
 
 def clip_sound(project: Project, slot: SceneSlot, folder: Path) -> Path | None:
     """A ``video_clip`` scene's own sound as it would play (``audio.scene_sounds``): its trim,
-    speed (fitted to the scene with ``fit_duration``), loop and volume (default 0.25 under
-    narration, 1 in a silent scene), faded out over the scene's last half second, written to
-    ``folder/<scene>.wav``; ``None`` when muted, silent or the file has no sound."""
-    from vidgen.clips import ClipTiming, clip_audio, fit_speed, probe_clip
+    speed (fitted to its beats with ``fit_duration``), loop and volume (default 0.25 under
+    narration, 1 in a silent scene), or the parts its steps with ``at`` play, faded out as in the
+    scene, written to ``folder/<scene>.wav``; ``None`` when muted, silent or the file has no sound."""
+    from vidgen.clip_join import clip_params
+    from vidgen.clip_pace import paced_audio, paced_timing, warn_cuts
+    from vidgen.clips import clip_audio, clip_timing, probe_clip
     from vidgen.errors import VidgenError
-    from vidgen.scenes.video_clip import UNDER_NARRATION
+    from vidgen.scenes.video_clip import UNDER_NARRATION, VideoClip
 
-    params = slot.spec.params
-    if slot.spec.type != "video_clip" or params.get("mute") or not params.get("path"):
+    spec = slot.spec
+    params = clip_params(spec)
+    if params is None or params.mute:
         return None
-    volume = params.get("volume")
-    volume = float(volume) if volume is not None else UNDER_NARRATION if slot.spec.beats else 1.0
-    path = project.root / str(params["path"])
+    volume = params.volume if params.volume is not None else UNDER_NARRATION if spec.beats else 1.0
+    path = project.root / params.path
     try:
         info = probe_clip(path)
     except VidgenError as exc:
-        log.warning("scene '%s': %s; its sound is left out", slot.spec.id, exc)
+        log.warning("scene '%s': %s; its sound is left out", spec.id, exc)
         return None
     if volume <= 0 or not info.audio:
         return None
-    start, end = params.get("trim") or (0.0, info.duration)
-    end = min(float(end), info.duration)
-    fit = params.get("fit_range") or (0.5, 2.0)
-    speed = fit_speed(end - float(start), slot.duration, *fit) if params.get("fit_duration") else float(params.get("speed", 1.0))
-    out = folder / f"{slot.spec.id}.wav"
-    clip_audio(path, out, ClipTiming(float(start), end, speed, bool(params.get("loop"))), length=slot.duration, volume=volume, fade=0.5)
+    out = folder / f"{spec.id}.wav"
+    outro = VideoClip.outro_seconds(spec.params)
+    beat_starts = _clip_beat_starts(project, slot)
+    settings = {"length": slot.duration, "volume": volume, "fade": params.fade_out or outro}
+    if not params.paced:
+        window = beat_starts[-1] if slot.beats else max(min(spec.duration or 0.0, slot.duration) - outro, 0.1)
+        clip_audio(path, out, clip_timing(params, info, window), **settings)
+        return out
+    try:
+        timing = paced_timing(params, info, beat_starts, spec.cut_places)
+    except VidgenError as exc:
+        raise VidgenError(f"scene '{spec.id}': {exc}") from None
+    warn_cuts(spec.id, params, timing)
+    paced_audio(path, out, timing, **settings)
     return out
+
+
+def _clip_beat_starts(project: Project, slot: SceneSlot) -> list[float]:
+    """Seconds from the scene's start to each beat's start, then to the end of the last beat (its
+    pad or ``pause:`` included, not the fade-out)."""
+    from vidgen.overlap import beat_lines, beat_windows
+    from vidgen.videoplan import beat_seconds
+
+    starts = [beat.start - slot.start for beat in slot.beats]
+    if not starts:
+        return [0.0]
+    last = slot.beats[-1]
+    line = beat_lines(project, [last.beat], lambda b: beat_seconds(project, b.id, b.text))
+    rest = beat_windows(line, project.config.narration.pad)[0].rest
+    return [*starts, min(starts[-1] + last.body + rest, slot.duration)]
 
 
 def cue_events(project: Project, spec: SceneConfig, sound: str, at: float, *, gain: float, pan: Any, align: str,

@@ -8,21 +8,24 @@ import json
 import logging
 import re
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import numpy as np
 import pytest
 import yaml
 from PIL import Image
+from pydantic import ValidationError
 
 from conftest import minimal_config, write_clip, write_files
-from test_actions import BARS, BULLETS, alpha, beat_total, beats, color_of, plays, project_with, render, rgb
+from test_actions import BARS, BULLETS, alpha, apply_beat_actions, beat_total, beats, color_of, laid_out, plays, project_with, render, rgb
 from test_json_output import documented
+from test_quiz import frame
 from vidgen import actions, extensions, registry, schema
 from vidgen.cli import check_project, main, project_problems
 from vidgen.errors import VidgenError
 from vidgen.lint import RULES, StillContext
-from vidgen.config import LintRules
+from vidgen.config import ActionConfig, LintRules
 from vidgen.project import Project
 from vidgen.theme import Theme
 
@@ -36,12 +39,14 @@ SAMPLES: dict[str, dict[str, Any]] = {
     "web": {"page": "extensions/page.html"},
     "space": {"bodies": [{"name": "Saturn"}], "camera": {"move": "arc", "subject": "Saturn"}},
     "title": {"kicker": "K", "title": "A title", "subtitle": "Sub", "authors": ["Me"], "icon": "rocket"},
-    "text_card": {"text": "Hello"},
+    "text_card": {"text": "Hello there. Goodbye.", "highlight": ["there"], "build": "sentences"},
     "bullets": BULLETS,
     "icon_grid": {"heading": "Grid", "items": [{"icon": "cpu", "label": "One"}, {"icon": "rocket", "label": "Two"}]},
-    "bar_chart": BARS,
+    "bar_chart": {**BARS, "difference": {"from": "720p", "to": "4K", "show": "value"}},
     "line_chart": {"title": "Loss", "x": [1, 2, 3], "series": {"a": [3, 2, 1], "b": [2, 2.5, 1]}},
-    "image": {"path": "assets/pic.png", "caption": "A picture"},
+    "image": {"path": "assets/pic.png", "caption": "A picture", "labels": [{"text": "Part", "at": [0.3, 0.4]}]},
+    "image_compare": {"heading": "H", "before": {"path": "assets/pic.png", "label": "2000"}, "after": {"path": "assets/pic.png", "label": "2024"}, "steps": [1, 0.5]},
+    "photos": {"heading": "H", "items": [{"path": "assets/pic.png", "label": "One"}, {"path": "assets/pic.png"}]},
     "screenshot": {"path": "assets/pic.png", "title": "T", "previous": "keep",
                    "steps": [{"box": [0.1, 0.1, 0.3, 0.3], "label": "Box"}, [{"arrow": [0.7, 0.7], "label": "Arrow"}, {"circle": [0.5, 0.5]}]]},
     "video_clip": {"path": "assets/clip.mp4", "title": "T", "caption": "C", "previous": "keep",
@@ -92,18 +97,28 @@ SAMPLES: dict[str, dict[str, Any]] = {
     "branching_pie": {"title": "BR", "particle": "Z"},
     "gwas": {"title": "GWAS", "plot": "both", "background": 400, "peaks": [{"chromosome": 16, "position": "53.8 Mb", "p": 1e-40, "gene": "FTO"}]},
     "stage": {"characters": [{"name": "pip", "at": "left"}, {"name": "kit", "at": "right", "depth": 0.5}]},
+    "levels": {"shape": "funnel", "heading": "H", "levels": [{"label": "One", "value": 4}, {"label": "Two", "value": 3}, {"label": "Three", "value": 1}], "rates": True},
+    "ranges": {"heading": "H", "rows": [{"label": "One", "from": "2026-03", "to": "2026-04"}, {"label": "Two", "from": "2026-04", "to": "2026-06", "mark": "2026-05"}], "now": "2026-05-01"},
+    "waterfall": {"heading": "H", "start": {"label": "Gross", "value": 4}, "steps": [{"label": "Tax", "change": -2}, {"label": "Benefit", "change": 1}], "total": {"label": "Net"}},
+    "stats": {"heading": "H", "items": [{"value": 1, "label": "One", "comparison": 2}, {"value": 2, "label": "Two"}]},
     "stat": {"value": 42, "suffix": "%", "label": "L", "context": "C", "comparison": 30, "icon": "rocket"},
     "comparison": {"heading": "H", "columns": [{"heading": "A", "points": ["x", "y"]}, {"heading": "B", "points": ["z"]}]},
     "table": {"title": "T", "header": ["Name", "N"], "rows": [["a", 1], ["b", 2]], "caption": "C"},
     "timeline": {"heading": "H", "events": [{"date": 1969, "title": "Moon"}, {"date": "1981", "title": "Shuttle", "icon": "rocket"}]},
     "diagram": {"heading": "H", "nodes": ["a", {"id": "b", "icon": "rocket"}], "edges": ["a -> b: go"]},
     "process": {"heading": "H", "stages": ["a", {"label": "b", "icon": "rocket"}], "input": "in"},
+    "sequence": {"heading": "H", "participants": ["a", {"id": "b", "icon": "rocket"}], "messages": ["a -> b: go", "b --> a: done"]},
+    "chat": {"title": "T", "people": ["a", {"id": "b", "icon": "rocket"}], "messages": ["a: go", {"from": "b", "text": "done", "typing": True}]},
+    "excerpt": {"title": "T", "text": "one two three", "marks": ["two"], "source": "S"},
+    "quiz": {"question": "Q", "options": ["a", "b"], "answer": 2, "explanation": "E"},
     "network": {"heading": "H", "layers": [2, {"size": 2, "label": "Out"}], "passes": 0},
     "iso_diagram": {"heading": "H", "blocks": ["a", {"id": "b", "shape": "database"}, {"id": "s", "label": "S", "layers": ["l1", "l2"]}],
                     "groups": [{"id": "g", "label": "G", "blocks": ["b"]}], "edges": ["a -> b: go"]},
     "scatter": {"title": "T", "series": {"a": [[1, 2, "p"], [2, 3]], "b": [[1, 1], [3, 2]]}, "trend": "each"},
+    "box_plot": {"title": "T", "groups": [{"name": "One", "values": [1, 2, 3, 4, 40]}, {"name": "Two", "values": [1, 2, 3, 4, 5]}]},
     "histogram": {"title": "T", "counts": [1, 3, 2], "edges": [0, 10, 20, 30], "compare": {"counts": [2, 2, 1]}, "mean": True, "median": True},
     "pie": {"title": "T", "labels": ["a", "b"], "values": [3, 1], "donut": True, "legend": True},
+    "icon_array": {"title": "T", "total": 10, "groups": [{"count": 3, "label": "a"}, {"count": 2, "label": "b"}]},
     "heatmap": {"title": "T", "rows": ["a", "b"], "columns": ["x", "y"], "values": [[1, 2], [3, 4]]},
     "map": {"title": "T", "countries": ["France"], "values": {"Spain": 1, "Italy": 2},
             "steps": [{"pins": [{"lon": 2.35, "lat": 48.86, "label": "Paris"}]}, {"countries": ["Germany"], "arcs": ["Paris -> Germany"]}]},
@@ -178,14 +193,20 @@ def test_target_names_of_every_builtin_type() -> None:
 
     assert names("title") == ["icon", "kicker", "title", "subtitle", "authors"]
     assert names("title", kicker="", icon=None, subtitle="", authors=[]) == ["title"]
-    assert names("text_card") == ["text"]
+    assert names("text_card") == ["text", "sentence1", "sentence2", "mark1"]
+    assert names("text_card", build="all", highlight=[]) == ["text"]
     assert names("quote", source="") == ["mark", "quote", "author"]
     assert names("icon_grid") == ["heading", "item1", "item:One", "item2", "item:Two"]
     assert names("line_chart") == ["title", "axes", "series1", "series:a", "point:a@1", "point:a@2", "point:a@3",
                                    "series2", "series:b", "point:b@1", "point:b@2", "point:b@3"]
     assert names("line_chart", title="", x=["Q1", "Q2", "Q3"])[:3] == ["axes", "series1", "series:a"]
     assert "point:a@Q2" in names("line_chart", x=["Q1", "Q2", "Q3"])
-    assert names("image", caption="") == ["image"]
+    assert names("image") == ["image", "caption", "label1", "label:Part"]
+    assert names("image", caption="", labels=[]) == ["image"]
+    assert names("image_compare") == ["heading", "picture", "label:before", "label:after"]
+    assert names("image_compare", heading="", after={"path": "a.png"}) == ["picture", "label:before"]
+    assert names("photos") == ["heading", "item1", "item:One", "item2"]
+    assert names("photos", heading="", layout="slideshow") == ["item1", "item:One", "item2"]
     assert names("screenshot") == ["title", "image", "callout1", "callout:Box", "callout2", "callout:Arrow", "callout3", "step1", "step2"]
     assert names("video_clip") == ["title", "clip", "caption", "callout1", "callout:Box", "callout2", "callout:Arrow", "callout3", "step1", "step2"]
     assert names("equation") == ["step1", "step2", "caption", "term:2ab"]
@@ -198,6 +219,12 @@ def test_target_names_of_every_builtin_type() -> None:
     assert names("chapter") == ["icon", "number", "title", "subtitle"]
     assert names("chapter", number=None, icon=None, subtitle="") == ["title"]
     assert names("chapter", number="") == ["icon", "title", "subtitle"]
+    assert names("levels") == ["heading", "level1", "level:One", "level2", "level:Two", "level3", "level:Three", "rate1", "rate2"]
+    assert names("ranges") == ["heading", "row1", "row:One", "row2", "row:Two", "mark2", "now"]
+    assert names("waterfall") == ["heading", "start", "step1", "step:Tax", "step2", "step:Benefit", "total"]
+    assert names("box_plot") == ["title", "box1", "box:One", "median1", "median:One", "outliers1", "outliers:One", "box2", "box:Two", "median2", "median:Two"]
+    assert names("levels", shape="pyramid", rates=False, heading="")[-1] == "level:Three"
+    assert names("stats") == ["heading", "item1", "item:One", "value1", "item2", "item:Two", "value2"]
     assert names("stat") == ["icon", "value", "label", "comparison", "context"]
     assert names("stat", label="", context="", comparison=None, icon=None) == ["value"]
     assert names("comparison") == ["heading", "col1", "col:A", "col1.item1", "col1.item2", "col2", "col:B", "col2.item1"]
@@ -209,6 +236,13 @@ def test_target_names_of_every_builtin_type() -> None:
     assert names("diagram") == ["heading", "node1", "node:a", "node2", "node:b", "edge:a->b"]
     assert names("process") == ["heading", "input", "stage1", "stage:a", "stage2", "stage:b", "connector1", "token"]
     assert names("process", heading="", input="", token=False, loop=True, output="o") == ["stage1", "stage:a", "stage2", "stage:b", "connector1", "loop", "output"]
+    assert names("sequence") == ["heading", "participant:a", "participant:b", "message1", "message2"]
+    assert names("chat") == ["title", "message1", "message2"]
+    assert names("excerpt") == ["title", "text", "mark1", "source"]
+    assert names("excerpt", title="", source="") == ["text", "mark1"]
+    assert names("quiz") == ["question", "option1", "option2", "explanation"]
+    assert names("quiz", explanation="") == ["question", "option1", "option2"]
+    assert names("icon_array") == ["title", "group1", "group:a", "group2", "group:b", "rest"]
     assert names("network") == ["heading", "layer1", "neuron1.1", "neuron1.2", "layer2", "layer:Out", "neuron2.1", "neuron2.2", "edges1"]
     assert names("iso_diagram") == ["heading", "diagram", "block1", "block:a", "block2", "block:b", "block3", "block:l1", "block4", "block:l2",
                                     "stack:s", "group:g", "edge:a->b"]
@@ -324,12 +358,12 @@ def test_builtin_scenes_register_their_target_names(kind: str, make_project, med
 @pytest.mark.render
 @pytest.mark.parametrize(
     ("kind", "target"),
-    [("title", "authors"), ("quote", ["author", "source"]), ("end_card", "line*"), ("icon_grid", "item2"),
-     ("line_chart", "series2"), ("image", "caption"), ("code", "line3"), ("code_walkthrough", "note2"), ("terminal", "output2"), ("function_plot", ["function2", "dot1", "area1", "point1", "vector1", "brace1"]), ("number_line", ["point2", "interval1", "jump1"]), ("text_card", "text"),
-     ("chapter", "subtitle"), ("stat", ["comparison", "context"]), ("comparison", "col2"), ("table", "row2"), ("timeline", "event2"),
-     ("diagram", "edge:a->b"), ("network", ["layer2", "edges1"]), ("scatter", ["series2", "trend"]), ("histogram", ["mean", "median", "compare"]),
-     ("pie", "slice2"), ("heatmap", "row2"), ("equation_derivation", "note2"),
-     ("screenshot", "step2"), ("video_clip", "step2"), ("map", "step2")],   # process: its token still moves (test_process_network)
+    [("title", "authors"), ("quote", ["author", "source"]), ("excerpt", "mark1"), ("end_card", "line*"), ("icon_grid", "item2"),
+     ("line_chart", "series2"), ("image", "label1"), ("photos", "item2"), ("code", "line3"), ("code_walkthrough", "note2"), ("terminal", "output2"), ("function_plot", ["function2", "dot1", "area1", "point1", "vector1", "brace1"]), ("number_line", ["point2", "interval1", "jump1"]),
+     ("chapter", "subtitle"), ("stat", ["comparison", "context"]), ("stats", ["value1", "item2"]), ("levels", ["level3", "rate2"]), ("ranges", "row2"), ("waterfall", ["step2", "total"]), ("comparison", "col2"), ("table", "row2"), ("timeline", "event2"),
+     ("diagram", "edge:a->b"), ("sequence", "message2"), ("chat", "message2"), ("network", ["layer2", "edges1"]), ("scatter", ["series2", "trend"]), ("histogram", ["mean", "median", "compare"]), ("box_plot", "box2"),
+     ("pie", "slice2"), ("icon_array", "group2"), ("heatmap", "row2"), ("equation_derivation", "note2"),
+     ("screenshot", "step2"), ("video_clip", "step2"), ("map", "step2")],   # process: its token still moves (test_process_network); quiz: its last beat marks the answer (test_quiz); text_card: its last step undims the sentences (test_text_card); image_compare: its divider still moves (test_image_compare)
 )
 @pytest.mark.slow
 def test_early_reveal_is_not_repeated_by_the_scene(kind: str, target: str | list[str], make_project, media: Path) -> None:
@@ -365,6 +399,20 @@ def test_zoom_moves_the_camera_in_and_back_by_the_beat_end(make_project, media: 
     assert frame not in scene.mobjects   # a camera move does not leave the frame in the scene
 
 
+@pytest.mark.slow
+@pytest.mark.render
+def test_two_zooms_in_one_beat_come_back_in_one_move(make_project, media: Path) -> None:
+    acts = [{"text": " ".join(["word"] * 24), "actions": [
+        {"zoom": "image", "area": [0.1, 0.1, 0.4, 0.4], "at": 0.3}, {"zoom": "image", "area": [0.7, 0.7, 0.2, 0.2], "at": 0.55},
+    ]}]
+    project = load(make_project, [{"id": "s", "type": "image", "params": {"path": "assets/pic.png"}, "beats": acts}])
+    scene = render(project, "s", media)
+    moves, frame = camera_moves(scene, "s_b1"), scene.camera.frame
+    assert len(moves) == 3 and moves[-1].requested is None      # in, on to the next, and back at its own pace
+    assert moves[-1].end == pytest.approx(beat_end(scene, "s_b1"), abs=1.5 / FPS)
+    assert frame.width == pytest.approx(scene.frame_width) and np.allclose(frame.get_center(), 0, atol=1e-6)
+
+
 @pytest.mark.render
 @pytest.mark.slow
 def test_zoom_framing_and_a_short_beat(make_project, media: Path) -> None:
@@ -385,9 +433,144 @@ def test_zoom_framing_and_a_short_beat(make_project, media: Path) -> None:
     assert float(hurried.renderer.time) == pytest.approx(beat_total(hurried), abs=1.5 / FPS)
 
 
-def test_zoom_fits_the_target_and_stays_inside_the_frame() -> None:
+class ZoomScene:
+    """What the action runner and ``zoom`` / ``shot`` need of a scene, nothing drawn: 10 s beats
+    ``b1``, ``b2``... and small targets named by their x (``2``: at x = 2)."""
+
+    frame_width, frame_height = 16.0, 9.0
+    target_patterns = ()
+    mid_still_actions: frozenset[str] = frozenset()
+    capture = camera_shot = shot_home = camera_following = None
+    spec = SimpleNamespace(id="s", type="stub")
+
+    def __init__(self, beats: list[list[dict[str, Any]]]) -> None:
+        from manim import MovingCamera, Square
+
+        self.renderer = SimpleNamespace(time=0.0)
+        self.camera = MovingCamera()
+        self.beats = [SimpleNamespace(id=f"b{k + 1}") for k in range(len(beats))]
+        self.targets = [actions.Target((str(x),), Square(0.5).move_to([x, 0, 0])) for x in range(-3, 4)]
+        self.targets.append(actions.Target(("wall",), Square(20)))
+        self.moves: list[tuple[float, float, float]] = []   # start and run time (s), magnification reached
+        uses = []
+        for beat, written in zip(self.beats, beats):
+            for raw in written:
+                config = ActionConfig.model_validate(raw).resolved(registry.action_names())
+                kind = registry.find_action(config.action)
+                uses.append(actions.ActionUse(beat.id, "", config, kind, kind.cls(kind.cls.Options(**config.options), config)))
+        self.runner = actions.ActionRunner(self, uses)  # type: ignore[arg-type]
+
+    def views(self) -> list[tuple[float, float]]:
+        """Play every beat: the view at the end of each, as (magnification, x)."""
+        found = []
+        for beat in self.beats:
+            self.runner.start_beat(beat.id, 10.0, 0.0)
+            self.runner.wait(100)
+            self.runner.end_beat()
+            found.append((self.magnification(), round(float(self.camera.frame.get_x()), 3)))
+        return found
+
+    def magnification(self) -> float:
+        return round(self.frame_width / self.camera.frame.width, 3)
+
+    def play(self, *animations: Any, run_time: float) -> None:
+        self._apply_now(animations)
+        self.moves.append((round(self.renderer.time, 3), run_time, self.magnification()))
+        self.renderer.time += run_time
+
+    def _apply_now(self, animations: Any) -> None:
+        for animation in animations:
+            animation.begin()
+            animation.finish()
+
+    def _wait_frames(self, frames: int) -> None:
+        self.renderer.time += frames / 10
+
+    def find_targets(self, pattern: str) -> list[Any]:
+        return [t for t in self.targets if pattern in t.names]
+
+    def is_shown(self, target: Any) -> bool:
+        return True
+
+    def on_screen_parts(self, target: Any) -> list[Any]:
+        return [target.mobject]
+
+    def get_mobject_family_members(self) -> list[Any]:
+        return [t.mobject for t in self.targets]
+
+    def camera_bounds(self) -> tuple[float, float, float, float]:
+        return (-8.0, 8.0, -4.5, 4.5)
+
+    def action_uses(self, name: str) -> list[Any]:
+        return [u.action for u in self.runner.uses if u.kind.name == name]
+
+    def shot_framing(self, kind: str, names: list[str]) -> tuple[Any, Any]:
+        return SimpleNamespace(scale=1.25, center_x=1.0, center_y=0.0), SimpleNamespace(subjects=[], near=None, layout=lambda: {"kind": kind})
+
+    def auto_sfx(self, *args: Any) -> None: ...
+
+    action_foley = action_motion_effects = shot_clear = follow_with_camera = auto_sfx
+
+
+WIDE = (1.0, 0.0)
+
+
+def zoom_to(x: int | str, scale: float | None, at: float = 0.0, **more: Any) -> dict[str, Any]:
+    return {"zoom": str(x), "at": at, **({} if scale is None else {"scale": scale}), **more}
+
+
+@pytest.mark.parametrize(
+    ("beats", "views", "returns"),
+    [
+        # one beat: one move back, at its own pace
+        ([[zoom_to(1, 2, 0.1), zoom_to(2, 4, 0.5)]], [WIDE], [(9.0, 1.0, 1.0)]),
+        ([[zoom_to(1, 2, 0.1), zoom_to(2, 4, 0.3), zoom_to(3, 3, 0.6)]], [WIDE], [(9.0, 1.0, 1.0)]),
+        ([[zoom_to(2, 4, 0.5), zoom_to(1, 2, 0.1)]], [WIDE], [(9.0, 1.0, 1.0)]),   # written in another order than played
+        ([[zoom_to(1, 2, cut=True), zoom_to(2, 4, 0.5, cut=True)]], [WIDE], [(9.0, 1.0, 1.0)]),
+        ([[zoom_to(1, 2, cut=True), zoom_to(2, 4, cut=True)]], [WIDE], [(9.0, 1.0, 1.0)]),   # both open the scene
+        ([[zoom_to("wall", None, 0.1), zoom_to(2, 4, 0.5)]], [WIDE], [(9.0, 1.0, 1.0)]),   # the first did not move the camera
+        ([[zoom_to(1, 2, 0.1), zoom_to("wall", None, 0.5, hold=True)]], [WIDE], [(9.0, 1.0, 1.0)]),   # nor the second here
+        ([[zoom_to(1, 2, 0.1), zoom_to("wall", None, 0.5)]], [WIDE], [(9.0, 1.0, 1.0)]),
+        ([[zoom_to(1, 2, 0.1, until="b3"), zoom_to("wall", None, 0.5)], [], []], [(2.0, 1.0), WIDE, WIDE], [(19.0, 1.0, 1.0)]),
+        # a short zoom inside a longer one: back to the longer one's view
+        ([[zoom_to(1, 2, 0.1, until="b3")], [zoom_to(2, 4, 0.1, until="b3")], []], [(2.0, 1.0), WIDE, WIDE], [(19.0, 1.0, 1.0)]),
+        ([[zoom_to(1, 2, 0.1, until="b3"), zoom_to(2, 4, 0.5)], [], []], [(2.0, 1.0), WIDE, WIDE], [(9.0, 1.0, 2.0), (19.0, 1.0, 1.0)]),
+        # the later one ends later: only that one goes back
+        ([[zoom_to(1, 2, 0.1), zoom_to(2, 4, 0.5, until="b3")], [], []], [(4.0, 2.0), WIDE, WIDE], [(19.0, 1.0, 1.0)]),
+        # longer, inner, then one that ends between them, and one that outlasts both
+        ([[zoom_to(1, 2, 0.1, until="b4"), zoom_to(2, 4, 0.3), zoom_to(3, 3, 0.6, until="b3")], [], [], []],
+         [(3.0, 3.0), (2.0, 1.0), WIDE, WIDE], [(19.0, 1.0, 2.0), (29.0, 1.0, 1.0)]),
+        ([[zoom_to(1, 2, 0.1, until="b3"), zoom_to(2, 4, 0.3), zoom_to(3, 3, 0.6, until="b4")], [], [], []],
+         [(3.0, 3.0), (3.0, 3.0), WIDE, WIDE], [(29.0, 1.0, 1.0)]),
+        # hold: the camera stays on it, and a later zoom goes back to it
+        ([[zoom_to(1, 2, 0.1), zoom_to(2, 4, 0.5, hold=True)], []], [(4.0, 2.0), (4.0, 2.0)], []),
+        ([[zoom_to(1, 2, 0.1, hold=True), zoom_to(2, 4, 0.5)], []], [(2.0, 1.0), (2.0, 1.0)], [(9.0, 1.0, 2.0)]),
+    ],
+)
+def test_zooms_that_overlap_go_back_to_the_view_before_the_first(
+    beats: list[list[dict[str, Any]]], views: list[tuple[float, float]], returns: list[tuple[float, float, float]],
+) -> None:
+    from manim import tempconfig
+
+    extensions.load_builtins()
+    with tempconfig({"frame_width": 16.0, "frame_height": 9.0, "frame_rate": 10}):
+        scene = ZoomScene(beats)
+        assert scene.views() == views
+    assert [move for move in scene.moves if move[0] % 10 == 9] == returns
+
+
+def test_a_shot_between_two_zooms_keeps_the_camera_at_the_beats_end() -> None:
+    from manim import tempconfig
+
+    extensions.load_builtins()
+    with tempconfig({"frame_width": 16.0, "frame_height": 9.0, "frame_rate": 10}):
+        scene = ZoomScene([[zoom_to(1, 2, 0.1), {"action": "shot", "kind": "wide", "at": 0.3}, zoom_to(2, 4, 0.5)], [{"action": "shot", "at": 0}]])
+        assert scene.views() == [(1.25, 1.0), WIDE]
+
+
+def test_zoom_fits_the_target_and_stays_inside_the_frame(caplog: pytest.LogCaptureFixture) -> None:
     """The geometry of ``zoom`` without rendering: a fake scene with a camera frame."""
-    from manim import MovingCamera, Square, tempconfig
+    from manim import ImageMobject, MovingCamera, Square, tempconfig
 
     extensions.load_builtins()
     zoom_cls = registry.find_action("zoom").cls
@@ -397,6 +580,11 @@ def test_zoom_fits_the_target_and_stays_inside_the_frame() -> None:
         class FakeScene:
             frame_width, frame_height = 8 * 16 / 9, 8.0
             spec = type("Spec", (), {"id": "s"})()
+            project = SimpleNamespace(config=SimpleNamespace(format=SimpleNamespace(width=1920)))
+            zooms: list[Any] = []
+
+            def action_uses(self, name: str) -> list[Any]:
+                return self.zooms
 
             def __init__(self) -> None:
                 self.camera = camera
@@ -422,6 +610,95 @@ def test_zoom_fits_the_target_and_stays_inside_the_frame() -> None:
         assert width == pytest.approx(8 * 16 / 9 / (0.5 * 8 / 2))            # the square's height fits
         width, _ = end_frame(Square(2), scale=5)
         assert width == pytest.approx(8 * 16 / 9 / 5)
+
+        # area: a part of the target's picture (6 units high, 12 wide, its middle at x = 1)
+        full = 8 * 16 / 9
+        picture = ImageMobject(np.zeros((2500, 5000, 4), dtype=np.uint8))
+        picture.stretch_to_fit_height(6).stretch_to_fit_width(12).move_to([1, 0, 0])
+
+        def tour(cut: bool = True, **options: Any) -> tuple[Any, tuple[float, float, float]]:
+            act = zoom_cls(zoom_cls.Options(cut=cut, **options), ActionConfig.model_validate({"action": "zoom", "target": "t"}))
+            act.apply(FakeScene(), [actions.Target(("t",), picture)])  # type: ignore[arg-type]
+            return act, (camera.frame.width, *camera.frame.get_center()[:2])
+
+        with caplog.at_level(logging.WARNING, logger="vidgen"):
+            _, first = tour(area=[0.5, 0.25, 0.25, 0.1])
+            assert first == pytest.approx((3 / 0.7, 2.5, 1.2))              # its width fits with the padding
+            assert tour(area=[2500, 625, 1250, 250], units="px")[1] == pytest.approx(first)
+            assert tour(area=[0.5, 0.25, 0.25, 0.1], scale=2)[1] == pytest.approx((full / 2, 2.5, 1.2))
+            assert tour(area=[0.5, 0.25], scale=4)[1] == pytest.approx((full / 4, 1, 1.5))
+            assert "too few pixels" not in caplog.text                       # the last: 1.3 px each
+            assert tour(area=[0.5, 0.5, 0.01, 0.01])[1][0] == pytest.approx(full / 8)
+            assert "each is drawn 2.6 pixels wide" in caplog.text
+            _, (width, x, y) = tour(area=[0.97, 0, 0.03, 0.03])              # the picture's corner, at the edge of the frame
+            assert width == pytest.approx(full / 8) and (x, y) == pytest.approx((full / 2 - width / 2, 2.91))
+
+            act, whole = tour(area=[0, 0, 1, 1])
+            assert whole == pytest.approx((full, 0, 0)) and act.revert(FakeScene(), []) == []   # it stays there
+            act, _ = tour(area=[0.5, 0.25, 0.25, 0.1])
+            assert tour(area=[0.1, 0, 0.85, 0.9])[1] == pytest.approx((full, 0, 0))   # too large to look closer
+            assert act.revert(FakeScene(), []) == []                         # the camera is where it was before
+            first_stop, _ = tour(area=[0.5, 0.25, 0.25, 0.1])
+            second_stop, _ = tour(area=[0.1, 0.1, 0.1, 0.1])
+            FakeScene.zooms = [first_stop, second_stop]
+            tour(area=[0, 0, 1, 1])
+            assert second_stop.revert(FakeScene(), []) == []                 # not back to the first stop
+            assert "already shows the full view" not in caplog.text
+            tour(area=[0, 0, 1, 1])
+            assert "already shows the full view" in caplog.text
+
+        with pytest.raises(VidgenError, match=r"not inside the picture \(5000 x 2500 pixels\)"):
+            tour(area=[4900, 0, 200, 100], units="px")
+        picture.scale_to_fit_height(16)   # fit: cover, twice as high as the frame
+        assert "outside the frame" not in caplog.text
+        with caplog.at_level(logging.WARNING, logger="vidgen"):
+            tour(area=[0.5, 0.3, 0.05, 0.05])
+            assert "outside the frame" not in caplog.text
+            tour(area=[0.5, 0.1, 0.05, 0.05])
+            assert "zoom on t: the area lies outside the frame" in caplog.text
+        picture = Square(2)
+        assert tour(area=[0, 0, 0.5, 0.5])[1][1:] == pytest.approx((-0.5, 0.5))   # a part of the target's box
+        with pytest.raises(VidgenError, match="needs a target with a picture made of pixels"):
+            tour(area=[0, 0, 1, 1], units="px")
+
+
+def test_zoom_area_options_and_a_moving_picture(make_project) -> None:
+    extensions.load_builtins()
+    zoom_cls = registry.find_action("zoom").cls
+    bad = [
+        ({"area": [0.1, 0.2, 0.3]}, r"\[x, y, w, h\] or \[x, y\]"),
+        ({"area": [0.8, 0.2, 0.3, 0.1]}, "does not fit in 0-1"),
+        ({"area": [0.8, 0.2]}, "needs scale"),
+        ({"area": [0, 0, 1, 1], "x": [1, 2]}, "not both"),
+        ({"units": "px"}, "only with an area"),
+    ]
+    for raw, message in bad:
+        with pytest.raises(ValidationError, match=message):
+            zoom_cls.Options(**raw)
+    assert [zoom_cls(zoom_cls.Options(**o), None).is_temporary() for o in ({}, {"hold": True}, {"hold": True, "x": [1, 2]})] == [True, False, True]
+    acts = beats([{"zoom": "image", "area": [0, 0, 0.5, 0.5]}])
+    scenes = [{"id": "p", "type": "image", "params": {"path": "assets/pic.png", "ken_burns": True}, "beats": acts}]
+    problems = [(p.location, p.message) for p in project_problems(load(make_project, scenes))]
+    assert [(where, "ken_burns" in text) for where, text in problems] == [("scenes[0].beats[0].actions[0].area", True)]
+
+
+@pytest.mark.slow
+@pytest.mark.render
+def test_a_tour_of_a_picture_holds_every_stop(make_project, media: Path) -> None:
+    """Two held areas in one beat: no way back is planned, so neither move is shortened."""
+    acts = [{"text": " ".join(["word"] * 14), "actions": [
+        {"zoom": "image", "area": [0.1, 0.1, 0.2, 0.2], "hold": True, "at": 0.4},
+        {"zoom": "image", "area": [0.7, 0.7, 0.2, 0.2], "hold": True, "at": 0.65},
+    ]}]
+    project = load(make_project, [{"id": "s", "type": "image", "params": {"path": "assets/pic.png"}, "beats": [*acts, {"text": "One two three four."}]}])
+    scene = render(project, "s", media)
+    moves = camera_moves(scene, "s_b1")
+    assert len(moves) == 2 and all(m.requested is None for m in moves) and not camera_moves(scene, "s_b2")
+    assert "display_image_mobject" in vars(scene.renderer.camera)   # drawn only where it shows (picture_drawing)
+    picture, frame = scene.find_targets("image")[0].mobject, scene.camera.frame
+    assert frame.width < scene.frame_width / 2
+    assert frame.get_x() == pytest.approx(picture.get_left()[0] + 0.8 * picture.width, abs=0.01)
+    assert frame.get_y() == pytest.approx(picture.get_top()[1] - 0.8 * picture.height, abs=0.01)
 
 
 def test_zoom_on_a_target_that_fills_the_frame_warns(caplog: pytest.LogCaptureFixture) -> None:
@@ -505,6 +782,17 @@ def test_example_minimal_math_transform_and_zoom(media: Path) -> None:
     assert plays(scene, "math_b3") == [("MoveCamera",), ("MoveCamera",)]
     assert scene.is_shown("step3") and not scene.is_shown("step2")
     assert float(scene.renderer.time) == pytest.approx(beat_total(scene), abs=1.5 / FPS)
+
+
+def test_a_term_still_in_the_equation_is_not_reported_as_left(make_project, tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:
+    params = {"latex": ["x + a", "x + b"], "terms": ["x", "a"]}
+    project = load(make_project, [{"id": "s", "type": "equation", "params": params, "beats": beats([{"highlight": "term:*"}])}])
+    with caplog.at_level(logging.WARNING, logger="vidgen"), frame((160, 90), tmp_path):
+        scene = laid_out(project, "s")
+        for step in ("step1", "step2"):
+            scene.settle_steps([scene.entrance(step)])
+        (use,) = apply_beat_actions(scene, "s_b1")
+    assert [t.name for t in use.targets] == ["term:x"] and "term:a left the screen earlier" in caplog.text
 
 
 # ----- dim, highlight, images, outline ----------------------------------------------------------
@@ -609,7 +897,7 @@ def test_a_type_without_targets_rejects_actions(make_project) -> None:
                     pass
     '''})
     (problem,) = project_problems(Project.load(root))
-    assert problem.message.startswith("scene type 'plain' has no action targets (types with targets: 3d, bar_chart, branching, branching_pie, bullets, calculation, card, cell, cell_cycle, chapter, code,")
+    assert problem.message.startswith("scene type 'plain' has no action targets (types with targets: 3d, bar_chart, box_plot, branching, branching_pie, bullets, calculation, card, cell, cell_cycle, chapter, chat, code,")
 
 
 def test_config_md_action_examples_validate(make_project) -> None:

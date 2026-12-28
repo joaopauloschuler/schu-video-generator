@@ -26,7 +26,19 @@ from collections.abc import Collection, Sequence
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, Literal
 
-from vidgen.readback import EDGE_CHARS, BeatReadback, Edit, entries_by_word, entry_hint, hard_term, term_core, written_owner
+from vidgen.readback import (
+    EDGE_CHARS,
+    BeatReadback,
+    Edit,
+    entries_by_word,
+    entry_hint,
+    hard_term,
+    joined,
+    term_core,
+    written_owner,
+    written_text,
+)
+from vidgen.text_units import CJK_LETTER, timing_units, word_spans
 
 if TYPE_CHECKING:
     from vidgen.config import UnclearSpeechRule
@@ -36,9 +48,9 @@ if TYPE_CHECKING:
 FlagLevel = Literal["unclear", "doubtful"]
 
 #: A word after which a pause is expected (it ends with punctuation).
-_PAUSE_AFTER = re.compile(r"[,.;:!?…—–\-)\]}\"'”’»]$")
+_PAUSE_AFTER = re.compile(r"[,.;:!?…—–\-)\]}\"'”’»。，、！？：；」』）》】]$")
 #: A word before which a pause is expected (it opens a quote or a parenthesis, or is a dash).
-_PAUSE_BEFORE = re.compile(r"^[(\[{\"'“‘«—–\-¿¡]")
+_PAUSE_BEFORE = re.compile(r"^[(\[{\"'“‘«—–\-¿¡「『（《【]")
 
 
 @dataclass
@@ -105,20 +117,23 @@ def flag_words(result: BeatReadback, spoken: Spoken, settings: UnclearSpeechRule
     heard = transcript.word_texts()
     times = transcript.word_times()
     probabilities = transcript.word_probabilities()
-    written_words = spoken.text.split()
-    spoken_words = spoken.spoken.split()
+    written_words = timing_units(spoken.text)
+    spoken_words = timing_units(spoken.spoken)
     owner = written_owner(spoken, len(spoken_words))
 
     units: list[_Unit] = []
     by_edit: dict[int, _Unit] = {}
-    edit_of = {i: edit for edit in result.edits for i in edit.heard_indices}
+    edits_of: dict[int, list[Edit]] = {}
+    for edit in result.edits:
+        for i in edit.heard_indices:   # a Chinese or Japanese word heard may hold several differences
+            edits_of[i] = [*edits_of.get(i, []), edit] if CJK_LETTER.search(heard[i]) else [edit]
     for i in sorted(result.heard_spoken):
-        edit = edit_of.get(i)
-        if edit is None:
+        if i not in edits_of:
             units.append(_Unit((i,)))
-        elif id(edit) not in by_edit:
-            by_edit[id(edit)] = _Unit(edit.heard_indices, edit)
-            units.append(by_edit[id(edit)])
+        for edit in edits_of.get(i, []):
+            if id(edit) not in by_edit:
+                by_edit[id(edit)] = _Unit(edit.heard_indices, edit)
+                units.append(by_edit[id(edit)])
     units += [_Unit((), edit) for edit in result.edits if not edit.heard_indices]
 
     flags: list[WordFlag] = []
@@ -184,12 +199,12 @@ def _flag(
     gap: float | None,
 ) -> WordFlag:
     edit = unit.edit
-    word = " ".join(heard[i] for i in unit.indices).strip(EDGE_CHARS)
-    written_index = _written_index(result, unit, owner)
+    word = joined(heard[i] for i in unit.indices).strip(EDGE_CHARS)
+    concerned = _written_range(result, unit, word, owner)
     if edit is not None:
         written = edit.written
     else:
-        written = "" if written_index is None else written_words[written_index].strip(EDGE_CHARS)
+        written = written_text(spoken, concerned[0], concerned[-1]) if concerned else ""
     start, end = _span(result, unit, times, owner)
     level: FlagLevel = "unclear" if "unclear" in unit.reasons.values() else "doubtful"
     flag = WordFlag(result.scene, result.beat, word, written, level, list(unit.reasons), start, end, probability, gap)
@@ -204,18 +219,18 @@ def _flag(
     if gap is not None:
         parts.append(f"after a {gap:.2f} s pause inside the sentence")
     flag.detail = ", ".join(parts)
-    flag.suggestion = _suggestion(result.beat, unit, word, written_words, written_index, spoken)
+    flag.suggestion = _suggestion(result.beat, unit, word, written, written_words, concerned, spoken)
     return flag
 
 
-def _written_index(result: BeatReadback, unit: _Unit, owner: Sequence[int]) -> int | None:
-    if unit.edit is not None and unit.edit.written:
-        return unit.edit.written_index
-    for i in unit.indices:
-        s = result.heard_spoken.get(i)
-        if s is not None:
-            return owner[s]
-    return None
+def _written_range(result: BeatReadback, unit: _Unit, word: str, owner: Sequence[int]) -> range:
+    """The written words a unit without a difference is about: one, or each character of a Chinese
+    or Japanese ``word`` heard. (A unit with a difference has the edit's written text and fix.)"""
+    first = next((s for i in unit.indices if (s := result.heard_spoken.get(i)) is not None), None)
+    if first is None or unit.edit is not None:
+        return range(0)
+    last = max(result.heard_last[i] for i in unit.indices) if CJK_LETTER.search(word) else first
+    return range(owner[first], owner[last] + 1)
 
 
 def _span(result: BeatReadback, unit: _Unit, times: Sequence[tuple[float, float] | None], owner: Sequence[int]) -> tuple[float | None, float | None]:
@@ -235,22 +250,27 @@ def _span(result: BeatReadback, unit: _Unit, times: Sequence[tuple[float, float]
     return at, at
 
 
-def _suggestion(beat: str, unit: _Unit, word: str, written_words: Sequence[str], written_index: int | None, spoken: Spoken) -> str:
-    if unit.edit is not None and unit.edit.suggestion:
+def _suggestion(
+    beat: str, unit: _Unit, word: str, written: str, written_words: Sequence[str], concerned: range, spoken: Spoken
+) -> str:
+    if unit.edit is not None:
         return unit.edit.suggestion.replace("<id>", beat)
-    if written_index is not None:
-        entry = entries_by_word(spoken).get(written_index)
-        if entry is not None:
-            return entry_hint(spoken, entry, "is not heard clearly")
-        if hard_term(written_words, written_index):
-            term = term_core(written_words[written_index])
-            return f'"{term}" is not heard clearly: add a pronunciation entry `{term}: <how to say it>` (a respelling), then `vidgen tts`'
+    entries = entries_by_word(spoken)
+    entry = next((entries[w] for w in concerned if w in entries), None)
+    if entry is not None:
+        return entry_hint(spoken, entry, "is not heard clearly")
+    hard = next((w for w in concerned if hard_term(written_words, w)), None)
+    if hard is not None:
+        term = term_core(written_words[hard])
+        return f'"{term}" is not heard clearly: add a pronunciation entry `{term}: <how to say it>` (a respelling), then `vidgen tts`'
     if set(unit.reasons) == {"gap"}:
         return (
             f'listen to the pause before "{word}": if the voice hesitates, give the beat another speed or emotion '
             "(the voice's `speed`, `emotion:`) or rephrase the sentence, then `vidgen tts`; if the pause is wanted, write a comma there"
         )
-    target = term_core(written_words[written_index]) if written_index is not None else word
+    target = term_core(written) if concerned else word
+    if CJK_LETTER.search(target):   # respelling some characters of a sentence is no fix
+        return f'listen to "{target}": if it is slurred, change how the beat is said (another `voice:`, the voice\'s `speed`, an `emotion:`), then `vidgen tts`'
     return (
         f'listen to "{target}": if it is slurred, change how the beat is said (another `voice:`, the voice\'s `speed`, an '
         f"`emotion:`) or respell the word in `pronunciation:` (`{target}: <respelling>`), then `vidgen tts`"
@@ -265,7 +285,10 @@ def beat_flags(project: Project, result: BeatReadback, settings: UnclearSpeechRu
     pronounced; a pause is expected where a voice sound sits)."""
     beat = project.beat(result.beat)
     spoken = project.pronounced(beat)
-    return flag_words(result, spoken, settings, {sound.word for sound in beat.voice_sounds})
+    # a sound sits before a word; the flags count Chinese and Japanese characters
+    starts = [start for start, _ in word_spans(spoken.text, units=True)]
+    units = [starts.index(start) for start, _ in word_spans(spoken.text)]
+    return flag_words(result, spoken, settings, {units[s.word] for s in beat.voice_sounds if s.word < len(units)})
 
 
 def beat_video_starts(project: Project) -> dict[str, float]:

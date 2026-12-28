@@ -13,7 +13,6 @@ from __future__ import annotations
 import dataclasses
 import math
 from collections.abc import Mapping, Sequence
-from pathlib import Path
 from typing import Any
 
 from vidgen.chapters import chapter_marks
@@ -93,7 +92,9 @@ def video_tags(config: VideoConfig) -> dict[str, str]:
 
 
 def _escape(value: str) -> str:
-    """``value`` for an FFMETADATA file: ``\\``, ``=``, ``;``, ``#`` and newlines escaped."""
+    """``value`` for an FFMETADATA file: ``\\``, ``=``, ``;``, ``#`` and newlines escaped
+    (``\\r\\n`` and ``\\r`` become ``\\n``; ffmpeg cuts a value at a ``\\r``)."""
+    value = value.replace("\r\n", "\n").replace("\r", "\n")
     for char in ("\\", "=", ";", "#", "\n"):
         value = value.replace(char, "\\" + char)
     return value
@@ -172,13 +173,10 @@ def youtube_problems(chapters: Sequence[Chapter]) -> list[str]:
     return problems
 
 
-def write_youtube_list(path: Path, chapters: Sequence[Chapter], references: str = "") -> list[str]:
-    """Write :func:`youtube_list` of ``chapters`` to ``path`` (UTF-8), then ``references`` (the
-    description's reference list, :func:`vidgen.references.description_text`) after a blank
-    line; returns :func:`youtube_problems`."""
-    parts = [part for part in (youtube_list(chapters), references) if part]
-    path.write_text("\n".join(parts), encoding="utf-8")
-    return youtube_problems(chapters)
+def chapters_file_text(chapters: Sequence[Chapter], references: str = "") -> str:
+    """The text of ``<output>_chapters.txt``: :func:`youtube_list` of ``chapters``, then ``references`` (the
+    description's reference list, :func:`vidgen.references.description_text`) after a blank line."""
+    return "\n".join(part for part in (youtube_list(chapters), references) if part)
 
 
 def chapter_warnings(project: Project) -> list[str]:

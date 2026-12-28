@@ -20,6 +20,8 @@ from dataclasses import dataclass
 from functools import lru_cache
 from typing import TYPE_CHECKING, Any
 
+from vidgen.text_units import WORD_MARKS
+
 if TYPE_CHECKING:
     from vidgen.config import SceneConfig, VideoConfig
     from vidgen.theme import Theme
@@ -82,10 +84,13 @@ def using_terms(terms: Sequence[Term]) -> Iterator[None]:
         _active = saved
 
 
+_WORD_CHAR = rf"(?-i:[\w{WORD_MARKS}])"
+
+
 @lru_cache(maxsize=256)
 def _pattern(name: str) -> re.Pattern[str]:
     words = name.split()
-    return re.compile(r"(?<!\w)" + r"\s+".join(re.escape(w) for w in words) + r"(?:e?s)?(?!\w)", re.IGNORECASE)
+    return re.compile(f"(?<!{_WORD_CHAR})" + r"\s+".join(re.escape(w) for w in words) + f"(?:e?s)?(?!{_WORD_CHAR})", re.IGNORECASE)
 
 
 def term_spans(text: str, terms: Sequence[Term]) -> list[tuple[int, int, Term]]:

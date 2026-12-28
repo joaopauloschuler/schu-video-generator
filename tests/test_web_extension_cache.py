@@ -75,7 +75,7 @@ def test_a_type_that_subclasses_web_is_a_web_type(make_project: Any) -> None:
 
 @pytest.mark.parametrize("scene_id", ["a_cut", "c_web"])
 def test_the_fingerprint_of_a_web_subclass_follows_its_script_and_loaded_files(make_project: Any, scene_id: str) -> None:
-    from vidgen.render.fingerprint import drawn_fingerprint, fingerprint_inputs, scene_fingerprint
+    from vidgen.render.fingerprint import drawn_inputs, fingerprint_digest, fingerprint_inputs, scene_fingerprint
 
     project = film_project(make_project)
     root = project.root
@@ -88,7 +88,7 @@ def test_the_fingerprint_of_a_web_subclass_follows_its_script_and_loaded_files(m
         record = root / "build" / "final" / "web" / f"{scene_id}.json"
         record.parent.mkdir(parents=True)
         record.write_text(json.dumps({"key": "k", "loaded": {**loaded, "extensions/late.json": None}}), encoding="utf-8")
-        stored = drawn_fingerprint(before, project, False, scene_id)
+        stored = fingerprint_digest(drawn_inputs(before, project, False, scene_id))
         assert stored == scene_fingerprint(project, scene_id)   # the next run reuses the render
         for rel, text in (("extensions/x.js", "// edited\n"), ("extensions/helper.js", "// edited\n"),
                           ("extensions/x_audio.json", " "), ("extensions/late.json", '{"v": 0.1}')):

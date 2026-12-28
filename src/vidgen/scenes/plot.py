@@ -80,7 +80,7 @@ class Plot(LivePlot, PlotFigure, NarratedScene):
                        "residuals<N>", "residuals:<name>", "annotation<N>", "annotation:<id>")
 
     class Params(SceneParams):
-        title: TranslatableStr = ""
+        title: TranslatableWords = ""
         """Plot title (in the header band at the top)."""
         data: str | None = None
         """A CSV (or TSV) in the project, e.g. assets/decay.csv: the first row names the columns, with units as 'time (s)' or 'E [MeV]'."""
@@ -116,7 +116,7 @@ class Plot(LivePlot, PlotFigure, NarratedScene):
         """Marker radius in Manim units; default: from the number of points."""
         label_size: ThemeSize | None = None
         """Size of tick labels, axis titles, the legend, fit boxes and annotations (never below the readable minimum); default: body in a landscape frame, caption in a portrait one."""
-        caption: TranslatableStr = ""
+        caption: TranslatableWords = ""
         """Note under the plot (e.g. the data source)."""
         caption_size: ThemeSize = "caption"
         """Caption text size."""
@@ -239,8 +239,7 @@ class Plot(LivePlot, PlotFigure, NarratedScene):
             tables: dict[str, Any] = {}
             for name in self.files():
                 proj = project if project is not None else current_project()
-                path = proj.asset(name)
-                tables[name] = plotcore.read_table(path.read_text(encoding="utf-8"), name)
+                tables[name] = plotcore.read_table(proj.asset_text(name), name)
             for name, sim in self.simulations().items():
                 tables[f"model:{name}"] = sim.table()
             out = []
@@ -357,8 +356,8 @@ class Plot(LivePlot, PlotFigure, NarratedScene):
             where = f"fits[{k}] ({f.label()})"
             try:
                 if s.hist is not None and f.kind in plotcore.DISTRIBUTIONS:
-                    result = plotcore.fit_distribution(s.hist, f.kind)
-                    lo, hi = float(s.hist.edges[0]), float(s.hist.edges[-1])
+                    result = plotcore.fit_distribution(s.hist, f.kind, f.range)
+                    lo, hi = plotcore.distribution_window(s.hist, f.range)
                 else:
                     xs, ys = np.asarray(s.xs, dtype=float), np.asarray(s.ys, dtype=float)
                     sigma = s.sigma() if f.weighted else None

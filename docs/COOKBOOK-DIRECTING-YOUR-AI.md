@@ -135,7 +135,7 @@ If you do not have one (the film did not use this route, so check the price and 
 I have no style sheet. In video.yaml set imagegen to provider openrouter with the model bytedance-seed/seedream-4.5. For my two made-up stylised characters, write a reference_sheet prompt each, and write a style_sheet with one frame of the place. Do not base them on real people. Run vidgen generate sheets without --pay and tell me the price, then stop. After my go, pay, show me each picture, and set approved: true only on the ones I accept.
 ```
 
-AI does: measures the gap between panels and runs `vidgen split-sheet` with `--columns`, `--gap`, `--names`, `--scale 3`, `--out assets/refs` (panels not evenly spaced: one `--box X,Y,W,H` per panel instead of `--columns` and `--gap`, which would refuse the sheet or cut it in the wrong places), or sets `imagegen: {provider: openrouter, model: bytedance-seed/seedream-4.5}` (the default, `openai gpt-image-1`, needs a different key), writes the sheet entries and runs `vidgen generate sheets`.
+AI does: measures the gap between panels and runs `vidgen split-sheet` with `--columns`, `--gap`, `--names`, `--scale 3`, `--out assets/refs` (and `--force` to cut again over panels that exist; panels not evenly spaced: one `--box X,Y,W,H` per panel instead of `--columns` and `--gap`, which would refuse the sheet or cut it in the wrong places), or sets `imagegen: {provider: openrouter, model: bytedance-seed/seedream-4.5}` (the default, `openai gpt-image-1`, needs a different key), writes the sheet entries and runs `vidgen generate sheets`.
 You check: clean panels, nothing cut off, useful names.
 
 **Card 8**

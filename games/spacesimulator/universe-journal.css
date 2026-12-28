@@ -1,0 +1,70 @@
+#fieldCamera {
+  display:grid; gap:4px; justify-items:stretch;
+  text-align:center; width:135px; pointer-events:auto;
+}
+#fieldCamera small {
+  background:#071729db; border-radius:4px; white-space:nowrap; overflow:hidden;
+  text-overflow:ellipsis; font-size:12px; padding:3px 4px; color:#fff1cf;
+}
+#fieldCamera #fieldPhoto[data-ready=true] {
+  background:#103f4a; color:var(--cyan); border-color:var(--cyan);
+}
+#modeHUD #fieldFocus {
+  pointer-events:none; position:absolute; translate:-50% -50%; color:#83fff6;
+  width:clamp(57px,12vmin,120px); aspect-ratio:1.5;
+  filter:drop-shadow(0 1px 2px #081827);
+  background:
+    linear-gradient(currentColor,currentColor) top left,
+    linear-gradient(currentColor,currentColor) top right,
+    linear-gradient(currentColor,currentColor) bottom left,
+    linear-gradient(currentColor,currentColor) bottom right;
+  background-size:16px 2px; background-repeat:no-repeat;
+}
+#fieldFocus::before { content:''; position:absolute; inset:0; background:inherit; background-size:2px 13px }
+#console[data-panel-name=journal] { width:min(1040px,96vw) }
+#console[data-panel-name=journal]:not(:has(.journalSpread)) { width:min(510px,96vw) }
+.journalSpread {
+  display:grid; grid-template-columns:minmax(0,1.28fr) minmax(340px,1fr);
+  gap:clamp(16px,2vw,28px); align-items:start;
+}
+.journalGallery,.journalDetails,.journalResearch,.journalClock,.journalNaming {
+  display:grid; gap:10px; grid-template-columns:minmax(0,1fr);
+}
+.journalPlate { display:grid; place-items:center; overflow:hidden; border:var(--edge); border-radius:9px; background:#030c17 }
+.journalPlate :is(canvas,img) { width:100%; max-height:44dvh; object-fit:contain; display:block }
+.journalCaption,.journalPair,.journalTime,.journalStrip,.journalReference {
+  display:flex; align-items:center; gap:7px;
+}
+.journalCaption { justify-content:space-between; flex-wrap:wrap }
+.journalCaption strong { font-size:16px }
+.journalCaption time,.journalTime time { font-size:13px }
+.journalPair input,.journalTime time,.journalPair button:not(#saveSpecies) { flex:1 }
+.journalStrip button { flex:1; padding:2px; max-width:112px }
+.journalStrip img { display:block; width:100%; aspect-ratio:1.56; object-fit:cover; border-radius:5px }
+.journalStrip button[aria-pressed=true] { border:2px solid var(--cyan) }
+.journalNaming { gap:4px; font-size:13px; color:var(--muted) }
+.journalNaming input { user-select:text; font-size:16px; background:#071729; color:white }
+.journalReference { padding-top:4px; gap:12px }
+.journalReference img { width:22%; border-radius:5px; aspect-ratio:1.5; object-fit:cover }
+.journalReference small { display:block }
+.journalReadings {
+  display:grid; grid-template-columns:auto repeat(2,minmax(0,1fr)); gap:4px 10px;
+  padding:7px 12px 12px; border-radius:8px; background:#071729; text-align:right;
+}
+.journalReadings span { color:var(--muted); font-size:14px; text-align:left }
+.journalReadings .changed { color:var(--cyan) }
+.journalClock { border-top:var(--edge); padding-top:10px; gap:6px }
+.journalTime button { padding-inline:10px }
+@media(max-width:760px) {
+  .journalSpread { grid-template-columns:minmax(0,1fr) }
+  .journalPlate :is(canvas,img) { max-height:34dvh }
+  .journalGallery,.journalDetails { gap:7px }
+}
+@media(max-width:620px), (max-height:550px) {
+  #fieldCamera { width:110px; gap:2px }
+  #fieldCamera small { font-size:11px }
+  .journalTime button,.journalPair button { font-size:13px; padding-inline:7px }
+  .journalPair svg { display:none }
+  .journalReference strong { font-size:14px }
+  .journalReadings b { font-size:12px }
+}
