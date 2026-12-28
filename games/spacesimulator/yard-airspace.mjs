@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { rng } from 'vidgen/music-time';
+import { noiseTile } from 'vidgen/space-clouds';
 import { atmosphere, cloudDeck, runway, texture } from './airfield.mjs';
 import { RUNWAY_Z } from './yard-glide.mjs';
 import { bounds } from './yard-spatial.mjs';
@@ -41,7 +42,7 @@ function fields() {
 // give depth to the horizon without placing obstacles across the flight path.
 function mountains() {
   const material = new THREE.ShaderMaterial({
-    uniforms:{ fields:{value:fields()}, origin:{value:new THREE.Vector2()} },
+    uniforms:{ fields:{value:fields()}, origin:{value:new THREE.Vector2()}, opacity:{value:1} },
     vertexShader:`
       varying vec3 ground;
       uniform vec2 origin;
@@ -63,6 +64,7 @@ function mountains() {
     fragmentShader:`
       varying vec3 ground;
       uniform sampler2D fields;
+      uniform float opacity;
       void main() {
         vec3 normal = normalize(cross(dFdx(ground),dFdy(ground)));
         vec2 p = ground.xz;
@@ -75,7 +77,7 @@ function mountains() {
         rock = mix(rock,vec3(.87,.85,.82),smoothstep(1350.,1640.,ground.y+normal.y*270.));
         vec3 color = mix(surface,rock,smoothstep(40.,280.,ground.y))*(.52+1.13*light);
         float haze = smoothstep(0.,1.,gl_FragCoord.z/gl_FragCoord.w/12400.);
-        gl_FragColor = vec4(mix(color,vec3(.51,.64,.81),sqrt(haze)),1.);
+        gl_FragColor = vec4(mix(color,vec3(.51,.64,.81),sqrt(haze)),opacity);
         #include <colorspace_fragment>
       }`,
   });
@@ -85,8 +87,62 @@ function mountains() {
   return ground;
 }
 
+// Resolve weather much finer than a whole-planet texture at the top of the climb.
+export function oceanClouds(dome) {
+  const { data,size } = noiseTile();
+  const map = new THREE.DataTexture(data,size,size);
+  map.wrapS = map.wrapT = THREE.RepeatWrapping;
+  map.magFilter = THREE.LinearFilter;
+  map.minFilter = THREE.LinearMipmapLinearFilter;
+  map.generateMipmaps = map.needsUpdate = true;
+  const uniforms = { weather:{value:map}, ratio:{value:1}, track:{value:new THREE.Vector2()} };
+  const layer = new THREE.Mesh(dome.geometry,new THREE.ShaderMaterial({
+    uniforms, side:THREE.BackSide, transparent:true, depthWrite:false,
+    vertexShader:`
+      varying vec3 bearing;
+      void main() {
+        bearing = position;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.);
+      }`,
+    fragmentShader:`
+      varying vec3 bearing;
+      uniform float ratio;
+      uniform vec2 track;
+      uniform sampler2D weather;
+      void main() {
+        vec3 ray = normalize(bearing);
+        float hit = ratio*ratio - dot(ray.xz,ray.xz);
+        if (ray.y>=0. || hit<=0.) discard;
+        float slope = sqrt(hit);
+        vec2 p = track + ray.xz*(-ray.y-slope)/ratio;
+        // Spiral fronts, wisps and broken cumulus projected on the sphere.
+        vec2 offset = p-vec2(-.054,-.043);
+        float turn = 4.4*exp(-27.*length(offset));
+        vec2 q = mat2(cos(turn),sin(turn),-sin(turn),cos(turn))*offset;
+        vec4 weatherMap = texture2D(weather,q*3.+.32);
+        vec2 wind = q*vec2(5.,10.)+.16*weatherMap.ra;
+        vec4 bank = texture2D(weather,wind);
+        vec4 cells = texture2D(weather,wind*4.+.14*bank.ra);
+        vec4 fine = texture2D(weather,q*137.+cells.ra*.12);
+        float cloud = dot(vec4(weatherMap.r,bank.a,cells.r,fine.g),vec4(.34,.36,.2,.1));
+        float cover = smoothstep(.43,.66,cloud+.085*(fine.b-.5));
+        vec3 light = mix(vec3(.25,.42,.65),vec3(1.,.98,.95),smoothstep(.38,.68,cloud+.07*fine.r));
+        float haze = smoothstep(.0,.24,slope);
+        gl_FragColor = vec4(mix(vec3(.018,.14,.35),light,cover),(.23+.72*cover)*haze);
+        #include <colorspace_fragment>
+      }`,
+  }));
+  layer.renderOrder = -3;
+  dome.add(layer);
+  layer.material.addEventListener('dispose',() => map.dispose());
+  return (ratio,x,z) => {
+    uniforms.ratio.value = ratio;
+    uniforms.track.value.set(x/6371000,z/6371000);
+  };
+}
+
 /** One stationary airstrip, cloud banks and a rolling landscape in a moving frame. */
-export function airspace(scene) {
+export function airspace(scene, space) {
   const field = runway({terrain:false}), land = mountains(), sky = atmosphere();
   const layer = new THREE.Group(), clouds = cloudDeck(layer);
   sky.scale.setScalar(12);
@@ -102,11 +158,22 @@ export function airspace(scene) {
     new THREE.MeshBasicMaterial({map:shade,transparent:true,depthWrite:false}));
   scene.add(land,field,layer,sky,shadow);
   scene.fog = new THREE.Fog(0xbdcee4,600,10000);
-  let blueprint, box;
+  let blueprint, box, horizon;
   const size = new THREE.Vector3(), heading = new THREE.Vector3(), q = new THREE.Quaternion();
   return {
     update(f,camera) {
       const [x,y,z] = f.position;
+      const high = !!f.altitudeGravity && y>12000;
+      land.visible = field.visible = !high;
+      land.material.transparent = !!f.altitudeGravity && y>6000;
+      land.material.uniforms.opacity.value = 1-THREE.MathUtils.smoothstep(y,6000,12000);
+      sky.material.uniforms.air.value = high ? 1-THREE.MathUtils.smoothstep(y,12000,58000) : 1;
+      sky.visible = sky.material.uniforms.air.value>0;
+      if (high) horizon ??= space();
+      if (horizon) {
+        horizon.earth.object.visible = horizon.sky.visible = high;
+        if (high) horizon.update(f,camera);
+      }
       field.position.set(-x,-y,RUNWAY_Z-z);
       const dx = Math.round(x/125)*125, dz = Math.round(z/125)*125;
       land.material.uniforms.origin.value.set(dx,dz);
@@ -130,6 +197,7 @@ export function airspace(scene) {
       }
     },
     dispose() {
+      horizon?.dispose();
       land.material.uniforms.fields.value.dispose();
       // Map textures belong to this airfield. Three shares sprite geometry.
       for (const object of [land,field,layer,sky,shadow]) object.traverse(node => {

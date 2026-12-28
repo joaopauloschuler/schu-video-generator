@@ -8,7 +8,7 @@ import { separatedStages } from './yard-separation.mjs';
 import { centrelineX } from './yard-spatial.mjs';
 
 const air = { environment:'air', mode:'engineering', position:[0,.65,0], field:1 };
-const designs = { albatross:1, dragonfly:1, condor:2 };
+const designs = { albatross:1, dragonfly:1, condor:2, blackSwan:2 };
 
 for (const [key,count] of Object.entries(designs)) {
   test(key + ' lifts on internal devices alone within the engineering limits', () => {

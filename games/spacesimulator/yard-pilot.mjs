@@ -1,5 +1,5 @@
 import { CATALOG, isSailplane } from './yard-blueprint.mjs';
-import { createFlight, stepFlight, PRIORITIES, stage, impact, startEVA, board, repair } from './yard-flight.mjs';
+import { createFlight, inspectFlight, stepFlight, PRIORITIES, stage, impact, startEVA, board, repair } from './yard-flight.mjs';
 import { createFlightScene, VIEWS } from './yard-scene.mjs';
 import { bindPilotControls, pilotControls } from './yard-controls.mjs';
 import { createHud, flightInsets } from './yard-hud.mjs';
@@ -213,6 +213,9 @@ export function installFlight(yard) {
     const sailplane=air && isSailplane(flight.blueprint);
     const winged=air && !sailplane && flight.blueprint.parts.some(p => p.type==='wing');
     const field=air && flight.field!==undefined;
+    if (options.field==='hover' && inspectFlight(flight).contra.relief<.999999) {
+      throw new Error('Add heat sources or lift devices to hover at 200 km.');
+    }
     const s=start(flight,{
       label:'Test flight', trial:true, throttle:winged ? .07 : 0,
       retry() { exit(); trial(bp,options); },
@@ -224,10 +227,12 @@ export function installFlight(yard) {
     else s.notice(air ? (winged ? 'Throttle set to 7% · Keep wings level' : 'No wings · Pitch up and add thrust') :
       'Tap thrusters to move · Open Systems to practice repairs');
   }
-  const launch=button('Test flight',() => {
-    try { trial(yard.bp,yard.options); }
+  function launchTrial(settings) {
+    try { trial(yard.bp,{...yard.options,...settings}); }
     catch (error) { yard.notice(error.message,true,7500); }
-  },'up');
+  }
+  el('spaceTrial').onclick=() => launchTrial({position:[0,200000,0], field:'hover'});
+  const launch=button('Test flight',() => launchTrial(),'up');
   launch.id='launch';
   launch.className='primary';
   el('yardActions').append(launch);

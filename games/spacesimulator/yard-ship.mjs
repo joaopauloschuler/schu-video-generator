@@ -72,7 +72,9 @@ function instrument(part, group, kit) {
   let status = 1, debris, chute, heatLight;
   const shell = group.children[0];
   const rotor = part.type==='contra' ? rotorMotion(shell) : null;
-  const pivot = spec.solarM2 && shell.getObjectByName('gimbal');
+  const blanket = spec.solarM2 && shell.getObjectByName('blanket');
+  const pivot = blanket || (spec.solarM2 && shell.getObjectByName('gimbal'));
+  let panelTime;
   shell.traverse(mesh => {
     if (!mesh.isMesh || (rotor && mesh.material.isMeshBasicMaterial)) return;
     if ((spec.thermalKW || part.type==='thermalBattery') && mesh.material.isMeshBasicMaterial) {
@@ -118,9 +120,18 @@ function instrument(part, group, kit) {
         const mode = f.sun?.mode ?? 'tracking';
         if (mode==='tracking') {
           const local = new THREE.Quaternion(...f.quaternion).multiply(group.quaternion).invert();
-          pivot.quaternion.setFromUnitVectors(pivot.up,SUN_DIRECTION.clone().applyQuaternion(local));
+          const sun = SUN_DIRECTION.clone().applyQuaternion(local);
+          sun.x *= shell.scale.x;
+          pivot.quaternion.setFromUnitVectors(pivot.up,sun);
         } else pivot.quaternion.identity();
-        for (const leaf of pivot.children) {
+        if (blanket) {
+          // Wind the absorber into the trailing edge. Replays may seek backwards.
+          const target = mode==='stowed' ? 0 : 1;
+          const step = panelTime==null || f.elapsed<panelTime ? 1 : (f.elapsed-panelTime)*1.4;
+          panelTime = f.elapsed;
+          blanket.scale.z += THREE.MathUtils.clamp(target-blanket.scale.z,-step,step);
+          blanket.visible = blanket.scale.z>0;
+        } else for (const leaf of pivot.children) {
           if (leaf.name==='bank') leaf.rotation.z = mode==='stowed' ? -leaf.scale.x*Math.PI/2 : 0;
         }
       }

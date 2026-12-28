@@ -33,6 +33,12 @@ function airframe(name, massKg, price, dragM2, liftM2, details) {
 const wheel = { gearDepthM: .65, bellyDepthM: .44, clearance: 'below' };
 const concealed = { keywords: 'contraentropic device antigravity lift heat electricity' };
 
+function swanPanel(name, massKg, price, dragM2, liftM2, solarM2, details) {
+  return airframe('Swan · '+name, massKg, price, dragM2, liftM2, {
+    solarM2, keywords: 'black swan retractable solar thermal panel', ...details,
+  });
+}
+
 export const CATALOG = Object.freeze({
   cockpit: block('Command', 'Pilot capsule', 610, 1650, {
     control: true, crew: 2, powerKW: 2, heatKW: 1, batteryKWh: 8, dragM2: 0.08,
@@ -122,6 +128,24 @@ export const CATALOG = Object.freeze({
   gullPanel: airframe('Gull wing · inner', 31, 665, .01, 3.33),
   gullOuter: airframe('Gull wing · outer', 22, 510, .008, 2.63),
   gullTip: airframe('Gull wing · tip', 15, 450, .005, 1.6),
+
+  swanCanopy: airframe('Swan · canopy', 108, 1670, .023, 0, {
+    ...wheel, control: true, crew: 1, batteryKWh: 4, powerKW: .55, heatKW: .25,
+  }),
+  swanKeel: airframe('Swan · thermal battery keel', 105, 1510, .022, 2.4, {
+    ...wheel, thermalKWh: 2, thermalChargeKW: 42, thermalDischargeKW: 44, coolingKW: 1,
+  }),
+  swanBoom: airframe('Swan · carbon boom', 22, 410, .006, 0, { bellyDepthM: .22 }),
+  swanTail: airframe('Swan · swept V-tail', 29, 855, .012, 1.65, { radiusM: 1.65 }),
+  swanRoot: swanPanel('root · hidden device', 105, 3450, .012, 3.77, 3.7, {
+    ...concealed, intakeKW: 21.5, coolingKW: 1.5,
+  }),
+  swanInner: swanPanel('inner wing', 29, 865, .009, 3.67, 3.4),
+  swanMid: swanPanel('mid wing', 27, 830, .008, 3.5, 3),
+  swanOuter: swanPanel('outer wing', 24, 790, .007, 3.26, 2.7),
+  swanSweep: swanPanel('swept wing', 21, 740, .006, 2.96, 2.25),
+  swanWrist: swanPanel('tip extension', 16, 685, .005, 2.59, 1.8),
+  swanTip: airframe('Swan · scimitar winglet', 11, 610, .003, 1.54),
 
   habitat: block('Living space', 'Crew quarters', 890, 1300, { crew: 4, powerKW: 3, heatKW: 2 }),
   ring: block('Living space', 'Gravity ring', 1600, 2700, { crew: 8, powerKW: 9, heatKW: 6, dragM2: 0.44 }),

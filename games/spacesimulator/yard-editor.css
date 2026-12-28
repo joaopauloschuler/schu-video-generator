@@ -296,6 +296,8 @@ dialog #starters button { justify-content: start; text-align: left; min-height: 
 dialog #starters [data-starter=blank] { grid-column: 1/-1; color: var(--amber); min-height: 36px }
 dialog #starters :is([data-starter=cirrus], [data-starter=albatross], [data-starter=dragonfly], [data-starter=condor]) { color: var(--cyan); border-color: #73f3df70 }
 dialog #starters svg { color: var(--amber) }
+dialog #starters [data-starter=blackSwan] { grid-column: 1/-1; color: #ffda9a; border-color: #e69556; background: #141922 }
+#workbench #spaceTrial { width:100%; color:#ffda9a; border-color:#e69556 }
 #blueprints h3 { margin: 18px 0 9px }
 #saved .library-item { display: grid; grid-template-columns: 1fr repeat(3, auto); gap: 5px; margin-top: 5px }
 #saved .library-item button:first-child { display: block; text-align: left; overflow-wrap: anywhere }

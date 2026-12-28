@@ -2,6 +2,7 @@ import * as THREE from 'three';
 
 const pearl = 0xf9f8ee, silver = 0xb8cdda, ink = 0x102139, steel = 0x44607c;
 const vermilion = 0xfa3822, gold = 0xffb320, teal = 0x00c7bf, blue = 0x234caa;
+const graphite = 0x202832, carbon = 0x10151e, copper = 0xe69556, champagne = 0xffda9a;
 const sides = 48, quarterTurn = Math.PI / 2;
 
 // Share normals across paint boundaries, then batch the colours in the parts kit.
@@ -42,13 +43,16 @@ function loft(b, stations, point, paint, angle = 0) {
 
 // Stations are [span, rise, leading Z, trailing Z, paint, sweep of paint edge].
 // Cosine spacing resolves the round nose of each cambered section.
-function foil(b, stations, angle = 0) {
+function foil(b, stations, angle = 0, leadingEdge) {
   loft(b, stations, ([x,y,front,back,,skew = 0], a) => {
     const u = (1 - Math.cos(a)) / 2, chord = back - front;
     const thickness = .16 * Math.sqrt(u) * (1 - u);
     const height = ((angle ? 0 : .065) * u * (1 - u) + (a < Math.PI ? thickness : -thickness)) * chord;
     return [x + skew * u, y + height, front + chord * u];
-  }, ([,,,,color = pearl], j) => j === 16 || j === 31 ? steel : color, angle);
+  }, ([,,,,color = pearl], j) => {
+    if (leadingEdge && (j<3 || j>=46)) return leadingEdge;
+    return j === 16 || j === 31 ? steel : color;
+  }, angle);
 }
 
 const panels = {
@@ -76,8 +80,9 @@ const panels = {
 
 // Oval cross-sections [Z, width radius, height radius, vertical offset].
 function body(b, sections, color = pearl) {
+  const stripe = color===graphite ? copper : ink, trim = color===graphite ? champagne : silver;
   loft(b, sections, ([z,w,h,y], a) => [w*Math.cos(a), y + h*Math.sin(a), z],
-    (_, j) => j < 24 || j >= 27 && j < 45 ? color : j === 26 || j === 45 ? silver : ink);
+    (_, j) => j < 24 || j >= 27 && j < 45 ? color : j === 26 || j === 45 ? trim : stripe);
 }
 
 function wheel(b, z, radius, depth) {
@@ -91,33 +96,42 @@ function wheel(b, z, radius, depth) {
   }
 }
 
-function cockpit(b, depth) {
+function cockpit(b, depth, swan = false) {
   body(b, [[-1,.02,.02,-.075],[-.97,.091,.09,-.07],[-.88,.17,.16,-.065],
     [-.67,.26,.243,-.055],[-.35,.34,.316,-.047],[.16,.394,.38,-.04],
-    [.64,.415,.409,-.028],[1,.42,.42,-.02]]);
+    [.64,.415,.409,-.028],[1,.42,.42,-.02]], swan ? graphite : pearl);
   // Recessed sill, tinted bubble and the thin transverse arch over the seat.
   const canopy = [[-.7,.025,.03,.14],[-.57,.15,.16,.16],[-.29,.277,.303,.21],
     [.13,.346,.399,.249],[.48,.35,.43,.25],[.68,.315,.401,.234],[.94,.18,.23,.23],[1,.12,.16,.23]];
-  for (const skin of [ink,'glass']) {
-    loft(b, canopy, ([z,w,h,y], a) => [(w + (skin===ink ? .017 : 0))*Math.cos(a),
-      y + h*Math.sin(a) + (skin===ink ? -.044 : 0), z], () => skin);
+  const sill = swan ? copper : ink;
+  for (const skin of [sill,'glass']) {
+    loft(b, canopy, ([z,w,h,y], a) => [(w + (skin===sill ? .017 : 0))*Math.cos(a),
+      y + h*Math.sin(a) + (skin===sill ? -.044 : 0), z], () => skin);
   }
   const arch = new THREE.TorusGeometry(1,.031,8,36,Math.PI).scale(.353,.432,.44);
-  b.add(silver, arch, [0,.25,.48]);
+  b.add(swan ? champagne : silver, arch, [0,.25,.48]);
   wheel(b, -.06, .127, depth);
 }
 
-function keel(b, broad, depth) {
+function keel(b, broad, depth, swan = false) {
   body(b, [[-1,.42,.42,-.02],[-.68,.409,.416,-.02],[-.23,.369,.386,-.014],
-    [.24,.31,.334,0],[.63,.25,.263,.015],[1,.20,.206,.026]]);
+    [.24,.31,.334,0],[.63,.25,.263,.015],[1,.20,.206,.026]], swan ? graphite : pearl);
   const width = broad ? .96 : .68, back = broad ? .96 : .76;
-  foil(b, [[-1,.07,-width,back,broad ? blue : pearl],[1,.07,-width,back]]);
+  foil(b, [[-1,.07,-width,back,swan ? graphite : broad ? blue : pearl],[1,.07,-width,back]],0,swan && copper);
   wheel(b, .07, .19, depth);
 }
 
 function tail(b, type) {
-  body(b, [[-1,.10,.11,.076],[-.24,.093,.101,.09],[.46,.078,.078,.11],[.93,.011,.011,.13]]);
-  if (type === 'sailV') {
+  body(b, [[-1,.10,.11,.076],[-.24,.093,.101,.09],[.46,.078,.078,.11],[.93,.011,.011,.13]],
+    type==='swanTail' ? graphite : pearl);
+  if (type === 'swanTail') {
+    for (const side of [-1,1]) {
+      const y = side*.085;
+      foil(b, [[0,y,-.8,.44,graphite],[.74,y,-.25,.66,carbon],[1.2,y,.14,.81,copper,.25],
+        [1.33,y,.25,.85,champagne,.25],[1.38,y,.29,.86,graphite,.25],
+        [1.85,y,.76,1.02,copper],[2.06,y,1.03,1.09]],side>0 ? .57 : Math.PI-.57,copper);
+    }
+  } else if (type === 'sailV') {
     for (const s of [-1,1]) {
       const y = .085 * s;
       foil(b, [[0,y,-.54,.58,blue],[.85,y,-.05,.66,pearl,.14],
@@ -135,14 +149,51 @@ function tail(b, type) {
   }
 }
 
+// Dihedral, leading and trailing edges along the half-span.
+const swanSections = [[.07,-.96,.96],[.13,-.79,1.08],[.18,-.59,1.21],[.22,-.32,1.38],
+  [.27,.02,1.58],[.33,.48,1.88],[.44,1.04,2.23]];
+const swanWings = ['swanRoot','swanInner','swanMid','swanOuter','swanSweep','swanWrist'];
+
+function swanWing(b, index, area) {
+  const inner = swanSections[index], outer = swanSections[index+1];
+  foil(b,[[-1,...inner,index%2 ? carbon : graphite],[1,...outer]],0,copper);
+  const height = (inner[0]+outer[0])/2, edge = (inner[2]+outer[2])/2;
+  b.rod(copper,[-1,inner[0],inner[2]],[1,outer[0],outer[2]],.021);
+  b.rod(steel,[0,height,edge-.1],[0,height,edge+.09],.055);
+  // A roll-out blanket on a two-axis pivot. Size the absorber to its real aperture.
+  const cloth = b.section(), width = 1.9, length = area/width;
+  const skew = (outer[2]-inner[2])/2;
+  const strip = (skin,w,h,d,x,z) => {
+    const shape = new THREE.BoxGeometry(w,h,d).translate(x,0,z);
+    shape.applyMatrix4(new THREE.Matrix4().makeShear(0,skew,0,0,0,0));
+    cloth.add(skin,shape);
+  };
+  strip('absorber',width,.024,length,0,length/2);
+  for (const sign of [-1,1]) strip(copper,.024,.048,length,sign*width/2,length/2);
+  for (let i=1;i<8;i++) strip(graphite,.011,.03,length,width*(i/8-.5),length/2);
+  for (let i=0;i<=4;i++) strip(i%4 ? graphite : champagne,width,.035,.018,0,length*i/4);
+  const panel = cloth.finish('blanket');
+  panel.position.set(0,height,edge+.07);
+  b.extras.add(panel);
+}
+
 /** Each panel is built once in starboard coordinates. Assembly mirrors the port side. */
-export function airframe(b, type, depth) {
+export function airframe(b, type, { gearDepthM:depth, solarM2 }) {
   if (panels[type]) {
     foil(b, panels[type]);
     if (type === 'swiftRoot') body(b, [[.22,.01,.01,.08],[.69,.113,.121,.07],[1,.109,.115,.07]], ink);
-  } else if (type === 'sailCockpit') cockpit(b, depth);
-  else if (type === 'fieldKeel' || type === 'sailKeel') keel(b, type === 'sailKeel', depth);
-  else if (type === 'sailBoom') body(b, [[-1,.20,.206,.026],[-.4,.143,.15,.055],[.3,.114,.12,.069],[1,.10,.11,.076]]);
+  } else if (swanWings.includes(type)) swanWing(b,swanWings.indexOf(type),solarM2);
+  else if (type === 'swanTip') {
+    foil(b,[[-1,...swanSections.at(-1),graphite],[-.56,.48,1.2,2.31,copper,.34],
+      [-.41,.505,1.26,2.34,champagne,.34],[-.35,.52,1.28,2.35,carbon,.34],
+      [.38,.72,1.72,2.52,graphite],[.68,.92,2,2.63,copper],[.88,1.23,2.29,2.74,carbon],
+      [.97,1.56,2.58,2.83,champagne],[1,1.8,2.86,2.91]],0,copper);
+    b.add(0x75fff9,new THREE.SphereGeometry(.045,12,8),[.98,1.66,2.78]);
+  } else if (type === 'sailCockpit' || type === 'swanCanopy') cockpit(b, depth, type==='swanCanopy');
+  else if (type === 'fieldKeel' || type === 'sailKeel' || type==='swanKeel') keel(b, type!=='fieldKeel', depth, type==='swanKeel');
+  else if (type === 'sailBoom' || type==='swanBoom') body(b,
+    [[-1,.20,.206,.026],[-.4,.143,.15,.055],[.3,.114,.12,.069],[1,.10,.11,.076]],
+    type==='swanBoom' ? graphite : pearl);
   else if (type === 'sailCap') body(b, [[-1,.20,.206,.026],[-.6,.14,.153,.05],[-.12,.003,.003,.094]]);
   else if (type === 'twinBoom') body(b, [[-1,.109,.115,.07],[1,.10,.11,.076]], ink);
   else if (type === 'twinBridge') foil(b, [[-1,.56,-.08,.47,teal],[1,.56,-.08,.47]]);

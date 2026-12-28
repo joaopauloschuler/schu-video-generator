@@ -88,8 +88,10 @@ export function flightCamera(camera) {
         // Stay behind the runway heading through the nose-down transition to glide.
         const slope = MathUtils.clamp(f.position[1]*.002,.03,.2);
         back.set(.12,slope,1).applyQuaternion(inverse.copy(attitude).invert());
-      } else if (air) back.set(.31,.265,1);
-      else back.set(.64,.45,1);
+      } else if (air) {
+        const space = f.altitudeGravity ? MathUtils.smoothstep(f.position[1],20000,110000) : 0;
+        back.set(.31+.25*space,.265+.17*space,1);
+      } else back.set(.64,.45,1);
 
       // Leave the horizon visible around the craft and preserve touch targets in portrait.
       const coverage = view==='cinematic' ? .74 : .83;

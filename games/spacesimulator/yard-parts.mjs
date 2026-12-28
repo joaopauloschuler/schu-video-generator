@@ -47,7 +47,7 @@ function tools(kit, paint = 'skin') {
     group.position.z = z;
     extras.add(group);
   }
-  return { kit, add, box, rod, disk, ring, mount, extras, finish(type) {
+  return { kit, add, box, rod, disk, ring, mount, extras, section:() => tools(kit,paint), finish(type) {
     const group = bins.group(type);
     if (extras.children.length) group.add(...extras.children.slice());
     return group;
@@ -505,7 +505,7 @@ export function partsKit() {
       if (!cache.has(key)) {
         const sail = CATALOG[type]?.group === 'Sailplane';
         const b = tools(kit, sail ? 'enamel' : 'skin');
-        if (sail) airframe(b,type,CATALOG[type].gearDepthM);
+        if (sail) airframe(b,type,CATALOG[type]);
         else if (inside) cabin(b,type);
         else build(b,type);
         const group = b.finish(key);

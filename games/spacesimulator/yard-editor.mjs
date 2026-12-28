@@ -1,4 +1,4 @@
-import { CATALOG, SCALES, sockets } from './yard-blueprint.mjs';
+import { CATALOG, SCALES, isSailplane, sockets } from './yard-blueprint.mjs';
 import { createDraft } from './yard-draft.mjs';
 import { createLibrary } from './yard-library.mjs';
 import { canInspect, createHangar } from './yard-hangar.mjs';
@@ -111,6 +111,8 @@ export function createWorkbench() {
     el('symmetry').disabled = inspecting;
     el('mode').value = draft.options.mode;
     el('environment').value = draft.options.environment;
+    el('spaceTrial').hidden = draft.options.environment!=='air' || !isSailplane(bp) ||
+      !(draft.report.solar || draft.report.thermalReactor) || !draft.report.contra;
     const inside = draft.selected ?? bp.parts.find(block => block.id === bp.root);
     const view = canInspect(inside.type) ? 'Interior' : 'Inspect';
     label(el('interior'),inspecting ? 'Back to ship' : placing ? 'Cancel' : view);

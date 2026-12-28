@@ -4,27 +4,39 @@ import { planet } from 'vidgen/space-bodies';
 import { createShip } from './yard-ship.mjs';
 import { starDome } from './yard-studio.mjs';
 import { flightCamera, VIEWS } from './yard-camera.mjs';
-import { airspace } from './yard-airspace.mjs';
+import { airspace, oceanClouds } from './yard-airspace.mjs';
 import { spacewalk } from './yard-spacewalk.mjs';
 import { separatedStages } from './yard-separation.mjs';
 import { EARTH_DIRECTION, EARTH_RADIUS_RATIO, SUN_DIRECTION } from './yard-solar.mjs';
 
 export { VIEWS };
 
-function orbitScene(scene,renderer,sun) {
+function orbitScene(scene,renderer,sun,ascent = false) {
   const sky = starDome();
-  const earth = planet(renderer,'earth',{quality:'fast',size:256,light:1.14});
+  const weather = ascent && oceanClouds(sky);
+  const earth = planet(renderer,'earth',{quality:'fast',size:256,light:1.14,
+    ...(ascent && { tilt:90, land:0, clouds:0 }) });
   earth.object.scale.setScalar(19000*EARTH_RADIUS_RATIO);
   earth.mesh.renderOrder = -4;
+  if (ascent) earth.material.depthWrite = false;
   earth.setSun(sun);
   const centre = EARTH_DIRECTION.clone().multiplyScalar(19000);
   scene.add(sky,earth.object);
   return {
-    earth,
+    earth, sky,
     update(f,camera) {
       sky.position.copy(camera.position);
+      if (ascent) {
+        // Preserve Earth's apparent radius directly below the aircraft. Keep
+        // the rendered surface behind nearby ships low in the transition.
+        const ratio = 6371000 / (6371000 + f.position[1]);
+        weather(ratio,f.position[0],f.position[2]);
+        const distance = Math.max(19000,300/(1-ratio));
+        centre.set(0,-distance,0);
+        earth.object.scale.setScalar(distance*ratio);
+      }
       earth.object.position.copy(camera.position).add(centre);
-      earth.spinner.rotation.y = 1.48 + f.elapsed*.0024 - f.position[2]/6371000;
+      earth.spinner.rotation.y = 1.48 + (ascent ? 0 : f.elapsed*.0024) - f.position[2]/6371000;
     },
     dispose() {
       earth.dispose();
@@ -110,7 +122,8 @@ export function createFlightScene(renderer,initial) {
   function environment(key) {
     if (!terrain.has(key)) {
       const root = new THREE.Scene();
-      const world = key==='air' ? airspace(root) : orbitScene(root,renderer,sun.position);
+      const world = key==='air' ? airspace(root,() => orbitScene(root,renderer,sun.position,true)) :
+        orbitScene(root,renderer,sun.position);
       terrain.set(key,{root,world});
       scene.add(root);
     }

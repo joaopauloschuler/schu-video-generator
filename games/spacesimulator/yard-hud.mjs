@@ -123,7 +123,7 @@ function field(f,c) {
   el('fieldControl').hidden = !c || !!f.eva;
   if (!c || f.eva) return;
   const hover = f.field==='hover';
-  const vacuum = !c.densityKgM3;
+  const vacuum = !c.densityKgM3 || (f.altitudeGravity && c.densityKgM3<1e-5);
   el('flightHover').setAttribute('aria-pressed',hover);
   const idle = !c.intakeKW || (vacuum && !c.availableKW && !f.sun && !f.thermalReactor && !f.thermalKWh);
   el('flightHover').hidden = f.environment!=='air';
@@ -141,6 +141,14 @@ function sailplaneHint(f,assist) {
   const height = f.position[1], speed = Math.hypot(f.velocity[0],f.velocity[2]);
   if (f.field === undefined) return 'Fit a lift device for takeoff';
   if (height < 2 && speed < 1 && !f.velocity[1]) return 'Runway 36 · Rise (R) to take off';
+  if ((f.sun || f.thermalReactor) && height>2000) {
+    if (f.thermalReactor) return 'Field flight · G to brake · Adjust heat in Systems';
+    if (f.sun.eclipse || f.sun.mode==='stowed') return 'Systems · Restore sunlight and track the Sun for sustained lift';
+    if (!f.field && height>30000) return 'Field off · G to brake into hover';
+    if (f.field==='hover' && height>30000) return Math.abs(f.velocity[1])>.1 ?
+      'Hover · Braking vertical motion' : 'Solar hover · Systems to stow panels or try eclipse';
+    if (f.field===1) return 'Solar climb · Hover (G) to brake';
+  }
   if (f.field === 1) return height < 65 ? 'At 65 m choose Hover (G)' : 'Choose Hover (G) or Glide (X)';
   if (f.field === 'hover') return height < 65 && speed < 5 ? 'Rise (R) to 65 m before gliding' : 'Glide (X) to switch off the field';
   if (f.field) return 'Rise (R) · Hover (G) · Glide (X)';
@@ -190,7 +198,6 @@ export function createHud(s) {
   const pads = [...el('flightDeck').querySelectorAll('[data-hold]')];
   let blueprint, damage, nextUpdate = 0, blocked;
   write('flightTitle',s.options.title ?? f.blueprint.name);
-  write('flightLabel',(s.options.label ?? 'Flight')+' · '+(f.environment==='air' ? 'Air' : 'Orbit'));
   el('flightRetry').hidden = !s.options.retry;
   el('flightDrill').hidden = el('flightDrillHint').hidden = !s.options.trial || f.environment!=='orbit';
   el('flightContextToggle').hidden = !s.options.context;
@@ -201,6 +208,8 @@ export function createHud(s) {
     nextUpdate=now+90;
     const eva = !!f.eva, locked = s.locked;
     const report = inspectFlight(f), air = f.environment==='air';
+    const region = !air ? 'Orbit' : f.altitudeGravity && f.position[1]>=100000 ? 'Space' : 'Air';
+    write('flightLabel',(s.options.label ?? 'Flight')+' · '+region);
     const sailplane = air && isSailplane(f.blueprint);
     const damaged = f.blueprint.parts.filter(p => f.health[p.id]<1);
     if (s.selected && !(s.selected in f.health)) s.select(null);
