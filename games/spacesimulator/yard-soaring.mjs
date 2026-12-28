@@ -9,6 +9,8 @@ export const RINGS = [
   { distance:515, height:39, radius:30 },
 ];
 export const ZONE = { start:680, end:1850, halfWidth:20 };
+// Leave enough height to clear the second ring even after the climb fully stops.
+const MIN_HOVER = 85;
 
 function throughRing(ring,before,after) {
   const t = (RUNWAY_Z-ring.distance-before[2])/(after[2]-before[2]);
@@ -25,7 +27,7 @@ export function startSoaring(bp,options={}) {
   }
   const run = {
     flight, step, target:65, ready:false, gateIndex:0, released:null,
-    get lowHover() { return flight.field==='hover' && flight.position[1]<80 && Math.abs(flight.velocity[1])<.4; },
+    get lowHover() { return flight.field==='hover' && flight.position[1]<MIN_HOVER && Math.abs(flight.velocity[1])<.4; },
     get distance() { return RUNWAY_Z-flight.position[2]; },
     get gate() { return RINGS[run.gateIndex]; },
   };
@@ -48,8 +50,8 @@ export function startSoaring(bp,options={}) {
         if (run.distance>=run.gate.distance || flight.result || field===0 && velocity[1]) return 'Hover missed';
         // An early Hover leaves less momentum for the next climb. Raise the
         // cue so the pilot can recover even after levelling above 65 m.
-        if (run.lowHover && height>=50) run.target = 80;
-        run.ready = field==='hover' && height>=80 && Math.hypot(...velocity)<.4 && readings.contra?.liftN>0;
+        if (run.lowHover && height>=50) run.target = MIN_HOVER;
+        run.ready = field==='hover' && height>=MIN_HOVER && Math.hypot(...velocity)<.4 && readings.contra?.liftN>0;
         return;
       }
     }

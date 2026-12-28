@@ -50,13 +50,15 @@ test('a manual pilot has time to react, settle and glide',() => {
 });
 
 test('a low hover earns no gates and Auto-fly can recover above the initial cue',() => {
-  const run = startSoaring(starter('albatross'));
-  flyUntil(run,r=>r.flight.position[1]>=46,{field:1});
-  flyUntil(run,r=>r.lowHover,{field:'hover'});
-  assert.ok(run.flight.position[1]>65 && !run.ready);
-  assert.equal(run.gateIndex,0);
-  flyUntil(run,r=>r.flight.result,{},true);
-  assert.equal(run.flight.result,'Landed');
+  for (const [key,height] of [['albatross',46],['albatross',51.5],['condor',55]]) {
+    const run = startSoaring(starter(key));
+    flyUntil(run,r=>r.flight.position[1]>=height,{field:1});
+    flyUntil(run,r=>r.lowHover || r.ready,{field:'hover'});
+    assert.ok(run.flight.position[1]>65 && !run.ready);
+    assert.equal(run.gateIndex,0);
+    flyUntil(run,r=>r.flight.result,{},true);
+    assert.equal(run.flight.result,'Landed');
+  }
 });
 
 test('skipping Hover and even one powered tick after a gate end the attempt',() => {
