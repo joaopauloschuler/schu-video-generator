@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { rng } from 'vidgen/music-time';
 import { atmosphere, cloudDeck, runway, texture } from './airfield.mjs';
+import { RUNWAY_Z } from './yard-glide.mjs';
 import { bounds } from './yard-spatial.mjs';
 
 // Surface markings stay in geographical coordinates as the aircraft crosses tiles.
@@ -106,7 +107,7 @@ export function airspace(scene) {
   return {
     update(f,camera) {
       const [x,y,z] = f.position;
-      field.position.set(-x,-y,-2100-z);
+      field.position.set(-x,-y,RUNWAY_Z-z);
       const dx = Math.round(x/125)*125, dz = Math.round(z/125)*125;
       land.material.uniforms.origin.value.set(dx,dz);
       land.position.set(dx-x,-y-.13,dz-z);

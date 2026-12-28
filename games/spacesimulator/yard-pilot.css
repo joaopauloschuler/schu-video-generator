@@ -237,3 +237,10 @@
 @media(max-height:570px) {
   #flightDeck .flight-pane { position:fixed; top:85px; bottom:8px; right:8px }
 }
+
+#flightDeck #flightBase.sailplane {
+  width:min(100%,820px);
+  grid-template-columns:repeat(2,minmax(0,1fr));
+}
+#flightDeck #flightBase.sailplane #flightEngine { grid-area:auto }
+#flightBase.sailplane #flightPresets button { min-height:40px }

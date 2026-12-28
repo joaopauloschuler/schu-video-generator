@@ -60,7 +60,7 @@ export function vehicle(bp, state, ambient) {
   const blocks = layout(bp);
   const health = state.health, fuel = state.fuelKg;
   const air = state.environment === 'air';
-  const altitude = Math.max(0, state.position?.[1] ?? 1200);
+  const altitude = Math.max(0, state.position?.[1] ?? (air && isSailplane(bp) ? 0 : 1200));
   const density = ambient?.densityKgM3 ?? (air ? 1.225 * Math.exp(-altitude / 8500) : 0);
   const com = new Vector3();
   const inertia = new Matrix3().multiplyScalar(0);
@@ -179,7 +179,13 @@ function endurance({ drives, usable, report }) {
 }
 
 function checks(bp, ship, report, options) {
-  const { outputKW, batteryKWh, powerKW, coolingKW, heatKW, cost, thrustN, rcsN, budget, loadRatio } = report;
+  const { contra, batteryKWh, powerKW, coolingKW, heatKW, cost, thrustN, rcsN, budget, loadRatio } = report;
+  const sailplane = options.environment === 'air' && isSailplane(bp);
+  // Check launch capability at the runway, leaving live generation and lift untouched.
+  const full = sailplane && contra ? contraPerformance({
+    intakeKW:contra.intakeKW, massKg:report.massKg, densityKgM3:1.225, temperatureK:288.15,
+  }) : contra;
+  const outputKW = report.outputKW + ((full?.outputKW ?? 0) - (contra?.outputKW ?? 0));
   const { bodies, demand, engines, usable } = ship;
   const issues = [], warnings = [];
   if (cost > budget) issues.push(`Reduce the build cost by ${cost - budget} credits.`);
@@ -189,7 +195,9 @@ function checks(bp, ship, report, options) {
     if (!usable[family]) issues.push(`Fit or refill a ${family} tank.`);
   }
   const station = options.environment !== 'air' && bodies.some(({ b, h }) => h && b.part.type === 'dock');
-  if (!thrustN && !rcsN && !station && !(report.contra?.relief >= 1)) {
+  if (sailplane) {
+    if (!(full?.relief > 1)) issues.push('Fit enough contraentropic lift to exceed the weight on the runway.');
+  } else if (!thrustN && !rcsN && !station && !(contra?.relief >= 1)) {
     issues.push('Fit a working drive, RCS or an orbital docking port.');
   }
   if (loadRatio > 1) issues.push(`Reinforce ${report.weakId} or reduce thrust.`);
@@ -198,7 +206,7 @@ function checks(bp, ship, report, options) {
   else if (powerKW > outputKW) warnings.push('Full thrust drains the battery.');
   if (heatKW > coolingKW) warnings.push('Add cooling or shorten burns to avoid overheating.');
   if (new Vector3(...report.torqueNm).length() > 1) warnings.push('Offset thrust turns the ship. Balance engines around the centre of mass.');
-  if (!rcsN && !(options.environment === 'air' && isSailplane(bp))) warnings.push('Fit RCS for translation and braking.');
+  if (!rcsN && !sailplane) warnings.push('Fit RCS for translation and braking.');
   if (options.environment === 'air' && !report.liftM2) {
     if (!report.contra) warnings.push('No lifting surfaces. Pitch up and use thrust to stay aloft.');
     else if (report.contra.relief < 1) warnings.push('The field offsets only part of your weight. Add thrust to stay aloft.');

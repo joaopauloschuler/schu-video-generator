@@ -225,14 +225,18 @@
         </div>
         <div class="flight-pad" id="flightMove"></div>
         <div id="flightEngine">
-          <div class="row">
+          <div id="flightPresets" class="row" hidden>
+            <button id="flightRise" title="Climb at full field strength (R)"><kbd>R</kbd>Rise</button>
+            <button id="flightGlide" title="Switch off the field and glide (X)"><kbd>X</kbd>Glide</button>
+          </div>
+          <div id="flightDrive" class="row">
             <label for="flightThrottle">Throttle <b id="flightPercent"></b></label>
             <input type="range" min="0" max="100" id="flightThrottle" title="Main throttle (+ / −)">
             <button id="flightCut" title="Cut throttle (X)">Cut</button>
           </div>
           <div class="row">
             <button id="flightAssist" title="Damp rotation when controls are released">Assist</button>
-            <button data-hold="KeyB" title="Hold to brake with RCS (B)">Brake</button>
+            <button id="flightBrake" data-hold="KeyB" title="Hold to brake with RCS (B)">Brake</button>
             <button id="flightStage" class="warn"></button>
             <button id="flightChute">Chute</button>
             <button id="flightEVA" title="Begin a spacewalk">EVA</button>
@@ -326,6 +330,7 @@
     <p>In orbital trials, Resume starts manual flight. Guide the docking port through the lit gates. Use Brake to stop before the next target, or choose Auto-fly in Course. A flight input cancels Auto-fly.</p>
     <p>For docking, commission two ships with ports in Fleet. Select a target and approach. Tap forward for a nose port, then brake below 0.55 m/s. The collars capture when aligned. Auto-dock uses your RCS fuel. Any flight input returns manual control.</p>
     <p>In air, try the winged explorer near 7% throttle. Land level on gear below 115 m/s with less than 4 m/s of descent. Open parachutes below 50 m/s.</p>
+    <p>On Runway 36, tap Rise (R). At 65 m, choose Hover (G), then Glide (X). Leave Assist on to lower the nose and build airspeed with the field off. Hold Q or E to bank, then release to level the wings before landing.</p>
     <p>Try Cirrus in Air trial. Its fictional Contraentropic Devices harvest heat from the air. Adjust Field with [ and ] or choose Hover (G) to steady your altitude. Above 100% of weight the field lifts you. Thin air limits lift. In vacuum, use the engine.</p>
     <p>Tap a block or open Systems to inspect damage and change power priority. In an orbital test, simulate an impact, then choose EVA. Move within 2.4 m of the block to repair. Board near the hatch or hold Reel in (T).</p>
   </dialog>

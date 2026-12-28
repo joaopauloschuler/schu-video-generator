@@ -1,4 +1,4 @@
-import { CATALOG } from './yard-blueprint.mjs';
+import { CATALOG, isSailplane } from './yard-blueprint.mjs';
 import { createFlight, stepFlight, PRIORITIES, stage, impact, startEVA, board, repair } from './yard-flight.mjs';
 import { createFlightScene, VIEWS } from './yard-scene.mjs';
 import { bindPilotControls, pilotControls } from './yard-controls.mjs';
@@ -202,12 +202,14 @@ export function installFlight(yard) {
   function trial(bp,options) {
     const flight=createFlight(bp,options);
     const air=flight.environment==='air';
-    const winged=air && flight.blueprint.parts.some(p => p.type==='wing');
+    const sailplane=air && isSailplane(flight.blueprint);
+    const winged=air && !sailplane && flight.blueprint.parts.some(p => p.type==='wing');
     const field=air && flight.field!==undefined;
     const s=start(flight,{
       label:'Test flight', trial:true, throttle:winged ? .07 : 0,
       retry() { exit(); trial(bp,options); },
     });
+    if (sailplane) return;
     if (field) s.notice('Adjust Field to change lift · Hover steadies your altitude');
     else s.notice(air ? (winged ? 'Throttle set to 7% · Keep wings level' : 'No wings · Pitch up and add thrust') :
       'Tap thrusters to move · Open Systems to practice repairs');
@@ -239,6 +241,8 @@ export function installFlight(yard) {
   el('flightHelp').onclick=() => { active.pause(); el('pilotGuide').showModal(); };
   el('flightThrottle').oninput=e => active.setThrottle(e.target.valueAsNumber/100);
   el('flightField').oninput=e => { active.flight.field=e.target.valueAsNumber/100; };
+  el('flightRise').onclick=() => { active.flight.field=1; };
+  el('flightGlide').onclick=() => { active.flight.field=0; };
   el('flightHover').onclick=() => {
     const f=active.flight;
     f.field=f.field==='hover' ? el('flightField').valueAsNumber/100 : 'hover';

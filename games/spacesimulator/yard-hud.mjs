@@ -1,5 +1,5 @@
 import { Euler, Quaternion } from '../../src/vidgen/data/three/three.core.js';
-import { CATALOG, PITCH } from './yard-blueprint.mjs';
+import { CATALOG, PITCH, isSailplane } from './yard-blueprint.mjs';
 import { REACH, evaDistance, inspectFlight, worldDirection } from './yard-flight.mjs';
 import { el, node, number } from './yard-ui.mjs';
 
@@ -71,6 +71,18 @@ function field(f,c) {
   write('fieldLift',number(c.liftN/1000,1)+' kN lift · '+percent(c.relief)+' of weight');
 }
 
+function sailplaneHint(f,assist) {
+  const height = f.position[1], speed = Math.hypot(f.velocity[0],f.velocity[2]);
+  if (f.field === undefined) return 'Fit a lift device for takeoff';
+  if (height < 2 && speed < 1 && !f.velocity[1]) return 'Runway 36 · Rise (R) to take off';
+  if (f.field === 1) return height < 65 ? 'At 65 m choose Hover (G)' : 'Choose Hover (G) or Glide (X)';
+  if (f.field === 'hover') return height < 65 && speed < 5 ? 'Rise (R) to 65 m before gliding' : 'Glide (X) to switch off the field';
+  if (f.field) return 'Rise (R) · Hover (G) · Glide (X)';
+  if (!assist) return 'Manual · Enable Assist for glide trim';
+  if (speed < 22) return 'Field off · Building airspeed';
+  return height < 12 ? 'Keep wings level for touchdown' : 'Gliding · Bank with Q / E · Release to level';
+}
+
 function targets(f,selected) {
   for (const id of ['flightTarget','flightPart']) {
     const select = el(id);
@@ -123,10 +135,14 @@ export function createHud(s) {
     nextUpdate=now+90;
     const eva = !!f.eva, locked = s.locked;
     const report = inspectFlight(f), air = f.environment==='air';
+    const sailplane = air && isSailplane(f.blueprint);
     const damaged = f.blueprint.parts.filter(p => f.health[p.id]<1);
     if (s.selected && !(s.selected in f.health)) s.select(null);
     if (blueprint!==f.blueprint || damage!==damaged.length) {
       blueprint=f.blueprint;
+      el('flightBase').classList.toggle('sailplane',sailplane);
+      el('flightMove').hidden = el('flightDrive').hidden = el('flightBrake').hidden = sailplane;
+      el('flightPresets').hidden = !sailplane || !report.contra;
       damage=damaged.length;
       targets(f,s.selected);
       write('flightSystemsToggle',damage ? 'Damage '+damage : 'Systems');
@@ -135,6 +151,11 @@ export function createHud(s) {
     const part = blueprint.parts.find(p => p.id===s.selected);
     measure(f,s.approach);
     field(f,report.contra);
+    if (sailplane) {
+      el('flightRise').disabled = !report.contra?.availableKW;
+      el('flightRise').setAttribute('aria-pressed',f.field===1);
+      el('flightGlide').setAttribute('aria-pressed',f.field===0 && !!Math.hypot(...f.velocity));
+    }
     write('flightFuel',number(report.fuelKg,report.fuelKg<100 ? 1 : 0)+' kg');
     write('flightPercent',percent(s.throttle));
     el('flightThrottle').value = Math.round(100*s.throttle);
@@ -170,6 +191,7 @@ export function createHud(s) {
     const state = f.result==='Crashed' ? 'Crashed · Touch down gently on level gear' :
       f.result || (s.paused && !locked ? 'Paused' : f.heat>1 ? 'Overheating · Reduce thrust' :
       f.readings?.loadRatio>1 ? 'Joint overload · Reduce thrust' :
+      sailplane ? sailplaneHint(f,s.controls.assist) :
       s.throttle && !f.readings?.thrustN && f.readings ? 'No thrust · Check fuel and power' :
       eva ? 'EVA · Move within '+REACH+' m' : '');
     write('flightState',state);

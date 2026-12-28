@@ -1,3 +1,4 @@
+import { isSailplane } from './yard-blueprint.mjs';
 import { STEP } from './yard-flight.mjs';
 import { button, el, node } from './yard-ui.mjs';
 
@@ -18,7 +19,7 @@ export function pilotControls(f, step, commands) {
   const active = code => pulses.has(code) || [...held.values()].includes(code);
   const axis = (plus,minus) => active(plus) - active(minus);
   function setThrottle(value) {
-    throttle = f.eva ? 0 : Math.max(0, Math.min(1, value));
+    throttle = f.eva || (f.environment==='air' && isSailplane(f.blueprint)) ? 0 : Math.max(0, Math.min(1, value));
   }
   function clear() {
     held.clear();
@@ -124,9 +125,11 @@ export function bindPilotControls(canvas, current) {
       return;
     }
     if (!el('fieldControl').hidden && !s.locked && !el('flightField').disabled) {
-      if (e.code==='KeyG') {
+      const preset = e.code==='KeyG' ? 'flightHover' : !el('flightPresets').hidden &&
+        { KeyR:'flightRise', KeyX:'flightGlide' }[e.code];
+      if (preset) {
         e.preventDefault();
-        if (!e.repeat) el('flightHover').click();
+        if (!e.repeat) el(preset).click();
         return;
       }
       if (e.code==='BracketLeft' || e.code==='BracketRight') {
