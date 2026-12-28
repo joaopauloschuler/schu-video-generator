@@ -1,8 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { edit, newBlueprint, stats } from './yard-blueprint.mjs';
-import { STEP, createFlight, impact, inspectFlight, restoreFlight, stage, stepFlight } from './yard-flight.mjs';
+import { analyze, STEP, createFlight, impact, inspectFlight, restoreFlight, stage, stepFlight } from './yard-flight.mjs';
 import { refit, weld } from './yard-assembly.mjs';
+import { G } from './yard-contra.mjs';
 import { EARTH_DIRECTION } from './yard-solar.mjs';
 import { RESTART_HEAT, TRIP_HEAT } from './yard-thermal.mjs';
 
@@ -50,6 +51,21 @@ test('off-centre device in eclipse lifts an asymmetric payload through the mass 
   stepFlight(deep,{thermalReactor:{level:.25}});
   near(deep.readings.contra.outputKW,.4*.25*rating);
   near(deep.readings.liftN,0);
+});
+
+test('at high altitude reactor heat stays constant while lift follows local gravity', () => {
+  const bp = reactor(core,{stage:1});
+  const options = {environment:'air',position:[0,6371000,0]};
+  const report = analyze(bp,options);
+  near(report.gravity,G/4);
+  near(report.thermalReactor.drawKW,rating);
+  const f = createFlight(bp,options);
+  stepFlight(f);
+  near(f.readings.liftN,rating*245/4);
+  near(f.velocity[1],STEP*(f.readings.liftN/report.massKg-G/4));
+  const gravity = inspectFlight(f).gravity;
+  stage(f);
+  near(inspectFlight(restoreFlight(f)).gravity,gravity);
 });
 
 test('air, solar and reactor heat share healthy intake in order, without recycling waste', () => {

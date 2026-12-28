@@ -52,7 +52,7 @@ function initialFlight(bp, options) {
     ...(device && { field }),
     ...(solar && { sun:sunlight(options.sun) }),
     ...(thermal && { thermalReactor:reactorSettings(options.thermalReactor) }),
-    ...(air && (solar || options.altitudeGravity===true) && { altitudeGravity:true }),
+    ...(air && (solar || thermal || options.altitudeGravity===true) && { altitudeGravity:true }),
     ...(options.gravity !== undefined && { gravity:number(options.gravity,0,1e3) }),
     loads: checkLoads(bp, options.loads ?? []),
     position: vector(options.position ?? [0, air ? 1200 : 0, 0]),

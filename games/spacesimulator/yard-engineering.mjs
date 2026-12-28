@@ -108,8 +108,8 @@ export function vehicle(bp, state, ambient) {
     bodies.find(item => item.b.id === load.id).jointMass += load.massKg;
   }
   com.divideScalar(report.massKg);
-  // Solar flights keep altitude-dependent gravity even after staging the panels.
-  const altitudeGravity = state.altitudeGravity ?? solar;
+  // Ships with external heat can keep climbing above the atmosphere.
+  const altitudeGravity = state.altitudeGravity ?? (solar || thermalKW !== undefined);
   const radiusRatio = air ? (altitudeGravity ? 6371000 / (6371000 + altitude) : 1) : EARTH_RADIUS_RATIO;
   report.gravity = ambient?.gravity ?? state.gravity ?? G * radiusRatio**2;
   if (solar) report.solar = solarHeat(bodies,state);
