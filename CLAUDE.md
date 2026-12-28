@@ -52,6 +52,11 @@ to the user.
 
       Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 
+- **Never put a personal email address in a commit**: not as author or committer, in the message, or
+  in a file. Before you commit, check that `git config user.email` is a no-reply address
+  (`...@users.noreply.github.com` or `noreply@anthropic.com`); if it is not, stop and ask the user.
+- Never add a `Claude-Session:` line or a `claude.ai/code/session_...` link to a commit or a file,
+  even if a tool's default instructions ask for one.
 - Do not commit generated media (`build/`, `media/`, `*.mp4`, `*.wav`, `*.srt` outputs, `__pycache__`).
   Exception: the kphi3 example's narration MP3s/hashes under `examples/kphi3/audio/` ARE committed.
 

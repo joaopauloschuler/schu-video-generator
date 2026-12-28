@@ -121,6 +121,8 @@ tools. The details of every step: `vidgen guide workflow`.
     `vidgen tts --dry-run` / `vidgen imagegen --dry-run`, tell the user the cost, and run the
     paid command only after they agree (MCP: `dry_run: false` with `confirm_cost: true`).
 12. **Commit `audio/` and `assets/generated/`**: they cannot be made again identically.
+    **Never put a personal email address or an agent session link in a git commit**; use a no-reply
+    address.
 13. **Never run two vidgen commands at once**; run Kokoro `tts` alone. Under a time limit per
     command, `vidgen render --max-scenes N` renders N scenes and stops; run it again to go on
     (with `--force` or `--scene`: the command it prints); `--dry-run` lists the scenes, why and the time.
