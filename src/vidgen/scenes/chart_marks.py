@@ -9,9 +9,9 @@ import numpy as np
 from pydantic import BeforeValidator
 
 from vidgen.api import *
-from vidgen.connect_path import part_of_path, path_length
 
 from .baselines import text_baseline
+from .connect_path import part_of_path, path_length
 from .dates import date_as_text
 
 #: Widest label above the plot, as shares of the room between its ends: see :func:`label_rows`.

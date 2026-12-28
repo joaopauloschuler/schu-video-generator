@@ -156,7 +156,8 @@ def test_special_characters_read_as_written(make_project: MakeProject) -> None:
     lines = [token.children or [] for token in tokens if token.type == "inline"]
     lines += [part.children or [] for line in lines for part in line if part.type == "image"]   # the alt texts
     texts = ["".join(part.content for part in line) for line in lines]
-    assert {part.type for line in lines for part in line} == {"text", "image", "link_open", "link_close"}
+    # "text_special": an escaped character, which markdown-it joins to the text except in alt texts
+    assert {part.type for line in lines for part in line} - {"text_special"} == {"text", "image", "link_open", "link_close"}
     for k, text in enumerate(SPECIAL):
         assert {f"{text} {k}", text, text.replace("*", ""), f"bullets scene “{text}”"} <= set(texts)
     assert texts[0] == "<i> & [Tides]" and {f"{SPECIAL[0]} https://doi.org/{doi}", f"Photo: *Lab* {credit['url']}"} <= set(texts)

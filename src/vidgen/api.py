@@ -16,7 +16,7 @@ del _before
 
 from pydantic import Field, field_validator, model_validator  # noqa: E402
 
-from vidgen.actions import Action, ActionOptions, Target, labelled  # noqa: E402
+from vidgen.actions import Action, ActionOptions, Target, labelled, match_names  # noqa: E402
 from vidgen.callouts import (  # noqa: E402
     CALLOUT_KINDS,
     Callout,
@@ -830,6 +830,7 @@ VIDGEN_NAMES: tuple[str, ...] = (
     "ActionOptions",
     "Target",
     "labelled",
+    "match_names",
     "overlay",
     "Overlay",
     "OverlayOptions",

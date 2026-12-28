@@ -1,6 +1,6 @@
 """The ``connect`` beat action: an arrow with an optional label that draws itself from one target of
 a scene to another. Written against ``vidgen.api`` and the helpers of ``callout`` and ``mark_as``;
-the way it takes is ``vidgen.connect_path``'s.
+the way it takes is ``connect_path``'s.
 
 The arrow follows both targets (it moves, fades and leaves the screen with either) and keeps its
 route. It is built for the whole frame, since it may outlast a zoom.
@@ -12,15 +12,14 @@ from typing import Any, Literal
 
 import numpy as np
 
-from vidgen.actions import match_names
 from vidgen.api import *
-from vidgen.connect_path import (
-    RouteWish, is_out_of_room, part_of_path, path_boxes, path_length, plan_link, point_at, route_points, runs_through,
-)
 
 from .actions import _alpha
 from .callout_action import SMALL_TARGET, _moment, _region, label_avoid, label_bounds, target_area, view_region
 from .chart_marks import add_dashes
+from .connect_path import (
+    RouteWish, is_out_of_room, part_of_path, path_boxes, path_length, plan_link, point_at, route_points, runs_through,
+)
 from .mark_action import _inside, _union, shade_words
 
 log = logging.getLogger("vidgen.actions")

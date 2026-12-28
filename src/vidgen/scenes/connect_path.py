@@ -15,8 +15,7 @@ from typing import Literal
 
 import numpy as np
 
-from vidgen.callouts import _box, _clamp, _covers, _exit, label_spot
-from vidgen.regions import Region
+from vidgen.api import *
 
 RouteKind = Literal["straight", "curved", "side"]
 #: What an author asks for.
@@ -84,6 +83,33 @@ class Route:
     reach: float = 0.0
     is_level: bool = False
     levels: tuple[float, float] = (0.5, 0.5)
+
+
+def _box(cx: float, cy: float, w: float, h: float) -> Region:
+    return Region(cx - w / 2, cy - h / 2, cx + w / 2, cy + h / 2)
+
+
+def _clamp(r: Region, bounds: Region) -> Region:
+    """``r`` moved (not resized) to lie inside ``bounds`` as far as its size allows."""
+    dx = max(0.0, bounds.x0 - r.x0) - max(0.0, r.x1 - bounds.x1) if r.width <= bounds.width else bounds.center[0] - r.center[0]
+    dy = max(0.0, bounds.y0 - r.y0) - max(0.0, r.y1 - bounds.y1) if r.height <= bounds.height else bounds.center[1] - r.center[1]
+    return Region(r.x0 + dx, r.y0 + dy, r.x1 + dx, r.y1 + dy)
+
+
+def _covers(spot: Region, avoid: Sequence[Region], clearance: float) -> bool:
+    """Whether ``spot`` covers a box of ``avoid`` or comes nearer to it than ``clearance``."""
+    return any(min(spot.x1, a.x1) - max(spot.x0, a.x0) > -clearance and min(spot.y1, a.y1) - max(spot.y0, a.y0) > -clearance for a in avoid)
+
+
+def _exit(r: Region, toward: np.ndarray, gap: float) -> np.ndarray:
+    """The point ``gap`` beyond where the ray from ``r``'s centre towards ``toward`` leaves ``r``."""
+    ahead = np.array([toward[0] - r.center[0], toward[1] - r.center[1], 0.0])
+    length = float(np.linalg.norm(ahead))
+    if length < 1e-9:
+        return r.center
+    ahead /= length
+    ways = [size / 2 / abs(step) for size, step in zip((r.width, r.height), ahead) if abs(step) > 1e-9]
+    return r.center + ahead * (min(ways) + gap)
 
 
 def _shared(a0: float, a1: float, b0: float, b1: float) -> float | None:
@@ -378,7 +404,7 @@ def plan_link(
 
 def _is_free(spot: Region, avoid: Sequence[Region], bounds: Region, clearance: float) -> bool:
     """Whether a label fits at ``spot``."""
-    return _clamp(spot, bounds) == spot and not _covers(spot, avoid, -clearance)
+    return _clamp(spot, bounds) == spot and not _covers(spot, avoid, clearance)
 
 
 def _place_at(points: np.ndarray, index: int, spot: Region, cost: float) -> LabelPlace:

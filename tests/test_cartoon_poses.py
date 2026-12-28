@@ -138,7 +138,7 @@ def test_own_pose_config_errors() -> None:
     def parse(poses: dict) -> None:
         parse_config(minimal_config(characters=[{"name": "pip", "poses": poses}]))
 
-    with pytest.raises(VidgenError, match=r"poses.oops.mouth.\[key\]: Input should be 'body', 'legs'"):
+    with pytest.raises(VidgenError, match=r"poses\.oops\.mouth: key 'mouth': Input should be 'body', 'legs'"):
         parse({"oops": {"mouth": {"angle": 3}}})   # a face part belongs to an expression
     with pytest.raises(VidgenError, match="scale factor of 0"):
         parse({"flat": {"head": {"scale": [1, 0]}}})
