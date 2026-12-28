@@ -72,7 +72,7 @@ export function vehicle(bp, state, ambient) {
   };
   const demand = { control: 0, cooling: 0, systems: 0, drive: 0, rcs: 0 };
   const usable = {}, tanks = {}, drives = [], engines = [];
-  let control = 0, intakeKW, thermalKW, solar = false;
+  let control = 0, intakeKW, thermalKW, cells, solar = false;
   const bodies = blocks.map(b => {
     const h = health?.[b.id] ?? 1;
     const kg = fuel?.[b.id] ?? b.fuelKg;
@@ -96,6 +96,7 @@ export function vehicle(bp, state, ambient) {
     if (b.control) control += h * b.part.scale ** 2;
     if (b.solarM2 || b.solarSkinM2) solar = true;
     if (b.thermalKW) thermalKW = (thermalKW ?? 0) + b.thermalKW * h;
+    if (b.thermalKWh) (cells ??= []).push({ b,h });
     if (b.intakeKW) intakeKW = (intakeKW ?? 0) + b.intakeKW * h;
     const bus = b.control ? 'control' : b.coolingKW ? 'cooling' : 'systems';
     if (!b.thrustN && !b.rcsN) demand[bus] += b.powerKW * h;
@@ -109,21 +110,18 @@ export function vehicle(bp, state, ambient) {
   }
   com.divideScalar(report.massKg);
   // Ships with external heat can keep climbing above the atmosphere.
-  const altitudeGravity = state.altitudeGravity ?? (solar || thermalKW !== undefined);
+  const altitudeGravity = state.altitudeGravity ?? (solar || thermalKW !== undefined || !!cells);
   const radiusRatio = air ? (altitudeGravity ? 6371000 / (6371000 + altitude) : 1) : EARTH_RADIUS_RATIO;
   report.gravity = ambient?.gravity ?? state.gravity ?? G * radiusRatio**2;
   if (solar) report.solar = solarHeat(bodies,state);
   if (thermalKW !== undefined) report.thermalReactor = reactorHeat(thermalKW,state);
-  if (intakeKW !== undefined) {
-    report.contra = contraPerformance({
-      intakeKW, massKg: report.massKg, field: state.field, climbMS: air ? state.velocity?.[1] : 0,
-      gravity: report.gravity, externalKW: (report.solar?.heatKW ?? 0) + (report.thermalReactor?.heatKW ?? 0),
-      densityKgM3: density, temperatureK: air ? Math.max(216.65,288.15 - .0065 * altitude) : 0,
-      ...ambient,
-    });
-    report.outputKW += report.contra.outputKW;
-  }
-  if (solar || report.thermalReactor) allocateHeat(report);
+  const intake = intakeKW !== undefined && {
+    intakeKW, massKg: report.massKg, field: state.field, climbMS: air ? state.velocity?.[1] : 0,
+    gravity: report.gravity, densityKgM3: density,
+    temperatureK: air ? Math.max(216.65,288.15 - .0065 * altitude) : 0, ...ambient,
+  };
+  const thermal = { intake, cells, generationKW:report.outputKW };
+  if (intake || cells || solar || report.thermalReactor) allocateHeat(report,thermal,state);
   for (const load of state.loads ?? []) addInertia(inertia, new Vector3(...load.at).sub(com), load.massKg);
   for (const body of bodies) {
     const { b, arm, mass, h } = body;
@@ -141,7 +139,8 @@ export function vehicle(bp, state, ambient) {
     if (b.rcsN) report.rcsN += body.rated;
     drives.push(body);
   }
-  return { report, bodies, com, inertia, density, control, demand, usable, tanks, drives, engines };
+  return { report, bodies, com, inertia, density, control, demand, usable, tanks, drives, engines,
+    ...(cells && { thermal }) };
 }
 
 /** Resolve body forces, torque and joint reactions from the tips to the root. */
@@ -200,7 +199,10 @@ function checks(bp, ship, report, options) {
   const outputKW = report.outputKW + ((full?.outputKW ?? 0) - (contra?.outputKW ?? 0));
   const { bodies, demand, engines, usable } = ship;
   const issues = [], warnings = [];
-  if ((report.solar || report.thermalReactor) && !contra?.intakeKW) warnings.push('Fit a Contraentropic Device to convert heat.');
+  if ((report.solar || report.thermalReactor || report.thermalBattery) && !contra?.intakeKW) warnings.push('Fit a Contraentropic Device to convert heat.');
+  if (report.thermalBattery && !report.thermalBattery.storedKWh && !report.solar && !report.thermalReactor) {
+    warnings.push('Fit solar thermal panels or a thermal reactor to charge the Thermal Battery.');
+  }
   if (cost > budget) issues.push(`Reduce the build cost by ${cost - budget} credits.`);
   if (!ship.control) issues.push('Repair a command block.');
   if (outputKW < demand.control + demand.systems + demand.cooling) issues.push('Add a Solar array or Fission reactor for idle power.');

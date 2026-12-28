@@ -80,6 +80,10 @@ export const CATALOG = Object.freeze({
   thermalReactor: block('Power', 'Nuclear Thermal Reactor', 760, 3400, {
     thermalKW: 150, keywords: 'heat source contraentropic eclipse',
   }),
+  thermalBattery: block('Power', 'Thermal Battery', 180, 1100, {
+    thermalKWh: 12, thermalChargeKW: 150, thermalDischargeKW: 150,
+    keywords: 'heat storage reserve contraentropic eclipse',
+  }),
   battery: block('Power', 'Battery bank', 210, 730, { batteryKWh: 54 }),
   radiator: block('Power', 'Radiator', 94, 480, { coolingKW: 26, maxLoadN: 185000 }),
   cooler: block('Power', 'Pumped radiator', 280, 1750, { coolingKW: 255, powerKW: 9 }),
@@ -147,11 +151,12 @@ export function stats({ type, scale = 1 }) {
   const spec = CATALOG[type];
   if (scale === 1) return spec;
   const result = { ...spec };
-  for (const key of ['massKg', 'fuelKg', 'batteryKWh', 'payloadKg', 'price']) {
-    result[key] *= scale ** 3;
+  for (const key of ['massKg', 'fuelKg', 'batteryKWh', 'thermalKWh', 'payloadKg', 'price']) {
+    if (spec[key]) result[key] *= scale ** 3;
   }
   for (const key of ['maxLoadN', 'dragM2', 'liftM2', 'thrustN', 'rcsN', 'powerKW', 'outputKW',
-    'heatKW', 'coolingKW', 'intakeKW', 'thermalKW', 'chuteM2', 'sailM2', 'solarM2', 'solarSkinM2']) {
+    'heatKW', 'coolingKW', 'intakeKW', 'thermalKW', 'thermalChargeKW', 'thermalDischargeKW',
+    'chuteM2', 'sailM2', 'solarM2', 'solarSkinM2']) {
     if (spec[key]) result[key] *= scale ** 2;
   }
   result.crew = Math.floor(spec.crew * scale ** 3);

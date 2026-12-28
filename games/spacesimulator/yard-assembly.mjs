@@ -77,8 +77,14 @@ export function refit(f, bp) {
     if (part(f,id)?.type !== block.type) continue;
     fresh.health[id] = f.health[id];
     if (id in fresh.fuelKg) fresh.fuelKg[id] = Math.min(fresh.fuelKg[id], f.fuelKg[id]);
+    if (fresh.thermalKWh && id in fresh.thermalKWh) {
+      fresh.thermalKWh[id] = Math.min(f.thermalKWh[id],stats(block).thermalKWh*f.health[id]);
+    }
   }
-  for (const key of ['sun','field','thermalReactor']) {
+  if (fresh.thermalKWh) f.thermalKWh = fresh.thermalKWh;
+  else delete f.thermalKWh;
+  if (fresh.altitudeGravity) f.altitudeGravity = true;
+  for (const key of ['sun','field','thermalReactor','holdHeat']) {
     if (key in fresh) f[key] ??= fresh[key];
     else delete f[key];
   }
@@ -131,6 +137,11 @@ export function weld(host, guest) {
     heat:(host.heat*a + f.heat*b)/(a+b), batteryKWh:host.batteryKWh + f.batteryKWh,
     budget:Math.min(Number.MAX_VALUE, host.budget + f.budget) });
   for (const key of ['sun','field']) if (key in f) host[key] ??= f[key];
+  if (f.thermalKWh) {
+    host.thermalKWh ??= {};
+    for (const [id,stored] of Object.entries(f.thermalKWh)) host.thermalKWh[ids.get(id)] = stored;
+    host.holdHeat ||= f.holdHeat;
+  }
   // Joining two banks must never restart a shut-down reactor.
   if (f.thermalReactor) {
     const incoming = f.thermalReactor;

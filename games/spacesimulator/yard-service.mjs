@@ -37,6 +37,14 @@ export function stage(f) {
   if (!after.report.contra) delete f.field;
   if (!after.report.solar) delete f.sun;
   if (!after.report.thermalReactor) delete f.thermalReactor;
+  if (f.thermalKWh) {
+    for (const { id } of removed) delete f.thermalKWh[id];
+    if (!after.report.thermalBattery) {
+      delete f.thermalKWh;
+      delete f.holdHeat;
+    }
+    f.readings = null;
+  }
   for (const { id } of removed) {
     delete f.health[id];
     delete f.fuelKg[id];
@@ -49,6 +57,7 @@ export function damage(f, id, amount) {
   if (amount <= 0 || !h) return;
   f.health[id] = Math.max(0, h - amount);
   const block = stats(findPart(f, id));
+  if (block.thermalKWh) f.thermalKWh[id] = Math.min(f.thermalKWh[id],block.thermalKWh*f.health[id]);
   if (block.batteryKWh) {
     f.batteryKWh = Math.min(f.batteryKWh, vehicle(f.blueprint, f).report.batteryKWh);
   }

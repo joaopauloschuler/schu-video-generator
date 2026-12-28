@@ -49,7 +49,9 @@ Choose **Missions → Shipyard** or [open the hangar](shipyard.html). Pick a sta
 
 **Fly through eclipse.** Pair a **Nuclear Thermal Reactor** in **Power** with a **Contraentropic Device** and a radiator. A standard reactor supplies 150 kW of heat even in darkness. Use **Systems** to adjust output or make an emergency stop. Unused reactor heat warms the hull. At 90% heat the reactor trips. Cool to 50% or below and choose **Restart**.
 
-**Field** controls how much heat the device takes from air, then sunlight, then thermal reactors. It converts 40% to electricity. Lift always opposes local gravity and vanishes in zero gravity. In the freely falling orbital yard, field lift accelerates the ship away from Earth. Set Field to zero to coast.
+**Store heat for later.** Fit a **Thermal Battery** under **Power**. Set **Field** to zero to charge from surplus reactor heat or sunlight. A standard battery starts empty, stores 90% of incoming heat up to 12 kWh and transfers up to 150 kW each way. In **Systems**, choose **Hold charge** to reserve heat while charging. Choose **Allow discharge** and raise Field in eclipse to use it.
+
+**Field** controls how much heat the device takes from air, then sunlight, then thermal reactors, then stored heat. It converts 40% to electricity. Lift always opposes local gravity and vanishes in zero gravity. In the freely falling orbital yard, field lift accelerates the ship away from Earth. Set Field to zero to coast.
 
 Choose **Orbit** or **Air trial** under Engineering. **Creative** lets you launch with warnings. **Engineering** checks the 65,000-credit budget, power, fuel and joint loads. Both simulate off-center thrust, fuel use, heat and damage. Try **Test flight** with Kite in orbit or Swift in air. Tap **W** to thrust forward, **B** to brake and **P** to pause. The highest numbered stage drops first. In orbit, use **Systems → Simulate impact**, start **EVA**, approach within 2.4 m and choose **Repair**. Hold **Reel in** to board.
 

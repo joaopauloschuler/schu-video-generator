@@ -194,6 +194,17 @@
             <h2 data-icon="tools">Systems</h2>
             <button id="flightSystemsClose" data-icon="close" aria-label="Close systems"></button>
           </div>
+          <section id="thermalBatteryControls" hidden>
+            <h3>Thermal Battery</h3>
+            <dl id="thermalReadings">
+              <dt>Stored heat</dt><dd id="thermalStored"></dd>
+              <dt>Heat in</dt><dd id="thermalInput"></dd>
+              <dt>To device</dt><dd id="thermalOutput"></dd>
+              <dt>Time left</dt><dd id="thermalEndurance"></dd>
+            </dl>
+            <button id="thermalHold" aria-pressed="false">Hold charge</button>
+            <p id="thermalHint"></p>
+          </section>
           <section id="reactorControls" hidden>
             <h3>Nuclear Thermal Reactor</h3>
             <b id="reactorStatus" role="status"></b>
@@ -208,6 +219,7 @@
             <dl id="reactorReadings">
               <dt>Heat produced</dt><dd id="reactorProduced"></dd>
               <dt>Device draw</dt><dd id="reactorDraw"></dd>
+              <dt id="reactorStoredLabel">Stored heat</dt><dd id="reactorStored"></dd>
               <dt>Unused heat</dt><dd id="reactorUnused"></dd>
             </dl>
             <p id="reactorSafety"></p>
@@ -364,6 +376,7 @@
     <p>In air, try the winged explorer near 7% throttle. Land level on gear below 115 m/s with less than 4 m/s of descent. Open parachutes below 50 m/s.</p>
     <p>On Runway 36, tap Rise (R). At 65 m, choose Hover (G), then Glide (X). Leave Assist on to lower the nose and build airspeed with the field off. Hold Q or E to bank, then release to level the wings before landing.</p>
     <p>Try Cirrus in Air trial. Its fictional Contraentropic Devices harvest heat from the air. Adjust Field with [ and ] or choose Hover (G) to steady your altitude. Above 100% of weight the field lifts you. Thin air limits intake. In vacuum, add solar thermal panels or a Nuclear Thermal Reactor. In Systems, track the Sun or adjust reactor output. Unused reactor heat warms the hull. In orbit, the field always pushes away from Earth.</p>
+    <p>A Thermal Battery stores surplus sunlight and reactor heat. Lower Field to charge it. In Systems, choose Hold charge to save heat for an eclipse.</p>
     <p>Tap a block or open Systems to inspect damage and change power priority. In an orbital test, simulate an impact, then choose EVA. Move within 2.4 m of the block to repair. Board near the hatch or hold Reel in (T).</p>
   </dialog>
 

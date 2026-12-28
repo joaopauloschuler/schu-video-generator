@@ -1,6 +1,6 @@
 import { Vector3 } from '../../src/vidgen/data/three/three.core.js';
 import { damage } from './yard-service.mjs';
-import { tripReactor } from './yard-thermal.mjs';
+import { transferHeat, tripReactor } from './yard-thermal.mjs';
 
 export const PRIORITIES = ['balanced', 'drive', 'cooling', 'systems'];
 const clamp = value => Math.max(0, Math.min(1, value));
@@ -38,6 +38,7 @@ function drawFuel(ship, fuelKg, consumed) {
 /** RCS commands specify direction and duty. Braking uses the shortest opposing burn. */
 export function runSystems(f, ship, controls, direction, velocity, dt) {
   const { drives, report, demand, control, usable } = ship;
+  if (ship.thermal) transferHeat(f,ship,dt);
   if (controls.brake && report.rcsN) {
     direction.copy(velocity).multiplyScalar(-report.massKg / (dt * report.rcsN)).clampLength(0, 1);
   }

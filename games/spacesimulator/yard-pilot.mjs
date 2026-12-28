@@ -49,6 +49,9 @@ function serviceActions(s) {
       s.notice('Back on board');
     },
     Priority() { f.priority=el('flightPriority').value; },
+    ThermalHold() {
+      if (f.thermalKWh && !f.eva) f.holdHeat = !f.holdHeat;
+    },
     ReactorToggle() {
       controlReactor(f,{action:f.thermalReactor.status==='running' ? 'stop' : 'restart'});
     },
@@ -251,6 +254,7 @@ export function installFlight(yard) {
   el('reactorLevel').oninput=e => controlReactor(active.flight,{level:e.target.valueAsNumber/100});
   el('reactorToggle').onclick=() => active.action('ReactorToggle');
   el('reactorScram').onclick=() => active.action('ReactorScram');
+  el('thermalHold').onclick=() => active.action('ThermalHold');
   el('solarMode').onchange=e => { active.flight.sun.mode=e.target.value; };
   el('solarDistance').onchange=e => {
     const sun=active.flight.sun;

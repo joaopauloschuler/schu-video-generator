@@ -210,6 +210,28 @@ function thermalReactor({ disk, ring, rod, box }) {
   });
 }
 
+// Two insulated salt tanks, exposed copper coils and a luminous sight glass.
+function thermalBattery({ add, rod, box }) {
+  const copper = 0xde733f, enamel = 0x1e626c;
+  box(ink,[.32,1.32,1.06]);
+  for (const s of both) {
+    const x = s*.4;
+    add(enamel,new THREE.CylinderGeometry(.328,.328,1.28,20),[x,0,0]);
+    for (let i=-3;i<=3;i++) {
+      add(copper,new THREE.TorusGeometry(.346,.036,6,28),[x,i*.14,0],[QUARTER,0,0],'keep');
+    }
+    for (const end of both) {
+      add(white,new THREE.CylinderGeometry(.378,.378,.18,10),[x,end*.595,0]);
+      add(ink,new THREE.CylinderGeometry(.25,.25,.06,10),[x,end*.71,0]);
+      rod(gold,[x,end*.743,0],[0,end*.743,0],.048);
+    }
+    box(shell,[.27,1.36,.09],[0,0,s*.54]);
+    box(ink,[.19,1.18,.095],[0,0,s*.555]);
+    box(lamp,[.105,1.04,.025],[0,0,s*.607]);
+    for (let i=-2;i<=2;i++) box(trim,[.15,.025,.04],[0,i*.18,s*.609]);
+  }
+}
+
 function power({ box, disk, ring, add }, type) {
   if (type === 'solar' || type === 'radiator') {
     box(trim,[1.6,.086,1.6]);
@@ -415,6 +437,7 @@ function build(b, type) {
   if (type === 'cockpit' || type === 'bridge') return capsule(b,type==='bridge');
   if (type === 'solarThermal') return thermalPanel(b);
   if (type === 'thermalReactor') return thermalReactor(b);
+  if (type === 'thermalBattery') return thermalBattery(b);
   if (type === 'contra') return mount(rotor(tools(kit),tools(kit),tools(kit),around));
   if (type === 'gear-down') return atmosphere(b,type);
   if (type === 'computer') {

@@ -39,6 +39,7 @@ function injection(f) {
   const heat = f.heat + (systems.heatKW-systems.coolingKW)/Math.max(50,ship.report.dryMassKg*0.5);
   return {
     fuelKg:copy.fuelKg,batteryKWh:copy.batteryKWh,heat:Math.max(0,Math.min(2,heat)),
+    ...(copy.thermalKWh && { thermalKWh:copy.thermalKWh }),
     velocity:worldDirection(f,dv.toArray()).map((n,i) => n+f.velocity[i]),burnKg,
     sail:working('sail') && working('dust') && ship.drives.some(d => d.b.part.type === 'fusion' && d.duty),
   };
@@ -75,6 +76,7 @@ export function depart(v, to) {
   if (boost) {
     const { fuelKg,batteryKWh,heat,velocity } = boost;
     Object.assign(v.flight,{ fuelKg,batteryKWh,heat,velocity,readings:null });
+    if (boost.thermalKWh) v.flight.thermalKWh = boost.thermalKWh;
   }
   v.transit = {
     to,drive:quote.drive,months:quote.months,ticks:quote.ticks,navigator:quote.navigator,

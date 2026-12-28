@@ -29,18 +29,24 @@ function attitude(q) {
   return copy;
 }
 
+function holdHeat(value) {
+  if (typeof value !== 'boolean') throw new Error('Invalid thermal battery setting.');
+  return value;
+}
+
 function initialFlight(bp, options) {
   const { mode = 'creative', environment = isSailplane(bp) ? 'air' : 'orbit', priority = 'balanced' } = options;
   if (!['creative','engineering'].includes(mode) || !['orbit','air'].includes(environment) ||
       !PRIORITIES.includes(priority)) throw new Error('Unknown flight settings.');
   const air = environment === 'air';
   const health = {}, fuelKg = {};
-  let solar = false, thermal = false;
+  let solar = false, thermal = false, thermalKWh;
   for (const part of bp.parts) {
     const spec = stats(part);
     health[part.id] = 1;
     if (spec.solarM2 || spec.solarSkinM2) solar = true;
     if (spec.thermalKW) thermal = true;
+    if (spec.thermalKWh) (thermalKWh ??= {})[part.id] = 0;
     if (spec.fuelKg) fuelKg[part.id] = spec.fuelKg;
   }
   const device = bp.parts.some(part => stats(part).intakeKW);
@@ -52,7 +58,8 @@ function initialFlight(bp, options) {
     ...(device && { field }),
     ...(solar && { sun:sunlight(options.sun) }),
     ...(thermal && { thermalReactor:reactorSettings(options.thermalReactor) }),
-    ...(air && (solar || thermal || options.altitudeGravity===true) && { altitudeGravity:true }),
+    ...(thermalKWh && { thermalKWh, holdHeat:holdHeat(options.holdHeat ?? false) }),
+    ...(air && (solar || thermal || thermalKWh || options.altitudeGravity===true) && { altitudeGravity:true }),
     ...(options.gravity !== undefined && { gravity:number(options.gravity,0,1e3) }),
     loads: checkLoads(bp, options.loads ?? []),
     position: vector(options.position ?? [0, air ? 1200 : 0, 0]),
@@ -100,6 +107,20 @@ export function restoreFlight(raw) {
   }
   f.result = raw.result;
   for (const id of Object.keys(f.health)) f.health[id] = number(raw.health?.[id], 0, 1);
+  if (f.thermalKWh) {
+    const saved = raw.thermalKWh;
+    if (!saved || typeof saved!=='object' || Array.isArray(saved) ||
+        Object.keys(saved).length!==Object.keys(f.thermalKWh).length) {
+      throw new Error('Invalid thermal battery inventory.');
+    }
+    f.holdHeat = holdHeat(raw.holdHeat);
+    for (const part of bp.parts) {
+      if (!Object.hasOwn(f.thermalKWh,part.id)) continue;
+      f.thermalKWh[part.id] = number(saved[part.id],0,stats(part).thermalKWh*f.health[part.id]);
+    }
+  } else if (raw.thermalKWh!==undefined || raw.holdHeat!==undefined) {
+    throw new Error('No thermal battery installed.');
+  }
   for (const id of Object.keys(f.fuelKg)) {
     f.fuelKg[id] = number(raw.fuelKg?.[id], 0, f.health[id] ? f.fuelKg[id] : 0);
   }
@@ -203,12 +224,13 @@ export function stepFlight(f, controls = {}) {
     f.field = controls.field === 'hover' ? 'hover' : number(controls.field, 0, 1);
   }
   if (f.sun && !f.eva && controls.sun) f.sun = sunlight({ ...f.sun, ...controls.sun });
+  if (f.thermalKWh && !f.eva && controls.holdHeat!==undefined) f.holdHeat = holdHeat(controls.holdHeat);
   if (f.thermalReactor) {
     tripReactor(f);
     if (controls.thermalReactor!==undefined) controlReactor(f,controls.thermalReactor);
   }
   const ship = vehicle(f.blueprint, f);
-  const { contra, massKg, gravity, solar, thermalReactor } = ship.report;
+  const { contra, massKg, gravity, solar, thermalReactor, thermalBattery } = ship.report;
   const q = new Quaternion(...f.quaternion), omega = new Vector3(...f.omega);
   const velocity = new Vector3(...f.velocity);
   const sailplane = f.environment === 'air' && isSailplane(f.blueprint);
@@ -249,6 +271,7 @@ export function stepFlight(f, controls = {}) {
     ...(contra && { contra }),
     ...(solar && { solar }),
     ...(thermalReactor && { thermalReactor }),
+    ...(thermalBattery && { thermalBattery }),
     liftN: air.liftN + (contra?.liftN ?? 0), dragN: air.dragN, loadRatio: forces.loadRatio, weakId: forces.weakId,
   };
   if (f.environment === 'air') touchdown(f, ship, q, parked);

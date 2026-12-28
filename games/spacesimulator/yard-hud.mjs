@@ -1,7 +1,7 @@
 import { Euler, Quaternion } from '../../src/vidgen/data/three/three.core.js';
 import { CATALOG, PITCH, isSailplane } from './yard-blueprint.mjs';
 import { REACH, evaDistance, inspectFlight, worldDirection } from './yard-flight.mjs';
-import { TRIP_HEAT, RESTART_HEAT } from './yard-thermal.mjs';
+import { TRIP_HEAT, RESTART_HEAT, STORAGE_EFFICIENCY } from './yard-thermal.mjs';
 import { el, node, number } from './yard-ui.mjs';
 
 const percent = x => Math.round(100*x)+'%';
@@ -62,6 +62,26 @@ function readings(f,report) {
   write('flightWarning',report.errors[0] || report.warnings[0] || '');
 }
 
+function batteryControls(f,battery,locked) {
+  const panel = el('thermalBatteryControls');
+  panel.hidden = !battery;
+  if (!battery) return;
+  panel.inert = locked || !!f.eva;
+  const { capacityKWh,storedKWh,chargeKW,dischargeKW,enduranceS } = battery;
+  write('thermalStored',number(storedKWh,3)+' / '+number(capacityKWh,2)+' kWh');
+  write('thermalInput',number(chargeKW,2)+' kW');
+  write('thermalOutput',number(dischargeKW,2)+' kW');
+  write('thermalEndurance',enduranceS===null ? '—' : number(enduranceS,1)+' s');
+  el('thermalHold').setAttribute('aria-pressed',f.holdHeat);
+  el('thermalHold').disabled = !capacityKWh;
+  write('thermalHold',f.holdHeat ? 'Allow discharge' : 'Hold charge');
+  write('thermalHint',!capacityKWh ? 'Offline · Repair battery' :
+    f.holdHeat ? 'Holding charge. Surplus heat can still enter.' :
+    dischargeKW ? 'Time left assumes the current draw.' :
+    chargeKW ? 'Storing '+percent(STORAGE_EFFICIENCY)+' of incoming heat.' :
+    storedKWh ? 'Ready to cover a shortage.' : 'Lower Field to save surplus solar or reactor heat.');
+}
+
 function reactorControls(f,reactor,locked) {
   el('reactorControls').hidden = !reactor;
   if (!reactor) return;
@@ -78,6 +98,8 @@ function reactorControls(f,reactor,locked) {
   el('reactorScram').disabled = !running;
   write('reactorProduced',number(heatKW,1)+' kW');
   write('reactorDraw',number(drawKW,1)+' kW');
+  el('reactorStoredLabel').hidden = el('reactorStored').hidden = !f.thermalKWh;
+  if (f.thermalKWh) write('reactorStored',number(reactor.storedKW,1)+' kW');
   write('reactorUnused',number(unusedKW,1)+' kW');
   el('reactorUnused').className = unusedKW>.05 ? 'warn' : '';
   write('reactorSafety',running ? 'Unused heat warms the hull. Automatic shutdown at '+percent(TRIP_HEAT)+'.' :
@@ -103,7 +125,7 @@ function field(f,c) {
   const hover = f.field==='hover';
   const vacuum = !c.densityKgM3;
   el('flightHover').setAttribute('aria-pressed',hover);
-  const idle = !c.intakeKW || (vacuum && !c.availableKW && !f.sun && !f.thermalReactor);
+  const idle = !c.intakeKW || (vacuum && !c.availableKW && !f.sun && !f.thermalReactor && !f.thermalKWh);
   el('flightHover').hidden = f.environment!=='air';
   el('flightHover').disabled = idle || el('flightHover').hidden;
   el('flightField').disabled = idle;
@@ -228,6 +250,7 @@ export function createHud(s) {
     }
     if (eva) suit(f,part);
     if (!el('flightSystems').hidden) {
+      batteryControls(f,report.thermalBattery,locked);
       reactorControls(f,report.thermalReactor,locked);
       solarControls(f,report.solar,locked);
       el('flightPriority').value = f.priority;
