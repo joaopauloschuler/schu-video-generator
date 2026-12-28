@@ -2,16 +2,17 @@ import { Quaternion, Vector3 } from '../../src/vidgen/data/three/three.core.js';
 import { connectedIds } from './yard-blueprint.mjs';
 import { G, vehicle } from './yard-engineering.mjs';
 import { pointVelocity } from './yard-flight.mjs';
-import { bounds } from './yard-spatial.mjs';
+import { bounds, centrelineX } from './yard-spatial.mjs';
 
 /** Split spent boosters at broken joints and retain each assembly's release velocity. */
 export function separatedStages(f, parts) {
   const ship = vehicle(f.blueprint,f);
   const attitude = new Quaternion(...f.quaternion), start = new Vector3(...f.position);
   const pieces = [], release = f.elapsed;
+  const parentCentrelineX = centrelineX(f.blueprint);
   while (parts.length) {
     const root = parts[0].id, ids = connectedIds({parts,root});
-    const blueprint = { root, parts:parts.filter(p => ids.has(p.id)) };
+    const blueprint = { root, parentCentrelineX, parts:parts.filter(p => ids.has(p.id)) };
     parts = parts.filter(p => !ids.has(p.id));
     const centre = bounds(blueprint).getCenter(new Vector3());
     const kick = centre.clone().sub(ship.com).normalize();

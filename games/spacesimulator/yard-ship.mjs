@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { flicker } from 'vidgen/space-craft';
 import { CATALOG, links, stats } from './yard-blueprint.mjs';
-import { placeBlock } from './yard-spatial.mjs';
+import { centrelineX, placeBlock } from './yard-spatial.mjs';
 import { partsKit } from './yard-parts.mjs';
 import { rotorMotion } from './yard-rotor.mjs';
 import { canInspect } from './yard-rooms.mjs';
@@ -184,7 +184,7 @@ export function createShip(initial) {
 
   function setBlueprint(bp, deployGear = false) {
     blueprint = bp;
-    centreline = bp.parts.find(p => p.id === bp.root).at[0];
+    centreline = centrelineX(bp);
     structure.clear();
     parts.clear();
     const previous = new Map(state);

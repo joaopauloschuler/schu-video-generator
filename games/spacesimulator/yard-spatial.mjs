@@ -1,6 +1,11 @@
 import { Box3, MathUtils, Vector3 } from '../../src/vidgen/data/three/three.core.js';
 import { CATALOG, PITCH } from './yard-blueprint.mjs';
 
+/** Detached wings retain the aircraft's symmetry plane in grid coordinates. */
+export function centrelineX(bp) {
+  return bp.parentCentrelineX ?? bp.parts.find(p => p.id === bp.root).at[0];
+}
+
 /** Apply an editor pose in local metres. Scaling never moves the grid point. */
 export function placeBlock(object, { at, rotation = [0,0,0], scale = 1 }) {
   object.position.fromArray(at).multiplyScalar(PITCH);

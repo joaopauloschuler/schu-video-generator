@@ -2,8 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { edit, exportBlueprint, isSailplane, starter, stats } from './yard-blueprint.mjs';
 import { createDraft } from './yard-draft.mjs';
-import { analyze, createFlight, inspectFlight, restoreFlight } from './yard-flight.mjs';
+import { analyze, createFlight, inspectFlight, restoreFlight, stage } from './yard-flight.mjs';
 import { createLibrary } from './yard-library.mjs';
+import { separatedStages } from './yard-separation.mjs';
+import { centrelineX } from './yard-spatial.mjs';
 
 const air = { environment:'air', mode:'engineering', position:[0,.65,0], field:1 };
 const designs = { albatross:1, dragonfly:1, condor:2 };
@@ -27,6 +29,15 @@ for (const [key,count] of Object.entries(designs)) {
     assert.equal(analyze(bp, { ...air, field:0 }).contra.liftN, 0);
   });
 }
+
+test('released panels stay mirrored about the original cockpit', () => {
+  const bp = starter('albatross');
+  const panel = bp.parts.find(p => p.at[0] === -2);
+  const f = createFlight(edit(bp, {op:'stage', id:panel.id, stage:1, mirror:true}), air);
+  const wings = separatedStages(f,stage(f));
+  assert.equal(wings.length, 2);
+  for (const { blueprint } of wings) assert.equal(centrelineX(blueprint), centrelineX(bp));
+});
 
 test('renaming, editing, saving and importing preserve the air trial choice by hardware', () => {
   let text = null;
