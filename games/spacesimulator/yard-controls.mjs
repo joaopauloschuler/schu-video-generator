@@ -61,7 +61,7 @@ export function pilotControls(f, step, commands) {
       for (const [source,code] of held) if (code==='Equal') held.delete(source);
     },
     press(source,code) {
-      if (f.ion && code!=='Equal' && code!=='Minus') return;
+      if (f.ion && (f.ion.auto || (code!=='Equal' && code!=='Minus'))) return;
       if (commands) {
         if (!commands.enabled(code)) return;
         if (commands.tap(code)) {
@@ -116,8 +116,10 @@ export function bindPilotControls(canvas, current) {
   }
   document.addEventListener('keydown',e => {
     const s = current();
+    const ionShortcut = s?.flight.ion && (e.code==='KeyP' || e.code==='KeyX') &&
+      (e.target===el('ionWarp') || e.target===el('flightThrottle'));
     if (!s || e.defaultPrevented || e.isComposing || e.altKey || e.ctrlKey || e.metaKey ||
-        document.querySelector('dialog[open]') || e.target.closest('textarea, [contenteditable], select, input')) return;
+        document.querySelector('dialog[open]') || (!ionShortcut && e.target.closest('textarea, [contenteditable], select, input'))) return;
     if (s.options.commands && e.code!=='KeyP') {
       if (s.options.commands.enabled(e.code) || e.code==='Space') {
         e.preventDefault();

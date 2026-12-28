@@ -5,6 +5,7 @@ import { runSystems, stress } from './yard-systems.mjs';
 
 export const ION_ALTITUDE = 200000, ION_RADIUS = EARTH_RADIUS + ION_ALTITUDE;
 export const ION_MU = 3.986004418e14, ION_SPEED = Math.sqrt(ION_MU / ION_RADIUS);
+export const ION_CIRCUMFERENCE = 2*Math.PI*ION_RADIUS, ION_PERIOD = ION_CIRCUMFERENCE/ION_SPEED;
 const gravity = ION_MU / ION_RADIUS**2;
 const maxStep = 720;
 const liftError = 'Insufficient lift at 200 km. Add heat sources or lift devices.';
@@ -16,7 +17,7 @@ export function createIonFlight(bp, { mode, budget, loads, priority } = {}) {
     mode, budget, loads, priority, environment:'air', altitudeGravity:true, gravity, field:'hover',
     position:[0,ION_ALTITUDE,0], velocity:[0,0,0],
   });
-  f.ion = { speed:0, arc:0, coast:false, warp:1 };
+  f.ion = { speed:0, arc:0, coast:false, warp:1, auto:false, coastArc:0, verified:false };
   const ship = vehicle(f.blueprint,f);
   const main = ship.engines.filter(({b}) => b.thrustN);
   if (!main.length || main.some(({b}) => b.part.type!=='ion' || b.forward.z!==-1)) {
@@ -75,20 +76,69 @@ function sample(f,ship,throttle,dt,ve=0,flow=0) {
   return { next, readings };
 }
 
-function segment(f,throttle,limit) {
-  const { ion } = f;
-  const ship = vehicle(f.blueprint,f);
-  const { massKg } = ship.report;
-  if (ion.coast) throttle = 0;
+function burnProfile(ship,speed) {
   let thrust = 0, flow = 0;
   for (const drive of ship.drives) if (!drive.b.rcsN) {
     thrust += drive.rated;
     flow += drive.flow;
   }
+  const ve = flow ? thrust/flow : 0;
+  const xenonKg = ve && speed<ION_SPEED ? -ship.report.massKg*Math.expm1((speed-ION_SPEED)/ve) : 0;
+  return { ve, flow, xenonKg, burnS:flow ? xenonKg/flow : 0 };
+}
+
+/** Estimate the remaining full-throttle burn from usable propellant and live mass. */
+export function planIonInsertion(f) {
+  const ship = vehicle(f.blueprint,f);
+  const { xenonKg, burnS, flow } = burnProfile(ship,f.ion.speed);
+  const availableKg = ship.usable.xenon ?? 0;
+  const error = f.result || (!ship.control ? 'Command lost.' :
+    f.ion.coast ? null :
+    !flow ? 'No usable xenon or ion drive.' :
+    !(burnS>0) ? 'Outside the insertion speed range.' :
+    xenonKg>availableKg ? 'Need '+xenonKg.toFixed(2)+' kg of xenon. Add a bottle.' : null);
+  return { xenonKg, burnS, availableKg, error };
+}
+
+/** Preview the power and heat budgets on a disposable flight before taking control. */
+export function startIonInsertion(f) {
+  const plan = planIonInsertion(f);
+  if (plan.error) throw new Error(plan.error);
+  const { ion } = f;
+  if (ion.auto || ion.verified) return;
+  const preview = { ...f, ion:{...ion}, position:[...f.position], velocity:[...f.velocity] };
+  // Sample more closely as field generation falls near cutoff. Live integration
+  // always keeps its shorter step and checks every resource again.
+  let remaining = plan.burnS;
+  if (!ion.coast) remaining -= segment(preview,1,maxStep);
+  while (!preview.result && !preview.ion.coast) {
+    remaining -= segment(preview,1,Math.max(maxStep,remaining/2));
+  }
+  stepIonFlight(preview,0,ION_PERIOD);
+  if (preview.result) throw new Error(preview.result);
+  ion.auto = true;
+  ion.coastArc = 0;
+  if (ion.coast) ion.warp = 1000;
+  else if (ion.warp===1) ion.warp = 86400;
+}
+
+/** Leave the current speed and propellant intact, returning control at real time. */
+export function cancelIonInsertion(f) {
+  if (!f.ion.auto) return;
+  f.ion.auto = false;
+  f.ion.warp = 1;
+}
+
+function segment(f,throttle,limit) {
+  const { ion } = f;
+  const ship = vehicle(f.blueprint,f);
+  const { massKg } = ship.report;
+  if (ion.coast) throttle = 0;
+  else if (ion.auto) throttle = 1;
+  const { ve, flow, xenonKg } = burnProfile(ship,ion.speed);
   if (!ship.control) { f.result='Command lost.'; return 0; }
   if (throttle && !flow) { f.result='No usable xenon or ion drive.'; return 0; }
-  const ve = flow ? thrust/flow : 0;
-  const cutoff = throttle ? -massKg*Math.expm1((ion.speed-ION_SPEED)/ve)/(flow*throttle) : Infinity;
+  const cutoff = throttle ? xenonKg/(flow*throttle) : Infinity;
   const empty = throttle ? ship.usable.xenon/(flow*throttle) : Infinity;
   let dt = Math.min(limit,cutoff,empty);
   if (!(dt>0)) { f.result='Unable to advance the ion burn.'; return 0; }
@@ -101,7 +151,8 @@ function segment(f,throttle,limit) {
   if (trial.error) { f.result=trial.error; return 0; }
   const { next, readings } = trial;
   const fraction = ve ? readings.thrustN*dt/(ve*massKg) : 0;
-  ion.arc += dt*(ion.speed+meanGain(ve,fraction));
+  const distance = dt*(ion.speed+meanGain(ve,fraction));
+  ion.arc += distance;
   ion.speed -= ve*Math.log1p(-fraction);
   f.position[2] = -ion.arc || 0;
   f.velocity[2] = -ion.speed || 0;
@@ -111,7 +162,20 @@ function segment(f,throttle,limit) {
   f.fuelKg = next.fuelKg;
   if (f.thermalKWh) f.thermalKWh = next.thermalKWh;
   f.heat = next.heat;
-  if (dt===cutoff) {
+  if (ion.coast && ion.auto) {
+    if (f.field!==0 || readings.liftN!==0 || readings.thrustN!==0 ||
+        f.position[1]!==ION_ALTITUDE || ion.speed!==ION_SPEED) {
+      f.result = 'Lost the unpowered circular coast.';
+      return dt;
+    }
+    ion.coastArc += distance;
+    if (ion.coastArc>=ION_CIRCUMFERENCE) {
+      ion.verified = true;
+      cancelIonInsertion(f);
+    }
+  } else if (dt===cutoff || (throttle && ion.speed>=ION_SPEED)) {
+    // Rounded velocity can reach the target a fraction of a tick before the
+    // calculated cutoff. Do not attempt a zero-duration burn on the next tick.
     if (Math.abs(ion.speed-ION_SPEED)>1e-8) { f.result='Burn fell short of circular speed.'; return dt; }
     ion.cutoff = f.elapsed;
     ion.speed = ION_SPEED;
@@ -121,6 +185,7 @@ function segment(f,throttle,limit) {
     if (idle.error) f.result = idle.error;
     else {
       ion.coast = true;
+      if (ion.auto) ion.warp = 1000;
       f.readings = idle.readings;
     }
   } else if (dt===empty) f.result = 'Xenon depleted before circular speed.';
@@ -132,5 +197,9 @@ export function stepIonFlight(f,throttle,dt) {
   if (!Number.isFinite(throttle) || throttle<0 || throttle>1 ||
       !Number.isFinite(dt) || dt<0 || dt>365*86400) throw new Error('Invalid ion flight command.');
   while (dt>0 && !f.result) dt -= segment(f,throttle,Math.min(dt,maxStep));
+  if (f.result) {
+    cancelIonInsertion(f);
+    f.ion.verified = false;
+  }
   return f;
 }

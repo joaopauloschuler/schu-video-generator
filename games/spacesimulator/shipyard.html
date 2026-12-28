@@ -277,6 +277,21 @@
           <div id="fieldReadout"><span id="fieldAir"></span><b id="fieldPower"></b><b id="fieldLift"></b></div>
         </div>
         <div class="flight-pad" id="flightMove"></div>
+        <div class="ion-only row" id="ionPlan">
+          <svg id="ionDial" viewBox="0 0 48 48" aria-hidden="true">
+            <circle cx="24" cy="24" r="13" fill="#194a68"/>
+            <path d="M12 19a13 13 0 0 1 21-4l-5 1-1 4-6-1-2 4-4-1zm8 6 5-2 4 4-4 6-2-1z" fill="#64b9b1"/>
+            <circle cx="24" cy="24" r="20" fill="none" stroke="#355470" stroke-width="2"/>
+            <circle id="ionArc" cx="24" cy="24" r="20" transform="rotate(-90 24 24)" pathLength="1"
+              fill="none" stroke="currentColor" stroke-width="2.5" stroke-dasharray="1" stroke-dashoffset="1"/>
+            <circle id="ionMarker" cx="24" cy="4" r="3" fill="currentColor"/>
+          </svg>
+          <div>
+            <strong id="ionPhase" role="status"></strong> <b id="ionProgress"></b>
+            <div id="ionDetail"></div>
+          </div>
+          <button id="ionAuto" aria-describedby="ionDetail">Auto insert</button>
+        </div>
         <div id="flightEngine">
           <div id="flightPresets" class="row" hidden>
             <button id="flightRise" title="Climb at full field strength (R)"><kbd>R</kbd>Rise</button>
@@ -298,9 +313,10 @@
         </div>
         <div class="row ion-only" id="ionPanel">
           <label for="ionWarp">Time warp</label>
-          <select id="ionWarp">
+          <select id="ionWarp" aria-label="Time warp">
             <option value="1">1× · Real time</option>
             <option value="60">60× · 1 min/s</option>
+            <option value="1000">1,000× · Orbit check</option>
             <option value="3600">3,600× · 1 hour/s</option>
             <option value="21600">21,600× · 6 hours/s</option>
             <option value="86400">86,400× · 1 day/s</option>

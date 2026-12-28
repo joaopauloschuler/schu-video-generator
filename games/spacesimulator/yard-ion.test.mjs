@@ -4,7 +4,10 @@ import { edit, exportBlueprint, importBlueprint, starter, stats } from './yard-b
 import { pilotControls } from './yard-controls.mjs';
 import { G } from './yard-engineering.mjs';
 import { createFlight, inspectFlight, STEP } from './yard-flight.mjs';
-import { createIonFlight, stepIonFlight, ION_MU, ION_RADIUS, ION_SPEED } from './yard-ion.mjs';
+import {
+  createIonFlight, stepIonFlight, planIonInsertion, startIonInsertion, cancelIonInsertion,
+  ION_MU, ION_RADIUS, ION_SPEED, ION_PERIOD,
+} from './yard-ion.mjs';
 
 const bp = starter('ionSwan');
 const day = 86400;
@@ -68,6 +71,114 @@ test('the full burn ends at circular speed with stable field-off, engine-off coa
   close(f.ion.arc-arc,2*Math.PI*ION_RADIUS,.0001);
   close(f.field+f.readings.thrustN+f.readings.liftN+inspectFlight(f).contra.outputKW,0);
   close(f.fuelKg[tank.id],initial.fuelKg-burned);
+  assert.ok(!f.ion.auto && !f.ion.verified);
+});
+
+test('auto insertion replans from a manual burn and measures only the unpowered lap', () => {
+  const f = createIonFlight(bp);
+  const plan = planIonInsertion(f);
+  close(plan.xenonKg,inspectFlight(f).massKg*(1-Math.exp(-ION_SPEED/ve)));
+  close(plan.burnS,plan.xenonKg/flow);
+  stepIonFlight(f,.5,day);
+  const partial = planIonInsertion(f);
+  close(partial.burnS,plan.burnS-day/2,.0001);
+  close(partial.availableKg,plan.availableKg-day*flow/2);
+  const before = structuredClone(f);
+  startIonInsertion(f);
+  assert.equal(f.ion.warp,day);
+  assert.ok(f.ion.auto);
+  assert.deepEqual({...f,ion:before.ion},before);
+  stepIonFlight(f,0,partial.burnS-1);
+  assert.ok(!f.ion.coast && !f.ion.verified);
+  assert.equal(f.ion.coastArc,0);
+  assert.equal(f.readings.thrustN,3);
+  stepIonFlight(f,0,11);
+  assert.ok(f.ion.auto && f.ion.coast);
+  assert.equal(f.ion.warp,1000);
+  close(f.ion.coastArc,10*ION_SPEED,.01);
+  close(f.ion.cutoff,plan.burnS+day/2,.0001);
+  close(f.fuelKg[tank.id],plan.availableKg-plan.xenonKg);
+  const { arc } = f.ion;
+  stepIonFlight(f,1,ION_PERIOD-11);
+  assert.ok(!f.ion.verified);
+  stepIonFlight(f,1,1.01);
+  assert.ok(f.ion.verified && !f.ion.auto && !f.result);
+  assert.equal(f.ion.warp,1);
+  close(f.ion.arc-arc,(ION_PERIOD-9.99)*ION_SPEED,.0001);
+  close(f.field+f.readings.thrustN+f.readings.liftN,0);
+  close(f.fuelKg[tank.id],plan.availableKg-plan.xenonKg);
+});
+
+test('a planned step ending exactly at circular speed cannot trigger a zero-duration burn', () => {
+  const f = createIonFlight(bp);
+  f.ion.speed = ION_SPEED-1;
+  startIonInsertion(f);
+  stepIonFlight(f,0,planIonInsertion(f).burnS);
+  stepIonFlight(f,0,1);
+  assert.ok(f.ion.coast && !f.result);
+  close(f.ion.coastArc,ION_SPEED,.001);
+});
+
+test('cancel restores manual flight without restarting on a later tick or warp change', () => {
+  const f = createIonFlight(bp);
+  f.ion.warp = 3600;
+  startIonInsertion(f);
+  assert.equal(f.ion.warp,3600);
+  const pilot = pilotControls(f,input => stepIonFlight(f,input.throttle,STEP*f.ion.warp));
+  pilot.setThrottle(1);
+  pilot.advance(0);
+  pilot.press('Minus','Minus');
+  pilot.advance(20);
+  assert.equal(pilot.throttle,1);
+  assert.ok(f.ion.speed>0);
+  const { speed } = f.ion;
+  cancelIonInsertion(f);
+  pilot.cut();
+  assert.equal(f.ion.warp,1);
+  f.ion.warp = day;
+  pilot.advance(100);
+  assert.equal(f.ion.speed,speed);
+  assert.ok(!f.ion.auto && !f.ion.verified);
+  pilot.setThrottle(.5);
+  pilot.advance(120);
+  assert.equal(f.readings.thrustN,1.5);
+});
+
+test('preflight refuses short fuel, fading power and overheating without spending inventory', () => {
+  for (const [type,error] of [['xenon',/xenon/],['reactor',/power/],['cooler',/Overheating/]]) {
+    const f = createIonFlight(bp);
+    if (type==='xenon') f.fuelKg[tank.id] = 3;
+    else for (const p of bp.parts) if (p.type===type) f.health[p.id] = type==='reactor' ? .7 : 0;
+    const before = structuredClone(f);
+    assert.throws(() => startIonInsertion(f),error);
+    assert.deepEqual(f,before);
+  }
+});
+
+test('a failed burn, cancelled coast or loss of coast power cannot verify an orbit', () => {
+  const f = createIonFlight(bp);
+  startIonInsertion(f);
+  f.fuelKg[tank.id] = 20*flow;
+  stepIonFlight(f,0,60);
+  assert.match(f.result,/Xenon/);
+  assert.ok(!f.ion.auto && !f.ion.verified);
+
+  const orbit = createIonFlight(bp);
+  orbit.ion.speed = ION_SPEED-.01;
+  startIonInsertion(orbit);
+  stepIonFlight(orbit,0,60);
+  assert.ok(orbit.ion.coast && orbit.ion.auto);
+  cancelIonInsertion(orbit);
+  stepIonFlight(orbit,0,ION_PERIOD);
+  assert.ok(!orbit.ion.verified && !orbit.ion.auto);
+  startIonInsertion(orbit);
+  assert.equal(orbit.ion.coastArc,0);
+  stepIonFlight(orbit,0,ION_PERIOD-100);
+  orbit.batteryKWh = 0;
+  for (const p of bp.parts) if (p.type==='reactor') orbit.health[p.id] = 0;
+  stepIonFlight(orbit,0,120);
+  assert.match(orbit.result,/power/);
+  assert.ok(!orbit.ion.verified && !orbit.ion.auto);
 });
 
 test('long steps use the actual thermal budget and stop at resource boundaries', () => {
