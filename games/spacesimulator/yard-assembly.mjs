@@ -70,7 +70,7 @@ export function separate(host, guest, remaining) {
 /** Preserve the service record on matching blocks, including resized or repositioned ones. */
 export function refit(f, bp) {
   if (bp.id !== f.blueprint.id) throw new Error('Open this vessel in the editor before refitting it.');
-  const fresh = createFlight(bp, { mode:f.mode, budget:f.budget });
+  const fresh = createFlight(bp, { mode:f.mode, environment:f.environment, budget:f.budget });
   for (const block of fresh.blueprint.parts) {
     const id = block.id;
     if (part(f,id)?.type !== block.type) continue;
