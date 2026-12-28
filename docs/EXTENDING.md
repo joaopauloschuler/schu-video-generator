@@ -1282,7 +1282,9 @@ beats after the action's own) to choose per use, e.g. by an option. `problems()`
 `provides()` the target names the use registers when applied (`scene.target(name, mob)` in
 `apply`), which later actions of the scene may then use — `vidgen validate` checks both.
 `scene_problems(scene_cls, params)` returns the problems that depend on the scene (the built-in
-`pan` checks its `to` with `scene_cls.camera_place(params, to)`).
+`pan` checks its `to` with `scene_cls.camera_place(params, to)`). There
+`match_names(pattern, scene_cls.target_names(params))` gives the target names a name or a `*`/`?`
+pattern selects (the built-in `connect` checks that its ends are two different targets).
 `character_needs()` names the entry of `vidgen.cartoon.cast.ACTION_NEEDS` (`"say"`, `"look_at"`,
 `"emote"`, ...) the use needs of the characters it targets; `vidgen validate` then warns when one
 lacks those parts (the built-in acting actions in `src/vidgen/scenes/acting.py`).

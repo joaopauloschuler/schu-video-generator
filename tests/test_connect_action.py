@@ -17,7 +17,7 @@ from test_lint import check, shape, still_png, text
 from test_mark_action import load, tiny_frame, writer
 from vidgen.callouts import callout_area
 from vidgen.cli import project_problems
-from vidgen.connect_path import END_GAP, SPILL, label_place, path_boxes, path_length, plan_link, point_at, route_points, runs_through
+from vidgen.scenes.connect_path import END_GAP, SPILL, label_place, path_boxes, path_length, plan_link, point_at, route_points, runs_through
 from vidgen.errors import VidgenError
 from vidgen.introspect import LayoutRecorder
 from vidgen.lint.narration_rule import narration_picture

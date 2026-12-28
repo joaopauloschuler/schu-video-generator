@@ -9,7 +9,7 @@ one commit `Step N: <summary>`). When a step is finished, its items are removed 
 if only part is done, the item stays as `[~]` with a note on what is left. Work that downloads
 or calls a paid or remote service stays optional and is mocked in tests.
 
-**Next step number: 722** (the last completed step is 721). Each step raises this number in its commit.
+**Next step number: 723** (the last completed step is 722). Each step raises this number in its commit.
 
 ## Phase E — Outputs, extras, guidance
 
@@ -704,7 +704,6 @@ Nice-to-have / performance
 - [ ] `carry` into a `timeline` event (`"event2 -> event1"`) leaves the carried copy standing beside the new event: `_reveal` ignores carried targets
 - [ ] `timeline` in 1:1: when about six dated events do not fit, single texts shrink until unreadable while others stay large (the render warns); shrink them together or put the axis upright. With alternating sides, a stem can cross another event's `until` bar
 - [ ] Icon search: some Lucide tags mislead (`wool`, `yarn`, `thread` find volleyball, `lead` finds guitar, `mouse` finds hand): a `drop_tags` option in `tools/icon_set.json`; and `strategy`, `family`, `window`, `airport`, `change`, `system`, `analysis`, `tax`, `population` find nothing
-- [ ] With pydantic 2.14 `tests/test_cartoon_poses.py::test_own_pose_config_errors` fails: an unknown dictionary key is reported as `poses.oops.mouth: key 'mouth': Input should be ...` instead of `poses.oops.mouth.[key]: ...`. Make vidgen's own message the same for every pydantic version, without naming the key twice
 - [ ] `vidgen animatic` stops with FFmpeg's "No such file" when the project path contains `%d`: the concat list lets FFmpeg read the PNG path as a number pattern
 - [ ] `output: ".."` passes `vidgen validate` (the file would be `...mp4`), and so does `overlap: .inf` on a beat, although `pause: .inf` is refused
 - [ ] `vidgen validate` does not warn when the voice's provider needs an API key that is not set (`tts_warnings`)
