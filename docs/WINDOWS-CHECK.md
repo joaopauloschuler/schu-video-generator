@@ -1,6 +1,6 @@
-# Windows check for 0.3.0
+# Windows check for 0.4.0
 
-schu-video-generator 0.3.0 was built and tested on Linux only. This checklist tests it on Windows in about
+schu-video-generator 0.4.0 was built and tested on Linux only. This checklist tests it on Windows in about
 an hour, plus the Kokoro and Chromium downloads (steps 1–6 about 30 minutes, step 7 about
 30 more on a fast machine; its optional `--draft` of `examples/escapement` adds 15 to 30). Run the steps in PowerShell from a copy of the
 repository. Write down what each step prints, especially anything marked **report**.
@@ -22,7 +22,7 @@ ffmpeg -version
 ```
 
 - **Report**: the Python version; whether `pip install` worked, and if not, the last 20 lines
-  of its output; the `vidgen --version` line (it should say `vidgen 0.3.0`); the first line of
+  of its output; the `vidgen --version` line (it should say `vidgen 0.4.0`); the first line of
   `ffmpeg -version` (it must be 4.4 or newer).
 - If `Activate.ps1` is refused, run `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` once.
 

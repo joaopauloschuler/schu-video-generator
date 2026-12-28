@@ -22088,7 +22088,7 @@ order, each as the command prints it for one variant; `ok` is true when every on
 `--variant` prints its document alone.
 
 ```json
-{"version": 1, "vidgen": "0.3.0", "command": "render", "ok": false, "warnings": [],
+{"version": 1, "vidgen": "0.4.0", "command": "render", "ok": false, "warnings": [],
  "error": {"kind": "usage", "message": "unrecognized arguments: --bogus", "problems": [], "details": {}}}
 ```
 
