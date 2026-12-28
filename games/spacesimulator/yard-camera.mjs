@@ -84,6 +84,10 @@ export function flightCamera(camera) {
       } else if (view==='cinematic') {
         const azimuth = 1.1 + time*.154;
         back.set(Math.sin(azimuth),.32+.18*Math.cos(time*.24),Math.cos(azimuth));
+      } else if (air && targetBox && !targetBox.isEmpty()) {
+        // Stay behind the runway heading through the nose-down transition to glide.
+        const slope = MathUtils.clamp(f.position[1]*.002,.03,.2);
+        back.set(.12,slope,1).applyQuaternion(inverse.copy(attitude).invert());
       } else if (air) back.set(.31,.265,1);
       else back.set(.64,.45,1);
 

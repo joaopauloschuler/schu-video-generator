@@ -41,6 +41,8 @@ Choose **Missions → Shipyard** or [open the hangar](shipyard.html). Pick a sta
 
 **Try antigravity.** Choose **Library → Cirrus → Test flight** for an air trial or fit a **Contraentropic Device** under **Parts → Power**. Its fictional Searl-inspired rollers draw heat from the air to generate electricity and antigravity. Adjust **Field** with **[** and **]** or use **Hover** (**G**). Cold or thin air reduces output. In vacuum, bring another power source and an engine.
 
+**Missions → Silent Flight** teaches the field controls. Fly your sailplane or borrow one, pass through both rings with the field off and land between the amber lines. Choose **Auto-fly** for a demonstration.
+
 **Fly a sailplane.** Choose **Albatross**, **Dragonfly** or **Condor** in **Library**, then **Test flight**. Tap **Rise** (**R**) on Runway 36. At 65 m choose **Hover** (**G**) and let the climb settle. Tap **Glide** (**X**) to switch off the field. Leave **Assist** on as the nose dips to build airspeed. Hold **Q** or **E** to bank, then release to level the wings for landing. For a straight runway landing, leave the controls centered.
 
 Choose **Orbit** or **Air trial** under Engineering. **Creative** lets you launch with warnings. **Engineering** checks the 65,000-credit budget, power, fuel and joint loads. Both simulate off-center thrust, fuel use, heat and damage. Try **Test flight** with Kite in orbit or Swift in air. Tap **W** to thrust forward, **B** to brake and **P** to pause. The highest numbered stage drops first. In orbit, use **Systems → Simulate impact**, start **EVA**, approach within 2.4 m and choose **Repair**. Hold **Reel in** to board.

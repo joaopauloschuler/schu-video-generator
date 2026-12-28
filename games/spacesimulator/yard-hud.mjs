@@ -191,7 +191,7 @@ export function createHud(s) {
     const state = f.result==='Crashed' ? 'Crashed · Touch down gently on level gear' :
       f.result || (s.paused && !locked ? 'Paused' : f.heat>1 ? 'Overheating · Reduce thrust' :
       f.readings?.loadRatio>1 ? 'Joint overload · Reduce thrust' :
-      sailplane ? sailplaneHint(f,s.controls.assist) :
+      sailplane ? s.sailplaneHint ?? sailplaneHint(f,s.controls.assist) :
       s.throttle && !f.readings?.thrustN && f.readings ? 'No thrust · Check fuel and power' :
       eva ? 'EVA · Move within '+REACH+' m' : '');
     write('flightState',state);
