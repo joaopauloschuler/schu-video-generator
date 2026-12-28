@@ -2,6 +2,7 @@ import { Euler, MathUtils, Quaternion, Vector3 } from '../../src/vidgen/data/thr
 import { PITCH, forward, rotated, stats, validateBlueprint } from './yard-blueprint.mjs';
 import { createFlight, pointVelocity, setLoads, worldDirection, worldPoint } from './yard-flight.mjs';
 import { vehicle } from './yard-engineering.mjs';
+import { tripReactor } from './yard-thermal.mjs';
 import { bounds } from './yard-spatial.mjs';
 import { centre, joint, rotation } from './yard-docking.mjs';
 
@@ -77,13 +78,14 @@ export function refit(f, bp) {
     fresh.health[id] = f.health[id];
     if (id in fresh.fuelKg) fresh.fuelKg[id] = Math.min(fresh.fuelKg[id], f.fuelKg[id]);
   }
-  for (const key of ['sun','field']) {
+  for (const key of ['sun','field','thermalReactor']) {
     if (key in fresh) f[key] ??= fresh[key];
     else delete f[key];
   }
   f.blueprint = fresh.blueprint;
   f.health = fresh.health;
   f.fuelKg = fresh.fuelKg;
+  tripReactor(f);
   f.batteryKWh = Math.min(f.batteryKWh, vehicle(f.blueprint,f).report.batteryKWh);
   f.readings = null;
 }
@@ -129,6 +131,14 @@ export function weld(host, guest) {
     heat:(host.heat*a + f.heat*b)/(a+b), batteryKWh:host.batteryKWh + f.batteryKWh,
     budget:Math.min(Number.MAX_VALUE, host.budget + f.budget) });
   for (const key of ['sun','field']) if (key in f) host[key] ??= f[key];
+  // Joining two banks must never restart a shut-down reactor.
+  if (f.thermalReactor) {
+    const incoming = f.thermalReactor;
+    const bank = host.thermalReactor ??= { ...incoming };
+    bank.level = Math.min(bank.level,incoming.level);
+    if (bank.status==='running') bank.status = incoming.status;
+  }
+  tripReactor(host);
   return ids;
 }
 

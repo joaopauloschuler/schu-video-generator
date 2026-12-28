@@ -180,6 +180,36 @@ function thermalPanel({ kit, box, add, extras }) {
   }
 }
 
+// A luminous drum behind bowed copper ribs, with matching hexagonal end shields.
+function thermalReactor({ disk, ring, rod, box }) {
+  const copper = 0xd67439, ceramic = 0xf8dfbf;
+  disk(ink,.42,-.78,.78,.42,12);
+  disk(red,.43,-.45,.45);
+  for (const z of [-.32,-.16,0,.16,.32]) {
+    ring(copper,.465,z,.054);
+    ring(lamp,.515,z,.019);
+  }
+  for (const s of both) {
+    const cap = s*.55;
+    disk(ink,.76,cap-.11,cap+.11,.76,6);
+    disk(orange,.775,cap-.062,cap+.062,.775,6);
+    disk(ceramic,.63,s*.69-.04,s*.69+.04,.63,6);
+    ring(copper,.47,s*.735,.04);
+    ring(lamp,.35,s*.782,.016);
+  }
+  around(6,(a,x,y) => {
+    const at = (r,z) => [x*r,y*r,z];
+    for (const s of both) {
+      rod(copper,at(.565,s*.55),at(.735,s*.2),.052);
+      box(ceramic,[.16,.17,.185],at(.655,s*.55),[0,0,a]);
+      box(ink,[.045,.095,.117],at(.721,s*.55),[0,0,a]);
+    }
+    rod(copper,at(.735,-.2),at(.735,.2),.052);
+    box(ink,[.127,.143,.19],at(.735,0),[0,0,a]);
+    box(lamp,[.023,.079,.1],at(.789,0),[0,0,a]);
+  });
+}
+
 function power({ box, disk, ring, add }, type) {
   if (type === 'solar' || type === 'radiator') {
     box(trim,[1.6,.086,1.6]);
@@ -384,6 +414,7 @@ function build(b, type) {
   }
   if (type === 'cockpit' || type === 'bridge') return capsule(b,type==='bridge');
   if (type === 'solarThermal') return thermalPanel(b);
+  if (type === 'thermalReactor') return thermalReactor(b);
   if (type === 'contra') return mount(rotor(tools(kit),tools(kit),tools(kit),around));
   if (type === 'gear-down') return atmosphere(b,type);
   if (type === 'computer') {

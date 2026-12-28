@@ -1,5 +1,6 @@
 import { Vector3 } from '../../src/vidgen/data/three/three.core.js';
 import { damage } from './yard-service.mjs';
+import { tripReactor } from './yard-thermal.mjs';
 
 export const PRIORITIES = ['balanced', 'drive', 'cooling', 'systems'];
 const clamp = value => Math.max(0, Math.min(1, value));
@@ -73,7 +74,9 @@ export function runSystems(f, ship, controls, direction, velocity, dt) {
     const level = b.thrustN || b.rcsN ? duty ?? 0 : b.powerKW ? allocation[bus] : 1;
     const fieldHeat = b.intakeKW && report.contra.intakeKW
       ? report.contra.wasteKW * b.intakeKW * h / report.contra.intakeKW : 0;
-    const waste = b.heatKW * h * level + fieldHeat;
+    const surplus = b.thermalKW && report.thermalReactor.capacityKW
+      ? report.thermalReactor.unusedKW * b.thermalKW * h / report.thermalReactor.capacityKW : 0;
+    const waste = b.heatKW * h * level + fieldHeat + surplus;
     heatKW += waste;
     coolingKW += b.coolingKW * h * level;
     if (waste > peak) { peak = waste; hotId = b.id; }
@@ -115,6 +118,7 @@ export function stress(f, ship, forces, systems, air, dt) {
   const heatKW = systems.heatKW + air.heatKW;
   const capacityKJ = Math.max(50, ship.report.dryMassKg * 0.5);
   f.heat = Math.max(0, Math.min(2, f.heat + (heatKW - systems.coolingKW) * dt / capacityKJ));
+  tripReactor(f);
   if (f.heat > 1) damage(f, systems.hotId ?? f.blueprint.root, (f.heat - 1) * dt * 0.6);
   if (forces.loadRatio > 1) damage(f, forces.weakId, (forces.loadRatio - 1) * dt * 0.8);
   return heatKW;

@@ -6,6 +6,7 @@ import { analyze, checkLoads, resolveForces, vehicle } from './yard-engineering.
 import { atmosphere, PRIORITIES, runSystems, stress } from './yard-systems.mjs';
 import { impact, moveSuit, resumeEVA } from './yard-service.mjs';
 import { EARTH_DIRECTION, sunlight } from './yard-solar.mjs';
+import { controlReactor, reactorSettings, tripReactor } from './yard-thermal.mjs';
 
 export { STEP, analyze, PRIORITIES };
 export { BUDGET } from './yard-engineering.mjs';
@@ -34,11 +35,12 @@ function initialFlight(bp, options) {
       !PRIORITIES.includes(priority)) throw new Error('Unknown flight settings.');
   const air = environment === 'air';
   const health = {}, fuelKg = {};
-  let solar = false;
+  let solar = false, thermal = false;
   for (const part of bp.parts) {
     const spec = stats(part);
     health[part.id] = 1;
     if (spec.solarM2 || spec.solarSkinM2) solar = true;
+    if (spec.thermalKW) thermal = true;
     if (spec.fuelKg) fuelKg[part.id] = spec.fuelKg;
   }
   const device = bp.parts.some(part => stats(part).intakeKW);
@@ -49,6 +51,7 @@ function initialFlight(bp, options) {
     blueprint: bp, mode, environment, priority, health, fuelKg,
     ...(device && { field }),
     ...(solar && { sun:sunlight(options.sun) }),
+    ...(thermal && { thermalReactor:reactorSettings(options.thermalReactor) }),
     ...(air && (solar || options.altitudeGravity===true) && { altitudeGravity:true }),
     ...(options.gravity !== undefined && { gravity:number(options.gravity,0,1e3) }),
     loads: checkLoads(bp, options.loads ?? []),
@@ -89,6 +92,8 @@ export function restoreFlight(raw) {
   f.budget = number(raw.budget, 0, Number.MAX_VALUE);
   f.elapsed = number(raw.elapsed, 0, 1e12);
   f.heat = number(raw.heat, 0, 2);
+  if (f.thermalReactor && !raw.thermalReactor) throw new Error('Missing thermal reactor settings.');
+  tripReactor(f);
   f.chute = raw.chute;
   if (raw.result !== null && (f.environment !== 'air' || !['Landed', 'Crashed'].includes(raw.result))) {
     throw new Error('Invalid flight result.');
@@ -198,8 +203,12 @@ export function stepFlight(f, controls = {}) {
     f.field = controls.field === 'hover' ? 'hover' : number(controls.field, 0, 1);
   }
   if (f.sun && !f.eva && controls.sun) f.sun = sunlight({ ...f.sun, ...controls.sun });
+  if (f.thermalReactor) {
+    tripReactor(f);
+    if (controls.thermalReactor!==undefined) controlReactor(f,controls.thermalReactor);
+  }
   const ship = vehicle(f.blueprint, f);
-  const { contra, massKg, gravity, solar } = ship.report;
+  const { contra, massKg, gravity, solar, thermalReactor } = ship.report;
   const q = new Quaternion(...f.quaternion), omega = new Vector3(...f.omega);
   const velocity = new Vector3(...f.velocity);
   const sailplane = f.environment === 'air' && isSailplane(f.blueprint);
@@ -239,6 +248,7 @@ export function stepFlight(f, controls = {}) {
     allocation: systems.allocation, heatKW, coolingKW: systems.coolingKW,
     ...(contra && { contra }),
     ...(solar && { solar }),
+    ...(thermalReactor && { thermalReactor }),
     liftN: air.liftN + (contra?.liftN ?? 0), dragN: air.dragN, loadRatio: forces.loadRatio, weakId: forces.weakId,
   };
   if (f.environment === 'air') touchdown(f, ship, q, parked);

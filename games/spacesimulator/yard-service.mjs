@@ -36,6 +36,7 @@ export function stage(f) {
   f.blueprint = next;
   if (!after.report.contra) delete f.field;
   if (!after.report.solar) delete f.sun;
+  if (!after.report.thermalReactor) delete f.thermalReactor;
   for (const { id } of removed) {
     delete f.health[id];
     delete f.fuelKg[id];

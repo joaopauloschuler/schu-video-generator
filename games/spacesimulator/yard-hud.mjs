@@ -1,6 +1,7 @@
 import { Euler, Quaternion } from '../../src/vidgen/data/three/three.core.js';
 import { CATALOG, PITCH, isSailplane } from './yard-blueprint.mjs';
 import { REACH, evaDistance, inspectFlight, worldDirection } from './yard-flight.mjs';
+import { TRIP_HEAT, RESTART_HEAT } from './yard-thermal.mjs';
 import { el, node, number } from './yard-ui.mjs';
 
 const percent = x => Math.round(100*x)+'%';
@@ -61,6 +62,28 @@ function readings(f,report) {
   write('flightWarning',report.errors[0] || report.warnings[0] || '');
 }
 
+function reactorControls(f,reactor,locked) {
+  el('reactorControls').hidden = !reactor;
+  if (!reactor) return;
+  el('reactorControls').inert = locked || !!f.eva;
+  const { level,status,capacityKW,heatKW,drawKW,unusedKW } = reactor;
+  const running = status==='running', hot = f.heat>RESTART_HEAT;
+  const states = { running:level ? 'Running' : 'Idle', stopped:'Stopped', scram:'Emergency shutdown', tripped:'Overheat trip' };
+  write('reactorStatus',capacityKW ? states[status] : 'Offline · Repair reactor');
+  el('reactorStatus').className = running && capacityKW ? 'ready' : 'warn';
+  el('reactorLevel').value = Math.round(100*level);
+  write('reactorPercent',percent(level));
+  write('reactorToggle',running ? 'Stop' : 'Restart');
+  el('reactorToggle').disabled = !running && (hot || !capacityKW);
+  el('reactorScram').disabled = !running;
+  write('reactorProduced',number(heatKW,1)+' kW');
+  write('reactorDraw',number(drawKW,1)+' kW');
+  write('reactorUnused',number(unusedKW,1)+' kW');
+  el('reactorUnused').className = unusedKW>.05 ? 'warn' : '';
+  write('reactorSafety',running ? 'Unused heat warms the hull. Automatic shutdown at '+percent(TRIP_HEAT)+'.' :
+    hot ? 'Cool to '+percent(RESTART_HEAT)+' to restart. Check radiators.' : 'Set output before restarting.');
+}
+
 function solarControls(f,solar,locked) {
   el('solarControls').hidden = !solar;
   if (!solar) return;
@@ -80,7 +103,7 @@ function field(f,c) {
   const hover = f.field==='hover';
   const vacuum = !c.densityKgM3;
   el('flightHover').setAttribute('aria-pressed',hover);
-  const idle = !c.intakeKW || (vacuum && !c.availableKW && !f.sun);
+  const idle = !c.intakeKW || (vacuum && !c.availableKW && !f.sun && !f.thermalReactor);
   el('flightHover').hidden = f.environment!=='air';
   el('flightHover').disabled = idle || el('flightHover').hidden;
   el('flightField').disabled = idle;
@@ -205,6 +228,7 @@ export function createHud(s) {
     }
     if (eva) suit(f,part);
     if (!el('flightSystems').hidden) {
+      reactorControls(f,report.thermalReactor,locked);
       solarControls(f,report.solar,locked);
       el('flightPriority').value = f.priority;
       write('flightHealth',part ? 'Condition · '+health(f.health[part.id]) : 'Tap a block to inspect it.');
@@ -213,6 +237,9 @@ export function createHud(s) {
     const state = f.result==='Crashed' ? 'Crashed · Touch down gently on level gear' :
       f.result || (s.paused && !locked ? 'Paused' : f.heat>1 ? 'Overheating · Reduce thrust' :
       f.readings?.loadRatio>1 ? 'Joint overload · Reduce thrust' :
+      report.thermalReactor?.status==='tripped' ? 'Reactor tripped · Check Systems' :
+      report.thermalReactor?.unusedKW>.05 && f.heat>.65 && f.readings?.heatKW>f.readings?.coolingKW ?
+        'Unused reactor heat · Reduce output in Systems' :
       sailplane ? s.sailplaneHint ?? sailplaneHint(f,s.controls.assist) :
       s.throttle && !f.readings?.thrustN && f.readings ? 'No thrust · Check fuel and power' :
       eva ? 'EVA · Move within '+REACH+' m' : '');

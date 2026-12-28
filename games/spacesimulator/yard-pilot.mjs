@@ -3,6 +3,7 @@ import { createFlight, stepFlight, PRIORITIES, stage, impact, startEVA, board, r
 import { createFlightScene, VIEWS } from './yard-scene.mjs';
 import { bindPilotControls, pilotControls } from './yard-controls.mjs';
 import { createHud, flightInsets } from './yard-hud.mjs';
+import { controlReactor } from './yard-thermal.mjs';
 import { button, el } from './yard-ui.mjs';
 
 const title = word => word[0].toUpperCase()+word.slice(1);
@@ -48,6 +49,10 @@ function serviceActions(s) {
       s.notice('Back on board');
     },
     Priority() { f.priority=el('flightPriority').value; },
+    ReactorToggle() {
+      controlReactor(f,{action:f.thermalReactor.status==='running' ? 'stop' : 'restart'});
+    },
+    ReactorScram() { controlReactor(f,{action:'scram'}); },
   };
 }
 
@@ -210,7 +215,8 @@ export function installFlight(yard) {
       retry() { exit(); trial(bp,options); },
     });
     if (sailplane) return;
-    if (flight.sun) s.notice('Systems · Adjust solar thermal panels and sunlight');
+    if (flight.thermalReactor) s.notice('Systems · Adjust reactor output to limit unused heat');
+    else if (flight.sun) s.notice('Systems · Adjust solar thermal panels and sunlight');
     else if (field) s.notice('Adjust Field to change lift · Hover steadies your altitude');
     else s.notice(air ? (winged ? 'Throttle set to 7% · Keep wings level' : 'No wings · Pitch up and add thrust') :
       'Tap thrusters to move · Open Systems to practice repairs');
@@ -242,6 +248,9 @@ export function installFlight(yard) {
   el('flightHelp').onclick=() => { active.pause(); el('pilotGuide').showModal(); };
   el('flightThrottle').oninput=e => active.setThrottle(e.target.valueAsNumber/100);
   el('flightField').oninput=e => { active.flight.field=e.target.valueAsNumber/100; };
+  el('reactorLevel').oninput=e => controlReactor(active.flight,{level:e.target.valueAsNumber/100});
+  el('reactorToggle').onclick=() => active.action('ReactorToggle');
+  el('reactorScram').onclick=() => active.action('ReactorScram');
   el('solarMode').onchange=e => { active.flight.sun.mode=e.target.value; };
   el('solarDistance').onchange=e => {
     const sun=active.flight.sun;

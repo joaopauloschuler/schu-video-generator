@@ -194,6 +194,24 @@
             <h2 data-icon="tools">Systems</h2>
             <button id="flightSystemsClose" data-icon="close" aria-label="Close systems"></button>
           </div>
+          <section id="reactorControls" hidden>
+            <h3>Nuclear Thermal Reactor</h3>
+            <b id="reactorStatus" role="status"></b>
+            <div class="row">
+              <label for="reactorLevel">Output <b id="reactorPercent"></b></label>
+              <input type="range" min="0" max="100" id="reactorLevel" aria-label="Thermal reactor output">
+            </div>
+            <div class="row">
+              <button id="reactorToggle">Stop</button>
+              <button id="reactorScram" class="danger">Emergency stop</button>
+            </div>
+            <dl id="reactorReadings">
+              <dt>Heat produced</dt><dd id="reactorProduced"></dd>
+              <dt>Device draw</dt><dd id="reactorDraw"></dd>
+              <dt>Unused heat</dt><dd id="reactorUnused"></dd>
+            </dl>
+            <p id="reactorSafety"></p>
+          </section>
           <section id="solarControls" hidden>
             <h3>Solar thermal</h3>
             <select id="solarMode" aria-label="Thermal panels">
@@ -345,7 +363,7 @@
     <p>For docking, commission two ships with ports in Fleet. Select a target and approach. Tap forward for a nose port, then brake below 0.55 m/s. The collars capture when aligned. Auto-dock uses your RCS fuel. Any flight input returns manual control.</p>
     <p>In air, try the winged explorer near 7% throttle. Land level on gear below 115 m/s with less than 4 m/s of descent. Open parachutes below 50 m/s.</p>
     <p>On Runway 36, tap Rise (R). At 65 m, choose Hover (G), then Glide (X). Leave Assist on to lower the nose and build airspeed with the field off. Hold Q or E to bank, then release to level the wings before landing.</p>
-    <p>Try Cirrus in Air trial. Its fictional Contraentropic Devices harvest heat from the air. Adjust Field with [ and ] or choose Hover (G) to steady your altitude. Above 100% of weight the field lifts you. Thin air limits intake. Add solar thermal panels to keep the device running in vacuum. In Systems, track the Sun or fix the panels to the ship. In orbit, the field always pushes away from Earth.</p>
+    <p>Try Cirrus in Air trial. Its fictional Contraentropic Devices harvest heat from the air. Adjust Field with [ and ] or choose Hover (G) to steady your altitude. Above 100% of weight the field lifts you. Thin air limits intake. In vacuum, add solar thermal panels or a Nuclear Thermal Reactor. In Systems, track the Sun or adjust reactor output. Unused reactor heat warms the hull. In orbit, the field always pushes away from Earth.</p>
     <p>Tap a block or open Systems to inspect damage and change power priority. In an orbital test, simulate an impact, then choose EVA. Move within 2.4 m of the block to repair. Board near the hatch or hold Reel in (T).</p>
   </dialog>
 

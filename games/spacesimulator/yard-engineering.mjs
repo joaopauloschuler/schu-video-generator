@@ -2,6 +2,7 @@ import { Matrix3, Vector3 } from '../../src/vidgen/data/three/three.core.js';
 import { PITCH, links, stats, forward, isSailplane, orient, validateBlueprint } from './yard-blueprint.mjs';
 import { contraPerformance, G } from './yard-contra.mjs';
 import { EARTH_RADIUS_RATIO, solarHeat } from './yard-solar.mjs';
+import { allocateHeat, reactorHeat } from './yard-thermal.mjs';
 
 export const BUDGET = 65000;
 export { G };
@@ -71,7 +72,7 @@ export function vehicle(bp, state, ambient) {
   };
   const demand = { control: 0, cooling: 0, systems: 0, drive: 0, rcs: 0 };
   const usable = {}, tanks = {}, drives = [], engines = [];
-  let control = 0, intakeKW, solar = false;
+  let control = 0, intakeKW, thermalKW, solar = false;
   const bodies = blocks.map(b => {
     const h = health?.[b.id] ?? 1;
     const kg = fuel?.[b.id] ?? b.fuelKg;
@@ -94,6 +95,7 @@ export function vehicle(bp, state, ambient) {
     }
     if (b.control) control += h * b.part.scale ** 2;
     if (b.solarM2 || b.solarSkinM2) solar = true;
+    if (b.thermalKW) thermalKW = (thermalKW ?? 0) + b.thermalKW * h;
     if (b.intakeKW) intakeKW = (intakeKW ?? 0) + b.intakeKW * h;
     const bus = b.control ? 'control' : b.coolingKW ? 'cooling' : 'systems';
     if (!b.thrustN && !b.rcsN) demand[bus] += b.powerKW * h;
@@ -111,15 +113,17 @@ export function vehicle(bp, state, ambient) {
   const radiusRatio = air ? (altitudeGravity ? 6371000 / (6371000 + altitude) : 1) : EARTH_RADIUS_RATIO;
   report.gravity = ambient?.gravity ?? state.gravity ?? G * radiusRatio**2;
   if (solar) report.solar = solarHeat(bodies,state);
+  if (thermalKW !== undefined) report.thermalReactor = reactorHeat(thermalKW,state);
   if (intakeKW !== undefined) {
     report.contra = contraPerformance({
       intakeKW, massKg: report.massKg, field: state.field, climbMS: air ? state.velocity?.[1] : 0,
-      gravity: report.gravity, externalKW: report.solar?.heatKW,
+      gravity: report.gravity, externalKW: (report.solar?.heatKW ?? 0) + (report.thermalReactor?.heatKW ?? 0),
       densityKgM3: density, temperatureK: air ? Math.max(216.65,288.15 - .0065 * altitude) : 0,
       ...ambient,
     });
     report.outputKW += report.contra.outputKW;
   }
+  if (solar || report.thermalReactor) allocateHeat(report);
   for (const load of state.loads ?? []) addInertia(inertia, new Vector3(...load.at).sub(com), load.massKg);
   for (const body of bodies) {
     const { b, arm, mass, h } = body;
@@ -196,10 +200,10 @@ function checks(bp, ship, report, options) {
   const outputKW = report.outputKW + ((full?.outputKW ?? 0) - (contra?.outputKW ?? 0));
   const { bodies, demand, engines, usable } = ship;
   const issues = [], warnings = [];
-  if (report.solar && !contra?.intakeKW) warnings.push('Fit a Contraentropic Device to convert solar heat.');
+  if ((report.solar || report.thermalReactor) && !contra?.intakeKW) warnings.push('Fit a Contraentropic Device to convert heat.');
   if (cost > budget) issues.push(`Reduce the build cost by ${cost - budget} credits.`);
   if (!ship.control) issues.push('Repair a command block.');
-  if (outputKW < demand.control + demand.systems + demand.cooling) issues.push('Add solar arrays or a reactor for idle power.');
+  if (outputKW < demand.control + demand.systems + demand.cooling) issues.push('Add a Solar array or Fission reactor for idle power.');
   for (const family of new Set(engines.map(({ b }) => b.fuel))) {
     if (!usable[family]) issues.push(`Fit or refill a ${family} tank.`);
   }
@@ -233,7 +237,7 @@ export function analyze(blueprint, options = {}) {
   const ship = vehicle(bp, { ...options, loads: checkLoads(bp, options.loads ?? []) });
   const { bodies, report, drives, inertia, demand, com } = ship;
   const centre = new Vector3();
-  let grossThrustN = 0, heatKW = report.contra?.wasteKW ?? 0;
+  let grossThrustN = 0, heatKW = (report.contra?.wasteKW ?? 0) + (report.thermalReactor?.unusedKW ?? 0);
   for (const { b,h } of bodies) if (!b.thrustN && !b.rcsN) heatKW += b.heatKW * h;
   for (const { b,h,rated,force } of drives) {
     if (b.rcsN) continue;

@@ -99,6 +99,8 @@
   padding:14px;
 }
 #flightSystems > .row { justify-content:space-between }
+#reactorControls button { flex:auto }
+#reactorControls label, #reactorStatus { font-size:13px }
 #flightSystems > :is(button,select), #solarControls :is(select,button) { width:100% }
 #solarControls .row { margin:6px 0; font-size:13px; color:var(--muted) }
 #solarDistance { flex:1 }
@@ -107,15 +109,15 @@
 #workbench #flightSystems p { margin-top:6px }
 #workbench #flightSystems #flightWarning { color:var(--amber) }
 #flightSystems #flightDrill { margin-top:10px; color:var(--amber) }
-#flightDeck #flightReadings, #pilotGuide dl {
+#flightDeck :is(#flightReadings,#reactorReadings), #pilotGuide dl {
   display:grid;
   grid-template-columns:auto 1fr;
   gap:6px;
   font-size:13px;
   margin:12px 0;
 }
-:is(#flightReadings,#pilotGuide) dt { color:var(--muted) }
-:is(#flightReadings,#pilotGuide) dd { font:13px var(--mono); text-align:right }
+:is(#flightReadings,#reactorReadings,#pilotGuide) dt { color:var(--muted) }
+:is(#flightReadings,#reactorReadings,#pilotGuide) dd { font:13px var(--mono); text-align:right }
 #pilotGuide p { margin:10px 0; font-size:14px }
 #flightBase {
   justify-self:center;
@@ -145,7 +147,7 @@
 #flightDeck :is(#flightSuit,#flightEngine) { display:grid; grid-template-columns:minmax(0,1fr); gap:5px }
 #flightEngine label { font-size:13px; color:var(--muted) }
 #flightPercent { display:inline-block; width:4ch; font: bold 14px var(--mono); color:var(--amber); text-align:right }
-#flightDeck :is(#flightThrottle,#flightField) {
+#flightDeck :is(#flightThrottle,#flightField,#reactorLevel) {
   flex:1;
   border:0;
   padding:0;

@@ -69,13 +69,16 @@ function instrument(part, group, kit) {
   const spec = stats(part);
   const jets = [], glow = [], originals = new Map();
   const wreck = kit.get('wreck');
-  let status = 1, debris, chute;
+  let status = 1, debris, chute, reactorLight;
   const shell = group.children[0];
   const rotor = part.type==='contra' ? rotorMotion(shell) : null;
   const pivot = spec.solarM2 && shell.getObjectByName('gimbal');
   shell.traverse(mesh => {
     if (!mesh.isMesh || (rotor && mesh.material.isMeshBasicMaterial)) return;
-    if (mesh.userData.plume) {
+    if (spec.thermalKW && mesh.material.isMeshBasicMaterial) {
+      reactorLight ??= mesh.material.clone();
+      mesh.material = reactorLight;
+    } else if (mesh.userData.plume) {
       mesh.material = mesh.material.clone();
       const exhaust = new THREE.Vector3(0,-1,0).applyQuaternion(mesh.quaternion)
         .applyQuaternion(mesh.parent.quaternion).applyQuaternion(group.quaternion);
@@ -103,6 +106,10 @@ function instrument(part, group, kit) {
       if (rotor) {
         const c = f.readings?.contra;
         rotor.update(f.elapsed,c?.intakeKW ? health * c.heatDrawKW / c.intakeKW : 0);
+      }
+      if (reactorLight) {
+        const level = f.thermalReactor?.status==='running' ? f.thermalReactor.level * health : 0;
+        reactorLight.color.setScalar(.035 + level * (1.2 + .08*Math.sin(f.elapsed*3)));
       }
       if (pivot) {
         const mode = f.sun?.mode ?? 'tracking';
@@ -135,6 +142,7 @@ function instrument(part, group, kit) {
     },
     release() {
       rotor?.release();
+      reactorLight?.dispose();
       for (const {mesh} of jets) mesh.material.dispose();
       for (const mesh of glow) mesh.material.dispose();
       chute?.traverse(node => {

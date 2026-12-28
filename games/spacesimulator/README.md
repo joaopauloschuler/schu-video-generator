@@ -39,7 +39,7 @@ The game compresses altitude and travel time. **Skip crossing** still advances t
 
 Choose **Missions → Shipyard** or [open the hangar](shipyard.html). Pick a starter in **Library**. Drag blocks onto cyan sockets or choose a part, then tap a socket. **Edit** lets you rotate, resize, mirror, move or inspect a block. Keep up to 256 blocks connected by faces to a command root. **Save** keeps a design on this device. **Library** also imports and exports JSON blueprints.
 
-**Try antigravity.** Choose **Library → Cirrus → Test flight** for an air trial or fit a **Contraentropic Device** under **Parts → Power**. Its fictional Searl-inspired rollers draw heat from the air to generate electricity and antigravity. Adjust **Field** with **[** and **]** or use **Hover** (**G**). Cold or thin air reduces output. In vacuum, bring another power source and an engine.
+**Try antigravity.** Choose **Library → Cirrus → Test flight** for an air trial or fit a **Contraentropic Device** under **Parts → Power**. Its fictional Searl-inspired rollers draw heat from the air to generate electricity and antigravity. Adjust **Field** with **[** and **]** or use **Hover** (**G**). Cold or thin air reduces output. In vacuum, bring an external heat source.
 
 **Missions → Silent Flight** teaches the field controls. Fly your sailplane or borrow one, pass through both rings with the field off and land between the amber lines. Choose **Auto-fly** for a demonstration.
 
@@ -47,7 +47,9 @@ Choose **Missions → Shipyard** or [open the hangar](shipyard.html). Pick a sta
 
 **Test solar heat in orbit.** In **Power**, add a **Contraentropic Device** and two **Solar thermal panels** to a capsule. Add a radiator for long flights. Each matte black panel represents a 20 m² collector at standard size and absorbs 95% of incident sunlight. **Systems** lets you deploy and track the Sun, lock the panels to the ship, stow them, simulate an eclipse or change the Sun distance. At 2 AU they collect a quarter of the heat at 1 AU. The separate **Solar array** still supplies electricity directly.
 
-**Field** controls how much heat the device takes from air and then from external sources. It converts 40% to electricity. Lift always opposes local gravity and vanishes in zero gravity. In the freely falling orbital yard, field lift accelerates the ship away from Earth. Set Field to zero to coast.
+**Fly through eclipse.** Pair a **Nuclear Thermal Reactor** in **Power** with a **Contraentropic Device** and a radiator. A standard reactor supplies 150 kW of heat even in darkness. Use **Systems** to adjust output or make an emergency stop. Unused reactor heat warms the hull. At 90% heat the reactor trips. Cool to 50% or below and choose **Restart**.
+
+**Field** controls how much heat the device takes from air, then sunlight, then thermal reactors. It converts 40% to electricity. Lift always opposes local gravity and vanishes in zero gravity. In the freely falling orbital yard, field lift accelerates the ship away from Earth. Set Field to zero to coast.
 
 Choose **Orbit** or **Air trial** under Engineering. **Creative** lets you launch with warnings. **Engineering** checks the 65,000-credit budget, power, fuel and joint loads. Both simulate off-center thrust, fuel use, heat and damage. Try **Test flight** with Kite in orbit or Swift in air. Tap **W** to thrust forward, **B** to brake and **P** to pause. The highest numbered stage drops first. In orbit, use **Systems → Simulate impact**, start **EVA**, approach within 2.4 m and choose **Repair**. Hold **Reel in** to board.
 
