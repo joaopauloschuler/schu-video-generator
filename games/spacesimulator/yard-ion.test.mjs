@@ -103,6 +103,23 @@ test('long steps use the actual thermal budget and stop at resource boundaries',
   }
 });
 
+test('fading field power can exhaust the battery or exceed its discharge rate before cutoff', () => {
+  const keel = bp.parts.find(p => p.type==='swanKeel');
+  const withoutStorage = edit(bp,{op:'replace',id:keel.id,type:'truss'});
+  for (const [ship,throttle,charge] of [[bp,.66,.0972],[withoutStorage,.81452,4]]) {
+    const f = createIonFlight(ship);
+    f.health[ship.parts.find(p => p.type==='reactor').id] = 0;
+    f.ion.speed = ION_SPEED-.5;
+    f.batteryKWh = charge;
+    const slow = structuredClone(f);
+    for (let t=0;t<720 && !slow.result;t++) stepIonFlight(slow,throttle,1);
+    stepIonFlight(f,throttle,720);
+    assert.match(f.result,/power/);
+    assert.ok(!f.ion.coast && f.ion.speed<ION_SPEED);
+    close(f.elapsed,slow.elapsed,1);
+  }
+});
+
 test('a battery that only covers the last burn cannot certify an unpowered coast', () => {
   const f = createIonFlight(bp);
   for (const p of bp.parts) if (p.type==='reactor') f.health[p.id]=0;

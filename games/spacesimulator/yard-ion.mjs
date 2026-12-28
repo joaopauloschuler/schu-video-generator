@@ -36,14 +36,34 @@ function meanGain(ve, fraction) {
   return ve*(1+(1-fraction)*Math.log1p(-fraction)/fraction);
 }
 
-function sample(f,ship,throttle,dt) {
+function sample(f,ship,throttle,dt,ve=0,flow=0) {
+  const { massKg } = ship.report;
+  const requiredLift = fraction => {
+    const speed = f.ion.speed-ve*Math.log1p(-fraction);
+    return massKg*(1-fraction)*(gravity-speed**2/ION_RADIUS);
+  };
+  let liftN = requiredLift(0), endLiftN = liftN;
+  if (ship.report.contra.liftN+1e-7 < liftN) return { error:liftError };
+  if (throttle && dt>STEP) {
+    // The field supplies less electricity as mass falls and speed rises.
+    // Integrate its load with Simpson's rule before assigning heat and power.
+    const fraction = flow*throttle*dt/massKg;
+    endLiftN = requiredLift(fraction);
+    liftN = (liftN+4*requiredLift(fraction/2)+endLiftN)/6;
+    const centripetalMS2 = gravity-liftN/massKg;
+    if (ship.thermal) ship.thermal.intake.centripetalMS2 = centripetalMS2;
+    else ship = vehicle(f.blueprint,f,{centripetalMS2});
+  }
   // Stage the inventories until this whole interval can be supported.
   const next = { ...f, fuelKg:{...f.fuelKg}, health:{...f.health} };
   if (f.thermalReactor) next.thermalReactor = {...f.thermalReactor};
   const systems = runSystems(next,ship,{throttle},new Vector3(),null,dt);
-  const { contra, massKg, thermalReactor, thermalBattery, solar } = ship.report;
-  if (contra.liftN+1e-7 < massKg*(gravity-f.ion.speed**2/ION_RADIUS)) return { error:liftError };
+  const { contra, thermalReactor, thermalBattery, solar, outputKW, batteryKWh } = ship.report;
+  if (contra.liftN+1e-7 < liftN) return { error:liftError };
   if (Object.values(systems.allocation).some(value => value<1-1e-10)) return { error:powerError };
+  // Check the battery's discharge rate at minimum field generation too.
+  const dropKW = liftN>0 ? contra.outputKW*(1-endLiftN/liftN) : 0;
+  if (systems.powerKW > outputKW-dropKW+4*batteryKWh+1e-8) return { error:powerError };
   const forces = resolveForces(ship);
   if (forces.torque.length()>ship.control*18000 || forces.loadRatio>1) return { error:'Balance the ion drives.' };
   stress(next,ship,forces,systems,{heatKW:0},dt);
@@ -72,11 +92,11 @@ function segment(f,throttle,limit) {
   const empty = throttle ? ship.usable.xenon/(flow*throttle) : Infinity;
   let dt = Math.min(limit,cutoff,empty);
   if (!(dt>0)) { f.result='Unable to advance the ion burn.'; return 0; }
-  let trial = sample(f,ship,throttle,dt);
+  let trial = sample(f,ship,throttle,dt,ve,flow);
   // Resolve a power, heat or reserve boundary to within one simulated second.
   while (trial.error && dt>1) {
     dt /= 2;
-    trial = sample(f,vehicle(f.blueprint,f),throttle,dt);
+    trial = sample(f,vehicle(f.blueprint,f),throttle,dt,ve,flow);
   }
   if (trial.error) { f.result=trial.error; return 0; }
   const { next, readings } = trial;
