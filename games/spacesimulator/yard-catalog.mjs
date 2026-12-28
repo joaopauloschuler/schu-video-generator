@@ -1,5 +1,5 @@
-// Each cell has fixed hardpoints at the face centres. The largest body is
-// 1.6 m × 1.25, so even adjacent heavy parts fit the same grid.
+// Standard bodies leave space for brackets. A sailplane's skin meets the
+// next panel directly on the two-metre grid.
 export const PITCH = 2;
 export const SCALES = Object.freeze([0.5, 1, 1.25]);
 
@@ -23,6 +23,15 @@ function drive(name, massKg, price, fuel, thrustN, ispS, powerKW, heatKW, detail
 function tank(name, massKg, price, fuel, fuelKg) {
   return block('Propellant', name, massKg, price, { fuel, fuelKg, maxLoadN: 1450000 });
 }
+
+function airframe(name, massKg, price, dragM2, liftM2, details) {
+  return block('Sailplane', name, massKg, price, {
+    dragM2, liftM2, radiusM: 1, bellyDepthM: .15, maxLoadN: 78000, ...details,
+  });
+}
+
+const wheel = { gearDepthM: .65, bellyDepthM: .44, clearance: 'below' };
+const concealed = { keywords: 'contraentropic device antigravity lift heat electricity' };
 
 export const CATALOG = Object.freeze({
   cockpit: block('Command', 'Pilot capsule', 610, 1650, {
@@ -75,6 +84,35 @@ export const CATALOG = Object.freeze({
   shield: block('Atmosphere', 'Heat shield', 255, 470, { coolingKW: 4, dragM2: 0.38 }),
   parachute: block('Atmosphere', 'Parachute', 95, 290, { chuteM2: 420, clearance: 'above' }),
 
+  sailCockpit: airframe('Glider canopy', 108, 1570, .025, 0, {
+    ...wheel, control: true, crew: 1, batteryKWh: 4, powerKW: .55, heatKW: .25,
+  }),
+  fieldKeel: airframe('Keel · hidden device', 134, 3580, .018, 1.7, {
+    ...wheel, ...concealed, intakeKW: 26, coolingKW: 2,
+  }),
+  sailKeel: airframe('Broad keel', 88, 720, .022, 2.3, { ...wheel, coolingKW: 1 }),
+  sailBoom: airframe('Tapered tail boom', 21, 350, .006, 0, { bellyDepthM: .22 }),
+  sailT: airframe('High T-tail', 24, 635, .01, 1.2, { radiusM: 1.55 }),
+  sailV: airframe('Butterfly tail', 33, 715, .014, 1.6, { radiusM: 1.55 }),
+  sailCap: airframe('Tail fairing', 4, 120, .003, 0, { bellyDepthM: .22 }),
+  twinBoom: airframe('Outboard boom', 9, 240, .004, 0),
+  twinFin: airframe('Boom fin', 9, 360, .005, .55, { radiusM: 1.2 }),
+  twinBridge: airframe('Joining elevator', 6, 215, .004, 1.1),
+
+  longRoot: airframe('Long wing · root', 25, 565, .008, 2.76),
+  longPanel: airframe('Long wing · inner', 20, 435, .006, 2.4),
+  longOuter: airframe('Long wing · outer', 14, 390, .005, 1.88),
+  longTip: airframe('Long wing · winglet', 10, 310, .003, 1.15),
+  swiftRoot: airframe('Swept wing · root', 24, 565, .009, 3.04),
+  swiftPanel: airframe('Swept wing · outer', 16, 475, .007, 2.65),
+  swiftTip: airframe('Swept wing · tip', 10, 320, .005, 1.48),
+  gullRoot: airframe('Gull root · hidden device', 100, 2890, .012, 3.72, {
+    ...concealed, intakeKW: 17, coolingKW: 1,
+  }),
+  gullPanel: airframe('Gull wing · inner', 31, 665, .01, 3.33),
+  gullOuter: airframe('Gull wing · outer', 22, 510, .008, 2.63),
+  gullTip: airframe('Gull wing · tip', 15, 450, .005, 1.6),
+
   habitat: block('Living space', 'Crew quarters', 890, 1300, { crew: 4, powerKW: 3, heatKW: 2 }),
   ring: block('Living space', 'Gravity ring', 1600, 2700, { crew: 8, powerKW: 9, heatKW: 6, dragM2: 0.44 }),
   airlock: block('Living space', 'EVA airlock', 390, 795, { powerKW: 0.8, heatKW: 0.4 }),
@@ -91,6 +129,12 @@ export const CATALOG = Object.freeze({
   laser: block('Interstellar', 'Beam emitter', 835, 4700, { powerKW: 145, heatKW: 65 }),
   dust: block('Interstellar', 'Dust shield', 550, 1580, { powerKW: 5, heatKW: 2, dragM2: 0.36 }),
 });
+
+/** Recognize an unpowered glider by its lifting surfaces even after a refit. */
+export function isSailplane({ parts }) {
+  return parts.some(({ type }) => CATALOG[type].group === 'Sailplane' && CATALOG[type].liftM2) &&
+    !parts.some(({ type }) => CATALOG[type].thrustN || CATALOG[type].rcsN);
+}
 
 /** Scale tankage and mass by volume, thrust and heat exchange by area. */
 export function stats({ type, scale = 1 }) {

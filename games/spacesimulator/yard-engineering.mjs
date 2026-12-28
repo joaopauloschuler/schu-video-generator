@@ -1,5 +1,5 @@
 import { Matrix3, Vector3 } from '../../src/vidgen/data/three/three.core.js';
-import { PITCH, links, stats, forward, orient, validateBlueprint } from './yard-blueprint.mjs';
+import { PITCH, links, stats, forward, isSailplane, orient, validateBlueprint } from './yard-blueprint.mjs';
 import { contraPerformance, G } from './yard-contra.mjs';
 
 export const BUDGET = 65000;
@@ -178,7 +178,7 @@ function endurance({ drives, usable, report }) {
   return { burnS, deltaV };
 }
 
-function checks(ship, report, options) {
+function checks(bp, ship, report, options) {
   const { outputKW, batteryKWh, powerKW, coolingKW, heatKW, cost, thrustN, rcsN, budget, loadRatio } = report;
   const { bodies, demand, engines, usable } = ship;
   const issues = [], warnings = [];
@@ -198,7 +198,7 @@ function checks(ship, report, options) {
   else if (powerKW > outputKW) warnings.push('Full thrust drains the battery.');
   if (heatKW > coolingKW) warnings.push('Add cooling or shorten burns to avoid overheating.');
   if (new Vector3(...report.torqueNm).length() > 1) warnings.push('Offset thrust turns the ship. Balance engines around the centre of mass.');
-  if (!rcsN) warnings.push('Fit RCS for translation and braking.');
+  if (!rcsN && !(options.environment === 'air' && isSailplane(bp))) warnings.push('Fit RCS for translation and braking.');
   if (options.environment === 'air' && !report.liftM2) {
     if (!report.contra) warnings.push('No lifting surfaces. Pitch up and use thrust to stay aloft.');
     else if (report.contra.relief < 1) warnings.push('The field offsets only part of your weight. Add thrust to stay aloft.');
@@ -233,5 +233,5 @@ export function analyze(blueprint, options = {}) {
     acceleration, twr: acceleration / G, heatKW, budget, loadRatio, weakId,
     powerKW: demand.control + demand.cooling + demand.systems + demand.drive,
   });
-  return Object.assign(report, checks(ship, report, options));
+  return Object.assign(report, checks(bp, ship, report, options));
 }

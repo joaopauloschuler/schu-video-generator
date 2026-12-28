@@ -37,7 +37,7 @@ function initialFlight(bp, options) {
     health[part.id] = 1;
     if (spec.fuelKg) fuelKg[part.id] = spec.fuelKg;
   }
-  const device = bp.parts.some(part => part.type === 'contra');
+  const device = bp.parts.some(part => stats(part).intakeKW);
   const stationary = device && !bp.parts.some(part => part.type === 'wing');
   const field = options.field === 'hover' ? 'hover' : number(options.field ?? 1, 0, 1);
   return {

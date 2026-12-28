@@ -2,7 +2,7 @@ import { CATALOG, SCALES } from './yard-catalog.mjs';
 import { connectedIds, MAX_CELL, rotated } from './yard-grid.mjs';
 import { STARTERS } from './yard-starters.mjs';
 
-export { CATALOG, SCALES, PITCH, stats } from './yard-catalog.mjs';
+export { CATALOG, SCALES, PITCH, stats, isSailplane } from './yard-catalog.mjs';
 export { connectedIds, links, sockets, orient, forward, rotated } from './yard-grid.mjs';
 
 export const MAX_PARTS = 256;

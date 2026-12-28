@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { flicker } from 'vidgen/space-craft';
-import { links, stats } from './yard-blueprint.mjs';
+import { CATALOG, links, stats } from './yard-blueprint.mjs';
 import { placeBlock } from './yard-spatial.mjs';
 import { partsKit } from './yard-parts.mjs';
 import { rotorMotion } from './yard-rotor.mjs';
@@ -70,7 +70,7 @@ function instrument(part, group, kit) {
   const wreck = kit.get('wreck');
   let status = 1, debris, chute;
   const shell = group.children[0];
-  const rotor = spec.intakeKW ? rotorMotion(shell) : null;
+  const rotor = part.type==='contra' ? rotorMotion(shell) : null;
   shell.traverse(mesh => {
     if (!mesh.isMesh || (rotor && mesh.material.isMeshBasicMaterial)) return;
     if (mesh.userData.plume) {
@@ -142,7 +142,7 @@ export function createShip(initial) {
   const light = new THREE.PointLight(0x79f2ff, .52, 2.6);
   const damaged = new THREE.MeshStandardMaterial({color:0x9c361d,emissive:0x3f0900,roughness:.86,vertexColors:true});
   object.add(structure,inspection,marker,light);
-  let blueprint, selected, demo, gearDown = false;
+  let blueprint, centreline, selected, demo, gearDown = false;
 
   function select(id) {
     selected = id;
@@ -161,11 +161,13 @@ export function createShip(initial) {
     structure.visible = !entry;
     if (entry) {
       const part = entry.part;
-      const section = kit.get(part.type,canInspect(part.type)).clone();
+      // Expose the machinery only in isolation. The flight mesh is a sealed skin.
+      const section = kit.get(entry.spec.intakeKW ? 'contra' : part.type,canInspect(part.type)).clone();
       section.position.copy(entry.group.position);
       section.scale.copy(entry.group.scale);
+      if (!entry.spec.intakeKW) fitPanel(section, part);
       inspection.add(section);
-      if (part.type==='contra') demo = rotorMotion(section);
+      if (entry.spec.intakeKW) demo = rotorMotion(section);
       light.position.copy(section.position).add(new THREE.Vector3(0,.48,.42).multiplyScalar(part.scale));
     } else {
       const root = parts.get(blueprint.root);
@@ -175,8 +177,14 @@ export function createShip(initial) {
     return demo;
   }
 
+  function fitPanel(shell, part) {
+    if (CATALOG[part.type].group !== 'Sailplane') return;
+    shell.scale.x = Math.abs(shell.scale.x) * (part.at[0] < centreline ? -1 : 1);
+  }
+
   function setBlueprint(bp, deployGear = false) {
     blueprint = bp;
+    centreline = bp.parts.find(p => p.id === bp.root).at[0];
     structure.clear();
     parts.clear();
     const previous = new Map(state);
@@ -191,13 +199,17 @@ export function createShip(initial) {
         group.add(kit.get(deployGear && part.type==='gear' ? 'gear-down' : part.type).clone());
         entry = instrument(part,group,kit);
       }
+      fitPanel(entry.group.children[0],part);
       parts.set(part.id,entry.group);
       state.set(part.id,entry);
       structure.add(entry.group);
     }
     gearDown = deployGear;
     for (const item of previous.values()) item.release();
-    for (const [a,b] of links(bp)) structure.add(attachment(kit,parts.get(a.id),parts.get(b.id)));
+    for (const [a,b] of links(bp)) {
+      if (CATALOG[a.type].group === 'Sailplane' && CATALOG[b.type].group === 'Sailplane') continue;
+      structure.add(attachment(kit,parts.get(a.id),parts.get(b.id)));
+    }
     inspect(null);
   }
   setBlueprint(initial);
@@ -231,7 +243,7 @@ export function createShip(initial) {
     light.intensity = f.health[blueprint.root] * (.52+.08*Math.sin(f.elapsed*3));
   }
 
-  return { object, parts, update, select, setBlueprint, inspect, marker,
+  return { object, parts, update, select, setBlueprint, inspect, marker, fitPanel,
     preview(type) { return kit.get(type).clone(); },
     dispose() {
       object.removeFromParent();

@@ -1,4 +1,4 @@
-import { createEditor, edit, rotated, starter, validateBlueprint } from './yard-blueprint.mjs';
+import { createEditor, edit, isSailplane, rotated, starter, validateBlueprint } from './yard-blueprint.mjs';
 import { analyze } from './yard-flight.mjs';
 
 function sameDesign(a, b) {
@@ -9,7 +9,7 @@ function sameDesign(a, b) {
 export function createDraft(library) {
   let history = createEditor(library.draft ?? starter());
   let selected = null, pending = null, origin = null, report;
-  let options = { mode:'creative', environment:'orbit' };
+  let options = { mode:'creative', environment:isSailplane(history.blueprint) ? 'air' : 'orbit' };
   const current = () => history.blueprint;
   const byId = id => current().parts.find(part => part.id === id);
 
@@ -21,6 +21,7 @@ export function createDraft(library) {
 
   function open(bp, pristine = false) {
     history = createEditor(validateBlueprint(bp));
+    if (isSailplane(current())) options.environment = 'air';
     origin = pristine ? current() : null;
     selected = pending = null;
     update();

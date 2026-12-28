@@ -84,7 +84,7 @@ export function bindShelf({ draft, library, refresh, change, notice }) {
     report(library.saved ? message || 'Export downloads the open draft as a JSON blueprint.' : storageWarning,!library.saved);
   }
 
-  for (const key of ['blank','tug','station','explorer','carrier','cirrus']) {
+  for (const key of ['blank','tug','station','explorer','carrier','cirrus','albatross','dragonfly','condor']) {
     const blank = key === 'blank';
     const make = () => blank ? newBlueprint() : starter(key);
     const settings = key === 'cirrus' ? {environment:'air'} : undefined;

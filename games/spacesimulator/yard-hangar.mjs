@@ -171,6 +171,7 @@ export function createHangar(canvas, initial, options = {}) {
         ghostRoot.add(shape);
       }
       preview.color.setHex(valid?0x67ffe3:0xff674b);
+      ship.fitPanel(ghostRoot.children[0],part);
       placeBlock(ghostRoot,part);
     }
     draw();

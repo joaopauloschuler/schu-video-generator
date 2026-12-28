@@ -294,7 +294,7 @@ dialog #explanation { margin: 14px 0 }
 dialog #starters { display: grid; gap: 6px; grid-template-columns: 1fr 1fr }
 dialog #starters button { justify-content: start; text-align: left; min-height: 46px }
 dialog #starters [data-starter=blank] { grid-column: 1/-1; color: var(--amber); min-height: 36px }
-dialog #starters [data-starter=cirrus] { grid-column: 1/-1; color: var(--cyan); border-color: #73f3df70 }
+dialog #starters :is([data-starter=cirrus], [data-starter=albatross], [data-starter=dragonfly], [data-starter=condor]) { color: var(--cyan); border-color: #73f3df70 }
 dialog #starters svg { color: var(--amber) }
 #blueprints h3 { margin: 18px 0 9px }
 #saved .library-item { display: grid; grid-template-columns: 1fr repeat(3, auto); gap: 5px; margin-top: 5px }

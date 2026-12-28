@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { craftKit } from 'vidgen/space-craft';
 import { CATALOG } from './yard-blueprint.mjs';
+import { airframe } from './yard-sailplane.mjs';
 import { rotor } from './yard-rotor.mjs';
 import { cabin } from './yard-rooms.mjs';
 
@@ -21,11 +22,11 @@ function around(count, build) {
 
 // A block uses a few merged meshes, independently of its detail count.
 // The kit supplies the shared plate maps, cells, engine bells and fittings.
-function tools(kit) {
+function tools(kit, paint = 'skin') {
   const bins = kit.bins(), extras = new THREE.Group();
   function add(color, geometry, where = [0,0,0], angle = [0,0,0], uv = 'box') {
     const at = new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(...angle)).setPosition(...where);
-    const skin = typeof color === 'string' ? color : lit.has(color) ? 'lights' : 'skin';
+    const skin = typeof color === 'string' ? color : lit.has(color) ? 'lights' : paint;
     bins.add(skin, geometry, { at, uv, tint: typeof color === 'string' ? null : tint(color) });
   }
   function box(color, size, where, angle) {
@@ -406,6 +407,7 @@ export function partsKit() {
   m.glass.metalness = .25;
   m.glass.roughness = .34;
   m.lights = new THREE.MeshBasicMaterial({ vertexColors:true, toneMapped:false });
+  m.enamel = new THREE.MeshStandardMaterial({ vertexColors:true, roughness:.31, metalness:.09 });
   m.skin = m.paint.clone();
   m.skin.color.setHex(0xffffff);
   m.skin.roughness = .64;
@@ -415,8 +417,10 @@ export function partsKit() {
     get(type, inside = false) {
       const key = inside ? 'inside-' + type : type;
       if (!cache.has(key)) {
-        const b = tools(kit);
-        if (inside) cabin(b,type);
+        const sail = CATALOG[type]?.group === 'Sailplane';
+        const b = tools(kit, sail ? 'enamel' : 'skin');
+        if (sail) airframe(b,type,CATALOG[type].gearDepthM);
+        else if (inside) cabin(b,type);
         else build(b,type);
         const group = b.finish(key);
         group.traverse(node => {

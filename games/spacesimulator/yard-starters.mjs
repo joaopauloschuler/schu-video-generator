@@ -59,6 +59,31 @@ function cirrus() {
   return ship;
 }
 
+function sailplane(name, spine, panels) {
+  const ship = layout(name, ['sailCockpit', ...spine]);
+  panels.forEach((type, i) => ship.pair(type, i + 1, 0));
+  return ship;
+}
+
+function albatross() {
+  return sailplane('Albatross • Long-wing sailplane', ['fieldKeel','sailBoom','sailT'],
+    ['longRoot','longPanel','longOuter','longTip']);
+}
+
+function dragonfly() {
+  const ship = sailplane('Dragonfly • Twin-boom sailplane', ['fieldKeel','sailCap'],
+    ['swiftRoot','swiftPanel','swiftTip']);
+  ship.pair('twinBoom', 1, 1);
+  ship.pair('twinFin', 1, 2);
+  ship.mount('twinBridge', 0, 0, 2);
+  return ship;
+}
+
+function condor() {
+  return sailplane('Condor • Gull-wing sailplane', ['sailKeel','sailBoom','sailV'],
+    ['gullRoot','gullPanel','gullOuter','gullTip']);
+}
+
 function carrier() {
   const ship = layout('Wayfarer • Deep space carrier', [
     'dock', 'bridge', 'airlock', 'cargo', 'habitat', 'ring', 'reactor', 'deuterium', 'fusion',
@@ -97,4 +122,4 @@ function flagship() {
   return ship;
 }
 
-export const STARTERS = Object.freeze({ tug, station, explorer, cirrus, carrier, flagship });
+export const STARTERS = Object.freeze({ tug, station, explorer, cirrus, albatross, dragonfly, condor, carrier, flagship });

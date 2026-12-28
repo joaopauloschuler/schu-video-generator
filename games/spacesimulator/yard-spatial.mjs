@@ -1,5 +1,5 @@
 import { Box3, MathUtils, Vector3 } from '../../src/vidgen/data/three/three.core.js';
-import { PITCH } from './yard-blueprint.mjs';
+import { CATALOG, PITCH } from './yard-blueprint.mjs';
 
 /** Apply an editor pose in local metres. Scaling never moves the grid point. */
 export function placeBlock(object, { at, rotation = [0,0,0], scale = 1 }) {
@@ -13,8 +13,8 @@ export function placeBlock(object, { at, rotation = [0,0,0], scale = 1 }) {
 export function bounds({ parts }) {
   const box = new Box3();
   const point = new Vector3();
-  for (const { at, scale } of parts) {
-    const half = 0.8 * scale;
+  for (const { at, scale, type } of parts) {
+    const half = (CATALOG[type]?.radiusM ?? 0.8) * scale;
     box.expandByPoint(point.fromArray(at).multiplyScalar(PITCH).addScalar(half));
     box.expandByPoint(point.fromArray(at).multiplyScalar(PITCH).addScalar(-half));
   }
