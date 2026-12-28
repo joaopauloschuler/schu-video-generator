@@ -14,8 +14,11 @@ export function installCinema(yard,deck) {
   const status = el('cinemaStatus'), format = movieFormat(screen);
   let tape, session, turn, name, position, duration, animation, movie;
 
-  deck.addEventListener('start',e => { tape = flightTape(e.detail); });
-  deck.addEventListener('frame',() => tape.record());
+  deck.addEventListener('start',e => {
+    tape = e.detail.options.replay===false ? null : flightTape(e.detail);
+    el('flightCinema').hidden = !tape;
+  });
+  deck.addEventListener('frame',() => tape?.record());
   deck.addEventListener('exit',() => {
     if (dialog.open) dialog.close();
     tape = null;

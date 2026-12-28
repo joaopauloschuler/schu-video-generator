@@ -120,8 +120,8 @@ function solarControls(f,solar,locked) {
 }
 
 function field(f,c) {
-  el('fieldControl').hidden = !c || !!f.eva;
-  if (!c || f.eva) return;
+  el('fieldControl').hidden = !c || !!f.eva || !!f.ion;
+  if (el('fieldControl').hidden) return;
   const hover = f.field==='hover';
   const vacuum = !c.densityKgM3 || (f.altitudeGravity && c.densityKgM3<1e-5);
   el('flightHover').setAttribute('aria-pressed',hover);
@@ -277,6 +277,7 @@ export function createHud(s) {
       eva ? 'EVA · Move within '+REACH+' m' : '');
     write('flightState',state);
     el('flightState').hidden = !state;
+    s.options.metrics?.(s,report);
   }
   return update;
 }

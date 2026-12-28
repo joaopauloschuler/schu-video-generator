@@ -1,0 +1,33 @@
+#workbench #bay #ionTrial {
+  color:var(--cyan);
+  border-color:#73f3df80;
+  background:#10343e;
+  white-space:nowrap;
+}
+#workbench #bay #ionTrial:hover { background:#195966 }
+#workbench #flightDeck:not(.ion) .ion-only,
+#workbench #flightDeck.ion :is(.free-flight,#flightMove,#flightTurn,#flightHelp,
+  #flightEngine > .row:last-child,#flightWarning,#solarControls :is(.row,select,button),
+  #reactorControls .row,#thermalHold) { display:none }
+#flightDeck.ion #flightBase {
+  width:min(100%,800px);
+  grid-template-columns:minmax(0,1fr) auto;
+  align-items:center;
+  gap:8px 24px;
+}
+#flightDeck.ion #flightEngine { grid-area:auto }
+#flightDeck.ion #flightDrive #ionFull { flex:none; color:var(--amber); padding-inline:10px }
+#flightDeck.ion #ionPanel { gap:10px; color:var(--muted); font-size:13px }
+#flightDeck.ion #ionWarp { color:var(--cyan); border-color:#73f3df66 }
+#flightDeck.ion :is(#ionGoal,#ionDays,#ionHint) { color:var(--cyan) }
+#flightDeck.ion #flightMetrics { width:min(100%,1050px) }
+#flightDeck.ion #flightDrive[inert] { opacity:.6 }
+@media(max-width:720px) {
+  #flightDeck.ion #flightBase { grid-template-columns:minmax(0,1fr); gap:4px }
+  #flightDeck.ion #ionPanel { justify-content:center }
+  #flightDeck.ion #flightMetrics > div:has(#flightRange) { border-left:none }
+  #flightDeck.ion #flightMetrics b { font-size:clamp(10px,2.85vw,13px) }
+}
+@media(max-width:385px), (min-width:896px) and (max-width:920px) {
+  #workbench #bay .toolbar:has(#ionTrial:not([hidden])) button { padding-inline:4px; gap:2px; font-size:12px }
+}

@@ -4,7 +4,7 @@ import { contraPerformance, G } from './yard-contra.mjs';
 import { EARTH_RADIUS_RATIO, solarHeat } from './yard-solar.mjs';
 import { allocateHeat, reactorHeat } from './yard-thermal.mjs';
 
-export const BUDGET = 65000;
+export const BUDGET = 65000, EARTH_RADIUS = 6371000;
 export { G };
 const layouts = new WeakMap();
 
@@ -61,7 +61,7 @@ function addInertia(tensor, r, mass, side = 0) {
 export function vehicle(bp, state, ambient) {
   const blocks = layout(bp);
   const health = state.health, fuel = state.fuelKg;
-  const air = state.environment === 'air';
+  const air = state.environment === 'air' && !state.ion;
   const altitude = Math.max(0, state.position?.[1] ?? (air && isSailplane(bp) ? 0 : 1200));
   const density = ambient?.densityKgM3 ?? (air ? 1.225 * Math.exp(-altitude / 8500) : 0);
   const com = new Vector3();
@@ -111,12 +111,13 @@ export function vehicle(bp, state, ambient) {
   com.divideScalar(report.massKg);
   // Ships with external heat can keep climbing above the atmosphere.
   const altitudeGravity = state.altitudeGravity ?? (solar || thermalKW !== undefined || !!cells);
-  const radiusRatio = air ? (altitudeGravity ? 6371000 / (6371000 + altitude) : 1) : EARTH_RADIUS_RATIO;
+  const radiusRatio = air ? (altitudeGravity ? EARTH_RADIUS / (EARTH_RADIUS + altitude) : 1) : EARTH_RADIUS_RATIO;
   report.gravity = ambient?.gravity ?? state.gravity ?? G * radiusRatio**2;
   if (solar) report.solar = solarHeat(bodies,state);
   if (thermalKW !== undefined) report.thermalReactor = reactorHeat(thermalKW,state);
   const intake = intakeKW !== undefined && {
     intakeKW, massKg: report.massKg, field: state.field, climbMS: air ? state.velocity?.[1] : 0,
+    centripetalMS2: state.ion ? state.ion.speed**2 / (EARTH_RADIUS + altitude) : 0,
     gravity: report.gravity, densityKgM3: density,
     temperatureK: air ? Math.max(216.65,288.15 - .0065 * altitude) : 0, ...ambient,
   };

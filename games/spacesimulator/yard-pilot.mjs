@@ -4,6 +4,7 @@ import { createFlightScene, VIEWS } from './yard-scene.mjs';
 import { bindPilotControls, pilotControls } from './yard-controls.mjs';
 import { createHud, flightInsets } from './yard-hud.mjs';
 import { controlReactor } from './yard-thermal.mjs';
+import { launchIonFlight } from './yard-ion-panel.mjs';
 import { button, el } from './yard-ui.mjs';
 
 const title = word => word[0].toUpperCase()+word.slice(1);
@@ -167,7 +168,7 @@ export function installFlight(yard) {
         options.frame?.(s);
         if (active!==s) return;
         update(now);
-        view.draw(f,s.input,options.nearby?.(s) ?? [],flightInsets());
+        view.draw(options.displayFlight?.(s) ?? f,s.input,options.nearby?.(s) ?? [],flightInsets());
         emit('frame');
       } catch (error) {
         s.pause();
@@ -232,6 +233,10 @@ export function installFlight(yard) {
     catch (error) { yard.notice(error.message,true,7500); }
   }
   el('spaceTrial').onclick=() => launchTrial({position:[0,200000,0], field:'hover'});
+  el('ionTrial').onclick=() => {
+    try { launchIonFlight(deck,yard.bp,yard.options); }
+    catch (error) { yard.notice(error.message,true,7500); }
+  };
   const launch=button('Test flight',() => launchTrial(),'up');
   launch.id='launch';
   launch.className='primary';

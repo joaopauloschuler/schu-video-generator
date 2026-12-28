@@ -1,0 +1,137 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { edit, exportBlueprint, importBlueprint, starter, stats } from './yard-blueprint.mjs';
+import { pilotControls } from './yard-controls.mjs';
+import { G } from './yard-engineering.mjs';
+import { createFlight, inspectFlight, STEP } from './yard-flight.mjs';
+import { createIonFlight, stepIonFlight, ION_MU, ION_RADIUS, ION_SPEED } from './yard-ion.mjs';
+
+const bp = starter('ionSwan');
+const day = 86400;
+const close = (a,b,tolerance=1e-8) => assert.ok(Math.abs(a-b)<tolerance,a+' != '+b);
+const ion = bp.parts.find(p => p.type==='ion');
+const tank = bp.parts.find(p => p.type==='xenon');
+const ve = stats(ion).ispS*G, flow = stats(ion).thrustN/ve;
+
+test('editable Ion Swan and imported copies start in sunlit hover without changing Test flight', () => {
+  const copy = importBlueprint(exportBlueprint(bp));
+  assert.equal(copy.parts.length,30);
+  assert.equal(starter('blackSwan').parts.length,18);
+  const f = createIonFlight({...copy,name:'A refit'},{mode:'engineering'});
+  const r = inspectFlight(f);
+  assert.deepEqual(f.position,[0,200000,0]);
+  assert.equal(r.contra.ambientKW,0);
+  assert.ok(r.solar.drawKW>0 && r.thermalReactor.drawKW>0);
+  close(r.contra.liftN,r.massKg*ION_MU/ION_RADIUS**2);
+  close(r.massKg,2537.796875);
+  stepIonFlight(f,0,day);
+  close(f.ion.arc+f.ion.speed,0);
+  close(f.fuelKg[tank.id],stats(tank).fuelKg);
+  close(inspectFlight(f).thermalBattery.storedKWh,2);
+  assert.equal(createFlight(copy).ion,undefined);
+});
+
+test('half throttle, cut and restart spend only the commanded mass and integrate the arc', () => {
+  const f = createIonFlight(bp), initial = inspectFlight(f);
+  stepIonFlight(f,.5,day);
+  const r = inspectFlight(f);
+  const fraction = flow*day*.5/initial.massKg;
+  close(f.ion.speed,ve*Math.log(initial.massKg/r.massKg));
+  close(f.ion.arc,day*(ve-(1-fraction)*f.ion.speed/fraction),.01);
+  close(f.readings.thrustN,1.5);
+  close(r.contra.liftN/r.massKg+f.ion.speed**2/ION_RADIUS,r.gravity);
+  const { speed, arc } = f.ion;
+  stepIonFlight(f,0,day);
+  close(f.ion.arc,arc+speed*day,.001);
+  close(f.ion.speed,speed);
+  close(inspectFlight(f).massKg,r.massKg);
+  stepIonFlight(f,1,day/2);
+  const full = stepIonFlight(createIonFlight(bp),1,day);
+  close(full.ion.speed,f.ion.speed);
+  close(full.fuelKg[tank.id],f.fuelKg[tank.id]);
+  close(f.elapsed,2.5*day);
+  assert.equal(f.position[1],200000);
+});
+
+test('the full burn ends at circular speed with stable field-off, engine-off coast', () => {
+  const f = createIonFlight(bp), initial = inspectFlight(f);
+  stepIonFlight(f,1,70*day);
+  assert.equal(f.result,null);
+  assert.ok(f.ion.coast);
+  const burned = initial.massKg*(1-Math.exp(-ION_SPEED/ve));
+  close(f.ion.cutoff,burned/flow,.0001);
+  close(f.ion.speed**2/ION_RADIUS,initial.gravity);
+  close(f.fuelKg[tank.id],initial.fuelKg-burned);
+  const { arc } = f.ion;
+  const period = 2*Math.PI*ION_RADIUS/ION_SPEED;
+  stepIonFlight(f,1,period);
+  close(f.ion.arc-arc,2*Math.PI*ION_RADIUS,.0001);
+  close(f.field+f.readings.thrustN+f.readings.liftN+inspectFlight(f).contra.outputKW,0);
+  close(f.fuelKg[tank.id],initial.fuelKg-burned);
+});
+
+test('long steps use the actual thermal budget and stop at resource boundaries', () => {
+  const f = createIonFlight(bp);
+  stepIonFlight(f,0,720);
+  close(f.readings.thermalReactor.storedKW,2*3600/720);
+  const fuel = f.fuelKg[tank.id];
+  f.thermalReactor.status = 'stopped';
+  stepIonFlight(f,1,720);
+  assert.match(f.result,/lift/);
+  close(f.fuelKg[tank.id],fuel);
+
+  const low = createIonFlight(bp);
+  low.fuelKg[tank.id] = 17*flow;
+  stepIonFlight(low,1,720);
+  assert.match(low.result,/Xenon/);
+  close(low.elapsed,17);
+  close(low.fuelKg[tank.id],0);
+  assert.ok(!low.ion.coast);
+
+  const dry = createIonFlight(bp);
+  dry.fuelKg[tank.id] = 0;
+  stepIonFlight(dry,1,720);
+  assert.match(dry.result,/xenon/);
+  close(dry.elapsed,0);
+
+  for (const type of ['reactor','cooler']) {
+    const broken = createIonFlight(bp);
+    for (const p of bp.parts) if (p.type===type) broken.health[p.id]=0;
+    stepIonFlight(broken,1,720);
+    assert.match(broken.result,type==='reactor' ? /power/ : /Overheating/);
+    assert.ok(broken.elapsed<10 && !broken.ion.coast);
+  }
+});
+
+test('a battery that only covers the last burn cannot certify an unpowered coast', () => {
+  const f = createIonFlight(bp);
+  for (const p of bp.parts) if (p.type==='reactor') f.health[p.id]=0;
+  const burn = .1, throttle = .01;
+  f.ion.speed = ION_SPEED + ve*Math.log1p(-flow*throttle*burn/inspectFlight(f).massKg);
+  f.batteryKWh = 10.6*burn/3600;
+  stepIonFlight(f,throttle,1);
+  close(f.elapsed,burn,1e-6);
+  assert.match(f.result,/power/);
+  assert.ok(f.readings && !f.ion.coast);
+});
+
+test('reject invalid hardware and commands, isolate manual throttle and clear the warp clock', () => {
+  assert.throws(() => createIonFlight(starter('blackSwan')),/ion drives/);
+  assert.throws(() => createIonFlight(edit(bp,{op:'rotate',id:ion.id,axis:'x',turns:1})),/ion drives/);
+  assert.throws(() => createIonFlight(bp,{loads:[{id:bp.root,massKg:1000,at:[0,0,0]}]}),/lift/);
+  const f = createIonFlight(bp);
+  for (const dt of [NaN,Infinity,-1]) assert.throws(() => stepIonFlight(f,1,dt),/Invalid/);
+  stepIonFlight(f,1,0);
+  assert.equal(f.elapsed,0);
+  const pilot = pilotControls(f,input => stepIonFlight(f,input.throttle,STEP*f.ion.warp));
+  f.ion.warp = day;
+  pilot.setThrottle(1);
+  pilot.press('KeyB','KeyB');
+  pilot.advance(0);
+  pilot.advance(9);
+  assert.equal(f.elapsed,720);
+  assert.ok(f.ion.speed>0);
+  pilot.clear();
+  pilot.advance(100000);
+  assert.equal(f.elapsed,720);
+});

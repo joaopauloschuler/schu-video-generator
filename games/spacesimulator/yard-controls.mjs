@@ -19,7 +19,7 @@ export function pilotControls(f, step, commands) {
   const active = code => pulses.has(code) || [...held.values()].includes(code);
   const axis = (plus,minus) => active(plus) - active(minus);
   function setThrottle(value) {
-    throttle = f.eva || (f.environment==='air' && isSailplane(f.blueprint)) ? 0 : Math.max(0, Math.min(1, value));
+    throttle = f.eva || f.ion?.coast || (f.environment==='air' && isSailplane(f.blueprint)) ? 0 : Math.max(0, Math.min(1, value));
   }
   function clear() {
     held.clear();
@@ -61,6 +61,7 @@ export function pilotControls(f, step, commands) {
       for (const [source,code] of held) if (code==='Equal') held.delete(source);
     },
     press(source,code) {
+      if (f.ion && code!=='Equal' && code!=='Minus') return;
       if (commands) {
         if (!commands.enabled(code)) return;
         if (commands.tap(code)) {

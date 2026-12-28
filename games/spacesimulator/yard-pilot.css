@@ -215,7 +215,7 @@
   #flightDeck .flight-views > :not(#flightTools) { flex:1 }
   #flightDeck #flightMetrics { grid-template-columns:repeat(4,minmax(0,1fr)); row-gap:5px }
   #flightMetrics > div { font-size:10px; letter-spacing:.5px }
-  #flightMetrics > div:nth-child(5) { border-left:none }
+  #flightMetrics > div:has(#flightPitch) { border-left:none }
   #flightMetrics b { font-size:12px }
   #flightBase { grid-template-columns:1fr 1fr; gap:6px }
   #flightBase :is(#flightSuit,#flightEngine) { grid-area:1/1/2/-1 }

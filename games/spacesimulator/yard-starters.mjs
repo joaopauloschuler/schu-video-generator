@@ -89,6 +89,19 @@ function blackSwan() {
     ['swanRoot','swanInner','swanMid','swanOuter','swanSweep','swanWrist','swanTip'], 'swanCanopy');
 }
 
+function ionSwan() {
+  const ship = blackSwan();
+  ship.name = 'Ion Swan • Xenon demonstrator';
+  const half = { scale:.5 };
+  Object.assign(ship.parts.find(p => p.type==='swanTail'), { type:'thermalReactor', ...half });
+  ship.mount('xenon',0,0,3,{ scale:1.25 });
+  ship.mount('ion',0,0,4);
+  for (const [type,x,z] of [['reactor',1,3],['thermalReactor',2,3],['contra',3,3],['cooler',1,4],['cooler',2,4]]) {
+    for (const side of [1,-1]) ship.mount(type,side*x,0,z,half);
+  }
+  return ship;
+}
+
 function carrier() {
   const ship = layout('Wayfarer • Deep space carrier', [
     'dock', 'bridge', 'airlock', 'cargo', 'habitat', 'ring', 'reactor', 'deuterium', 'fusion',
@@ -127,4 +140,4 @@ function flagship() {
   return ship;
 }
 
-export const STARTERS = Object.freeze({ tug, station, explorer, cirrus, albatross, dragonfly, condor, blackSwan, carrier, flagship });
+export const STARTERS = Object.freeze({ tug, station, explorer, cirrus, albatross, dragonfly, condor, blackSwan, ionSwan, carrier, flagship });

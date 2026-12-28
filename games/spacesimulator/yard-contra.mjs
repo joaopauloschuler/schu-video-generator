@@ -10,7 +10,7 @@ export const G = 9.80665;
 export function contraPerformance({
   intakeKW = CATALOG.contra.intakeKW, temperatureK = 0, densityKgM3 = 0,
   externalKW = 0, reserveKW = 0, reserveRatingKW = reserveKW,
-  field = 1, massKg = 0, gravity = G, surfaceGravity = G, climbMS = 0,
+  field = 1, massKg = 0, gravity = G, surfaceGravity = G, climbMS = 0, centripetalMS2 = 0,
 } = {}) {
   const flux = Math.min(1.4, Math.max(0,densityKgM3) / 1.225 * (Math.max(0,temperatureK) / 288.15) ** 2);
   const ambientKW = intakeKW * flux;
@@ -22,7 +22,7 @@ export function contraPerformance({
   const liftPerKW = surfaceGravity > 0 ? 245 * Math.min(1,Math.max(0,gravity/surfaceGravity)) : 0;
   // Hover damps vertical drift, subject to the very same intake limit.
   const request = field === 'hover'
-    ? (availableKW && liftPerKW ? massKg * (gravity - .8 * climbMS) / (availableKW * liftPerKW) : 0)
+    ? (availableKW && liftPerKW ? massKg * (gravity - centripetalMS2 - .8 * climbMS) / (availableKW * liftPerKW) : 0)
     : field;
   const level = Math.min(1,Math.max(0,request));
   // Keep the target steady as the reserve empties so a partial setting
