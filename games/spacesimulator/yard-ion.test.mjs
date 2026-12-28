@@ -6,7 +6,7 @@ import { G } from './yard-engineering.mjs';
 import { createFlight, inspectFlight, STEP } from './yard-flight.mjs';
 import {
   createIonFlight, stepIonFlight, planIonInsertion, startIonInsertion, cancelIonInsertion,
-  ION_MU, ION_RADIUS, ION_SPEED, ION_PERIOD,
+  ION_MU, ION_RADIUS, ION_SPEED, ION_PERIOD, ION_CIRCUMFERENCE,
 } from './yard-ion.mjs';
 
 const bp = starter('ionSwan');
@@ -117,6 +117,27 @@ test('a planned step ending exactly at circular speed cannot trigger a zero-dura
   stepIonFlight(f,0,1);
   assert.ok(f.ion.coast && !f.result);
   close(f.ion.coastArc,ION_SPEED,.001);
+});
+
+test('an exactly sufficient xenon load makes cutoff and a split lap verifies on its final step', () => {
+  for (const deltaV of [10,50]) {
+    const f = createIonFlight(bp);
+    f.ion.speed = ION_SPEED-deltaV;
+    f.fuelKg[tank.id] = inspectFlight(f).dryMassKg*Math.expm1(deltaV/ve);
+    startIonInsertion(f);
+    stepIonFlight(f,0,planIonInsertion(f).burnS+1);
+    assert.equal(f.result,null);
+    assert.ok(f.ion.coast);
+    close(f.fuelKg[tank.id],0);
+    cancelIonInsertion(f);
+    startIonInsertion(f);
+    for (let i=0;i<11;i++) stepIonFlight(f,1,ION_PERIOD/12);
+    assert.ok(f.ion.auto && !f.ion.verified);
+    stepIonFlight(f,1,ION_PERIOD/12);
+    assert.ok(f.ion.verified && !f.ion.auto);
+    assert.equal(f.ion.coastArc,ION_CIRCUMFERENCE);
+    assert.equal(f.ion.warp,1);
+  }
 });
 
 test('cancel restores manual flight without restarting on a later tick or warp change', () => {

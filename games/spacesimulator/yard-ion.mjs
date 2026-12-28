@@ -8,6 +8,7 @@ export const ION_MU = 3.986004418e14, ION_SPEED = Math.sqrt(ION_MU / ION_RADIUS)
 export const ION_CIRCUMFERENCE = 2*Math.PI*ION_RADIUS, ION_PERIOD = ION_CIRCUMFERENCE/ION_SPEED;
 const gravity = ION_MU / ION_RADIUS**2;
 const maxStep = 720;
+const speedTolerance = 1e-8;
 const liftError = 'Insufficient lift at 200 km. Add heat sources or lift devices.';
 const powerError = 'Insufficient electrical power. Add generation or reduce throttle.';
 
@@ -90,13 +91,15 @@ function burnProfile(ship,speed) {
 /** Estimate the remaining full-throttle burn from usable propellant and live mass. */
 export function planIonInsertion(f) {
   const ship = vehicle(f.blueprint,f);
-  const { xenonKg, burnS, flow } = burnProfile(ship,f.ion.speed);
+  const { xenonKg, burnS, flow, ve } = burnProfile(ship,f.ion.speed);
   const availableKg = ship.usable.xenon ?? 0;
+  // Use the same cutoff tolerance for an exactly sized fuel load and the live burn.
+  const toleranceKg = ve ? (ship.report.massKg-xenonKg)*speedTolerance/ve : 0;
   const error = f.result || (!ship.control ? 'Command lost.' :
     f.ion.coast ? null :
     !flow ? 'No usable xenon or ion drive.' :
     !(burnS>0) ? 'Outside the insertion speed range.' :
-    xenonKg>availableKg ? 'Need '+xenonKg.toFixed(2)+' kg of xenon. Add a bottle.' : null);
+    xenonKg>availableKg+toleranceKg ? 'Need '+xenonKg.toFixed(2)+' kg of xenon. Add a bottle.' : null);
   return { xenonKg, burnS, availableKg, error };
 }
 
@@ -118,6 +121,7 @@ export function startIonInsertion(f) {
   if (preview.result) throw new Error(preview.result);
   ion.auto = true;
   ion.coastArc = 0;
+  ion.coastError = 0;
   if (ion.coast) ion.warp = 1000;
   else if (ion.warp===1) ion.warp = 86400;
 }
@@ -168,15 +172,23 @@ function segment(f,throttle,limit) {
       f.result = 'Lost the unpowered circular coast.';
       return dt;
     }
-    ion.coastArc += distance;
-    if (ion.coastArc>=ION_CIRCUMFERENCE) {
+    // Carry the rounding error between steps so a split lap completes on time.
+    const increment = distance-ion.coastError;
+    const arc = ion.coastArc+increment;
+    ion.coastError = (arc-ion.coastArc)-increment;
+    ion.coastArc = arc;
+    if (ion.coastArc>=ION_CIRCUMFERENCE*(1-Number.EPSILON)) {
+      ion.coastArc = ION_CIRCUMFERENCE;
       ion.verified = true;
       cancelIonInsertion(f);
     }
-  } else if (dt===cutoff || (throttle && ion.speed>=ION_SPEED)) {
+  } else if (dt===cutoff || dt===empty || (throttle && ion.speed>=ION_SPEED)) {
     // Rounded velocity can reach the target a fraction of a tick before the
     // calculated cutoff. Do not attempt a zero-duration burn on the next tick.
-    if (Math.abs(ion.speed-ION_SPEED)>1e-8) { f.result='Burn fell short of circular speed.'; return dt; }
+    if (Math.abs(ion.speed-ION_SPEED)>speedTolerance) {
+      f.result = dt===empty ? 'Xenon depleted before circular speed.' : 'Burn fell short of circular speed.';
+      return dt;
+    }
     ion.cutoff = f.elapsed;
     ion.speed = ION_SPEED;
     f.velocity[2] = -ION_SPEED;
@@ -188,7 +200,7 @@ function segment(f,throttle,limit) {
       if (ion.auto) ion.warp = 1000;
       f.readings = idle.readings;
     }
-  } else if (dt===empty) f.result = 'Xenon depleted before circular speed.';
+  }
   return dt;
 }
 
