@@ -124,21 +124,23 @@ out.push([0.5, 1].map(f));
 const g = M.track([[0, null], [1, "left"], [2, 3]]);
 out.push([0, 0.9, 1, 1.9, 2].map(g));
 f(9).at[0] = 99; f(0).at[0] = 99;      // what a page does to a value stays out of the keys
-out.push([f(9).at, f(0).at]);
+const h = M.track([[0, {at: [1, 2]}], [1, {at: null}], [2, {at: "left"}]]);
+h(0.5).at[0] = 99;
+out.push([f(9).at, f(0).at, h(0.5).at]);
 """)
     assert nested == [{"at": [2, 15], "lid": 0.5, "say": "ah"}, {"at": [4, 20], "lid": 0, "say": "oh"}]
-    assert switched == [None, None, "left", "left", 3] and table == [[4, 20], [0, 10]]
+    assert switched == [None, None, "left", "left", 3] and table == [[4, 20], [0, 10], [1, 2]]
 
 
 def test_track_refuses_keys_it_cannot_join(tmp_path: Path) -> None:
     messages = _run_in_node(tmp_path, """
 for (const keys of [[[0, 0], [2, 1], [1, 2]], [[0, 0], [1, 1, "back"]], [[0, [1, 2]], [1, [1]]], [[0, {a: 1}], [1, {b: 1}]], [[0, 1], [1, [1]]],
-                    [[0, [NaN]]], [[0, 0], [1]], [["1", 0]], [], 3]) out.push(err(() => M.track(keys)));
+                    [[0, [NaN]]], [[0, null], [1, [NaN]]], [[0, 0], [1]], [["1", 0]], [], 3]) out.push(err(() => M.track(keys)));
 """)
     parts = ["key 3 (at 1): times must not go back, but 1 comes after 2",
              'key 2 (at 1): unknown ease "back"; use line, smooth, smoother, in, out, pop, cut',
              "key 2 (at 1): a list of 2 cannot move to a list of 1", "key 2 (at 1): an object with a cannot move to one with b",
-             "key 2 (at 1): a number cannot move to a list", "key 1 (at 0): a value is not a finite number",
+             "key 2 (at 1): a number cannot move to a list", "key 1 (at 0): a value is not a finite number", "key 2 (at 1): a value is not a finite number",
              "key 2 (at 1): give [time, value]", "key 1 (at 1): give [time, value]", "one or more [time, value, ease] keys", "track(keys)(t)"]
     assert len(messages) == len(parts) and all(part in message for part, message in zip(parts, messages))
 
@@ -146,11 +148,11 @@ for (const keys of [[[0, 0], [2, 1], [1, 2]], [[0, 0], [1, 1, "back"]], [[0, [1,
 def test_ring_starts_at_zero_and_kick_at_one(tmp_path: Path) -> None:
     ring, kick, empty = _run_in_node(tmp_path, """
 for (const f of [M.ring, M.kick]) out.push([1, 2, 2.05, 2.1, 4, 5].map((t) => f(2, 4, t)).concat(f(2, 4, 3, 0.25)));
-out.push([M.ring(2, 2, 2), M.kick(2, 2, 2), M.kick(3, 2, 2.5)]);
+out.push([M.ring(2, 2, 2), M.kick(2, 2, 2), M.kick(3, 2, 2.5), M.ring(Infinity, Infinity, 2), M.kick(Infinity, Infinity, 2)]);
 """)
     assert ring == pytest.approx([0, 0, 0.975 ** 2, 0, 0, 0, 0.25], abs=1e-12)
     assert kick == pytest.approx([0, 1, 0, -(0.95 ** 2), 0, 0, 0], abs=1e-12)
-    assert empty == [0, 0, 0]
+    assert empty == [0] * 5
 
 
 @pytest.mark.slow

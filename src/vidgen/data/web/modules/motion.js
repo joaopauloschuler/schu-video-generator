@@ -20,12 +20,12 @@ export const pop = (u) => (u <= 0 ? 0 : u >= 1 ? 1 : 1 + 2.7 * (u - 1) ** 3 + 1.
 /** Up and down again: 0 at a, 1 halfway, 0 at b (half a sine), 0 outside. */
 export const hump = (a, b, x) => { const u = ramp(a, b, x); return u > 0 && u < 1 ? Math.sin(Math.PI * u) : 0; };
 
-// How much of a blow at a is left at t: 1 at a, 0 from b.
-const dying = (a, b, t) => (t < a || t >= b ? 0 : (1 - (t - a) / (b - a)) ** 2);
+// wave (sin or cos), dying away from a to b; 0 outside, also when a or b is Infinity (a moment that never comes).
+const dying = (wave, a, b, t, hz) => (t >= a && t < b ? (1 - (t - a) / (b - a)) ** 2 * wave(2 * Math.PI * hz * (t - a)) : 0);
 /** A shake that dies away: starts at 0 at a, swings hz times a second between -1 and 1, still from b on. */
-export const ring = (a, b, t, hz = 5) => dying(a, b, t) * Math.sin(2 * Math.PI * hz * (t - a));
+export const ring = (a, b, t, hz = 5) => dying(Math.sin, a, b, t, hz);
 /** A blow that dies away: as ring, but starts at 1 at a. */
-export const kick = (a, b, t, hz = 5) => dying(a, b, t) * Math.cos(2 * Math.PI * hz * (t - a));
+export const kick = (a, b, t, hz = 5) => dying(Math.cos, a, b, t, hz);
 
 const EASES = {line: (u) => u, smooth: (u) => smooth(0, 1, u), smoother: (u) => smoother(0, 1, u), in: (u) => u ** 3, out: (u) => 1 - (1 - u) ** 3, pop, cut: () => 0};
 const isMapping = (v) => v !== null && typeof v === "object" && [Object.prototype, null].includes(Object.getPrototypeOf(v));
@@ -44,9 +44,10 @@ function mismatch(a, b) {
 }
 /** Between a and b at u: numbers mixed, lists and plain objects item by item (always a new one), anything else still a. */
 function between(a, b, u) {
-  if (Array.isArray(a) && Array.isArray(b)) return a.map((v, i) => between(v, b[i], u));
-  if (isMapping(a) && isMapping(b)) return Object.fromEntries(Object.keys(a).map((n) => [n, between(a[n], b[n], u)]));
-  if (typeof a !== "number" || typeof b !== "number") return a;
+  if (kindOf(a) !== kindOf(b)) b = a;                     // the value switches: a copy of a
+  if (Array.isArray(a)) return a.map((v, i) => between(v, b[i], u));
+  if (isMapping(a)) return Object.fromEntries(Object.keys(a).map((n) => [n, between(a[n], b[n], u)]));
+  if (typeof a !== "number") return a;
   const y = mix(a, b, u);
   return u > 1 ? y : clamp(y, Math.min(a, b), Math.max(a, b));   // rounding, as in curve; only pop goes beyond
 }
@@ -59,7 +60,7 @@ export function track(keys) {
     const fail = (what) => new Error(`vidgen/motion: track: key ${i + 1}${Array.isArray(key) ? ` (at ${key[0]})` : ""}: ${what}`);
     if (!Array.isArray(key) || key.length < 2 || key.length > 3 || !Number.isFinite(key[0])) throw fail("give [time, value] or [time, value, ease]");
     if (!Object.hasOwn(EASES, key[2] ?? "smooth")) throw fail(`unknown ease ${JSON.stringify(key[2])}; use ${Object.keys(EASES).join(", ")}`);
-    const before = keys[Math.max(0, i - 1)], problem = mismatch(before[1], key[1]);
+    const before = keys[Math.max(0, i - 1)], problem = mismatch(key[1], key[1]) ?? mismatch(before[1], key[1]);
     if (key[0] < before[0]) throw fail(`times must not go back, but ${key[0]} comes after ${before[0]}`);
     if (problem) throw fail(problem);
   });

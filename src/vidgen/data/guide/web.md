@@ -122,6 +122,7 @@ export function frame(t, ctx) {
   const flash = Math.max(0, kick(cues.bell, cues.bell + 0.3, t));  // bright at the stroke
   g.clearRect(0, 0, ctx.width, ctx.height);
   g.fillStyle = ctx.theme.colors.primary;
+  g.globalAlpha = 1;                         // the canvas keeps it from the frame drawn before
   lids.forEach((lid, i) => g.fillRect((44 + 8 * i) * u, y * u, 4 * u, (0.5 + 3 * lid) * u));
   g.globalAlpha = 0.5 + 0.5 * flash;
   g.fillRect((48 + swing) * u, 40 * u, 4 * u, 4 * u);
@@ -129,7 +130,7 @@ export function frame(t, ctx) {
 ```
 
 The script that makes the sound (`vidgen guide audio`) reads the same file:
-`json.loads(Path("extensions/cues.json").read_text(encoding="utf-8"))`.
+`json.loads((project / "extensions" / "cues.json").read_text(encoding="utf-8"))`.
 
 **Time belongs to vidgen.** Write ordinary web code: CSS animations and transitions, the Web
 Animations API (`element.animate`), SVG `<animate>`, `requestAnimationFrame` loops, `setTimeout`
@@ -139,7 +140,7 @@ seeded from the scene id, so every render gives the same frames. A loop that add
 `requestAnimationFrame` works; a picture computed from `t` alone is simpler to get right. Not
 controlled (avoid them, or drive them from `frame`): `<audio>` (the scene has no sound of its
 own), animated GIF / WebP, web workers, iframes, `XMLHttpRequest` and dynamic `import()` (not
-waited for: import a JSON file as below, or `await fetch("data.json")` in `load`; a relative path is relative to
+waited for: import a JSON file as above, or `await fetch("data.json")` in `load`; a relative path is relative to
 the page, or to the script of a `script:`), and `ResizeObserver` /
 `IntersectionObserver` callbacks. Ordinary timer, `requestAnimationFrame`, CSS and Web Animations
 code was measured frame-exact. anime.js, Motion, D3, Chart.js and lottie-web ship with vidgen and
