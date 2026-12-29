@@ -42,6 +42,7 @@ export function force(n) {
 
 export const kW = (n,digits=1) => reading(n,digits)+' kW';
 export const torque = n => reading(n/1000,2)+' kN·m';
+export const momentum = n => reading(Math.abs(n)<1e-6 ? 0 : n/1000,2)+' kN·m·s';
 
 export function torqueLegend({ grossThrustN, torqueNm, turnAxis }) {
   if (!turnAxis) return 'Torque 0 N·m · '+(grossThrustN ? 'Balanced' : 'No main thrust');

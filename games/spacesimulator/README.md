@@ -49,6 +49,10 @@ To move a branch or wing, choose a block under **Edit → Move section**. Tap ad
 
 **Turn a heavy ship.** Under **Parts → Command**, fit a **Reaction Wheel** near the mass centre or use a **Control Moment Gyroscope** for four times the added torque. Both draw continuous power and produce heat. Check **Systems** for available wheel torque. Cut thrust with **X** and steer to turn without changing your coast or spending propellant. Translation and braking still need RCS.
 
+**Balance a burn.** Press **B** to see the initial turn under full thrust with Assist off. **Engineering** (**Checks** on phones) estimates how long Assist can oppose that torque. In flight, **Gyro** shows the share of available torque in use. **Hold** estimates time until the first wheel fills at the current load. Fuel burn can change the estimate.
+
+Cut or reduce thrust before saturation. Wheels store angular momentum on each axis, even while coasting. Check **Systems** for the stored amounts and apply opposite torque to unload a wheel. For longer burns, centre thrust on the mass centre or add gyros.
+
 **Aim for a burn.** In Earth tests, keep **Assist** on and choose **Prograde** to face along your velocity or **Retrograde** to face against it. The wheels track climbs and descents. Wait for **Aligned**, then set throttle yourself. Tap the same button or steer to release. EVA, switching off Assist or slowing below 0.5 m/s also releases the hold.
 
 **Change the view.** Press **C** to cycle cameras. Even while paused (**P**), use **arrows** or drag to look around, pinch or scroll to zoom and press **Home** to reset. **Flyby** tracks successive passes from fixed points ahead of you. On the pad or runway, **Ground tracking** watches liftoff and switches to Flyby at 5.5 km. **Orbital map** fills the flight window with your projected coast in Earth tests.

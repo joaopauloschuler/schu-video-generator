@@ -70,6 +70,30 @@
   letter-spacing:-.3px;
 }
 #flightDeck #flightSpeed { color:var(--cyan) }
+#flightStability {
+  grid-column:1/-1;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  gap:clamp(6px,1.4vw,16px);
+  padding:6px 6px 0;
+  margin-top:6px;
+  border-top:var(--edge);
+  color:var(--cyan);
+  font:600 13px/1.3 var(--mono);
+}
+#flightStability .load-track {
+  width:100px;
+  min-width:16px;
+  height:5px;
+  border-radius:3px;
+  background:#294157;
+  overflow:hidden;
+}
+#gyroBar { display:block; height:100%; background:currentColor }
+#gyroAction { font:600 13px Arial,sans-serif }
+#gyroAction:empty { display:none }
+#flightStability.error { background:#ff927e12; border-color:#ff927e73 }
 #flightWindow {
   position:relative;
   display:flex;
@@ -123,15 +147,15 @@
 #workbench #flightSystems p { margin-top:6px }
 #workbench #flightSystems #flightWarning { color:var(--amber) }
 #flightSystems #flightDrill { margin-top:10px; color:var(--amber) }
-#flightDeck :is(#flightReadings,#reactorReadings,#thermalReadings,#recoveryReadings), #pilotGuide dl {
+#flightDeck :is(#flightReadings,#wheelReadings,#reactorReadings,#thermalReadings,#recoveryReadings), #pilotGuide dl {
   display:grid;
   grid-template-columns:auto 1fr;
   gap:6px;
   font-size:13px;
   margin:12px 0;
 }
-:is(#flightReadings,#reactorReadings,#thermalReadings,#recoveryReadings,#pilotGuide) dt { color:var(--muted) }
-:is(#flightReadings,#reactorReadings,#thermalReadings,#recoveryReadings,#pilotGuide) dd { font:13px var(--mono); text-align:right }
+:is(#flightReadings,#wheelReadings,#reactorReadings,#thermalReadings,#recoveryReadings,#pilotGuide) dt { color:var(--muted) }
+:is(#flightReadings,#wheelReadings,#reactorReadings,#thermalReadings,#recoveryReadings,#pilotGuide) dd { font:13px var(--mono); text-align:right }
 #pilotGuide p { margin:10px 0; font-size:14px }
 #flightBase {
   justify-self:center;
@@ -224,6 +248,9 @@
   #flightDeck :is(button,select) { padding:4px 6px; font-size:12px }
   #flightDeck #flightPause { min-width:62px }
   #flightDeck #flightMetrics { padding:4px 0 }
+  #flightStability { margin-top:2px; padding-top:3px; font-size:12px }
+  #flightStability .load-track { width:clamp(18px,10vw,80px) }
+  #gyroAction { font-size:12px }
   #flightBase { padding:6px; gap:6px; grid-template-columns:1fr minmax(245px,1.2fr) 1fr }
   #flightDeck .flight-pad { gap:3px }
   #flightDeck .flight-pad button { padding:1px; min-height:38px }
@@ -254,6 +281,7 @@
   #workbench .yard-header .identity { flex-basis:30% }
 }
 @media(max-width:380px) {
+  #flightStability .load-track { display:none }
   #flightDeck .flight-bar button { padding-inline:4px }
   #flightDeck .flight-pad button { font-size:11px }
   #flightDeck .flight-bar { padding:4px }
