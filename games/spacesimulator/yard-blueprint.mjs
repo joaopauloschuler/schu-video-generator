@@ -138,7 +138,11 @@ function changePart(part, command) {
     case 'rotate': return { ...part, rotation: rotated(part, command.axis, command.turns) };
     case 'resize': return { ...part, scale: command.scale };
     case 'stage': return { ...part, stage: command.stage };
-    case 'replace': return makePart(part.id,{ ...part, type: command.type });
+    case 'replace': {
+      const replacement = { ...part, type:command.type };
+      if (!CATALOG[command.type]?.pressure) delete replacement.side;
+      return replacement;
+    }
     case 'delete': return null;
     default: throw new Error('Unknown Shipyard edit.');
   }

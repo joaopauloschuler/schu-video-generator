@@ -278,12 +278,15 @@ export function stepFlight(f, controls = {}, dt = STEP) {
       f.sweepTarget = f.sweep;
     }
     if (f.sweep!==f.sweepTarget) {
-      const oldCentre = ship.com;
+      const { com:oldCentre, inertia:oldInertia } = ship;
       const travel = dt/2, delta = f.sweepTarget-f.sweep;
       f.sweep = Math.abs(delta)<=travel+1e-12 ? f.sweepTarget : f.sweep+Math.sign(delta)*travel;
       ship = vehicle(f.blueprint,f);
-      // Internal movement shifts the grid origin, preserving the world COM.
-      if (!f.grounded) f.position = oldCentre.sub(ship.com).applyQuaternion(q).add(new Vector3(...f.position)).toArray();
+      // Internal movement preserves both the world COM and angular momentum.
+      if (!f.grounded) {
+        f.position = oldCentre.sub(ship.com).applyQuaternion(q).add(new Vector3(...f.position)).toArray();
+        omega.applyMatrix3(oldInertia).applyMatrix3(ship.inertia.clone().invert());
+      }
     }
   }
   const velocity = new Vector3(...f.velocity);

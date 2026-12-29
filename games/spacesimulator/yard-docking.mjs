@@ -1,7 +1,7 @@
 import { Euler, MathUtils, Quaternion, Vector3 } from '../../src/vidgen/data/three/three.core.js';
 import { wingPoints } from './yard-wings.mjs';
 import { PITCH, forward, orient } from './yard-blueprint.mjs';
-import { impact, pointVelocity, worldDirection, worldPoint } from './yard-flight.mjs';
+import { STEP, impact, pointVelocity, worldDirection, worldPoint } from './yard-flight.mjs';
 import { vehicle } from './yard-engineering.mjs';
 
 export const CAPTURE = Object.freeze({ rangeM: 0.36, offsetM: 0.2, speedMps: 0.55, angleDeg: 8 });
@@ -108,12 +108,19 @@ function contact(first, second) {
   return hit;
 }
 
+function contactVelocity({body,at,delta}, prior) {
+  // During sweep, the tip and grid origin both move relative to the COM.
+  if (body.sweep!==prior.sweep) return delta.clone().divideScalar(STEP);
+  return new Vector3(...pointVelocity(body,at));
+}
+
 /** Return the impulse and damage event for a missed capture, or null if the hulls are clear. */
 export function collide(f, host, before, others) {
   const hit = contact(sweep(f,before), others.flatMap(({ body, prior }) => sweep(body,prior)));
   if (!hit) return null;
   const { a,b,normal,depth } = hit;
-  const v = new Vector3(...pointVelocity(f,a.at)).sub(new Vector3(...pointVelocity(b.body,b.at)));
+  const target = others.find(other => other.body === b.body);
+  const v = contactVelocity(a,before).sub(contactVelocity(b,target.prior));
   const speedMps = Math.max(0, -v.dot(normal));
   const mass = vehicle(f.blueprint,f).report.massKg, other = vehicle(host.blueprint,host).report.massKg;
   for (const [body,part,share] of [[f,a,other/(mass+other)], [host,b,-mass/(mass+other)]]) {
@@ -121,6 +128,5 @@ export function collide(f, host, before, others) {
     body.velocity = new Vector3(...body.velocity).addScaledVector(normal, share * 1.35 * speedMps).toArray();
     impact(part.body, part.id, speedMps);
   }
-  const targetId = others.find(other => other.body === b.body).id;
-  return { type:'impact', partId:a.id, targetId, targetPartId:b.id, speedMps };
+  return { type:'impact', partId:a.id, targetId:target.id, targetPartId:b.id, speedMps };
 }

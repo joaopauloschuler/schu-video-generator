@@ -4,7 +4,8 @@ import { Box3, Group, Mesh, Quaternion, Vector3 } from '../../src/vidgen/data/th
 import { edit, exportBlueprint, importBlueprint, newBlueprint, sockets, starter } from './yard-blueprint.mjs';
 import { createDraft } from './yard-draft.mjs';
 import { resolveForces, vehicle } from './yard-engineering.mjs';
-import { STEP, analyze, canCoast, createFlight, inspectFlight, restoreFlight, stepFlight, worldPoint } from './yard-flight.mjs';
+import { STEP, analyze, canCoast, createFlight, inspectFlight, restoreFlight, stage, stepFlight, worldPoint } from './yard-flight.mjs';
+import { separatedStages } from './yard-separation.mjs';
 import { groundContact } from './yard-launch.mjs';
 import { atmosphere } from './yard-systems.mjs';
 import { bounds } from './yard-spatial.mjs';
@@ -80,6 +81,12 @@ test('the swept arc blocks sockets, including after moving and rotating a sectio
   assert.deepEqual(draft.bp.parts[1],preview.part[0]);
   assert.ok(bounds(draft.bp).min.y < -11);
   assert.throws(() => edit(draft.bp,{op:'add',type:'truss',at:[0,-3,4]}),/wing space/);
+  for (const type of wings) {
+    const swapped = edit(draft.bp,{op:'replace',id:'p2',type});
+    assert.equal(swapped.parts[1].side,-1);
+    assert.ok(bounds(swapped).min.y < -10);
+  }
+  assert.equal(edit(draft.bp,{op:'replace',id:'p2',type:'truss'}).parts[1].side,undefined);
 });
 
 test('Falcon takes off level and can sweep at speed without damaging a joint', () => {
@@ -116,6 +123,44 @@ test('mid-sweep save continues in orbit and reversing preserves the world mass-c
     worldPoint(f,inspectFlight(f).com).forEach((n,i) => near(n,worldPoint(coast,inspectFlight(coast).com)[i]));
   }
   assert.deepEqual(f.velocity,coast.velocity);
+});
+
+test('an unpowered, freely rolling ship spins faster as its wings sweep in', () => {
+  const bp = pair('swingWing'), f = createFlight(bp,{omega:[0,0,.5]});
+  f.batteryKWh = 0;
+  const momentum = () => new Vector3(...f.omega).applyMatrix3(vehicle(bp,f).inertia).z;
+  const initial = momentum();
+  for (let i=0;i<2/STEP;i++) stepFlight(f,{assist:false,sweep:1});
+  assert.equal(f.sweep,1);
+  assert.ok(f.omega[2]>.5);
+  near(momentum(),initial);
+});
+
+test('a moving wingtip can strike a stationary craft during sweep', () => {
+  const f = createFlight(starter('falcon')), before = {...f};
+  const host = createFlight(newBlueprint(),{position:[14.12,.28,7.62]});
+  const others = [{id:'station',body:host,prior:host}];
+  assert.equal(collide(f,host,before,others),null);
+  stepFlight(f,{sweep:1});
+  const hit = collide(f,host,before,others);
+  assert.ok(hit.speedMps>4 && hit.speedMps<6);
+  assert.ok(f.health[hit.partId]<1 && host.health[hit.targetPartId]<1);
+});
+
+test('released panels tumble about their swept centres after the ship loses sweep controls', () => {
+  const bp = edit(pair('swingWing'),{op:'stage',id:'p2',stage:1,mirror:true});
+  const f = createFlight(bp,{sweep:1}), sweep = f.sweep;
+  const panels = separatedStages(f,stage(f),sweep);
+  assert.equal(panels.length,2);
+  assert.equal(f.sweep,undefined);
+  assert.equal(f.sweepTarget,undefined);
+  for (const panel of panels) {
+    const centre = bounds(panel.blueprint,sweep).getCenter(new Vector3());
+    const group = new Group();
+    assert.ok(panel.place(group,1,new Vector3()));
+    const drift = group.localToWorld(centre.clone()).sub(centre);
+    near(drift.normalize().dot(centre.normalize()),1);
+  }
 });
 
 test('wingtips can touch the runway or strike a nearby craft that swept panels clear', () => {

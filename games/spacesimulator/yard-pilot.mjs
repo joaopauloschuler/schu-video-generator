@@ -25,9 +25,9 @@ function serviceActions(s) {
   const f=s.flight;
   return {
     Stage() {
-      const health = {...f.health};
+      const health = {...f.health}, sweep = f.sweep;
       const removed = stage(f);
-      s.view.separate(f,removed,health);
+      s.view.separate(f,removed,health,sweep);
       s.notice('Stage released · '+removed.length+' blocks');
     },
     Sweep() {

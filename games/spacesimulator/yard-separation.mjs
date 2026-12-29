@@ -5,7 +5,7 @@ import { pointVelocity } from './yard-flight.mjs';
 import { bounds, centrelineX } from './yard-spatial.mjs';
 
 /** Split spent boosters at broken joints and retain each assembly's release velocity. */
-export function separatedStages(f, parts) {
+export function separatedStages(f, parts, sweep=f.sweep) {
   const ship = vehicle(f.blueprint,f);
   const attitude = new Quaternion(...f.quaternion), start = new Vector3(...f.position);
   const pieces = [], release = f.elapsed;
@@ -14,7 +14,7 @@ export function separatedStages(f, parts) {
     const root = parts[0].id, ids = connectedIds({parts,root});
     const blueprint = { root, parentCentrelineX, parts:parts.filter(p => ids.has(p.id)) };
     parts = parts.filter(p => !ids.has(p.id));
-    const centre = bounds(blueprint).getCenter(new Vector3());
+    const centre = bounds(blueprint,sweep).getCenter(new Vector3());
     const kick = centre.clone().sub(ship.com).normalize();
     const velocity = new Vector3(...pointVelocity(f,centre.toArray(),ship.com.toArray()));
     const roll = new Vector3(...f.omega).addScaledVector(new Vector3(.075,-kick.x,.18),.29);
