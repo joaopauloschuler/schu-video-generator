@@ -82,6 +82,17 @@ out.push([0, 0.25, 1].map((u) => M.curve([[2, 10], [4, 20]])(2 + 2 * u)), M.curv
     assert line == pytest.approx([10, 12.5, 20]) and single == 7
 
 
+def test_a_held_value_is_never_a_rounding_error_too_high(tmp_path: Path) -> None:
+    [highest, smoothest] = _run_in_node(tmp_path, """
+const f = M.curve([[0, 0], [1, 1], [2, 1], [3, 0]]);
+out.push(Math.max(...Array.from({length: 181}, (_, i) => f(i / 60))));
+let top = 0;
+for (let i = 0; i <= 1e6; i++) top = Math.max(top, M.smoother(0, 1, i / 1e6));
+out.push(top);
+""")
+    assert highest == 1 and smoothest == 1        # a canvas ignores a globalAlpha above 1
+
+
 def test_curve_refuses_points_it_cannot_join(tmp_path: Path) -> None:
     unsorted, twice, *malformed = _run_in_node(tmp_path, """
 for (const p of [[[0, 0], [2, 1], [1, 2]], [[0, 0], [0, 1]], [], [[0, NaN]], [[0]], 3]) out.push(err(() => M.curve(p)));
