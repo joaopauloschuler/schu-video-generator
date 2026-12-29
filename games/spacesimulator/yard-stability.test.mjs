@@ -60,6 +60,27 @@ test('a full axis at rest is distinct from a blocked request and can still unloa
   assert.equal(display(f).tone,'');
 });
 
+test('coasting shows active steering torque, including torque on an unblocked axis', () => {
+  const f = createFlight(starter('tug'));
+  const manual = { assist:false, steering:true };
+  stepFlight(f,{assist:false,yaw:1});
+  const turn = display(f,manual);
+  assert.ok(turn.visible && !f.readings.thrustN);
+  assert.equal(turn.action,'Turning');
+  assert.equal(loadPercent(turn.load),'85%');
+  stepFlight(f,{assist:false});
+  assert.equal(display(f,manual).visible,false);
+
+  f.wheelMomentumNms[0] = inspectFlight(f).wheelCapacityNms;
+  stepFlight(f,{assist:false,pitch:-1,yaw:1});
+  const blocked = display(f,manual);
+  assert.equal(blocked.axis,'X');
+  assert.equal(blocked.status,'Saturated');
+  assert.equal(loadPercent(blocked.load),'85%');
+  stepFlight(f,{assist:false,pitch:-1,yaw:1e-15});
+  assert.equal(display(f,manual).load,0);
+});
+
 test('manual input and unassisted burns do not promise a hold or signal a false overload', () => {
   const f = createFlight(offset('hull'));
   stepFlight(f,{throttle:1});

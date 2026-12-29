@@ -36,13 +36,13 @@ export function flightStability(report, readings, {assist=true, steering=false}=
   const demand = (readings?.wheelDemandNm ?? [0,0,0]).map(n => Math.abs(n)>noise ? n : 0);
   const { limitNm, available, saturated, marginNm, saturationS } = wheelProjection(report,demand,readings?.allocation);
   const demandNm = Math.hypot(...demand);
-  const deliveredNm = demandNm ? Math.hypot(...readings.wheelDeliveredNm) : 0;
+  const deliveredNm = Math.hypot(...demand.map((n,i) => n ? readings.wheelDeliveredNm[i] : 0));
   const load = available ? Math.min(1,deliveredNm/limitNm) : 0;
   const peak = Math.max(...stored.map(Math.abs));
   const high = capacity>0 && peak>=.9*capacity;
   const filling = high && stored.some((n,i) => Math.abs(n)>=.9*capacity && n*demand[i]<0);
   const state = { limitNm, demandNm, deliveredNm, load, time:duration(saturationS),
-    visible:burn || high || !available, tone:'', action:'' };
+    visible:burn || high || !available || (steering && load>0), tone:'', action:'' };
   if (!available) {
     const command = !!report.commandNm;
     return { ...state, tone:'error', status:command ? 'No power' : 'No command', action:'No hold', time:'—',

@@ -87,8 +87,8 @@ function stability({flight:f,controls,input},report) {
   strip.hidden = !visible || !!f.eva || !!f.grounded || !!f.result;
   if (!strip.hidden) {
     strip.className = tone;
-    // Replace a misleading empty gauge with the blocked axis.
-    write('gyroLoad','Gyro '+(axis ?? percent));
+    // A blocked axis can still leave torque available on the other two.
+    write('gyroLoad','Gyro '+(axis && load ? percent+' · '+axis : axis ?? percent));
     el('gyroBar').parentElement.hidden = !!axis || !limitNm;
     el('gyroBar').style.width = load*100+'%';
     write('gyroHold',status);
