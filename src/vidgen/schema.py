@@ -272,9 +272,8 @@ def _scene_schema(
     props["beats"]["items"] = {"$ref": _REF_PREFIX + "BeatConfig"}
     rules: list[dict[str, Any]] = [
         {
-            # A narrated scene has no duration; a silent scene (no beats) needs one.
+            # A silent scene (no beats) needs a duration.
             "if": {"required": ["beats"], "properties": {"beats": {"minItems": 1}}},
-            "then": {"properties": {"duration": {"type": "null"}}},
             "else": {"required": ["duration"], "properties": {"duration": {"type": "number", "exclusiveMinimum": 0}}},
         }
     ]

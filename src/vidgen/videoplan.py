@@ -10,7 +10,8 @@ scene's length is *planned* from what fixes it:
   the next beat overlaps or interrupts lasts until that beat starts, and a beat with a ``start:``
   starts there (:mod:`vidgen.overlap`);
 - a narrated scene lasts its beats plus its type's ``outro`` (the fade-out of ``finish()``,
-  Manim plays ``ceil(outro * fps)`` frames);
+  Manim plays ``ceil(outro * fps)`` frames), or its ``duration`` when it has one: the last beat
+  waits until the fade-out;
 - a silent scene lasts its ``duration``;
 - transitions (:mod:`vidgen.transitions`): a scene is held longer when the
   transition out of it needs more silent frames than its end has (``hold``), and a crossfade
@@ -38,7 +39,7 @@ from typing import Any
 from vidgen.chapters import chapter_marks
 from vidgen.config import SceneConfig
 from vidgen.errors import VidgenError
-from vidgen.overlap import scene_windows
+from vidgen.overlap import scene_windows, seconds_before_fade
 from vidgen.project import Project
 from vidgen.text_units import estimated_words
 from vidgen.transitions import effective, has_transitions, requested_frames, silent_tail
@@ -218,9 +219,7 @@ class VideoPlan:
             outro = scene_outro(spec)
             outro_frames = math.ceil(outro * self.fps - 1e-9) if outro > 0 else 0
             if spec.silent:
-                duration = spec.duration or 0.0
-                # as NarratedScene.timeline / hold round them (whole frames of each part)
-                frames = max(self._frames(duration), self._frames(max(duration - outro, 1 / self.fps)) + outro_frames)
+                frames = self._frames(seconds_before_fade(spec.duration or 0.0, outro, self.fps)) + outro_frames
             else:
                 self._scene_beats(i)
                 frames = self._narrated[i] + outro_frames

@@ -14,6 +14,8 @@ A beat's ``start: S`` starts its recording ``S`` seconds after its scene starts:
 line before ends, the time between is silence instead of the pad; earlier, it overlaps that line
 (or cuts it, with ``interrupt``). On a scene's first beat it is the scene's lead, the time before
 any line. :func:`scene_windows` gives a scene's lead and windows; whatever times beats asks it.
+A scene's ``duration`` ends its last beat's window: the silence after its last line lasts until the
+scene's fade-out (:func:`seconds_before_fade`).
 
 Each beat gets a :class:`BeatWindow` (:func:`beat_windows`): a beat whose next beat neither
 overlaps nor interrupts it keeps ``d`` for its own animations and ``d + narration.pad`` until
@@ -166,7 +168,7 @@ class BeatWindow:
         return not self.shape.plain
 
 
-def beat_windows(lines: Sequence[SpokenLine], pad: float, fps: float | None = None) -> list[BeatWindow]:
+def beat_windows(lines: Sequence[SpokenLine], pad: float, fps: float | None = None, end: float | None = None) -> list[BeatWindow]:
     """Each beat's :class:`BeatWindow` from the scene's ``lines`` in order and
     ``narration.pad``. A beat the next one does not join: ``body = d``, ``rest = pad`` (its
     :attr:`SpokenLine.pause` when given), heard whole; with a :attr:`SpokenLine.speech_start`
@@ -174,15 +176,17 @@ def beat_windows(lines: Sequence[SpokenLine], pad: float, fps: float | None = No
     last beat not before its MP3 ends. One it joins: the window ends :meth:`SpokenLine.lead_after` before its speech ends
     (at least :data:`MIN_WINDOW`; with ``fps``, in whole frames, where the next beat really
     starts), no pad; an interrupt cuts its voice there, an overlap dips it. A next one with a
-    :attr:`SpokenLine.start` ends the window there (:func:`_window_until`)."""
+    :attr:`SpokenLine.start` ends the window there (:func:`_window_until`), and ``end`` (the scene's
+    second; ``None``: its rest decides) that of the last."""
     out: list[BeatWindow] = []
     clock = _on_a_frame(lines[0].start or 0.0, fps) if lines else 0.0   # where the line starts in its scene
     for k, line in enumerate(lines):
         if k:
             clock += _on_a_frame(out[-1].window, fps)
         follower = lines[k + 1] if k + 1 < len(lines) else None
-        if follower is not None and follower.start is not None:
-            window = _on_a_frame(follower.start, fps) - clock
+        until = end if follower is None else follower.start
+        if until is not None:
+            window = _on_a_frame(until, fps) - clock
             if window < MIN_WINDOW - (1 / fps if fps else 1e-9):   # start_problems reports it
                 window = max(round(MIN_WINDOW * fps), 1) / fps if fps else MIN_WINDOW
             out.append(_window_until(line, follower, window))
@@ -212,11 +216,21 @@ def _on_a_frame(seconds: float, fps: float | None) -> float:
     return round(seconds * fps) / fps if fps else seconds
 
 
-def _window_until(line: SpokenLine, follower: SpokenLine, window: float) -> BeatWindow:
+def seconds_before_fade(duration: float, outro: float, fps: float | None = None) -> float:
+    """Seconds a scene of ``duration`` lasts before its fade-out of ``outro`` seconds; with ``fps``, in the
+    whole frames ``NarratedScene.timeline`` and ``hold`` play (at least one)."""
+    if not fps:
+        return max(duration - outro, 0.0)
+    fade = math.ceil(outro * fps - 1e-9)
+    return max(round(duration * fps) - fade, round(max(duration - outro, 1 / fps) * fps)) / fps
+
+
+def _window_until(line: SpokenLine, follower: SpokenLine | None, window: float) -> BeatWindow:
     """The window of a ``line`` whose ``follower`` starts ``window`` seconds after it by its own ``start``:
-    joined when the line still speaks then, else its own time and silence."""
+    joined when the line still speaks then, else its own time and silence. Without a ``follower`` the
+    scene's beats end there."""
     lead = line.speech_end - window
-    if lead <= 1e-6:
+    if follower is None or lead <= 1e-6:
         body = min(line.seconds if line.speech_start is None else line.speech_end, window)
         return BeatWindow(body, window - body, body)
     if follower.interrupt:
@@ -242,32 +256,39 @@ def scene_windows(project: Project, scene: SceneConfig, seconds: Callable[[BeatC
     """The lead and the windows of ``scene``'s beats, ``seconds(beat)`` being a beat's ``d``; with
     ``fps``, starts and joins in whole frames, where the render puts them."""
     lines = beat_lines(project, scene.beats, seconds)
-    return _timed(lines, project.config.narration.pad, fps)
-
-
-def _timed(lines: Sequence[SpokenLine], pad: float, fps: float | None = None) -> SceneWindows:
     lead = lines[0].start or 0.0 if lines else 0.0
-    return SceneWindows(_on_a_frame(lead, fps), tuple(beat_windows(lines, pad, fps)))
+    return SceneWindows(_on_a_frame(lead, fps), tuple(beat_windows(lines, project.config.narration.pad, fps, beats_end(scene, fps))))
+
+
+def beats_end(scene: SceneConfig, fps: float | None = None) -> float | None:
+    """The second at which ``scene``'s ``duration`` ends its last beat (its fade-out follows); ``None``
+    without one, or without beats. The scene's type must be registered, else its fade-out counts as 0."""
+    from vidgen.videoplan import scene_outro
+
+    if scene.duration is None or not scene.beats:
+        return None
+    return seconds_before_fade(scene.duration, scene_outro(scene), fps)
 
 
 def window_of(project: Project, scene: SceneConfig, k: int, seconds: Callable[[BeatConfig], float]) -> BeatWindow:
     """The window of beat ``k`` alone (not in whole frames), reading only the recordings it depends on."""
-    first = _first_needed(scene.beats, k)
-    return beat_windows(beat_lines(project, scene.beats[first : k + 2], seconds), project.config.narration.pad)[k - first]
+    first = _first_needed(scene, k)
+    lines = beat_lines(project, scene.beats[first : k + 2], seconds)
+    return beat_windows(lines, project.config.narration.pad, end=_end_of(scene, k))[k - first]
 
 
 def estimated_window(scene: SceneConfig, k: int, narration: NarrationConfig) -> BeatWindow:
     """:func:`window_of` with every length estimated from the text."""
-    first = _first_needed(scene.beats, k)
-    return beat_windows(_estimated_lines(scene.beats[first : k + 2], narration), narration.pad)[k - first]
+    first = _first_needed(scene, k)
+    return beat_windows(_estimated_lines(scene.beats[first : k + 2], narration), narration.pad, end=_end_of(scene, k))[k - first]
 
 
 def estimated_seconds(scene: SceneConfig, narration: NarrationConfig) -> float:
     """A narrated scene's rough length without its fade-out, from word counts and pauses (overlaps
-    count only where a ``start:`` makes them)."""
+    count only where a ``start:`` makes them). Its ``duration``, if any, is not read."""
     lines = _estimated_lines(scene.beats, narration)
     if any(line.start is not None for line in lines):
-        return _timed(lines, narration.pad).seconds
+        return (lines[0].start or 0.0) + sum(w.window for w in beat_windows(lines, narration.pad))
     return sum(line.seconds + (narration.pad if line.pause is None else line.pause) for line in lines)
 
 
@@ -276,10 +297,16 @@ def _estimated_lines(beats: Sequence[BeatConfig], narration: NarrationConfig) ->
     return [SpokenLine(d, d, b.overlap, b.interrupt, pause=b.pause, start=b.start) for b, d in zip(beats, lengths)]
 
 
-def _first_needed(beats: Sequence[BeatConfig], k: int) -> int:
-    """The first beat whose line decides how long beat ``k`` lasts: itself, or, when a ``start:`` ends
-    it, the last beat up to it whose own start is known."""
-    if k + 1 >= len(beats) or beats[k + 1].start is None:
+def _end_of(scene: SceneConfig, k: int) -> float | None:
+    """:func:`beats_end` when beat ``k`` is the last, else ``None``."""
+    return beats_end(scene) if k + 1 == len(scene.beats) else None
+
+
+def _first_needed(scene: SceneConfig, k: int) -> int:
+    """The first beat whose line decides how long beat ``k`` lasts: itself, or, when a ``start:`` or the
+    scene's ``duration`` ends it, the last beat up to it whose own start is known."""
+    beats = scene.beats
+    if (scene.duration if k + 1 >= len(beats) else beats[k + 1].start) is None:
         return k
     return max((j for j in range(k + 1) if beats[j].start is not None), default=0)
 
@@ -393,7 +420,21 @@ def start_problems(project: Project) -> tuple[list[Problem], list[str]]:
     """What is wrong with the beats' ``start:``, as errors and as warnings (``vidgen validate``): a beat
     that would start before, or less than :data:`MIN_WINDOW` after, the beat before it (an error once the
     lines it follows are recorded), one that starts while its own voice still says a line before, and a line
-    that goes on under later ones past the end of its scene's beats."""
+    that goes on under later ones past the end of its scene's beats, or past its scene's ``duration`` (an
+    error once the scene is recorded)."""
+    from vidgen.errors import VidgenError
+    from vidgen.videoplan import scene_types
+
+    if all(scene.duration is None for scene in project.config.scenes if scene.beats):
+        return _start_problems(project)
+    try:
+        with scene_types(project):   # a duration counts the fade-out
+            return _start_problems(project)
+    except VidgenError:   # an extension or a recording that cannot be read: reported by their own checks
+        return [], []
+
+
+def _start_problems(project: Project) -> tuple[list[Problem], list[str]]:
     from vidgen.errors import Problem
     from vidgen.videoplan import beat_seconds
     from vidgen.voices import beat_voice_names
@@ -405,17 +446,22 @@ def start_problems(project: Project) -> tuple[list[Problem], list[str]]:
         return problems, warnings
     voices = beat_voice_names(config)
     for i, scene in enumerate(config.scenes):
-        if all(beat.start is None for beat in scene.beats[1:]):
+        if not scene.beats or (scene.duration is None and all(beat.start is None for beat in scene.beats[1:])):
             continue
         timed = scene_windows(project, scene, lambda b: beat_seconds(project, b.id, b.text))
         warnings += _long_lines(project, scene, timed, voices)
+        late = _line_after_duration(project, scene, timed)
+        if late is not None and _is_recorded(project, scene):
+            problems.append(Problem(f"scenes[{i}].duration", late))
+        elif late is not None:
+            warnings.append(f"scene '{scene.id}': {late} (estimated: no audio yet)")
         at = timed.lead
         for k, (beat, window) in enumerate(zip(scene.beats[1:], timed.windows)):
             before, before_at, at = scene.beats[k], at, at + window.window
             if beat.start is None:
                 continue
             is_too_early = at > beat.start + 1e-6
-            timing_it = scene.beats[_first_needed(scene.beats, k) : k + (not is_too_early)]
+            timing_it = scene.beats[_first_needed(scene, k) : k + (not is_too_early)]
             is_guess = any(not project.narration_mp3(b.id).is_file() for b in timing_it)
             guess = " (estimated: no audio yet)" if is_guess else ""
             if is_too_early:
@@ -432,6 +478,32 @@ def start_problems(project: Project) -> tuple[list[Problem], list[str]]:
     return problems, warnings
 
 
+def _is_recorded(project: Project, scene: SceneConfig) -> bool:
+    return all(project.narration_mp3(beat.id).is_file() for beat in scene.beats)
+
+
+def _line_after_duration(project: Project, scene: SceneConfig, timed: SceneWindows) -> str | None:
+    """By how much the last line heard of ``scene`` ends after its ``duration`` (its fade-out, when it has
+    one) lets it, over half a frame; ``None`` when it fits or there is no ``duration``."""
+    from vidgen.videoplan import beat_seconds
+
+    end = beats_end(scene)
+    if end is None:
+        return None
+    at, last_end, last_id = timed.lead, 0.0, ""
+    for beat, window in zip(scene.beats, timed.windows):
+        if window.shape.cut is None:
+            speech_end = at + beat_speech_end(project.narration_mp3(beat.id).parent, beat.id, beat_seconds(project, beat.id, beat.text))
+            last_end, last_id = max((last_end, last_id), (speech_end, beat.id))
+        at += window.window
+    late = last_end - end
+    if late <= 0.5 / project.config.format.fps:
+        return None
+    fade = scene.duration - end if scene.duration is not None else 0.0
+    limit = f"duration: {scene.duration:g}" if fade < 1e-9 else f"the fade-out starts ({fade:g} s before the end of duration: {scene.duration:g})"
+    return f"its last line ('{last_id}') ends {late:.2f} s after {limit}; shorten it, start it earlier or give the scene a longer duration"
+
+
 def _long_lines(project: Project, scene: SceneConfig, timed: SceneWindows, voices: Mapping[str, str | None]) -> list[str]:
     """Warnings for the lines of ``scene`` that go on under the next beat and still speak when a later one of
     the same voice starts, or when the scene's beats are over."""
@@ -443,13 +515,13 @@ def _long_lines(project: Project, scene: SceneConfig, timed: SceneWindows, voice
         if not window.joined or window.shape.cut is not None:
             continue
         speech_end = starts[k + 1] + window.next_lead
-        guess = "" if all(project.narration_mp3(b.id).is_file() for b in scene.beats) else " (estimated: no audio yet)"
+        guess = "" if _is_recorded(project, scene) else " (estimated: no audio yet)"
         for later, at in zip(scene.beats[k + 2 :], starts[k + 2 :]):
             if at < speech_end - 1e-6 and voices.get(later.id) == voices.get(beat.id):
                 out.append(f"scene '{scene.id}': {later.id} starts {speech_end - at:.2f} s before {beat.id} ends{guess}, so one voice says both at once; "
                            f"shorten '{beat.id}' or give '{later.id}' a later start:")
                 break
-        if starts[-1] < speech_end - 1e-6:
+        if scene.duration is None and starts[-1] < speech_end - 1e-6:
             out.append(f"scene '{scene.id}': {beat.id} still speaks {speech_end - starts[-1]:.2f} s after the scene's last beat is over{guess}, and is cut off where "
                        f"the scene ends; shorten '{beat.id}' or give '{scene.beats[-1].id}' a longer pause:")
     return out

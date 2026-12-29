@@ -189,8 +189,8 @@ def timed_beats(project: Project) -> tuple[list[TimedBeat], dict[str, float]]:
         for k, (beat, beat_slot) in enumerate(zip(spec.beats, slot.beats)):
             following = slot.beats[k + 1].start if k + 1 < len(slot.beats) else narrated_end
             goes_on = k > 0 and slot.beats[k - 1].end > beat_slot.start + 1e-3   # the line before, under this one
-            # a cut counts the later beats' start: from its first beat's
-            can_count = k == 0 or beat.start is not None or all(b.start is None for b in spec.beats[k + 1:])
+            # a cut counts the later beats' start: and the scene's duration from its first beat's start
+            can_count = k == 0 or beat.start is not None or (spec.duration is None and all(b.start is None for b in spec.beats[k + 1:]))
             beats.append(TimedBeat(
                 scene=spec.id, scene_index=i, scene_type=spec.type, id=beat.id, index=k, first=k == 0,
                 last=k == len(spec.beats) - 1, start=slot.start + beat_slot.start,

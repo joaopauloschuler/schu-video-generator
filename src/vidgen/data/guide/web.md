@@ -1450,6 +1450,19 @@ beats each), or give a long one `split: true` (below).
   half the time with 4 browsers on 4 cores. Only for a page that draws each frame from `t` and `ctx` alone: no
   value added up from frame to frame, no `Math.random()` inside `frame`. vidgen stops with an
   error when the picture jumps where two browsers' frames meet. A scene under 80 frames keeps one browser.
+  So a film drawn by one page is one scene, with every line at its second; do not cut it into scenes
+  to render faster:
+
+  ```yaml
+  - id: film
+    type: web
+    duration: 32.8                 # the film's length, whatever the last line's
+    params: {script: extensions/film.js, split: true, fade: false}
+    beats:
+      - {text: "There is no ball.", start: 0.04}
+      - {text: "There is! Look at my nose.", start: 1.38}
+      - {text: "Nobody we know.", start: 31.32}
+  ```
 - **Two scenes at once.** `--jobs 2` drew a two-scene WebGL test about 10 % faster than one job
   on 2 cores (one scene's software GL already uses about 1.4 cores); `--jobs auto` decides by
   memory.

@@ -445,12 +445,15 @@ def clip_sound(project: Project, slot: SceneSlot, folder: Path) -> Path | None:
 def _clip_beat_starts(project: Project, slot: SceneSlot) -> list[float]:
     """Seconds from the scene's start to each beat's start, then to the end of the last beat (its
     pad or ``pause:`` included, not the fade-out)."""
-    from vidgen.overlap import beat_lines, beat_windows
+    from vidgen.overlap import beat_lines, beat_windows, beats_end
     from vidgen.videoplan import beat_seconds
 
     starts = [beat.start - slot.start for beat in slot.beats]
     if not starts:
         return [0.0]
+    end = beats_end(slot.spec)
+    if end is not None:
+        return [*starts, min(end, slot.duration)]
     last = slot.beats[-1]
     line = beat_lines(project, [last.beat], lambda b: beat_seconds(project, b.id, b.text))
     rest = beat_windows(line, project.config.narration.pad)[0].rest

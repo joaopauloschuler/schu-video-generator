@@ -170,12 +170,22 @@ def _count_starts(scene: dict[str, Any], full: Mapping[str, Any], own: Mapping[s
     """Count (in place) the ``start:`` of the beats kept of ``full``'s from the first of them, unless that
     is the scene's own first or ``own`` (the cut's changes by beat id) gives the beat a ``start``: one that
     ``own`` gives the first moves the others with it; a ``pause``
-    that a left-out beat followed and now a beat with a ``start`` does goes."""
+    that a left-out beat followed and now a beat with a ``start`` does goes. The scene's ``duration`` is
+    counted the same way, and goes when the cut leaves out the scene's last beat, or beats after which no
+    ``start`` says where in the scene the others are."""
     ids = _beat_ids(full)
     beats = [dict(beat) for beat in _listed_beats(scene)]
     places = [ids.index(beat.get("id")) for beat in beats]
     timed = [beat for beat in beats if _is_seconds(beat.get("start")) and "start" not in (own.get(beat.get("id")) or {})]
     first = beats[0].get("start") if beats else None
+    own_first = (own.get(beats[0]["id"]) or {}).get("start") if beats else None
+    moved = first - (own_first if _is_seconds(own_first) else 0) if places[:1] != [0] and _is_seconds(first) else 0
+    gap = max((k for k, place in enumerate(places) if place != (places[k - 1] + 1 if k else 0)), default=None)   # the last beat after one left out
+    is_placed = gap is None or (any(beat.get("start") is not None for beat in beats[gap:]) and (places[0] == 0 or _is_seconds(first)))
+    if places[-1:] != [len(ids) - 1] or not is_placed:
+        scene.pop("duration", None)
+    elif _is_seconds(scene.get("duration")):
+        scene["duration"] = round(scene["duration"] - moved, 6)
     if timed and places[0] > 0:
         if not _is_seconds(first):
             problems.append(Problem(f"{where}.beats", f"beat '{timed[0]['id']}' has start: {timed[0]['start']:g}, a second of the whole scene, and the cut's first beat "
@@ -184,8 +194,6 @@ def _count_starts(scene: dict[str, Any], full: Mapping[str, Any], own: Mapping[s
         if any(beat["start"] < first for beat in timed):
             problems.append(Problem(f"{where}.beats", f"beats with a start: keep their order; '{beats[0]['id']}' is not the first of those listed"))
             return
-        own_first = (own.get(beats[0]["id"]) or {}).get("start")
-        moved = first - (own_first if _is_seconds(own_first) else 0)
         for beat in timed:
             beat["start"] = round(beat["start"] - moved, 6)
     for before, beat, place, following in zip(beats, beats[1:], places, places[1:]):

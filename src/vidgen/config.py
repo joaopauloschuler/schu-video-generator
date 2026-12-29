@@ -4261,8 +4261,8 @@ class SceneConfig(_Strict):
     """A scene: a registered scene ``type`` plus its params and narrated beats.
 
     A scene normally has at least one beat. A *silent* scene has ``beats: []`` (or no ``beats``
-    key) and must then give ``duration`` in seconds; ``duration`` is not allowed on narrated
-    scenes, whose length comes from their audio.
+    key) and must then give ``duration`` in seconds. A narrated scene lasts as long as its audio,
+    or its ``duration`` when it gives one: its last beat waits until then.
     """
 
     id: Identifier
@@ -4274,7 +4274,7 @@ class SceneConfig(_Strict):
     beats: list[BeatConfig] = Field(default_factory=list)
     """Narrated beats in order; each animation lasts as long as its audio plus narration.pad."""
     duration: PositiveFloat | None = None
-    """Seconds; required on a silent scene (no beats), not allowed on a scene with beats."""
+    """Seconds the whole scene lasts, its fade-out included; required on a silent scene (no beats). With beats: the last one waits until then (default: its audio plus narration.pad)."""
     lint_ignore: list[RuleName | Literal["all"] | LintIgnore] = Field(default_factory=list)
     """`vidgen lint` findings to skip in this scene: rule names, or {rule, object, beat} filters."""
     overlays: SceneOverlays = True
@@ -4364,8 +4364,6 @@ class SceneConfig(_Strict):
     def _check_duration(self) -> SceneConfig:
         if not self.beats and self.duration is None:
             raise ValueError("a scene without beats (silent scene) needs a 'duration' in seconds")
-        if self.beats and self.duration is not None:
-            raise ValueError("'duration' is only allowed on silent scenes (scenes without beats)")
         beat_ids = {beat.id for beat in self.beats}
         order = [beat.id for beat in self.beats]
         if self.beats and (self.beats[0].overlap is not None or self.beats[0].interrupt):
@@ -4388,7 +4386,8 @@ class SceneConfig(_Strict):
         return self
 
     def _check_starts(self) -> None:
-        """Each beat's ``start`` against the ``pause`` and the ``start`` of the beats before it."""
+        """Each beat's ``start``, and the ``duration`` after the last, against the ``pause`` and the ``start``
+        of the beats before it."""
         from vidgen.overlap import MIN_WINDOW
 
         known, known_at = 0, self.beats[0].start or 0.0 if self.beats else 0.0
@@ -4402,6 +4401,15 @@ class SceneConfig(_Strict):
                 raise ValueError(f"beats[{j}] start: {beat.start:g} is too early: '{self.beats[known].id}' starts at {known_at:g} s "
                                  f"and every beat after it at least {MIN_WINDOW:g} s after the one before")
             known, known_at = j, beat.start
+        if self.duration is None or not self.beats:
+            return
+        last = self.beats[-1]
+        if last.pause is not None:
+            raise ValueError(f"beats[{len(self.beats) - 1}] pause: '{last.id}' is the last beat of a scene with duration: {self.duration:g} and waits until then, "
+                             "so its pause says nothing; remove one of them")
+        if self.duration < known_at + MIN_WINDOW * (len(self.beats) - known) - 1e-9:
+            raise ValueError(f"duration: {self.duration:g} is too short: '{self.beats[known].id}' starts at {known_at:g} s "
+                             f"and every beat lasts at least {MIN_WINDOW:g} s")
 
     def lint_ignores(self) -> list[LintIgnore]:
         """``lint_ignore`` with plain rule names turned into :class:`LintIgnore` entries."""

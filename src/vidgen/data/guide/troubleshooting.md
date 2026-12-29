@@ -9,7 +9,7 @@
 | `unknown scene type 'x'; did you mean ...` | use a listed type (`vidgen list-scenes`) |
 | `unknown parameter 'x'; did you mean 'y'?` | rename it; `vidgen schema --scene TYPE` lists the params |
 | `a scene without beats (silent scene) needs a 'duration'` | add `duration: 2.5`, or give it beats |
-| `'duration' is only allowed on silent scenes` | remove `duration`: beats set the length |
+| `its last line ('b9') ends 0.80 s after duration: 36` | shorten the line or give it an earlier `start:`, or give the scene a longer `duration:` (without one, the beats set the length) |
 | `duplicate beat id` | beat ids are unique in the whole video; rename one |
 | `differ only in letter case` | Windows and macOS keep both ids in one file; rename one |
 | `unknown target 'x' ...; did you mean ... (targets: ...)` | pick a name from the list (labels are case-sensitive: `bar:4K`) |

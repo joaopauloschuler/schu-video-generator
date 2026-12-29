@@ -1280,12 +1280,12 @@ class NarratedScene(MovingCameraScene):
         super().wait((frames + 0.5) / fps if frozen else (frames - 0.5) / fps, frozen_frame=frozen)
 
     def hold(self, until: float | None = None) -> None:
-        """Wait until the scene has lasted ``until`` seconds (default: ``spec.duration``).
+        """Wait until the scene has lasted ``until`` seconds (default: a silent scene's ``duration``).
 
         Silent scenes are held automatically at the end; call this to hold earlier. No-op if
         the scene is already that long or no duration applies.
         """
-        target = until if until is not None else self.spec.duration
+        target = until if until is not None else self.spec.duration if self.spec.silent else None
         if target is not None:
             fps = config.frame_rate
             self.wait_seconds((round(target * fps) - round(self.renderer.time * fps)) / fps)

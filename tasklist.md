@@ -9,7 +9,7 @@ one commit `Step N: <summary>`). When a step is finished, its items are removed 
 if only part is done, the item stays as `[~]` with a note on what is left. Work that downloads
 or calls a paid or remote service stays optional and is mocked in tests.
 
-**Next step number: 736** (the last completed step is 735). Each step raises this number in its commit.
+**Next step number: 737** (the last completed step is 736). Each step raises this number in its commit.
 
 ## Phase E — Outputs, extras, guidance
 
@@ -413,6 +413,7 @@ Not done in the roadmap; each is one line, with where it came from. Bugs first, 
 then nice-to-have.
 
 Bugs / correctness
+- [ ] `tests/test_cartoon_acting.py::test_say_starts_and_stops_lip_sync` fails when its file runs alone ("unknown scene type 'stage'") and passes only after other test files have registered the type
 - [ ] `clip_plan` (`browser/timing.py`) rounds the fade-out up without the 1e-9 tolerance `videoplan.py` uses, so a custom subclass with an unusual `outro` (1.1 s at 50 fps) gets one frame too many
 - [ ] `connect`: with three arrows in one full code window, a label can sit on the window's edge, away from its arrow
 - [ ] `narration: {pad_from: speech}`: a quiz `pause:` just above 1 s can lose its countdown when the answer's MP3 starts with silence

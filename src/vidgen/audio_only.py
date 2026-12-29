@@ -258,13 +258,15 @@ def _sting_time(project: Project, beat: BeatConfig, start: float, heard: float, 
     return start + word_offset(project, beat, at)
 
 
-def _without_starts(project: Project) -> Project:
-    """``project`` with its beats' ``start:`` left out (they are times of the video) and its actions
-    timed again; itself when no beat has one."""
-    if not any(beat.start is not None for _, beat in project.beats()):
+def _without_video_times(project: Project) -> Project:
+    """``project`` with its beats' ``start:`` and the ``duration`` of scenes with beats left out (they are
+    times of the video) and its actions timed again; itself when there are none."""
+    if not any(beat.start is not None or scene.duration is not None for scene, beat in project.beats()):
         return project
     config = project.config.model_copy(deep=True)
     for scene in config.scenes:
+        if scene.beats:
+            scene.duration = None
         for beat in scene.beats:
             beat.start = None
     time_config_anchors(config)
@@ -405,7 +407,7 @@ def plan_audio(project: Project, preview: bool = False) -> AudioPlan:
     if pacing.timing == "video":
         scenes, duration = _video_timeline(project, project.render_format(preview).fps)
     else:
-        project = _without_starts(project)
+        project = _without_video_times(project)
         scenes, duration = _SpeechTimer(project, pacing).timeline()
     _design_sound(project, scenes, duration)
     return AudioPlan(pacing.timing, scenes, duration, _left_out(project))
@@ -419,7 +421,7 @@ def planned_durations(project: Project) -> tuple[list[float], float]:
     if pacing.timing == "video":
         plan = VideoPlan(project, project.config.format.fps)
         return [slot.duration for slot in plan.scenes], plan.duration
-    lengths = _SpeechTimer(_without_starts(project), pacing).durations()
+    lengths = _SpeechTimer(_without_video_times(project), pacing).durations()
     return lengths, sum(lengths)
 
 

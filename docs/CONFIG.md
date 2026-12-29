@@ -220,7 +220,7 @@ scenes:
 | `type` | required | scene type name |
 | `params` | `{}` | free-form for types without a params model |
 | `beats` | `[]` | each beat is narrated into `audio/<beat id>.mp3`; its animation lasts as long as its audio plus `narration.pad` |
-| `duration` | none | seconds; required on a scene without beats and not allowed on a scene with beats |
+| `duration` | none | seconds the whole scene lasts, its fade-out included; required on a scene without beats. With beats, the last one waits until then, see [a scene of a fixed length](#a-scene-of-a-fixed-length-duration) |
 | `lint_ignore` | `[]` | `vidgen lint` findings to skip in this scene, see [lint](#lint-vidgen-lint) |
 | `overlays` | `true` | the video's [overlays](#overlays) on this scene: `false` for none, or per overlay id `false` / option overrides, or an overlay of this scene only |
 | `chapter` | none | a new [chapter](#chapters) starts at this scene: its title, or `{title, number}` |
@@ -5002,6 +5002,22 @@ beats:
   others with it); or give the later beats their own in `cut.beats`.
   Beats left out in the middle leave their time as silence. A `cold_open` of beats drops their `start`.
 - **Audio only.** `pacing: {timing: speech}` ignores `start`: its lines follow one another.
+
+### A scene of a fixed length (`duration`)
+
+`duration: 36` on a scene with beats makes the whole scene last 36 s, its fade-out included, as on a
+scene without beats: the last beat waits until the fade-out starts, whatever `narration.pad` says. Use it
+when the picture or the music has a fixed length. A transition that holds a scene longer still does.
+
+- **Too short.** `vidgen validate` and `vidgen render` stop when a line does not fit:
+  `its last line ('b9') ends 0.80 s after duration: 36` (or after the fade-out starts, in a scene that has
+  one). While a beat of the scene has no audio yet it is a warning of `vidgen validate`, and the render keeps
+  to 36 s. Speech is never sped up to fit.
+- **Errors.** A `pause:` on the scene's last beat, and a `duration` that ends before the last `start`.
+- **Cuts.** A cut keeps the `duration` when it keeps the scene's last beat and a `start` says where in the
+  scene that part is; a cut that starts later in the scene is shorter by the first kept beat's `start`.
+  Otherwise the cut's scene ends after its last line, or give it a `duration` of its own.
+- **Audio only.** `pacing: {timing: speech}` ignores it.
 
 ### `vidgen list-sfx`
 

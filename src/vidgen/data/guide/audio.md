@@ -142,7 +142,7 @@ A voice may read Markdown (`**fast**`), URLs, `[pause]`, `[warmly]`, `<b>` and T
 Pauses that sound uneven come from the silence at the ends of the MP3s: `narration: {pad_from: speech}` counts `pad` and `pause:` between the speech.
 Lines that must fit a picture's own times (a `web` page, a clip): `start: 12.4` on a beat starts it 12.4 s after its scene starts, with silence before it, so never
 work out `pause:` values by script. On the first beat it is the time before any word. `vidgen validate` says when the line before is too long (`b3 starts 0.42 s before b2 ends`);
-with another voice both are heard, with `interrupt: true` the line before is cut there.
+with another voice both are heard, with `interrupt: true` the line before is cut there. `duration: 36` on that scene makes it last 36 s in all, whatever its last line's length.
 Short beats that sound slow, mostly with Kokoro (about 1 s of silence around each line): `narration: {trim: true}` plays every line without it and moves the word
 times along. The files in `audio/` stay as they are, so never cut them yourself.
 Lines that are louder or quieter than the others, or two voices at different levels: `narration: {level_lines: true}` plays every line at −21 LUFS (or `level_lines: -18`);

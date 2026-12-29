@@ -120,7 +120,6 @@ INVALID: dict[str, dict[str, Any]] = {
     ),
     "odd width": minimal_config(format={"width": 1919}),
     "silent scene without duration": minimal_config(scenes=[scene(beats=[])]),
-    "narrated scene with duration": minimal_config(scenes=[scene(duration=2)]),
     "unknown top-level key": minimal_config(titel="x"),
     "bad beat id": minimal_config(scenes=[scene(beats=[{"id": "a-b", "text": "x"}])]),
     "bad theme color key": minimal_config(theme={"colors": {"my-color": "#fff"}}),
@@ -141,6 +140,7 @@ VALID: dict[str, dict[str, Any]] = {
     "beat ids omitted or null": minimal_config(scenes=[scene(beats=[{"text": "a"}, {"id": None, "text": "b"}])]),
     "silent scene": minimal_config(scenes=[scene(beats=[], duration=2)]),
     "silent scene, beats omitted": minimal_config(scenes=[{"id": "s", "type": "text_card", "params": {"text": "x"}, "duration": 1}]),
+    "narrated scene with duration": minimal_config(scenes=[scene(duration=2)]),
     "narrated, duration null": minimal_config(scenes=[scene(duration=None)]),
     "theme tokens and hex": minimal_config(scenes=[scene(params={"text": "x", "color": "#FFAA00", "size": 40})]),
     "project theme color": minimal_config(
