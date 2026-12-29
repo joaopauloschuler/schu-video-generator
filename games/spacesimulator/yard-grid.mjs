@@ -1,4 +1,5 @@
-import { CATALOG } from './yard-catalog.mjs';
+import { CATALOG, PITCH } from './yard-catalog.mjs';
+import { wingPoints } from './yard-wings.mjs';
 
 export const MAX_CELL = 64;
 const AXES = ['x', 'y', 'z'];
@@ -58,20 +59,44 @@ function neighbor(at, direction) {
   return at.map((n, i) => n + direction[i]);
 }
 
+const footprints = new Map();
+
+// Reserve the complete travel of the moving panel on the two-metre grid.
+// Cache the local footprint for each size, then turn it with the hardpoint.
 export function reserved(part) {
-  const face = CATALOG[part.type].clearance;
-  return face && neighbor(part.at, orient(part, CLEARANCE[face])).join();
+  const spec = CATALOG[part.type];
+  if (spec.clearance) return [neighbor(part.at, orient(part, CLEARANCE[spec.clearance]))];
+  if (!spec.pressure) return [];
+  const key = part.type+part.scale;
+  if (!footprints.has(key)) {
+    const cells = new Map(), steps = part.type==='swingWing' ? 32 : 0;
+    for (let i=0;i<=steps;i++) {
+      for (const point of wingPoints({...part,side:1},steps ? i/steps : 0,.32)) {
+        const cell = point.map(n => Math.round(n/PITCH));
+        if (cell.some(Boolean)) cells.set(cell.join(),cell);
+      }
+    }
+    footprints.set(key,[...cells.values()]);
+  }
+  return footprints.get(key).map(([x,y,z]) => neighbor(part.at,orient(part,[part.side*x,y,z])));
 }
 
 /** Undirected mechanical joints. Each adjacent pair occurs exactly once. */
 export function links({ parts }) {
   const cells = new Map(parts.map(part => [part.at.join(), part]));
   const joints = [];
+  const panels = new Set(), keepClear = new Set();
   for (const part of parts) {
-    const obstruction = cells.get(reserved(part));
-    if (obstruction) {
-      const { name, clearance } = CATALOG[part.type];
-      throw new Error(`Keep the ${clearance} face of ${name} clear. Move ${CATALOG[obstruction.type].name} or rotate ${name}.`);
+    const { name, clearance, pressure } = CATALOG[part.type];
+    for (const cell of reserved(part)) {
+      const key = cell.join(), obstruction = cells.get(key);
+      if (panels.has(key) || (pressure && (obstruction || keepClear.has(key)))) {
+        throw new Error(`Keep wing space clear at ${key}. Move or rotate ${name}.`);
+      }
+      if (obstruction) {
+        throw new Error(`Keep the ${clearance} face of ${name} clear. Move ${CATALOG[obstruction.type].name} or rotate ${name}.`);
+      }
+      (pressure ? panels : keepClear).add(key);
     }
     for (const direction of FACES.slice(0, 3)) {
       const other = cells.get(neighbor(part.at, direction).join());
@@ -86,7 +111,7 @@ export function sockets({ parts }, limit = MAX_CELL) {
   const unavailable = new Set();
   for (const part of parts) {
     unavailable.add(part.at.join());
-    unavailable.add(reserved(part));
+    for (const cell of reserved(part)) unavailable.add(cell.join());
   }
   const open = [];
   for (const part of parts) {

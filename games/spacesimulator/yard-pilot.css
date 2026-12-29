@@ -205,6 +205,8 @@
 }
 #flightBase :is(#flightEngine,#flightSuit) button:not(#flightCut) { flex:1; padding:4px }
 #flightBase #flightStage { white-space:nowrap }
+#flightDeck #wingReadout { color:var(--cyan); font-variant-numeric:tabular-nums }
+#flightEngine > .row:has(#flightSweep:not([hidden])) { flex-wrap:wrap }
 #flightTether {
   display:grid;
   align-content:center;

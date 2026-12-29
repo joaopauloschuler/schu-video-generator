@@ -41,6 +41,15 @@ function hull(bp) {
       if (p.type==='dock') box.expandByScalar(.2);
       return box;
     });
+    // Fit the entire sweep without zooming in and out during a manoeuvre.
+    const envelope = bounds(bp);
+    for (const p of bp.parts) if (p.type==='swingWing') {
+      for (const sweep of [.33,.67,1]) {
+        const panel = bounds({parts:[p]},sweep);
+        envelope.union(panel);
+        shapes.push(panel);
+      }
+    }
     const chutes = bp.parts.filter(p => p.type==='parachute').map(p => ({
       id:p.id, box:mountedBox(p,new Vector3(-3,5,-3),new Vector3(3,6.5,3)),
     }));
@@ -51,7 +60,7 @@ function hull(bp) {
         eye.y = Math.max(eye.y,box.max.y+.25);
       }
     }
-    hulls.set(bp,{ shapes, eye, chutes, box:bounds(bp) });
+    hulls.set(bp,{ shapes, eye, chutes, box:envelope });
   }
   return hulls.get(bp);
 }

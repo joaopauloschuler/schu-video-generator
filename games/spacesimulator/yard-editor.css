@@ -279,6 +279,7 @@ body { margin: 0; overflow: hidden }
 #notice { bottom: 14px }
 #loading { top: 45% }
 #legend { top: 12px; color: var(--amber); font-size: 12px }
+#legend #liftLegend { color: #ff91ca }
 #legend span { color: var(--cyan); margin-left: 10px }
 
 #stats { grid-area: stats; padding: 16px; border-left: var(--edge) }

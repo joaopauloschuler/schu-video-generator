@@ -55,11 +55,13 @@ function initialFlight(bp, options) {
   }
   const device = bp.parts.some(part => stats(part).intakeKW);
   const sailplane = air && isSailplane(bp);
-  const stationary = sailplane || (device && !bp.parts.some(part => part.type === 'wing'));
+  const stationary = sailplane || (device && !bp.parts.some(part => part.type === 'wing' || part.side));
+  const swing = bp.parts.some(part => part.type==='swingWing');
   const field = options.field === 'hover' ? 'hover' : number(options.field ?? (sailplane ? 0 : 1), 0, 1);
   const f = {
     blueprint: bp, mode, environment, priority, health, fuelKg,
     ...(device && { field, bypassRecovery:thermalSwitch(bypassRecovery) }),
+    ...(swing && { sweep:number(options.sweep ?? 0,0,1), sweepTarget:number(options.sweepTarget ?? options.sweep ?? 0,0,1) }),
     ...(solar && { sun:sunlight(options.sun) }),
     ...(thermal && { thermalReactor:reactorSettings(options.thermalReactor) }),
     ...(thermalKWh && { thermalKWh, holdHeat:thermalSwitch(options.holdHeat ?? false) }),
@@ -232,7 +234,7 @@ function touchdown(f, ship, q, parked) {
     f.velocity = [0,0,0];
     return;
   }
-  const [vx,vy,vz] = pointVelocity(f, contact.b.at.toArray(), ship.com.toArray());
+  const [vx,vy,vz] = pointVelocity(f, (contact.point ?? contact.b.at).toArray(), ship.com.toArray());
   const speed = Math.hypot(vx,vz);
   const excess = Math.hypot(Math.max(0, speed - (contact.wheel ? 115 : 2)),
     Math.max(0, -vy - (contact.wheel ? 4 : 1.5)));
@@ -244,6 +246,7 @@ function touchdown(f, ship, q, parked) {
 
 export function canCoast(f,controls={}) {
   return !!f.site && !f.eva && !f.result && !f.grounded && f.environment==='orbit' &&
+    f.sweep===(controls.sweep ?? f.sweepTarget) &&
     !['align','pitch','roll','yaw','up','right','forward','throttle','brake','torqueNm','acceleration']
       .some(key => controls[key]) &&
     (controls.velocityHold ? controls.assist!==false && canHoldVelocity(f) && velocityAim(f,controls.velocityHold).aligned :
@@ -267,8 +270,22 @@ export function stepFlight(f, controls = {}, dt = STEP) {
     tripReactor(f);
     if (controls.thermalReactor!==undefined) controlReactor(f,controls.thermalReactor);
   }
-  const ship = vehicle(f.blueprint, f);
+  let ship = vehicle(f.blueprint, f);
   const q = new Quaternion(...f.quaternion), omega = new Vector3(...f.omega);
+  if (f.sweep!==undefined) {
+    if (!f.eva && controls.sweep!==undefined) f.sweepTarget = number(controls.sweep,0,1);
+    if (f.sweep!==f.sweepTarget && !(ship.control && ship.bodies.some(({b,h}) => b.part.type==='swingWing' && h))) {
+      f.sweepTarget = f.sweep;
+    }
+    if (f.sweep!==f.sweepTarget) {
+      const oldCentre = ship.com;
+      const travel = dt/2, delta = f.sweepTarget-f.sweep;
+      f.sweep = Math.abs(delta)<=travel+1e-12 ? f.sweepTarget : f.sweep+Math.sign(delta)*travel;
+      ship = vehicle(f.blueprint,f);
+      // Internal movement shifts the grid origin, preserving the world COM.
+      if (!f.grounded) f.position = oldCentre.sub(ship.com).applyQuaternion(q).add(new Vector3(...f.position)).toArray();
+    }
+  }
   const velocity = new Vector3(...f.velocity);
   const sailplane = f.environment === 'air' && isSailplane(f.blueprint);
   const parked = !f.site && sailplane && !velocity.lengthSq() && !omega.lengthSq() &&

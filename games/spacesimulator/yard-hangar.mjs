@@ -40,14 +40,15 @@ function balanceGuide() {
   }
   marker.add(new THREE.Mesh(new THREE.RingGeometry(.25,.294,48),new THREE.MeshBasicMaterial({color:0xffbd48})));
   const arrow = new THREE.ArrowHelper(undefined,undefined,1,0x6af8ee);
-  group.add(marker,arrow);
+  const lift = new THREE.ArrowHelper(new THREE.Vector3(0,1,0),undefined,1,0xff91ca);
+  group.add(marker,arrow,lift);
   group.traverse(node => {
     if (!node.material) return;
     Object.assign(node.material,{depthWrite:false,depthTest:false,toneMapped:false,transparent:true});
     node.renderOrder = node.parent===marker ? 10 : 9;
   });
   group.visible = false;
-  return {group,marker,arrow};
+  return {group,marker,arrow,lift};
 }
 
 function disposeTree(tree) {
@@ -67,7 +68,7 @@ export function createHangar(canvas, initial, options = {}) {
   controls.maxDistance = 1250;
   controls.rotateSpeed = .79;
   const studio = createStudio(scene), ship = createShip(initial);
-  const field = socketField(), {group:guide,marker,arrow} = balanceGuide();
+  const field = socketField(), {group:guide,marker,arrow,lift} = balanceGuide();
   const ghostRoot = new THREE.Group(), highlights = new THREE.Group();
   const highlight = ship.marker.material.clone();
   highlight.color.setHex(0x73f3df);
@@ -75,7 +76,7 @@ export function createHangar(canvas, initial, options = {}) {
   scene.add(ship.object,field,guide,ghostRoot,highlights);
 
   let blueprint = initial, box = bounds(initial), active = true, placing = false, inspected = null;
-  let demo, animation;
+  let demo, animation, panel;
   let width, height, saved, hints = [], lifted, fitted = true;
   const target = controls.target;
   const mouse = new THREE.Vector2(), ray = new THREE.Raycaster(), point = new THREE.Vector3();
@@ -104,6 +105,13 @@ export function createHangar(canvas, initial, options = {}) {
       if (placing) {
         for (const hint of hints) hull.push(bounds({parts:[{at:hint.at,scale:.48}]}));
         if (lifted) hull.push(...sectionBounds(lifted));
+        else if (panel) {
+          // Keep the sockets stationary while the pilot previews either side.
+          for (const side of [-1,1]) {
+            const skin = bounds({parts:[{...panel,side,at:[0,0,0]}]});
+            for (const {at} of hints) hull.push(skin.clone().translate(point.fromArray(at).multiplyScalar(PITCH)));
+          }
+        }
       }
       frameCamera(camera,target,box,undefined,hull);
     }
@@ -240,8 +248,15 @@ export function createHangar(canvas, initial, options = {}) {
     guide.visible = !!report && !inspected;
     if (guide.visible) {
       marker.position.fromArray(report.com);
-      const size = box.getSize(point).length();
+      // A long span should not make the guides dwarf the fuselage.
+      const diagonal = box.getSize(point).length();
+      const size = blueprint.parts.some(p => p.side) ? diagonal*.56 : diagonal;
       marker.scale.setScalar(Math.max(.55,size*.095));
+      lift.visible = !!report.wing;
+      if (lift.visible) {
+        lift.position.fromArray(report.wing.centre);
+        lift.setLength(size*.25,size*.065,size*.042);
+      }
       arrow.visible = !!report.thrustCenter && report.thrustN>0;
       if (arrow.visible) {
         arrow.position.fromArray(report.thrustCenter);
@@ -319,8 +334,9 @@ export function createHangar(canvas, initial, options = {}) {
       refresh();
     },
     turn(radians) { fitted = false; controls.rotateLeft(radians); },
-    placement(enabled, section) {
-      if (placing===enabled && lifted===section) return;
+    placement(enabled, section, wing) {
+      if (!wing && !panel && placing===enabled && lifted===section) return;
+      panel = wing;
       placing = enabled;
       lifted = section;
       if (enabled) targets();

@@ -30,6 +30,9 @@ function serviceActions(s) {
       s.view.separate(f,removed,health);
       s.notice('Stage released · '+removed.length+' blocks');
     },
+    Sweep() {
+      if (f.sweep!==undefined && !f.eva) f.sweepTarget = f.sweepTarget ? 0 : 1;
+    },
     Chute() {
       f.chute=true;
       s.notice('Parachute deployed');
@@ -351,7 +354,7 @@ export function installFlight(yard) {
   el('flightTarget').onchange=el('flightPart').onchange=e => active.select(e.target.value);
   el('flightPriority').onchange=() => active.action('Priority');
   el('flightGravity').onchange=() => active.action('Gravity');
-  for (const name of ['Stage','Chute','Drill','EVA','Board','Repair']) {
+  for (const name of ['Stage','Sweep','Chute','Drill','EVA','Board','Repair']) {
     el('flight'+name).onclick=() => active.action(name);
   }
   bindPilotControls(yard.canvas,() => active);

@@ -49,6 +49,18 @@ function explorer() {
   return ship;
 }
 
+function falcon() {
+  const ship = layout('Falcon • Swing-wing jet', [
+    'dock','cockpit','gear','kerosene','reactionWheel','radiator','turbine',
+  ]);
+  ship.pair('rcs',1,1,{ scale:.5 });
+  ship.pair('gear',1,2);
+  ship.pair('swingWing',2,2);
+  ship.pair('solar',1,3,{ scale:.5 });
+  ship.pair('fin',1,4,{ rotation:[0,0,90] });
+  return ship;
+}
+
 function cirrus() {
   const ship = layout('Cirrus • Antigravity skiff', ['dock','bridge','airlock','tank','chemical']);
   ship.pair('rcs', 1, 0);
@@ -140,4 +152,4 @@ function flagship() {
   return ship;
 }
 
-export const STARTERS = Object.freeze({ tug, station, explorer, cirrus, albatross, dragonfly, condor, blackSwan, ionSwan, carrier, flagship });
+export const STARTERS = Object.freeze({ tug, station, explorer, falcon, cirrus, albatross, dragonfly, condor, blackSwan, ionSwan, carrier, flagship });

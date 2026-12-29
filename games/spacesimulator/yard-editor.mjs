@@ -43,6 +43,7 @@ export function createWorkbench() {
 
   function report(data = draft.report) {
     showReport(data,draft.options.mode,data !== draft.report);
+    el('liftLegend').hidden = !data.wing;
     if (balance) h.overlay(data);
   }
 
@@ -138,7 +139,8 @@ export function createWorkbench() {
       h.setBlueprint(visible);
       drawn = visible;
     }
-    h.placement(!!placing && (!section || !!lifted),lifted);
+    const wing = placing && !section && CATALOG[part.type].pressure ? part : null;
+    h.placement(!!placing && (!section || !!lifted),lifted,wing);
     h.select(draft.selected?.id ?? null,lifted ? null : section);
     el('legend').hidden = inspecting || !balance;
     el('count').textContent = bp.parts.length;

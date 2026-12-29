@@ -115,6 +115,10 @@ export function createDraft(library) {
       const part = this.section?.lifted ? positionSection(pending.offsets,at) : { ...this.part, at };
       try {
         const bp = edit(current(), command(at, mirror));
+        if (!this.section && mirror) {
+          const pair = bp.parts.filter(p => p.side && !current().parts.includes(p));
+          if (pair.length) return { part:pair, report:analyze(bp,options) };
+        }
         return { part, report:analyze(bp, options) };
       } catch (error) {
         return { part, error:error.message };

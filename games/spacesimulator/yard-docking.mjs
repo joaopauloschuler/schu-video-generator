@@ -1,5 +1,6 @@
 import { Euler, MathUtils, Quaternion, Vector3 } from '../../src/vidgen/data/three/three.core.js';
-import { PITCH, forward } from './yard-blueprint.mjs';
+import { wingPoints } from './yard-wings.mjs';
+import { PITCH, forward, orient } from './yard-blueprint.mjs';
 import { impact, pointVelocity, worldDirection, worldPoint } from './yard-flight.mjs';
 import { vehicle } from './yard-engineering.mjs';
 
@@ -62,11 +63,25 @@ function sweep(f, before) {
   if (!hulls.has(bp)) hulls.set(bp, bp.parts.map(part => ({
     id:part.id, at:centre(part).toArray(), radius:part.type === 'dock' ? PITCH/2 : 0.8*part.scale,
   })));
-  return hulls.get(bp).map(block => {
+  const swept = hulls.get(bp).map(block => {
     const start = new Vector3(...worldPoint(before, block.at));
     const delta = new Vector3(...worldPoint(f, block.at)).sub(start);
     return { ...block, body:f, start, delta };
   });
+  // Trace the skin as well as the hardpoint, including during a sweep.
+  for (const part of bp.parts) {
+    if (!part.side || !f.health[part.id]) continue;
+    const origin = centre(part);
+    const samples = pose => wingPoints(part,pose.sweep,1.3*part.scale).map(point =>
+      new Vector3(...orient(part,point)).add(origin).toArray());
+    const end = samples(f), prior = before.sweep===f.sweep ? end : samples(before);
+    for (const [i,at] of end.entries()) {
+      const start = new Vector3(...worldPoint(before,prior[i]));
+      const delta = new Vector3(...worldPoint(f,at)).sub(start);
+      swept.push({ id:part.id, at, radius:.69*part.scale, body:f, start, delta });
+    }
+  }
+  return swept;
 }
 
 // Earliest contact of two moving spheres, even if a fast craft crosses a whole

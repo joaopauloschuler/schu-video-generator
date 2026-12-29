@@ -56,7 +56,7 @@ function attachment(kit, a, b) {
   // Broad pressure tunnels join axial modules. Across arrays and beneath
   // accessories use narrower exposed spars.
   const axial = group => Math.abs(direction.dot(axis.clone().applyQuaternion(group.quaternion))) > .99;
-  const thin = [a,b].some(node =>
+  const thin = [a,b].some(node => CATALOG[node.name].pressure ||
     ['solar','solarThermal','radiator','sail','wing','fin','gear','rcs','contra','reactionWheel','cmg'].includes(node.name));
   const link = kit.get(thin ? 'spar' : axial(a) && axial(b) ? 'joint' : 'brace').clone();
   const radius = Math.min(a.scale.x,b.scale.x);
@@ -76,7 +76,7 @@ function instrument(part, group, kit) {
   const wreck = kit.get('wreck');
   let status = 1, debris, chute, heatLight;
   const shell = group.children[0];
-  const surfaces = spec.group==='Sailplane' ? surfaceMotion(shell) : null;
+  const surfaces = spec.group==='Sailplane' || spec.pressure ? surfaceMotion(shell) : null;
   const rotor = part.type==='contra' ? rotorMotion(shell) : null;
   const wheel = spec.gyroNm && shell.getObjectByName('flywheel');
   const cradle = wheel && shell.getObjectByName('cradle');
@@ -114,7 +114,7 @@ function instrument(part, group, kit) {
         shell.visible = !!status;
         for (const [mesh,skin] of originals) mesh.material = status===.5 ? damageSkin : skin;
       }
-      surfaces?.(controls);
+      surfaces?.(controls,f.sweep);
       if (rotor) {
         const c = f.readings?.contra;
         rotor.update(f.elapsed,c?.intakeKW ? health * c.heatDrawKW / c.intakeKW : 0);
@@ -218,6 +218,7 @@ export function createShip(initial) {
       const section = kit.get(entry.spec.intakeKW ? 'contra' : part.type,canInspect(part.type)).clone();
       section.position.copy(entry.group.position);
       section.scale.copy(entry.group.scale);
+      if (entry.spec.pressure) section.quaternion.copy(entry.group.quaternion);
       if (!entry.spec.intakeKW) fitPanel(section, part);
       inspection.add(section);
       if (entry.spec.intakeKW) demo = rotorMotion(section);
@@ -231,8 +232,9 @@ export function createShip(initial) {
   }
 
   function fitPanel(shell, part) {
-    if (CATALOG[part.type].group !== 'Sailplane') return;
-    shell.scale.x = Math.abs(shell.scale.x) * (part.at[0] < centreline ? -1 : 1);
+    const spec = CATALOG[part.type];
+    if (spec.group !== 'Sailplane' && !spec.pressure) return;
+    shell.scale.x = Math.abs(shell.scale.x) * (part.side ?? (part.at[0] < centreline ? -1 : 1));
   }
 
   function setBlueprint(bp, deployGear = false) {

@@ -101,18 +101,22 @@ export function atmosphere(f, ship, velocity, dt) {
   const course = velocity.clone().normalize();
   const lift = new Vector3();
   for (const body of ship.bodies) {
-    const { b,h,force } = body;
+    const { b,h,force,wing } = body;
     const incidence = course.dot(b.up);
-    const bias = b.part.type === 'wing' ? 0.22 : 0;
-    const coefficient = Math.max(-1.25, Math.min(1.25, bias - 3.5 * incidence));
-    const normal = q * b.liftM2 * h * coefficient;
+    const bias = wing?.bias ?? (b.part.type === 'wing' ? 0.22 : 0);
+    const limit = wing?.maxCL ?? 1.25;
+    const area = (wing?.liftM2 ?? b.liftM2) * h;
+    const drag = wing?.dragM2 ?? b.dragM2;
+    const flow = wing ? Math.max(0,course.dot(b.forward)) : 1;
+    const coefficient = flow*Math.max(-limit, Math.min(limit, bias - (wing?.slope ?? 3.5) * incidence));
+    const normal = q * area * coefficient;
     lift.copy(b.up).addScaledVector(course, -incidence).multiplyScalar(normal);
     const chute = f.chute ? (b.chuteM2 ?? 0) * h : 0;
-    body.drag = q * (b.dragM2 + chute + b.liftM2 * h * 0.07 * coefficient ** 2);
+    body.drag = q * (drag + chute + area * (wing?.induced ?? .07) * coefficient ** 2);
     force.add(lift);
     liftN += lift.length();
     dragN += body.drag;
-    heatKW += b.dragM2 * q * speed * 0.000003;
+    heatKW += drag * q * speed * 0.000003 * (wing?.heating ?? 1);
     if (chute && q > 1600) damage(f, b.id, dt * (q / 1600 - 1));
   }
   // Integrate dv/dt = -k v² over this step. A large canopy on a light

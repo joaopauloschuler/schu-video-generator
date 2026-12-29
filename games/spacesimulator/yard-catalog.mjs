@@ -103,6 +103,24 @@ export const CATALOG = Object.freeze({
   cooler: block('Power', 'Pumped radiator', 280, 1750, { coolingKW: 255, powerKW: 9 }),
 
   wing: block('Atmosphere', 'Swept wing', 155, 275, { liftM2: 9, dragM2: 0.09 }),
+  gliderWing: block('Atmosphere', 'Long glider wing', 205, 1120, {
+    liftM2:33, dragM2:.27, maxLoadN:290000, pressure:[6.2,-.26],
+    bias:.48, maxCL:1.7, slope:5.2, induced:.032, heating:1.1,
+    keywords:'high aspect ratio slow landing',
+    hint:'15 m panel · Low stall speed and low induced drag. Watch root loads in fast turns.',
+  }),
+  deltaWing: block('Atmosphere', 'Delta wing', 495, 1575, {
+    liftM2:43, dragM2:.115, maxLoadN:1250000, pressure:[2.55,1.15],
+    bias:.19, maxCL:.96, slope:2.95, induced:.105, heating:.28,
+    keywords:'fast reentry thermal',
+    hint:'9 m panel · Reinforced roots and heat-resistant edges for fast flight and reentry. Allow extra landing speed.',
+  }),
+  swingWing: block('Atmosphere', 'Swing wing', 375, 1980, {
+    liftM2:30, dragM2:.24, maxLoadN:585000, radiusM:.9, pressure:[4.55,-.04],
+    bias:.42, maxCL:1.48, slope:4.6, induced:.049, heating:.8,
+    keywords:'variable sweep extend retract folding',
+    hint:'10 m panel · Sweep back with H for speed and docking. Extend for takeoff and landing. Keep the arc clear.',
+  }),
   fin: block('Atmosphere', 'Tail fin', 75, 170, { liftM2: 3, dragM2: 0.05 }),
   gear: block('Atmosphere', 'Landing gear', 135, 335, { clearance: 'below', maxLoadN: 460000 }),
   shield: block('Atmosphere', 'Heat shield', 255, 470, { coolingKW: 4, dragM2: 0.38 }),

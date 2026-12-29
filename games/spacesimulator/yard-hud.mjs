@@ -1,4 +1,5 @@
 import { canTestGravity, showTranslation } from './yard-controls.mjs';
+import { sweepAngle } from './yard-wings.mjs';
 import { canHoldVelocity, velocityAim } from './yard-velocity.mjs';
 import { Euler, Quaternion } from '../../src/vidgen/data/three/three.core.js';
 import { CATALOG, PITCH, isSailplane } from './yard-blueprint.mjs';
@@ -104,6 +105,12 @@ function readings(f,report) {
     ['Systems power',percent(systemsPower)],
     ['Thrust',number(r?.thrustN ?? 0)+' N'],
     ['Joint load',percent(r?.loadRatio ?? 0)],
+    ...(report.wing ? [
+      ['Stall · sea level',velocity(report.wing.stallMS)],
+      ['Wing loading',number(report.wing.loading,1)+' kg/m²'],
+      ['Aero lift',force((r?.liftN ?? 0)-(r?.contra?.liftN ?? 0))],
+      ['Drag',force(r?.dragN ?? 0)],
+    ] : []),
     ...Object.entries(report.propellant).map(([kind,kg]) => [kind==='mono' ? 'RCS' : kind, number(kg,2)+' kg']),
   ];
   el('flightReadings').replaceChildren(...rows.flatMap(([name,value]) => [node('dt',name),node('dd',value)]));
@@ -329,6 +336,22 @@ export function createHud(s) {
     el('flightEVA').hidden = air;
     el('flightStage').hidden = !report.stage;
     write('flightStage','Stage '+report.stage);
+    const sweep = el('flightSweep'), readout = el('wingReadout');
+    sweep.hidden = eva || f.sweep===undefined || !!f.ion;
+    if (!sweep.hidden) {
+      sweep.disabled = locked || !report.commandNm || !blueprint.parts.some(p => p.type==='swingWing' && f.health[p.id]);
+      sweep.setAttribute('aria-pressed',!!f.sweepTarget);
+      write('sweepAction',f.sweepTarget ? 'Extend' : 'Sweep');
+    }
+    readout.hidden = eva || !el('flightMap').hidden || !!f.ion ||
+      (sweep.hidden && !(air && report.wing && blueprint.parts.some(p => p.side)));
+    if (!readout.hidden) {
+      write('wingReadout',[
+        !sweep.hidden && ('Sweep '+degrees(sweepAngle(f.sweep))+'°'),
+        air && report.wing && ('Stall '+number(report.wing.stallMS,1)+' m/s at sea level'),
+        air && ('Lift '+force((f.readings?.liftN ?? 0)-(f.readings?.contra?.liftN ?? 0))),
+      ].filter(Boolean).join(' · '));
+    }
     const chute = blueprint.parts.some(p => p.type==='parachute' && f.health[p.id]);
     el('flightChute').hidden = !air || !chute;
     el('flightChute').disabled = f.chute;
