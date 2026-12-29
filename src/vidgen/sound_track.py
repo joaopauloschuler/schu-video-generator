@@ -1,5 +1,6 @@
 """A stereo track that a project's own script fills with sounds at chosen seconds and saves as a WAV file
-(``music: {source: assets/soundtrack.wav, level: file}`` plays it): :class:`SoundTrack` and :func:`band_noise`."""
+(``music: {source: assets/soundtrack.wav, level: file}`` plays it): :class:`SoundTrack`,
+:func:`decode_audio` and :func:`band_noise`."""
 
 from __future__ import annotations
 
@@ -9,6 +10,7 @@ from pathlib import Path
 
 import numpy as np
 
+from vidgen import sfx
 from vidgen.errors import VidgenError
 from vidgen.sfx import RATE, _highpass, _lowpass, stereo, write_wav
 
@@ -75,6 +77,13 @@ class SoundTrack:
         return limit(around, 10 ** (ceiling / 20))[0][margin : margin + length]
 
 
+def decode_audio(path: str | Path) -> np.ndarray:
+    """An audio file as float32 samples at 48 kHz: ``(n,)`` for a mono file, like the package's other mono sounds (so an
+    envelope of ``n`` values multiplies it), ``(n, 2)`` otherwise."""
+    samples = sfx.decode_audio(Path(path))
+    return samples[:, 0] if samples.shape[1] == 1 else samples
+
+
 def band_noise(seconds: float, low: float, high: float, seed: int = 1) -> np.ndarray:
     """Mono noise between ``low`` and ``high`` Hz (12 dB per octave beyond them) with an RMS of 1, to be shaped by an
     envelope. The same ``seed`` gives the same samples. Its end runs on into its start, so it repeats without a click."""
@@ -89,4 +98,4 @@ def band_noise(seconds: float, low: float, high: float, seed: int = 1) -> np.nda
     return noise / np.sqrt(np.mean(noise**2))
 
 
-__all__ = ["SoundTrack", "band_noise"]
+__all__ = ["SoundTrack", "band_noise", "decode_audio"]

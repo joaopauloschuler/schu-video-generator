@@ -214,7 +214,7 @@ track.save(project / "assets" / "soundtrack.wav", ceiling=-1)   # loud moments a
 
 Samples are numpy arrays at 48 kHz (mono, or two columns), `gain` is linear, `db` is in decibels, `pan` goes from -1 to 1
 and `pan=(-0.8, 0.8)` moves across. On a `loop=True` track `at=-0.5` is half a second before the end. `decode_audio(path)`
-reads a recording of yours for the track; a mono one is `(n, 1)`: take `[:, 0]` before multiplying by an envelope.
+reads a recording of yours for the track; a mono one is `(n,)`, a stereo one `(n, 2)` (times `envelope[:, None]`).
 `band_noise` has an RMS of 1, so give it a small gain, and another `seed` for another take. For a few built-in
 effects at beats, `sfx:` needs no script.
 

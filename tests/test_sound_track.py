@@ -184,12 +184,15 @@ def test_a_ceiling_above_full_scale_is_refused(ceiling: float, tmp_path: Path) -
     assert not (tmp_path / "x.wav").exists()
 
 
-def test_a_decoded_file_can_be_put_on_a_track(tmp_path: Path) -> None:
+@pytest.mark.parametrize("shape", [(4800,), (4800, 2)])
+def test_a_decoded_file_has_the_shape_of_a_sound_and_can_be_put_on_a_track(shape: tuple[int, ...], tmp_path: Path) -> None:
     from vidgen.api import decode_audio
 
-    write_wav(tmp_path / "mono.wav", np.full(4800, 0.25))
+    write_wav(tmp_path / "sound.wav", np.full(shape, 0.25))
+    sound = decode_audio(tmp_path / "sound.wav")
+    assert sound.shape == shape and sound.dtype == np.float32
     track = SoundTrack(0.1)
-    track.put(0, decode_audio(tmp_path / "mono.wav"))
+    track.put(0, sound)
     assert np.allclose(track.samples, 0.25, atol=1e-4)
 
 
