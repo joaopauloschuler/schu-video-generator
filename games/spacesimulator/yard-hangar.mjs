@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { PITCH, sockets } from './yard-blueprint.mjs';
-import { bounds, frameCamera, placeBlock } from './yard-spatial.mjs';
+import { bounds, frameCamera, placeBlock, sectionBounds } from './yard-spatial.mjs';
 import { createStudio } from './yard-studio.mjs';
 import { createShip } from './yard-ship.mjs';
 export { canInspect } from './yard-rooms.mjs';
@@ -103,7 +103,7 @@ export function createHangar(canvas, initial, options = {}) {
       const hull = blueprint.parts.map(part => bounds({parts:[part]}));
       if (placing) {
         for (const hint of hints) hull.push(bounds({parts:[{at:hint.at,scale:.48}]}));
-        if (lifted) for (const part of lifted.parts) hull.push(bounds({parts:[part]}));
+        if (lifted) hull.push(...sectionBounds(lifted));
       }
       frameCamera(camera,target,box,undefined,hull);
     }
