@@ -8,7 +8,8 @@ function block(group, name, massKg, price, details = {}) {
     group, name, massKg, price, maxLoadN: 950000, dragM2: 0.16, liftM2: 0,
     fuel: null, fuelKg: 0, thrustN: 0, ispS: 0, rcsN: 0,
     powerKW: 0, outputKW: 0, batteryKWh: 0, heatKW: 0, coolingKW: 0,
-    control: false, crew: 0, payloadKg: 0, clearance: null, ...details,
+    control: false, crew: 0, payloadKg: 0, clearance: null,
+    ...(details.control && { wheelCapacityNms:108000 }), ...details,
   });
 }
 
@@ -55,10 +56,10 @@ export const CATALOG = Object.freeze({
     rcsN: 6500, powerKW: 0.7, heatKW: 0.2, fuel: 'mono', fuelKg: 125, ispS: 245,
   }),
   reactionWheel: block('Command', 'Reaction Wheel', 120, 1050, {
-    gyroNm: 36000, powerKW: 2, heatKW: .8, keywords: 'gyroscope flywheel torque steering attitude',
+    gyroNm: 36000, wheelCapacityNms: 216000, powerKW: 2, heatKW: .8, keywords: 'gyroscope flywheel torque steering attitude',
   }),
   cmg: block('Command', 'Control Moment Gyroscope', 380, 3950, {
-    gyroNm: 144000, powerKW: 12, heatKW: 6, keywords: 'cmg gimbal torque steering attitude',
+    gyroNm: 144000, wheelCapacityNms: 864000, powerKW: 12, heatKW: 6, keywords: 'cmg gimbal torque steering attitude',
   }),
 
   truss: block('Structure', 'Open truss', 80, 95, { maxLoadN: 540000, dragM2: 0.08 }),
@@ -201,7 +202,7 @@ export function stats({ type, scale = 1 }) {
   const spec = CATALOG[type];
   if (scale === 1) return spec;
   const result = { ...spec };
-  for (const key of ['massKg', 'fuelKg', 'batteryKWh', 'thermalKWh', 'payloadKg', 'price']) {
+  for (const key of ['massKg', 'fuelKg', 'batteryKWh', 'thermalKWh', 'wheelCapacityNms', 'payloadKg', 'price']) {
     if (spec[key]) result[key] *= scale ** 3;
   }
   for (const key of ['maxLoadN', 'dragM2', 'liftM2', 'thrustN', 'rcsN', 'gyroNm', 'powerKW', 'outputKW',

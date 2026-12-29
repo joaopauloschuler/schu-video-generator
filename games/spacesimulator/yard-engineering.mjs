@@ -69,6 +69,7 @@ export function vehicle(bp, state, ambient) {
   const report = {
     massKg: 0, dryMassKg: 0, fuelKg: 0, loadKg: 0, payloadKg: 0, crew: 0, cost: 0, stage: 0,
     batteryKWh: 0, outputKW: 0, coolingKW: 0, liftM2: 0, dragM2: 0, rcsN: 0, propellant: {},
+    wheelCapacityNms: 0, wheelMomentumNms: state.wheelMomentumNms?.slice() ?? [0,0,0],
   };
   const demand = { control: 0, cooling: 0, systems: 0, drive: 0, rcs: 0 };
   const usable = {}, tanks = {}, drives = [], engines = [];
@@ -98,6 +99,7 @@ export function vehicle(bp, state, ambient) {
       }
     }
     if (b.control) control += h * b.part.scale ** 2;
+    if (b.wheelCapacityNms) report.wheelCapacityNms += b.wheelCapacityNms * h;
     if (b.gyroNm) report.gyroNm = (report.gyroNm ?? 0) + b.gyroNm * h;
     if (b.solarM2 || b.solarSkinM2) solar = true;
     if (b.thermalKW) thermalKW = (thermalKW ?? 0) + b.thermalKW * h;
@@ -166,6 +168,39 @@ export function vehicle(bp, state, ambient) {
 export function wheelTorque({ commandNm, gyroNm = 0 }, allocation) {
   if (!commandNm) return 0;
   return (commandNm + gyroNm * (allocation?.systems ?? 1)) * (allocation?.control ?? 1);
+}
+
+// Each body axis has signed storage. Positive torque on the hull spins
+// that wheel down, so its travel ends at the negative limit.
+function wheelTravel(capacity, stored, demand) {
+  return Math.max(0,capacity + Math.sign(demand)*stored);
+}
+
+/** Constant hull torque in N·m. Default to holding against full main thrust. */
+export function wheelProjection(report, demandNm = report.torqueNm.map(n => -n), allocation) {
+  const limitNm = wheelTorque(report,allocation);
+  const marginNm = limitNm - Math.hypot(...demandNm);
+  let saturationS = Infinity;
+  demandNm.forEach((demand,i) => {
+    if (!demand) return;
+    const travel = wheelTravel(report.wheelCapacityNms,report.wheelMomentumNms[i],demand);
+    saturationS = Math.min(saturationS,travel/Math.abs(demand));
+  });
+  return { limitNm, marginNm, available:limitNm>0, saturated:saturationS===0, saturationS:marginNm<0 ? 0 : saturationS };
+}
+
+/** Apply the shared electrical torque limit and store the opposite impulse in the rotors. */
+export function driveWheels(f, report, wheelDemandNm, allocation, dt) {
+  const limit = wheelTorque(report,allocation), capacity = report.wheelCapacityNms;
+  const stored = f.wheelMomentumNms;
+  const torque = wheelDemandNm.map((demand,i) => {
+    const travel = wheelTravel(capacity,stored[i],demand);
+    return Math.sign(demand)*Math.min(Math.abs(demand),travel/dt);
+  });
+  const requested = Math.hypot(...torque);
+  const wheelDeliveredNm = requested>limit ? torque.map(n => n*(limit/requested)) : torque;
+  f.wheelMomentumNms = stored.map((n,i) => Math.min(capacity,Math.max(-capacity,n-wheelDeliveredNm[i]*dt)));
+  return { wheelDemandNm, wheelDeliveredNm, wheelDuty:limit ? Math.min(1,requested/limit) : 0 };
 }
 
 /** Resolve body forces, torque and joint reactions from the tips to the root. */
