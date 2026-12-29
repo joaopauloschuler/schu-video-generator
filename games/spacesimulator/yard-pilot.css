@@ -137,6 +137,9 @@
   font-size:12px;
   padding:4px;
 }
+#flightMove:not(.eva) [data-hold]:not([data-hold=KeyR],[data-hold=KeyF]),
+#flightMove.eva #flightTranslate { display:none }
+#flightMove #flightTranslate { grid-area:1/1/3/3 }
 #flightDeck [data-hold] {
   touch-action:none;
   -webkit-touch-callout:none;

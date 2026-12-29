@@ -166,12 +166,17 @@ function demandRate(controls, q) {
 
 // Embedded command wheels and wing surfaces track a requested body rate.
 // Their torque limit leaves an unbalanced drive free to overpower stabilization.
-function turn(q, omega, controls, ship, torque, systems, air) {
+function turn(q, omega, controls, ship, torque, systems, air, glider) {
   const authority = ship.control ? systems.allocation.control *
     (ship.control * 18000 + air.q * ship.report.liftM2 * 2) : 0;
   const momentum = omega.clone().applyMatrix3(ship.inertia);
   const gyro = omega.clone().cross(momentum);
   const desired = demandRate(controls, q);
+  if (glider && controls.assist !== false && !controls.align) {
+    // Fade glide trim in thin air. In space the powered wheels track body rates.
+    const align = glideAttitude(glider,ship,q,controls);
+    desired.lerp(demandRate({align},q),Math.min(1,ship.density/.05));
+  }
   if (controls.assist !== false) {
     desired.sub(omega).multiplyScalar(8).applyMatrix3(ship.inertia).add(gyro).sub(torque);
   } else {
@@ -236,9 +241,6 @@ export function stepFlight(f, controls = {}) {
   const sailplane = f.environment === 'air' && isSailplane(f.blueprint);
   const parked = sailplane && !velocity.lengthSq() && !omega.lengthSq() &&
     f.position[1] <= groundContact(ship,q).height;
-  if (sailplane && !parked && controls.assist !== false && !controls.align) {
-    controls = { ...controls, align:glideAttitude(f,ship,q,controls) };
-  }
   const bodyVelocity = velocity.clone().applyQuaternion(q.clone().conjugate());
   const input = new Vector3(axis(controls.right), axis(controls.up), -axis(controls.forward)).clampLength(0,1);
   if (f.eva) {
@@ -258,7 +260,7 @@ export function stepFlight(f, controls = {}) {
   centre.addScaledVector(velocity, STEP).addScaledVector(accel, STEP * STEP / 2);
   velocity.addScaledVector(accel, STEP);
   if (controls.brake && velocity.lengthSq() < 1e-20) velocity.set(0,0,0);
-  if (!parked) turn(q, omega, controls, ship, forces.torque, systems, air);
+  if (!parked) turn(q, omega, controls, ship, forces.torque, systems, air, sailplane && f);
   f.position = centre.sub(ship.com.clone().applyQuaternion(q)).toArray();
   f.quaternion = q.toArray();
   f.velocity = velocity.toArray();

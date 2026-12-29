@@ -1,13 +1,7 @@
-import { button, el, icon, node, number } from './yard-ui.mjs';
+import { addSteering, showTranslation } from './yard-controls.mjs';
+import { el, icon, number } from './yard-ui.mjs';
 import { DESTINATIONS, shipStatus } from './universe-voyage.mjs';
 import { calendar, crossing, guidance } from './universe-bearing.mjs';
-
-const holds = [
-  ['KeyA','Left'],['KeyW','Fwd'],['KeyR','Up'],
-  ['KeyQ','Bank L'],['ArrowUp','Pitch +','↑'],['KeyE','Bank R'],
-  ['KeyD','Right'],['KeyS','Back'],['KeyF','Down'],
-  ['ArrowLeft','Yaw L','←'],['ArrowDown','Pitch −','↓'],['ArrowRight','Yaw R','→'],
-];
 
 function write(id,value) {
   const tag=el(id);
@@ -19,15 +13,10 @@ export function installPilot(app) {
   for (const element of document.querySelectorAll('[data-icon]')) element.prepend(icon(element.dataset.icon));
   const manual = () => app.mode==='flight' && app.v.player.seated && !app.v.autopilot;
   const live = () => manual() && !app.blocked;
-  const codes = new Set(['KeyB','Equal','Minus']);
-  for (const [code,text,key=code.at(-1)] of holds) {
-    codes.add(code);
-    const pad=button(text,null,null,text+' ('+key+')');
-    pad.prepend(node('kbd',key));
-    pad.dataset.hold=code;
-    el('steering').append(pad);
-  }
+  const codes = new Set(['Equal','Minus','ArrowUp','ArrowDown','ArrowLeft','ArrowRight']);
+  addSteering(el('steering'),true);
   for (const pad of document.querySelectorAll('[data-hold]')) {
+    codes.add(pad.dataset.hold);
     pad.onpointerdown=e => {
       if (e.button || !live()) return;
       pad.setPointerCapture(e.pointerId);
@@ -57,6 +46,7 @@ export function installPilot(app) {
   el('throttle').oninput=e => { if (live()) app.controls.setThrottle(e.target.valueAsNumber/100); };
   el('throttle').onpointerup=e => e.target.blur();
   el('cut').onclick=() => app.controls.cut();
+  el('translate').onclick=() => { app.controls.toggleTranslation(); refresh(); };
   el('assist').onclick=() => { app.controls.assist=!app.controls.assist; refresh(); };
   el('autopilot').onclick=() => {
     if (app.act('autopilot')) app.notice(app.v.autopilot ? 'Autopilot · Holding attitude' : 'Manual flight');
@@ -71,7 +61,7 @@ export function installPilot(app) {
     if (e.defaultPrevented || e.isComposing || e.altKey || e.metaKey || e.ctrlKey ||
         app.panelName || e.target.closest('textarea,select,input,[contenteditable],dialog')) return;
     const actions = { KeyP:'pause', Slash:'help' };
-    if (app.mode==='flight') Object.assign(actions,{Home:'home',KeyX:'cut'});
+    if (app.mode==='flight') Object.assign(actions,{Home:'home',KeyX:'cut',KeyZ:'translate'});
     if (actions[e.code]) {
       e.preventDefault();
       if (!e.repeat) el(actions[e.code]).click();
@@ -99,7 +89,8 @@ export function installPilot(app) {
     write('speed',number(Math.hypot(...f.velocity),2)+' m/s');
     write('heat',Math.round(f.heat*100)+'%');
     el('heat').classList.toggle('danger',f.heat>.85);
-    for (const id of ['assist','brake','cut','throttle','pads']) el(id).disabled=!ready;
+    for (const id of ['assist','brake','cut','throttle','pads','translate']) el(id).disabled=!ready;
+    showTranslation(el('translate'),el('steering'),controls.translate);
     el('autopilot').disabled=!!t || !v.player.seated || !shipStatus(v).helm;
     el('autopilot').setAttribute('aria-pressed',String(pilot));
     el('assist').setAttribute('aria-pressed',String(controls.assist));

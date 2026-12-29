@@ -3,13 +3,13 @@ import { Euler, Quaternion } from '../../src/vidgen/data/three/three.core.js';
 export const RUNWAY_Z = -2100;
 const clamp = (n,limit) => Math.max(-limit, Math.min(limit,n));
 
-/** Aim the control surfaces for a coordinated turn. Gravity supplies the airspeed. */
+/** Trim pitch and follow the flight path without coupling the rudder to bank. Gravity supplies the airspeed. */
 export function glideAttitude(f, ship, q, controls) {
   const { massKg, liftM2, contra } = ship.report;
   const [vx,vy,vz] = f.velocity;
   const horizontal = Math.hypot(vx,vz);
   const attitude = new Euler().setFromQuaternion(q,'YXZ');
-  const roll = clamp((controls.roll ?? 0) + (controls.yaw ?? 0), .3);
+  const roll = clamp(controls.roll ?? 0, .3);
   const pitch = clamp(controls.pitch ?? 0, .3);
   // Unload the wings during a vertical climb. In free flight, trim for
   // CL .45 and lower the nose until the wings can carry the ship.

@@ -1,31 +1,34 @@
-import * as THREE from 'three';
+import * as THREE from '../../src/vidgen/data/three/three.core.js';
 
 const pearl = 0xf9f8ee, silver = 0xb8cdda, ink = 0x102139, steel = 0x44607c;
 const vermilion = 0xfa3822, gold = 0xffb320, teal = 0x00c7bf, blue = 0x234caa;
 const graphite = 0x202832, carbon = 0x10151e, copper = 0xe69556, champagne = 0xffda9a;
 const sides = 48, quarterTurn = Math.PI / 2;
+const circle = Array.from({length:sides},(_,i) => i);
+const fixed = circle.filter(i => i<=16 || i>=32), trailing = circle.slice(16,33);
 
 // Share normals across paint boundaries, then batch the colours in the parts kit.
 // The end caps close every section even when the neighbouring part is removed.
-function loft(b, stations, point, paint, angle = 0) {
+function loft(b, stations, point, paint, angle = 0, profile = circle) {
+  const count = profile.length;
   const vertices = [], faces = new Map();
   function face(color, ...indices) {
     if (!faces.has(color)) faces.set(color, []);
     faces.get(color).push(...indices);
   }
   for (const [i, station] of stations.entries()) {
-    for (let j = 0; j < sides; j++) {
-      vertices.push(...point(station, j * 2 * Math.PI / sides));
+    for (const [j, sample] of profile.entries()) {
+      vertices.push(...point(station, sample * 2 * Math.PI / sides));
       if (i === stations.length - 1) continue;
-      const a = i * sides + j, d = i * sides + (j + 1) % sides;
-      face(paint(station, j), a, d, a + sides, a + sides, d, d + sides);
+      const a = i * count + j, d = i * count + (j + 1) % count;
+      face(paint(station, sample), a, d, a + count, a + count, d, d + count);
     }
   }
   for (const end of [0, stations.length - 1]) {
-    const base = vertices.length / 3, start = end * sides * 3;
-    vertices.push(...vertices.slice(start, start + sides * 3));
+    const base = vertices.length / 3, start = end * count * 3;
+    vertices.push(...vertices.slice(start, start + count * 3));
     const color = paint(stations[end ? end-1 : 0], 0);
-    for (let j = 1; j < sides - 1; j++) {
+    for (let j = 1; j < count - 1; j++) {
       if (end) face(color, base, base + j, base + j + 1);
       else face(color, base, base + j + 1, base + j);
     }
@@ -43,16 +46,51 @@ function loft(b, stations, point, paint, angle = 0) {
 
 // Stations are [span, rise, leading Z, trailing Z, paint, sweep of paint edge].
 // Cosine spacing resolves the round nose of each cambered section.
-function foil(b, stations, angle = 0, leadingEdge) {
-  loft(b, stations, ([x,y,front,back,,skew = 0], a) => {
+function foil(b, stations, angle = 0, leadingEdge, surface) {
+  function point([x,y,front,back,,skew = 0], a) {
     const u = (1 - Math.cos(a)) / 2, chord = back - front;
     const thickness = .16 * Math.sqrt(u) * (1 - u);
     const height = ((angle ? 0 : .065) * u * (1 - u) + (a < Math.PI ? thickness : -thickness)) * chord;
     return [x + skew * u, y + height, front + chord * u];
-  }, ([,,,,color = pearl], j) => {
+  }
+  function paint([,,,,color = pearl], j) {
     if (leadingEdge && (j<3 || j>=46)) return leadingEdge;
     return j === 16 || j === 31 ? steel : color;
-  }, angle);
+  }
+  if (!surface) return loft(b,stations,point,paint,angle);
+  // Split the existing skin at 75% chord. The hinge follows sweep and dihedral.
+  loft(b,stations,point,paint,angle,fixed);
+  const flap = b.section();
+  loft(flap,stations,point,paint,angle,trailing);
+  function hinge(station) {
+    const top = new THREE.Vector3(...point(station,2*Math.PI/3));
+    const bottom = new THREE.Vector3(...point(station,4*Math.PI/3));
+    return top.lerp(bottom,.5).applyAxisAngle(new THREE.Vector3(0,0,1),angle);
+  }
+  const pivot = new THREE.Group(), skin = flap.finish('flap');
+  pivot.name = surface;
+  pivot.position.copy(hinge(stations[0]));
+  pivot.userData.hinge = hinge(stations.at(-1)).sub(pivot.position).normalize().toArray();
+  skin.position.copy(pivot.position).negate();
+  pivot.add(skin);
+  b.extras.add(pivot);
+}
+
+/** Bind once per cloned panel. A mirrored fin needs opposite local rotation. */
+export function surfaceMotion(shell) {
+  const surfaces = shell.children.filter(node => node.userData.hinge).map(node =>
+    ({node, axis:new THREE.Vector3(...node.userData.hinge)}));
+  if (!surfaces.length) return;
+  return ({pitch=0,roll=0,yaw=0}) => {
+    const mirror = Math.sign(shell.scale.x);
+    for (const {node,axis} of surfaces) {
+      // Positive pitch lifts both trailing edges. Right yaw moves both to starboard.
+      const travel = node.name==='aileron' ? -mirror*roll :
+        node.name==='elevator' ? -pitch : node.name==='rudder' ? mirror*yaw :
+        mirror*yaw - Math.sign(axis.x)*pitch;
+      node.quaternion.setFromAxisAngle(axis,THREE.MathUtils.clamp(travel*1.45,-.55,.55));
+    }
+  };
 }
 
 const panels = {
@@ -129,23 +167,23 @@ function tail(b, type) {
       const y = side*.085;
       foil(b, [[0,y,-.8,.44,graphite],[.74,y,-.25,.66,carbon],[1.2,y,.14,.81,copper,.25],
         [1.33,y,.25,.85,champagne,.25],[1.38,y,.29,.86,graphite,.25],
-        [1.85,y,.76,1.02,copper],[2.06,y,1.03,1.09]],side>0 ? .57 : Math.PI-.57,copper);
+        [1.85,y,.76,1.02,copper],[2.06,y,1.03,1.09]],side>0 ? .57 : Math.PI-.57,copper,'ruddervator');
     }
   } else if (type === 'sailV') {
     for (const s of [-1,1]) {
       const y = .085 * s;
       foil(b, [[0,y,-.54,.58,blue],[.85,y,-.05,.66,pearl,.14],
-        [1.1,y,.08,.69,blue,.14],[1.53,y,.31,.77,gold],[1.77,y,.48,.78]],s===1 ? .61 : Math.PI-.61);
+        [1.1,y,.08,.69,blue,.14],[1.53,y,.31,.77,gold],[1.77,y,.48,.78]],s===1 ? .61 : Math.PI-.61,null,'ruddervator');
     }
   } else if (type === 'sailT') {
     foil(b, [[.06,0,-.51,.69],[.77,0,-.04,.75,vermilion,.21],
-      [.89,0,.04,.76,pearl,.21],[1,0,.10,.76,ink,.21],[1.46,0,.34,.78]],quarterTurn);
+      [.89,0,.04,.76,pearl,.21],[1,0,.10,.76,ink,.21],[1.46,0,.34,.78]],quarterTurn,null,'rudder');
     foil(b, [[-1.53,1.42,.44,.75,vermilion],[-1.10,1.42,.33,.76],
-      [0,1.42,.12,.79],[1.10,1.42,.33,.76,vermilion],[1.53,1.42,.44,.75]]);
+      [0,1.42,.12,.79],[1.10,1.42,.33,.76,vermilion],[1.53,1.42,.44,.75]],0,null,'elevator');
   } else {
     foil(b, [[.05,0,-.44,.62,ink],[.64,0,-.023,.66,teal,.16],
-      [.89,0,.14,.67,pearl,.16],[.96,0,.19,.67,teal,.16],[1.16,0,.36,.67]],quarterTurn);
-    foil(b, [[-1,.56,-.08,.47,teal],[-.52,.56,-.08,.47,ink],[.27,.56,.12,.44]]);
+      [.89,0,.14,.67,pearl,.16],[.96,0,.19,.67,teal,.16],[1.16,0,.36,.67]],quarterTurn,null,'rudder');
+    foil(b, [[-1,.56,-.08,.47,teal],[-.52,.56,-.08,.47,ink],[.27,.56,.12,.44]],0,null,'elevator');
   }
 }
 
@@ -156,7 +194,7 @@ const swanWings = ['swanRoot','swanInner','swanMid','swanOuter','swanSweep','swa
 
 function swanWing(b, index, area) {
   const inner = swanSections[index], outer = swanSections[index+1];
-  foil(b,[[-1,...inner,index%2 ? carbon : graphite],[1,...outer]],0,copper);
+  foil(b,[[-1,...inner,index%2 ? carbon : graphite],[1,...outer]],0,copper,index>=4 ? 'aileron' : null);
   const height = (inner[0]+outer[0])/2, edge = (inner[2]+outer[2])/2;
   b.rod(copper,[-1,inner[0],inner[2]],[1,outer[0],outer[2]],.021);
   b.rod(steel,[0,height,edge-.1],[0,height,edge+.09],.055);
@@ -180,7 +218,8 @@ function swanWing(b, index, area) {
 /** Each panel is built once in starboard coordinates. Assembly mirrors the port side. */
 export function airframe(b, type, { gearDepthM:depth, solarM2 }) {
   if (panels[type]) {
-    foil(b, panels[type]);
+    const outer = ['longOuter','swiftPanel','gullOuter'].includes(type);
+    foil(b, panels[type],0,null,outer ? 'aileron' : null);
     if (type === 'swiftRoot') body(b, [[.22,.01,.01,.08],[.69,.113,.121,.07],[1,.109,.115,.07]], ink);
   } else if (swanWings.includes(type)) swanWing(b,swanWings.indexOf(type),solarM2);
   else if (type === 'swanTip') {
@@ -196,6 +235,6 @@ export function airframe(b, type, { gearDepthM:depth, solarM2 }) {
     type==='swanBoom' ? graphite : pearl);
   else if (type === 'sailCap') body(b, [[-1,.20,.206,.026],[-.6,.14,.153,.05],[-.12,.003,.003,.094]]);
   else if (type === 'twinBoom') body(b, [[-1,.109,.115,.07],[1,.10,.11,.076]], ink);
-  else if (type === 'twinBridge') foil(b, [[-1,.56,-.08,.47,teal],[1,.56,-.08,.47]]);
+  else if (type === 'twinBridge') foil(b, [[-1,.56,-.08,.47,teal],[1,.56,-.08,.47]],0,null,'elevator');
   else tail(b, type);
 }

@@ -226,7 +226,7 @@ export function installFlight(yard) {
     else if (flight.sun) s.notice('Systems · Adjust solar thermal panels and sunlight');
     else if (field) s.notice('Adjust Field to change lift · Hover steadies your altitude');
     else s.notice(air ? (winged ? 'Throttle set to 7% · Keep wings level' : 'No wings · Pitch up and add thrust') :
-      'Tap thrusters to move · Open Systems to practice repairs');
+      'Translate (Z) for thrusters · Open Systems to practice repairs');
   }
   function launchTrial(settings) {
     try { trial(yard.bp,{...yard.options,...settings}); }

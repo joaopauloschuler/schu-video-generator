@@ -510,9 +510,9 @@ export function partsKit() {
         else build(b,type);
         const group = b.finish(key);
         group.traverse(node => {
-          // Kit's part metadata can refer to sibling nodes. Only plumes need
-          // runtime data here, all other nodes are static.
-          node.userData = node.userData.plume ? { plume:node.userData.plume } : {};
+          // Drop kit metadata pointing to siblings. Preserve animation data for clones.
+          const {plume, hinge} = node.userData;
+          node.userData = plume ? {plume} : hinge ? {hinge} : {};
           if (node.isMesh && !node.userData.plume) node.geometry.computeBoundingSphere();
         });
         cache.set(key,group);

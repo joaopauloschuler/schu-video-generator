@@ -28,7 +28,7 @@ Select a settlement in **Genesis**. Under **Station & elevator**, build the **Sp
 
 ### Flight and settlement controls
 
-- **Fly and explore.** Follow the amber objective. Use **Steer** or **WASD** and **R/F** for thrusters, arrows to turn and **B** to brake. **P** pauses and **?** opens the guide. **Aboard** engages autopilot. Drag to look, push off with **G** or use **Rooms** to reach a gravity ring or hatch. **Crew** handles alarms, repairs and spacewalks.
+- **Fly and explore.** Follow the amber objective. Choose **Steer** or use **W/S** for nose down/up, **A/D** to bank and **Q/E** to yaw. **Translate (Z)** switches **WASD** to thrusters. **R/F** move up/down and **B** brakes. **P** pauses and **?** opens the guide. **Aboard** engages autopilot. Drag to look, push off with **G** or use **Rooms** to reach a gravity ring or hatch. **Crew** handles alarms, repairs and spacewalks.
 - **Settle Proxima b.** Build an orbital factory on Mars. Advance a year, then embark 12 settlers and their landing kit. At Proxima b, found a settlement, build another factory and advance three years for supplies. Build a radio observatory and check **Radio** for a pattern. Use **Freight** for recurring shipments. A fission plant and climate array can turn decades of fuel and components into a new landscape.
 
 **Voyage** lets you start with a Shipyard draft or saved design. One voyage autosaves in this browser when storage is available. **Replace voyage** clears its colonies and journal but keeps Shipyard designs, fleet and missions. Time stops when you leave.
@@ -39,11 +39,13 @@ The game compresses altitude and travel time. **Skip crossing** still advances t
 
 Choose **Missions → Shipyard** or [open the hangar](shipyard.html). Pick a starter in **Library**. Drag blocks onto cyan sockets or choose a part, then tap a socket. **Edit** lets you rotate, resize, mirror, move or inspect a block. Keep up to 256 blocks connected by faces to a command root. **Save** keeps a design on this device. **Library** also imports and exports JSON blueprints.
 
+**Steer.** Tap for fine control or hold to turn faster. **W/S** move the elevator for nose down/up, **A/D** move the ailerons to bank and **Q/E** move the rudder to yaw. Arrows also control pitch and yaw. For docking, toggle **Translate (Z)** to move with **WASD** and **R/F**. EVA always uses these movement keys.
+
 **Try antigravity.** Choose **Library → Cirrus → Test flight** for an air trial or fit a **Contraentropic Device** under **Parts → Power**. Its fictional Searl-inspired rollers draw heat from the air to generate electricity and antigravity. Adjust **Field** with **[** and **]** or use **Hover** (**G**). Cold or thin air reduces output. In vacuum, bring an external heat source.
 
 **Missions → Silent Flight** teaches the field controls. Fly your sailplane or borrow one, pass through both rings with the field off and land between the amber lines. Choose **Auto-fly** for a demonstration.
 
-**Fly a sailplane.** Choose **Albatross**, **Dragonfly** or **Condor** in **Library**, then **Test flight**. Tap **Rise** (**R**) on Runway 36. At 65 m choose **Hover** (**G**) and let the climb settle. Tap **Glide** (**X**) to switch off the field. Leave **Assist** on as the nose dips to build airspeed. Hold **Q** or **E** to bank, then release to level the wings for landing. For a straight runway landing, leave the controls centered.
+**Fly a sailplane.** Choose **Albatross**, **Dragonfly** or **Condor** in **Library**, then **Test flight**. Tap **Rise** (**R**) on Runway 36. At 65 m choose **Hover** (**G**) and let the climb settle. Tap **Glide** (**X**) to switch off the field. Leave **Assist** on as the nose dips to build airspeed. Hold **A** or **D** to bank, then release to level the wings for landing. For a straight runway landing, leave the controls centered.
 
 **Take Black Swan to space.** Open **Library → Black Swan** and choose **Test flight**. Press **R** once. Two concealed devices draw heat from air, then from the black collectors that extend behind the wings. Keep them tracking the Sun at 1 AU. Press **G** near 148 km to coast up to a hover around 200 km. For a quick start choose **Engineering → Hover at 200 km**. This is a stationary hover. **X** switches off lift and gravity pulls you down. A full 2 kWh keel reserve keeps you hovering for about four minutes in eclipse.
 
@@ -59,7 +61,7 @@ Use **Time warp** to change pace and **P** to pause or resume. **Cut** (**X**) s
 
 **Field** controls how much heat the device takes from air, then sunlight, then thermal reactors, then stored heat. It converts 40% to electricity. Lift always opposes local gravity and vanishes in zero gravity. In the freely falling orbital yard, field lift accelerates the ship away from Earth. Set Field to zero to coast.
 
-Choose **Orbit** or **Air trial** under Engineering. **Creative** lets you launch with warnings. **Engineering** checks the 65,000-credit budget, power, fuel and joint loads. Both simulate off-center thrust, fuel use, heat and damage. Try **Test flight** with Kite in orbit or Swift in air. Tap **W** to thrust forward, **B** to brake and **P** to pause. The highest numbered stage drops first. In orbit, use **Systems → Simulate impact**, start **EVA**, approach within 2.4 m and choose **Repair**. Hold **Reel in** to board.
+Choose **Orbit** or **Air trial** under Engineering. **Creative** lets you launch with warnings. **Engineering** checks the 65,000-credit budget, power, fuel and joint loads. Both simulate off-center thrust, fuel use, heat and damage. Try **Test flight** with Kite in orbit or Swift in air. In **Translate** mode, tap **W** to thrust forward. **B** brakes and **P** pauses. The highest numbered stage drops first. In orbit, use **Systems → Simulate impact**, start **EVA**, approach within 2.4 m and choose **Repair**. Hold **Reel in** to board.
 
 **Fleet → Commission** keeps the ship and its flight progress on this device. Try **Station approach**, brake below 0.55 m/s as the ports align or use **Auto-dock**. Repair and refuel at a station with an arm, undock or permanently weld the ships together. To rebuild a free orbital ship, choose **Refit in editor**, then return to **Fleet → Apply refit**. **Loaded carrier** starts with a tug ready to launch.
 

@@ -32,7 +32,7 @@ function hint(course,auto,paused) {
   if (flight.eva) return 'Board to steer. The ship is coasting.';
   if (!info.accel) return 'RCS unavailable. Check fuel, controls and damage.';
   if (auto) return 'Auto-fly uses RCS fuel. Move or turn to take control.';
-  if (paused) return 'Resume to fly manually or choose Auto-fly.';
+  if (paused) return 'Resume and select Translate (Z) for thrusters, or choose Auto-fly.';
   if (info.angle>CAPTURE.angleDeg) return 'Restore the starting attitude or use Auto-fly to realign.';
   const {gate,offset,radius,drift,closing,target,stopping} = info;
   const miss = coastProjection(target).offset>radius;

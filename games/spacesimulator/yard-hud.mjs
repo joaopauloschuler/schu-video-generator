@@ -1,3 +1,4 @@
+import { showTranslation } from './yard-controls.mjs';
 import { Euler, Quaternion } from '../../src/vidgen/data/three/three.core.js';
 import { CATALOG, PITCH, isSailplane } from './yard-blueprint.mjs';
 import { REACH, evaDistance, inspectFlight, worldDirection } from './yard-flight.mjs';
@@ -154,7 +155,7 @@ function sailplaneHint(f,assist) {
   if (f.field) return 'Rise (R) · Hover (G) · Glide (X)';
   if (!assist) return 'Manual · Enable Assist for glide trim';
   if (speed < 22) return 'Field off · Building airspeed';
-  return height < 12 ? 'Keep wings level for touchdown' : 'Gliding · Bank with Q / E · Release to level';
+  return height < 12 ? 'Keep wings level for touchdown' : 'Gliding · Bank with A / D · Release to level';
 }
 
 function targets(f,selected) {
@@ -244,6 +245,9 @@ export function createHud(s) {
     }
     el('flightEngine').hidden = el('flightTurn').hidden = eva;
     el('flightSuit').hidden = el('flightTether').hidden = !eva;
+    el('flightMove').classList.toggle('eva',eva);
+    el('flightTranslate').disabled = s.paused || (!report.rcsN && !s.controls.translate);
+    showTranslation(el('flightTranslate'),el('flightTurn'),s.controls.translate);
     el('flightAssist').setAttribute('aria-pressed',s.controls.assist);
     el('flightEVA').hidden = air;
     el('flightStage').hidden = !report.stage;
@@ -255,7 +259,8 @@ export function createHud(s) {
     for (const pad of pads) {
       const code = pad.dataset.hold;
       pad.classList.toggle('firing',s.controls.active(code));
-      pad.disabled = s.paused || (!eva && !report.rcsN && (pad.parentElement===el('flightMove') || code==='KeyB'));
+      pad.disabled = s.paused || (!eva && !report.rcsN && (pad.parentElement===el('flightMove') || code==='KeyB' ||
+        (s.controls.translate && pad.dataset.translate)));
     }
     if (eva) suit(f,part);
     if (!el('flightSystems').hidden) {

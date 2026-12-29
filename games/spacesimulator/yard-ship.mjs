@@ -3,6 +3,7 @@ import { flicker } from 'vidgen/space-craft';
 import { CATALOG, links, stats } from './yard-blueprint.mjs';
 import { centrelineX, placeBlock } from './yard-spatial.mjs';
 import { partsKit } from './yard-parts.mjs';
+import { surfaceMotion } from './yard-sailplane.mjs';
 import { rotorMotion } from './yard-rotor.mjs';
 import { SUN_DIRECTION } from './yard-solar.mjs';
 import { canInspect } from './yard-rooms.mjs';
@@ -71,6 +72,7 @@ function instrument(part, group, kit) {
   const wreck = kit.get('wreck');
   let status = 1, debris, chute, heatLight;
   const shell = group.children[0];
+  const surfaces = spec.group==='Sailplane' ? surfaceMotion(shell) : null;
   const rotor = part.type==='contra' ? rotorMotion(shell) : null;
   const blanket = spec.solarM2 && shell.getObjectByName('blanket');
   const pivot = blanket || (spec.solarM2 && shell.getObjectByName('gimbal'));
@@ -92,7 +94,7 @@ function instrument(part, group, kit) {
   });
   return {
     part, group, spec,
-    update(f, damageSkin, fraction, force) {
+    update(f, damageSkin, fraction, force, controls) {
       const health = f.health[part.id];
       const now = !health ? 0 : health < .999 ? .5 : 1;
       if (now !== status) {
@@ -105,6 +107,7 @@ function instrument(part, group, kit) {
         shell.visible = !!status;
         for (const [mesh,skin] of originals) mesh.material = status===.5 ? damageSkin : skin;
       }
+      surfaces?.(controls);
       if (rotor) {
         const c = f.readings?.contra;
         rotor.update(f.elapsed,c?.intakeKW ? health * c.heatDrawKW / c.intakeKW : 0);
@@ -272,7 +275,7 @@ export function createShip(initial) {
     const burn = thrust ? (f.readings?.thrustN??0)/thrust : 0;
     const puff = rcs ? (f.readings?.rcsN??0)/rcs : 0;
     for (const item of state.values()) {
-      item.update(f,damaged,ready(item.spec) ? item.spec.rcsN ? puff : burn : 0,force);
+      item.update(f,damaged,ready(item.spec) ? item.spec.rcsN ? puff : burn : 0,force,controls);
     }
     light.intensity = f.health[blueprint.root] * (.52+.08*Math.sin(f.elapsed*3));
   }

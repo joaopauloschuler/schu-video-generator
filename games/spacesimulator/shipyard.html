@@ -276,7 +276,9 @@
           </div>
           <div id="fieldReadout"><span id="fieldAir"></span><b id="fieldPower"></b><b id="fieldLift"></b></div>
         </div>
-        <div class="flight-pad" id="flightMove"></div>
+        <div class="flight-pad" id="flightMove">
+          <button id="flightTranslate" title="Switch WASD between steering and thrusters (Z)"><kbd>Z</kbd>Translate</button>
+        </div>
         <div class="ion-only row" id="ionPlan">
           <svg id="ionDial" viewBox="0 0 48 48" aria-hidden="true">
             <circle cx="24" cy="24" r="13" fill="#194a68"/>
@@ -396,25 +398,25 @@
       <h2 id="pilotGuideTitle" data-icon="help">Flight controls</h2>
       <button data-close data-icon="close" aria-label="Close flight controls"></button>
     </div>
-    <p>Hold a flight button or key. The thrusters move you along the ship’s axes. Release to coast. Assist damps rotation.</p>
+    <p>Tap for a small correction or hold to turn faster. Assist damps rotation when you release.</p>
     <dl>
-      <dt>Forward · back</dt><dd>W · S</dd>
-      <dt>Left · right</dt><dd>A · D</dd>
-      <dt>Up · down</dt><dd>R · F</dd>
-      <dt>Pitch · turn</dt><dd>↑ ↓ · ← →</dd>
-      <dt>Bank left · right</dt><dd>Q · E</dd>
+      <dt>Elevator · nose down / up</dt><dd>W / S or ↓ / ↑</dd>
+      <dt>Ailerons · bank left / right</dt><dd>A / D</dd>
+      <dt>Rudder · yaw left / right</dt><dd>Q / E or ← / →</dd>
+      <dt>Translate · toggle thrusters</dt><dd>Z</dd>
+      <dt>Thrust up · down</dt><dd>R · F</dd>
       <dt>Throttle · cut · brake</dt><dd>+ − · X · B</dd>
       <dt>Camera · pause</dt><dd>V · P</dd>
     </dl>
     <p>Black Swan starts on Runway 36. Press R to rise and G to brake into hover. Press X to glide in air or fall in space. In Systems, track the Sun with the wing panels to keep climbing as the air thins.</p>
-    <p>In orbit, start with short thruster taps. Brake cuts the main engines and uses RCS fuel to stop drift. Orbit camera supports drag and pinch.</p>
+    <p>For docking, choose Translate (Z). W/S thrust forward or back, A/D left or right. Tap to move, then coast. Press Z again to steer. Brake cuts the main engines and uses RCS fuel to stop drift. Orbit camera supports drag and pinch.</p>
     <p>In orbital trials, Resume starts manual flight. Guide the docking port through the lit gates. Use Brake to stop before the next target, or choose Auto-fly in Course. A flight input cancels Auto-fly.</p>
-    <p>For docking, commission two ships with ports in Fleet. Select a target and approach. Tap forward for a nose port, then brake below 0.55 m/s. The collars capture when aligned. Auto-dock uses your RCS fuel. Any flight input returns manual control.</p>
+    <p>In Fleet, commission two ships with ports. Select a target and approach. Tap forward for a nose port, then brake below 0.55 m/s. The collars capture when aligned. Auto-dock uses your RCS fuel. Any flight input returns manual control.</p>
     <p>In air, try the winged explorer near 7% throttle. Land level on gear below 115 m/s with less than 4 m/s of descent. Open parachutes below 50 m/s.</p>
-    <p>On Runway 36, tap Rise (R). At 65 m, choose Hover (G), then Glide (X). Leave Assist on to lower the nose and build airspeed with the field off. Hold Q or E to bank, then release to level the wings before landing.</p>
+    <p>On Runway 36, tap Rise (R). At 65 m, choose Hover (G), then Glide (X). Leave Assist on to lower the nose and build airspeed with the field off. Hold A or D to bank, then release to level the wings before landing.</p>
     <p>Try Cirrus in Air trial. Its fictional Contraentropic Devices harvest heat from the air. Adjust Field with [ and ] or choose Hover (G) to steady your altitude. Above 100% of weight the field lifts you. Thin air limits intake. In vacuum, add solar thermal panels or a Nuclear Thermal Reactor. In Systems, track the Sun or adjust reactor output. Unused reactor heat warms the hull. In orbit, the field always pushes away from Earth.</p>
     <p>A Thermal Battery stores surplus sunlight and reactor heat. Lower Field to charge it. In Systems, choose Hold charge to save heat for an eclipse.</p>
-    <p>Tap a block or open Systems to inspect damage and change power priority. In an orbital test, simulate an impact, then choose EVA. Move within 2.4 m of the block to repair. Board near the hatch or hold Reel in (T).</p>
+    <p>Tap a block or open Systems to inspect damage and change power priority. In an orbital test, simulate an impact, then choose EVA. Move with WASD and R/F. Get within 2.4 m of the block to repair. Board near the hatch or hold Reel in (T).</p>
   </dialog>
 
   <dialog id="blueprints" aria-labelledby="libraryTitle">

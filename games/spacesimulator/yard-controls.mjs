@@ -2,49 +2,102 @@ import { isSailplane } from './yard-blueprint.mjs';
 import { STEP } from './yard-flight.mjs';
 import { button, el, node } from './yard-ui.mjs';
 
-const move = [
-  ['KeyA','Left'], ['KeyW','Fwd','Forward'], ['KeyR','Up'],
+const movement = [
+  ['KeyA','Left'], ['KeyW','Fwd'], ['KeyR','Up'],
   ['KeyD','Right'], ['KeyS','Back'], ['KeyF','Down'],
 ];
-const turn = [
-  ['KeyQ','Bank L','Bank left'], ['ArrowUp','Pitch +','Pitch up','↑'], ['KeyE','Bank R','Bank right'],
-  ['ArrowLeft','Yaw L','Yaw left','←'], ['ArrowDown','Pitch −','Pitch down','↓'], ['ArrowRight','Yaw R','Yaw right','→'],
+const steering = [
+  ['KeyQ','Yaw L'], ['KeyW','Nose ↓','Fwd'], ['KeyE','Yaw R'],
+  ['KeyA','Bank L','Left'], ['KeyS','Nose ↑','Back'], ['KeyD','Bank R','Right'],
 ];
-const codes = new Set([...move,...turn].map(([code]) => code).concat('KeyB','KeyT','Equal','Minus'));
+const codes = new Set([...movement,...steering].map(([code]) => code).concat(
+  'ArrowUp','ArrowDown','ArrowLeft','ArrowRight','KeyB','KeyT','Equal','Minus'));
+
+function addPad(container, [code,label,translation]) {
+  const key = code.at(-1);
+  const pad = button(label,null,null,label+' ('+key+')');
+  pad.dataset.hold = code;
+  if (translation) {
+    pad.dataset.steer = label;
+    pad.dataset.translate = translation;
+  }
+  pad.prepend(node('kbd',key));
+  container.append(pad);
+}
+
+/** Both cockpits use the same six flight keys. Universe puts R/F on the same pad. */
+export function addSteering(container, vertical=false) {
+  steering.forEach((entry,index) => {
+    addPad(container,entry);
+    if (vertical && index%3===2) addPad(container,movement[index]);
+  });
+}
+
+export function showTranslation(toggle,container,translate) {
+  if (toggle.getAttribute('aria-pressed')===String(translate)) return;
+  toggle.setAttribute('aria-pressed',translate);
+  for (const pad of container.querySelectorAll('[data-steer]')) {
+    const text = translate ? pad.dataset.translate : pad.dataset.steer;
+    pad.lastChild.textContent = text;
+    pad.title = text+' ('+pad.dataset.hold.at(-1)+')';
+    pad.setAttribute('aria-label',pad.title);
+  }
+}
+
+// A short tap moves a fraction of the stick. Centre faster than full travel.
+function deflect(value,target) {
+  const delta = STEP / (value*target>0 || !value ? .28 : .09);
+  return value + Math.max(-delta,Math.min(delta,target-value));
+}
 
 /** Sample key and pointer holds at the fixed simulation rate. A quick tap gets a short pulse. */
 export function pilotControls(f, step, commands) {
   const held = new Map(), pulses = new Map();
-  let remainder = 0, previous, throttle = 0;
+  let remainder = 0, previous, throttle = 0, translate = false;
+  let pitch = 0, roll = 0, yaw = 0;
   const active = code => pulses.has(code) || [...held.values()].includes(code);
   const axis = (plus,minus) => active(plus) - active(minus);
+  const gliding = () => f.environment==='air' && isSailplane(f.blueprint);
   function setThrottle(value) {
-    throttle = f.eva || f.ion?.coast || (f.environment==='air' && isSailplane(f.blueprint)) ? 0 : Math.max(0, Math.min(1, value));
+    throttle = f.eva || f.ion?.coast || gliding() ? 0 : Math.max(0, Math.min(1, value));
+  }
+  function forget(code) {
+    pulses.delete(code);
+    for (const [source,key] of held) if (key===code) held.delete(source);
   }
   function clear() {
+    pitch = roll = yaw = 0;
     held.clear();
     pulses.clear();
     previous = undefined;
     remainder = 0;
   }
-  function shipInput() {
-    const rate = f.environment==='air' ? .3 : .75;
+  function shipInput(piloting) {
+    const move = !piloting || f.eva || controls.translate;
     const input = {
-      right:axis('KeyD','KeyA'), forward:axis('KeyW','KeyS'), up:axis('KeyR','KeyF'),
+      right:move ? axis('KeyD','KeyA') : 0,
+      forward:move ? axis('KeyW','KeyS') : 0,
+      up:axis('KeyR','KeyF'),
     };
-    if (f.eva) input.reel = active('KeyT');
-    else {
-      input.brake = active('KeyB');
-      setThrottle(input.brake ? 0 : throttle + axis('Equal','Minus') * STEP * .25);
-      Object.assign(input,{
-        pitch:rate * axis('ArrowUp','ArrowDown'), yaw:rate * axis('ArrowRight','ArrowLeft'),
-        roll:rate * axis('KeyE','KeyQ'), throttle, assist:controls.assist,
-      });
+    if (f.eva) return { ...input, reel:active('KeyT') };
+    const rate = f.environment==='air' ? .3 : .75;
+    input.brake = active('KeyB');
+    setThrottle(input.brake ? 0 : throttle + axis('Equal','Minus') * STEP * .25);
+    if (piloting) {
+      pitch = deflect(pitch, (active('ArrowUp') || (!move && active('KeyS'))) -
+        (active('ArrowDown') || (!move && active('KeyW'))));
+      yaw = deflect(yaw, (active('ArrowRight') || active('KeyE')) - (active('ArrowLeft') || active('KeyQ')));
+      roll = deflect(roll, move ? 0 : axis('KeyD','KeyA'));
+    } else {
+      // Universe walk, survey and vehicle modes consume immediate direction inputs.
+      pitch = axis('ArrowUp','ArrowDown');
+      yaw = axis('ArrowRight','ArrowLeft');
+      roll = axis('KeyE','KeyQ');
     }
-    return input;
+    return { ...input, pitch:rate*pitch, yaw:rate*yaw, roll:rate*roll, throttle, assist:controls.assist };
   }
-  function tick() {
-    const input = commands ? commands.read(active) : shipInput();
+  function tick(piloting) {
+    const input = commands ? commands.read(active) : shipInput(piloting);
     for (const [code,seconds] of pulses) {
       if (seconds <= STEP) pulses.delete(code);
       else pulses.set(code, seconds - STEP);
@@ -53,12 +106,19 @@ export function pilotControls(f, step, commands) {
   }
   const controls = {
     clear, active, setThrottle, assist:true,
+    get translate() { return translate && !gliding(); },
+    toggleTranslation() {
+      if (commands || f.eva || f.ion || gliding()) return;
+      translate = !translate;
+      // A held key or queued tap must never fire a thruster on switching modes.
+      for (const code of ['KeyW','KeyA','KeyS','KeyD']) forget(code);
+      pitch = roll = 0;
+    },
     get throttle() { return throttle; },
     cut() {
       throttle = 0;
       // Require a fresh throttle command after cutoff, even between ticks.
-      pulses.delete('Equal');
-      for (const [source,code] of held) if (code==='Equal') held.delete(source);
+      forget('Equal');
     },
     press(source,code) {
       if (f.ion && (f.ion.auto || (code!=='Equal' && code!=='Minus'))) return;
@@ -73,12 +133,12 @@ export function pilotControls(f, step, commands) {
       pulses.set(code, source === null ? .12 : .05);
     },
     release(source) { held.delete(source); },
-    advance(now) {
+    advance(now,piloting=true) {
       remainder += Math.max(0, Math.min(.125, (now - (previous ?? now)) / 1000));
       previous = now;
       while (remainder >= STEP) {
         remainder -= STEP;
-        tick();
+        tick(piloting);
         // A callback may clear the clock on docking, pause or boarding.
         if (f.result) clear();
       }
@@ -89,14 +149,9 @@ export function pilotControls(f, step, commands) {
 
 /** Bind the shared, persistent controls once. Each session supplies a new flight clock. */
 export function bindPilotControls(canvas, current) {
-  for (const [id,layout] of [['flightMove',move],['flightTurn',turn]]) {
-    for (const [code,label,description=label,key=code.at(-1)] of layout) {
-      const pad = button(label,null,null,description+' ('+key+')');
-      pad.dataset.hold = code;
-      pad.prepend(node('kbd',key));
-      el(id).append(pad);
-    }
-  }
+  for (const entry of movement) addPad(el('flightMove'),entry);
+  addSteering(el('flightTurn'));
+  el('flightTranslate').onclick = () => current()?.controls.toggleTranslation();
 
   function press(source,code) {
     const s = current();
@@ -144,7 +199,7 @@ export function bindPilotControls(canvas, current) {
         return;
       }
     }
-    const action = { KeyP:'flightPause', KeyX:'flightCut' }[e.code];
+    const action = { KeyP:'flightPause', KeyX:'flightCut', KeyZ:'flightTranslate' }[e.code];
     if (!codes.has(e.code) && !action && e.code!=='KeyV') return;
     e.preventDefault();
     if (e.repeat) return;

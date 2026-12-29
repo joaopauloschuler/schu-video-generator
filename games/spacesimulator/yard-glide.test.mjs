@@ -100,7 +100,7 @@ test('going directly from climb to glide keeps the heading and accepts a manual 
   fly(f,9,{field:0});
   assert.ok(f.velocity[2]<-25 && Math.abs(f.velocity[0])<.1);
   const pilot = pilotControls(f,controls=>stepFlight(f,controls));
-  pilot.press(1,'KeyE');
+  pilot.press(1,'KeyD');
   pilot.press(2,'Equal');
   for (let t=0;t<=2000;t+=100) pilot.advance(t);
   assert.equal(pilot.throttle,0);
@@ -118,4 +118,31 @@ test('lifting a heavy refit needs enough field capacity and a low drop damages t
   fly(f,2);
   assert.equal(f.result,'Crashed');
   assert.ok(Object.values(f.health).some(h=>h<1));
+});
+
+test('assisted rudder changes heading without commanding bank', () => {
+  const f = createFlight(starter('condor'),{position:[0,500,0],velocity:[0,0,-30]});
+  const pilot = pilotControls(f,input => stepFlight(f,input));
+  pilot.toggleTranslation();
+  assert.equal(pilot.translate,false);
+  pilot.press(1,'KeyE');
+  for (let t=0;t<=1000;t+=100) pilot.advance(t);
+  assert.ok(f.quaternion[1]<-.03 && Math.abs(f.quaternion[2])<.01);
+});
+
+test('thin air removes aerodynamic torque while powered attitude control remains', () => {
+  const spin = altitude => {
+    const f = createFlight(starter('blackSwan'),{position:[0,altitude,0],velocity:[0,0,-30]});
+    stepFlight(f,{roll:.3,assist:false});
+    return -f.omega[2];
+  };
+  const thin = spin(200000);
+  assert.ok(thin>0 && thin<spin(300));
+  const f = createFlight(starter('blackSwan'),{position:[0,200000,0],field:'hover'});
+  fly(f,.5,{roll:.3,pitch:.2});
+  assert.ok(f.quaternion[2]<0 && f.quaternion[0]>0);
+  assert.ok(Math.hypot(...f.velocity)<1e-10);
+  fly(f,.5,{field:0});
+  assert.ok(f.velocity[1]<-4 && Math.hypot(f.velocity[0],f.velocity[2])<1e-6);
+  assert.ok(f.quaternion[0]>0 && f.quaternion[2]<0);
 });
