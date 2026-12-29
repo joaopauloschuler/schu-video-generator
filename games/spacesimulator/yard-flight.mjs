@@ -3,6 +3,7 @@ import { STEP } from './flight.mjs';
 import { EARTH_RADIUS, ION_ALTITUDE, ION_SPEED, earthEnvironment, stepEarth } from './yard-earth.mjs';
 import { groundContact, placeOnGround, siteEnvironment, supportLaunch } from './yard-launch.mjs';
 import { RUNWAY_Z, glideAttitude } from './yard-glide.mjs';
+import { canHoldVelocity, velocityAim } from './yard-velocity.mjs';
 import { isSailplane, stats, validateBlueprint } from './yard-blueprint.mjs';
 import { analyze, checkLoads, resolveForces, vehicle } from './yard-engineering.mjs';
 import { atmosphere, PRIORITIES, runSystems, stress } from './yard-systems.mjs';
@@ -194,7 +195,7 @@ function demandRate(controls, q) {
 
 // Embedded command wheels and wing surfaces track a requested body rate.
 // Their torque limit leaves an unbalanced drive free to overpower stabilization.
-function turn(q, omega, controls, ship, torque, systems, air, glider) {
+function turn(q, omega, controls, ship, torque, systems, air, glider, dt) {
   const authority = ship.control ? systems.allocation.control *
     (ship.control * 18000 + air.q * ship.report.liftM2 * 2) : 0;
   const momentum = omega.clone().applyMatrix3(ship.inertia);
@@ -212,10 +213,10 @@ function turn(q, omega, controls, ship, torque, systems, air, glider) {
   }
   torque.add(desired.clampLength(0, authority));
   const acceleration = torque.sub(gyro).applyMatrix3(ship.inertia.clone().invert());
-  omega.addScaledVector(acceleration, STEP).clampLength(0, 3);
+  omega.addScaledVector(acceleration, dt).clampLength(0, 3);
   if (omega.lengthSq() < 1e-20) omega.set(0,0,0);
   if (omega.lengthSq()) {
-    const delta = new Quaternion().setFromAxisAngle(omega.clone().normalize(), omega.length() * STEP);
+    const delta = new Quaternion().setFromAxisAngle(omega.clone().normalize(), omega.length() * dt);
     q.multiply(delta).normalize();
   }
 }
@@ -242,8 +243,10 @@ function touchdown(f, ship, q, parked) {
 
 export function canCoast(f,controls={}) {
   return !!f.site && !f.eva && !f.result && !f.grounded && f.environment==='orbit' &&
-    !f.omega.some(Boolean) && !['align','pitch','roll','yaw','up','right','forward','throttle','brake','torqueNm','acceleration']
-      .some(key => controls[key]);
+    !['align','pitch','roll','yaw','up','right','forward','throttle','brake','torqueNm','acceleration']
+      .some(key => controls[key]) &&
+    (controls.velocityHold ? controls.assist!==false && canHoldVelocity(f) && velocityAim(f,controls.velocityHold).aligned :
+      !f.omega.some(Boolean));
 }
 
 /** Advance one fixed STEP or up to one second of unpowered coast.
@@ -303,7 +306,16 @@ export function stepFlight(f, controls = {}, dt = STEP) {
       velocity.addScaledVector(accel, STEP);
     }
     if (controls.brake && velocity.lengthSq() < 1e-20) velocity.set(0,0,0);
-    if (!parked && !supported) turn(q, omega, controls, ship, forces.torque, systems, air, sailplane && f);
+    if (!parked && !supported) {
+      const hold = controls.velocityHold && controls.assist!==false && canHoldVelocity(f);
+      if (hold) controls = {...controls,align:velocityAim(f,controls.velocityHold).align};
+      // Keep the wheel controller stable while tracking a slowly changing coast direction.
+      const count = hold ? Math.ceil(dt/.05) : 1;
+      for (let i=0;i<count;i++) {
+        const torque = count===1 ? forces.torque : forces.torque.clone();
+        turn(q, omega, controls, ship, torque, systems, air, sailplane && f, hold ? dt/count : STEP);
+      }
+    }
     f.position = centre.sub(ship.com.clone().applyQuaternion(q)).toArray();
     f.quaternion = q.toArray();
     f.velocity = velocity.toArray();

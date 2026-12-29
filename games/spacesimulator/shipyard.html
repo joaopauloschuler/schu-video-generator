@@ -348,6 +348,11 @@
             <button class="ion-only" id="ionFull">Full</button>
             <button id="flightCut" title="Cut throttle (X)">Cut</button>
           </div>
+          <div id="flightVelocity" class="row" role="group" aria-label="Velocity hold" hidden>
+            <button id="flightPrograde" aria-pressed="false" title="Hold the nose along your velocity">Prograde</button>
+            <button id="flightRetrograde" aria-pressed="false" title="Hold the nose opposite your velocity">Retrograde</button>
+            <span id="flightAim" role="status"></span>
+          </div>
           <div class="row">
             <button id="flightAssist" title="Damp rotation when controls are released">Assist</button>
             <button id="flightBrake" data-hold="KeyB" title="Hold to brake with RCS (B)">Brake</button>
@@ -446,6 +451,7 @@
       <button data-close data-icon="close" aria-label="Close flight controls"></button>
     </div>
     <p>Tap for a small correction or hold to turn faster. Assist damps rotation when you release.</p>
+    <p>In Earth tests, leave Assist on and tap Prograde to face along your motion or Retrograde to face against it. Wait for Aligned before adding throttle. Tap again or steer to release. The hold needs at least 0.5 m/s in flight.</p>
     <dl>
       <dt>Elevator · nose down / up</dt><dd>W / S</dd>
       <dt>Ailerons · bank left / right</dt><dd>A / D</dd>

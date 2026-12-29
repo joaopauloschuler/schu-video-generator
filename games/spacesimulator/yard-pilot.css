@@ -163,6 +163,12 @@
 #workbench #flightDeck .firing { background:#195966; border-color:var(--cyan) }
 #flightDeck :is(#flightSuit,#flightEngine) { display:grid; grid-template-columns:minmax(0,1fr); gap:5px }
 #flightEngine label { font-size:13px; color:var(--muted) }
+#flightAim { width:56px; text-align:center; font:bold 12px/1.2 Arial,sans-serif; color:var(--muted) }
+@media(max-width:480px) {
+  #flightBase.sailplane #flightVelocity { flex-wrap:wrap }
+  #flightBase.sailplane #flightAim { width:100% }
+  #flightBase.sailplane #flightVelocity button { font-size:11px; padding:1px }
+}
 #flightPercent { display:inline-block; width:4ch; font: bold 14px var(--mono); color:var(--amber); text-align:right }
 #flightDeck :is(#flightThrottle,#flightField,#reactorLevel) {
   flex:1;

@@ -337,6 +337,8 @@ export function installFlight(yard) {
   };
   el('flightCut').onclick=() => active.cut();
   el('flightAssist').onclick=() => { active.controls.assist=!active.controls.assist; };
+  el('flightPrograde').onclick=() => active.controls.toggleVelocityHold('prograde');
+  el('flightRetrograde').onclick=() => active.controls.toggleVelocityHold('retrograde');
   el('flightTarget').onchange=el('flightPart').onchange=e => active.select(e.target.value);
   el('flightPriority').onchange=() => active.action('Priority');
   el('flightGravity').onchange=() => active.action('Gravity');

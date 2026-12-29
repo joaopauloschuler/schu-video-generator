@@ -1,4 +1,5 @@
 import { canTestGravity, showTranslation } from './yard-controls.mjs';
+import { canHoldVelocity, velocityAim } from './yard-velocity.mjs';
 import { Euler, Quaternion } from '../../src/vidgen/data/three/three.core.js';
 import { CATALOG, PITCH, isSailplane } from './yard-blueprint.mjs';
 import { fieldLift } from './yard-contra.mjs';
@@ -16,6 +17,23 @@ const health = value => value===1 ? 'Intact' : value ? Math.floor(value*100)+'%'
 function write(id,text) {
   const item = el(id);
   if (item.textContent!==text) item.textContent=text;
+}
+
+function velocityControls({flight:f,controls,options,locked,paused}) {
+  const row = el('flightVelocity');
+  row.hidden = !options.trial || !f.site || !!f.ion || !!f.eva;
+  if (row.hidden) return;
+  const {velocityHold,assist} = controls;
+  const unavailable = locked ? 'Ended' : f.grounded ? 'Ground' : !assist ? 'Assist off' :
+    !canHoldVelocity(f) ? 'Too slow' : '';
+  for (const name of ['Prograde','Retrograde']) {
+    const button = el('flight'+name);
+    button.disabled = paused || !!unavailable;
+    button.setAttribute('aria-pressed',velocityHold===name.toLowerCase());
+  }
+  const state = unavailable || (!velocityHold ? 'Manual' : velocityAim(f,velocityHold).aligned ? 'Aligned' : 'Aiming');
+  write('flightAim',state);
+  el('flightAim').className = state==='Aligned' ? 'ready' : state==='Aiming' ? 'warn' : '';
 }
 
 function measure(f,approach,altitude) {
@@ -296,6 +314,7 @@ export function createHud(s) {
     el('flightTranslate').disabled = s.paused || (!report.rcsN && !s.controls.translate);
     showTranslation(el('flightTranslate'),el('flightTurn'),s.controls.translate);
     el('flightAssist').setAttribute('aria-pressed',s.controls.assist);
+    velocityControls(s);
     el('flightEVA').hidden = air;
     el('flightStage').hidden = !report.stage;
     write('flightStage','Stage '+report.stage);
