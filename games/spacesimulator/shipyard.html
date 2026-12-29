@@ -218,6 +218,12 @@
         <div class="free-flight">Bank<b id="flightBank"></b></div>
         <div class="free-flight">Fuel<b id="flightFuel"></b></div>
         <div>Heat<b id="flightHeat"></b></div>
+        <section id="flightStability" aria-label="Gyro stability" hidden>
+          <strong id="gyroLoad"></strong>
+          <span class="load-track" aria-hidden="true"><i id="gyroBar"></i></span>
+          <strong id="gyroHold"></strong>
+          <span id="gyroAction" role="status"></span>
+        </section>
       </div>
       <div id="expeditionMetrics"></div>
       <div id="flightWindow">
@@ -236,6 +242,11 @@
             <h2 data-icon="tools">Systems</h2>
             <button id="flightSystemsClose" data-icon="close" aria-label="Close systems"></button>
           </div>
+          <section id="wheelControls">
+            <h3>Gyro stability</h3>
+            <dl id="wheelReadings"></dl>
+            <p id="wheelHint"></p>
+          </section>
           <section id="gravityControls" hidden>
             <h3><label for="flightGravity">Test gravity</label></h3>
             <select id="flightGravity">
@@ -470,6 +481,7 @@
     </div>
     <p>Tap for a small correction or hold to turn faster. Assist damps rotation when you release.</p>
     <p>For heavy ships, add a Reaction Wheel or a stronger Control Moment Gyroscope under Parts → Command. Both draw Systems power continuously and turn the ship without changing its coast. Use RCS to translate or brake.</p>
+    <p>Gyro shows how much wheel torque you're using. Hold estimates how long Assist can counter the current load. Ease off or cut thrust before a wheel fills. Systems shows momentum stored on each axis. Coasting keeps it stored. Reverse torque to unload the wheel.</p>
     <p>In Earth tests, leave Assist on and tap Prograde to face along your motion or Retrograde to face against it. Wait for Aligned before adding throttle. Tap again or steer to release. The hold needs at least 0.5 m/s in flight.</p>
     <dl>
       <dt>Elevator · nose down / up</dt><dd>W / S</dd>
@@ -533,6 +545,7 @@
     </div>
     <p>Drag a part onto a cyan socket or select a part and tap a socket. The Edit panel also lists the free cells. Each step is 2 m. The nose points along −Z.</p>
     <p>Press B for Balance. The green line marks the rotation axis through the centre of mass. The curved arrow shows how the ship starts turning under full main thrust with Assist off. The legend names the strongest turn.</p>
+    <p>Engineering estimates gyro load and hold time at full thrust. Balance engines around the mass centre or add gyros for longer burns.</p>
     <p>Try the same design in orbit, level on Runway 36 or upright on the launchpad. Ground tests start at rest. Use throttle for engines or Field for lift. Engineering checks update for the chosen environment.</p>
     <p>For antigravity, fit a Contraentropic Device under Power or choose Library → Cirrus → Test on runway. Its fictional rollers turn heat from the air into electricity and lift. Keep an engine and a power source for orbit.</p>
     <p>Tap a fitted part or choose it under Edit. Mirror copies it across the command root. Symmetry edits matching pairs and adds both sides together.</p>

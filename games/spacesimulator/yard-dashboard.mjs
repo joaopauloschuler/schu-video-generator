@@ -1,7 +1,7 @@
 import { CATALOG, stats } from './yard-blueprint.mjs';
 import { contraPerformance } from './yard-contra.mjs';
-import { wheelTorque } from './yard-engineering.mjs';
-import { el, force, kW, node, number, reading, torque } from './yard-ui.mjs';
+import { fullThrustStability, loadPercent } from './yard-stability.mjs';
+import { el, force, kW, momentum, node, number, reading, torque } from './yard-ui.mjs';
 
 const kg = n => number(n,1)+' kg';
 const vector = v => v.map(n => number(n,2)).join('  ')+' m';
@@ -22,6 +22,18 @@ function gauge(name, text, ratio, warn = false) {
 
 function list(values) {
   return values.flatMap(([key,value]) => [node('dt',key),node('dd',value)]);
+}
+
+function stability(report) {
+  const { demandNm, limitNm, load, hold, warn } = fullThrustStability(report);
+  const panel = node('section','','collector');
+  panel.id = 'yardStability';
+  panel.append(node('h3','Stability · Full thrust'),
+    gauge('Gyro load',loadPercent(load),load,warn),
+    gauge('Assist hold',hold,null,warn),
+    node('small',reading(demandNm/1000,2)+' / '+torque(limitNm)+' · Ideal steady torque'));
+  if (demandNm && warn) panel.append(node('small','Balance engines or add gyros.','warn'));
+  return panel;
 }
 
 function collector(c,solar,reactor,battery,burn) {
@@ -67,6 +79,7 @@ export function showReport(r, mode, preview = false) {
   }
   el('metrics').replaceChildren(
     metrics,
+    stability(r),
     ...(r.wing ? [gauge('Lift vs mass',[
       Math.abs(r.wing.aft)<.005 ? 'Centred' : number(Math.abs(r.wing.aft),2)+' m '+(r.wing.aft>0 ? 'aft' : 'forward'),
       Math.abs(r.wing.lateral)>.005 && number(Math.abs(r.wing.lateral),2)+' m '+(r.wing.lateral>0 ? 'right' : 'left'),
@@ -76,7 +89,6 @@ export function showReport(r, mode, preview = false) {
     gauge('Cost',number(cost)+(limited ? ' / '+number(budget) : ' / ∞')+' cr',limited ? cost/budget : null,limited && cost>budget),
     gauge(r.burn ? 'Start power' : 'Power',pair(r.powerKW,r.outputKW),ratio(r.powerKW,r.outputKW),r.powerKW>r.outputKW),
     gauge('Heat',pair(r.heatKW,r.coolingKW),ratio(r.heatKW,r.coolingKW),r.heatKW>r.coolingKW),
-    gauge('Wheel torque',torque(wheelTorque(r)),null),
     gauge('Joint load',number(100*loadRatio,1)+'%',loadRatio,loadRatio>1),
     gauge('Propellant',kg(r.fuelKg),r.fuelKg/r.massKg),
   );
@@ -85,6 +97,7 @@ export function showReport(r, mode, preview = false) {
     ...Object.entries(r.propellant).map(([name,mass]) => [name,kg(mass)]),
     ['Burn',number(r.burnS,1)+' s'],['Acceleration',number(r.acceleration,3)+' m/s²'],
     ['RCS',force(r.rcsN)],['Drive torque',number(Math.hypot(...r.torqueNm),1)+' N·m'],
+    ['Wheel storage',momentum(r.wheelCapacityNms)+' / axis'],
     ...(r.gyroNm ? [['Gyro boost','+'+torque(r.gyroNm)]] : []),
     ['Mass centre',vector(r.com)],['Thrust centre',r.thrustCenter ? vector(r.thrustCenter) : '—'],
     ['Battery',number(r.batteryKWh,1)+' kWh'],['Lift / drag',number(r.liftM2,1)+' / '+number(r.dragM2,1)+' m²'],
@@ -105,6 +118,7 @@ export function showPart(part, root) {
     s.fuel && (s.fuelKg ? kg(s.fuelKg)+' ' : '')+s.fuel,
     s.thrustN && force(s.thrustN), s.rcsN && force(s.rcsN)+' RCS',
     s.gyroNm && '+'+torque(s.gyroNm)+' steering',
+    s.wheelCapacityNms && '±'+momentum(s.wheelCapacityNms)+' per axis',
     s.outputKW && '+'+kW(s.outputKW),s.powerKW && '−'+kW(s.powerKW),
     s.solarM2 && number(s.solarM2,1)+' m² aperture',
     s.thermalKW && kW(s.thermalKW)+' thermal output',

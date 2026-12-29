@@ -4,10 +4,10 @@ import { canHoldVelocity, velocityAim } from './yard-velocity.mjs';
 import { Euler, Quaternion } from '../../src/vidgen/data/three/three.core.js';
 import { CATALOG, PITCH, isSailplane } from './yard-blueprint.mjs';
 import { fieldLift } from './yard-contra.mjs';
-import { wheelTorque } from './yard-engineering.mjs';
+import { flightStability, loadPercent } from './yard-stability.mjs';
 import { REACH, evaDistance, inspectFlight, worldDirection } from './yard-flight.mjs';
 import { TRIP_HEAT, RESTART_HEAT, STORAGE_EFFICIENCY, RECOVERY_FRACTION } from './yard-thermal.mjs';
-import { el, force, kW, node, number, reading, torque } from './yard-ui.mjs';
+import { el, force, kW, momentum, node, number, reading, torque } from './yard-ui.mjs';
 
 const percent = x => Math.round(100*x)+'%';
 const metres = n => Math.abs(n)>=10000 ? number(n/1000,1)+' km' : number(n,1)+' m';
@@ -76,19 +76,50 @@ export function flightReport(f) {
   return { ...report,contra,outputKW:r.outputKW,thermalBattery:r.thermalBattery,thermalReactor:r.thermalReactor };
 }
 
+function stability({flight:f,controls,input},report) {
+  const r = f.readings;
+  const aiming = controls.velocityHold && !velocityAim(f,controls.velocityHold).aligned;
+  const steering = !!(input.pitch || input.roll || input.yaw || input.align || aiming ||
+    (!r?.thrustN && Math.hypot(...f.omega)>.01));
+  const { visible, tone, axis, status, action, hint, time, limitNm, demandNm, deliveredNm, load } =
+    flightStability(report,r,{ assist:controls.assist, steering });
+  const strip = el('flightStability'), percent = limitNm ? loadPercent(load) : '—';
+  strip.hidden = !visible || !!f.eva || !!f.grounded || !!f.result;
+  if (!strip.hidden) {
+    strip.className = tone;
+    // A blocked axis can still leave torque available on the other two.
+    write('gyroLoad','Gyro '+(axis && load ? percent+' · '+axis : axis ?? percent));
+    el('gyroBar').parentElement.hidden = !!axis || !limitNm;
+    el('gyroBar').style.width = load*100+'%';
+    write('gyroHold',status);
+    write('gyroAction',action);
+  }
+  if (el('flightSystems').hidden) return;
+  const systems = r?.allocation?.systems ?? 1;
+  const boost = report.gyroNm===0 ? 'Destroyed' : !limitNm || !systems ? 'Offline' :
+    systems<1 || r?.allocation?.control<1 ? 'Power limited' : '+'+torque(report.gyroNm);
+  const rows = [
+    ['Gyro load',percent],
+    ...(axis ? [['Gyro '+axis,status]] : []),
+    ['Used / limit',reading(deliveredNm/1000,2)+' / '+torque(limitNm)],
+    ...(demandNm>deliveredNm+1e-7 ? [['Requested',torque(demandNm)]] : []),
+    ...(report.gyroNm!==undefined ? [['Gyro boost',boost]] : []),
+    ['Time to limit',time],
+    ['Capacity / axis','±'+momentum(report.wheelCapacityNms)],
+    ...report.wheelMomentumNms.map((n,i) => ['Stored · '+'XYZ'[i],momentum(n)]),
+  ];
+  el('wheelReadings').replaceChildren(...rows.flatMap(([name,value]) => [node('dt',name),node('dd',value)]));
+  el('wheelHint').className = tone;
+  write('wheelHint',hint);
+}
+
 function readings(f,report) {
   const r = f.readings;
   const c = report.contra;
-  const limit = wheelTorque(report,r?.allocation);
   const systemsPower = r?.allocation?.systems ?? 1;
-  const gyroStatus = !report.commandNm ? 'No command' : !report.gyroNm ? 'Destroyed' :
-    !limit || !systemsPower ? 'No power' : systemsPower < 1 ? 'Power limited' :
-    r?.wheelDuty > .005 ? percent(r.wheelDuty)+' load' : 'Ready';
   const rows = [
     ['Battery',number(f.batteryKWh,2)+' kWh'],
     ['Draw / supply',reading(r?.powerKW ?? 0,1)+' / '+kW(report.outputKW)],
-    ['Wheel limit',torque(limit)],
-    ...(report.gyroNm !== undefined ? [['Gyros',gyroStatus]] : []),
     ...(c ? [
       ['Air density',reading(c.densityKgM3,3)+' kg/m³'],
       ['Air draw',kW(c.heatDrawKW-c.externalDrawKW)],
@@ -308,6 +339,7 @@ export function createHud(s) {
     }
     const part = blueprint.parts.find(p => p.id===s.selected);
     measure(f,s.approach,report.altitude);
+    stability(s,report);
     field(f,report.contra,report.burn);
     recoveryControls(f,report,locked);
     if (sailplane) {

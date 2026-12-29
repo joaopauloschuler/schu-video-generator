@@ -334,6 +334,9 @@ body { margin: 0; overflow: hidden }
 .gauge > div { grid-column: 1/-1; background: #243b51; border-radius: 4px; height: 4px; overflow: hidden }
 .gauge i { display: block; height: 100%; background: var(--cyan) }
 .gauge.warn i { background: var(--amber) }
+#yardStability .gauge { margin: 0 }
+#yardStability .gauge b { font-weight: bold }
+#yardStability .gauge:not(.warn) b { color: var(--cyan) }
 #stats details { border-block: var(--edge); padding: 10px 0 }
 #stats summary { cursor: pointer; font-weight: bold; font-size: 13px }
 #stats #estimates, #guide dl { display: grid; grid-template-columns: auto 1fr; gap: 7px; margin-block: 14px; font-size: 12px }
