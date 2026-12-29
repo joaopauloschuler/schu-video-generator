@@ -126,13 +126,16 @@
         <button id="undo" data-icon="undo" aria-label="Undo" title="Undo (Ctrl+Z)"></button>
         <button id="redo" data-icon="redo" aria-label="Redo" title="Redo (Ctrl+Shift+Z)"></button>
         <button id="symmetry" aria-pressed="false" data-icon="mirror" title="Edit matching pairs across the root X plane (S)">Symmetry</button>
-        <button id="balance" aria-pressed="false" data-icon="balance" title="Show centre of mass, lift and thrust (B)">Balance</button>
+        <button id="balance" aria-pressed="false" data-icon="balance" title="Show centre of mass, lift, thrust and turning under full thrust (B)">Balance</button>
         <button id="ionTrial" title="Start a sunlit hover at 200 km with time acceleration" hidden>Ion flight</button>
         <button id="help" data-icon="help" aria-label="Controls and shortcuts" title="Controls and shortcuts (?)" aria-haspopup="dialog"></button>
       </div>
       <div class="viewport">
         <canvas id="hangar" aria-label="Ship preview. Drag to orbit or tap a part to edit."></canvas>
-        <div id="legend" hidden>● Centre of mass <span>➜ Thrust</span><span id="liftLegend" hidden>↑ Lift</span></div>
+        <div id="legend" hidden>
+          <div>● Centre of mass<span id="thrustLegend">➜ Thrust</span><span id="liftLegend" hidden>↑ Lift</span></div>
+          <div id="torqueLegend"></div>
+        </div>
         <div id="loading" role="status">Opening assembly bay…</div>
         <div id="notice" role="status" hidden></div>
       </div>
@@ -529,6 +532,7 @@
       <button data-close data-icon="close" aria-label="Close controls"></button>
     </div>
     <p>Drag a part onto a cyan socket or select a part and tap a socket. The Edit panel also lists the free cells. Each step is 2 m. The nose points along −Z.</p>
+    <p>Press B for Balance. The green line marks the rotation axis through the centre of mass. The curved arrow shows how the ship starts turning under full main thrust with Assist off. The legend names the strongest turn.</p>
     <p>Try the same design in orbit, level on Runway 36 or upright on the launchpad. Ground tests start at rest. Use throttle for engines or Field for lift. Engineering checks update for the chosen environment.</p>
     <p>For antigravity, fit a Contraentropic Device under Power or choose Library → Cirrus → Test on runway. Its fictional rollers turn heat from the air into electricity and lift. Keep an engine and a power source for orbit.</p>
     <p>Tap a fitted part or choose it under Edit. Mirror copies it across the command root. Symmetry edits matching pairs and adds both sides together.</p>

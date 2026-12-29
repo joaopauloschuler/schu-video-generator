@@ -278,9 +278,18 @@ body { margin: 0; overflow: hidden }
 }
 #notice { bottom: 14px }
 #loading { top: 45% }
-#legend { top: 12px; color: var(--amber); font-size: 12px }
+#legend {
+  top: 8px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 16px;
+  justify-content: center;
+  color: var(--amber);
+  font-size: 12px;
+}
 #legend #liftLegend { color: #ff91ca }
 #legend span { color: var(--cyan); margin-left: 10px }
+#torqueLegend { color: #c1ff65; font-variant-numeric: tabular-nums }
 
 #stats { grid-area: stats; padding: 16px; border-left: var(--edge) }
 #workbench #stats h2 { margin-bottom: 12px }
@@ -436,6 +445,9 @@ dialog #starters [data-starter=blackSwan] { grid-column: 1/-1; color: #ffda9a; b
   #legend, #notice { font-size: 12px; padding: 6px 9px }
   #notice { bottom: 7px }
   dialog { padding: 13px }
+}
+@media (max-width: 640px), (max-height: 530px) {
+  #legend { top: 3px; line-height: 1.2; padding-block: 4px }
 }
 @media (max-width: 365px) {
   #workbench #bay button { padding-inline: 5px }

@@ -7,7 +7,7 @@ import { populateCatalog } from './yard-catalog-view.mjs';
 import { showPart, showReport } from './yard-dashboard.mjs';
 import { bindShelf } from './yard-shelf.mjs';
 import { bindPointers, bindKeys } from './yard-input.mjs';
-import { el, icon, label, number } from './yard-ui.mjs';
+import { el, icon, label, number, torqueLegend } from './yard-ui.mjs';
 
 function pressed(id,value) {
   el(id).setAttribute('aria-pressed',String(value));
@@ -18,7 +18,7 @@ export function createWorkbench() {
   const library = createLibrary(), draft = createDraft(library);
   const h = createHangar(canvas,draft.bp);
   let active = true, inspecting = false, symmetry = false, balance = false;
-  let drawn = draft.bp, target, timer;
+  let drawn = draft.bp, shownReport, target, timer;
   const shelf = bindShelf({ draft, library, refresh, change, notice });
   const tabs = [...document.querySelectorAll('button[data-sheet]')];
   const axes = [...document.querySelectorAll('[data-axis]')];
@@ -42,8 +42,11 @@ export function createWorkbench() {
   }
 
   function report(data = draft.report) {
+    shownReport = data;
     showReport(data,draft.options.mode,data !== draft.report);
+    el('thrustLegend').hidden = !data.thrustN;
     el('liftLegend').hidden = !data.wing;
+    el('torqueLegend').textContent = torqueLegend(data);
     if (balance) h.overlay(data);
   }
 
@@ -314,10 +317,9 @@ export function createWorkbench() {
     } else notice(symmetry ? 'Symmetry on · Matching sides edit together' : 'Symmetry off');
   };
   el('balance').onclick = () => {
-    preview(null);
     balance = !balance;
     pressed('balance',balance);
-    h.overlay(balance ? draft.report : null);
+    h.overlay(balance ? shownReport : null);
     el('legend').hidden = !balance;
   };
   el('help').onclick = () => el('guide').showModal();

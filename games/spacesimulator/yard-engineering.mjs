@@ -350,9 +350,13 @@ export function analyze(blueprint, options = {}) {
   heatKW += (contra?.wasteKW ?? 0) + (thermalReactor?.unusedKW ?? 0);
   const { force, torque, loadRatio, weakId } = resolveForces(ship);
   const thrustN = force.length(), acceleration = thrustN / report.massKg;
+  // From rest, angular acceleration is I⁻¹τ. Ignore cancellation noise below
+  // a sub-nanometre effective lever arm, even for opposing main drives.
+  const turnAxis = torque.length() > grossThrustN * 1e-10
+    ? torque.clone().applyMatrix3(inertia.clone().invert()).normalize().toArray() : null;
   Object.assign(report, endurance(ship), {
     com: com.toArray(), inertia: [0,4,8].map(i => inertia.elements[i]),
-    thrustN, grossThrustN, thrust: force.toArray(), torqueNm: torque.toArray(),
+    thrustN, grossThrustN, thrust: force.toArray(), torqueNm: torque.toArray(), turnAxis,
     thrustCenter: grossThrustN ? centre.divideScalar(grossThrustN).toArray() : null,
     acceleration, twr: acceleration / G, heatKW, budget, loadRatio, weakId,
     powerKW: demand.control + demand.cooling + demand.systems + demand.drive,
