@@ -211,7 +211,7 @@ def test_the_web_topic_covers_web_scenes() -> None:
 def web_topic_files() -> dict[str, str]:
     """The files the web topic's code blocks write (a block starting with a comment naming
     ``extensions/<file>``; ``in extensions/<file>`` adds to that file; ``in frame(t, ctx)`` is the
-    body of a ``frame`` hook, written as ``extensions/fragment.js``; a ``// sketch`` block is parts of a
+    body of a ``frame`` hook, written with its import as ``extensions/fragment.js``; a ``// sketch`` block is parts of a
     page, not a file)."""
     files: dict[str, str] = {}
     for lang, body in FENCE.findall(topic_text("web")):
@@ -222,7 +222,7 @@ def web_topic_files() -> dict[str, str]:
         if first.startswith("// sketch"):   # parts of a page shown together (the space modules), not a file
             continue
         if first.startswith("// in frame(t, ctx)"):
-            files["extensions/fragment.js"] = f"export function frame(t, ctx) {{\n{body}}}\n"
+            files["extensions/fragment.js"] = f'import {{ramp}} from "vidgen/motion";\nexport function frame(t, ctx) {{\n{body}}}\n'
         elif first.startswith("// in extensions/") and name:
             files[name[0]] += "\n" + body
         else:
@@ -272,7 +272,7 @@ def test_the_web_topics_code_runs_in_chromium(tmp_path: Path) -> None:
     if missing_dependency() is not None:
         pytest.skip("no Chromium")
     files = web_topic_files()
-    assert set(files) == {"extensions/hello.html", "extensions/orbit.js", "extensions/cube.js", "extensions/studio.js", "extensions/finished.js",
+    assert set(files) == {"extensions/hello.html", "extensions/easing.js", "extensions/orbit.js", "extensions/cube.js", "extensions/studio.js", "extensions/finished.js",
                           "extensions/space.js", "extensions/kit.js", "extensions/opening.js", "extensions/fragment.js", "extensions/talk.js"}
     for rel, body in files.items():
         (tmp_path / rel).parent.mkdir(parents=True, exist_ok=True)
@@ -288,7 +288,7 @@ def test_the_web_topics_code_runs_in_chromium(tmp_path: Path) -> None:
                  "words": words(b["text"], i * 0.3)} for i, b in enumerate(scene.get("beats", []))]
 
     for rel in files:
-        scene = scenes.get(rel, {"params": {}, "beats": [{"text": "a"}, {"text": "the shower starts"}]})
+        scene = scenes.get(rel, {"params": {}, "beats": [{"text": "a"}, {"id": "peak", "text": "the shower starts"}]})
         params = {"script" if rel.endswith(".js") else "page": rel, "data": scene["params"].get("data", {})}
         args = {"size": (160, 90), "fps": 10, "frames": 10, "theme": theme, "beats": beats(scene)}
         if scene["params"].get("music_data"):

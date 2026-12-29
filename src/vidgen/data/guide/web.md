@@ -83,14 +83,16 @@ export function frame(t, ctx) {
 `ramp(from, to, t)`, not `ramp(t, from, to)`.
 
 ```js
+// extensions/easing.js
 import {clamp, mix, ramp, smooth, smoother, pop, hump, hash, rng, curve} from "vidgen/motion";
-// in frame(t, ctx):
-const u = ramp(1, 1.5, t);                 // 0 until 1 s, a straight line to 1 at 1.5 s, then 1
-const x = mix(100, 400, smooth(1, 2, t));  // from 100 to 400 with a soft start and stop (smoother: softer still)
-const size = pop(ramp(1, 1.3, t));         // appears: 0, a little too large (1.1), then 1
-const glow = hump(2, 3, t);                // 0 at 2 s, 1 at 2.5 s, 0 again at 3 s
-const height = curve([[0, 0], [2, 5], [3, 5], [6, 1]])(t);   // through every [t, value], never beyond them
-const tilt = hash(7) - 0.5;                // a number in [0, 1) that is always the same for 7
+export function frame(t, ctx) {
+  const u = ramp(1, 1.5, t);                 // 0 until 1 s, a straight line to 1 at 1.5 s, then 1
+  const x = mix(100, 400, smooth(1, 2, t));  // from 100 to 400 with a soft start and stop (smoother: softer still)
+  const size = pop(ramp(1, 1.3, t));         // appears: 0, a little too large (1.1), then 1
+  const glow = hump(2, 3, t);                // 0 at 2 s, 1 at 2.5 s, 0 again at 3 s
+  const height = curve([[0, 0], [2, 5], [3, 5], [6, 1]])(t);   // through every [t, value], never beyond them
+  const tilt = hash(7) - 0.5;                // a number in [0, 1) that is always the same for 7
+}
 ```
 
 `clamp(x, a = 0, b = 1)` limits; `rng(seed)` makes a function that gives the next number in [0, 1):
@@ -166,8 +168,8 @@ estimated from the word count, so the reveal moves a little when the voice arriv
 
 **A mouth that talks.** With `voice_data: true` the page knows how loud the voices are.
 `ctx.voice.level(t)` is 0 to 1 for the loudest line sounding at `t`; `ctx.voice.level(t, "ana")` is that of one
-voice of `voices:` (`default` is the base `voice:`) or of one beat id. Each line counts against its own loudest
-moment, so a whisper opens the mouth too:
+voice of `voices:` (`default` is the base `voice:`) or of one beat id. Each line counts against its own loud
+moments, so a whisper opens the mouth too:
 
 ```js
 // params: {script: extensions/talk.js, voice_data: true}

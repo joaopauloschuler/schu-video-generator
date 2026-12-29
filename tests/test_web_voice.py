@@ -117,6 +117,18 @@ def test_a_line_is_measured_as_it_is_played(make_project: Any) -> None:
         assert len(middle) in (8, 9, 10) and middle[1] == pytest.approx(1, abs=0.05) and middle[-2] == pytest.approx(0.5, abs=0.05)
 
 
+def test_a_click_or_long_pauses_do_not_change_how_far_a_line_opens(make_project: Any) -> None:
+    line = tones((1.0, 0.1), (0.5, 0.05), (0.5, 0.1))
+    clicked = line.copy()
+    clicked[round(1.25 * RATE) : round(1.255 * RATE)] = 0.9
+    paused = tones((0.2, 0.1), (3.0, 0.0002), (0.1, 0.1))   # hiss between two short words
+    plain, click, pauses = (voice_of(film(make_project, [({"id": "a"}, samples)], folder))["beats"][0]["levels"]
+                            for folder, samples in (("plain", line), ("click", clicked), ("pauses", paused)))
+    assert plain[2:9] == pytest.approx([1] * 7, abs=0.02) and plain[11:14] == pytest.approx([0.5] * 3, abs=0.02)
+    assert click[2:9] == pytest.approx(plain[2:9], abs=0.1) and click[13] == pytest.approx(plain[13], abs=0.05)
+    assert max(pauses[3:31]) < 0.01
+
+
 def test_no_level_is_past_the_last_frame_and_a_silent_scene_has_none(make_project: Any) -> None:
     long = film(make_project, [({"id": "a", "start": 0.5}, tones((3.0, 0.3)))], scene={"duration": 1.5})
     args = page_setup(long, False, "film")[0]

@@ -95,7 +95,7 @@ class Web(NarratedScene):
         """true: the film's planned times for the page as ``ctx.film``: ``scene_start`` (this scene's place in the film, so ``ctx.film.scene_start + t`` is the film second), ``fps``, ``duration`` and ``scenes`` with their beats, speech and words, as ``vidgen timings --json`` gives them. A change to any beat's words or length then draws the scene again."""
 
         voice_data: bool = Field(default=False, strict=True)
-        """true: how loud the scene's lines are, for the page as ``ctx.voice``: ``level(t)`` is 0 to 1, the loudest line sounding at second ``t`` of the scene (``level(t, "ana")``: of that voice or beat id), each line against its own loudest moment; ``talking(t)`` lists the ids of the beats sounding. For a mouth that moves with the voice; before ``vidgen tts`` it follows the estimated words."""
+        """true: how loud the scene's lines are, for the page as ``ctx.voice``: ``level(t)`` is 0 to 1, the loudest line sounding at second ``t`` of the scene (``level(t, "ana")``: of that voice or beat id), each line against its own loud moments; ``talking(t)`` lists the ids of the beats sounding. For a mouth that moves with the voice; before ``vidgen tts`` it follows the estimated words."""
 
         design_width: int | None = None
         """For a page built in fixed pixels: the window width it was designed for, in CSS pixels (1280). The page is laid out in a window that wide (as high as its region's shape gives) and drawn at the video's size at every quality, so nothing in it needs rewriting; ``window.devicePixelRatio`` is output pixels per CSS pixel."""

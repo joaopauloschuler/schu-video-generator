@@ -9672,7 +9672,7 @@ scene's start; without `t` it is the frame being drawn.
 | `ctx.voice.talking(t)` | the ids of the beats sounding at `t`, from a line's first sound to its last, pauses inside it included |
 
 There is one level per video frame, at the frame rate being rendered. Each line is measured as it is played (with
-`narration.trim`, as cut) against its own loudest moment, so a whispered line reaches 1 as a shouted one does. An
+`narration.trim`, as cut) against its own loud moments (its loudest tenth is 1), so a whispered line reaches 1 as a shouted one does. An
 interrupted line stops where the next one cuts it; overlapping lines sound together. A beat without a recording opens once per
 syllable of its estimated words. A scene without narration gives 0. A `space` scene does not take it.
 
