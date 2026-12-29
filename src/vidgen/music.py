@@ -1553,6 +1553,15 @@ def source_kind(cue: MusicCue, root: Path | None = None) -> str:
     return "score" if is_score_source(cue.source, root) else "file"
 
 
+def level_problem(cue: MusicCue, root: Path | None = None) -> str | None:
+    """What is wrong with the cue's ``level`` (``None``: nothing): only an audio file has a level of its own."""
+    kind = source_kind(cue, root)
+    if cue.level != "file" or kind == "file":
+        return None
+    what = {"bed": f"'{cue.source}' is a bed", "score": f"'{cue.source}' is a score file"}.get(kind, "compose makes the music")
+    return f"level: file needs an audio file; {what}"
+
+
 def cue_scene_range(cue: MusicCue, scene_ids: Sequence[str]) -> tuple[int, int]:
     """The indices of the first and last scene ``cue`` plays over (``from`` / ``to``, default the
     video's first / last scene)."""
@@ -1600,12 +1609,15 @@ def file_audio(path: Path) -> tuple[np.ndarray, float]:
 class Source:
     """The samples of a music cue's source as the cue plays them: from ``start`` seconds on, looped
     (a file with a cross-faded seam, a bed or composed music seamlessly) or ending, at
-    :data:`MUSIC_LEVEL`. Composed music is rendered with the SoundFont ``soundfont`` (the
+    :data:`MUSIC_LEVEL` (``level: file``: at the file's own level). Composed music is rendered with the SoundFont ``soundfont`` (the
     project's ``soundfont:`` setting, relative to ``root``) and its render kept in ``cache_dir``;
     without the ``music`` extra its mood's bed plays instead (a warning says so). ``fitted``: the
     score composed for the cue's span (:mod:`vidgen.musicfit`), played once from its start."""
 
     def __init__(self, cue: MusicCue, root: Path, soundfont: str | None = None, cache_dir: Path | None = None, fitted: Score | None = None) -> None:
+        problem = level_problem(cue, root)
+        if problem is not None:
+            raise VidgenError(f"music: {problem}")
         kind = source_kind(cue, root)
         bed = cue.source if kind == "bed" else fallback_bed(cue)
         #: What plays, as the mix summary names it: its kind and its source.
@@ -1640,7 +1652,7 @@ class Source:
         if not path.is_file():
             raise VidgenError(f"music file not found: {cue.source} (looked for {path})")
         audio, level = file_audio(path)
-        gain = 10 ** ((MUSIC_LEVEL - level) / 20) if math.isfinite(level) else 1.0
+        gain = 10 ** ((MUSIC_LEVEL - level) / 20) if cue.level == "bed" and math.isfinite(level) else 1.0
         first = round(cue.start * RATE)
         if first >= len(audio):
             raise VidgenError(f"music: start {cue.start:g} s is past the end of {cue.source} ({len(audio) / RATE:.1f} s)")
@@ -1748,7 +1760,7 @@ def config_problems(config: VideoConfig, root: Path | None) -> list[tuple[str, s
     """``(location, message)`` problems of the ``music:`` cues: a source that is neither a bed, a
     project piece nor a file under the project, a file that cannot be read or ends before
     ``start``, a bed's name that is also a project piece, the problems of the pieces' score files (``where: what``; ``compose:`` settings are checked
-    when the config loads) and a ``section`` the source does not have."""
+    when the config loads), a ``section`` the source does not have and ``level: file`` without an audio file."""
     from vidgen.media_check import read_audio
     from vidgen.music_pieces import bed_conflict, piece_path, score_problems, section_problem
 
@@ -1757,6 +1769,9 @@ def config_problems(config: VideoConfig, root: Path | None) -> list[tuple[str, s
     for k, cue in enumerate(cues):
         where = "music" if not isinstance(config.music, list) else f"music[{k}]"
         kind = source_kind(cue, root)
+        problem = level_problem(cue, root)
+        if problem is not None:
+            found.append((f"{where}.level", problem))
         if cue.section is not None and root is not None:
             problem = section_problem(cue, root)
             if problem is not None:

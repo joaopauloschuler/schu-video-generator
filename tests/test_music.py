@@ -335,6 +335,39 @@ def test_file_source_is_matched_trimmed_and_looped(tmp_path: Path) -> None:
         music.Source(MusicCue(source="assets/none.mp3"), tmp_path)
 
 
+def test_a_finished_soundtrack_plays_at_its_own_level(tmp_path: Path) -> None:
+    original = _tone_file(tmp_path / "foley.wav", 1.0, channels=2)
+    source = music.Source(MusicCue(source="foley.wav", level="file", start=0.25), tmp_path)
+    assert source.ends_at == round(0.75 * RATE)
+    assert np.allclose(source.read(0, source.length), original[RATE // 4 :], atol=1e-4)
+    looped = music.Source(MusicCue(source="foley.wav", level="file", loop=True, crossfade=0), tmp_path)
+    assert looped.ends_at is None and np.allclose(looped.read(RATE, 2 * RATE), original, atol=1e-4)
+    with pytest.raises(VidgenError, match="past the end"):
+        music.Source(MusicCue(source="foley.wav", level="file", start=2), tmp_path)
+
+
+def test_a_finished_soundtrack_reaches_the_mix_unchanged(tmp_path: Path) -> None:
+    from vidgen import mix
+
+    original = _tone_file(tmp_path / "foley.wav", 2.0, channels=2)
+    project, timings, _ = _silent_scenes(tmp_path, [1.0, 1.0], music={"source": "foley.wav", "level": "file"})
+    [placed] = mix.plan_music(project, timings, 2 * RATE)
+    played = placed.source.read(0, 2 * RATE) * np.interp(np.arange(2 * RATE) / mix.FRAME, np.arange(len(placed.gain)), placed.gain)[:, None]
+    assert np.allclose(played[: -mix.FRAME], original[: -mix.FRAME], atol=1e-4)   # no fade at either end
+
+
+@pytest.mark.parametrize(("source", "message"), [
+    ({"source": "calm"}, "level: file needs an audio file; 'calm' is a bed"),
+    ({"source": "tune"}, "level: file needs an audio file; 'tune' is a score file"),
+    ({"compose": "calm"}, "level: file needs an audio file; compose makes the music"),
+])
+def test_only_an_audio_file_has_its_own_level(tmp_path: Path, source: dict[str, str], message: str) -> None:
+    config = parse_config(_video(music={**source, "level": "file"}))
+    assert ("music.level", message) in music.config_problems(config, tmp_path)
+    with pytest.raises(VidgenError, match=re.escape(message)):
+        music.Source(config.music_cues[0], tmp_path)
+
+
 # ----- ducking and smoothing -----------------------------------------------------------------------------
 
 
@@ -484,6 +517,10 @@ def test_music_config_forms() -> None:
     assert cue.duck.depth == 0 and cue.volume == -3
     [cue] = parse_config(_video(music={"source": "calm", "duck": {"depth": 6}})).music_cues
     assert cue.duck == DuckConfig(depth=6)
+    [cue] = parse_config(_video(music={"source": "a.mp3", "level": "file"})).music_cues
+    assert (cue.loop, cue.fade_in, cue.fade_out, cue.duck) == (False, 0, 0, DuckConfig())
+    [cue] = parse_config(_video(music={"source": "a.mp3", "level": "file", "loop": True, "fade_out": 2})).music_cues
+    assert (cue.loop, cue.fade_in, cue.fade_out) == (True, 0, 2)
     cues = parse_config(_video(music=[{"source": "calm", "to": "a"}, {"source": "pulse", "from": "b"}])).music_cues
     assert [(c.source, c.from_, c.to) for c in cues] == [("calm", None, "a"), ("pulse", "b", None)]
     cfg = parse_config(_video(scenes=[{"id": "a", "type": "t", "duration": 1, "music": False}, {"id": "b", "type": "t", "duration": 1, "music": {"volume": -6}}]))

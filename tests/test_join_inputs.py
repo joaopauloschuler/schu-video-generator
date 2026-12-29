@@ -18,6 +18,7 @@ from test_publish import message, statuses, write_join_with_chapters
 from test_render_reasons import film, write_film  # noqa: F401 - a fixture
 from test_render_steps import Workers, workers, write_config  # noqa: F401 - a fixture
 from vidgen.cli import main
+from vidgen.config import MusicCue
 from vidgen.project import Project
 from vidgen.publish import write_publish
 from vidgen.render import pipeline
@@ -62,6 +63,8 @@ def top(**keys: Any) -> Change:
     ({}, top(music="calm"), ["music", "audio settings"]),   # `normalize: auto` normalises a film with music
     ({"music": "calm"}, top(music={"source": "calm", "volume": -3}), ["music"]),
     ({"music": "calm"}, scene(2, music=False), ["music"]),
+    ({"music": "a.mp3"}, top(music={"source": "a.mp3", "level": "bed"}), []),
+    ({"music": "a.mp3"}, top(music={"source": "a.mp3", "level": "file"}), ["music"]),
     ({"music": "calm"}, beat(music_pause=True), ["music"]),
     ({"music": "calm"}, top(audio={"music_width": 0.5}), ["music"]),
     ({"music": "calm"}, top(audio={"target_lufs": -14}), ["audio settings"]),
@@ -95,6 +98,11 @@ def test_an_edit_is_named_by_its_part(make_project: MakeProject, settings: dict[
     timings = recorded(Project.load(root))
     assert changed_join_inputs(Project.load(root), timings) == []
     assert changed_join_inputs(edit(root, film_data(change, **settings)), timings) == parts
+
+
+def test_only_another_level_is_recorded() -> None:
+    assert "level" not in MusicCue(source="a.mp3").recorded_settings()   # as a film joined before the key existed
+    assert MusicCue(source="a.mp3", level="file").recorded_settings()["level"] == "file"
 
 
 def test_a_preview_ignores_the_quality_and_size(make_project: MakeProject) -> None:

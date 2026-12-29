@@ -311,7 +311,7 @@ def music_inputs(project: Any, fps: int) -> dict[str, Any]:
     timings = planned_timings(project, fps)
     data: dict[str, Any] = {
         "version": MUSIC_DATA_VERSION, "vidgen": __version__, "fps": fps,
-        "music": [cue.model_dump(mode="json") for cue in cfg.music_cues],
+        "music": [cue.recorded_settings() for cue in cfg.music_cues],
         "score": cfg.score.model_dump(mode="json") if cfg.score is not None else None,
         "soundfont": cfg.soundfont,
         "scenes": [[s.id, s.music if isinstance(s.music, bool) else s.music.model_dump(mode="json"), [b.motif for b in s.beats]]

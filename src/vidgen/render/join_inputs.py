@@ -68,7 +68,7 @@ def _music(project: Project) -> dict[str, Any]:
     cues, plays = config.music_cues, [play for _, play in scoring._plays(config)]   # a motif's gain is in "scenes"
     sources = {source for source in [*(cue.source for cue in cues), *(play.source for play in plays)] if source is not None and not is_bed(source)}
     data: dict[str, Any] = {
-        "cues": [cue.model_dump(mode="json") for cue in cues],
+        "cues": [cue.recorded_settings() for cue in cues],
         "scenes": _scene_values(config, "music", (True,), ("music_pause", "motif")),
         "width": config.audio.music_width,
         "files": {source: _music_content(source, project.root) for source in sources},

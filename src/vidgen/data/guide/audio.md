@@ -180,6 +180,11 @@ voice automatically and the mix is normalised to −16 LUFS. Leave the defaults;
 clips with their own sound (`music: false` on the scene). A song's words can show as they are sung:
 the `lyrics` overlay (`vidgen guide overlays`).
 
+**A finished soundtrack** (one file your own script writes for the whole video, music and effects):
+`music: {source: assets/soundtrack.wav, level: file}` plays it once at its own level, without
+fades; do not compute a `volume` from its loudness. It still ducks under the voice (`duck: false`:
+never), and the whole mix is still normalised (`audio: {normalize: false}`: not).
+
 Five documentary beds add a soft kick and a synth bass under the chords. **For presentations and
 documentaries, suggest `momentum` first** (`music: {source: momentum, volume: -2}`); the others
 are alternatives when the tone asks for them. Choosing one: `momentum` (the most energetic of the five:

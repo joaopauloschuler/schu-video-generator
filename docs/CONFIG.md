@@ -5055,16 +5055,30 @@ sits between (54 %, 1.6 dB emptier in the voice's range than `pulse`).
 |---|---|---|
 | `source` | required (or `compose`) | `calm`, `pulse`, `bright`, `cartoon`, `lullaby`, `discovery`, `breakthrough`, `enigma`, `momentum`, `lab`, `ascent`, `horizon`, `beacon`, `neon`, `tidewater`, `skyline`, `time_of_flight`, a [project piece](#project-pieces-score-files-in-a-video) (`my_theme` for `assets/music/my_theme.yaml`, or the path `assets/music/my_theme.yaml`), or an audio file under the project (`assets/music/x.mp3`; wav, flac, ogg, mp3, m4a, ...) |
 | `compose` | none | instead of `source`: music composed in a mood, `compose: calm` or `{mood, key, tempo, instruments, seed, bars}` ([below](#composed-music-compose)); without `bars` it is composed for the video ([follows it](#music-that-follows-the-video): `start` and `loop` do not apply); with `bars` it loops seamlessly like a bed and `start` wraps around the piece |
-| `volume` | `0` | dB, -60 to 12; at 0 the music is −28 LUFS integrated (beds are made at that level, files are measured and matched to it): about 6.5 dB under ElevenLabs narration (≈ −21.4 LUFS) in its pauses |
+| `volume` | `0` | dB, -60 to 12; at 0 the music is −28 LUFS integrated (beds are made at that level, files are measured and matched to it): about 6.5 dB under ElevenLabs narration (≈ −21.4 LUFS) in its pauses; with `level: file` it changes the file's own level |
+| `level` | `bed` | what `volume` counts from: `bed` = −28 LUFS; `file` = the file's own level, for a [finished soundtrack](#a-finished-soundtrack-level-file) (an audio file only) |
 | `start` | `0` | seconds into the source where it starts; a loop restarts there |
 | `section` | none | a project piece or a score bed (`tidewater`, `skyline`, `time_of_flight`) only: start at this section of the piece (`start` then counts from it). With `from`, the section begins when that scene does — how a piece [follows the video](#project-pieces-score-files-in-a-video): `[{source: my_theme, to: results}, {source: my_theme, from: results, section: lift}]`. Another source, or a section the piece does not have (did-you-mean), is a problem |
-| `loop` | `true` | repeat the source as long as the cue lasts; `false`: it plays once and fades out at its end |
+| `loop` | `true` (`false` with `level: file`) | repeat the source as long as the cue lasts; `false`: it plays once and fades out at its end |
 | `crossfade` | `2.0` | seconds over which a file's end cross-fades (equal power) into its start at every repeat; beds loop seamlessly |
-| `fade_in` | `1.5` | seconds of fade-in at the cue's start |
-| `fade_out` | `3.0` | seconds of fade-out ending at the cue's end (the video's end) |
+| `fade_in` | `1.5` (`0` with `level: file`) | seconds of fade-in at the cue's start |
+| `fade_out` | `3.0` (`0` with `level: file`) | seconds of fade-out ending at the cue's end (the video's end) |
 | `duck` | see below | ducking under the narration: a preset (`light`, `standard`, `drama`, `deep`) or the keys below; `false` for none |
 | `from` | the first scene | (in a list of cues) the scene the cue starts with |
 | `to` | the last scene | (in a list of cues) the scene the cue ends with; cues may not overlap |
+
+#### A finished soundtrack (`level: file`)
+
+```yaml
+music: {source: assets/soundtrack.wav, level: file}   # e.g. music and effects written by your own script
+```
+
+The file plays once from the cue's start, at the level it was made at and without fades; `loop`,
+`fade_in`, `fade_out` and `volume` (dB) still work when you give them. It ducks under the narration
+as other music does; `duck: false` keeps the file's own balance. A built-in bed, a project piece or
+`compose` with `level: file` is a problem in `vidgen validate`. [`audio.normalize: auto`](#loudness-of-the-final-mix-audio)
+still scales the whole mix, narration and file together, to `target_lufs`: the balance between them
+stays, and `audio: {normalize: false}` keeps the levels as they are.
 
 **Ducking** (`duck:`): the music goes down while the narrator speaks — keyed off the narration
 alone: each beat from its start to the end of its speech (the MP3's trailing silence cut off; the

@@ -2892,7 +2892,9 @@ class MusicCue(_Strict):
     compose: Annotated[ComposeConfig | None, BeforeValidator(_compose_shorthand)] = Field(default=None, json_schema_extra=_mood_name_schema)
     """Music composed from a mood instead of a source: a mood name or {mood, key, tempo, instruments, seed, bars}."""
     volume: float = Field(default=0.0, ge=-60, le=12)
-    """Level change in dB (0: -28 LUFS, about 7 dB under typical narration before ducking)."""
+    """Level change in dB (0: -28 LUFS, about 7 dB under typical narration before ducking; with level: file, the file's own level)."""
+    level: Literal["bed", "file"] = "bed"
+    """What volume counts from: bed (the music is set to -28 LUFS) or file (an audio file only: a finished soundtrack at its own level; loop, fade_in and fade_out are then false, 0 and 0 unless given)."""
     start: float = Field(default=0.0, ge=0)
     """Seconds into the source where the music starts (a loop restarts there too)."""
     section: Identifier | None = None
@@ -2917,6 +2919,19 @@ class MusicCue(_Strict):
         if (self.source is None) == (self.compose is None):
             raise ValueError("give either source (a bed or a file) or compose (a mood), not both" if self.source else "give source (a bed or a file) or compose (a mood)")
         return self
+
+    @model_validator(mode="after")
+    def _finished_soundtrack(self) -> MusicCue:
+        """``level: file`` plays the file once, without fades, unless the cue gives those keys."""
+        if self.level == "file":
+            for key, value in (("loop", False), ("fade_in", 0.0), ("fade_out", 0.0)):
+                if key not in self.model_fields_set:
+                    setattr(self, key, value)
+        return self
+
+    def recorded_settings(self) -> dict[str, Any]:
+        """The cue as digests record it: ``level`` only when it is not the default, so that a record made before the key existed still matches."""
+        return self.model_dump(mode="json", exclude={"level"} if self.level == "bed" else None)
 
     @property
     def label(self) -> str:
