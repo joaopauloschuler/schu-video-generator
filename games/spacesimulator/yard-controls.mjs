@@ -14,7 +14,9 @@ const codes = new Set([...movement,...steering].map(([code]) => code).concat(
   'ArrowUp','ArrowDown','ArrowLeft','ArrowRight','KeyB','KeyT','Equal','Minus'));
 
 export function canTestGravity({options,flight}) {
-  return options.trial && flight.environment==='orbit' && flight.field!==undefined && !flight.ion;
+  // Keep a preset accessible during reentry until the pilot restores local gravity.
+  const preset = !!flight.site && flight.gravity!==undefined;
+  return options.trial && (flight.environment==='orbit' || preset) && flight.field!==undefined && !flight.ion;
 }
 
 function addPad(container, [code,label,translation]) {

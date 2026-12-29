@@ -5,13 +5,24 @@ import { STEP, createFlight, startEVA, stepFlight } from './yard-flight.mjs';
 import { canTestGravity, pilotControls } from './yard-controls.mjs';
 import { force, kW, reading } from './yard-ui.mjs';
 
-test('gravity presets apply only to orbital test flights with a device', () => {
+test('gravity presets start in orbital test flights with a device', () => {
   const options = {trial:true}, flight = createFlight(starter('cirrus'),{field:0});
   assert.ok(canTestGravity({options,flight}));
   assert.ok(!canTestGravity({options:{},flight}));
   assert.ok(!canTestGravity({options,flight:createFlight(starter())}));
   assert.ok(!canTestGravity({options,flight:{...flight,environment:'air'}}));
   assert.ok(!canTestGravity({options,flight:{...flight,ion:{}}}));
+});
+
+test('the pilot can restore local gravity after reentry with a preset', () => {
+  const options = {trial:true};
+  const flight = createFlight(starter('blackSwan'),{site:'orbit', gravity:0, velocity:[0,-1000,0]});
+  flight.position[1] = 100001;
+  stepFlight(flight);
+  assert.equal(flight.environment,'air');
+  assert.ok(canTestGravity({options,flight}));
+  delete flight.gravity;
+  assert.ok(!canTestGravity({options,flight}));
 });
 
 test('field readings distinguish weak inputs and forces from zero', () => {

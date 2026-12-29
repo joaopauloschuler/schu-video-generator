@@ -76,7 +76,12 @@ export function flightPath(f,report) {
   if (!tangentMS || (tangentMS<.001 && tangentMS**2<1e-10*Math.abs(k))) return vertical(path,k);
   path.periapsisM = (k<0 ? radius*(k-amplitude)/binding : p/(k+amplitude))-EARTH_RADIUS;
   const anomaly = Math.atan2(b,a);
-  const angleAt = r => Math.acos(Math.min(1,Math.max(-1,(p/r-k)/amplitude)));
+  // Recover the sine term from radial energy. On a near-vertical arc the
+  // cosine rounds to −1 long before the ship reaches the surface.
+  const angleAt = r => {
+    const radialSquared = radialMS**2+(radius-r)/r*(2*k-(radius/r+1)*tangentMS**2);
+    return Math.atan2(tangentMS*Math.sqrt(Math.max(0,radialSquared)),p/r-k);
+  };
   const descending = r => {
     const angle = -angleAt(r)-anomaly;
     return angle>=0 ? angle : path.escape ? Infinity : angle+turn;

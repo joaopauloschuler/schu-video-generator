@@ -80,6 +80,16 @@ test('free fall and slow starts cross the atmosphere and preserve the launch sit
   }
 });
 
+test('near-vertical coasts reach the surface even with a small sideways drift', () => {
+  const f = orbit(0);
+  for (const climb of [0,500,-500]) {
+    f.velocity = [.001,climb,0];
+    const course = path(f), end = course.points.at(-1);
+    assert.ok(course.phase<course.entry.angle && course.entry.angle<end.angle);
+    close(end.radius,EARTH_RADIUS,.01);
+  }
+});
+
 test('ground launches enter space with working engines and can return to air', () => {
   for (const site of ['runway','pad']) {
     const f = createFlight(starter('tug'),{site});
