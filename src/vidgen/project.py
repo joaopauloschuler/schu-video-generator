@@ -940,14 +940,15 @@ class Project:
 
     def interrupted_lines(self) -> dict[str, float]:
         """Beat id -> the full length in seconds of the line of each beat that the next beat
-        interrupts, as it would be heard without the cut."""
+        interrupts, as it would be heard without the cut (not a line that is over before the next beat's ``start:``)."""
+        from vidgen.overlap import is_next_joining
         from vidgen.videoplan import beat_seconds
 
         return {
             beat.id: beat_seconds(self, beat.id, beat.text)
             for scene in self.config.scenes
-            for beat, follower in zip(scene.beats, scene.beats[1:])
-            if follower.interrupt
+            for k, (beat, follower) in enumerate(zip(scene.beats, scene.beats[1:]))
+            if follower.interrupt and is_next_joining(self, scene, k)
         }
 
     def estimated_duration(self) -> float:

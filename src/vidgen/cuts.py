@@ -168,7 +168,8 @@ def _keep_beats(scene: dict[str, Any], beats: Sequence[Any], kept: Sequence[int]
 
 def _count_starts(scene: dict[str, Any], full: Mapping[str, Any], own: Mapping[str, Any], where: str, problems: list[Problem]) -> None:
     """Count (in place) the ``start:`` of the beats kept of ``full``'s from the first of them, unless that
-    is the scene's own first or ``own`` (the cut's changes by beat id) gives the beat a ``start``; a ``pause``
+    is the scene's own first or ``own`` (the cut's changes by beat id) gives the beat a ``start``: one that
+    ``own`` gives the first moves the others with it; a ``pause``
     that a left-out beat followed and now a beat with a ``start`` does goes."""
     ids = _beat_ids(full)
     beats = [dict(beat) for beat in _listed_beats(scene)]
@@ -183,8 +184,10 @@ def _count_starts(scene: dict[str, Any], full: Mapping[str, Any], own: Mapping[s
         if any(beat["start"] < first for beat in timed):
             problems.append(Problem(f"{where}.beats", f"beats with a start: keep their order; '{beats[0]['id']}' is not the first of those listed"))
             return
+        own_first = (own.get(beats[0]["id"]) or {}).get("start")
+        moved = first - (own_first if _is_seconds(own_first) else 0)
         for beat in timed:
-            beat["start"] = round(beat["start"] - first, 6)
+            beat["start"] = round(beat["start"] - moved, 6)
     for before, beat, place, following in zip(beats, beats[1:], places, places[1:]):
         if beat.get("start") is not None and following != place + 1:
             before.pop("pause", None)

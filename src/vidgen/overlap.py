@@ -26,7 +26,7 @@ is part of the pad.
 from __future__ import annotations
 
 import math
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
@@ -315,15 +315,20 @@ def line_seconds(project: Project, beat_id: str, seconds: float) -> float:
 
 def _is_joined(project: Project, beat_id: str) -> bool:
     """Whether the beat after ``beat_id`` starts before its speech ends."""
+    for scene in project.config.scenes:
+        for k, beat in enumerate(scene.beats[:-1]):
+            if beat.id == beat_id:
+                return is_next_joining(project, scene, k)
+    return False
+
+
+def is_next_joining(project: Project, scene: SceneConfig, k: int) -> bool:
+    """Whether the beat after beat ``k`` of ``scene`` (not its last) starts before the speech of beat ``k`` ends."""
     from vidgen.videoplan import beat_seconds
 
-    for scene in project.config.scenes:
-        for k, (beat, follower) in enumerate(zip(scene.beats, scene.beats[1:])):
-            if beat.id == beat_id:
-                if follower.start is None:
-                    return has_joins([follower])
-                return window_of(project, scene, k, lambda b: beat_seconds(project, b.id, b.text)).joined
-    return False
+    if scene.beats[k + 1].start is None:
+        return has_joins([scene.beats[k + 1]])
+    return window_of(project, scene, k, lambda b: beat_seconds(project, b.id, b.text)).joined
 
 
 def has_joins(beats: Sequence[BeatConfig]) -> bool:
@@ -387,7 +392,8 @@ def overlap_warnings(config: VideoConfig) -> list[str]:
 def start_problems(project: Project) -> tuple[list[Problem], list[str]]:
     """What is wrong with the beats' ``start:``, as errors and as warnings (``vidgen validate``): a beat
     that would start before, or less than :data:`MIN_WINDOW` after, the beat before it (an error once the
-    lines it follows are recorded), and one that starts while its own voice still says the line before."""
+    lines it follows are recorded), one that starts while its own voice still says a line before, and a line
+    that goes on under later ones past the end of its scene's beats."""
     from vidgen.errors import Problem
     from vidgen.videoplan import beat_seconds
     from vidgen.voices import beat_voice_names
@@ -402,6 +408,7 @@ def start_problems(project: Project) -> tuple[list[Problem], list[str]]:
         if all(beat.start is None for beat in scene.beats[1:]):
             continue
         timed = scene_windows(project, scene, lambda b: beat_seconds(project, b.id, b.text))
+        warnings += _long_lines(project, scene, timed, voices)
         at = timed.lead
         for k, (beat, window) in enumerate(zip(scene.beats[1:], timed.windows)):
             before, before_at, at = scene.beats[k], at, at + window.window
@@ -423,3 +430,26 @@ def start_problems(project: Project) -> tuple[list[Problem], list[str]]:
                 warnings.append(f"scene '{scene.id}': {beat.id} starts {window.next_lead:.2f} s before {before.id} ends{guess}, {fix}; "
                                 f"shorten '{before.id}' or give '{beat.id}' a later start:")
     return problems, warnings
+
+
+def _long_lines(project: Project, scene: SceneConfig, timed: SceneWindows, voices: Mapping[str, str | None]) -> list[str]:
+    """Warnings for the lines of ``scene`` that go on under the next beat and still speak when a later one of
+    the same voice starts, or when the scene's beats are over."""
+    out = []
+    starts = [timed.lead]
+    for window in timed.windows:
+        starts.append(starts[-1] + window.window)
+    for k, (beat, window) in enumerate(zip(scene.beats, timed.windows)):
+        if not window.joined or window.shape.cut is not None:
+            continue
+        speech_end = starts[k + 1] + window.next_lead
+        guess = "" if all(project.narration_mp3(b.id).is_file() for b in scene.beats) else " (estimated: no audio yet)"
+        for later, at in zip(scene.beats[k + 2 :], starts[k + 2 :]):
+            if at < speech_end - 1e-6 and voices.get(later.id) == voices.get(beat.id):
+                out.append(f"scene '{scene.id}': {later.id} starts {speech_end - at:.2f} s before {beat.id} ends{guess}, so one voice says both at once; "
+                           f"shorten '{beat.id}' or give '{later.id}' a later start:")
+                break
+        if starts[-1] < speech_end - 1e-6:
+            out.append(f"scene '{scene.id}': {beat.id} still speaks {speech_end - starts[-1]:.2f} s after the scene's last beat is over{guess}, and is cut off where "
+                       f"the scene ends; shorten '{beat.id}' or give '{scene.beats[-1].id}' a longer pause:")
+    return out

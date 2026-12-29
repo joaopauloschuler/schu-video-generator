@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import copy
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import numpy as np
@@ -32,6 +33,7 @@ from vidgen.overlap import BeatWindow, SpokenLine, VoiceShape, beat_windows, lin
 from vidgen.project import Project
 from vidgen.render.fingerprint import scene_fingerprint
 from vidgen.render.pipeline import render_project
+from vidgen.scene import NarratedScene
 from vidgen.scenes.image import Image
 from vidgen.sfx import RATE, decode_audio
 from vidgen.shorts_suggest import timed_beats
@@ -172,6 +174,36 @@ def test_a_line_too_long_for_the_next_start_warns(make_project, second: dict[str
     assert ([expected in w for w in said] == [True]) if expected else said == []
 
 
+def test_a_line_that_outlasts_the_beats_after_it_warns(make_project) -> None:
+    beats: list[tuple[dict[str, Any], Any]] = [({}, (0.0, 5.0, 0.5)), ({"start": 1.0, "voice": "a_voice"}, (0.0, 1.0, 0.0)), ({}, (0.0, 1.0, 0.0))]
+    project = talk(make_project, None, beats)
+    third, end = (w for w in validate_warnings(project) if "talk_b1" in w)   # the third follows the second, still under the first
+    assert "talk_b3 starts 2.60 s before talk_b1 ends, so one voice says both at once" in third
+    assert "talk_b1 still speaks 1.20 s after the scene's last beat is over, and is cut off where the scene ends" in end
+    beats[2] = ({"start": 5.2}, (0.0, 1.0, 0.0))
+    assert start_problems(talk(make_project, None, beats, folder="later")) == ([], [])
+
+
+@pytest.mark.parametrize("pad_from", ["file", "speech"])
+def test_a_line_over_before_the_beat_that_would_interrupt_it_is_not_cut(make_project, pad_from: str) -> None:
+    beats: list[tuple[dict[str, Any], Any]] = [({}, (0.0, 1.0, 1.0)), ({"start": 1.5, "interrupt": True}, (0.0, 1.0, 0.0)), ({"start": 2.2, "interrupt": True}, (0.0, 1.0, 0.0))]
+    assert talk(make_project, pad_from, beats).interrupted_lines() == {"talk_b2": pytest.approx(1.0)}
+
+
+def test_a_mouth_moves_until_its_own_line_ends() -> None:
+    """Three lines at once: the end of a short one stops no mouth whose line goes on."""
+    stopped: list[str] = []
+    long, short = (SimpleNamespace(lip_sync_track=name, stop_lip_sync=lambda name=name: stopped.append(name)) for name in ("long", "short"))
+    scene = SimpleNamespace(_lingering=[], _voice_until=10.0, renderer=SimpleNamespace(time=2.0))
+    NarratedScene.end_lip_sync(scene, long, "long")
+    scene._voice_until, scene.renderer.time = 5.0, 3.0
+    NarratedScene.end_lip_sync(scene, short, "short")
+    NarratedScene._stop_lingering(scene, 6.0)
+    assert stopped == ["short"]
+    NarratedScene._stop_lingering(scene)
+    assert stopped == ["short", "long"]
+
+
 def test_an_audio_only_render_in_speech_timing_ignores_it(make_project) -> None:
     started = copy.deepcopy(STARTED[:4])
     started[1][0]["actions"] = [{"sfx": "pop", "at": "@two"}]
@@ -201,6 +233,7 @@ def test_a_cut_counts_starts_from_its_first_beat() -> None:
     assert [b.get("start") for b in _cut_beats(data, {"from": "talk_b2"})] == [0, None, 7.7, 17.6]
     assert [b.get("start") for b in _cut_beats(data, {"to": "talk_b2"})] == [1.0, 12.4]       # from the scene's own start
     assert [b.get("start") for b in _cut_beats(data, {"from": "talk_b2"}, beats={"talk_b4": {"start": 3.0}})] == [0, None, 3.0, 17.6]
+    assert [b.get("start") for b in _cut_beats(data, {"from": "talk_b2"}, beats={"talk_b2": {"start": 1.5}})] == [1.5, None, 9.2, 19.1]   # the first moves the others
     assert data["scenes"][0]["beats"][1]["start"] == 12.4
     for beats, message in [({"from": "talk_b3"}, "beat 'talk_b4' has start: 20.1.*'talk_b3' has none to count it from"), (["talk_b5", "talk_b2"], "keep their order")]:
         with pytest.raises(VidgenError, match=message):

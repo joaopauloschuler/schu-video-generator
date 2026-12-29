@@ -4995,9 +4995,11 @@ beats:
   beat that would start less than 0.2 s after the start of the beat before it. While the lines before it
   have no audio yet, that last one is a warning of `vidgen validate`.
 - **A line too long.** `vidgen validate` warns when a line of the same voice still speaks:
-  `b3 starts 0.42 s before b2 ends`. Translated lines in particular: a variant keeps the starts.
+  `b3 starts 0.42 s before b2 ends`, and when a line still speaks after the scene's last beat is over: the
+  scene's end cuts it off. Translated lines in particular: a variant keeps the starts.
 - **Cuts.** In a [cut](#cuts-and-shorts-cut-shorts) that leaves out a scene's first beat, `start` counts
-  from the first beat kept, which needs a `start` too; or give the later beats their own in `cut.beats`.
+  from the first beat kept, which needs a `start` too (in `cut.beats`, a `start` of that first beat moves the
+  others with it); or give the later beats their own in `cut.beats`.
   Beats left out in the middle leave their time as silence. A `cold_open` of beats drops their `start`.
 - **Audio only.** `pacing: {timing: speech}` ignores `start`: its lines follow one another.
 

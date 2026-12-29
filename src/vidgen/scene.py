@@ -345,7 +345,7 @@ class NarratedScene(MovingCameraScene):
         #: Scene time until which the voice of the last beat narrated is heard (it may sound on
         #: under the next beat), and the lip syncs left running meanwhile.
         self._voice_until = 0.0
-        self._lingering: list[tuple[Any, Any]] = []
+        self._lingering: list[tuple[Any, Any, float]] = []   # character, track, when its voice ends
         self._current_beat: str | None = None
         self._beat_start = 0.0  # scene time the current beat's narration started
         self._requested: float | None = None
@@ -867,19 +867,20 @@ class NarratedScene(MovingCameraScene):
     def end_lip_sync(self, character: Any, track: Any) -> None:
         """End ``character``'s lip sync of ``track`` (the one a beat started; a later one is
         left alone): now, or, while that beat's voice still sounds under the next beat (an
-        ``overlap``), when the beat narrated now ends."""
+        ``overlap``), at the end of the first beat that voice does not outlast."""
         if character.lip_sync_track is not track:
             return
         if float(self.renderer.time) < self._voice_until - 1e-6:
-            self._lingering.append((character, track))
+            self._lingering.append((character, track, self._voice_until))
         else:
             character.stop_lip_sync()
 
-    def _stop_lingering(self) -> None:
-        for character, track in self._lingering:
-            if character.lip_sync_track is track:
+    def _stop_lingering(self, until: float = math.inf) -> None:
+        """End the lip syncs left running whose voice is over at scene time ``until``."""
+        for character, track, end in self._lingering:
+            if end <= until + 1e-6 and character.lip_sync_track is track:
                 character.stop_lip_sync()
-        self._lingering = []
+        self._lingering = [entry for entry in self._lingering if entry[2] > until + 1e-6]
 
     def speaker_pan(self, beat: BeatConfig) -> float | None:
         """Where ``beat``'s speaker is as its line starts, as a pan (-1 left to 1 right of the
@@ -990,7 +991,7 @@ class NarratedScene(MovingCameraScene):
                 self._actions.end_beat()
         finally:
             self._current_beat = None
-        self._stop_lingering()   # the voice of the beat before has ended by now
+        self._stop_lingering(float(self.renderer.time))
         self._voice_until = start + window.heard
         if host_track is not None:
             self.end_lip_sync(self.host.character, host_track)
