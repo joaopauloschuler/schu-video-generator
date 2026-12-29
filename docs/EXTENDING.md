@@ -1470,6 +1470,13 @@ an effect over the whole track, and `.save(path)` writes a 16-bit WAV file (it w
 wind, steps and whooshes. Play the file with `music: {source: assets/soundtrack.wav, level: file}`; a whole
 script is in `vidgen guide audio`.
 
+**Subtitles written by a script.** `write_subtitles(path, rows)` writes an `.srt` file for `subtitles: {file: ...}`.
+A row is `{"at": 12.4, "text": "It was in!", "end": 13.5, "who": "Man 1"}`: `at` and `end` are seconds of the film and
+`who` goes before the text (`Man 1: It was in!`); only `at` and `text` are needed. The rows may come in any order and are shown one at a time:
+each ends where the next begins, at its `end`, or without one after its reading time (15 characters a second, at
+least 1 s), whichever is first. Rows with the same `at` become one subtitle with a line for each (`- Yes!` / `- No!`).
+A text is written as it is: put `\n` where a long one goes to its second line.
+
 **Narration text and word times** (what the `captions` overlay is built from, for an overlay or a
 scene that shows the narration its own way):
 - `beat_word_times(audio_dir, beat_id, text, start, end) -> [WordTime(text, start, end)]`: when

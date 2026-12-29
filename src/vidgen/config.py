@@ -577,6 +577,10 @@ class SubtitlesConfig(_Strict):
     """true: describe the sounds and the music in brackets ([thunder rumbles], [calm music]) for viewers who do not hear them; in the SRT and WebVTT files only."""
     sound_names: dict[str, SoundDescription | None] = Field(default_factory=dict)
     """What sounds: true calls a sound, voice sound, ambience or music bed, mood, theme or music file ({thunder: "thunder rumbles"}); null: not described; music: music files and project pieces."""
+    file: str | None = Field(default=None, min_length=1)
+    """An .srt file (relative to the project, times in seconds of the film) whose subtitles are added to those of the beats; vidgen.api.write_subtitles writes one from a script. A variant in another language and a cut do not use the base's."""
+    one_at_a_time: bool = False
+    """true: each subtitle ends where the next one begins, and those that start together become one, a line each ("- Yes!" / "- No!")."""
 
 
 #: Default outline and feature colour of a character: a dark ink that reads on light and dark themes.

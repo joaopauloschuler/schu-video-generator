@@ -150,7 +150,8 @@ scenes:
 - **Translated subtitles only**: `vidgen subtitles --variant pt` writes `<output>.pt-BR.srt` and
   `.vtt` for the rendered base video from the variant's beat texts: no narration, no second render.
   Captions burned into the video stay in the source language. A later render of the base writes both
-  files again; one you edited is kept, with a warning when its times are old.
+  files again; one you edited is kept, with a warning when its times are old. A `subtitles: {file: ...}`
+  in the variant is added, or used alone when no beat is translated; the base's file is not.
 - **An audio track in another language** (YouTube's extra audio languages on one video): render the
   base, voice the variant (`vidgen tts --variant pt`), then `vidgen dub-track --variant pt` writes
   `<output>.pt-BR.m4a`, as long as the base video, with its music and effects. A line too long for its

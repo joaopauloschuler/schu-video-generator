@@ -65,7 +65,7 @@ from vidgen.render.join_inputs import changed_join_inputs, has_join_record, join
 from vidgen.render.reasons import estimated_seconds, input_changes, is_seconds, reasons_text
 from vidgen.render.size_limit import film_changed, limits_film, refuse_impossible_limit, write_film
 from vidgen.sound_cues import heard_sounds, with_sounds
-from vidgen.subtitles import Cue, cues_from_timings, format_srt
+from vidgen.subtitles import Cue, cues_from_timings, file_cues, file_problems, format_srt, with_file_cues
 from vidgen.translation import _few
 from vidgen.tts.elevenlabs import API_KEY_ENV
 from vidgen.tts.run import mark_new_recordings
@@ -173,7 +173,7 @@ def _check_scenes(project: Project) -> None:
     problems = sfx.config_problems(project.config, project.root)
     if problems:
         raise VidgenError("\n".join(["invalid sound effects", *(f"  {loc}: {message}" for loc, message in problems)]))
-    problems = sound_cues.config_problems(project.config, project.root)
+    problems = [*sound_cues.config_problems(project.config, project.root), *file_problems(project)]
     if problems:
         raise VidgenError("\n".join(["invalid subtitles", *(f"  {loc}: {message}" for loc, message in problems)]))
     from vidgen.music import config_problems as music_problems
@@ -1070,9 +1070,10 @@ def video_cues(project: Project, timings: dict[str, Any]) -> list[Cue]:
 
 
 def subtitle_cues(project: Project, timings: dict[str, Any]) -> list[Cue]:
-    """:func:`video_cues` and, with ``subtitles.sounds``, the descriptions of the sounds and the
-    music among them: what the subtitle files of a render hold."""
-    return with_sounds(video_cues(project, timings), heard_sounds(project, timings), timings["duration"])
+    """:func:`video_cues`, those of ``subtitles.file`` and, with ``subtitles.sounds``, the descriptions
+    of the sounds and the music among them: what the subtitle files of a render hold."""
+    cues = with_file_cues(project, video_cues(project, timings), file_cues(project, timings["duration"]))
+    return with_sounds(cues, heard_sounds(project, timings), timings["duration"])
 
 
 def description_sources(project: Project) -> list[str]:

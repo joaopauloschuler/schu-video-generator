@@ -310,6 +310,9 @@ def _subtitles_check(film: Film) -> PublishCheck:
     if srt.is_file():
         if "subtitles" in film.changed_join_inputs:
             return PublishCheck("subtitles", "warning", f"{srt.name} was written with other subtitle settings; render again")
+        if b"-->" not in srt.read_bytes():
+            return PublishCheck("subtitles", "warning", f"{srt.name} is empty: the film has no beats; if it has words in its sound or picture, "
+                                "give them as subtitles: {file: assets/film.srt}")
         return PublishCheck("subtitles", "ok", f"{srt.name}: upload it with the video")
     return PublishCheck("subtitles", "warning", f"no {srt.name}; `vidgen render` writes it with the video")
 

@@ -23,9 +23,10 @@ from vidgen.next_command import dub_track_command, subtitles_command
 from vidgen.output_guard import refuse_overwriting_sources
 from vidgen.project import Project
 from vidgen.render.fingerprint import _short_digest
-from vidgen.render.join_inputs import has_join_record
+from vidgen.render.join_inputs import _content, has_join_record
 from vidgen.render.pipeline import _is_same_file, _recorded_path, joined_video, last_join
 from vidgen.render.worker import write_json
+from vidgen.subtitles import subtitle_file
 from vidgen.written_texts import _key, _sha256
 
 log = logging.getLogger("vidgen.render")
@@ -43,7 +44,8 @@ class TranslatedFile:
     """How one file was made: from ``video`` and ``variant``, for a film with these ``times``
     (:func:`_times`). A subtitle file has the ``sha256`` it was written with and, to tell whether its
     times were corrected by hand since the last join, its ``cue_times`` then (:func:`_cue_times`) and
-    that film's times (``joined_times``). A dub track has the film's ``sounds`` (:func:`_sounds`) and its options."""
+    that film's times (``joined_times``). A dub track has the film's ``sounds`` (:func:`_sounds`) and its options.
+    ``source`` is the variant's ``subtitles.file`` (from the project folder) with its digest then."""
 
     kind: Literal["subtitles", "dub track"]
     video: str
@@ -55,6 +57,8 @@ class TranslatedFile:
     sounds: str | None = None
     max_speed: float = 1.2
     audio_format: str = "m4a"
+    source: str | None = None
+    source_sha256: str | None = None
 
 
 _RECORDS = TypeAdapter(dict[str, TranslatedFile])
@@ -137,13 +141,15 @@ def _record(project: Project, preview: bool, path: Path, record: TranslatedFile)
     _update_records(project, preview, {**dropped, _key(project, path): record})
 
 
-def record_subtitles(project: Project, preview: bool, film: tuple[Path, Mapping[str, Any]], variant: str, path: Path, text: str) -> None:
+def record_subtitles(project: Project, preview: bool, film: tuple[Path, Mapping[str, Any]], variant: Project, path: Path, text: str) -> None:
     """Record that vidgen wrote ``text`` as the subtitle file ``path`` of ``variant`` for ``film``
     (the video and its combined timings)."""
     video, timings = film
-    data, times = text.encode("utf-8"), _times(timings)
-    _record(project, preview, path, TranslatedFile("subtitles", _recorded_path(project, video), variant, times, sha256=_sha256(data),
-                                                   cue_times=_cue_times(data), joined_times=times))
+    data, times, source = text.encode("utf-8"), _times(timings), subtitle_file(variant)
+    _record(project, preview, path, TranslatedFile(
+        "subtitles", _recorded_path(project, video), str(variant.variant), times, sha256=_sha256(data), cue_times=_cue_times(data), joined_times=times,
+        source=None if source is None else _key(project, source), source_sha256=None if source is None else _content(source),
+    ))
 
 
 def record_dub_track(
@@ -169,7 +175,10 @@ def _outdated_message(project: Project, preview: bool, path: Path, record: Trans
     """What to do about ``path`` when it does not fit the film with ``timings``; ``None`` when it does."""
     record, sounds = _with_own_times(path, record), _sounds(timings)
     has_other_sounds = None not in (record.sounds, sounds) and record.sounds != sounds
-    if record.times == _times(timings) and not has_other_sounds:
+    # one edited by hand does not follow the variant's subtitle file any more
+    has_other_source = record.source is not None and _content(project.root / record.source) != record.source_sha256 and not _is_edited(path, record)
+    is_for_film = record.times == _times(timings) and not has_other_sounds
+    if is_for_film and not has_other_source:
         return None
     if record.variant not in project.config.variants:
         return f"{path.name} does not fit the film any more, and {project.config_file.name} has no variant '{record.variant}' to write it again"
@@ -183,7 +192,7 @@ def _outdated_message(project: Project, preview: bool, path: Path, record: Trans
     command = subtitles_command(project.config_file, variant=record.variant, preview=preview, output_dir=project.output_dir_override)
     if _is_edited(path, record):
         return f"{path.name} was edited and has the times of an earlier film; correct its times by hand, or run {command} (it replaces your edits)"
-    return f"{path.name} has the times of an earlier film; run {command}"
+    return f"{path.name} {f'was written before {record.source} changed' if is_for_film else 'has the times of an earlier film'}; run {command}"
 
 
 def outdated_file_warnings(project: Project, preview: bool, video: Path, timings: Mapping[str, Any]) -> list[str]:
@@ -219,7 +228,7 @@ def _write_unedited_again(project: Project, preview: bool, film: tuple[Path, dic
     from vidgen.translated_subtitles import translated_cues, translated_video   # they import this module
 
     loaded = Project.load(project.config_file, variant)
-    checked = translated_video(project, loaded, preview, film)
+    checked = translated_video(project, loaded, preview, film, takes_file=True)
     texts = translated_cues(project, loaded, checked).texts
     paths = {key: project.root / key for key in records}
     if any(path.name not in texts for path in paths.values()):
@@ -236,7 +245,7 @@ def _write_unedited_again(project: Project, preview: bool, film: tuple[Path, dic
             write_text_atomic(path, text)
             print(f"wrote {path.name} again for {film[0].name}", flush=True)
             is_written = True
-        record_subtitles(project, preview, film, variant, path, text)
+        record_subtitles(project, preview, film, loaded, path, text)
     if is_written:
         checked.warn("show", f"variant '{variant}': ")
 

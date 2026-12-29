@@ -20,6 +20,8 @@ scenes:
   words with the spoken one highlighted; `voice: {timestamps: true}` makes the word timing
   exact (same TTS price). Words your own picture already shows: `skip: [beat ids]`; captions that
   should not hang over a pause: `stay: 0.3`. For a song as the music: `lyrics` with `style: karaoke` (`vidgen guide overlays`).
+- **A film without beats** (its voices are in one soundtrack) gets an empty `.srt`: give its words as
+  `subtitles: {file: assets/film.srt}`, in seconds of the film (`vidgen guide audio`: `write_subtitles`).
 - **Bigger type** comes automatically: the `auto` type scale is `large` in portrait. Keep
   texts even shorter than in 16:9 (labels of 1–2 words).
 - **Upload limits**: `render: {max_mb: 16}` makes the file fit, `render: {crf: 25}` makes it smaller

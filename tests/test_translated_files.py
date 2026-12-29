@@ -20,6 +20,7 @@ from vidgen.project import Project
 from vidgen.publish import write_publish
 from vidgen.render import pipeline
 from vidgen.render.fingerprint import NOT_RENDER_INPUTS
+from vidgen.subtitles import write_subtitles
 from vidgen.translated_files import RECORDS_FILE, _read_records, follow_film, record_dub_track
 from vidgen.translated_subtitles import write_translated_subtitles
 
@@ -104,6 +105,24 @@ def test_a_changed_translation_is_followed_too(film: Path, caplog: pytest.LogCap
     text = (film / "output" / SRT).read_text(encoding="utf-8")
     assert "Bom dia." in text and "Second beat." in text
     assert caplog.messages == ["variant 'pt': 2 beat(s) are not translated and show the source text: intro_b2, custom"]
+
+
+def test_a_changed_subtitle_file_of_the_variant_is_named_and_followed(film: Path, caplog: pytest.LogCaptureFixture) -> None:
+    def warnings() -> list[str]:
+        caplog.clear()
+        log_validate_warnings(Project.load(film), {})
+        return [message for message in caplog.messages if "pt-BR" in message]
+
+    write_config(film, variants={"pt": {**config()["variants"]["pt"], "subtitles": {"file": "film.pt.srt"}}})
+    write_subtitles(film / "film.pt.srt", [{"at": 0, "text": "[baque]"}])
+    subtitles(film)
+    assert warnings() == []
+    write_subtitles(film / "film.pt.srt", [{"at": 0, "text": "[estrondo]"}])
+    assert warnings() == [f"{name} was written before film.pt.srt changed; run vidgen subtitles --variant pt" for name in (SRT, VTT)]
+    edit(film / "output" / SRT)   # it follows the file no more
+    assert warnings() == [f"{VTT} was written before film.pt.srt changed; run vidgen subtitles --variant pt"]
+    join(film)
+    assert "[estrondo]" in (film / "output" / VTT).read_text(encoding="utf-8") and warnings() == []
 
 
 def test_an_edited_file_is_kept_and_the_other_one_is_written_again(film: Path, caplog: pytest.LogCaptureFixture) -> None:

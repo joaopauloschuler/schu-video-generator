@@ -466,7 +466,7 @@ def write_parts(project: Project, preview: bool, timings: Mapping[str, Any], par
     from vidgen.fileio import replace_file
     from vidgen.render.pipeline import video_cues
     from vidgen.sound_cues import heard_sounds, sounds_between, with_sounds
-    from vidgen.subtitles import format_srt
+    from vidgen.subtitles import cues_between, file_cues, format_srt, with_file_cues
     from vidgen.transcripts import format_vtt, plain_text
     from vidgen.written_texts import write_text_keeping_edits
 
@@ -474,6 +474,7 @@ def write_parts(project: Project, preview: bool, timings: Mapping[str, Any], par
     kinds = _part_transcript_kinds(project)
     has_cues = bool({"srt", "vtt"} & set(kinds))
     heard = heard_sounds(project, timings) if has_cues else []
+    from_file = file_cues(project, timings["duration"]) if has_cues else []
     files: list[tuple[Part, Path]] = []
     transcripts: dict[str, Path] = {}
     for part, wav in zip(parts, mixed):
@@ -487,7 +488,8 @@ def write_parts(project: Project, preview: bool, timings: Mapping[str, Any], par
             audio_encode.encode(wav.path, path, out, _tags(project, part, len(parts)), cover=audio_encode.cover_file(project))
         files.append((part, path))
         own = part_timings(timings, part)
-        cues = with_sounds(video_cues(project, own), sounds_between(heard, part.start, part.end), own["duration"]) if has_cues else []
+        cues = with_file_cues(project, video_cues(project, own), cues_between(from_file, part.start, part.end)) if has_cues else []
+        cues = with_sounds(cues, sounds_between(heard, part.start, part.end), own["duration"])
         for kind in kinds:
             target = part_transcript_path(path, kind)
             text = plain_text(project, own) if kind == "txt" else format_srt(cues) if kind == "srt" else format_vtt(cues)

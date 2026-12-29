@@ -87,6 +87,9 @@ def top(**keys: Any) -> Change:
     ({}, top(voices={"ana": {"voice_id": "x", "label": "Dr. Ana"}}), []),
     ({}, top(subtitles={"sounds": True}), ["subtitles"]),
     ({}, top(subtitles={"sound_names": {"rain": "it pours"}}), []),
+    ({}, top(subtitles={"file": "a.srt"}), ["subtitles"]),
+    ({}, top(subtitles={"one_at_a_time": True}), ["subtitles"]),
+    ({}, top(subtitles={"file": None, "one_at_a_time": False}), []),
     ({}, top(publish={"tags": ["moon"]}), []),
     ({}, top(render={"crf": 25}), ["quality or size"]),
     ({"render": {"crf": 25}}, top(render={"crf": 25, "max_mb": 16}), ["quality or size"]),
@@ -180,7 +183,7 @@ def test_publish_warns_of_the_film_and_its_texts(make_project: MakeProject) -> N
     timings_file = project.render_dir(False) / "timings.json"
     timings = json.loads(timings_file.read_text(encoding="utf-8"))
     timings_file.write_text(json.dumps({**timings, "join_inputs": join_digests(project, (), True)}), encoding="utf-8")
-    project.srt_path().write_text("", encoding="utf-8")
+    project.srt_path().write_text("1\n00:00:00,000 --> 00:00:01,000\nA\n", encoding="utf-8")
     names = ("video", "chapters", "subtitles")
     result = write_publish(project)
     assert [statuses(result, name) for name in names] == [["ok"]] * 3

@@ -383,6 +383,7 @@ def project_problems(project: Project) -> list[Problem]:
     from vidgen.sfx import config_problems as sfx_problems
     from vidgen.sound_cues import config_problems as sound_name_problems
     from vidgen.soundfont import soundfont_problems
+    from vidgen.subtitles import file_problems as subtitle_file_problems
     from vidgen.thumbnail import thumbnail_problems
     from vidgen.terms import term_color_problems
     from vidgen.transitions import color_problems as transition_color_problems
@@ -434,6 +435,7 @@ def project_problems(project: Project) -> list[Problem]:
             problems.extend(pace_problems(project.config))
             problems.extend(Problem(loc, message) for loc, message in sfx_problems(project.config, project.root))
             problems.extend(Problem(loc, message) for loc, message in sound_name_problems(project.config, project.root))
+            problems.extend(Problem(loc, message) for loc, message in subtitle_file_problems(project))
             problems.extend(Problem(loc, message) for loc, message in music_problems(project.config, project.root))
             problems.extend(Problem(loc, message) for loc, message in soundfont_problems(project.config.soundfont, project.root))
             unreadable = narration_problems(project)

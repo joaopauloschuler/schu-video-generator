@@ -48,7 +48,7 @@ project folder. Contents: [top level](#top-level), [scenes and beats](#scenes-an
 | `voices` | `{}` | named voices for dialogue, picked by scenes and beats with `voice: NAME`, see [multiple voices](#multiple-voices-voices) |
 | `characters` | `[]` | cartoon characters `{name, voice, look, colors}`, declared once and used by any scene; see [characters](#characters-characters) |
 | `host` | none | a cartoon host beside the content of every scene (not `stage` or `card` scenes): a character name, or `{character, side, size, place, floor, floor_color, facing, speaks, pose, expression, auto_direct}`; see [a host beside any scene](#a-host-beside-any-scene-host) |
-| `subtitles` | `{speakers: off, sounds: false, sound_names: {}}` | `speakers: name` puts the speaker's label before their lines in the SRT, see [multiple voices](#multiple-voices-voices); `sounds: true` describes the sounds and the music, see [sounds in the subtitles](#sounds-in-the-subtitles-subtitlessounds) |
+| `subtitles` | `{speakers: off, sounds: false, sound_names: {}, file: null, one_at_a_time: false}` | `speakers: name` puts the speaker's label before their lines in the SRT, see [multiple voices](#multiple-voices-voices); `sounds: true` describes the sounds and the music, see [sounds in the subtitles](#sounds-in-the-subtitles-subtitlessounds); `file` adds the subtitles of an `.srt` file, see [subtitles from a file](#subtitles-from-a-file-subtitlesfile) |
 | `narration` | see [narration](#narration-narration) | beat padding, duration estimate |
 | `pronunciation` | `{}` | how the narrator says terms (TTS text only), see [pronunciation](#pronunciation-pronunciation) |
 | `terms` | `{}` | one colour per concept: `{loss: tertiary, gradient: "#E07A5F"}` (theme colour tokens or hex), or `{term: {color, tex}}`; the term is drawn in its colour wherever it is on-screen text, its `tex` parts in equations; see [one colour per concept](#one-colour-per-concept-terms) |
@@ -506,7 +506,7 @@ publish:               # optional, as is every key
   description or tags; the chapter list was left out, or its times are planned ones because there is
   no render; more than 60 hashtags; in a variant in another language, on-screen texts, titles and
   descriptions still in the source language, and other translations whose source changed a little; no
-  subtitle file; a [translated subtitle file or dub track](#languages-and-translations) does not fit the video any more; `thumbnail:` is set but not made.
+  subtitle file, or one without any subtitle (a film without beats: give its words as [`subtitles: {file: ...}`](#subtitles-from-a-file-subtitlesfile)); a [translated subtitle file or dub track](#languages-and-translations) does not fit the video any more; `thumbnail:` is set but not made.
 - **A reminder**: YouTube's question about altered or synthetic content, which you answer when you upload.
 - **The `translation` line** checks the variant's texts as they are now, not the film. A text that
   stays the same, such as a name, counts as translated when its translation equals its source.
@@ -4601,7 +4601,8 @@ When `vidgen render` joins that video again, it writes these files again, with t
 that moment. It never replaces a file you edited, and makes no deleted file again. When an edited file
 has the times of an earlier video, `vidgen render`, `vidgen validate` and `vidgen publish` warn: correct
 its cue times by hand (once any of them changed, vidgen takes them as right for the video joined last), or
-run the `vidgen subtitles` command they name, which replaces your edits. A variant that does not load or does not fit
+run the `vidgen subtitles` command they name, which replaces your edits. `validate` and `publish` also name files written
+before the variant's [`subtitles.file`](#subtitles-from-a-file-subtitlesfile) changed. A variant that does not load or does not fit
 the video is a warning too. vidgen knows its files by the records in
 `build/<final|preview>/translated_files.json`, and leaves a file without a record alone.
 
@@ -5073,6 +5074,32 @@ Who is there?
   only the sounds in `sound_names` are described (`variants: {pt: {subtitles: {sound_names:
   {thunder: "trovão"}}}}`); a warning lists the others. A variant also has the names of the project:
   give those their words in its language too.
+
+### Subtitles from a file (`subtitles.file`)
+
+For words that no beat says: a film with one finished soundtrack, a song, a noise that tells the story.
+
+```yaml
+subtitles:
+  file: assets/film.srt      # times in seconds of the film
+  one_at_a_time: true
+```
+
+- **`file`** is a UTF-8 `.srt` file in the project. Its subtitles are added to those of the beats, in time order;
+  `sounds: true` then describes the sounds in the pauses that are left. Formatting in it (`<i>`,
+  `{\an8}`) is dropped. A missing file or a block that cannot be read is an error of `vidgen validate` and
+  `vidgen render` that names the block. Subtitles that start after the end of the film are left out with a warning.
+- **`one_at_a_time: true`** ends each subtitle where the next one begins, those of overlapping beats too. Subtitles that start
+  at the same moment become one, with a line each: `- Yes!` / `- No!`. Default `false`: they stand together.
+- **Which files**: the same as for `sounds`. Burned-in captions and the animatic show beats only.
+- **Variants** in the base's language use its file. One in another language does not: name a file in that language
+  (`variants: {pt: {subtitles: {file: assets/film.pt.srt}}}`). `vidgen subtitles --variant pt` then adds it to the
+  translated beats; without a translated beat it writes the file's subtitles alone. A variant with a
+  `cut:` has other times, so it must give its own file, or `file: null`.
+- Changing the file renders no scene again; `vidgen render` joins the film and writes its subtitles.
+
+A script that knows when each line sounds writes the file with
+`vidgen.api.write_subtitles(path, rows)`; see [EXTENDING](EXTENDING.md).
 
 ## Background music (`music`)
 
@@ -22776,7 +22803,7 @@ Each moment:
 | `source` | str | the rendered base video they are for |
 | `language` | str | the variant's language |
 | `cues` | int | subtitles in each file |
-| `untranslated`, `stale` | list | ids of beats that show the source text: not translated; translated before the source changed |
+| `untranslated`, `stale` | list | ids of beats that show the source text: not translated; translated before the source changed. When only the variant's `subtitles.file` is used, `untranslated` has all beats without a translation, which are left out |
 | `outdated` | list | ids of beats whose text changed since the video was rendered |
 
 ### `vidgen dub-track --json`

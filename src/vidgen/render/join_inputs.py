@@ -23,6 +23,7 @@ from vidgen.render.size_limit import limits_film
 from vidgen.sfx import project_sounds
 from vidgen.sound_design import designs_ambience
 from vidgen.soundfont import file_sha256
+from vidgen.subtitles import subtitle_file
 from vidgen.web.music import has_music
 
 #: The parts, in the order they are told.
@@ -99,7 +100,13 @@ def _chapters(config: VideoConfig) -> dict[str, Any] | None:
 def _subtitles(project: Project, audio: bool) -> dict[str, Any]:
     names, subtitles = project.voice_names(), project.config.subtitles
     labels = {str(names[beat_id]): label for beat_id, label in project.speaker_tags().items()}   # by voice: a new beat is told as its scene
-    return {"labels": labels, "sounds": subtitles.sound_names if audio and subtitles.sounds else None}
+    data: dict[str, Any] = {"labels": labels, "sounds": subtitles.sound_names if audio and subtitles.sounds else None}
+    file = subtitle_file(project)
+    if file is not None:
+        data["file"] = _content(file)
+    if subtitles.one_at_a_time:
+        data["one_at_a_time"] = True
+    return data
 
 
 def join_digests(project: Project, sounds: Collection[str], audio: bool, preview: bool = False) -> dict[str, str]:

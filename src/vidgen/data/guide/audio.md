@@ -216,6 +216,22 @@ Samples are numpy arrays at 48 kHz (mono, or two columns), `gain` is linear, `pa
 has an RMS of 1, so give it a small gain, and another `seed` for another take. For a few built-in effects at
 beats, `sfx:` needs no script.
 
+**Words that no beat says** (they are in the soundtrack, or a noise tells the story) need subtitles too. The
+same script can write them, in seconds of the film:
+
+```python
+from vidgen.api import write_subtitles
+
+write_subtitles("assets/film.srt", [
+    {"at": 7.45, "who": "Man 1", "text": "What a goal!"},
+    {"at": 8.15, "who": "Man 2", "text": "It was wide!", "end": 8.8},
+    {"at": 12.75, "text": "[thump]"},
+])
+```
+
+`subtitles: {file: assets/film.srt}` adds them to the beats' subtitles. Without `end` a row lasts for its reading time;
+none runs into the next. `subtitles: {one_at_a_time: true}` does the same for the beats' subtitles.
+
 Five documentary beds add a soft kick and a synth bass under the chords. **For presentations and
 documentaries, suggest `momentum` first** (`music: {source: momentum, volume: -2}`); the others
 are alternatives when the tone asks for them. Choosing one: `momentum` (the most energetic of the five:
