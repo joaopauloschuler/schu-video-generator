@@ -207,3 +207,17 @@ test('ion guidance stops at the wheel reserve boundary inside a warped step with
   assert.ok(f.elapsed>99 && f.elapsed<=100);
   assert.ok(f.wheelMomentumNms[0]>before.wheelMomentumNms[0] && f.readings.wheelDuty>0);
 });
+
+test('warped ion steps catch a full wheel before draining xenon reverses the torque', () => {
+  const bp = add(starter('ionSwan'),'xenon',[0,1,0],.5);
+  // The load nearly balances the upper bottle. The mass centre crosses the
+  // thrust line after the first gram drains from that bottle.
+  const f = createIonFlight(bp,{loads:[{id:bp.root,at:[0,-12.3748,0],massKg:10}]});
+  f.wheelMomentumNms[0] = inspectFlight(f).wheelCapacityNms-.0001;
+  const slow = structuredClone(f);
+  for (let i=0;i<720 && !slow.result;i++) stepIonFlight(slow,1,1);
+  assert.match(slow.result,/saturation/);
+  stepIonFlight(f,1,720);
+  assert.match(f.result,/saturation/);
+  assert.ok(Math.abs(f.elapsed-slow.elapsed)<1);
+});

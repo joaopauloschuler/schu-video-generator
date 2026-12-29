@@ -52,15 +52,29 @@ function holdIonAttitude(ship, forces, f, next, allocation, dt) {
     spent += kg;
   }
   const fraction = spent/report.massKg;
-  const factor = fraction<.00001 ? .5+fraction/3 : (-Math.log1p(-fraction)-fraction)/fraction**2;
+  function meanShift(t) {
+    const loss = t*fraction;
+    return t*(loss<.00001 ? .5+loss/3 : (-Math.log1p(-loss)-loss)/loss**2);
+  }
   const change = shift.cross(forces.force).divideScalar(report.massKg);
   const end = demand.clone().addScaledVector(change,-1/(1-fraction));
   const peak = Math.max(demand.length(),end.length());
-  demand.addScaledVector(change,-factor);
+  // A wheel can fill and then unload in one step. Its only interior
+  // momentum extremum is where the torque on that axis changes sign.
+  let saturated = false;
+  for (let i=0;i<3;i++) {
+    const start = demand.getComponent(i);
+    if (start*end.getComponent(i)>=0) continue;
+    const delta = change.getComponent(i);
+    const t = start/(delta+start*fraction);
+    const impulse = (start-delta*meanShift(t))*t*dt;
+    if (Math.abs(report.wheelMomentumNms[i]-impulse)>report.wheelCapacityNms) saturated = true;
+  }
+  demand.addScaledVector(change,-meanShift(1));
   const request = demand.toArray();
   const { limitNm,saturationS } = wheelProjection(report,request,allocation);
   if (peak>limitNm || forces.loadRatio>1) return { error:'Balance the ion drives.' };
-  if (saturationS<dt) return { error:'Wheel saturation. Balance the ion drives.' };
+  if (saturated || saturationS<dt) return { error:'Wheel saturation. Balance the ion drives.' };
   return driveWheels(next,report,request,allocation,dt);
 }
 
