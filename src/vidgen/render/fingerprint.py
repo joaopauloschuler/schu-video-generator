@@ -232,9 +232,9 @@ def _named_files(project: Project, nodes: Iterable[Any], tracked: set[str]) -> d
     return files
 
 
-#: Beat keys left out of a scene's config in the fingerprint while unset (``_joins``), so that
-#: renders made before Step 100 stay valid.
-JOIN_KEYS = ("overlap", "interrupt")
+#: Beat keys left out of a scene's config in the fingerprint: ``_joins`` and ``_starts`` add
+#: those that are set.
+JOIN_KEYS = ("overlap", "interrupt", "start")
 
 
 def _joins(spec: SceneConfig) -> dict[str, list[Any]]:
@@ -245,6 +245,11 @@ def _joins(spec: SceneConfig) -> dict[str, list[Any]]:
 def _pauses(spec: SceneConfig) -> dict[str, float]:
     """Beat id -> ``pause`` of the beats that set one."""
     return {b.id: b.pause for b in spec.beats if b.pause is not None}
+
+
+def _starts(spec: SceneConfig) -> dict[str, float]:
+    """Beat id -> ``start`` of the beats that set one."""
+    return {b.id: b.start for b in spec.beats if b.start is not None}
 
 
 def _changed_outro(spec: SceneConfig) -> float | None:
@@ -260,13 +265,14 @@ def _changed_outro(spec: SceneConfig) -> float | None:
 
 
 def _set_timing(project: Project, spec: SceneConfig) -> dict[str, Any]:
-    """``pauses`` and ``outro`` of a scene that sets them, and with ``narration.trim`` the silence its beats keep for
+    """``pauses``, ``starts`` and ``outro`` of a scene that sets them, and with ``narration.trim`` the silence its beats keep for
     their voice sounds, without the unset ones: each changes its planned length."""
     from vidgen.narration_lines import kept_silence
 
     pauses, outro = _pauses(spec), _changed_outro(spec)
     kept = {b.id: list(kept_silence(project, b)) for b in spec.beats if b.voice_sounds} if project.config.narration.trim else {}
-    return {**({"pauses": pauses} if pauses else {}), **({"outro": outro} if outro is not None else {}), **({"kept_silence": kept} if kept else {})}
+    starts = _starts(spec)
+    return {**({"pauses": pauses} if pauses else {}), **({"starts": starts} if starts else {}), **({"outro": outro} if outro is not None else {}), **({"kept_silence": kept} if kept else {})}
 
 
 def _line_gains(project: Project, spec: SceneConfig) -> dict[str, float]:
@@ -305,8 +311,8 @@ def _effect_rooms(project: Project, spec: SceneConfig, extension_source: str) ->
 
 
 def _cut_on_a_word(spec: SceneConfig) -> set[str]:
-    """The beats the next one interrupts without an ``overlap``: their last word says where."""
-    return {beat.id for beat, follower in pairwise(spec.beats) if follower.interrupt and follower.overlap is None}
+    """The beats the next one interrupts without an ``overlap`` or ``start``: their last word says where."""
+    return {beat.id for beat, follower in pairwise(spec.beats) if follower.interrupt and follower.overlap is None and follower.start is None}
 
 
 def _alignments(project: Project, beat_ids: Iterable[str]) -> dict[str, list[int] | None]:
@@ -886,6 +892,9 @@ def fingerprint_inputs(project: Project, scene_id: str, overlays: Any = None, wi
     if joins:
         # overlapping and interrupting lines change the beats' times and their voices
         data["joins"] = joins
+    starts = _starts(spec)
+    if starts:
+        data["starts"] = starts
     after_lines = {beat.id: moments for beat in spec.beats if (moments := [[k, act.after_line] for k, act in enumerate(beat.actions) if act.after_line is not None])}
     if after_lines:
         # a translated beat's actions in the pause after its line: "scene" has the line's end for them

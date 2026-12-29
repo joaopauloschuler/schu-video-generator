@@ -118,6 +118,7 @@ def _cold_open(data: dict[str, Any], origins: dict[str, Origin]) -> tuple[dict[s
         scene, beat = found[name]
         beat = _sound_actions(copy.deepcopy(beat))
         beat["id"] = f"{COLD_OPEN_ID}_{name}"
+        beat.pop("start", None)   # a second of the scene it is copied from
         if "voice" not in beat and "voice" in scene:
             beat["voice"] = scene["voice"]
         beats.append(beat)

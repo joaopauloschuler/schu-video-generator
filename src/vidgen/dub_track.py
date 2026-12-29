@@ -107,7 +107,8 @@ def fit_lines(base: Project, timings: Mapping[str, Any], needed: Mapping[str, fl
         until_next = beats[k + 1][1]["start"] - start if k + 1 < len(beats) else math.inf
         follower = followers.get(beat["id"])
         interrupted = follower is not None and follower.interrupt
-        overlapped = follower is not None and not interrupted and follower.overlap is not None
+        goes_on = follower is not None and beat["end"] > start + until_next + 1e-3   # under a next beat with a start:
+        overlapped = follower is not None and not interrupted and (follower.overlap is not None or goes_on)
         if overlapped:
             end = min(end, beat["end"])
         else:

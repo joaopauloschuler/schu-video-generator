@@ -9,7 +9,7 @@ one commit `Step N: <summary>`). When a step is finished, its items are removed 
 if only part is done, the item stays as `[~]` with a note on what is left. Work that downloads
 or calls a paid or remote service stays optional and is mocked in tests.
 
-**Next step number: 735** (the last completed step is 734). Each step raises this number in its commit.
+**Next step number: 736** (the last completed step is 735). Each step raises this number in its commit.
 
 ## Phase E — Outputs, extras, guidance
 
@@ -664,7 +664,6 @@ Quality (what an agent's video looks like)
 
 Nice-to-have / performance
 - [ ] `film_data`: the film's times are computed again for every opted-in scene, so the fingerprints of a film with 60 such scenes take seconds: compute them once per project state
-- [ ] Feature: `start: 12.4` on a beat (seconds): vidgen works out the pause before it, and says by how much the line before is too long. Projects compute these pauses by script
 - [ ] Feature: `pause_before: {"@word": 0.35}` on a beat: silence inserted before a word of the line, made in the played copy (`narration_lines.py`)
 - [ ] Placing one `connect` arrow or `callout` label in a long code listing takes 1 to 2.5 s, nearly all in `label_avoid` (`callout_action.py`)
 - [ ] Short large numbers on charts and `stat`: `value_format: short` writes `1.45B`, `345M`, `$990M` with the letters the axis uses (`tick_texts`); two different values must not read alike

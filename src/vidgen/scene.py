@@ -39,7 +39,7 @@ from vidgen.cartoon.visemes import VisemeTrack, beat_visemes
 from vidgen.layout import BeatSteps, distribute, kept_steps, reveals_mismatch
 from vidgen.generated_layer import GeneratedLayer
 from vidgen.overlay_layer import OverlayLayer
-from vidgen.overlap import BeatWindow, VoiceShape, beat_lines, beat_windows, shape_voice
+from vidgen.overlap import BeatWindow, SceneWindows, VoiceShape, scene_windows, shape_voice
 from vidgen.overlays import Overlay, avoid, mobject_region, scene_overlays, shorts_area
 from vidgen.config import DIRECTED_TRANSITIONS, ID_PATTERN, IRIS_TRANSITIONS, ActionConfig, BeatConfig, SceneConfig, SfxCue, StingCue, TransitionConfig
 from vidgen.errors import VidgenError
@@ -340,7 +340,7 @@ class NarratedScene(MovingCameraScene):
         #: Seconds a silent scene's code took before being held to its ``duration``.
         self.silent_busy: float | None = None
         self._durations: dict[str, float] = {}
-        self._windows: dict[str, BeatWindow] | None = None
+        self._windows: SceneWindows | None = None
         self._has_beat_plan = False   # _distributed was asked: the beats' reveals are followed
         #: Scene time until which the voice of the last beat narrated is heard (it may sound on
         #: under the next beat), and the lip syncs left running meanwhile.
@@ -811,17 +811,24 @@ class NarratedScene(MovingCameraScene):
         (``window``), how long its voice is heard (``heard``) and how it is mixed (``shape``).
         Without ``overlap`` / ``interrupt`` on the next beat: ``d``, ``d + pad``, ``d``, as is
         (``d`` without the MP3's trailing silence with ``narration.pad_from: speech``)."""
-        b = self.beat(beat)
+        ids = [x.id for x in self.beats]
+        return self._timed_beats().windows[ids.index(self.beat(beat).id)]
+
+    def _timed_beats(self) -> SceneWindows:
         if self._windows is None:
-            lines = beat_lines(self.project, self.beats, self.beat_duration)
-            self._windows = {x.id: w for x, w in zip(self.beats, beat_windows(lines, self.pad, config.frame_rate))}
-        return self._windows[b.id]
+            self._windows = scene_windows(self.project, self.spec, self.beat_duration, config.frame_rate)
+        return self._windows
+
+    @property
+    def beats_lead(self) -> float:
+        """Seconds from the scene's start to its first beat (that beat's ``start:``, else 0)."""
+        return self._timed_beats().lead
 
     def beat_starts(self) -> list[float]:
-        """Seconds from the start of the first beat to the start of each beat, then to the end of
+        """Seconds from the scene's start to the start of each beat, then to the end of
         the last (its pad or ``pause:`` included), in whole frames as :meth:`narrate` plays them."""
         fps = config.frame_rate
-        frames = [0]
+        frames = [round(self.beats_lead * fps)]
         for b in self.beats:
             frames.append(frames[-1] + round(self.beat_window(b).window * fps))
         return [frame / fps for frame in frames]
@@ -918,7 +925,9 @@ class NarratedScene(MovingCameraScene):
             return []
         fps = config.frame_rate
         begin = round((float(self.renderer.time) if start is None else start) * fps)
-        starts = {b.id: (begin + round(seconds * fps), self.beat_window(b)) for b, seconds in zip(self.beats, self.beat_starts())}
+        frames = [round(seconds * fps) for seconds in self.beat_starts()]
+        late = max(begin - frames[0], 0)   # the scene is already past its first beat's planned start
+        starts = {b.id: (frame + late, self.beat_window(b)) for b, frame in zip(self.beats, frames)}
         out = []
         for u in self._actions.uses:
             if u.kind.name == name and u.beat in starts:
@@ -934,7 +943,7 @@ class NarratedScene(MovingCameraScene):
         exit waits until ``d + pad`` seconds have passed since entering. Records a
         :class:`BeatTiming` in ``self.beat_log``. When the next beat overlaps or interrupts this
         one it yields and waits the time until the next beat starts instead
-        (:meth:`beat_window`), and the voice is dipped or cut there.
+        (:meth:`beat_window`), and the voice is dipped or cut there. The first beat waits for its ``start:``.
         """
         b = self.beat(beat)
         if any(entry.beat_id == b.id for entry in self.beat_log):
@@ -942,6 +951,8 @@ class NarratedScene(MovingCameraScene):
         d = self.beat_duration(b)
         window = self.beat_window(b)
         path = self.beat_audio(b)
+        if b.id == self.beats[0].id:
+            self.wait_seconds(self.beats_lead - float(self.renderer.time))
         if path is not None and self.audio_enabled:
             cfg = self.project.config
             staging = beat_staging(cfg, self.spec, b, self.speaker_pan(b) if cfg.audio.follow_stage else None)

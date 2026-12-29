@@ -20,6 +20,7 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import Path
 
+from vidgen.overlap import estimated_seconds
 from vidgen.project import Project
 
 log = logging.getLogger("vidgen.render")
@@ -64,8 +65,7 @@ def _scene_seconds(project: Project, preview: bool, scene_id: str) -> float:
     spec = project.scene(scene_id)
     if spec.duration:
         return float(spec.duration)
-    narration = project.config.narration
-    return sum(b.estimated_duration(narration.words_per_second) + (narration.pad if b.pause is None else b.pause) for b in spec.beats)
+    return estimated_seconds(spec, project.config.narration)
 
 
 def expected_bytes(project: Project, preview: bool, scene_ids: Iterable[str], at_once: int | None = None) -> int:

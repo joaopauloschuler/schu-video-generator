@@ -7,7 +7,8 @@ scene's length is *planned* from what fixes it:
 
 - a narrated beat lasts ``d + narration.pad`` rounded to whole frames, ``d`` being its MP3's
   length (decoded, as the scene measures it) or, without audio, the word-count estimate; one
-  the next beat overlaps or interrupts lasts until that beat starts (:mod:`vidgen.overlap`);
+  the next beat overlaps or interrupts lasts until that beat starts, and a beat with a ``start:``
+  starts there (:mod:`vidgen.overlap`);
 - a narrated scene lasts its beats plus its type's ``outro`` (the fade-out of ``finish()``,
   Manim plays ``ceil(outro * fps)`` frames);
 - a silent scene lasts its ``duration``;
@@ -37,7 +38,7 @@ from typing import Any
 from vidgen.chapters import chapter_marks
 from vidgen.config import SceneConfig
 from vidgen.errors import VidgenError
-from vidgen.overlap import beat_lines, beat_windows
+from vidgen.overlap import scene_windows
 from vidgen.project import Project
 from vidgen.text_units import estimated_words
 from vidgen.transitions import effective, has_transitions, requested_frames, silent_tail
@@ -185,7 +186,7 @@ class VideoPlan:
         self._specs = list(project.config.scenes)
         self._index = {spec.id: i for i, spec in enumerate(self._specs)}
         self._beats: dict[int, tuple[BeatSlot, ...]] = {}
-        self._narrated: dict[int, int] = {}  # frames of a scene's beats (with their pads)
+        self._narrated: dict[int, int] = {}  # frames of a scene's beats (with their pads and the time before them)
         self._own: dict[int, int] = {}  # frames of a scene without a transition's hold
         self._transitions: dict[int, TransitionSlot] = {}
         self._starts: list[int] = [0]  # start frames of scenes 0..k, extended on demand
@@ -198,12 +199,11 @@ class VideoPlan:
 
     def _scene_beats(self, i: int) -> tuple[BeatSlot, ...]:
         if i not in self._beats:
-            pad = self.project.config.narration.pad
-            frames = 0
+            spec = self._specs[i]
+            timed = scene_windows(self.project, spec, lambda b: beat_seconds(self.project, b.id, b.text), self.fps)
+            frames = self._frames(timed.lead)
             slots = []
-            beats = self._specs[i].beats
-            lines = beat_lines(self.project, beats, lambda b: beat_seconds(self.project, b.id, b.text))
-            for beat, window in zip(beats, beat_windows(lines, pad, self.fps)):
+            for beat, window in zip(spec.beats, timed.windows):
                 start = frames / self.fps
                 slots.append(BeatSlot(beat.id, start, start + window.heard, beat.text))
                 frames += self._frames(window.window)

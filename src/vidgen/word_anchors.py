@@ -237,11 +237,10 @@ def time_config_anchors(config: VideoConfig) -> None:
     for scene in config.scenes:
         for k, beat in enumerate(scene.beats):
             if any(act.follows_line for act in beat.actions):
-                from vidgen.overlap import SpokenLine, beat_windows
+                from vidgen.overlap import estimated_window
 
                 seconds = beat.estimated_duration(wps)
-                lines = [SpokenLine(seconds, seconds, b.overlap, b.interrupt, pause=b.pause) for b in scene.beats[k : k + 2]]
-                window = beat_windows(lines, config.narration.pad)[0]
+                window = estimated_window(scene, k, config.narration)
                 time_beat_anchors(beat, estimated_times(beat.text, seconds, language), seconds, window)
 
 
@@ -263,9 +262,15 @@ def beat_words(project: Project, beat: BeatConfig, seconds: float | None = None,
 def _audio_window(project: Project, scene: SceneConfig, k: int, seconds: float) -> BeatWindow:
     """The window of beat ``k`` of ``scene``, whose narration lasts ``seconds``: it depends on how the next
     beat joins it, not on that one's length."""
-    from vidgen.overlap import beat_lines, beat_windows
+    from vidgen.overlap import window_of
+    from vidgen.videoplan import beat_seconds
 
-    return beat_windows(beat_lines(project, scene.beats[k : k + 2], lambda _: seconds), project.config.narration.pad)[0]
+    near = [beat.id for beat in scene.beats[k : k + 2]]
+
+    def length(beat: BeatConfig) -> float:   # the next beat's is not needed, so its recording is not read
+        return seconds if beat.id in near else beat_seconds(project, beat.id, beat.text)
+
+    return window_of(project, scene, k, length)
 
 
 def retime_project_anchors(project: Project) -> None:
@@ -295,9 +300,11 @@ def word_anchor_warnings(project: Project) -> list[str]:
                 if moment <= window.window:
                     continue
                 pause = math.ceil((moment + PAUSE_MARGIN - window.body) * 10) / 10
+                has_set_end = k + 1 < len(scene.beats) and scene.beats[k + 1].start is not None
+                longer = f"or '{scene.beats[k + 1].id}' a later start:" if has_set_end else "" if window.joined else f"or the beat a longer pause (pause: {pause:g})"
                 out.append(
                     f"scene '{scene.id}' beat '{beat.id}': {act.describe()} at {act.anchor!r} falls {moment - window.window:.2f} s after the beat's end, "
-                    "so it plays just before that end; give the anchor a smaller offset" + ("" if window.joined else f" or the beat a longer pause (pause: {pause:g})")
+                    "so it plays just before that end; give the anchor a smaller offset" + (longer and f" {longer}")
                 )
     return out
 

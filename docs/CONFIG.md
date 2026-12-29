@@ -258,6 +258,8 @@ beat of a `stage`. A beat's `shot` (default none) frames characters of a `stage`
 [shots](#shots-shot). A beat's `overlap` (seconds, default none) starts it before the line of
 the beat before has ended, and `interrupt: true` (default `false`) cuts that line off, see
 [overlapping lines](#overlapping-lines-overlap-interrupt); not on a scene's first beat. A beat's
+`start` (seconds from the scene's start, default none) says when it starts, instead of after the
+line before, see [lines at a second of the scene](#lines-at-a-second-of-the-scene-start). A beat's
 `emotion` (default: its voice's, else none) says how the line feels — `excited`, `sad`,
 `whisper`... — and changes how it is spoken (Kokoro: speed, pitch, loudness and pauses;
 ElevenLabs: an audio tag or voice settings; OpenRouter: an instruction), see [voices with
@@ -1196,7 +1198,7 @@ if it had no others.
 What a cut leaves out is gone with its actions: a stage scene starts as its params say, so put the
 characters where the kept beats need them (`params: {characters: [{name: kit, at: door}]}`), and
 give the actions that need it again (a left-out beat's `alarm: start`). An `until` naming a beat
-the cut leaves out and a first beat with `overlap` / `interrupt` are reported by `vidgen validate`
+the cut leaves out, a first beat with `overlap` / `interrupt`, and a [`start`](#lines-at-a-second-of-the-scene-start) with nothing to count it from are reported by `vidgen validate`
 with the variant's name: change them in `cut.beats`. `vidgen validate` checks every cut; a scene or
 beat id the video does not have is reported at `cut...`. Named voices a cut leaves unused are not
 reported. Other problems of a cut's scenes are reported at their place in the cut (`scenes[0]`
@@ -4613,7 +4615,7 @@ your own); only the base is rendered. The picture is the base's, so its beats se
 | the base's next beat | the variant's line |
 |---|---|
 | starts after this one | must end 0.1 s before it, and before its own scene ends |
-| [overlaps](#overlapping-lines-overlap-interrupt) it | may last as long as the base's own line, 3 dB lower from where the next one starts |
+| [overlaps](#overlapping-lines-overlap-interrupt) it (`overlap`, or a `start` before its end) | may last as long as the base's own line, 3 dB lower from where the next one starts |
 | interrupts it | is cut where the next one starts, when `--max-speed` does not end it before |
 
 A line that is longer plays faster with the same pitch, up to `--max-speed` (1 to 2). When that is not
@@ -4970,6 +4972,34 @@ beats:
   warns when an overlap is so long that whole words of the line before are spoken under the new
   one, or when an `interrupt` (with or without `overlap`) cuts the line before whole words of it
   start ([`talked_over`](#lint-vidgen-lint)).
+
+### Lines at a second of the scene (`start`)
+
+For a picture that has its own times (a `web` page drawn from `t`, a clip), say when each line starts:
+
+```yaml
+beats:
+  - {text: "Far out, nothing moves.", start: 2.0}        # 2 s of picture before the first word
+  - {text: "Then the ice begins to sing.", start: 12.4}
+  - {text: "This line follows the one before."}          # after narration.pad, as always
+  - {text: "Wait!", voice: kit, start: 21, interrupt: true}
+```
+
+- **Timing.** `start: S` starts the beat's recording `S` seconds after its scene starts (the nearest
+  frame), whatever `narration.pad` and `pad_from` say. The time after the line before is silence. On the
+  first beat it is the time before any line: a `web`, `space`, `3d` or `fade: false` clip scene plays from
+  its start, other scenes show their first item with the first line.
+- **A line before that is still speaking** goes on under the new one, as with
+  [`overlap`](#overlapping-lines-overlap-interrupt); with `interrupt: true` it is cut there.
+- **Errors.** `start` with `overlap`, `start` after a beat with a `pause:` (remove one of the two), and a
+  beat that would start less than 0.2 s after the start of the beat before it. While the lines before it
+  have no audio yet, that last one is a warning of `vidgen validate`.
+- **A line too long.** `vidgen validate` warns when a line of the same voice still speaks:
+  `b3 starts 0.42 s before b2 ends`. Translated lines in particular: a variant keeps the starts.
+- **Cuts.** In a [cut](#cuts-and-shorts-cut-shorts) that leaves out a scene's first beat, `start` counts
+  from the first beat kept, which needs a `start` too; or give the later beats their own in `cut.beats`.
+  Beats left out in the middle leave their time as silence. A `cold_open` of beats drops their `start`.
+- **Audio only.** `pacing: {timing: speech}` ignores `start`: its lines follow one another.
 
 ### `vidgen list-sfx`
 
@@ -14400,9 +14430,10 @@ beat gives the answer: the right card turns `correct_color` and gets a check mar
 and the `explanation` appears.
 [Action targets](#beat-actions): `question`, `option<N>` (1-based) and `explanation`.
 
-**Thinking time.** A `pause` of 1 s or more on the beat before the last (`{text: ..., pause: 4}`)
+**Thinking time.** A `pause` of 1 s or more on the beat before the last (`{text: ..., pause: 4}`), or a
+[`start`](#lines-at-a-second-of-the-scene-start) on the last one that leaves as much,
 shows a countdown during that silence: a ring that runs out, with the seconds left in it. No
-countdown without a `pause`, or when the last beat overlaps the one before.
+countdown without either, or when the last beat overlaps the one before.
 
 **Answer.** A number counts from 1: `answer: 2` is `option2`, badge B. The option's exact text works
 too and follows its translation. Where the options are numbers (`["2", "3", "4"]`), write the text in
@@ -20955,13 +20986,14 @@ frame of the render (a sampled comparison with the previous frame).
  pad,                      # narration.pad
  silent: {duration, busy} | null,   # silent scene: its duration, and how long its code ran
  beats: [{id, start, end,  # scene seconds; end = start + narration length d
-          rest,            # only when it is not pad: seconds after the narration until the next beat (pause:, pad_from)
+          rest,            # only when it is not pad: seconds after the narration until the next beat (pause:, start:, pad_from)
           busy,            # seconds the beat's own code (animations, waits) took; more than
                            # d + pad (or rest) means the beat ran past its narration
           source,          # "audio" (d from the MP3) or "estimate" (from the word count)
           text,
           window,          # only when the next beat overlaps this one: seconds until it starts
-          overlap,         # only on a beat with overlap / interrupt: seconds it starts early
+          overlap,         # only on a beat with overlap / interrupt, or a start: that early: seconds it starts early
+          from_start,      # only when its start: makes it start early: true
           interrupt}],     # only when true
  plays: [{start, end, beat, animations: ["Write", ...], wait, requested,
           removes}],       # only when true: it only takes things away (fade-outs)

@@ -130,7 +130,8 @@ class TimedBeat:
     window: narration and pad), text, ``speaker`` (its voice's name when a named voice speaks it,
     else ``None``: the narrator), whether it carries a shot / an emotion, its own action kinds,
     the beats its actions wait for (``until``), whether it may open a cut (no ``overlap`` /
-    ``interrupt``), and the run of narrated scenes it belongs to (``run``)."""
+    ``interrupt``, and a ``start:`` where later beats have one), the run of narrated scenes it belongs
+    to (``run``) and the seconds before it when it is its scene's first (``lead``)."""
 
     scene: str
     scene_index: int
@@ -149,6 +150,7 @@ class TimedBeat:
     until: tuple[str, ...]
     can_open: bool
     run: int
+    lead: float = 0.0
 
     @property
     def end(self) -> float:
@@ -186,6 +188,9 @@ def timed_beats(project: Project) -> tuple[list[TimedBeat], dict[str, float]]:
         narrated_end = slot.duration - outros[spec.id] - holds[i]
         for k, (beat, beat_slot) in enumerate(zip(spec.beats, slot.beats)):
             following = slot.beats[k + 1].start if k + 1 < len(slot.beats) else narrated_end
+            goes_on = k > 0 and slot.beats[k - 1].end > beat_slot.start + 1e-3   # the line before, under this one
+            # a cut counts the later beats' start: from its first beat's
+            can_count = k == 0 or beat.start is not None or all(b.start is None for b in spec.beats[k + 1:])
             beats.append(TimedBeat(
                 scene=spec.id, scene_index=i, scene_type=spec.type, id=beat.id, index=k, first=k == 0,
                 last=k == len(spec.beats) - 1, start=slot.start + beat_slot.start,
@@ -193,7 +198,8 @@ def timed_beats(project: Project) -> tuple[list[TimedBeat], dict[str, float]]:
                 shot=beat.shot is not None, emotion=beat.emotion is not None,
                 actions=tuple(_action_kind(a) for a in beat.actions),
                 until=tuple(str(a.until) for a in beat.actions if a.until),
-                can_open=beat.overlap is None and not beat.interrupt, run=run,
+                can_open=beat.overlap is None and not beat.interrupt and not goes_on and can_count, run=run,
+                lead=beat_slot.start if k == 0 else 0.0,
             ))
     return beats, outros
 
@@ -255,7 +261,7 @@ def cut_seconds(beats: Sequence[TimedBeat], outros: Mapping[str, float], card: f
         if not entries or entries[-1][0] != b.scene:
             entries.append((b.scene, b.scene_index))
     types = {b.scene: b.scene_type for b in beats}
-    return sum(b.seconds for b in beats) + sum(outros.get(s, outros.get(types[s], 0.0)) for s, _ in entries) + card
+    return sum(b.lead + b.seconds for b in beats) + sum(outros.get(s, outros.get(types[s], 0.0)) for s, _ in entries) + card
 
 
 def candidate_windows(beats: Sequence[TimedBeat], outros: Mapping[str, float], min_seconds: float, max_seconds: float,

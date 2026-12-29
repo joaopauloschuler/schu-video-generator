@@ -951,17 +951,14 @@ class Project:
         }
 
     def estimated_duration(self) -> float:
-        """Rough video length in seconds from word counts, padding and silent-scene durations
+        """Rough video length in seconds from word counts, padding, the beats' ``start:`` and silent-scene durations
         (less the crossfades, pushes and wipes, which overlap scenes)."""
+        from vidgen.overlap import estimated_seconds
         from vidgen.transitions import effective
 
-        narration = self.config.narration
         total = 0.0
         for i, scene in enumerate(self.config.scenes):
-            if scene.silent:
-                total += scene.duration or 0.0
-            for beat in scene.beats:
-                total += beat.estimated_duration(narration.words_per_second) + (narration.pad if beat.pause is None else beat.pause)
+            total += (scene.duration or 0.0) if scene.silent else estimated_seconds(scene, self.config.narration)
             transition = effective(self.config, i)
             if transition.overlaps:
                 total -= transition.seconds

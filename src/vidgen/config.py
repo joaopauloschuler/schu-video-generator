@@ -4101,7 +4101,9 @@ class BeatConfig(_Strict):
     overlap: float | None = Field(default=None, ge=0)
     """Seconds this beat starts before the previous beat's speech ends: both lines are heard (the earlier a little lower) and both mouths move; not on a scene's first beat."""
     interrupt: bool = False
-    """This beat cuts the previous beat's line where it starts (a short fade; its mouth stops); starts overlap seconds (default 0.5) before that line's speech ends; not on a scene's first beat."""
+    """This beat cuts the previous beat's line where it starts (a short fade; its mouth stops); starts overlap seconds (default 0.5) before that line's speech ends, or at its start:; not on a scene's first beat."""
+    start: float | None = Field(default=None, ge=0, allow_inf_nan=False)
+    """Seconds from the scene's start at which this beat starts, instead of after the line before: the time between is silence, or both lines are heard (with interrupt: true the line before is cut there); on a scene's first beat, the time before any line. Not with overlap, nor after a beat with pause."""
     pause: float | None = Field(default=None, ge=0, le=60)
     """Seconds of silence after this beat's line, instead of narration.pad (or, in an audio-only render, the pacing gap); an item `- pause: 1.5` of a beats list adds it to the beat before."""
     pan: PanSetting | PanMove | None = None
@@ -4144,6 +4146,8 @@ class BeatConfig(_Strict):
     def _check_interrupt(self) -> BeatConfig:
         if self.interrupt and self.overlap == 0:
             raise ValueError("interrupt: true with overlap: 0 cuts nothing; give the seconds it starts before the line ends (or leave overlap out: 0.5)")
+        if self.start is not None and self.overlap is not None:
+            raise ValueError("start with overlap: both say when this beat starts; remove one")
         return self
 
     @model_validator(mode="after")
@@ -4367,6 +4371,7 @@ class SceneConfig(_Strict):
         if self.beats and (self.beats[0].overlap is not None or self.beats[0].interrupt):
             key = "overlap" if self.beats[0].overlap is not None else "interrupt"
             raise ValueError(f"beats[0] {key}: the first beat of scene '{self.id}' has no beat before it to overlap or interrupt (a scene's lines overlap only within the scene)")
+        self._check_starts()
         for j, beat in enumerate(self.beats):
             for action in beat.actions:
                 if action.until is not None and action.until not in order[j + 1 :]:
@@ -4381,6 +4386,22 @@ class SceneConfig(_Strict):
             if isinstance(entry, LintIgnore) and entry.beat is not None and entry.beat not in beat_ids:
                 raise ValueError(f"lint_ignore: scene '{self.id}' has no beat '{entry.beat}'")
         return self
+
+    def _check_starts(self) -> None:
+        """Each beat's ``start`` against the ``pause`` and the ``start`` of the beats before it."""
+        from vidgen.overlap import MIN_WINDOW
+
+        known, known_at = 0, self.beats[0].start or 0.0 if self.beats else 0.0
+        for j, beat in enumerate(self.beats):
+            if j == 0 or beat.start is None:
+                continue
+            before = self.beats[j - 1]
+            if before.pause is not None:
+                raise ValueError(f"beats[{j}] start: '{beat.id}' starts at a second of the scene, so the pause of '{before.id}' says nothing; remove one of them")
+            if beat.start < known_at + MIN_WINDOW * (j - known) - 1e-9:
+                raise ValueError(f"beats[{j}] start: {beat.start:g} is too early: '{self.beats[known].id}' starts at {known_at:g} s "
+                                 f"and every beat after it at least {MIN_WINDOW:g} s after the one before")
+            known, known_at = j, beat.start
 
     def lint_ignores(self) -> list[LintIgnore]:
         """``lint_ignore`` with plain rule names turned into :class:`LintIgnore` entries."""

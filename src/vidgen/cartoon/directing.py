@@ -1066,12 +1066,12 @@ def _beat_words(project: Project, beat: BeatConfig) -> tuple[float, tuple[WordTi
 def _joined_windows(project: Project, spec: SceneConfig) -> dict[str, BeatWindow]:
     """The beats of ``spec`` that the next beat overlaps or interrupts, with their
     :class:`~vidgen.overlap.BeatWindow`; empty when none is."""
-    from vidgen.overlap import beat_lines, beat_windows, has_joins
+    from vidgen.overlap import has_joins, scene_windows
 
     if not has_joins(spec.beats):
         return {}
-    lines = beat_lines(project, spec.beats, lambda b: _beat_seconds(project, b))
-    return {b.id: w for b, w in zip(spec.beats, beat_windows(lines, project.config.narration.pad)) if w.joined}
+    timed = scene_windows(project, spec, lambda b: _beat_seconds(project, b))
+    return {b.id: w for b, w in zip(spec.beats, timed.windows) if w.joined}
 
 
 def _stage_cast(project: Project, characters: Sequence[str]) -> list[CastMember]:

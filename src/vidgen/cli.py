@@ -387,6 +387,7 @@ def project_problems(project: Project) -> list[Problem]:
     from vidgen.terms import term_color_problems
     from vidgen.transitions import color_problems as transition_color_problems
     from vidgen.transitions import iris_problems
+    from vidgen.overlap import start_problems
     from vidgen.tts.cache import narration_problems
     from vidgen.voices import voice_color_problems
 
@@ -435,7 +436,8 @@ def project_problems(project: Project) -> list[Problem]:
             problems.extend(Problem(loc, message) for loc, message in sound_name_problems(project.config, project.root))
             problems.extend(Problem(loc, message) for loc, message in music_problems(project.config, project.root))
             problems.extend(Problem(loc, message) for loc, message in soundfont_problems(project.config.soundfont, project.root))
-            problems.extend(narration_problems(project))
+            unreadable = narration_problems(project)
+            problems.extend(unreadable or start_problems(project)[0])   # which measures the recordings
             problems.extend(thumbnail_problems(project, theme))
             problems.extend(cover_problems(project))
             problems.extend(overwrite_problems(project, possible_outputs(project)))
@@ -547,7 +549,7 @@ def validate_warnings(project: Project) -> list[str]:
     from vidgen.music import music_warnings
     from vidgen.music_pieces import piece_warnings
     from vidgen.narration_text import narration_text_warnings
-    from vidgen.overlap import overlap_warnings
+    from vidgen.overlap import overlap_warnings, start_problems
     from vidgen.browser.chromium import install_warnings
     from vidgen.redact import redact_warnings
     from vidgen.thumbnail import thumbnail_warnings
@@ -587,6 +589,7 @@ def validate_warnings(project: Project) -> list[str]:
         + front_view_warnings(project.config)
         + host_warnings(project.config)
         + overlap_warnings(project.config)
+        + start_problems(project)[1]
         + word_anchor_warnings(project)
         + dub_warnings(project)
         + music_warnings(project.config)

@@ -434,7 +434,7 @@ def clip_sound(project: Project, slot: SceneSlot, folder: Path) -> Path | None:
         clip_audio(path, out, clip_timing(params, info, window), **settings)
         return out
     try:
-        timing = paced_timing(params, info, beat_starts, spec.cut_places)
+        timing = paced_timing(params, info, [0.0, *beat_starts[1:]], spec.cut_places)   # its first part from the scene's start
     except VidgenError as exc:
         raise VidgenError(f"scene '{spec.id}': {exc}") from None
     warn_cuts(spec.id, params, timing)

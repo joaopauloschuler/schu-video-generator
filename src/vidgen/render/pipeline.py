@@ -153,6 +153,7 @@ def _check_scenes(project: Project) -> None:
     checked later, of the scenes to draw only."""
     from vidgen import registry, runtime
     from vidgen.actions import plan_actions
+    from vidgen.overlap import start_problems
     from vidgen.overlays import check_overlays
     from vidgen.tts.cache import narration_problems
 
@@ -180,7 +181,7 @@ def _check_scenes(project: Project) -> None:
     problems = music_problems(project.config, project.root)
     if problems:
         raise VidgenError("\n".join(["invalid music", *(f"  {loc}: {message}" for loc, message in problems)]))
-    unreadable = narration_problems(project)
+    unreadable = narration_problems(project) or start_problems(project)[0]
     if unreadable:
         raise VidgenError("\n".join(["invalid narration", *(f"  {p.location}: {p.message}" for p in unreadable)]), problems=unreadable)
     from vidgen.thumbnail import thumbnail_problems

@@ -166,6 +166,35 @@ def _keep_beats(scene: dict[str, Any], beats: Sequence[Any], kept: Sequence[int]
     return CutPlaces(tuple(kept), len(beats), reveals if any(count is not None for count in reveals) else ())
 
 
+def _count_starts(scene: dict[str, Any], full: Mapping[str, Any], own: Mapping[str, Any], where: str, problems: list[Problem]) -> None:
+    """Count (in place) the ``start:`` of the beats kept of ``full``'s from the first of them, unless that
+    is the scene's own first or ``own`` (the cut's changes by beat id) gives the beat a ``start``; a ``pause``
+    that a left-out beat followed and now a beat with a ``start`` does goes."""
+    ids = _beat_ids(full)
+    beats = [dict(beat) for beat in _listed_beats(scene)]
+    places = [ids.index(beat.get("id")) for beat in beats]
+    timed = [beat for beat in beats if _is_seconds(beat.get("start")) and "start" not in (own.get(beat.get("id")) or {})]
+    first = beats[0].get("start") if beats else None
+    if timed and places[0] > 0:
+        if not _is_seconds(first):
+            problems.append(Problem(f"{where}.beats", f"beat '{timed[0]['id']}' has start: {timed[0]['start']:g}, a second of the whole scene, and the cut's first beat "
+                                    f"'{beats[0]['id']}' has none to count it from; give '{beats[0]['id']}' a start: in the scene, or '{timed[0]['id']}' its own in cut.beats"))
+            return
+        if any(beat["start"] < first for beat in timed):
+            problems.append(Problem(f"{where}.beats", f"beats with a start: keep their order; '{beats[0]['id']}' is not the first of those listed"))
+            return
+        for beat in timed:
+            beat["start"] = round(beat["start"] - first, 6)
+    for before, beat, place, following in zip(beats, beats[1:], places, places[1:]):
+        if beat.get("start") is not None and following != place + 1:
+            before.pop("pause", None)
+    scene["beats"] = beats
+
+
+def _is_seconds(value: Any) -> bool:
+    return isinstance(value, (int, float)) and not isinstance(value, bool)
+
+
 def _drop_overlays(scene: dict[str, Any]) -> None:
     """Leave out (in place) the scene's overlays a cut marks ``{drop: true}`` (e.g. one timed on
     a beat the cut leaves out)."""
@@ -382,7 +411,10 @@ def apply_cut(data: Any, origins: Mapping[str, Origin] | None = None, *, own: Ma
             scene.pop("transition", None)
         if not sources or sources[-1] != source - 1:   # it carries objects of the scene before it
             scene.pop("carry", None)
+        full = dict(scene)
         places = _select_beats(scene, entry, where, problems)
+        if places is not None:
+            _count_starts(scene, full, cut.beats, where, problems)
         # a cut that gives the scene lists of its own (items, values, other rows of a CSV file) has fitted them to the beats it keeps
         given = changes.get("params")
         own_lists = _replaces_list(given) or (scene.get("type") in DATA_FILE_KEYS and isinstance(given, Mapping) and given.get("data") is not None)

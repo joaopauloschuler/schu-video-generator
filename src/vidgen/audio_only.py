@@ -52,7 +52,7 @@ from vidgen.errors import VidgenError
 from vidgen.fileio import remove_file, replace_file
 from vidgen.includes import project_relative
 from vidgen.output_guard import audio_outputs, refuse_overwriting_sources
-from vidgen.overlap import BeatWindow, VoiceShape, beat_lines, beat_speech, beat_windows, shape_voice
+from vidgen.overlap import BeatWindow, VoiceShape, beat_lines, beat_speech, beat_windows, scene_windows, shape_voice
 from vidgen.project import Project
 from vidgen.sfx import RATE, STING_SOUNDS, SfxEvent, SoundLibrary, decode_audio, stereo
 from vidgen.sound_design import BeatSlot, SceneSlot, ambience_entries, clip_sound, cue_events, designs_ambience, stage_sounds, word_offset
@@ -60,7 +60,7 @@ from vidgen.staging import VoiceStaging, beat_staging, params_stage_pan, stage_v
 from vidgen.transcripts import write_transcripts
 from vidgen.videoplan import VideoPlan, beat_seconds
 from vidgen.voicesounds import SOUND_GAIN_DB, VOICE_SOUNDS, beat_sound_spans
-from vidgen.word_anchors import latest_fraction
+from vidgen.word_anchors import latest_fraction, retime_project_anchors, time_config_anchors
 
 log = logging.getLogger("vidgen.audio")
 
@@ -224,14 +224,13 @@ def _staging(project: Project, spec: SceneConfig, beat: BeatConfig) -> VoiceStag
 def _video_timeline(project: Project, fps: int) -> tuple[list[AudioScene], float]:
     """The scenes where the video puts them (:class:`VideoPlan` at ``fps``)."""
     plan = VideoPlan(project, fps)
-    pad = project.config.narration.pad
     scenes = []
     for spec, slot in zip(project.config.scenes, plan.scenes):
         scene = AudioScene(spec, slot.start, slot.duration, overlap=slot.overlap_in)
         scene.events = _scene_events(project, spec, slot.start)
         if spec.beats:
             seconds = [beat_seconds(project, b.id, b.text) for b in spec.beats]
-            windows = beat_windows(beat_lines(project, spec.beats, lambda b: beat_seconds(project, b.id, b.text)), pad, fps)
+            windows = scene_windows(project, spec, lambda b: beat_seconds(project, b.id, b.text), fps).windows
             for beat, timed, window, d in zip(spec.beats, slot.beats, windows, seconds):
                 start = slot.start + timed.start
                 scene.beats.append(PlacedBeat(beat.id, start, slot.start + timed.end, beat.text, window.shape, _staging(project, spec, beat), window.body))
@@ -257,6 +256,21 @@ def _sting_time(project: Project, beat: BeatConfig, start: float, heard: float, 
     if at == "start":
         return start - before
     return start + word_offset(project, beat, at)
+
+
+def _without_starts(project: Project) -> Project:
+    """``project`` with its beats' ``start:`` left out (they are times of the video) and its actions
+    timed again; itself when no beat has one."""
+    if not any(beat.start is not None for _, beat in project.beats()):
+        return project
+    config = project.config.model_copy(deep=True)
+    for scene in config.scenes:
+        for beat in scene.beats:
+            beat.start = None
+    time_config_anchors(config)
+    copy = project._copy(config)
+    retime_project_anchors(copy)
+    return copy
 
 
 class _SpeechTimer:
@@ -391,6 +405,7 @@ def plan_audio(project: Project, preview: bool = False) -> AudioPlan:
     if pacing.timing == "video":
         scenes, duration = _video_timeline(project, project.render_format(preview).fps)
     else:
+        project = _without_starts(project)
         scenes, duration = _SpeechTimer(project, pacing).timeline()
     _design_sound(project, scenes, duration)
     return AudioPlan(pacing.timing, scenes, duration, _left_out(project))
@@ -404,7 +419,7 @@ def planned_durations(project: Project) -> tuple[list[float], float]:
     if pacing.timing == "video":
         plan = VideoPlan(project, project.config.format.fps)
         return [slot.duration for slot in plan.scenes], plan.duration
-    lengths = _SpeechTimer(project, pacing).durations()
+    lengths = _SpeechTimer(_without_starts(project), pacing).durations()
     return lengths, sum(lengths)
 
 
