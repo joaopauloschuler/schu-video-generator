@@ -72,15 +72,26 @@
     </section>
     <section id="edit" class="scroll" aria-label="Block editor">
       <div class="row">
+        <span id="pivotLabel" hidden>Pivot</span>
         <select id="installed" aria-label="Select installed part"></select>
         <button id="cancel" aria-label="Cancel placement or clear selection" title="Cancel (Esc)" data-icon="close"></button>
+      </div>
+      <button id="moveSection" data-icon="move" title="Move a connected group around this block">Move section</button>
+      <div id="sectionTool" hidden>
+        <strong id="sectionCount" role="status"></strong>
+        <small id="sectionHint"></small>
+        <div class="row" id="sectionChoices">
+          <select id="sectionBlock" aria-label="Section members and adjacent blocks"></select>
+          <button id="toggleSection"></button>
+        </div>
+        <button id="liftSection" class="primary" data-icon="up">Lift section</button>
       </div>
       <div id="partInfo"></div>
       <div class="row" id="look">
         <button id="focus" data-icon="focus" title="Focus on selection (F)">Focus</button>
         <button id="inspect" data-icon="eye" title="Inspect part (I)">Inside</button>
       </div>
-      <div class="fields">
+      <div class="fields" id="editFields">
         <h3>Rotate 90°</h3>
         <div class="row">
           <button data-axis="x" data-icon="turn"></button>
@@ -97,8 +108,9 @@
           <select id="socket" aria-label="Available grid cell"></select>
           <button id="place" class="primary">Place</button>
         </div>
-        <button id="stop">Cancel placement</button>
+        <button id="adjustSection" hidden>Adjust section</button>
       </div>
+      <button id="stop" hidden>Cancel placement</button>
       <div id="modify">
         <div class="row">
           <button id="move" data-icon="move" title="Move to another socket (M)">Move</button>
@@ -516,6 +528,7 @@
     <p>Try the same design in orbit, level on Runway 36 or upright on the launchpad. Ground tests start at rest. Use throttle for engines or Field for lift. Engineering checks update for the chosen environment.</p>
     <p>For antigravity, fit a Contraentropic Device under Power or choose Library → Cirrus → Test on runway. Its fictional rollers turn heat from the air into electricity and lift. Keep an engine and a power source for orbit.</p>
     <p>Tap a fitted part or choose it under Edit. Mirror copies it across the command root. Symmetry edits matching pairs and adds both sides together.</p>
+    <p>Choose a block under Edit → Move section. Tap neighbours to include or remove them. Pick a pivot, lift the section and rotate with X, Y or Z. Tap a cyan + to attach, or choose a cell and press Attach. Symmetry pauses during the move. Esc cancels.</p>
     <p>Drag to orbit. Pinch or scroll to zoom. Use two fingers or the right mouse button to pan.</p>
     <dl>
       <dt>Rotate · reverse with Shift</dt><dd>X Y Z</dd>

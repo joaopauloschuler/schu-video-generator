@@ -1,5 +1,6 @@
 import { CATALOG, SCALES } from './yard-catalog.mjs';
-import { connectedIds, MAX_CELL, rotated } from './yard-grid.mjs';
+import { connectedIds, MAX_CELL, rotated, sockets } from './yard-grid.mjs';
+import { positionSection, section, sectionOffsets } from './yard-section.mjs';
 import { STARTERS } from './yard-starters.mjs';
 
 export { CATALOG, SCALES, PITCH, stats, isSailplane } from './yard-catalog.mjs';
@@ -135,12 +136,27 @@ function changePart(part, command) {
   }
 }
 
+function moveSection(bp, { id, ids, at, rotation, mirror }) {
+  if (mirror) throw new Error('Move one section at a time. Turn off symmetry.');
+  if (!triple(at, Number.isInteger)) throw new Error('Choose a whole grid cell for the pivot.');
+  if (!triple(rotation, n => [0,90,180,270].includes(n))) throw new Error('Rotate in quarter turns.');
+  const group = section(bp,id,ids);
+  const moved = positionSection(sectionOffsets(group,rotation),at);
+  const placed = new Map(moved.map(p => [p.id,p]));
+  const design = validateBlueprint({ ...bp, parts:bp.parts.map(p => placed.get(p.id) ?? p) });
+  if (!sockets(group.remainder).some(socket => socket.at.join() === at.join())) {
+    throw new Error('Attach the pivot to a free face on the ship.');
+  }
+  return design;
+}
+
 /** A failed command leaves the entire ship unchanged, including its mirrored side. */
 export function edit(blueprint, command) {
   const bp = validateBlueprint(blueprint);
   const { op, id, mirror } = command;
   if (op === 'rename') return validateBlueprint({ ...bp, name: command.name });
   if (op === 'root') return validateBlueprint({ ...bp, root: id });
+  if (op === 'section') return moveSection(bp,command);
   const plane = bp.parts.find(part => part.id === bp.root).at[0];
   const source = bp.parts.find(part => part.id === id);
   if (op !== 'add' && !source) throw new Error('Select a block on the ship.');

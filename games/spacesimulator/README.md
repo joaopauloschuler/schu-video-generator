@@ -39,6 +39,8 @@ The game compresses altitude and travel time. **Skip crossing** still advances t
 
 Choose **Missions → Shipyard** or [open the hangar](shipyard.html). Pick a starter in **Library**. Drag blocks onto cyan sockets or choose a part, then tap a socket. **Edit** lets you rotate, resize, mirror, move or inspect a block. Keep up to 256 blocks connected by faces to a command root. **Save** keeps a design on this device. **Library** also imports and exports JSON blueprints.
 
+To move a branch or wing, choose a block under **Edit → Move section**. Tap adjacent blocks to adjust the selection, pick a pivot and choose **Lift section**. Rotate with **X**, **Y** or **Z** (hold **Shift** to reverse). Tap a cyan socket or choose a cell and press **Attach**. Symmetry pauses during the move. **Esc** cancels and **Undo** reverses the whole move.
+
 **Test the current design.** Choose **Test in orbit**, **Test on runway** or **Test on launchpad** below the preview. Both ground tests start at rest. Try Swift at full throttle on Runway 36 and keep level until liftoff. On the pad, raise Kite’s throttle until thrust exceeds weight. Cut with **X** and use short burns to touch down upright below 1.5 m/s. **Retry** resets the same test.
 
 **Steer.** Tap for fine control or hold to turn faster. **W/S** pitch down or up, **A/D** bank and **Q/E** yaw. For docking, toggle **Translate (Z)** to move with **WASD** and **R/F**. EVA always uses these movement keys.
