@@ -1471,7 +1471,19 @@ turns the loud moments down smoothly instead, so that the true peak stays at -1 
 `decode_audio(path)` reads an audio file for `put`: float32 at 48 kHz, `(n,)` for a mono file, else `(n, 2)`
 (multiply that by `envelope[:, None]`).
 `band_noise(seconds, low, high, seed=1)` is noise between two frequencies (Hz) with an RMS of 1, the start of
-wind, steps and whooshes. Play the file with `music: {source: assets/soundtrack.wav, level: file}`; a whole
+wind, steps and whooshes. The pieces to shape it with, all numpy at 48 kHz (a sound is `(n,)` or `(n, 2)`):
+
+- `band_pass(samples, low=None, high=None)`: only what lies between two frequencies (12 dB per octave, as scipy's
+  `sosfilt(butter(2, ...))`); one of them alone cuts on one side.
+- `strike_envelope(seconds, rate, attack=0.002)`: something struck, falling as `exp(-rate * t)` (`rate=7`: by 60 dB in a
+  second), 0 at its end.
+- `swell_envelope(seconds, peak=0.5)`: from 0 to 1 at `peak`, a share of the length, and back to 0; `** 0.5` makes its
+  sides straight.
+- `sine_tone(frequency, seconds)`: a sine of one frequency or of a curve spread over the sound (`[400, 90]` slides down).
+- `add_room(samples, seconds, wet)`: the sound in a room that rings for `seconds`, `wet` as loud as the sound itself; the
+  result is `seconds` longer.
+
+One strike and one swell made of them are in [COOKBOOK-AUDIO](COOKBOOK-AUDIO.md#6-sounds-of-your-own). Play the file with `music: {source: assets/soundtrack.wav, level: file}`; a whole
 script is in `vidgen guide audio`.
 
 **Speech made by a script.** `save_line(project, beat_id, samples, rate, words=None)` stores numpy samples (floats, full

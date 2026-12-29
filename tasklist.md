@@ -9,7 +9,7 @@ one commit `Step N: <summary>`). When a step is finished, its items are removed 
 if only part is done, the item stays as `[~]` with a note on what is left. Work that downloads
 or calls a paid or remote service stays optional and is mocked in tests.
 
-**Next step number: 743** (the last completed step is 742). Each step raises this number in its commit.
+**Next step number: 744** (the last completed step is 743). Each step raises this number in its commit.
 
 ## Phase E — Outputs, extras, guidance
 
@@ -629,6 +629,8 @@ Quality (what an agent's video looks like)
 - [ ] Directed Kokoro delivery: pitch in semitones without changing the timbre, range, per-word pitch, stretch and gap; breathy whisper; speaker size; phonemes in `pronunciation: {ipa:}`. To be done where Kokoro runs and someone can listen
 - [ ] A final quality better than CRF 23: `render.crf` stops at 23 because the scene clips are CRF 23 themselves; the scenes' own encoder needs the setting (`encode_colors.py`)
 - [ ] `SoundTrack`: set a sound by the level of its loudest moment
+- [ ] symusic 0.5.9 plays a SoundFont's notes without their dynamics (its source, and a SoundFont made by hand): a note's velocity only picks the sample, decay and sustain do nothing, and attack and release last 1/1024 of the instrument's times unless the preset sets them. So `music: {compose: ...}` plays every note at full level and cuts it off at its end (`render_score`, `synth.py`)
+- [ ] `vidgen.api.play_notes(notes, program, ...)`, a SoundFont instrument for `SoundTrack`: after the item above, because every level set with it would change with that fix
 - [ ] `web` pages that are not repeatable (found in Step 349): a page with CSS transitions or animations that run on the compositor (`examples/web`'s `cycle`) gives 4 to 9 of 92 frames that differ between two screenshots of the same page state (by up to 25 alpha levels: the compositor moves them in real time between screenshots; `tests/test_scene_web.py::test_the_page_is_given_theme_data_beats_and_three` is flaky for this reason, 8 of 15 runs failed on Step 348's code and 4 of 15 after Step 349; a second screenshot of the same state was always the settled picture, 540 of 540 frames); a page drawn at a device scale other than 1 (`design_width`) differed in a few pixels (at most 6 levels) in 1 to 3 of 92–302 frames between two renders of the same code
 - [ ] `ISBN-13: 978-0-306-40615-7` is refused: `normal_isbn` (`references.py`) strips the hyphen its next test looks for
 - [ ] `vidgen schema` allows only a list for a `space` scene's `camera`, which vidgen also takes as one mapping (as in `examples/gallery/video.yaml`); the slow test `test_overlays.py::test_schema_checks_overlay_types_and_options` fails for it

@@ -128,3 +128,35 @@ headings, a paragraph per speaker's turn: show notes and accessibility), `.srt` 
 (captions for a podcast player or a video upload), `<output>_chapters.txt` (timestamps for the
 show notes; YouTube's chapter rules are not checked for audio). From an agent: the MCP tools
 `render` (`audio_only: true`) and `audio_check`.
+
+## 6. Sounds of your own
+
+When no `sfx:` sound fits, a script can build one from the pieces in `vidgen.api`
+([EXTENDING.md](EXTENDING.md), "A soundtrack written by a script"). A strike is tones and a little noise that die away,
+a swell is noise that comes and goes:
+
+```python
+from pathlib import Path
+from vidgen.api import (
+    SoundTrack, add_room, band_noise, band_pass, load_music_score, render_music_score, sine_tone, strike_envelope, swell_envelope,
+)
+
+assets = Path(__file__).resolve().parent
+
+# a wooden knock: two tones, the high one shorter, and the click of the contact, in a small room
+knock = sine_tone(190, 0.25) * strike_envelope(0.25, 30) + 0.4 * sine_tone(510, 0.25) * strike_envelope(0.25, 60)
+knock += 0.3 * band_noise(0.25, 1500, 6000) * strike_envelope(0.25, 250, attack=0.0005)
+knock = add_room(knock, 0.3, 0.15)
+
+# a whoosh that passes from left to right, loudest at 40 % of its length
+whoosh = band_noise(0.9, 300, 2400) * swell_envelope(0.9, 0.4)
+
+track = SoundTrack(12)
+track.put(2.0, knock, db=-9)
+track.put(2.4, band_pass(knock, high=700), db=-9)   # the same knock behind a door
+track.put(5.0, whoosh, db=-24, pan=(-0.7, 0.7))
+track.put(6.0, render_music_score(load_music_score(assets / "tune.yaml")))   # a tune, at -28 LUFS
+track.save(assets / "soundtrack.wav", ceiling=-1)
+```
+
+The tune is a [music score](CONFIG.md#score-files-vidgen-music-render).

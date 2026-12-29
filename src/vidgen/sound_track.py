@@ -17,15 +17,27 @@ from vidgen.sfx import RATE, _highpass, _lowpass, stereo, write_wav
 log = logging.getLogger("vidgen.sound_track")
 
 
+def _sample_count(function: str, seconds: float, least: int = 1) -> int:
+    """The samples in ``seconds``; an error in ``function``'s name for fewer than ``least``."""
+    if not (math.isfinite(seconds) and round(seconds * RATE) >= least):
+        raise VidgenError(f"{function}: the length must be more than 0 seconds, not {seconds:g}")
+    return round(seconds * RATE)
+
+
+def _checked_sound(function: str, samples: np.ndarray) -> np.ndarray:
+    """``samples`` as an array, mono or stereo; an error in ``function``'s name for another shape."""
+    samples = np.asarray(samples)
+    if samples.ndim not in (1, 2) or (samples.ndim == 2 and samples.shape[1] not in (1, 2)):
+        raise VidgenError(f"{function}: samples must have the shape (n,) or (n, 2), not {samples.shape}")
+    return samples
+
+
 class SoundTrack:
     """A silent stereo track of ``seconds`` at 48 kHz; ``samples`` is its ``(n, 2)`` float array (full scale 1.0).
     What runs over the end is cut, or comes in again at the start with ``loop=True`` (a film that repeats)."""
 
     def __init__(self, seconds: float, loop: bool = False) -> None:
-        length = round(seconds * RATE)
-        if length < 1:
-            raise VidgenError(f"SoundTrack: the length must be more than 0 seconds, not {seconds:g}")
-        self.samples = np.zeros((length, 2), dtype=np.float32)
+        self.samples = np.zeros((_sample_count("SoundTrack", seconds), 2), dtype=np.float32)
         self.loop = loop
 
     def put(self, at: float, samples: np.ndarray, gain: float = 1.0, pan: float | tuple[float, float] = 0.0, db: float = 0.0) -> None:
@@ -34,9 +46,7 @@ class SoundTrack:
         ``pan=(from, to)`` moves evenly over the whole sound."""
         if at < 0 and not self.loop:
             raise VidgenError(f"SoundTrack.put: a sound cannot start before the track, at {at:g} s (SoundTrack(..., loop=True) counts from the end)")
-        samples = np.asarray(samples)
-        if samples.ndim not in (1, 2) or (samples.ndim == 2 and samples.shape[1] not in (1, 2)):
-            raise VidgenError(f"SoundTrack.put: samples must have the shape (n,) or (n, 2), not {samples.shape}")
+        samples = _checked_sound("SoundTrack.put", samples)
         if not len(samples):
             return
         if np.shape(pan) not in ((), (2,)):
@@ -89,9 +99,7 @@ def band_noise(seconds: float, low: float, high: float, seed: int = 1) -> np.nda
     envelope. The same ``seed`` gives the same samples. Its end runs on into its start, so it repeats without a click."""
     if not 0 <= low < high:
         raise VidgenError(f"band_noise: low must be 0 or more and below high, not {low:g} to {high:g} Hz")
-    length = round(seconds * RATE)
-    if length < 2:
-        raise VidgenError(f"band_noise: the length must be more than 0 seconds, not {seconds:g}")
+    length = _sample_count("band_noise", seconds, least=2)
     freqs = np.fft.rfftfreq(length, 1 / RATE)
     white = np.fft.rfft(np.random.default_rng(seed).standard_normal(length))
     noise = np.fft.irfft(white * _highpass(freqs, low) * _lowpass(freqs, high), length)
