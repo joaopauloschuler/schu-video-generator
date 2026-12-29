@@ -237,6 +237,11 @@ def test_level_lines_plays_every_line_equally_loud_and_moves_nothing(make_projec
     assert contents(project.audio_dir) == recordings
 
 
+def test_a_trimmed_line_keeps_the_level_of_its_recording(make_project) -> None:
+    project = film(make_project)
+    assert heard_lufs(project.narration_mp3("a")) == pytest.approx(heard_lufs(project.audio_dir / "a.mp3"), abs=0.1)
+
+
 def test_level_lines_and_trim_make_one_copy_and_a_boost_never_clips(make_project) -> None:
     project = film(make_project, True, level_lines=-10)
     record(project.audio_dir, "a", 0.45, 1.0, 0.67, 0.02)
@@ -248,10 +253,12 @@ def test_level_lines_and_trim_make_one_copy_and_a_boost_never_clips(make_project
 
 
 def test_a_silent_or_unreadable_recording_is_not_levelled(make_project) -> None:
-    project = film(make_project, None, [{"id": beat_id, "text": TEXT} for beat_id in ("silent", "unreadable")], level_lines=True)
+    beats = [*({"id": beat_id, "text": TEXT} for beat_id in ("silent", "unreadable")), {"id": "room", "text": "..."}]
+    project = film(make_project, None, beats, level_lines=True)
+    record(project.audio_dir, "room", 0.1, 1.0, 0.1, 0.002)   # the noise of a room, recorded for a beat that says nothing
     write_wav(project.audio_dir / "silent.mp3", np.zeros(RATE, dtype=np.float32))
     (project.audio_dir / "unreadable.mp3").write_bytes(b"no sound")
-    for beat_id in ("silent", "unreadable"):
+    for beat_id in ("silent", "unreadable", "room"):
         assert project.narration_mp3(beat_id).read_bytes() == (project.audio_dir / f"{beat_id}.mp3").read_bytes()
 
 

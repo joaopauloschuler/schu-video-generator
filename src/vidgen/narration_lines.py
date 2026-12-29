@@ -35,12 +35,12 @@ if TYPE_CHECKING:
     from vidgen.project import Project
 
 #: Raise it when the same recording and settings give another copy.
-COPY_VERSION = 1
+COPY_VERSION = 2
 #: Seconds of the fades at a cut (never longer than the silence kept there), so that background noise does not click.
 FADE = 0.01
 #: A shorter speech is repeated to this many seconds to measure it: integrated loudness needs 0.4 s, and a word or two give it few blocks.
 MEASURED_SECONDS = 3.0
-#: dB that LAME takes off at the bit rate of the copies (it scales its input by 0.95), added before it encodes.
+#: dB that LAME takes off at the bit rate of the copies (it scales its input by 0.95), added before it encodes so that a copy keeps its level.
 ENCODER_LOSS = -20 * math.log10(0.95)
 
 #: Copy -> what it was made from and the stamps of its files when this process last found it up to date, and its cut.
@@ -90,9 +90,10 @@ def emotion_gain(project: Project, beat: BeatConfig) -> float:
 
 
 def _line_lufs(project: Project, beat: BeatConfig | None) -> float | None:
-    """The loudness ``beat`` is played at (LUFS); ``None`` for its recording's own."""
+    """The loudness ``beat`` is played at (LUFS); ``None`` for its recording's own, also when it says nothing: a silence
+    recorded in a room would come out as loud noise."""
     level = project.config.narration.level_lines
-    if not level:
+    if not level or (beat is not None and project.says_nothing(beat)):
         return None
     return float(level) + (emotion_gain(project, beat) if beat is not None else 0.0)
 
@@ -182,7 +183,7 @@ def _make_copy(
         return 0.0, audio_digest(contents[0])
     lead, tail = kept or (0.0, 0.0)
     fades = (min(FADE, lead) if start > 0 else 0.0, min(FADE, tail) if end < length else 0.0)
-    audio = _cut(contents[0] if levelled is None else levelled, start, end, fades, source.name)
+    audio = _cut(contents[0], start, end, fades, ENCODER_LOSS, source.name) if levelled is None else _cut(levelled, start, end, fades, 0.0, source.name)
     write_bytes_atomic(mp3, audio)
     length = audio_duration(mp3)
 
@@ -239,12 +240,14 @@ def _span_to_keep(source: Path, kept: tuple[float, float] | None) -> tuple[float
     return max(first - kept[0], 0.0), min(last + kept[1], length), length
 
 
-def _cut(audio: bytes, start: float, end: float, fades: tuple[float, float], name: str) -> bytes:
-    """``audio`` from ``start`` to ``end`` as MP3, with ``fades`` (seconds) at its start and end. The MP3 records its
+def _cut(audio: bytes, start: float, end: float, fades: tuple[float, float], gain: float, name: str) -> bytes:
+    """``audio`` from ``start`` to ``end`` as MP3, ``gain`` dB louder, with ``fades`` (seconds) at its start and end. The MP3 records its
     encoder's padding, which decoders leave out, so no silence comes back."""
     from vidgen.tts.openrouter import convert_to_mp3
 
     filters = [f"asetpts=N/SR/TB,atrim={start:.6f}:{end:.6f},asetpts=PTS-STARTPTS"]
+    if gain:
+        filters.append(f"volume={gain:.4f}dB")   # in floats, so a full-scale recording does not clip before it is encoded
     fade_in, fade_out = fades
     if fade_in > 0:
         filters.append(f"afade=t=in:d={fade_in:.6f}")

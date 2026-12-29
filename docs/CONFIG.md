@@ -2171,7 +2171,7 @@ These providers take words or settings rather than numbers, so they use the emot
   needs ffmpeg but no request, and speech whose emotion failed is not paid for again.
 - **Numbers on a name-only provider**: `{like: sad, pitch: -2}` on ElevenLabs or an
   instructions model speaks as `sad`; `{like: neutral, ...}` speaks plainly. `vidgen validate`
-  warns that the numbers are ignored.
+  warns that the numbers are ignored. With [`narration.level_lines`](#narration-narration) the `gain` counts here too.
 
 ## Multiple voices (`voices:`)
 
@@ -3015,7 +3015,7 @@ as the film plays it; `level_lines: -18` sets another loudness, from −40 to �
 - One gain per line: nothing changes inside a line, its timing stays, and the level does not depend on the other lines, so a line
   spoken again leaves the rest as they are. The gain also lifts the noise of a quiet recording.
 - A line with an [`emotion`](#voices-with-feeling-emotion) plays that many dB louder or quieter as its `gain` says, with every provider: a `whisper` at −30 LUFS.
-- Loud peaks are bent softly below full scale. A silent MP3 stays as it is.
+- Loud peaks are bent softly below full scale. A silent MP3 stays as it is, and so does the recording of a beat whose text says nothing (`...`).
 - The lines play from copies, as with `trim`, and the two work together; the files in `audio/` are never changed.
 - Three keys set levels: `narration.level_lines` makes the lines equal to each other; [`audio.level_voice`](#loudness-of-the-final-mix-audio) softens the
   loudest syllables in the mix; `audio.target_lufs` is the loudness of the finished film, also when `level_lines` is on.

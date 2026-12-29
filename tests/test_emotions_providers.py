@@ -378,6 +378,10 @@ def test_validate_warns_only_about_what_is_not_spoken(make_project) -> None:
         "the numbers given for intro_b1, custom are ignored (Kokoro uses them)"
     )
     assert warning in validate_warnings(tweaked)
+    levelled = Project.load(make_project({**with_emotions(intro_b1={"like": "sad", "pitch": -2}, custom={"gain": 3}), "narration": {"level_lines": True}}, folder="l"))
+    assert tts.emotion_warnings(levelled) == [   # the gain of `custom` is played
+        warning.replace("intro_b1, custom are ignored", "intro_b1 are ignored, except the gain, which narration.level_lines plays")
+    ]
     plain_model = Project.load(make_project(with_emotions(dict(VOICE), intro_b2="sad"), folder="o"))
     assert tts.emotion_warnings(plain_model) == [
         f"emotion: {MODEL} takes no instructions, so the emotion of intro_b2 changes only the speed, pitch and loudness "
