@@ -691,18 +691,6 @@ def _web_inputs(project: Project, spec: SceneConfig) -> dict[str, Any]:
     return data
 
 
-def _wants_film(spec: SceneConfig) -> bool:
-    """Whether a ``web`` scene's page is given the film's times (``film_data:`` in its params, or by its type's default)."""
-    from vidgen import registry
-
-    if "film_data" in spec.params:
-        return bool(spec.params["film_data"])
-    entry = registry.find(spec.type)
-    model = entry.params_model if entry is not None else None
-    field = model.model_fields.get("film_data") if model is not None else None
-    return field is not None and bool(field.default)
-
-
 def _film_digest(project: Project) -> str | None:
     """The digest of the film's planned times at the video's frame rate, ``None`` when the project has none
     (``audio_only`` timed by its speech: it draws no page)."""
@@ -965,13 +953,13 @@ def fingerprint_inputs(project: Project, scene_id: str, overlays: Any = None, wi
         transcripts = _transcript_inputs(project, spec)
         if transcripts:
             data["transcripts"] = transcripts
-    from vidgen.web.entry import is_web_type
+    from vidgen.web.entry import is_web_type, web_flag
 
     if is_web_type(spec.type):
         # the page or script file a web scene names and the files its page loaded;
         # also for an extension's scene type that subclasses Web (Step 341)
         data["web"] = _web_inputs(project, spec)
-        if _wants_film(spec):
+        if web_flag(spec, "film_data"):
             data["film_times"] = _film_digest(project)
     if data["overlays"] is None and "visemes" not in data and "web" not in data:   # each of them has the alignments
         word_times = _word_times(project, spec, extension_source)

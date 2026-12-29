@@ -109,7 +109,7 @@ be made again identically). Renders are slow but free: `storyboard`, `lint` and 
 only the scenes that changed (`render` reuses the storyboard's renders of the same format;
 `--force` renders everything, e.g. after adding a file to a folder that a scene's code lists); `--jobs N` renders
 several at once, and `--jobs auto` picks N from the available memory (1.5 GB per job) and the CPU
-cores and prints why; never run two vidgen commands at once (a second render into the same render
+cores and prints why (a `web` scene with `split: true` is drawn by that many browsers); never run two vidgen commands at once (a second render into the same render
 folder, or a second `tts` into the same audio folder, is refused), and run Kokoro `tts` alone; preview
 while iterating. `render --dry-run` says which scenes a render would draw, why and roughly how
 long, and whether music, loudness, chapters, tags or subtitle settings changed since the last join

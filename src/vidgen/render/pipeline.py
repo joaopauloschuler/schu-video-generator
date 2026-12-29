@@ -30,6 +30,7 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from contextlib import AbstractContextManager, nullcontext, suppress
 from dataclasses import dataclass, field
 from functools import partial
+from itertools import chain
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal
 
@@ -480,7 +481,7 @@ def progress_lines(pending: str, chunk: str) -> tuple[list[str], str]:
 
 def _run_worker(
     project: Project, preview: bool, scene_id: str, no_audio: bool, live: bool, frames: int = 0, guide_passes: tuple[str, ...] = (),
-    on_progress: Callable[[str], None] | None = None,
+    on_progress: Callable[[str], None] | None = None, browsers: int = 1,
 ) -> _WorkerRun:
     """Run the worker for one scene; its output is captured (and echoed to stderr if ``live``);
     each progress line it prints (frames drawn) is passed to ``on_progress``. The worker ends when
@@ -501,6 +502,8 @@ def _run_worker(
     if guide_passes:
         cmd += ["--guide-passes", ",".join(guide_passes)]
     cmd += ["--intermediate", project.config.render.intermediate]   # also when the command line chose it
+    if browsers > 1:
+        cmd += ["--browsers", str(browsers)]
     if project.bare:
         cmd.append("--bare")
     if not project.takes_shown:
@@ -617,12 +620,23 @@ def with_carried(project: Project, preview: bool, scene_ids: list[str], follower
     return [s.id for s in project.config.scenes if s.id in ids]
 
 
+def _split_scenes(project: Project, scene_ids: list[str]) -> list[str]:
+    """The ``web`` scenes among ``scene_ids`` that several browsers may draw (``split: true``),
+    without those that carry objects from or to another scene, whose renders have an order."""
+    from vidgen.web.entry import is_web_type, web_flag
+
+    deps = carry.carried_from(project.config)
+    specs = [project.scene(sid) for sid in scene_ids if sid not in {*deps, *deps.values()}]
+    return [spec.id for spec in specs if is_web_type(spec.type) and web_flag(spec, "split")]
+
+
 def _render_scenes(
     project: Project, preview: bool, scene_ids: list[str], no_audio: bool, keep_going: bool, jobs: int, frames: int = 0,
     guide_passes: tuple[str, ...] = (), reasons: Mapping[str, list[str]] | None = None,
 ) -> SceneRuns:
     """Render ``scene_ids`` (with what their carries need: :func:`with_carried`) with up to ``jobs``
-    workers; a scene that carries objects starts after the scene before it. ``reasons``: why each is
+    workers; a scene that carries objects starts after the scene before it. The scenes of
+    :func:`_split_scenes` come last, one at a time, each with ``jobs`` browsers. ``reasons``: why each is
     rendered, for its first line.
 
     Without ``keep_going`` the first failure raises (with ``jobs > 1``, scenes already running
@@ -640,13 +654,19 @@ def _render_scenes(
         with print_lock:
             print(message, file=sys.stderr if err else sys.stdout, flush=True)
 
-    def task(index: int, scene_id: str) -> _WorkerRun:
+    def task(scene_id: str, browsers: int = 1) -> _WorkerRun:
+        index = order[scene_id] + 1
         why = reasons_text((reasons or {}).get(scene_id, []))
         say(f"[{index}/{total}] {scene_id}: rendering" + (f" ({why})" if why else ""))
         shown = None if live else (lambda line: say(f"[{index}/{total}] {scene_id}: {line}"))   # live: the worker's own lines show
-        return _run_worker(project, preview, scene_id, no_audio, live, frames, guide_passes, shown)
+        return _run_worker(project, preview, scene_id, no_audio, live, frames, guide_passes, shown, browsers)
 
-    for run in _runs(task, scene_ids, jobs, carry.carried_from(project.config)):
+    split = _split_scenes(project, scene_ids) if jobs > 1 else []
+    together = [sid for sid in scene_ids if sid not in split]
+    for run in chain(
+        _runs(lambda _, sid: task(sid), together, jobs, carry.carried_from(project.config)),
+        (task(sid, jobs) for sid in split),
+    ):
         if run.returncode != 0:
             runs.failed.append(_failure_details(run))
             message = _failure_message(run, live)

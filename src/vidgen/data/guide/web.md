@@ -1427,7 +1427,7 @@ move (240 px on the shorter side at the video's shape: 240x426 at 9:16, 240x240 
 `draft: {width: 480, height: 270, fps: 12}` in the config for a larger one), `--preview` and
 `vidgen lint` when the timing is right, the final render once. To look at one moment, `vidgen still` (above)
 draws single frames without rendering the scene. Keep `web` scenes short (a few
-beats each).
+beats each), or give a long one `split: true` (below).
 
 - **Progress and where the time goes.** While a scene's frames are drawn, `vidgen render` prints
   a line about every 10 s, and a summary after the last frame:
@@ -1445,6 +1445,11 @@ beats each).
 - **No shader warm-up needed.** three.js compiles its shaders in the first frame it draws; that
   frame may take 30 s (the others 10 s). Rendering a frame in `load` and reading a pixel back
   only moves that time into `load`.
+- **One long scene, several browsers.** `params: {script: extensions/film.js, split: true}` with
+  `--jobs auto` (or `--jobs N`) lets several browsers draw the scene at once: a three.js page took
+  half the time with 4 browsers on 4 cores. Only for a page that draws each frame from `t` and `ctx` alone: no
+  value added up from frame to frame, no `Math.random()` inside `frame`. vidgen stops with an
+  error when the picture jumps where two browsers' frames meet. A scene under 80 frames keeps one browser.
 - **Two scenes at once.** `--jobs 2` drew a two-scene WebGL test about 10 % faster than one job
   on 2 cores (one scene's software GL already uses about 1.4 cores); `--jobs auto` decides by
   memory.

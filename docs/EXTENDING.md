@@ -1604,6 +1604,7 @@ uses) with its own params as `data`, as the `web` type does; `web_scene_music(pr
 fps, WebMusicData(...))` gives its `music=` (Step 347). `WEB_GUIDE_PASSES` names the guide passes
 a page can draw (`("depth",)`): call `make_web_clip` again with `draw_mode=` each of them that is
 in `self.guide_passes`, and set `self.guide_passes_made` to those drawn, as the `web` type does.
+With `split` among the params, pass `browsers=self.browsers`.
 
 **A variant of the `web` type.** A scene type of your own may subclass the built-in class, for
 example to fade out over 1.5 s instead of 0.5 s (a hard cut needs no type: `params: {fade: false}`):

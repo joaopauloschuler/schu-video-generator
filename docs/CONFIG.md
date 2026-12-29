@@ -9030,8 +9030,22 @@ command, same `vidgen validate` warning).
 | `flight_data` | mapping | — | flights through the air for the page as `ctx.flight` (Step 385, see "Flight data" below): `{ground: {land: alpine}, flights: [{name: Plane, start: {x: -6000, z: 2000, above_ground: 600, heading: 70, speed: 140}, legs: [{follow: {clearance: 300}, for: 12}, {turn: {by: 60, bank: 35}}]}]}`; keys `flights`, `ground`, `world`, `at`, `start`, `speedup`, `margin`, `path_samples` |
 | `film_data` | bool | `false` | `true`: the film's planned times for the page as `ctx.film` (see "Film data" below), for one page that several scenes share |
 | `fade` | bool | `true` | `false`: a hard cut: no 0.5 s fade-out, for scenes on bar lines that cut straight into each other; use with `transition: cut`, the default |
+| `split` | bool | `false` | `true`: the page draws each frame from `t` alone, so up to `--jobs` browsers may draw the scene at the same time (see "Several browsers" below) |
 
 Give exactly one of `page` and `script`.
+
+**Several browsers: `split`.** With `split: true` and `--jobs N` (or `auto`), `vidgen render` shares the
+scene's frames out among up to N browsers, at least 40 frames each, and joins what they drew into one
+clip. Split scenes are rendered after the others, one at a time, each with all the jobs; one in a `carry:`
+keeps one browser. The page must draw a frame from `t` and `ctx` alone, because each browser starts in
+the middle of the scene. Values added up from frame to frame, `Math.random()` inside `frame`, one step per
+`requestAnimationFrame` and CSS classes added on `vidgen-beat` do not work; `Math.random()` in `load`, CSS and
+SVG animations and videos do. vidgen compares the frame before each join as both browsers drew it, and stops with
+
+    scene 'film': split: frame 239 differs when drawn without the frames before it, so the page keeps state; draw from t alone or remove split
+
+This check looks only at the joins. A clip drawn by several browsers is drawn again when `split` is
+turned off; `--jobs` never makes a clip out of date.
 
 **`design_width`: a page built in fixed pixels** (Step 339). With `design_width:
 1280` the page's window is 1280 CSS pixels wide whatever the render's size, and Chromium draws it
@@ -20797,6 +20811,8 @@ The command prints its choice and the reason before it starts, e.g.
 and with `--json` adds it to the document as `jobs` ([JSON output](#json-output---json)). The
 MCP tools that render take `jobs: "auto"` too. `vidgen tts` with Kokoro (about 2.2 GB) has no
 `--jobs` and should run alone, not next to a render.
+
+A `web` scene with [`split: true`](#web) is drawn by as many browsers as there are jobs, one job each.
 
 ## Frame stills (`vidgen render --frames`)
 

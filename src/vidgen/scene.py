@@ -373,6 +373,8 @@ class NarratedScene(MovingCameraScene):
         #: its timings, so a later run knows whether its render has them).
         self.guide_passes: tuple[str, ...] = ()
         self.guide_passes_made: tuple[str, ...] = ()
+        #: How many browsers may draw a ``web`` scene with ``split: true`` (set by the render worker).
+        self.browsers = 1
         super().__init__(**scene_kwargs)
         #: The scene's backdrop when it moves (a clip, or a picture with ``motion: drift``), or ``None``.
         self.backdrop_layer: BackdropLayer | None = None

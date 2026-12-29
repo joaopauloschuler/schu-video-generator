@@ -9,7 +9,7 @@ one commit `Step N: <summary>`). When a step is finished, its items are removed 
 if only part is done, the item stays as `[~]` with a note on what is left. Work that downloads
 or calls a paid or remote service stays optional and is mocked in tests.
 
-**Next step number: 734** (the last completed step is 733). Each step raises this number in its commit.
+**Next step number: 735** (the last completed step is 734). Each step raises this number in its commit.
 
 ## Phase E — Outputs, extras, guidance
 
@@ -622,7 +622,12 @@ Quality (what an agent's video looks like)
 - [ ] `small_speaker` measures a `head` part: an SVG character without one is not checked (Step 154)
 - [ ] `vidgen screenplay` on a level: the directions' `at` times are estimated as on a plain stage (a wide level's walks take longer), no `climbs` verb, a level only through a front-matter or `--cast` set (Step 155)
 - [ ] `web` scenes (Phase AK, Steps 328–333): `vidgen storyboard` and `vidgen lint` render the whole scene at preview size (no still-only path, Steps 331–332; `vidgen still` draws single frames of the page since Step 342, but lint and the storyboard do not use it); text inside pictures, WebGL or a canvas is not read unless declared with `layout()`, nor `text-shadow` / strokes, text covered by a later page element, or contrast over a gradient or picture (Step 332); only a chosen set of three.js add-ons is served (Step 334: no 3D text, Draco / KTX2 / Meshopt, HDR loaders, other controls; a page copies others into the project), and a page with its own import map (two maps) was not tried (Step 330); a file a page stopped loading stays in the fingerprint while the other quality's record lists it (Step 330); `<audio>`, GIF / WebP animation, workers, iframes, XHR / dynamic `import()` and observers are not on vidgen's clock (Step 329); of the shipped libraries (anime.js, Motion, D3, Chart.js, lottie-web) and GSAP only the calls in a measured table were run under the clock; Motion's `controls.time = t` in `frame` shows one frame late; a Motion, lottie-web or GSAP (without `lagSmoothing(0)`) animation playing by itself depends on the frames drawn before it (Step 336); build clips with alpha are about 1.5x larger at 1080p (Step 331; since Step 348 `render.intermediate: compact` keeps them about 4.6x smaller and `keep_intermediates: false` deletes them once used); a `region: bleed` page is not told where a Short's covered parts are (Step 331); nothing tried on Windows (renderer kill by `TerminateProcess`, content types, paths)
-- [ ] `web` render speed (Step 349 measured it; the quick PNG, the frames clip written in a thread and a progress line are done): what is left of a WebGL page's frame is its own GL work in SwiftShader (about 1.1 of 1.24 s for the film page at 720p); a worker imports every scene type (`vidgen.scenes`, about 2.6 s a scene: lazy imports not done); `3d` scenes have no progress line and still use Playwright's screenshot path; canvas read-back, WebP / JPEG, screencast, `beginFrame`, two pages and split scenes were measured and rejected; on a machine with more cores `--jobs N` is the way to draw in parallel (10 % on 2 cores)
+- [ ] `web` render speed (Step 349 measured it; the quick PNG, the frames clip written in a thread and a progress line are done): what is left of a WebGL page's frame is its own GL work in SwiftShader (about 1.1 of 1.24 s for the film page at 720p); a worker imports every scene type (`vidgen.scenes`, about 2.6 s a scene: lazy imports not done); `3d` scenes have no progress line and still use Playwright's screenshot path; canvas read-back, WebP / JPEG, screencast, `beginFrame`, two pages in one browser were measured and rejected; on a machine with more cores `--jobs N` and `split: true` draw in parallel
+- [ ] `split: true`: a long one-scene film is still played through Manim in one process
+- [ ] `split` for `space` and `3d` scenes
+- [ ] Directed Kokoro delivery: pitch in semitones without changing the timbre, range, per-word pitch, stretch and gap; breathy whisper; speaker size; phonemes in `pronunciation: {ipa:}`. To be done where Kokoro runs and someone can listen
+- [ ] A final quality better than CRF 23: `render.crf` stops at 23 because the scene clips are CRF 23 themselves; the scenes' own encoder needs the setting (`encode_colors.py`)
+- [ ] `SoundTrack`: set a sound by the level of its loudest moment
 - [ ] `web` pages that are not repeatable (found in Step 349): a page with CSS transitions or animations that run on the compositor (`examples/web`'s `cycle`) gives 4 to 9 of 92 frames that differ between two screenshots of the same page state (by up to 25 alpha levels: the compositor moves them in real time between screenshots; `tests/test_scene_web.py::test_the_page_is_given_theme_data_beats_and_three` is flaky for this reason, 8 of 15 runs failed on Step 348's code and 4 of 15 after Step 349); a page drawn at a device scale other than 1 (`design_width`) differed in a few pixels (at most 6 levels) in 1 to 3 of 92–302 frames between two renders of the same code
 - [ ] `ISBN-13: 978-0-306-40615-7` is refused: `normal_isbn` (`references.py`) strips the hyphen its next test looks for
 - [ ] `vidgen schema` allows only a list for a `space` scene's `camera`, which vidgen also takes as one mapping (as in `examples/gallery/video.yaml`); the slow test `test_overlays.py::test_schema_checks_overlay_types_and_options` fails for it
@@ -655,7 +660,7 @@ Quality (what an agent's video looks like)
 - [ ] Possible: `bar_chart` values flash scientific notation for a frame while the bars grow (values below 1)
 - [ ] `excerpt`: the title is off centre, or hidden in 9:16, beside a host or `side_picture`: `Excerpt.construct` calls `chart_title` without `area`
 - [ ] `vidgen timings -o` may replace files in `build/`: `output_guard` does not protect that folder
-- [ ] `docs/gallery/web/web.md` lacks the newer `web` params (`fade`, `flight_data`, `film_data`): regenerate it with `vidgen gallery`
+- [ ] `docs/gallery/web/web.md` lacks the newer `web` params (`fade`, `flight_data`, `film_data`, `split`, and `voice_data` once it exists): regenerate it with `vidgen gallery`
 
 Nice-to-have / performance
 - [ ] `film_data`: the film's times are computed again for every opted-in scene, so the fingerprints of a film with 60 such scenes take seconds: compute them once per project state

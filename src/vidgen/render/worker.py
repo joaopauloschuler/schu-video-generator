@@ -2,7 +2,7 @@
 
     python -m vidgen.render.worker <project_dir> <scene_id> --quality final|preview|draft
         [--variant NAME] [--no-audio] [--progress] [--frames N] [--bare] [--source] [--guide-passes LIST]
-        [--intermediate lossless|compact]
+        [--intermediate lossless|compact] [--browsers N]
 
 Writes ``<render_dir>/scenes/<scene_id>.mp4`` and ``<render_dir>/timings/<scene_id>.json``
 (``render_dir`` = ``build/<final|preview|draft>[_<variant>]``); with ``--frames N``, also N PNG stills
@@ -276,6 +276,7 @@ def render_scene(
     guide_passes: tuple[str, ...] = (),
     intermediate: str | None = None,
     source: bool = False,
+    browsers: int = 1,
 ) -> Path:
     """Render one scene in this process (Manim's global config is modified); returns its video.
 
@@ -290,6 +291,7 @@ def render_scene(
     ``guide_passes``: the guide passes a ``3d`` scene draws besides its own.
     ``intermediate``: how a ``web`` or ``3d`` scene keeps its drawn frames, instead of the
     config's ``render.intermediate`` (``vidgen render --intermediate``).
+    ``browsers``: how many browsers may draw a ``web`` scene with ``split: true``.
     Call it only in a fresh process: this is the body of the worker.
     """
     from vidgen import extensions
@@ -314,7 +316,7 @@ def render_scene(
         theme = extensions.activate(project)
     # not before: the parent activates the project too and prints those warnings itself
     with keep_warnings() as warnings:
-        return _draw_scene(project, scene_id, preview, theme, audio, progress, frames, guide_passes, opened_files, warnings)
+        return _draw_scene(project, scene_id, preview, theme, audio, progress, frames, guide_passes, opened_files, warnings, browsers)
 
 
 def _blank_places(value: Any, location: tuple[str | int, ...]) -> list[str]:
@@ -334,7 +336,7 @@ def _empty_text_message(spec: SceneConfig) -> str:
 
 def _draw_scene(
     project: Project, scene_id: str, preview: bool, theme: Theme, audio: bool, progress: bool, frames: int,
-    guide_passes: tuple[str, ...], opened_files: OpenedFiles | None, warnings: list[str],
+    guide_passes: tuple[str, ...], opened_files: OpenedFiles | None, warnings: list[str], browsers: int = 1,
 ) -> Path:
     """:func:`render_scene` once ``project`` is active, with its ``theme``: draw the scene and write its files.
     ``warnings``: those logged so far, read when the timings are written."""
@@ -374,6 +376,7 @@ def _draw_scene(
             scene.carried_in = carried_in
             scene.is_preview = preview
             scene.guide_passes = tuple(guide_passes)
+            scene.browsers = browsers
             layer = scene.overlay_layer
             if layer is not None and scene.overlay_head:  # a push / wipe moves the first frames
                 layer.split_head(scene.overlay_head, scene_overlay_path(project, preview, scene_id))
@@ -485,6 +488,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--source", action="store_true", help="render without overlays or generated takes into build/..._source")
     parser.add_argument("--guide-passes", default="", metavar="LIST", help="a 3d scene also draws these guide passes (depth,outline,mask)")
     parser.add_argument("--intermediate", choices=("lossless", "compact"), help="how a web or 3d scene keeps its drawn frames (default: the config's)")
+    parser.add_argument("--browsers", type=int, default=1, metavar="N", help="browsers that may draw a web scene with split: true (default: 1)")
     parser.add_argument("--watch-parent", action="store_true", help=argparse.SUPPRESS)   # stdin: a pipe the parent holds open
     return parser
 
@@ -547,7 +551,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     try:
         render_scene(
             args.project, args.scene_id, args.quality == "preview", args.variant, not args.no_audio, args.progress, args.frames,
-            args.bare, args.quality == "draft", parse_passes(args.guide_passes), args.intermediate, args.source,
+            args.bare, args.quality == "draft", parse_passes(args.guide_passes), args.intermediate, args.source, args.browsers,
         )
     except VidgenError as exc:
         print(f"error: {exc}", file=sys.stderr)

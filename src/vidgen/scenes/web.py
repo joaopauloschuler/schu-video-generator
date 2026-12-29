@@ -100,6 +100,9 @@ class Web(NarratedScene):
         fade: bool = Field(default=True, strict=True)
         """false: a hard cut, no 0.5 s fade-out at the end (scenes on bar lines cut straight into each other)."""
 
+        split: bool = Field(default=False, strict=True)
+        """true: the page draws each frame from t alone, so several browsers may draw it at once, each a part of the frames (as many as --jobs). Not for a page that adds up values from frame to frame."""
+
         @field_validator("design_width", mode="before")
         @classmethod
         def _window_width(cls, value: Any) -> Any:
@@ -228,10 +231,11 @@ class Web(NarratedScene):
         self._clip_args: dict[str, Any] = self.page_clip_args(box)
         self._still_frames = planned_still_frames(self)
         self._layouts: dict[int, dict[str, Any]] = {}
-        clip = make_web_clip(**self._clip_args, layout_frames=self._still_frames, intermediate=self.project.config.render.intermediate)
+        clip = make_web_clip(**self._clip_args, layout_frames=self._still_frames, intermediate=self.project.config.render.intermediate,
+                             browsers=self.browsers)
         passes = tuple(p for p in WEB_GUIDE_PASSES if p in self.guide_passes)
         for mode in passes:
-            make_web_clip(**self._clip_args, draw_mode=mode)
+            make_web_clip(**self._clip_args, draw_mode=mode, browsers=self.browsers)
         self.guide_passes_made = passes
         return clip
 
