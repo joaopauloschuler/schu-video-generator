@@ -187,7 +187,7 @@ class Web(NarratedScene):
     def page_clip_args(self, box: Region | None = None) -> dict[str, Any]:
         """What the page's frames are drawn from, as the arguments of ``make_web_clip``: the
         project folder, the clip's folder, the size of ``box`` in pixels (default: the box the
-        scene gives its page, :meth:`_page_box`), the frame rate, how many frames, ``end`` (the second the video leaves the page), the theme,
+        scene gives its page, :meth:`_page_box`), the frame rate, how many frames, ``end`` (the second the scene ends, without the spare frames), the theme,
         the beats, the video's shape and, with ``music_data:``, ``music``, with ``orbit_data:``, ``orbits`` (with ``flight_data:`` it carries ``flights``). ``vidgen still`` draws single frames from the same
         arguments."""
         if box is None:

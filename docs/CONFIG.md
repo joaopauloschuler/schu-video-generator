@@ -9091,7 +9091,7 @@ vidgen follows), and the SVG time a page sets with `setCurrentTime` (vidgen sets
 | `frame` | the video frame `{width, height}` in pixels (equal to `width`, `height` with `region: bleed`) |
 | `region` | `bleed` or `body` |
 | `fps`, `frames`, `duration` | the frame rate, the frames drawn and their length in seconds (the scene, its 0.5 s fade-out and 2 spare frames) |
-| `end` | the second the video leaves the page: `duration` without the 2 spare frames, which the video does not show |
+| `end` | the second the scene ends: `duration` without the 2 spare frames. The video shows those only when a [transition](#transitions-transition) holds the scene longer; the last one then stands still |
 | `canvas` | the bare page's `<canvas>` (`script:`); `null` on a `page:` without `id="vidgen-canvas"` |
 | `theme` | `{preset, background, colors, palette, fonts, sizes}`: `colors` name → hex (`text`, `dim`, `accent`, `highlight`, `primary`, `secondary`, `tertiary`, `surface` and the project's own), `palette` a list of hex, `fonts` → family name for `sans`, `serif`, `mono` and every font role (`body`, `heading`, `quote`, `quote_mark`, `code` and the project's), `sizes` name → CSS pixels (`title` … `small` and the project's: text that size is as tall as vidgen's text of that size in this frame) |
 | `data` | the scene's `data:` (`{}` without one) |

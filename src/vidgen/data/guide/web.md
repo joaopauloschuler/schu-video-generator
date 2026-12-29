@@ -101,8 +101,8 @@ own code with it. `vidgen render` tells you instead (below, "Render cost").
 |---|---|
 | `width`, `height` | the page's size in CSS pixels (the whole frame, or the body region with `region: body`): the frame's own pixels, or with `design_width` the design window's ("Porting a page built in fixed pixels" below) |
 | `aspect`, `orientation` | the video's shape: `"16:9"`, `"9:16"`, `"1:1"`…; `landscape`, `portrait`, `square` |
-| `fps`, `frames`, `duration` | frame rate, frames drawn, their length in seconds (the beats, the 0.5 s fade-out unless `fade: false`, and 2 spare frames the video does not show) |
-| `end` | the second the video leaves the page (`duration` without the spare frames): time a last move or a loop to it |
+| `fps`, `frames`, `duration` | frame rate, frames drawn, their length in seconds (the beats, the 0.5 s fade-out unless `fade: false`, and 2 spare frames the video normally does not show) |
+| `end` | the second the scene ends (`duration` without the spare frames): time a last move or a loop to it. A transition that holds the scene longer shows the spare frames, then the last of them standing still |
 | `canvas` | the bare page's canvas (`script:`), else `null` |
 | `theme` | `colors` (name → hex: `text`, `dim`, `primary`, `secondary`, `tertiary`, `accent`, `highlight`, `surface`…), `background`, `palette` (list), `fonts` (`heading`, `body`, `mono`… → family), `font_files` (the files in the project's `fonts/` folder: `[{family, weight, style, url}]`), `sizes` (`title`, `heading`, `body`, `caption`, `small` → CSS px for this frame) |
 | `data` | the scene's `data:` (`{}` without one) |

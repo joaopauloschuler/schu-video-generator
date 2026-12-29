@@ -1576,7 +1576,7 @@ vidgen's own; choose `web` for a one-off picture that is easier to write as a pa
 animation, SVG, a canvas, your own three.js), or when you already have web code to show.
 
 **What the page is given** (CONFIG.md `web`): `ctx` (`width`, `height`, `aspect`, `orientation`,
-`fps`, `duration`, `canvas`, `theme`, `data`, `beats`; with `music_data:` also `music`, the
+`fps`, `duration`, `end`, `canvas`, `theme`, `data`, `beats`, `word()`; with `music_data:` also `music`, the
 video's music measured per frame and the score's hits and notes), the theme as CSS variables
 (`var(--vidgen-primary)`, `var(--vidgen-font-heading)`, `var(--vidgen-size-body)`) with vidgen's
 fonts, `data-beat` on `<body>` and `data-aspect` / `data-orientation` on `<html>`, and

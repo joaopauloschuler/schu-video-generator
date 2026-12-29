@@ -358,7 +358,7 @@ class WebPage:
     Starts Chromium on enter, closes it on exit; requests outside ``root`` are refused (one
     warning per URL, also in :attr:`refused`). ``theme`` (``ctx.theme``, also the CSS custom
     properties), ``data`` (``ctx.data``) and ``beats`` (``ctx.beats``) are what the page is given;
-    ``end``: the second the video leaves the page (``ctx.end``; default: after all ``frames``);
+    ``end``: the second the scene ends (``ctx.end``; default: after all ``frames``);
     ``shape`` is the video's shape (:func:`~vidgen.web.inputs.page_shape`; default:
     a page filling a frame of ``size``), in ``ctx`` and as attributes of ``<html>``.
     ``design_width``: the page's window is that many CSS pixels wide (:attr:`viewport`)
