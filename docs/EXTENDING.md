@@ -1462,7 +1462,7 @@ scene that shows the narration its own way):
 - `beat_word_times(audio_dir, beat_id, text, start, end) -> [WordTime(text, start, end)]`: when
   each word of a beat is spoken, `start`..`end` being its narration (e.g. a `BeatSlot`'s, from
   `self.context.scene.beats`; audio folder `self.context.project.narration_dir`, the lines as they are played;
-  `project.audio_dir` has the recordings, which `narration.trim` plays shorter): from the stored
+  `project.audio_dir` has the recordings, which `narration.trim` plays shorter and `narration.level_lines` at another level): from the stored
   ElevenLabs alignment (`voice.timestamps`), else estimated within the MP3's speech, else over the
   beat. `estimate_word_times(words, start, end)` is the estimate alone (by `syllables(word)`,
   with pauses after punctuation); `speech_bounds(path)` finds the speech in an audio file;

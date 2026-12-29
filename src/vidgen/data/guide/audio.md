@@ -142,6 +142,8 @@ A voice may read Markdown (`**fast**`), URLs, `[pause]`, `[warmly]`, `<b>` and T
 Pauses that sound uneven come from the silence at the ends of the MP3s: `narration: {pad_from: speech}` counts `pad` and `pause:` between the speech.
 Short beats that sound slow, mostly with Kokoro (about 1 s of silence around each line): `narration: {trim: true}` plays every line without it and moves the word
 times along. The files in `audio/` stay as they are, so never cut them yourself.
+Lines that are louder or quieter than the others, or two voices at different levels: `narration: {level_lines: true}` plays every line at −21 LUFS (or `level_lines: -18`);
+an `emotion:` keeps its gain, so a whisper stays quiet. The loudness of the finished film is `audio: {target_lufs: ...}`.
 
 ```yaml
 pronunciation:

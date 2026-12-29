@@ -1,19 +1,22 @@
-"""``narration: {trim: ...}``: copies of the beats' MP3s without the silence around the speech.
+"""``narration: {trim: ..., level_lines: ...}``: copies of the beats' MP3s without the silence around the speech, equally loud.
 
-The recordings in the audio folder are never written. With ``trim`` everything that plays a line, measures it
+The recordings in the audio folder are never written. With either key everything that plays a line, measures it
 or times its words reads the copies in ``build/narration/<config file>[/<variant>]/`` instead
 (:attr:`vidgen.project.Project.narration_dir`): each beat's MP3 with its stored word times and viseme track moved
-along. Asking for a line brings its copy up to date: a copy records the contents it was made from and the seconds
-kept around the speech. A silent or unreadable recording is copied as it is.
+along. Asking for a line brings its copy up to date: a copy records the contents it was made from, the seconds kept
+around the speech and the line's loudness. A silent or unreadable recording is copied as it is.
 """
 
 from __future__ import annotations
 
 import hashlib
 import json
+import math
 from collections.abc import Iterable
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
+
+import numpy as np
 
 from vidgen.errors import VidgenError
 from vidgen.fileio import file_stamp, remove_file, write_bytes_atomic, write_text_atomic
@@ -35,14 +38,18 @@ if TYPE_CHECKING:
 COPY_VERSION = 1
 #: Seconds of the fades at a cut (never longer than the silence kept there), so that background noise does not click.
 FADE = 0.01
+#: A shorter speech is repeated to this many seconds to measure it: integrated loudness needs 0.4 s, and a word or two give it few blocks.
+MEASURED_SECONDS = 3.0
+#: dB that LAME takes off at the bit rate of the copies (it scales its input by 0.95), added before it encodes.
+ENCODER_LOSS = -20 * math.log10(0.95)
 
 #: Copy -> what it was made from and the stamps of its files when this process last found it up to date, and its cut.
 _CURRENT: dict[Path, tuple[Any, float]] = {}
 
 
 def narration_dir(project: Project) -> Path:
-    """The folder of the lines as they are played, every beat's up to date: the audio folder without ``trim``."""
-    if not project.config.narration.trim:
+    """The folder of the lines as they are played, every beat's up to date: the audio folder without ``trim`` and ``level_lines``."""
+    if not _plays_copies(project):
         return project.audio_dir
     source = project.audio_dir
     for _, beat in project.beats():
@@ -52,7 +59,7 @@ def narration_dir(project: Project) -> Path:
 
 def narration_mp3(project: Project, beat_id: str) -> Path:
     """A beat's MP3 as it is played (it may not exist), its word times and visemes beside it."""
-    if not project.config.narration.trim:
+    if not _plays_copies(project):
         return project.audio_dir / f"{beat_id}.mp3"
     _bring_up_to_date(project, beat_id, project.audio_dir, _beat(project, beat_id))
     return _copies_dir(project) / f"{beat_id}.mp3"
@@ -76,12 +83,30 @@ def kept_silence(project: Project, beat: BeatConfig | None) -> tuple[float, floa
     return max(trim.lead, before), max(trim.tail, after)
 
 
+def emotion_gain(project: Project, beat: BeatConfig) -> float:
+    """dB that ``beat`` plays above ``level_lines``: its emotion's gain, so that a whisper stays quiet, whatever provider speaks it."""
+    emotion = project.beat_emotion(beat.id)
+    return emotion.gain if emotion is not None else 0.0
+
+
+def _line_lufs(project: Project, beat: BeatConfig | None) -> float | None:
+    """The loudness ``beat`` is played at (LUFS); ``None`` for its recording's own."""
+    level = project.config.narration.level_lines
+    if not level:
+        return None
+    return float(level) + (emotion_gain(project, beat) if beat is not None else 0.0)
+
+
+def _plays_copies(project: Project) -> bool:
+    return bool(project.config.narration.trim or project.config.narration.level_lines)
+
+
 def _beat(project: Project, beat_id: str) -> BeatConfig | None:
     return next((beat for _, beat in project.beats() if beat.id == beat_id), None)
 
 
 def _copies_dir(project: Project) -> Path:
-    """One folder per film, not per audio folder: films that share recordings may trim them differently."""
+    """One folder per film, not per audio folder: films that share recordings may trim and level them differently."""
     folder = project.build_dir / "narration" / project.config_file.name
     return folder / project.variant if project.variant else folder
 
@@ -106,21 +131,22 @@ def _bring_up_to_date(project: Project, beat_id: str, source_dir: Path, beat: Be
     """Make the copy of a beat's recording unless it is current (none without a recording); the seconds cut before it."""
     folder = _copies_dir(project)
     sources, copies = _line_files(source_dir, beat_id), _line_files(folder, beat_id)
-    record = folder / f"{beat_id}.trim.json"
+    record = folder / f"{beat_id}.copy.json"
     if not sources[0].is_file():
         for path in (*copies, record):
             remove_file(path)
         return 0.0
-    kept = kept_silence(project, beat)
-    state = (sources[0], kept, _stamps(sources))
+    kept = kept_silence(project, beat) if project.config.narration.trim else None
+    lufs = _line_lufs(project, beat)
+    state = (sources[0], kept, lufs, _stamps(sources))
     known = _CURRENT.get(copies[0])
     if known is not None and known[0] == (state, _stamps(copies)):
         return known[1]
     contents = [path.read_bytes() if path.is_file() else b"" for path in sources]
-    made_from = {"version": COPY_VERSION, "kept": list(kept), "source": [hashlib.sha1(data).hexdigest() for data in contents]}
+    made_from = {"version": COPY_VERSION, "kept": kept and list(kept), "lufs": lufs, "source": [hashlib.sha1(data).hexdigest() for data in contents]}
     cut = _recorded_cut(record, made_from, copies[0])
     if cut is None:
-        cut, digest = _make_copy(source_dir, folder, beat_id, contents, kept)
+        cut, digest = _make_copy(source_dir, folder, beat_id, contents, kept, lufs)
         write_text_atomic(record, json.dumps({**made_from, "cut": cut, "audio_sha1": digest}))
     _CURRENT[copies[0]] = ((state, _stamps(copies)), cut)
     return cut
@@ -136,22 +162,27 @@ def _recorded_cut(record: Path, made_from: dict[str, Any], mp3: Path) -> float |
         return None
 
 
-def _make_copy(source_dir: Path, folder: Path, beat_id: str, contents: list[bytes], kept: tuple[float, float]) -> tuple[float, str]:
-    """Write the copy of a beat's recording (``contents``: its MP3, alignment and visemes); the seconds cut before it and its digest."""
+def _make_copy(
+    source_dir: Path, folder: Path, beat_id: str, contents: list[bytes], kept: tuple[float, float] | None, lufs: float | None
+) -> tuple[float, str]:
+    """Write the copy of a beat's recording (``contents``: its MP3, alignment and visemes), cut to the ``kept`` seconds around
+    its speech and set to ``lufs`` when given; the seconds cut before it and its digest."""
     from vidgen.cartoon.visemes import VisemeTrack, read_stored_visemes, write_visemes
 
     source, mp3 = source_dir / f"{beat_id}.mp3", folder / f"{beat_id}.mp3"
     _, align, visemes = _line_files(folder, beat_id)
     start, end, length = _span_to_keep(source, kept)
-    if start <= 0 and end >= length:
+    levelled = _levelled(source, lufs) if lufs is not None else None
+    if levelled is None and start <= 0 and end >= length:
         for path, data in zip((mp3, align, visemes), contents):
             if data:
                 write_bytes_atomic(path, data)
             else:
                 remove_file(path)
         return 0.0, audio_digest(contents[0])
-    fades = (min(FADE, kept[0]) if start > 0 else 0.0, min(FADE, kept[1]) if end < length else 0.0)
-    audio = _cut(contents[0], start, end, fades, source.name)
+    lead, tail = kept or (0.0, 0.0)
+    fades = (min(FADE, lead) if start > 0 else 0.0, min(FADE, tail) if end < length else 0.0)
+    audio = _cut(contents[0] if levelled is None else levelled, start, end, fades, source.name)
     write_bytes_atomic(mp3, audio)
     length = audio_duration(mp3)
 
@@ -175,13 +206,36 @@ def _make_copy(source_dir: Path, folder: Path, beat_id: str, contents: list[byte
     return start, audio_digest(audio)
 
 
-def _span_to_keep(source: Path, kept: tuple[float, float]) -> tuple[float, float, float]:
-    """Start and end (seconds) of what is played of ``source``, and its length; zeros when it cannot be read."""
+def _levelled(source: Path, lufs: float) -> bytes | None:
+    """``source`` as WAV with its speech at ``lufs``, measured as a film plays it (mono on both channels); its peaks are
+    soft-limited. ``None`` when it is silent or cannot be read."""
+    from vidgen.loudness import integrated_loudness
+    from vidgen.sfx import RATE, decode_audio, stereo, wav_bytes
+    from vidgen.tts.prosody import apply_gain
+
+    try:
+        first, last = speech_bounds(source)
+        samples = decode_audio(source)
+    except VidgenError:
+        return None
+    speech = stereo(samples[round(first * RATE): round(last * RATE)])
+    if not len(speech):
+        return None
+    repeats = max(1, math.ceil(MEASURED_SECONDS * RATE / len(speech)))
+    measured = integrated_loudness(np.tile(speech, (repeats, 1)))
+    return wav_bytes(apply_gain(samples, lufs - measured + ENCODER_LOSS)) if math.isfinite(measured) else None
+
+
+def _span_to_keep(source: Path, kept: tuple[float, float] | None) -> tuple[float, float, float]:
+    """Start and end (seconds) of what is played of ``source`` (all of it without ``kept``), and its length; zeros when it
+    cannot be read."""
     try:
         first, last = speech_bounds(source)
         length = audio_duration(source)
     except VidgenError:
         return 0.0, 0.0, 0.0
+    if kept is None:
+        return 0.0, length, length
     return max(first - kept[0], 0.0), min(last + kept[1], length), length
 
 
@@ -199,4 +253,4 @@ def _cut(audio: bytes, start: float, end: float, fades: tuple[float, float], nam
     return convert_to_mp3(audio, ["-vn"], source=name, filters=",".join(filters))
 
 
-__all__ = ["COPY_VERSION", "cut_before", "kept_silence", "narration_dir", "narration_mp3"]
+__all__ = ["COPY_VERSION", "cut_before", "emotion_gain", "kept_silence", "narration_dir", "narration_mp3"]

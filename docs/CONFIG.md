@@ -2974,6 +2974,7 @@ narration:
   pad: 0.35               # seconds of silence after each beat
   pad_from: file          # or speech: the pad counts between the speech of two lines, not between their MP3s
   trim: false             # true: play each line without the silence around its speech; or {lead: 0.03, tail: 0.05}
+  level_lines: false      # true: play every line equally loud, at -21 LUFS; or another loudness from -40 to -10
   words_per_second: 2.6   # duration estimate for beats that have no audio yet
   max_paid_chars: null    # e.g. 2000: `vidgen tts` refuses a run that would bill more (null: no limit)
 ```
@@ -3006,6 +3007,18 @@ after its last word is cut in that breath; `tail: 0.3` keeps it.
 - A beat with a generated [`[sigh]` or `[gasp]`](#voice-sounds) keeps the MP3's silence that the sound plays in.
 - A project's own Python finds the lines as they are played in `project.narration_dir`; `project.audio_dir` has the recordings.
 - With `pad_from: speech` as well, the kept `lead` and `tail` count as part of the pause.
+
+**Lines equally loud (`level_lines: true`).** A voice says some lines louder than others (Kokoro: short ones like "Go!" up to 4 dB louder
+than long ones), and two voices rarely have the same level. With `level_lines: true` the speech of every line plays at −21 LUFS, measured
+as the film plays it; `level_lines: -18` sets another loudness, from −40 to −10.
+
+- One gain per line: nothing changes inside a line, its timing stays, and the level does not depend on the other lines, so a line
+  spoken again leaves the rest as they are. The gain also lifts the noise of a quiet recording.
+- A line with an [`emotion`](#voices-with-feeling-emotion) plays that many dB louder or quieter as its `gain` says, with every provider: a `whisper` at −30 LUFS.
+- Loud peaks are bent softly below full scale. A silent MP3 stays as it is.
+- The lines play from copies, as with `trim`, and the two work together; the files in `audio/` are never changed.
+- Three keys set levels: `narration.level_lines` makes the lines equal to each other; [`audio.level_voice`](#loudness-of-the-final-mix-audio) softens the
+  loudest syllables in the mix; `audio.target_lufs` is the loudness of the finished film, also when `level_lines` is on.
 
 Words are counted between spaces. In Chinese and Japanese text a Han character counts as 0.55 word
 and a kana as 0.35 (at 2.6: about 4.7 Han or 7.4 kana per second), and a run of other letters or
@@ -6085,7 +6098,7 @@ audio: {normalize: auto, target_lufs: -16, true_peak: -1.5}   # the defaults
 
 | key | default | |
 |---|---|---|
-| `normalize` | `auto` | scale the final mix to `target_lufs`: `true`, `false`, or `auto` = only when the video has music (a narration-only video keeps the narration's own level, that of its MP3s). Never while no beat has its narration MP3 yet (a preview timed from word counts would lift the music to the target on its own) |
+| `normalize` | `auto` | scale the final mix to `target_lufs`: `true`, `false`, or `auto` = only when the video has music (a narration-only video keeps the narration's own level, that of its MP3s or of [`narration.level_lines`](#narration-narration)). Never while no beat has its narration MP3 yet (a preview timed from word counts would lift the music to the target on its own) |
 | `target_lufs` | `-16` | integrated loudness (EBU R128 / ITU-R BS.1770-4, gated) of a normalised mix: −16 for web and social platforms (−14 for louder streaming targets), −23 / −24 for broadcast |
 | `true_peak` | `-1.5` | dBTP ceiling of a mixed track: a look-ahead limiter (10 ms, smooth) keeps the 4x-oversampled peaks under it, so the louder mix never clips |
 | `bitrate` | `192k` | AAC bitrate of the video's audio: `128k`, `160k`, `192k`, `256k`, `320k`. A loud, dense mix (a Short at −14 LUFS) can come out of FFmpeg's AAC encoder at 192k several dB over `true_peak` (measured: −1.9 dBTP in the mix, +1.9 in the MP4); at 256k it stayed at −1.6. Check the MP4 (`ffmpeg -i out.mp4 -af ebur128=peak=true -f null -`) |

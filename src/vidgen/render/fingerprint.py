@@ -268,6 +268,13 @@ def _set_timing(project: Project, spec: SceneConfig) -> dict[str, Any]:
     return {**({"pauses": pauses} if pauses else {}), **({"outro": outro} if outro is not None else {}), **({"kept_silence": kept} if kept else {})}
 
 
+def _line_gains(project: Project, spec: SceneConfig) -> dict[str, float]:
+    """Beat id -> dB that its emotion adds to ``narration.level_lines``, without those that add none."""
+    from vidgen.narration_lines import emotion_gain
+
+    return {b.id: gain for b in spec.beats if (gain := emotion_gain(project, b))} if project.config.narration.level_lines else {}
+
+
 def _staging(project: Project, spec: Any) -> Any:
     """The scene's voice staging: each beat's pan and room, and whether its
     speakers' places pan them; ``None`` when every voice plays centred and dry."""
@@ -796,8 +803,8 @@ def fingerprint_inputs(project: Project, scene_id: str, overlays: Any = None, wi
         excluded.add("cut")
     # characters' reference sheets are inputs of generated shots, not of renders
     # deleting the frames clips after a render, and encoding the joined film, change no scene (`render.intermediate` can)
-    # the limit of a `vidgen tts` run changes no audio; `trim` is left out when it is off, so those renders stay current
-    unread_narration = {"max_paid_chars"} if project.config.narration.trim else {"max_paid_chars", "trim"}
+    # the limit of a `vidgen tts` run changes no audio; `trim` and `level_lines` are left out when they are off, so those renders stay current
+    unread_narration = {"max_paid_chars", *(key for key in ("trim", "level_lines") if not getattr(project.config.narration, key))}
     config = project.config.model_dump(mode="json", exclude={**dict.fromkeys(excluded, True), "characters": {"__all__": {"reference_sheet"}},
                                                              "render": {"keep_intermediates", "crf", "max_mb"}, "narration": unread_narration})
     assets = project.root / "assets"
@@ -882,6 +889,10 @@ def fingerprint_inputs(project: Project, scene_id: str, overlays: Any = None, wi
     if sounds:
         # [laugh] marks are taken out of the text but make sounds, faces and mouths
         data["voice_sounds"] = sounds
+    levels = _line_gains(project, spec)
+    if levels:
+        # how much louder or quieter than `level_lines` they play; the voices' own emotions are not in "config" above
+        data["line_gains"] = levels
     name_tags = _name_tag_voices(project, spec, extension_source)
     if name_tags:
         data["name_tags"] = name_tags

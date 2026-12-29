@@ -571,7 +571,7 @@ class Project:
     @property
     def narration_dir(self) -> Path:
         """The folder of the beats' MP3s, word times and visemes as they are played: :attr:`audio_dir`, or with
-        ``narration.trim`` the trimmed copies, made here when they are not current (:mod:`vidgen.narration_lines`)."""
+        ``narration.trim`` or ``level_lines`` the copies made here when they are not current (:mod:`vidgen.narration_lines`)."""
         from vidgen import narration_lines
 
         return narration_lines.narration_dir(self)

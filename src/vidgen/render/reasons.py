@@ -43,6 +43,7 @@ _SECTIONS = {
     "from_scenes": "the scenes it takes values from changed",
     "carry_from": _CONTINUES,
     "match_previous": _CONTINUES,
+    "line_gains": "how loud its lines play for their emotion changed",
     "staging": "where its voices sound from changed",
     "effect_rooms": "the room its sound effects play in changed",
     "name_tags": "the voices its name tags show changed",

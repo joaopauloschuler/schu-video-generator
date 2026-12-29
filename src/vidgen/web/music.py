@@ -324,6 +324,8 @@ def music_inputs(project: Any, fps: int) -> dict[str, Any]:
         data["speech"] = {b.id: _file_digest(project.audio_dir / f"{b.id}.mp3") for _, b in project.beats()}
     if cfg.narration.trim:   # the recordings above are played without the silence around the speech
         data["trim"] = cfg.narration.model_dump(mode="json", include={"trim"})["trim"]
+    if cfg.narration.level_lines:
+        data["level_lines"] = cfg.narration.level_lines
     return {**data, **_planning_inputs(project)}
 
 
