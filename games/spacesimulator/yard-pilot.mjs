@@ -6,6 +6,8 @@ import { createHud, flightInsets } from './yard-hud.mjs';
 import { controlReactor } from './yard-thermal.mjs';
 import { launchIonFlight } from './yard-ion-panel.mjs';
 import { el } from './yard-ui.mjs';
+import { ION_SPEED } from './yard-earth.mjs';
+import { earthTrial } from './yard-path-panel.mjs';
 import { siteEnvironment } from './yard-launch.mjs';
 
 const title = word => word[0].toUpperCase()+word.slice(1);
@@ -229,6 +231,7 @@ export function installFlight(yard) {
     }
     const s=start(flight,{
       label:siteName ?? 'Test flight', trial:true,
+      ...(flight.site && earthTrial()),
       retry() { exit(); trial(bp,options); },
     });
     if (sailplane) return;
@@ -241,7 +244,8 @@ export function installFlight(yard) {
         else s.notice('Raise throttle (+) until thrust exceeds weight');
       } else if (!report.liftM2) s.notice('No wings · Try the launchpad for vertical thrust',true);
       else s.notice('Raise throttle (+) · Hold level until the wings lift');
-    } else if (flight.thermalReactor) s.notice('Systems · Adjust reactor output to limit unused heat');
+    } else if (flight.site==='orbit') s.notice('Flight path · Check your orbit or speed up the coast');
+    else if (flight.thermalReactor) s.notice('Systems · Adjust reactor output to limit unused heat');
     else if (flight.sun) s.notice('Systems · Adjust solar thermal panels and sunlight');
     else s.notice('Translate (Z) for thrusters · Open Systems to practice repairs');
   }
@@ -254,11 +258,17 @@ export function installFlight(yard) {
     try { launchIonFlight(deck,yard.bp,yard.options); }
     catch (error) { yard.notice(error.message,true,7500); }
   };
+  const orbitSpeed = el('orbitSpeed');
+  function speedLabel() {
+    el('orbitSpeedMS').textContent = Math.round(ION_SPEED*Number(orbitSpeed.value)/100).toLocaleString('en-US')+' m/s';
+  }
+  orbitSpeed.onchange = speedLabel;
+  speedLabel();
   for (const button of el('testSites').querySelectorAll('[data-site]')) {
     const {site} = button.dataset;
     button.onclick = () => {
       yard.configure({environment:siteEnvironment(site)});
-      launchTrial({site});
+      launchTrial({site,orbitSpeed:Number(orbitSpeed.value)});
     };
   }
   for (const key of VIEWS) el('flightView').add(new Option(title(key),key));

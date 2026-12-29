@@ -133,7 +133,9 @@ export function createFlightScene(renderer,initial) {
     light.groundColor.setHex(key==='air' ? 0xafa38b : 0x6893db);
     return world;
   }
-  let world = environment(initial.environment);
+  // Site tests keep the same moving horizon through ascent and reentry.
+  const scenery = f => environment(f.site ? 'air' : f.environment);
+  let world = scenery(initial);
   const previousTouch = canvas.style.touchAction, previousCursor = canvas.style.cursor;
   const manual = new THREE.PerspectiveCamera();
   manual.position.set(1,.65,-1.12).normalize();
@@ -185,7 +187,7 @@ export function createFlightScene(renderer,initial) {
       if (f.eva) suit.update(f,input,ship,camera,options.output ? options.selected : selected);
     }
     sun.intensity = f.sun?.eclipse ? 0 : 3.25;
-    world = environment(f.environment);
+    world = scenery(f);
     world.update(f,camera);
     if (options.output) renderClean();
     else renderer.render(scene,camera);

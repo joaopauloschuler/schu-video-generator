@@ -1,5 +1,6 @@
 import { Vector3, Quaternion } from '../../src/vidgen/data/three/three.core.js';
 import { STEP } from './flight.mjs';
+import { EARTH_RADIUS, ION_ALTITUDE, ION_SPEED, earthEnvironment, stepEarth } from './yard-earth.mjs';
 import { groundContact, placeOnGround, siteEnvironment, supportLaunch } from './yard-launch.mjs';
 import { RUNWAY_Z, glideAttitude } from './yard-glide.mjs';
 import { isSailplane, stats, validateBlueprint } from './yard-blueprint.mjs';
@@ -71,12 +72,13 @@ function initialFlight(bp, options) {
     eva: null, result: null, readings: null,
   };
   if (options.site !== undefined) {
-    if (siteEnvironment(options.site)!==environment) throw new Error('Invalid launch environment.');
-    f.site = options.site;
-    if (air) {
-      if (typeof options.grounded!=='boolean') throw new Error('Invalid ground state.');
-      f.grounded = options.grounded;
+    siteEnvironment(options.site);
+    if (typeof options.grounded!=='boolean' || (options.grounded && (!air || options.site==='orbit'))) {
+      throw new Error('Invalid ground state.');
     }
+    f.site = options.site;
+    f.grounded = options.grounded;
+    f.altitudeGravity = true;
   } else if (sailplane && !options.position) {
     const contact = groundContact(vehicle(bp,f), new Quaternion(...f.quaternion));
     f.position = [0, contact.height, RUNWAY_Z];
@@ -87,12 +89,23 @@ function initialFlight(bp, options) {
 /** Position is the grid origin in metres. Velocity is world COM m/s. Omega is body rad/s. */
 export function createFlight(blueprint, options = {}) {
   const bp = validateBlueprint(blueprint);
+  const defaultOrbit = options.site==='orbit' && !options.position;
   if (options.site !== undefined) {
     const environment = siteEnvironment(options.site);
-    options = { ...options, environment, ...(environment==='air' && { grounded:true, field:0 }) };
+    const grounded = environment==='air';
+    const fraction = number(options.orbitSpeed ?? 100,0,200)/100;
+    options = { ...options, environment, grounded, field:0,
+      ...(!grounded && { position:options.position ?? [0,ION_ALTITUDE,0],
+        velocity:options.velocity ?? [0,0,-ION_SPEED*fraction || 0] }),
+    };
   }
   const f = initialFlight(bp, options);
   if (f.grounded) placeOnGround(f,vehicle(bp,f));
+  else if (f.site) {
+    const { altitude } = vehicle(bp,f).report;
+    if (defaultOrbit) f.position[1] += ION_ALTITUDE-altitude;
+    f.environment = earthEnvironment(defaultOrbit ? ION_ALTITUDE : altitude);
+  }
   const report = analyze(bp, { ...f, budget: options.budget });
   if (!report.canLaunch) throw new Error(report.errors.join(' '));
   f.batteryKWh = report.batteryKWh;
@@ -138,7 +151,8 @@ export function restoreFlight(raw) {
   for (const id of Object.keys(f.fuelKg)) {
     f.fuelKg[id] = number(raw.fuelKg?.[id], 0, f.health[id] ? f.fuelKg[id] : 0);
   }
-  const cap = vehicle(bp, f).report.batteryKWh;
+  const { batteryKWh:cap, altitude } = vehicle(bp, f).report;
+  if (f.site && f.environment!==earthEnvironment(altitude)) throw new Error('Invalid launch environment.');
   f.batteryKWh = Math.min(cap, number(raw.batteryKWh, 0, cap + 1e-8));
   if (raw.eva !== null) {
     resumeEVA(f,{
@@ -226,9 +240,17 @@ function touchdown(f, ship, q, parked) {
   f.omega = [0,0,0];
 }
 
-/** Mutate by one fixed STEP. Optional external acceleration is world m/s², torque is body N m. */
-export function stepFlight(f, controls = {}) {
+export function canCoast(f,controls={}) {
+  return !!f.site && !f.eva && !f.result && !f.grounded && f.environment==='orbit' &&
+    !f.omega.some(Boolean) && !['align','pitch','roll','yaw','up','right','forward','throttle','brake','torqueNm','acceleration']
+      .some(key => controls[key]);
+}
+
+/** Advance one fixed STEP or up to one second of unpowered coast.
+ * Optional external acceleration is local m/s² and torque is body N m. */
+export function stepFlight(f, controls = {}, dt = STEP) {
   if (f.result) return f;
+  if (dt!==STEP && (!Number.isFinite(dt) || dt<=0 || dt>1 || !canCoast(f,controls))) throw new Error('Invalid coast step.');
   if (f.field !== undefined && !f.eva && controls.field !== undefined) {
     f.field = controls.field === 'hover' ? 'hover' : number(controls.field, 0, 1);
   }
@@ -254,21 +276,32 @@ export function stepFlight(f, controls = {}) {
     input.set(0,0,0);
     controls = { acceleration: controls.acceleration, torqueNm: controls.torqueNm };
   }
-  const air = atmosphere(f, ship, bodyVelocity, STEP);
-  const systems = runSystems(f, ship, controls, input, bodyVelocity, STEP, air);
+  const air = atmosphere(f, ship, bodyVelocity, dt);
+  const systems = runSystems(f, ship, controls, input, bodyVelocity, dt, air);
   const { contra, massKg, gravity, solar, thermalReactor, thermalBattery, recovery, outputKW } = ship.report;
   const forces = resolveForces(ship, omega, new Vector3(...(controls.torqueNm ?? [0,0,0])));
   const accel = forces.force.divideScalar(ship.report.massKg).applyQuaternion(q);
   if (controls.acceleration) accel.add(new Vector3(...controls.acceleration));
-  // The orbital yard falls with Earth gravity. Only the differential field force remains.
-  if (f.environment === 'air') accel.y += (contra?.liftN ?? 0) / massKg - gravity;
-  else if (contra?.liftN) accel.addScaledVector(EARTH_DIRECTION,-contra.liftN / massKg);
   const supported = f.grounded;
-  if (supported) supportLaunch(f,ship,q,accel);
+  if (supported) {
+    const radius = EARTH_RADIUS+ship.report.altitude;
+    const net = accel.clone();
+    net.y += (velocity.x**2+velocity.z**2)/radius + (contra?.liftN ?? 0)/massKg - gravity;
+    supportLaunch(f,ship,q,net);
+  }
   if (!f.grounded) {
     const centre = new Vector3(...f.position).add(ship.com.clone().applyQuaternion(q));
-    centre.addScaledVector(velocity, STEP).addScaledVector(accel, STEP * STEP / 2);
-    velocity.addScaledVector(accel, STEP);
+    if (f.site) {
+      stepEarth(centre,velocity,accel,dt,contra?.relief,f.gravity);
+      f.environment = earthEnvironment(centre.y);
+      if (f.eva && f.environment==='air') f.eva = null;
+    } else {
+      // Docking and fleet missions use the freely falling yard's reference frame.
+      if (f.environment === 'air') accel.y += (contra?.liftN ?? 0) / massKg - gravity;
+      else if (contra?.liftN) accel.addScaledVector(EARTH_DIRECTION,-contra.liftN / massKg);
+      centre.addScaledVector(velocity, STEP).addScaledVector(accel, STEP * STEP / 2);
+      velocity.addScaledVector(accel, STEP);
+    }
     if (controls.brake && velocity.lengthSq() < 1e-20) velocity.set(0,0,0);
     if (!parked && !supported) turn(q, omega, controls, ship, forces.torque, systems, air, sailplane && f);
     f.position = centre.sub(ship.com.clone().applyQuaternion(q)).toArray();
@@ -276,8 +309,8 @@ export function stepFlight(f, controls = {}) {
     f.velocity = velocity.toArray();
     f.omega = omega.toArray();
   }
-  f.elapsed += STEP;
-  const heatKW = stress(f, ship, forces, systems, air, STEP);
+  f.elapsed += dt;
+  const heatKW = stress(f, ship, forces, systems, air, dt);
   f.readings = {
     thrustN: systems.thrustN, rcsN: systems.rcsN, powerKW: systems.powerKW,
     allocation: systems.allocation, heatKW, coolingKW: systems.coolingKW,
