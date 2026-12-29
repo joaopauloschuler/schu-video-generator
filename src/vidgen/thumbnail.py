@@ -44,6 +44,7 @@ from vidgen.fileio import write_bytes_atomic
 from vidgen.lint.color import contrast_ratio, hex_rgb, pixel_contrasts
 from vidgen.media_check import picture_problem
 from vidgen.output_guard import refuse_overwriting_sources, thumbnail_outputs
+from vidgen.overlap import seconds_before_fade
 from vidgen.pictures import open_upright
 from vidgen.project import Project
 from vidgen.scales import frame_orientation
@@ -418,7 +419,7 @@ def frame_number(project: Project, spec: ThumbnailConfig, timings: dict[str, Any
     A beat without ``at``: its last frame (narration + ``narration.pad``, like the beat-end
     still); ``at``: the frame shown that many seconds into the beat (or the scene).
     Neither: the end of the scene's last beat, or for a silent scene the frame before its
-    fade-out (``outro``). A time past the scene's end is a :class:`VidgenError`.
+    fade-out (``outro``), which a scene's ``duration`` never lets a beat's end pass. A time past the scene's end is a :class:`VidgenError`.
     """
     assert spec.scene is not None
     scene = project.scene(spec.scene)
@@ -439,12 +440,15 @@ def frame_number(project: Project, spec: ThumbnailConfig, timings: dict[str, Any
             frame = start + round((float(beat["end"]) - float(beat["start"]) + pad) * fps) - 1
             if k + 1 < len(beats):
                 frame = min(frame, round(float(beats[k + 1]["start"]) * fps) - 1)
+            elif scene.duration is not None:
+                frame = min(frame, round(seconds_before_fade(scene.duration, outro, fps) * fps) - 1)
+            frame = min(frame, total - 1)
     elif spec.at is not None:
         frame = math.floor(spec.at * fps + 1e-6)
     else:
         frame = round(((scene.duration or 0.0) - outro) * fps) - 1
     if frame >= total:
-        where = f"beat '{beat_id}' + {spec.at:g} s" if beat_id is not None and spec.at is not None else f"{spec.at:g} s"
+        where = f"beat '{beat_id}' + {spec.at:g} s" if beat_id is not None else f"{spec.at:g} s"
         raise VidgenError(f"thumbnail: {where} is past the end of scene '{scene.id}' ({total / fps:.2f} s)")
     return max(0, min(frame, total - 1)), beat_id
 

@@ -110,6 +110,11 @@ def test_frame_number(make_project) -> None:
     assert th.frame_number(project, spec(at=1.25), _timings(), 0.5) == (12, None)
     with pytest.raises(VidgenError, match="past the end of scene 'intro'"):
         th.frame_number(project, spec(at=7.0), _timings(), 0.5)
+    # a last line that ends less than the pad before the scene does: the last frame before the fade-out, or the scene's
+    project.config.scenes[0].duration = 6.0
+    assert th.frame_number(project, spec(), {**_timings(), "duration": 6.0}, 0.5) == (54, "intro_b2")
+    project.config.scenes[0].duration = None
+    assert th.frame_number(project, spec(), {**_timings(), "duration": 5.5}, 0.0) == (54, "intro_b2")
     scenes = [silent("card", 3.0), *minimal_config()["scenes"]]
     card = Project.load(make_project(minimal_config(scenes=scenes), folder="silent"))
     timings = {"duration": 3.0, "beats": [], "render": {"fps": 10}}

@@ -414,6 +414,7 @@ then nice-to-have.
 
 Bugs / correctness
 - [ ] `tests/test_cartoon_acting.py::test_say_starts_and_stops_lip_sync` fails when its file runs alone ("unknown scene type 'stage'") and passes only after other test files have registered the type
+- [ ] a `cut:` that starts at a later beat of a `web` film scene (`start:`, `duration:`) counts the lines from that beat, but the page still draws from `t` = 0, so picture and lines no longer match unless the cut gives the page its own `params: {data: ...}` offset
 - [ ] `clip_plan` (`browser/timing.py`) rounds the fade-out up without the 1e-9 tolerance `videoplan.py` uses, so a custom subclass with an unusual `outro` (1.1 s at 50 fps) gets one frame too many
 - [ ] `connect`: with three arrows in one full code window, a label can sit on the window's edge, away from its arrow
 - [ ] `narration: {pad_from: speech}`: a quiz `pause:` just above 1 s can lose its countdown when the answer's MP3 starts with silence
