@@ -4,6 +4,7 @@ import { PITCH, sockets } from './yard-blueprint.mjs';
 import { bounds, frameCamera, placeBlock, sectionBounds } from './yard-spatial.mjs';
 import { createStudio } from './yard-studio.mjs';
 import { createShip } from './yard-ship.mjs';
+import { createTurnGuide } from './yard-turn-guide.mjs';
 export { canInspect } from './yard-rooms.mjs';
 
 function socketField() {
@@ -41,14 +42,15 @@ function balanceGuide() {
   marker.add(new THREE.Mesh(new THREE.RingGeometry(.25,.294,48),new THREE.MeshBasicMaterial({color:0xffbd48})));
   const arrow = new THREE.ArrowHelper(undefined,undefined,1,0x6af8ee);
   const lift = new THREE.ArrowHelper(new THREE.Vector3(0,1,0),undefined,1,0xff91ca);
-  group.add(marker,arrow,lift);
+  const turn = createTurnGuide();
+  group.add(marker,arrow,lift,turn.group);
   group.traverse(node => {
     if (!node.material) return;
     Object.assign(node.material,{depthWrite:false,depthTest:false,toneMapped:false,transparent:true});
-    node.renderOrder = node.parent===marker ? 10 : 9;
+    node.renderOrder ||= node.parent===marker ? 10 : 9;
   });
   group.visible = false;
-  return {group,marker,arrow,lift};
+  return {group,marker,arrow,lift,turn};
 }
 
 function disposeTree(tree) {
@@ -68,7 +70,7 @@ export function createHangar(canvas, initial, options = {}) {
   controls.maxDistance = 1250;
   controls.rotateSpeed = .79;
   const studio = createStudio(scene), ship = createShip(initial);
-  const field = socketField(), {group:guide,marker,arrow,lift} = balanceGuide();
+  const field = socketField(), {group:guide,marker,arrow,lift,turn} = balanceGuide();
   const ghostRoot = new THREE.Group(), highlights = new THREE.Group();
   const highlight = ship.marker.material.clone();
   highlight.color.setHex(0x73f3df);
@@ -91,7 +93,10 @@ export function createHangar(canvas, initial, options = {}) {
     if (!active || !width || !height) return;
     if (demo && !animation) animation = requestAnimationFrame(spin);
     studio.update(camera);
-    if (guide.visible) marker.quaternion.copy(camera.quaternion);
+    if (guide.visible) {
+      marker.quaternion.copy(camera.quaternion);
+      turn.fit(camera,width,height);
+    }
     renderer.render(scene,camera);
   }
   function refresh() {
@@ -252,6 +257,7 @@ export function createHangar(canvas, initial, options = {}) {
       const diagonal = box.getSize(point).length();
       const size = blueprint.parts.some(p => p.side) ? diagonal*.56 : diagonal;
       marker.scale.setScalar(Math.max(.55,size*.095));
+      turn.setTurn(report,size);
       lift.visible = !!report.wing;
       if (lift.visible) {
         lift.position.fromArray(report.wing.centre);
@@ -261,7 +267,7 @@ export function createHangar(canvas, initial, options = {}) {
       if (arrow.visible) {
         arrow.position.fromArray(report.thrustCenter);
         arrow.setDirection(point.fromArray(report.thrust).normalize());
-        arrow.setLength(size*.65,size*.085,size*.05);
+        arrow.setLength(size*.6,size*.067,size*.042);
       }
     }
     draw();

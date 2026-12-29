@@ -1,6 +1,6 @@
 import { Vector3 } from '../../src/vidgen/data/three/three.core.js';
 import { createFlight, STEP } from './yard-flight.mjs';
-import { vehicle, resolveForces, wheelTorque } from './yard-engineering.mjs';
+import { vehicle, resolveForces, driveWheels, wheelProjection } from './yard-engineering.mjs';
 import { runSystems, stress } from './yard-systems.mjs';
 import { ION_ALTITUDE, ION_RADIUS, ION_MU, ION_SPEED } from './yard-earth.mjs';
 
@@ -38,6 +38,46 @@ function meanGain(ve, fraction) {
   return ve*(1+(1-fraction)*Math.log1p(-fraction)/fraction);
 }
 
+// Xenon drains proportionally. Integrate the changing lever arm over a warped
+// burn, even if the thrust line initially passes through the mass centre.
+function holdIonAttitude(ship, forces, f, next, allocation, dt) {
+  const { report } = ship;
+  const demand = forces.torque.clone().negate();
+  const shift = new Vector3();
+  let spent = 0;
+  for (const { b,arm } of ship.bodies) {
+    if (b.fuel!=='xenon' || !b.fuelKg) continue;
+    const kg = f.fuelKg[b.id]-next.fuelKg[b.id];
+    shift.addScaledVector(arm,kg);
+    spent += kg;
+  }
+  const fraction = spent/report.massKg;
+  function meanShift(t) {
+    const loss = t*fraction;
+    return t*(loss<.00001 ? .5+loss/3 : (-Math.log1p(-loss)-loss)/loss**2);
+  }
+  const change = shift.cross(forces.force).divideScalar(report.massKg);
+  const end = demand.clone().addScaledVector(change,-1/(1-fraction));
+  const peak = Math.max(demand.length(),end.length());
+  // A wheel can fill and then unload in one step. Its only interior
+  // momentum extremum is where the torque on that axis changes sign.
+  let saturated = false;
+  for (let i=0;i<3;i++) {
+    const start = demand.getComponent(i);
+    if (start*end.getComponent(i)>=0) continue;
+    const delta = change.getComponent(i);
+    const t = start/(delta+start*fraction);
+    const impulse = (start-delta*meanShift(t))*t*dt;
+    if (Math.abs(report.wheelMomentumNms[i]-impulse)>report.wheelCapacityNms) saturated = true;
+  }
+  demand.addScaledVector(change,-meanShift(1));
+  const request = demand.toArray();
+  const { limitNm,saturationS } = wheelProjection(report,request,allocation);
+  if (peak>limitNm || forces.loadRatio>1) return { error:'Balance the ion drives.' };
+  if (saturated || saturationS<dt) return { error:'Wheel saturation. Balance the ion drives.' };
+  return driveWheels(next,report,request,allocation,dt);
+}
+
 function sample(f,ship,throttle,dt,ve=0,flow=0) {
   const { massKg } = ship.report;
   const initialSpeed = f.ion?.speed ?? -f.velocity[2];
@@ -68,13 +108,13 @@ function sample(f,ship,throttle,dt,ve=0,flow=0) {
   const dropKW = liftN>0 ? contra.outputKW*(1-minLiftN/liftN) : 0;
   if (systems.powerKW > outputKW-dropKW+4*batteryKWh+1e-8) return { error:powerError };
   const forces = resolveForces(ship);
-  const limit = wheelTorque(ship.report,systems.allocation);
-  if (forces.torque.length()>limit || forces.loadRatio>1) return { error:'Balance the ion drives.' };
+  const wheels = holdIonAttitude(ship,forces,f,next,systems.allocation,dt);
+  if (wheels.error) return wheels;
   stress(next,ship,forces,systems,{heatKW:0},dt);
   if (next.heat>=1 || next.thermalReactor?.status==='tripped') return { error:'Overheating. Add cooling.' };
   const readings = {
     ...systems, contra, thermalReactor, thermalBattery, solar, outputKW, recovery:ship.report.recovery,
-    ...(ship.report.gyroNm && { wheelDuty:forces.torque.length()/limit }),
+    ...wheels,
     field:f.field, bypassRecovery:f.bypassRecovery, holdHeat:f.holdHeat, solarMode:f.sun?.mode,
     liftN:contra.liftN, dragN:0, loadRatio:forces.loadRatio, weakId:forces.weakId,
   };
@@ -167,6 +207,7 @@ export function advanceIonArc(f,throttle,limit,target=ION_SPEED) {
   f.readings = readings;
   f.batteryKWh = next.batteryKWh;
   f.fuelKg = next.fuelKg;
+  f.wheelMomentumNms = next.wheelMomentumNms;
   if (f.thermalKWh) f.thermalKWh = next.thermalKWh;
   f.heat = next.heat;
   const reached = target===0 ? end<=0 : end>=target;

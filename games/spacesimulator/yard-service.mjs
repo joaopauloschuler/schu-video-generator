@@ -19,6 +19,13 @@ function shiftVelocity(f, before, after) {
   f.velocity = velocity.add(new Vector3(...f.velocity)).toArray();
 }
 
+/** Detached rotors carry away their share of the bank's angular momentum. */
+export function retainWheels(f, before, remaining) {
+  if (before<=remaining) return;
+  f.wheelMomentumNms = f.wheelMomentumNms.map(n => (n/before)*remaining);
+  f.readings = null;
+}
+
 /** Release the highest numbered stage and anything that loses its path to the root. */
 export function stage(f) {
   if (f.eva) throw new Error('Board before staging.');
@@ -32,6 +39,7 @@ export function stage(f) {
   const before = vehicle(bp, f);
   const after = vehicle(next, f);
   shiftVelocity(f, before.com, after.com);
+  retainWheels(f,before.report.wheelCapacityNms,after.report.wheelCapacityNms);
   f.batteryKWh *= after.report.batteryKWh / (before.report.batteryKWh || 1);
   f.blueprint = next;
   if (!after.report.contra) {
@@ -66,8 +74,18 @@ export function damage(f, id, amount) {
   f.health[id] = Math.max(0, h - amount);
   const block = stats(findPart(f, id));
   if (block.thermalKWh) f.thermalKWh[id] = Math.min(f.thermalKWh[id],block.thermalKWh*f.health[id]);
-  if (block.batteryKWh) {
-    f.batteryKWh = Math.min(f.batteryKWh, vehicle(f.blueprint, f).report.batteryKWh);
+  if (block.batteryKWh || block.wheelCapacityNms) {
+    const { report,inertia } = vehicle(f.blueprint,f);
+    f.batteryKWh = Math.min(f.batteryKWh,report.batteryKWh);
+    // A seized rotor transfers any spin the remaining bank cannot store to the hull.
+    const capacity = report.wheelCapacityNms;
+    const stored = new Vector3(...f.wheelMomentumNms);
+    const retained = stored.clone().clampScalar(-capacity,capacity);
+    f.wheelMomentumNms = retained.toArray();
+    if (!f.grounded && !f.result) {
+      const kick = stored.sub(retained).applyMatrix3(inertia.invert());
+      f.omega = new Vector3(...f.omega).add(kick).toArray();
+    }
   }
   if (f.fuelKg[id] && !f.health[id]) {
     const before = vehicle(f.blueprint, f).com;

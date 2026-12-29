@@ -43,6 +43,18 @@ export function force(n) {
 export const kW = (n,digits=1) => reading(n,digits)+' kW';
 export const torque = n => reading(n/1000,2)+' kN·m';
 
+export function torqueLegend({ grossThrustN, torqueNm, turnAxis }) {
+  if (!turnAxis) return 'Torque 0 N·m · '+(grossThrustN ? 'Balanced' : 'No main thrust');
+  const components = turnAxis.map(Math.abs);
+  const axis = components.indexOf(Math.max(...components));
+  const positive = turnAxis[axis] > 0;
+  // In the cockpit +X is right, +Y is up and the nose points along −Z.
+  const action = positive ? ['Nose up','Yaw left','Bank left'] : ['Nose down','Yaw right','Bank right'];
+  const magnitude = Math.hypot(...torqueNm);
+  const amount = magnitude >= 1000 ? torque(magnitude) : force(magnitude)+'·m';
+  return 'Torque '+amount+' · '+action[axis]+' ('+(positive ? '+' : '−')+'XYZ'[axis]+')';
+}
+
 export function node(tag, text = '', className = '') {
   const item = document.createElement(tag);
   item.textContent = text;
