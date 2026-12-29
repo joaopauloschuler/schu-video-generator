@@ -818,6 +818,26 @@ def test_region_and_title_params() -> None:
         Web.Params(page="p.html", region="left")
 
 
+def test_only_a_web_scene_takes_film_data() -> None:
+    from vidgen.scenes.space import Space
+    from vidgen.scenes.web import Web
+
+    assert Web.Params(page="a.html").film_data is False and Web.Params(page="a.html", film_data=True).film_data is True
+    with pytest.raises(ValidationError, match="film_data"):
+        Space.Params.model_validate({"film_data": True})
+
+
+def test_the_clip_key_names_the_films_times_only_when_the_page_gets_them(tmp_path: Path) -> None:
+    (tmp_path / "s.js").write_text("export function frame() {}\n", encoding="utf-8")
+
+    def inputs(**film: Any) -> dict[str, Any]:
+        return web_clip.clip_inputs(tmp_path, WebEntry("script", "s.js"), scene_id="w", size=(16, 9), fps=5, frames=5, **film)
+
+    one, other = inputs(film={"scene_start": 1.0}), inputs(film={"scene_start": 2.0})
+    assert one["film"] != other["film"]
+    assert "film" not in inputs() and inputs() == {k: v for k, v in one.items() if k != "film"}
+
+
 @pytest.mark.parametrize("name", ["web", "space"])
 def test_fade_takes_only_true_and_false(name: str) -> None:
     """A lenient ``fade: 0`` would read as false and yet keep the fade-out (``outro_seconds`` reads the raw params)."""

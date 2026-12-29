@@ -9027,6 +9027,7 @@ command, same `vidgen validate` warning).
 | `music_data` | bool \| mapping | `false` | the video's music for the page as `ctx.music` (Step 347, see "Music data" below): `true`, or `{bands: 16, tracks: [kick, hook], t0: 41.6}` (`bands` 1–64, log-spaced from 40 Hz to 12 kHz; `tracks`: only these score tracks' events, default all; `t0`: the song time at the scene's start, default worked out) |
 | `orbit_data` | mapping | — | bodies on their orbits for the page as `ctx.orbits` (Step 367, see "Orbit data" below), in the `orbit` scene's words: `{bodies: [{preset: earth}, {preset: mars}], span: '1 yr', date: '2026-11-17'}`; keys `central`, `bodies`, `span` / `orbits` / `speedup`, `date`, `dynamics`, `method`, `step`, `transfer`, `flyby`, `system`, `planes`, `path_samples` |
 | `flight_data` | mapping | — | flights through the air for the page as `ctx.flight` (Step 385, see "Flight data" below): `{ground: {land: alpine}, flights: [{name: Plane, start: {x: -6000, z: 2000, above_ground: 600, heading: 70, speed: 140}, legs: [{follow: {clearance: 300}, for: 12}, {turn: {by: 60, bank: 35}}]}]}`; keys `flights`, `ground`, `world`, `at`, `start`, `speedup`, `margin`, `path_samples` |
+| `film_data` | bool | `false` | `true`: the film's planned times for the page as `ctx.film` (see "Film data" below), for one page that several scenes share |
 | `fade` | bool | `true` | `false`: a hard cut: no 0.5 s fade-out, for scenes on bar lines that cut straight into each other; use with `transition: cut`, the default |
 
 Give exactly one of `page` and `script`.
@@ -9172,6 +9173,7 @@ vidgen follows), and the SVG time a page sets with `setCurrentTime` (vidgen sets
 | `music` | only with `music_data:`: the music helper (below) |
 | `orbits` | only with `orbit_data:`: the orbit helper (below) |
 | `flight` | only with `flight_data:`: the flight helper (below) |
+| `film` | only with `film_data: true`: the film's planned times (below) |
 
 **Theme as CSS variables.** vidgen puts a `<style id="vidgen-theme">` first in the page's
 `<head>` (before the page's own styles, which therefore win) with these custom properties on
@@ -9558,6 +9560,14 @@ are drawn again only when what the page is sent changed: another `volume`, a lon
 its fade-out leaves the earlier scenes' frames as they are (not under a `compose:` piece fitted to
 the video, which changes with the video's length). A video without music cannot use it (`vidgen validate`: `music_data: the video plays no music`). Music files other than
 score files (`.wav`, `.mp3`...) give the measurements only.
+
+**Film data: `film_data`.** With `film_data: true` the page's `ctx` has `film`: `{scene_start, fps, duration, scenes}`.
+`scene_start` is where this scene starts in the film, so `ctx.film.scene_start + t` is the second of the film in
+`frame(t, ctx)`. The rest is what [`vidgen timings --json`](#vidgen-timings---json) gives: every scene with its beats,
+their speech and words, in [seconds of the film](#the-films-times-vidgen-timings), at the frame rate being rendered
+(`--preview` moves them a little). `ctx.beats` and `ctx.word()` stay in seconds of the scene.
+A change to any beat's words or length, or to a scene's length, draws every scene with `film_data` again; scenes
+without it are not affected. A `space` scene does not take it.
 
 **Orbit data: `orbit_data`** (Step 367). A three.js page that shows planets,
 moons or a spacecraft gets their motion from vidgen's orbit model instead of writing it in

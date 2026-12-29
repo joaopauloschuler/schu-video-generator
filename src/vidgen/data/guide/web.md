@@ -163,6 +163,23 @@ Words are timed like the captions (the voice's own timings once `vidgen tts` ran
 estimated from the word count, so the reveal moves a little when the voice arrives). A
 `vidgen-beat` event (`detail: {beat, index, previous, t}`) is also dispatched on each new beat.
 
+**One page for several scenes.** A page that draws the whole film (each scene shows its part) needs the
+film's time: give every scene that uses it `film_data: true` (`params: {script: extensions/film.js, film_data: true}`).
+
+```js
+// sketch: one script, named by several scenes
+export function frame(t, ctx) {
+  const T = ctx.film.scene_start + t;                      // seconds of the film
+  const scene = ctx.film.scenes.find((s) => s.id === "calf");
+  const beat = scene.beats.find((b) => b.id === "afraid"); // beat.speech = [start, end], beat.words, also of another scene
+  draw(T, T >= beat.speech[0]);
+}
+```
+
+`ctx.film` has `duration`, `fps` and `scenes`, as `vidgen timings --json` prints them, so the page needs no
+file of times. The price: changing any line of the film draws all these scenes again, so leave
+`film_data` out where `ctx.beats` and `ctx.word()` (this scene's own times) are enough.
+
 **Values from the YAML.** `params: {data: {moons: 3, label: "Moons", color: tertiary}}` is
 `ctx.data` (text, numbers, true / false, lists and mappings). A theme colour name in it is not
 looked up for you: `ctx.theme.colors[ctx.data.color]`.

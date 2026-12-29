@@ -367,7 +367,8 @@ class WebPage:
     (:func:`vidgen.web.music.scene_music`), given to the page as ``ctx.music`` by vidgen's music
     helper; ``None``: no helper, no ``ctx.music``. ``orbits``: the scene's orbit data
     (:func:`vidgen.scenes.orbit_data.scene_orbit_data`), given as ``ctx.orbits`` by vidgen's orbit
-    helper; ``None``: no helper, no ``ctx.orbits``. ``draw_mode``: ``"depth"`` is given as
+    helper; ``None``: no helper, no ``ctx.orbits``. ``film``: the film's planned times, given as
+    ``ctx.film``; ``None``: no ``ctx.film``. ``draw_mode``: ``"depth"`` is given as
     ``ctx.draw_mode`` (vidgen/three-finish then draws the depth pass); ``None``: no ``ctx.draw_mode``. ``baked``: the cache of baked maps the
     page's ``vidgen/baked`` uses (``True``: :func:`~vidgen.web.baked.default_store`, which is off
     when ``VIDGEN_BAKED_CACHE_MB=0``; ``False``: none; or a store); :attr:`baked_log` lists
@@ -380,7 +381,8 @@ class WebPage:
                  theme: dict[str, Any] | None = None, data: dict[str, Any] | None = None,
                  beats: list[dict[str, Any]] | None = None, shape: dict[str, Any] | None = None,
                  design_width: int | None = None, music: dict[str, Any] | None = None, orbits: dict[str, Any] | None = None,
-                 baked: BakedStore | bool = True, draw_mode: str | None = None, end: float | None = None) -> None:
+                 baked: BakedStore | bool = True, draw_mode: str | None = None, end: float | None = None,
+                 film: dict[str, Any] | None = None) -> None:
         self.root, self.entry, self.scene_id = root, entry, scene_id
         self.draw_mode = draw_mode
         self.baked: BakedStore | None = (default_store() if baked else None) if isinstance(baked, bool) else baked
@@ -390,6 +392,7 @@ class WebPage:
         self._baked_ready: dict[str, dict[str, Any]] = {}
         self.music = music
         self.orbits = orbits
+        self.film = film
         self.size, self.fps, self.frames = size, fps, frames
         self.end = frames / fps if end is None else end
         self.design_width = design_width
@@ -670,6 +673,7 @@ class WebPage:
                 "frames": self.frames, "duration": self.frames / self.fps, "end": self.end, "theme": self.theme, "data": self.data,
                 "beats": self.beats, **self.shape, **({} if self.music is None else {"music": self.music}),
                 **({} if self.orbits is None else {"orbits": self.orbits}),
+                **({} if self.film is None else {"film": self.film}),
                 **({} if self.draw_mode is None else {"draw_mode": self.draw_mode})}
         errors = self._evaluate("info => window.__vidgen.start(info)", info, "at load", "load(ctx)", LOAD_TIMEOUT_S)
         self._raise_first(errors, "at load")

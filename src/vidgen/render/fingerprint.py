@@ -33,7 +33,7 @@ With a ``web`` scene (also a scene of an extension type that subclasses
 ``Web``): its page or script file and every file its page loaded
 in the last render that drew its clip (contents; the record beside the clip lists them; the
 worker records the files as the page loaded them, :func:`drawn_inputs`), and the beats'
-stored alignments (``ctx.beats`` has word times).
+stored alignments (``ctx.beats`` has word times); with ``film_data``, the film's planned times (every scene's beats and words).
 With ``match_previous`` (a ``video_clip`` continuing the clip before it): the
 fingerprint of the scene before and its clip file.
 The theme's font families that are not installed: installing one renders the scenes again.
@@ -70,6 +70,7 @@ from typing import TYPE_CHECKING, Any, NamedTuple
 
 from vidgen import __version__, carry
 from vidgen.config import ContrastRule, SceneConfig, VideoConfig
+from vidgen.errors import VidgenError
 from vidgen.fonts import missing_families, project_font_files
 from vidgen.imagegen import REPLACED_DIR
 from vidgen.imagegen.received import RECEIVED_DIR
@@ -690,6 +691,30 @@ def _web_inputs(project: Project, spec: SceneConfig) -> dict[str, Any]:
     return data
 
 
+def _wants_film(spec: SceneConfig) -> bool:
+    """Whether a ``web`` scene's page is given the film's times (``film_data:`` in its params, or by its type's default)."""
+    from vidgen import registry
+
+    if "film_data" in spec.params:
+        return bool(spec.params["film_data"])
+    entry = registry.find(spec.type)
+    model = entry.params_model if entry is not None else None
+    field = model.model_fields.get("film_data") if model is not None else None
+    return field is not None and bool(field.default)
+
+
+def _film_digest(project: Project) -> str | None:
+    """The digest of the film's planned times at the video's frame rate, ``None`` when the project has none
+    (``audio_only`` timed by its speech: it draws no page)."""
+    from vidgen.film_timings import film_timings
+    from vidgen.web.music import payload_digest
+
+    try:
+        return payload_digest(film_timings(project, project.config.format.fps))
+    except VidgenError:
+        return None
+
+
 def _web_music(project: Project, spec: SceneConfig) -> str | None:
     """The key of the music data a ``web`` scene with ``music_data:`` is given (the music's settings and files and the planned timeline, at the video's frame
     rate, made without rendering any music), ``None`` without it or when the video plays none."""
@@ -946,6 +971,8 @@ def fingerprint_inputs(project: Project, scene_id: str, overlays: Any = None, wi
         # the page or script file a web scene names and the files its page loaded;
         # also for an extension's scene type that subclasses Web (Step 341)
         data["web"] = _web_inputs(project, spec)
+        if _wants_film(spec):
+            data["film_times"] = _film_digest(project)
     if data["overlays"] is None and "visemes" not in data and "web" not in data:   # each of them has the alignments
         word_times = _word_times(project, spec, extension_source)
         if word_times:
