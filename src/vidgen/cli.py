@@ -1509,7 +1509,7 @@ def cmd_motion(args: argparse.Namespace) -> CommandResult:
             raise VidgenError(f"motion check {target}: --source scenes, --variant, --preview and --draft are for a project folder, not a video file")
         source = motion_check.file_source(target)
         out = Path(args.out) if args.out else Path(f"{target.stem}_motion")
-    report = motion_check.run_check(source, thresholds, None if args.no_strips else out, args.subject)
+    report = motion_check.run_check(source, thresholds, None if args.no_strips else out, args.subject, args.loop)
     failed = report.fails(args.fail_on)
     if args.json:
         return jsonout.envelope("motion", not failed, action="check", **motion_check.report_json(report))
@@ -3827,7 +3827,7 @@ def build_parser() -> argparse.ArgumentParser:
         help="motion check: watch a rendered video (a file or a project's render) at low resolution for blank or black frames, "
         "one-frame flashes, flicker, popping, strobing, flashing that can trigger seizures (more than three flashes in a second over a "
         "quarter of the frame), frozen stretches and jumps at cuts, and in dark (space) pictures for "
-        "over-exposed discs, shimmering stars, banding and empty frames; a contact strip PNG per finding",
+        "over-exposed discs, shimmering stars, banding and empty frames; a contact strip PNG per finding, and the most flashes in any second",
     )
     p.add_argument("action", choices=["check"], help="check: decode the video at 160 px wide and report each fault with its time, frame, scene and severity")
     p.add_argument("target", nargs="?", default=".", help="a video file (mp4, mov, webm...), or a project dir or config file: its rendered video, "
@@ -3846,6 +3846,8 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--subject", action="append", default=[], metavar="SCENE",
                    help="a scene where a subject (planet, craft...) should stay in view: dark stretches with only stars or black are "
                    "reported as 'lost' (repeatable; all = the whole video)")
+    p.add_argument("--loop", action="store_true", help="the video repeats: also look for flashing across the join of its end and its start, "
+                   "and for a jump there (loop_jump: a warning)")
     p.add_argument("--fail-on", choices=["error", "warning", "info", "never"], default="error", help="lowest severity that makes the exit code 1 (default: error)")
     p.set_defaults(func=cmd_motion)
 

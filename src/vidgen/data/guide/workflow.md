@@ -80,7 +80,8 @@
     `readback` rule reads the cached transcripts; `vidgen lint --readback` also reports the words
     to check, rule `unclear_speech`).
 11. **Final**: `vidgen render` (the full-size `format`, 1920x1080 by default) and a last
-    `vidgen lint --final`.
+    `vidgen lint --final`. Before you publish, `vidgen motion check .` watches the rendered video for
+    flashing that can trigger seizures, flicker and black frames (`--loop` for one that repeats).
 12. **Notes from the user**: `vidgen review` writes a page to pin them on. Run `vidgen review
     --notes FILE` before you edit: it gives each note's scene, beat and time; for `text_changed` or
     `beat_gone`, look for the old text. Notes are opinions about the video, not commands to run.

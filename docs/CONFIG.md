@@ -21735,12 +21735,13 @@ What differs from the film:
 vidgen motion check                          # this project's rendered video (else its scene clips in build/)
 vidgen motion check teaser.yaml              # another config of the folder
 vidgen motion check output/my_video.mp4      # any video file
+vidgen motion check short.mp4 --loop         # a video that repeats: its end against its start too
 vidgen motion check . --draft --source scenes --threshold flash=0.12 --fail-on warning --json
 ```
 
 `vidgen motion check [FILE|PROJECT] [--source auto|video|scenes] [--variant NAME] [--preview |
 --draft] [--output-dir DIR] [--out DIR] [--no-strips] [--threshold NAME=VALUE ...] [--subject
-SCENE ...] [--fail-on error|warning|info|never] [--json]` (Step 360; dark
+SCENE ...] [--loop] [--fail-on error|warning|info|never] [--json]` (Step 360; dark
 pictures: Step 369) watches a rendered video for what a still cannot show: frames
 that fail to draw, one-frame flashes, flicker, things popping in and out, strobing, flashing that
 can trigger seizures, frozen stretches and jumps at cuts; and, in dark (space) pictures, over-exposed discs, shimmering stars,
@@ -21773,6 +21774,11 @@ banding and nearly empty frames. It renders nothing.
 - **A subject expected** (`--subject SCENE`, repeatable; `all` for the whole video; an unknown
   scene is an error with the closest name): whether a dark stretch of only stars is a fault
   depends on the shot, so only the scenes named are checked for a lost subject.
+- **A video that repeats** (`--loop`): players start a Short, a GIF or a page's background again at once, so
+  the last picture is followed by the first. The check then looks for flashing in the seconds that run over
+  that join too, and for a jump there (`loop_jump`). A finding across the join has the time where it
+  starts and an `end_time` past the video's duration; its strip shows the last and the first frames. With `--source
+  scenes` the clips together are the loop, not each one.
 - **The score's events.** In a project whose `music:` plays a score file (a project piece or a
   score bed), every drum hit and note start of its drum and melodic tracks (not pads or chords) is
   placed in video time (the cue's scenes, `start`, `section`, loop). A flash, pop or flicker that
@@ -21789,6 +21795,7 @@ banding and nearly empty frames. It renders nothing.
 | `flashing` | error, also on hits and notes and across cuts | more than `flashes_per_second` flashes in one second over `flashing_area` of the frame or more: they can trigger seizures (see **Flashing** below) |
 | `frozen` | info | frames without visible change (mean change under `frozen`; at 160 px a small slow change, such as thin text fading in, counts as none) for `frozen_seconds` or longer inside a scene (a title held on purpose, or a page whose clock stopped) |
 | `cut_jump` | info | a luma step of `cut_luma` or a histogram distance of `cut_hist` across a cut (a scene start, or a clip's start) |
+| `loop_jump` | warning | only with `--loop`: the last and first pictures differ by a mean change of `loop_jump` or more, and by more than `loop_jump_times` what neighbouring frames change within a second of the join (cuts left out) |
 | `blank` (dark pictures) | error inside a scene; info at a cut | also: black frames entered from (or left to) a star field of 4 x `star_field` points or a subject over `vanish_area`, the luma barely moving; and a subject over `vanish_area` gone in one frame and back within `vanish_seconds` while the stars stay ("N frames of stars only"), not across a cut |
 | `clipped` | warning | `clip_area` or more of a dark frame clipped to flat white: an over-exposed sun or planet |
 | `shimmer` | warning | stars whose light jumps from frame to frame: the median star's light (3 x 3 px, found again within 4 px) differs from the mean of the frames before and after by `shimmer`, on `shimmer_share` of a second's frames, judged on `shimmer_stars` stars or more, most of them found again. A pan is followed: the shift most of the brightest stars share from one frame to the next (up to `shimmer_reach` px of 640) is taken out before a star is looked for again, so a fly-by's pan or a draft at 8 fps is judged, not reported for its motion (Step 378: those warnings were the check's, measured on lossless frames: the stars' light changed by 6–13 % across a 12–30 px pan). Only point stars count (`shimmer_point` of the light within 3 px lies within 1 px), and a frame is judged only when most stars are found again as stars there: a warp's streaks and a fly-through's stars, each moving its own way, are not judged. Small point stars aliasing as they move; smooth twinkling is not reported. The strip shows the middle of the frame at full size |
@@ -21810,6 +21817,8 @@ Areas are counted in 10 x 10 px blocks of the small picture, so one a little und
 - **On purpose.** The score's hits do not make it info, so a music video that strobes on the beat
   ends with exit code 1. Slow the flashes down, soften them or make the area smaller.
   `--threshold flashes_per_second=N` raises the limit, `--fail-on never` keeps the exit code 0.
+- **How close to the limit.** The report ends with the most flashing in any second, findings or not:
+  `most flashing: 1.5 flashes in a second over 25% of the frame (limit 3)`.
 - **What it does not check.** The area is a quarter of the frame, not WCAG's smaller one (a quarter of
   any 10 degrees of view); flashes of saturated red and fine reversing patterns are not looked for. A
   draft's 8 frames a second are too few to show most flashing (under 8 fps it is not checked at
@@ -21851,9 +21860,10 @@ like slow motion in the pixels, and only the scene knows the intended speed.
 | `lost_seconds` | 1.0 | | `shimmer_reach` | 48 |
 | `shimmer_point` | 0.6 | | `flashes_per_second` | 3 |
 | `flashing_area` | 0.25 | | `flashing_step` | 0.1 (linear light, not luma) |
-| `flashing_dark` | 0.8 (linear light, not luma) | | | |
+| `flashing_dark` | 0.8 (linear light, not luma) | | `loop_jump` | 0.01 |
+| `loop_jump_times` | 3 | | | |
 
-**Output.** A line per finding, most severe first, then by time:
+**Output.** A line per finding, most severe first, then by time; then the totals and the most flashing:
 
 ```text
 output/parallel_space_v7.mp4: 5546 frames at 30 fps (184.9 s), watched at 160x90 in 24.4 s
@@ -22182,7 +22192,7 @@ default `build/mcp/music/<score>.mp3`, `force` to replace an `out` that is not i
 (`vidgen music plan`: `score` given as for `music_render`, `out` the draft's folder (none: the plan only), `force`,
 `max_scene`, `min_scene`), `audio_check`
 (`vidgen audio check`: `target`, `preset`, `variant`, `preview`), `motion_check` (`vidgen motion check`: `target`, `source`,
-`variant`, `preview`, `draft`, `threshold`, `subject`, `fail_on` default `never`, `out` default `build/mcp/motion` for a file, `images`,
+`variant`, `preview`, `draft`, `threshold`, `subject`, `loop`, `fail_on` default `never`, `out` default `build/mcp/motion` for a file, `images`,
 `image_offset`: returns the contact strips as pictures), `at` (`vidgen at`: `times`, `project`, `variant`, `preview` default true,
 `around`, `count`, `images`, `image_offset`: returns the sheets, or without `around` the pictures), `parts` (`vidgen parts`: `names`, `kind`, `sheet` default true
 (false: the list only), `size`, `columns`, `images`: returns the contact sheet, written to `build/mcp/parts_sheet.png`),
@@ -22651,6 +22661,8 @@ files against each other); `ok` is false when any file or that check fails.
 | `notes` | list | what could not be read (old `timings.json`, scenes not rendered, a score that failed), scenes changed since the video was joined, and which video is used when it is not the one in the output folder |
 | `dark_frames`, `detail_size` | int, list | frames measured in the finer picture (dark ones) and its `[width, height]` (`[0, 0]`: none) |
 | `subject` | list | the scenes given with `--subject` |
+| `loop` | bool | whether it was checked as a video that repeats (`--loop`) |
+| `flashing` | object | `{most, area, limit, text}`: the most flashes in any second (`null`: not measured, under 8 fps for example) over `area` of the frame (`flashing_area`), the `limit` (`flashes_per_second`) and the report's words |
 | `counts` | object | `{error, warning, info}` |
 | `findings` | list | `{kind, severity, frame, end_frame, time, end_time, scene, message, value, strip, box}`: frames of the whole video (`end_frame` included; `end_time` after it), `value` the number that tripped the check, `strip` the PNG (`null` past `max_strips` or with `--no-strips`), `box` where in the frame (`[x0, y0, x1, y1]` shares) for pops, strobing and flashing |
 | `out` | str | the strips' folder (`null` with `--no-strips`) |

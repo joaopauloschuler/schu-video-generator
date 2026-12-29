@@ -116,6 +116,11 @@ variants:
 - `vidgen storyboard --variant short1 --per-beat 2` and `vidgen lint --variant short1`, then
   `vidgen render --variant short1` (`--max-scenes` keeps each run short; a change in `cut.beats`
   re-renders only that scene, a new hook every scene).
+- **Before you publish**: `vidgen motion check . --variant short1 --loop` on the final render. Players
+  repeat a Short, so `--loop` also checks its end against its start: `flashing` across the join (error)
+  and `loop_jump`, last and first pictures that do not meet (warning; ignore it when the restart is meant
+  as a cut). The last line says how close the video comes to the limit: `most flashing: 1.5 flashes in a second
+  over 25% of the frame (limit 3)`. No finding does not mean that the video is safe.
 - **Which windows?** `vidgen shorts suggest [--count 3] [--min 30 --max 60] [--teaser]` (MCP
   `shorts_suggest`) times the beats (audio, else words), scores every 30–60 s window between beat
   boundaries (dialogue, questions, exclamations, emotional and action words, variety, a clean start,

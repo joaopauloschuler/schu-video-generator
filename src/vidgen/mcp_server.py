@@ -843,7 +843,7 @@ def build_server(root: Path) -> Any:
           "on the beat too; no finding does not mean the video is safe), frozen stretches and brightness jumps at cuts, and in dark (space) "
           "pictures over-exposed discs, shimmering "
           "stars, banding and empty frames (a star field is not a blank frame), each with time, frame, scene and severity (pulses on the "
-          "score's hits and notes are info). Returns the findings' contact strips as pictures (the finding's frames framed in red).", writes)
+          "score's hits and notes are info). Returns the findings' contact strips as pictures (the finding's frames framed in red) and the most flashes in any second (`flashing`).", writes)
     async def motion_check(
         ctx: Context,
         target: Annotated[str, Field(description="a video file or a project folder (its rendered video, else its scene clips), relative to the root")] = ".",
@@ -854,6 +854,7 @@ def build_server(root: Path) -> Any:
         threshold: Annotated[list[str] | None, Field(description="NAME=VALUE changes, e.g. flash=0.12 (docs/CONFIG.md lists them)")] = None,
         subject: Annotated[list[str] | None, Field(description="scenes where a subject should stay in view: dark stretches with "
                                                    "only stars or black are reported as 'lost' (all = the whole video)")] = None,
+        loop: Annotated[bool, Field(description="the video repeats: also check its end against its start (flashing across the join, a jump)")] = False,
         fail_on: Annotated[Literal["error", "warning", "info", "never"], Field(
             description="lowest severity that makes ok false (default never: the strips come back whatever is found)")] = "never",
         images: Images = DEFAULT_IMAGES,
@@ -864,7 +865,7 @@ def build_server(root: Path) -> Any:
         path = where(target, "target")
         video_file = path.is_file() and path.suffix.lower() not in (".yaml", ".yml")
         strips = where(out, "out") if out else where(str(WORK_DIR / "motion"), "out") if video_file else None
-        options = {"source": source, "variant": variant, "preview": preview, "draft": draft, "threshold": threshold, "subject": subject, "fail-on": fail_on,
+        options = {"source": source, "variant": variant, "preview": preview, "draft": draft, "threshold": threshold, "subject": subject, "loop": loop, "fail-on": fail_on,
                    "out": str(strips) if strips else None}
         doc = await call(ctx, args_of(["motion"], ["check", str(path)], options), heavy=True)
         return paged(doc, [Path(f["strip"]) for f in doc.get("findings", []) if f.get("strip")], image_offset, images)
