@@ -85,7 +85,9 @@ test('steering, EVA and Assist release the hold, while translation and throttle 
   assert.deepEqual([input.forward,input.throttle],[1,.2]);
   pilot.press(2,'KeyE');
   assert.equal(pilot.velocityHold,null);
+  pilot.release(2);
   aim();
+  assert.equal(pilot.velocityHold,'retrograde');
   pilot.assist = false;
   assert.equal(pilot.velocityHold,null);
   aim();
@@ -96,6 +98,25 @@ test('steering, EVA and Assist release the hold, while translation and throttle 
   pilot.clear();
   assert.equal(pilot.velocityHold,null);
   assert.ok(!canHoldVelocity(f));
+});
+
+test('a hold can start immediately after steering is released, even during stick centring', () => {
+  let input;
+  const pilot = pilotControls(orbit(),data => { input=data; });
+  pilot.advance(0);
+  pilot.press(1,'KeyA');
+  pilot.advance(100);
+  pilot.toggleVelocityHold('prograde');
+  assert.equal(pilot.velocityHold,null);
+  pilot.release(1);
+  pilot.toggleVelocityHold('prograde');
+  pilot.advance(110);
+  assert.deepEqual([input.velocityHold,input.roll],['prograde',0]);
+  pilot.press(2,'KeyQ');
+  pilot.release(2);
+  pilot.toggleVelocityHold('retrograde');
+  pilot.advance(120);
+  assert.deepEqual([input.velocityHold,input.yaw],['retrograde',0]);
 });
 
 test('holds require a moving, airborne Earth test flight', () => {

@@ -67,6 +67,8 @@ export function pilotControls(f, step, commands) {
   const active = code => pulses.has(code) || [...held.values()].includes(code);
   const axis = (plus,minus) => active(plus) - active(minus);
   const gliding = () => f.environment==='air' && isSailplane(f.blueprint);
+  const steers = code => arrows.has(code) || steering.some(([key,,translation]) =>
+    key===code && !(controls.translate && translation));
   function setThrottle(value) {
     throttle = f.eva || f.ion?.coast || gliding() ? 0 : Math.max(0, Math.min(1, value));
   }
@@ -129,7 +131,15 @@ export function pilotControls(f, step, commands) {
     get velocityHold() { return velocityHold; },
     toggleVelocityHold(mode) {
       if (commands || !assist || !canHoldVelocity(f)) return;
-      velocityHold = velocityHold===mode ? null : mode;
+      if (velocityHold===mode) {
+        velocityHold = null;
+        return;
+      }
+      if ([...held.values()].some(steers)) return;
+      // A released stick may still be centring or finishing a tap.
+      pitch = roll = yaw = 0;
+      for (const code of pulses.keys()) if (steers(code)) pulses.delete(code);
+      velocityHold = mode;
     },
     get translate() { return translate && !gliding(); },
     toggleTranslation() {
@@ -154,8 +164,7 @@ export function pilotControls(f, step, commands) {
           return;
         }
       } else if (!codes.has(code) && !arrows.has(code)) return; // Universe also steers with arrows.
-      if (velocityHold && steering.some(([key,,translation]) =>
-        key===code && !(controls.translate && translation))) velocityHold = null;
+      if (velocityHold && steers(code)) velocityHold = null;
       if (source !== null) held.set(source, code);
       pulses.set(code, source === null ? .12 : .05);
     },
