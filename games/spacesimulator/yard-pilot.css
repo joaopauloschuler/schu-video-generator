@@ -99,6 +99,14 @@
   padding:14px;
 }
 #flightSystems > .row { justify-content:space-between }
+.path-panel { display:grid; grid-template-columns:minmax(0,1fr); gap:9px }
+.path-panel .row { justify-content:space-between }
+.path-panel label { font-size:13px }
+.path-panel select { width:46% }
+.path-panel dl { display:grid; grid-template-columns:auto 1fr; gap:5px; font-size:12px }
+.path-panel dt { color:var(--muted) }
+.path-panel dd { font:12px var(--mono); text-align:right }
+#flightPath { width:100%; height:clamp(156px,26vh,242px); border-radius:8px; border:var(--edge) }
 #reactorControls button { flex:auto }
 #reactorControls label, #reactorStatus { font-size:13px }
 #flightSystems > :is(button,select), #solarControls :is(select,button), #thermalHold, #flightGravity, #bypassRecovery { width:100% }

@@ -43,6 +43,10 @@ Choose **Missions → Shipyard** or [open the hangar](shipyard.html). Pick a sta
 
 **Steer.** Tap for fine control or hold to turn faster. **W/S** move the elevator for nose down/up, **A/D** move the ailerons to bank and **Q/E** move the rudder to yaw. Arrows also control pitch and yaw. For docking, toggle **Translate (Z)** to move with **WASD** and **R/F**. EVA always uses these movement keys.
 
+**Test an orbit.** Choose **Orbit at 200 km → 100% · Circular**, then **Test in orbit**. The engines and field start off. At 7,788 m/s gravity bends the coast into a circle. Try 0% to drop straight down, 90% to reenter, 110% for an ellipse or 142% to escape. Runway and launchpad tests use the same Earth gravity, atmosphere and landing model.
+
+**Open Flight path.** The white dot marks your ship. The mint line projects a coast with no thrust or drag and the current fraction of weight canceled by the field. The blue ring marks 100 km. The projection updates as you maneuver or heat runs out. Coast speed reaches 600× in space while power and heat continue to change. Steering, thrust and atmospheric entry restore 1×. With Black Swan at circular speed, choose **Offset 50% of weight** for a parabolic escape while the field holds.
+
 **Try antigravity.** Choose **Library → Cirrus → Test on runway** or fit a **Contraentropic Device** under **Parts → Power**. Its fictional Searl-inspired rollers draw heat from the air to generate electricity and antigravity. Adjust **Field** with **[** and **]** or use **Hover** (**G**). Cold or thin air reduces output. In vacuum, bring an external heat source.
 
 **Missions → Silent Flight** teaches the field controls. Fly your sailplane or borrow one, pass through both rings with the field off and land between the amber lines. Choose **Auto-fly** for a demonstration.
@@ -63,9 +67,9 @@ Use **Time warp** to change pace and **P** to pause or resume. **Cut** (**X**) s
 
 **Recover waste heat.** Throttle up Cirrus or glide Black Swan down from space. The device collects up to 80% of conventional main engine and reentry heat within its intake rating. Ion drives and RCS are excluded. A Thermal Battery can store surplus even with Field off. Choose **Systems → Bypass recovery** to compare heat reaching the hull before cooling. Storage losses and roller heat still warm the hull.
 
-**Field** controls how much heat the device converts. It draws from recovered heat, air, sunlight, thermal reactors and stored heat in that order. It converts 40% to electricity even in zero gravity. Each kW of heat gives 245 N of lift at Earth’s surface. Lift scales with local gravity and acts through the centre of mass in the opposite direction. In the freely falling orbital yard this pushes the ship away from Earth.
+**Field** controls how much heat the device converts. It draws from recovered heat, air, sunlight, thermal reactors and stored heat in that order. It converts 40% to electricity even in zero gravity. Each kW of heat gives 245 N of lift at Earth’s surface. Lift scales with local gravity and acts through the centre of mass in the opposite direction. In Earth test flights this reduces the inward acceleration and raises the orbit.
 
-**Compare gravity.** Choose **Library → Black Swan → Test in orbit → Systems → Test gravity**. Switch between the local orbit, Moon, asteroid, deep space and zero gravity. With steady heat and mass, weaker gravity gives less lift and the same percentage of weight relief until gravity reaches zero, where lift stops. The presets change gravity alone.
+**Compare gravity.** Choose **Library → Black Swan → Test in orbit → Systems → Test gravity**. Raise **Field** and switch between local Earth gravity, Moon, asteroid, deep space and zero gravity. With steady heat and mass, weaker gravity gives less lift and the same percentage of weight relief until gravity reaches zero, where lift stops. The presets change gravity alone. With a fixed nonzero gravity preset, Flight path projects the next ten minutes.
 
 **Creative** lets you launch with warnings. **Engineering** checks the 65,000-credit budget, power, fuel and joint loads. Both simulate off-center thrust, fuel use, heat and damage. In **Translate** mode, tap **W** to thrust forward. **B** brakes and **P** pauses. The highest numbered stage drops first. In orbit, use **Systems → Simulate impact**, start **EVA**, approach within 2.4 m and choose **Repair**. Hold **Reel in** to board.
 

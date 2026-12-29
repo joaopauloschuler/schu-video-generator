@@ -1,11 +1,12 @@
 import { Matrix3, Vector3 } from '../../src/vidgen/data/three/three.core.js';
 import { PITCH, links, stats, forward, isSailplane, orient, validateBlueprint } from './yard-blueprint.mjs';
 import { contraPerformance, G } from './yard-contra.mjs';
+import { EARTH_RADIUS, earthDensity, earthGravity, massCentre } from './yard-earth.mjs';
 import { EARTH_RADIUS_RATIO, solarHeat } from './yard-solar.mjs';
 import { allocateHeat, conventionalEngine, reactorHeat } from './yard-thermal.mjs';
 
-export const BUDGET = 65000, EARTH_RADIUS = 6371000;
-export { G };
+export const BUDGET = 65000;
+export { G, EARTH_RADIUS };
 const layouts = new WeakMap();
 
 // Keep immutable geometry and a shortest path to the root for each joint.
@@ -62,8 +63,6 @@ export function vehicle(bp, state, ambient) {
   const blocks = layout(bp);
   const health = state.health, fuel = state.fuelKg;
   const air = state.environment === 'air' && !state.ion;
-  const altitude = Math.max(0, state.position?.[1] ?? (air && isSailplane(bp) ? 0 : 1200));
-  const density = ambient?.densityKgM3 ?? (air ? 1.225 * Math.exp(-altitude / 8500) : 0);
   const com = new Vector3();
   const inertia = new Matrix3().multiplyScalar(0);
   const report = {
@@ -109,15 +108,22 @@ export function vehicle(bp, state, ambient) {
     bodies.find(item => item.b.id === load.id).jointMass += load.massKg;
   }
   com.divideScalar(report.massKg);
+  const altitude = state.site ? massCentre(state,com).y :
+    Math.max(0, state.position?.[1] ?? (air && isSailplane(bp) ? 0 : 1200));
+  const density = ambient?.densityKgM3 ?? (state.site ? earthDensity(altitude) :
+    air ? 1.225 * Math.exp(-altitude / 8500) : 0);
+  const radius = EARTH_RADIUS + altitude;
+  if (state.site) report.altitude = altitude;
   // Ships with external heat can keep climbing above the atmosphere.
   const altitudeGravity = state.altitudeGravity ?? (solar || thermalKW !== undefined || !!cells);
-  const radiusRatio = air ? (altitudeGravity ? EARTH_RADIUS / (EARTH_RADIUS + altitude) : 1) : EARTH_RADIUS_RATIO;
-  report.gravity = ambient?.gravity ?? state.gravity ?? G * radiusRatio**2;
+  const radiusRatio = air ? (altitudeGravity ? EARTH_RADIUS / radius : 1) : EARTH_RADIUS_RATIO;
+  report.gravity = ambient?.gravity ?? state.gravity ?? (state.site ? earthGravity(radius) : G * radiusRatio**2);
   if (solar) report.solar = solarHeat(bodies,state);
   if (thermalKW !== undefined) report.thermalReactor = reactorHeat(thermalKW,state);
   const intake = intakeKW !== undefined && {
-    intakeKW, massKg: report.massKg, field: state.field, climbMS: air ? state.velocity?.[1] : 0,
-    centripetalMS2: state.ion ? state.ion.speed**2 / (EARTH_RADIUS + altitude) : 0,
+    intakeKW, massKg: report.massKg, field: state.field, climbMS: air || state.site ? state.velocity?.[1] : 0,
+    centripetalMS2: state.site ? (state.velocity[0]**2+state.velocity[2]**2)/radius :
+      state.ion ? state.ion.speed**2/radius : 0,
     gravity: report.gravity, densityKgM3: density,
     temperatureK: air ? Math.max(216.65,288.15 - .0065 * altitude) : 0, ...ambient,
   };
@@ -196,6 +202,8 @@ function checks(bp, ship, report, options) {
   // Check launch capability at the runway, leaving live generation and lift untouched.
   const full = (sailplane || options.grounded) && contra ? contraPerformance({
     intakeKW:contra.intakeKW, massKg:report.massKg, densityKgM3:1.225, temperatureK:288.15,
+  }) : options.site && contra ? contraPerformance({
+    intakeKW:contra.intakeKW, massKg:report.massKg, gravity:report.gravity, externalKW:contra.availableKW,
   }) : contra;
   const outputKW = report.outputKW + ((full?.outputKW ?? 0) - (contra?.outputKW ?? 0));
   const { bodies, demand, engines, usable } = ship;
@@ -212,7 +220,7 @@ function checks(bp, ship, report, options) {
     if (!usable[family]) issues.push(`Fit or refill a ${family} tank.`);
   }
   const station = options.environment !== 'air' && bodies.some(({ b, h }) => h && b.part.type === 'dock');
-  const canLift = options.environment === 'air' ? full?.relief >= 1 : contra?.liftN > 0;
+  const canLift = options.environment === 'air' ? full?.relief >= 1 : full?.liftN > 0;
   if (sailplane) {
     if (!(full?.relief > 1)) issues.push('Fit enough contraentropic lift to exceed the weight on the runway.');
   } else if (!thrustN && !rcsN && !station && !canLift) {

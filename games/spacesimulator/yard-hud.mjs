@@ -18,17 +18,17 @@ function write(id,text) {
   if (item.textContent!==text) item.textContent=text;
 }
 
-function measure(f,approach) {
-  const air = f.environment==='air';
+function measure(f,approach,altitude) {
+  const local = f.environment==='air' || !!f.site;
   const {x,y,z} = new Euler().setFromQuaternion(new Quaternion(...f.quaternion),'YXZ');
   const nose = worldDirection(f,[0,0,-1]);
   const forward = f.velocity.reduce((n,v,i) => n + v*nose[i],0);
   write('flightTime',two(f.elapsed/60)+':'+two(f.elapsed%60));
   write('flightSpeed',velocity(Math.hypot(...f.velocity)));
-  write('flightRangeLabel',approach?.label ?? (air ? 'Altitude' : 'Range'));
-  write('flightRange',approach ? approach.range.toFixed(2)+' m' : metres(air ? f.position[1] : Math.hypot(...f.position)));
-  write('flightRateLabel',approach ? 'Closing' : air ? 'Climb' : 'Forward');
-  write('flightRate',velocity(approach?.closing ?? (air ? f.velocity[1] : forward)));
+  write('flightRangeLabel',approach?.label ?? (local ? 'Altitude' : 'Range'));
+  write('flightRange',approach ? approach.range.toFixed(2)+' m' : metres(local ? altitude ?? f.position[1] : Math.hypot(...f.position)));
+  write('flightRateLabel',approach ? 'Closing' : local ? 'Climb' : 'Forward');
+  write('flightRate',velocity(approach?.closing ?? (local ? f.velocity[1] : forward)));
   write('flightPitch',degrees(x)+'°');
   write('flightHeading',((360-degrees(y))%360)+'°');
   write('flightBank',degrees(-z)+'°');
@@ -171,7 +171,7 @@ function field(f,c,burn) {
   el('flightHover').setAttribute('aria-pressed',hover);
   const idle = !c.intakeKW || (vacuum && !c.availableKW && !f.sun && !f.thermalReactor && !f.thermalKWh &&
     (!burn || f.bypassRecovery));
-  el('flightHover').hidden = f.environment!=='air';
+  el('flightHover').hidden = !f.site && f.environment!=='air';
   el('flightHover').disabled = idle || el('flightHover').hidden;
   el('flightField').disabled = idle;
   const level = hover ? c.level : f.field;
@@ -246,7 +246,6 @@ export function createHud(s) {
   let blueprint, damage, nextUpdate = 0, blocked;
   write('flightTitle',s.options.title ?? f.blueprint.name);
   el('flightRetry').hidden = !s.options.retry;
-  el('flightDrill').hidden = el('flightDrillHint').hidden = !s.options.trial || f.environment!=='orbit';
   el('flightContextToggle').hidden = !s.options.context;
   write('flightContextToggle',s.options.context ?? '');
 
@@ -260,7 +259,8 @@ export function createHud(s) {
     const sailplane = air && isSailplane(f.blueprint);
     const damaged = f.blueprint.parts.filter(p => f.health[p.id]<1);
     if (s.selected && !(s.selected in f.health)) s.select(null);
-    if (blueprint!==f.blueprint || damage!==damaged.length) {
+    el('flightDrill').hidden = el('flightDrillHint').hidden = !s.options.trial || air;
+    if (blueprint!==f.blueprint || damage!==damaged.length || el('flightBase').classList.contains('sailplane')!==sailplane) {
       blueprint=f.blueprint;
       el('flightBase').classList.toggle('sailplane',sailplane);
       el('flightMove').hidden = el('flightDrive').hidden = el('flightBrake').hidden = sailplane;
@@ -271,7 +271,7 @@ export function createHud(s) {
       el('flightSystemsToggle').classList.toggle('warn',!!damage);
     }
     const part = blueprint.parts.find(p => p.id===s.selected);
-    measure(f,s.approach);
+    measure(f,s.approach,report.altitude);
     field(f,report.contra,report.burn);
     recoveryControls(f,report,locked);
     if (sailplane) {
