@@ -15,7 +15,7 @@ import logging
 import os
 import tempfile
 from collections.abc import Callable, Collection, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any, Literal
 
@@ -33,6 +33,7 @@ from vidgen.tts.cache import (
     BeatAudioStatus,
     audio_status,
     beat_lines,
+    is_script_take,
     keep_take,
     keep_unknown_recording,
     mp3_path,
@@ -62,6 +63,8 @@ class ImportedRecording:
     audio: bytes
     seconds: float
     is_copy: bool = False
+    #: A script made it (:func:`vidgen.narration_save.save_line`).
+    by_script: bool = False
     #: The copy in ``audio/.replaced/`` of an earlier recording of the author's.
     keeps: Path | None = None
     #: The spoken text and its character times (:func:`vidgen.speech.write_alignment`), where they are known.
@@ -310,7 +313,7 @@ def _cold_open_copies(
             if marker is None or not marker.is_copy:
                 continue
         source = imported[source_id]
-        copies.append(ImportedRecording(copy_id, source.source, source.audio, source.seconds, is_copy=True, alignment=source.alignment))
+        copies.append(replace(source, beat_id=copy_id, is_copy=True))
     return copies
 
 
@@ -318,11 +321,14 @@ def store_recordings(
     project: Project, statuses: dict[str, BeatAudioStatus], imported: dict[str, ImportedRecording], *, dry_run: bool = False
 ) -> list[ImportedRecording]:
     """Put ``imported`` (by beat id) and the cold-open copies of their beats in the audio folder, which the caller has locked,
-    keeping what they replace; returns all of them. ``dry_run``: writes nothing."""
+    keeping what they replace, except a script's take of a line that the script makes again; returns all of them.
+    ``dry_run``: writes nothing."""
     folder, texts = project.audio_dir, {beat.id: beat.text for _, beat in project.beats()}
     recordings = [*imported.values(), *_cold_open_copies(project, statuses, imported)]
     replaced = [recording for recording in recordings if not _is_in_place(statuses[recording.beat_id], recording)]
     for recording in replaced:   # every old recording is kept before the first one is replaced
+        if recording.by_script and is_script_take(folder, recording.beat_id, texts[recording.beat_id]):
+            continue
         if not dry_run:
             keep_take(folder, recording.beat_id)
         recording.keeps = keep_unknown_recording(folder, recording.beat_id, dry_run=dry_run)
@@ -398,12 +404,14 @@ def _make_as_new(mp3: Path, source: Path) -> None:
 
 def _write(folder: Path, status: BeatAudioStatus, recording: ImportedRecording, text: str) -> None:
     if status.state == "own" and not status.replaced and _is_in_place(status, recording):   # now known to say the current text
-        write_own_marker(folder, recording.beat_id, recording.audio, text, is_copy=recording.is_copy)
+        write_own_marker(folder, recording.beat_id, recording.audio, text, is_copy=recording.is_copy, by_script=recording.by_script)
     else:
-        write_own_recording(folder, recording.beat_id, recording.audio, text, is_copy=recording.is_copy)
+        write_own_recording(folder, recording.beat_id, recording.audio, text, is_copy=recording.is_copy, by_script=recording.by_script)
     if recording.alignment is not None:
         spoken, times = recording.alignment
         write_alignment(folder, recording.beat_id, spoken, recording.audio, times)
+    elif recording.by_script:   # the same samples, now without words
+        write_alignment(folder, recording.beat_id, text, recording.audio, None)
 
 
 def _report(project: Project, result: NarrationImport, dry_run: bool, out: Callable[[str], None]) -> None:

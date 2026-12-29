@@ -1475,8 +1475,9 @@ scale 1.0, mono or stereo, any rate) as [your own recording](CONFIG.md#your-own-
 beat, which `vidgen tts` leaves alone, and returns the MP3. `words` is `[("text", start, end), ...]` in seconds of the
 samples (also `WordTime`s): all the words as the voice says them (`project.spoken(beat).spoken`: a `pronunciation:` entry's
 spoken form), without which their times are estimated. Capitals and punctuation do not count, a voice sound (`[laugh]`)
-may be left out, and a word may start before the one before it has ended (two speakers). A replaced recording is kept, and the same samples
-again leave the MP3 as it is, so nothing is rendered again. Voice the line with `vidgen tts --beat ID` to go back.
+may be left out, and a word may start before the one before it has ended (two speakers). A replaced recording is
+[kept](CONFIG.md#your-own-recordings-vidgen-narration-import), except an earlier `save_line` of the same text, which your script can make again. The same
+samples again leave the MP3 as it is, so nothing is rendered again. Voice the line with `vidgen tts --beat ID` to go back.
 
 **Subtitles written by a script.** `write_subtitles(path, rows)` writes an `.srt` file for `subtitles: {file: ...}`.
 A row is `{"at": 12.4, "text": "It was in!", "end": 13.5, "who": "Man 1"}`: `at` and `end` are seconds of the film and

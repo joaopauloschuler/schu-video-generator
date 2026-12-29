@@ -81,10 +81,27 @@ def test_what_a_line_replaces_is_kept(make_project: MakeProject, api: FakeAPI) -
     assert run(project.root) == 0
     save_line(project, "talk_b1", line(), 24000, HELLO)
     assert [take.read_bytes() for take in (project.audio_dir / ".takes").glob("*.mp3")] == [b"MP3:Hello there."]
-    first = (project.audio_dir / "talk_b1.mp3").read_bytes()
-    save_line(project, "talk_b1", line(frequency=300), 24000)
-    assert [copy.read_bytes() for copy in (project.audio_dir / ".replaced").glob("*.mp3")] == [first]
+    save_line(project, "talk_b1", line(), 24000)
     assert not (project.audio_dir / "talk_b1.align.json").exists()   # no words: the times are estimated again
+
+
+def test_only_a_scripts_own_take_of_the_same_line_is_not_kept(make_project: MakeProject) -> None:
+    from vidgen.narration_import import import_narration
+
+    root = make_project(lines_config("Hello there.", cold_open=["talk_b1"]))
+    project, mp3, kept = Project.load(root), root / "audio" / "talk_b1.mp3", root / "audio" / ".replaced"
+    for frequency in (300, 350, 400):
+        save_line(project, "talk_b1", line(frequency=frequency), 24000)
+    assert not kept.exists()
+    other = Project.load(make_project(lines_config("Hello you.", cold_open=["talk_b1"])))
+    first = mp3.read_bytes()
+    save_line(other, "talk_b1", line(frequency=300), 24000)
+    assert {copy.read_bytes() for copy in kept.glob("talk_b1-*.mp3")} == {first}   # it says another text
+    take = root / "talk_b1.mp3"
+    take.write_bytes(mp3.read_bytes())
+    import_narration(other, take)   # the person's now, though it is the same file
+    save_line(other, "talk_b1", line(frequency=350), 24000)
+    assert {copy.read_bytes() for copy in kept.glob("talk_b1-*.mp3")} == {first, take.read_bytes()}
 
 
 def test_a_variant_and_a_cold_open_copy_get_the_line_in_their_places(make_project: MakeProject) -> None:
@@ -144,6 +161,7 @@ def test_wrong_words_are_named_and_nothing_is_written(make_project: MakeProject,
     ("talk_b1", np.zeros((2, 500)), 24000, r"shape \(n,\) or \(n, 2\), not \(2, 500\)"),
     ("talk_b1", np.zeros(500, dtype=np.int16), 24000, "floats with a full scale of 1.0, not int16"),
     ("talk_b1", np.zeros(500), 0, "rate must be"),
+    ("talk_b1", np.zeros(500), "24000", "rate must be"),
 ])
 def test_wrong_samples_are_refused(make_project: MakeProject, beat_id: str, samples: np.ndarray, rate: int, message: str) -> None:
     with pytest.raises(VidgenError, match=message):

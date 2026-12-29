@@ -411,10 +411,12 @@ def _is_take(audio_dir: Path, audio: bytes) -> bool:
 @dataclass(frozen=True)
 class OwnMarker:
     """What ``<beat>.own.json`` says about the author's recording beside it: the beat text it was
-    recorded for, and whether vidgen copied it from another beat or folder (:func:`own_sources`)."""
+    recorded for, whether vidgen copied it from another beat or folder (:func:`own_sources`), and
+    whether a script stored it (:func:`vidgen.api.save_line`), which can make it again."""
 
     text: str
     is_copy: bool
+    by_script: bool = False
 
 
 def own_marker_path(audio_dir: Path, beat_id: str) -> Path:
@@ -436,12 +438,12 @@ def read_own_marker(audio_dir: Path, beat_id: str, audio: bytes) -> OwnMarker | 
         return None
     if not isinstance(record, dict) or record.get("audio_sha1") != audio_digest(audio) or not isinstance(record.get("text"), str):
         return None
-    return OwnMarker(record["text"], record.get("copy") is True)
+    return OwnMarker(record["text"], record.get("copy") is True, record.get("script") is True)
 
 
-def write_own_marker(audio_dir: Path, beat_id: str, audio: bytes, text: str, *, is_copy: bool = False) -> None:
+def write_own_marker(audio_dir: Path, beat_id: str, audio: bytes, text: str, *, is_copy: bool = False, by_script: bool = False) -> None:
     """Record that the author recorded ``audio`` for the beat text ``text``."""
-    record = {"audio_sha1": audio_digest(audio), "text": _written_text(text)} | ({"copy": True} if is_copy else {})
+    record = {"audio_sha1": audio_digest(audio), "text": _written_text(text)} | ({"copy": True} if is_copy else {}) | ({"script": True} if by_script else {})
     write_text_atomic(own_marker_path(audio_dir, beat_id), json.dumps(record, indent=1, ensure_ascii=False) + "\n")
 
 
@@ -464,6 +466,13 @@ def is_own_recording(audio_dir: Path, beat_id: str, written: Mapping[str, list[s
     if _valid_hash(audio_dir, beat_id):
         return is_foreign(audio_dir, beat_id, written)
     return not _is_take(audio_dir, audio) or any((audio_dir / REPLACED_DIR).glob(f"*-{digest[:12]}.mp3"))
+
+
+def is_script_take(audio_dir: Path, beat_id: str, text: str) -> bool:
+    """Whether a script stored the beat's MP3 for the beat text ``text`` (:class:`OwnMarker`)."""
+    mp3 = mp3_path(audio_dir, beat_id)
+    marker = read_own_marker(audio_dir, beat_id, mp3.read_bytes()) if mp3.is_file() else None
+    return marker is not None and marker.by_script and marker.text == _written_text(text)
 
 
 def own_recording_text(provider: TTSProvider, audio_dir: Path, beat_id: str, text: str, spoken: str) -> str:
@@ -491,10 +500,10 @@ def mark_own_recording(audio_dir: Path, beat_id: str, text: str) -> None:
         remove_file(hash_path(audio_dir, beat_id))
 
 
-def write_own_recording(audio_dir: Path, beat_id: str, audio: bytes, text: str, *, is_copy: bool = False) -> None:
+def write_own_recording(audio_dir: Path, beat_id: str, audio: bytes, text: str, *, is_copy: bool = False, by_script: bool = False) -> None:
     """Make ``audio`` the author's recording of the beat, for the beat text ``text``. The caller
     keeps the MP3 it replaces first (:func:`keep_take`, :func:`keep_unknown_recording`)."""
-    write_own_marker(audio_dir, beat_id, audio, text, is_copy=is_copy)
+    write_own_marker(audio_dir, beat_id, audio, text, is_copy=is_copy, by_script=by_script)
     for path in (hash_path(audio_dir, beat_id), *_sidecars(audio_dir, beat_id)):
         remove_file(path)
     atomic_write(mp3_path(audio_dir, beat_id), audio)

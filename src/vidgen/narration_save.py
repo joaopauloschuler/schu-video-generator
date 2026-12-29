@@ -7,6 +7,7 @@ import logging
 import math
 import unicodedata
 from collections.abc import Iterable, Sequence
+from numbers import Real
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -28,8 +29,8 @@ def save_line(
     project: Project, beat_id: str, samples: np.ndarray, rate: int, words: Iterable[tuple[str, float, float]] | None = None
 ) -> Path:
     """Store ``samples`` (floats, full scale 1.0, mono ``(n,)`` or stereo ``(n, 2)``, ``rate`` per second) as the author's own
-    recording of the beat, which ``vidgen tts`` leaves alone, and return its MP3. The recording it replaces is kept, and
-    the same samples again leave the MP3 as it is.
+    recording of the beat, which ``vidgen tts`` leaves alone, and return its MP3. The recording it replaces is kept, except
+    an earlier one of this function for the same text; the same samples again leave the MP3 as it is.
 
     ``words``: ``[(text, start, end), ...]`` in seconds of ``samples``, the words as the voice says them (with a
     ``pronunciation:`` entry, its spoken form); without them the words' times are estimated. Capitals and punctuation do
@@ -41,7 +42,7 @@ def save_line(
         raise VidgenError(f"save_line: unknown beat '{beat_id}'{did_you_mean(beat_id, [b.id for _, b in project.beats()])}")
     where = f"save_line: beat '{beat_id}'"
     sound = _checked_samples(where, samples)
-    if not float(rate).is_integer() or rate <= 0:
+    if not isinstance(rate, Real) or not float(rate).is_integer() or rate <= 0:
         raise VidgenError(f"{where}: rate must be a whole number of samples per second, not {rate!r}")
     seconds = len(sound) / rate
     spoken = project.spoken(beat)
@@ -57,7 +58,8 @@ def save_line(
     with locked_audio_folder(project, False, log.warning):
         mp3 = mp3_path(project.audio_dir, beat_id)
         statuses = {status.beat_id: status for status in audio_status(project)}
-        store_recordings(project, statuses, {beat_id: ImportedRecording(beat_id, mp3, audio, seconds, alignment=alignment)})
+        recording = ImportedRecording(beat_id, mp3, audio, seconds, by_script=True, alignment=alignment)
+        store_recordings(project, statuses, {beat_id: recording})
     return mp3
 
 
