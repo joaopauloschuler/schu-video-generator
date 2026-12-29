@@ -12,6 +12,7 @@ import pytest
 from conftest import minimal_config
 
 from vidgen.cli import check_project
+from vidgen.delivery import Part, mix_parts, write_parts
 from vidgen.errors import VidgenError
 from vidgen.project import Project
 from vidgen.render.ffmpeg import find_ffmpeg
@@ -179,6 +180,7 @@ def test_write_subtitles(tmp_path: Path) -> None:
     ({"text": "A"}, "row 2: at must be seconds of the film"),
     ({"at": float("nan"), "text": "A"}, "row 2: at must be"),
     ({"at": 2, "text": "A", "end": 2}, r"row 2: end \(2\) must be after at \(2\)"),
+    ({"at": 2, "text": "A", "end": 2.0004}, r"row 2: end \(2.0004\) must be after at \(2\)"),
     ({"at": 2, "text": "A", "until": 3}, r"row 2 has an unknown key 'until' \(a row has at, text, end, who\)"),
     ((1, "A"), "row 2 must be a mapping"),
 ])
@@ -214,6 +216,25 @@ def test_the_files_cues_join_those_of_the_beats(make_project: Make, caplog: pyte
 
 def test_a_part_has_the_cues_that_begin_in_it() -> None:
     assert cues_between([Cue(1.0, 3.0, "A"), Cue(2.0, 5.0, "B"), Cue(4.0, 5.0, "C")], 2.0, 4.0) == [Cue(0.0, 2.0, "B")]
+    # a file holds whole milliseconds: a cue written for the start of a part is in that part, not at the end of the one before
+    cues = [Cue(2.333, 3.0, "D")]
+    assert cues_between(cues, 0.0, 2.3334) == [] and [cue.start for cue in cues_between(cues, 2.3334, 4.0)] == [0.0]
+
+
+def test_chapter_files_have_the_files_cues(make_project: Make, tmp_path: Path) -> None:
+    project = with_file(
+        make_project, [{"at": 1.0, "text": "[thump]", "end": 1.5}, {"at": 4.0, "text": "[bell]", "end": 5.0}], one_at_a_time=True, sounds=True,
+    )
+    project.config.audio_output.transcripts = ["srt", "vtt"]
+    timings = {**TIMINGS, "scenes": [*({**scene, "type": "title"} for scene in TIMINGS["scenes"]),
+                                     {"id": "end", "type": "title", "start": 4.0, "duration": 2.0, "beats": []}]}
+    parts = [Part(1, "One", 0.0, 4.0, ("intro",)), Part(2, "Two", 4.0, 6.0, ("end",))]
+    mixed = mix_parts(parts, tmp_path)
+    for part in mixed:
+        part.path.write_bytes(b"")
+    written = write_parts(project, False, timings, parts, mixed).transcripts
+    assert read_srt(written["srt_01"]) == [Cue(0.0, 1.0, "Hello there."), Cue(1.0, 1.5, "[thump]"), Cue(2.0, 4.0, "Second beat.")]
+    assert read_srt(written["srt_02"]) == [Cue(0.0, 1.0, "[bell]")] and "00:00:00.000 --> 00:00:01.000\n[bell]" in written["vtt_02"].read_text(encoding="utf-8")
 
 
 def test_validate_reports_the_file(make_project: Make) -> None:

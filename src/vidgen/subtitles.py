@@ -141,9 +141,14 @@ def cues_from_timings(
     return sorted(cues, key=lambda cue: cue.start)
 
 
+def _milliseconds(seconds: float) -> int:
+    """``seconds`` as a subtitle file holds them; times that are equal in it are the same moment."""
+    return round(seconds * 1000)
+
+
 def format_time(seconds: float) -> str:
     """SRT timestamp ``HH:MM:SS,mmm``."""
-    ms = max(0, round(seconds * 1000))
+    ms = max(0, _milliseconds(seconds))
     hours, ms = divmod(ms, 3_600_000)
     minutes, ms = divmod(ms, 60_000)
     secs, ms = divmod(ms, 1000)
@@ -259,7 +264,7 @@ def file_cues(project: Project, duration: float) -> list[Cue]:
     for location, message in file_problems(project):
         raise VidgenError(f"{location}: {message}")
     cues = read_srt(path)
-    late = [cue for cue in cues if cue.start >= duration]
+    late = [cue for cue in cues if _milliseconds(cue.start) >= _milliseconds(duration)]
     if late:
         log.warning("subtitles.file: %d subtitle(s) of %s start after the end of the film (%.2f s) and are left out, the first at %.2f s",
                     len(late), project.config.subtitles.file, duration, min(cue.start for cue in late))
@@ -267,8 +272,9 @@ def file_cues(project: Project, duration: float) -> list[Cue]:
 
 
 def cues_between(cues: Iterable[Cue], start: float, end: float) -> list[Cue]:
-    """The cues that begin in the part ``start`` to ``end`` of the film, at that part's times."""
-    return [Cue(cue.start - start, min(cue.end, end) - start, cue.text) for cue in cues if start <= cue.start < end]
+    """The cues that begin in the part ``start`` to ``end`` of the film, to the millisecond, at that part's times."""
+    first, last = _milliseconds(start), _milliseconds(end)
+    return [Cue(max(cue.start - start, 0.0), min(cue.end, end) - start, cue.text) for cue in cues if first <= _milliseconds(cue.start) < last]
 
 
 def with_file_cues(project: Project, cues: Sequence[Cue], from_file: Sequence[Cue]) -> list[Cue]:
@@ -281,7 +287,7 @@ def one_at_a_time(cues: Iterable[Cue]) -> list[Cue]:
     """``cues`` in time order, each ending where the next begins at the latest; those that start in the
     same millisecond are one cue with a line for each (``- Yes!`` / ``- No!``)."""
     ordered = sorted(cues, key=lambda cue: cue.start)
-    groups = [list(group) for _, group in itertools.groupby(ordered, key=lambda cue: round(cue.start * 1000))]
+    groups = [list(group) for _, group in itertools.groupby(ordered, key=lambda cue: _milliseconds(cue.start))]
     alone = [
         group[0] if len(group) == 1 else Cue(
             group[0].start, max(cue.end for cue in group), "\n".join(cue.text if cue.text.startswith("-") else f"- {cue.text}" for cue in group)
@@ -316,7 +322,7 @@ def _row_cue(number: int, row: Mapping[str, Any]) -> Cue:
     start, end = float(row["at"]), row.get("end")
     if end is None:
         end = start + max(MIN_READING_SECONDS, text_columns(text) / READING_CHARACTERS_PER_SECOND)
-    elif end <= start:
+    elif _milliseconds(end) <= _milliseconds(start):
         raise VidgenError(f"{where}: end ({end:g}) must be after at ({start:g})")
     return Cue(start, float(end), f"{speaker_prefix(str(row['who']))} {text}" if row.get("who") else text)
 
