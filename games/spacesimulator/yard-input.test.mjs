@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { bindKeys, bindPointers } from './yard-input.mjs';
+import { bindPilotControls, cameraKeys, pilotControls } from './yard-controls.mjs';
 
 function mount(t, elements) {
   const page = new EventTarget();
@@ -48,4 +49,55 @@ test('Save commits the typed name first and Undo respects text editing', t => {
   assert.equal(shortcut(name,'s'),true);
   assert.equal(shortcut(scale,'z'),true);
   assert.deepEqual(calls,['rename','save','undo']);
+});
+
+test('flight arrows look while flying or paused, leaving widgets, mission commands and taps intact', t => {
+  const canvas = new EventTarget(), pad = {append() {}}, picked = [], views = [];
+  const page = mount(t,{
+    flightMove:pad,flightTurn:pad,flightTranslate:{},flightDeck:{querySelectorAll:() => []},
+    fieldControl:{hidden:true},
+    flightView:{options:[{value:'chase',selected:true},{value:'ground',disabled:true},{value:'map'}]},
+  });
+  page.createElement = () => ({dataset:{},prepend(){},setAttribute(){}});
+  globalThis.window = new EventTarget();
+  t.after(() => { delete globalThis.window; });
+  let yaw = 0, pitch = 0, input;
+  const camera = cameraKeys({enabled:true,rotateLeft:n => yaw+=n,rotateUp:n => pitch+=n});
+  const flight = {environment:'orbit'};
+  const controls = pilotControls(flight,sample => { input=sample; });
+  const session = {camera,controls,flight,options:{},view:{view:'chase',pick:() => ({id:'panel'})},
+    setView:name => views.push(name), select:id => picked.push(id)};
+  bindPilotControls(canvas,() => session);
+  function key(code,editable=false) {
+    const e = new Event('keydown',{cancelable:true});
+    Object.defineProperty(e,'target',{value:{closest:q => editable && q.includes('input')}});
+    page.dispatchEvent(Object.assign(e,{code}));
+    return e.defaultPrevented;
+  }
+  camera.advance(0);
+  controls.advance(0);
+  assert.ok(key('ArrowUp') && key('ArrowRight'));
+  controls.advance(100);
+  assert.deepEqual([input.yaw,input.pitch,input.roll],[0,0,0]);
+  assert.ok(!controls.active('ArrowRight'));
+  session.paused = true;
+  camera.advance(100);
+  assert.ok(pitch>.2 && yaw<-.2);
+  window.dispatchEvent(new Event('blur'));
+  const held = pitch;
+  assert.ok(!key('ArrowUp',true) && !key('Home',true));
+  camera.advance(200);
+  assert.equal(pitch,held);
+  assert.ok(key('ArrowDown') && pitch<held);
+  assert.ok(key('Home') && key('KeyC'));
+  assert.deepEqual(views,['chase','map']);
+  session.options.commands = {enabled:() => false};
+  assert.ok(!key('ArrowLeft') && !key('KeyC'));
+
+  const point = (type,x=0,id=1) => canvas.dispatchEvent(Object.assign(new Event(type),
+    {pointerId:id,isPrimary:id===1,clientX:x,clientY:10}));
+  point('pointerdown'); point('pointermove',15); point('pointerup');
+  point('pointerdown'); point('pointerdown',5,2); point('pointerup',5,2); point('pointerup');
+  point('pointerdown'); point('pointerup');
+  assert.deepEqual(picked,['panel']);
 });

@@ -125,6 +125,16 @@
         <div id="notice" role="status" hidden></div>
       </div>
       <div id="testSites" role="group" aria-label="Test this design">
+        <label for="orbitSpeed">Orbit at 200 km
+          <select id="orbitSpeed" aria-label="Initial orbital speed">
+            <option value="0">0% · Free fall</option>
+            <option value="90">90% · Reentry</option>
+            <option value="100" selected>100% · Circular</option>
+            <option value="110">110% · Elliptical</option>
+            <option value="142">142% · Escape</option>
+          </select>
+          <output id="orbitSpeedMS" for="orbitSpeed"></output>
+        </label>
         <button data-site="orbit" data-icon="orbit">Test in orbit</button>
         <button data-site="runway" data-icon="runway">Test on runway</button>
         <button data-site="pad" data-icon="up">Test on launchpad</button>
@@ -164,7 +174,7 @@
           <strong id="flightTitle"></strong>
         </div>
         <div class="row flight-views">
-          <select id="flightView" aria-label="Flight camera" title="Camera (V)"></select>
+          <select id="flightView" aria-label="Flight camera" title="Camera (C) · Arrows or drag to look · Scroll or pinch to zoom · Home resets"></select>
           <div class="row" id="flightTools">
             <button id="flightCinema" data-icon="camera" aria-haspopup="dialog" title="Replay the last 30 seconds and export a clip">Replay</button>
           </div>
@@ -196,10 +206,13 @@
       <div id="expeditionMetrics"></div>
       <div id="flightWindow">
         <aside id="flightContext" class="flight-pane scroll" hidden></aside>
-        <div id="flightStatus">
-          <span id="ionHint" class="ion-only"></span>
-          <strong id="flightState" role="status" hidden></strong>
-          <span id="flightMessage" role="status" hidden></span>
+        <div id="flightScreen">
+          <canvas id="flightMap" hidden role="img" aria-label="Projected coast around Earth. White dot marks the ship. Blue ring marks 100 km."></canvas>
+          <div id="flightStatus">
+            <span id="ionHint" class="ion-only"></span>
+            <strong id="flightState" role="status" hidden></strong>
+            <span id="flightMessage" role="status" hidden></span>
+          </div>
         </div>
         <aside id="flightSystems" aria-label="Ship systems" class="flight-pane scroll" hidden>
           <div class="row">
@@ -209,7 +222,7 @@
           <section id="gravityControls" hidden>
             <h3><label for="flightGravity">Test gravity</label></h3>
             <select id="flightGravity">
-              <option value="">Local orbit · Auto</option>
+              <option value="">Local Earth · Auto</option>
               <option value="1.62">Moon</option>
               <option value="0.001">Asteroid</option>
               <option value="0.000001">Deep space</option>
@@ -434,22 +447,25 @@
     </div>
     <p>Tap for a small correction or hold to turn faster. Assist damps rotation when you release.</p>
     <dl>
-      <dt>Elevator · nose down / up</dt><dd>W / S or ↓ / ↑</dd>
+      <dt>Elevator · nose down / up</dt><dd>W / S</dd>
       <dt>Ailerons · bank left / right</dt><dd>A / D</dd>
-      <dt>Rudder · yaw left / right</dt><dd>Q / E or ← / →</dd>
+      <dt>Rudder · yaw left / right</dt><dd>Q / E</dd>
       <dt>Translate · toggle thrusters</dt><dd>Z</dd>
       <dt>Thrust up · down</dt><dd>R · F</dd>
       <dt>Throttle · cut · brake</dt><dd>+ − · X · B</dd>
-      <dt>Camera · pause</dt><dd>V · P</dd>
+      <dt>Cycle camera · reset · pause</dt><dd>C · Home · P</dd>
+      <dt>Look · zoom</dt><dd>Arrows or drag · Wheel or pinch</dd>
     </dl>
+    <p>Camera controls work while paused. Flyby tracks each pass from a fixed point. Ground tracking watches liftoff beside the pad or runway. Orbital map expands the projected coast during Earth tests.</p>
     <p>For Black Swan, choose Test on runway. Press R to rise and G to brake into hover. Press X to glide in air or fall in space. In Systems, track the Sun with the wing panels to keep climbing as the air thins.</p>
     <p>On the launchpad, increase throttle until thrust exceeds weight. Cut with X and use short burns to slow your descent. Touch down upright below 1.5 m/s.</p>
-    <p>For docking, choose Translate (Z). W/S thrust forward or back, A/D left or right. Tap to move, then coast. Press Z again to steer. Brake cuts the main engines and uses RCS fuel to stop drift. Orbit camera supports drag and pinch.</p>
+    <p>For docking, choose Translate (Z). W/S thrust forward or back, A/D left or right. Tap to move, then coast. Press Z again to steer. Brake cuts the main engines and uses RCS fuel to stop drift.</p>
     <p>In orbital trials, Resume starts manual flight. Guide the docking port through the lit gates. Use Brake to stop before the next target, or choose Auto-fly in Course. A flight input cancels Auto-fly.</p>
     <p>In Fleet, commission two ships with ports. Select a target and approach. Tap forward for a nose port, then brake below 0.55 m/s. The collars capture when aligned. Auto-dock uses your RCS fuel. Any flight input returns manual control.</p>
     <p>For Swift, apply full throttle on Runway 36. Hold level until liftoff, then ease back toward 7% for cruise. Land level on gear below 115 m/s with less than 4 m/s of descent. Open parachutes below 50 m/s.</p>
     <p>For sailplanes on Runway 36, tap Rise (R). At 65 m, choose Hover (G), then Glide (X). Leave Assist on to lower the nose and build airspeed with the field off. Hold A or D to bank, then release to level the wings before landing.</p>
     <p>Try Cirrus on the runway. Its fictional Contraentropic Devices harvest heat from the air. Adjust Field with [ and ] or choose Hover (G) to steady your altitude. Above 100% of weight the field lifts you. Thin air limits intake. In vacuum, add solar thermal panels or a Nuclear Thermal Reactor. In Systems, track the Sun or adjust reactor output. Unused reactor heat warms the hull.</p>
+    <p>Test in orbit starts at 200 km with the field and engines off. Choose the initial speed in Assembly. Open Flight path to see your projected coast. Lower the orbit with Brake (B) or a retrograde burn. Steering, thrust or entering the atmosphere returns coast speed to 1×.</p>
     <p>In an Orbit test flight, choose Systems → Test gravity to compare lift from the same heat. Lift opposes gravity and scales with it. In zero gravity the device still generates electricity.</p>
     <p>The device can recover up to 80% of main engine and reentry heat. Ion drives and RCS are excluded. In Systems, choose Bypass recovery to compare the heat reaching the hull.</p>
     <p>A Thermal Battery stores surplus sunlight, reactor heat and recovered heat. Even with Field off, you can store reentry heat during a glide. In Systems, choose Hold charge to save heat for an eclipse.</p>

@@ -1,10 +1,10 @@
 import { Vector3 } from '../../src/vidgen/data/three/three.core.js';
 import { createFlight, STEP } from './yard-flight.mjs';
-import { EARTH_RADIUS, vehicle, resolveForces } from './yard-engineering.mjs';
+import { vehicle, resolveForces } from './yard-engineering.mjs';
 import { runSystems, stress } from './yard-systems.mjs';
+import { ION_ALTITUDE, ION_RADIUS, ION_MU, ION_SPEED } from './yard-earth.mjs';
 
-export const ION_ALTITUDE = 200000, ION_RADIUS = EARTH_RADIUS + ION_ALTITUDE;
-export const ION_MU = 3.986004418e14, ION_SPEED = Math.sqrt(ION_MU / ION_RADIUS);
+export { ION_ALTITUDE, ION_RADIUS, ION_MU, ION_SPEED };
 export const ION_CIRCUMFERENCE = 2*Math.PI*ION_RADIUS, ION_PERIOD = ION_CIRCUMFERENCE/ION_SPEED;
 const gravity = ION_MU / ION_RADIUS**2;
 const maxStep = 720;

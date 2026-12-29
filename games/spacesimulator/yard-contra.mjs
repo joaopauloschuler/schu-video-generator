@@ -36,10 +36,10 @@ export function contraPerformance({
   const level = Math.min(1,Math.max(0,request));
   // Keep the target steady as the reserve empties so a partial setting
   // cannot cycle between charging and discharging.
-  const targetKW = field==='hover' ? availableKW : supply(reserveRatingKW);
-  const heatDrawKW = Math.min(availableKW,targetKW * level);
+  const targetKW = supply(reserveRatingKW);
+  const heatDrawKW = Math.min(availableKW,(field==='hover' ? availableKW : targetKW) * level);
   return {
-    intakeKW, temperatureK, densityKgM3, ambientKW, availableKW, level, heatDrawKW,
+    intakeKW, temperatureK, densityKgM3, ambientKW, availableKW, targetKW, level, heatDrawKW,
     externalDrawKW: Math.max(Math.min(heatDrawKW,recoveredKW),heatDrawKW - ambientKW),
     outputKW: heatDrawKW * .4, wasteKW: heatDrawKW * .04,
     ...fieldLift(heatDrawKW,massKg,gravity),

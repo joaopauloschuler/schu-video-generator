@@ -3,13 +3,13 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { planet } from 'vidgen/space-bodies';
 import { createShip } from './yard-ship.mjs';
 import { starDome } from './yard-studio.mjs';
-import { flightCamera, VIEWS } from './yard-camera.mjs';
+import { flightCamera, flightViews } from './yard-camera.mjs';
 import { airspace, oceanClouds } from './yard-airspace.mjs';
 import { spacewalk } from './yard-spacewalk.mjs';
 import { separatedStages } from './yard-separation.mjs';
 import { EARTH_DIRECTION, EARTH_RADIUS_RATIO, SUN_DIRECTION } from './yard-solar.mjs';
 
-export { VIEWS };
+export { VIEWS } from './yard-camera.mjs';
 
 function orbitScene(scene,renderer,sun,ascent = false) {
   const sky = starDome();
@@ -109,7 +109,8 @@ export function createFlightScene(renderer,initial) {
   const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(44,1,.08,44000);
   const ship = createShip(initial.blueprint), origin = new THREE.Vector3();
   const visitors = new Map(), stages = stageDisplay(scene);
-  const aim = flightCamera(camera), targetBox = new THREE.Box3();
+  const targetBox = new THREE.Box3(), views = flightViews(initial);
+  let aim = flightCamera(camera), replayAim = flightCamera(camera);
   const sun = new THREE.DirectionalLight(0xffe4bd,3.25);
   sun.position.copy(SUN_DIRECTION);
   const fill = new THREE.DirectionalLight(0x8ccfff,2.22);
@@ -133,15 +134,18 @@ export function createFlightScene(renderer,initial) {
     light.groundColor.setHex(key==='air' ? 0xafa38b : 0x6893db);
     return world;
   }
-  let world = environment(initial.environment);
+  // Site tests keep the same moving horizon through ascent and reentry.
+  const scenery = f => environment(f.site ? 'air' : f.environment);
+  let world = scenery(initial);
   const previousTouch = canvas.style.touchAction, previousCursor = canvas.style.cursor;
   const manual = new THREE.PerspectiveCamera();
-  manual.position.set(1,.65,-1.12).normalize();
+  manual.position.set(0,0,1);
   const controls = new OrbitControls(manual,canvas);
   controls.enablePan = false;
-  controls.enabled = false;
-  controls.minDistance = .35;
-  controls.maxDistance = 6;
+  controls.minDistance = .25;
+  controls.maxDistance = 3;
+  controls.minPolarAngle = .02;
+  controls.maxPolarAngle = Math.PI-.02;
   const pick = shipPicker(canvas,camera,ship);
   let view = 'chase', suit, selected, closed = false;
   const visible = new Set();
@@ -167,7 +171,8 @@ export function createFlightScene(renderer,initial) {
     }
   }
   function draw(f=initial,input={},nearby=[],options={}) {
-    if (closed) return;
+    const name = options.view ?? view;
+    if (closed || name==='map') return;
     const {width,height} = viewport(renderer,options.output);
     if (!width || !height) return;
     origin.fromArray(f.position);
@@ -175,7 +180,12 @@ export function createFlightScene(renderer,initial) {
     ship.object.position.setScalar(0);
     company(nearby,f);
     stages.update(f,origin);
-    aim(f,options.view ?? view,width,height,{...options,orbit:manual.position,nearby,targetBox});
+    const look = options.output && name!==view ? {} : {
+      yaw:controls.getAzimuthalAngle(), pitch:Math.PI/2-controls.getPolarAngle(),
+      zoom:1/controls.getDistance(),
+    };
+    const frame = options.output ? replayAim : aim;
+    frame(f,name,width,height,{...options,...look,nearby,targetBox});
     if (f.eva && !suit) {
       suit = spacewalk();
       scene.add(suit.rig);
@@ -185,7 +195,8 @@ export function createFlightScene(renderer,initial) {
       if (f.eva) suit.update(f,input,ship,camera,options.output ? options.selected : selected);
     }
     sun.intensity = f.sun?.eclipse ? 0 : 3.25;
-    world = environment(f.environment);
+    world = scenery(f);
+    if (f.altitudeGravity && f.position[1]>=58000) scene.fog = null;
     world.update(f,camera);
     if (options.output) renderClean();
     else renderer.render(scene,camera);
@@ -201,16 +212,20 @@ export function createFlightScene(renderer,initial) {
     }
   }
   return {
-    scene, camera, renderer, controls, ship, visitors, origin, targetBox, pick, draw, renderClean,
+    scene, camera, renderer, controls, ship, visitors, origin, targetBox, views, draw, renderClean,
+    pick(x,y) { return view==='map' ? null : pick(x,y); },
     separate:stages.separate,
     get view() { return view; },
     get earth() { return world.earth; },
     select(id) { selected=id; ship.select(id); },
     setView(name) {
-      if (!VIEWS.includes(name)) throw new Error('Choose a flight camera.');
+      if (!views.includes(name)) throw new Error('Choose a flight camera.');
       view = name;
-      controls.enabled = name==='orbit';
+      controls.enabled = name!=='map';
+      controls.reset();
+      aim = flightCamera(camera);
     },
+    resetReplay() { replayAim = flightCamera(camera); },
     zoom(scale) {
       manual.position.multiplyScalar(1/scale);
       controls.update();
