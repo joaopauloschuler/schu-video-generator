@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { PITCH, sockets } from './yard-blueprint.mjs';
-import { bounds, frameCamera, placeBlock } from './yard-spatial.mjs';
+import { bounds, frameCamera, placeBlock, sectionBounds } from './yard-spatial.mjs';
 import { createStudio } from './yard-studio.mjs';
 import { createShip } from './yard-ship.mjs';
 export { canInspect } from './yard-rooms.mjs';
@@ -68,13 +68,15 @@ export function createHangar(canvas, initial, options = {}) {
   controls.rotateSpeed = .79;
   const studio = createStudio(scene), ship = createShip(initial);
   const field = socketField(), {group:guide,marker,arrow} = balanceGuide();
-  const ghostRoot = new THREE.Group();
+  const ghostRoot = new THREE.Group(), highlights = new THREE.Group();
+  const highlight = ship.marker.material.clone();
+  highlight.color.setHex(0x73f3df);
   const preview = new THREE.MeshBasicMaterial({transparent:true,depthWrite:false,opacity:.36});
-  scene.add(ship.object,field,guide,ghostRoot);
+  scene.add(ship.object,field,guide,ghostRoot,highlights);
 
   let blueprint = initial, box = bounds(initial), active = true, placing = false, inspected = null;
   let demo, animation;
-  let width, height, saved, hints = [], ghostType, fitted = true;
+  let width, height, saved, hints = [], lifted, fitted = true;
   const target = controls.target;
   const mouse = new THREE.Vector2(), ray = new THREE.Raycaster(), point = new THREE.Vector3();
 
@@ -101,6 +103,7 @@ export function createHangar(canvas, initial, options = {}) {
       const hull = blueprint.parts.map(part => bounds({parts:[part]}));
       if (placing) {
         for (const hint of hints) hull.push(bounds({parts:[{at:hint.at,scale:.48}]}));
+        if (lifted) hull.push(...sectionBounds(lifted));
       }
       frameCamera(camera,target,box,undefined,hull);
     }
@@ -121,7 +124,7 @@ export function createHangar(canvas, initial, options = {}) {
   function targets() {
     hints = [];
     const seen = new Set(), positions = [];
-    for (const socket of sockets(blueprint)) {
+    for (const socket of lifted?.sockets ?? sockets(blueprint)) {
       const key = socket.at.join();
       if (seen.has(key)) continue;
       seen.add(key);
@@ -157,22 +160,47 @@ export function createHangar(canvas, initial, options = {}) {
     while (node && !node.userData.partId) node = node.parent;
     return node ? {id:node.userData.partId} : null;
   }
-  function ghost(part, valid=true) {
-    if (!part && !ghostRoot.visible) return;
-    ghostRoot.visible = !!part;
-    if (part) {
-      if (part.type!==ghostType) {
-        ghostType = part.type;
+  function select(id, section) {
+    ship.select(id);
+    highlights.clear();
+    for (const part of section?.parts ?? []) {
+      if (part.id === id) continue;
+      const marker = ship.marker.clone();
+      marker.material = highlight;
+      marker.position.fromArray(part.at).multiplyScalar(PITCH);
+      marker.scale.setScalar(.882*part.scale);
+      highlights.add(marker);
+    }
+    draw();
+  }
+  function ghost(value, valid=true) {
+    if (!value && !ghostRoot.visible) return;
+    ghostRoot.visible = !!value;
+    if (value) {
+      const parts = Array.isArray(value) ? value : [value];
+      if (parts.length !== ghostRoot.children.length ||
+          parts.some((p,i) => ghostRoot.children[i].name !== p.type)) {
         ghostRoot.clear();
-        const shape = ship.preview(ghostType);
-        shape.traverse(mesh => {
-          if (mesh.isMesh) mesh.material = preview;
-        });
-        ghostRoot.add(shape);
+        for (const part of parts) {
+          const group = new THREE.Group(), shape = ship.preview(part.type);
+          group.name = part.type;
+          group.add(shape);
+          ghostRoot.add(group);
+          shape.traverse(mesh => {
+            if (mesh.isMesh) mesh.material = preview;
+          });
+        }
       }
       preview.color.setHex(valid?0x67ffe3:0xff674b);
-      ship.fitPanel(ghostRoot.children[0],part);
-      placeBlock(ghostRoot,part);
+      parts.forEach((part,i) => {
+        const group = placeBlock(ghostRoot.children[i],part);
+        ship.fitPanel(group.children[0],part);
+        if (lifted && part.id === lifted.id) {
+          ship.marker.visible = true;
+          ship.marker.position.copy(group.position);
+          ship.marker.scale.setScalar(.882*part.scale);
+        }
+      });
     }
     draw();
   }
@@ -224,7 +252,7 @@ export function createHangar(canvas, initial, options = {}) {
     draw();
   }
   function clean(render) {
-    const restore = [ship.marker,field,guide,ghostRoot].filter(o => o.visible);
+    const restore = [ship.marker,field,guide,ghostRoot,highlights].filter(o => o.visible);
     try {
       for (const o of restore) o.visible = false;
       return render();
@@ -264,7 +292,7 @@ export function createHangar(canvas, initial, options = {}) {
   controls.addEventListener('change',() => {
     if (navigating) {
       fitted = false;
-      ghostRoot.visible = false;
+      if (!lifted) ghostRoot.visible = false;
     }
     draw();
   });
@@ -275,7 +303,7 @@ export function createHangar(canvas, initial, options = {}) {
   resize();
   return {
     renderer, camera, scene, controls, ship, setBlueprint, frame, draw, inspect, pick, ghost, overlay, snapshot, turntable,
-    select(id) { ship.select(id); draw(); },
+    select,
     focus(id) {
       const part = ship.parts.get(id);
       if (!part) return;
@@ -291,9 +319,10 @@ export function createHangar(canvas, initial, options = {}) {
       refresh();
     },
     turn(radians) { fitted = false; controls.rotateLeft(radians); },
-    placement(enabled) {
-      if (placing===enabled) return;
+    placement(enabled, section) {
+      if (placing===enabled && lifted===section) return;
       placing = enabled;
+      lifted = section;
       if (enabled) targets();
       field.visible = enabled && !inspected;
       if (!enabled) ghostRoot.visible = false;
@@ -310,6 +339,8 @@ export function createHangar(canvas, initial, options = {}) {
       observer.disconnect();
       controls.dispose();
       ship.dispose();
+      highlights.clear();
+      highlight.dispose();
       ghostRoot.clear();
       preview.dispose();
       disposeTree(scene);

@@ -47,11 +47,18 @@ export function rotated(part, axis, turns = 1) {
   return [...rotations.get(basis.join())];
 }
 
+/** Apply the same ship-axis turn to an already oriented block. */
+export function composed(part, turn) {
+  if (turn.rotation.every(n => n === 0)) return part.rotation;
+  const basis = [forward(part), orient(part, FACES[1])].map(vector => orient(turn, vector));
+  return [...rotations.get(basis.join())];
+}
+
 function neighbor(at, direction) {
   return at.map((n, i) => n + direction[i]);
 }
 
-function reserved(part) {
+export function reserved(part) {
   const face = CATALOG[part.type].clearance;
   return face && neighbor(part.at, orient(part, CLEARANCE[face])).join();
 }

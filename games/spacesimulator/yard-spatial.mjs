@@ -26,6 +26,12 @@ export function bounds({ parts }) {
   return box;
 }
 
+/** Frame the rotated section at every candidate pivot so hovering keeps sockets still. */
+export function sectionBounds({ offsets, pivot, sockets }) {
+  const box = bounds({ parts:offsets }), shift = new Vector3();
+  return [pivot,...sockets].map(({ at }) => box.clone().translate(shift.fromArray(at).multiplyScalar(PITCH)));
+}
+
 /** Solve the four perspective planes, omitting empty corners on sparse hulls. */
 export function frameCamera(camera, target, box, direction = new Vector3(1,.7,-1.2), hull = [box]) {
   const back = direction.clone().normalize();

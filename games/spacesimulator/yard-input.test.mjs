@@ -51,6 +51,26 @@ test('Save commits the typed name first and Undo respects text editing', t => {
   assert.deepEqual(calls,['rename','save','undo']);
 });
 
+test('section taps adjust the group before lift and keyboard controls work in the socket list', t => {
+  const catalog = new EventTarget(), hangar = {}, calls = [];
+  const page = mount(t,{ catalog, hangar });
+  const draft = { section:{ lifted:false }, placing:'section', part:{} };
+  const h = { controls:new EventTarget(), pick:() => ({id:'p5'}) };
+  bindPointers({ h, active:() => true, draft, select:id => calls.push(id) });
+  const tap = { pointerId:1, isPrimary:true, button:0, clientX:2, clientY:4 };
+  hangar.onpointerdown(tap);
+  hangar.onpointerup(tap);
+  draft.section.lifted = true;
+  bindKeys({ active:() => true, draft, target:() => [0,1,1],
+    rotate:(axis,n) => calls.push([axis,n]), commit:at => calls.push(at), cancel:() => calls.push('cancel') });
+  for (const key of ['X','Enter','Escape']) {
+    const event = new Event('keydown',{ cancelable:true });
+    Object.defineProperty(event,'target',{value:{closest:query => query === 'select'}});
+    page.dispatchEvent(Object.assign(event,{ key, shiftKey:key === 'X' }));
+  }
+  assert.deepEqual(calls,['p5',['x',-1],[0,1,1],'cancel']);
+});
+
 test('flight arrows look while flying or paused, leaving widgets, mission commands and taps intact', t => {
   const canvas = new EventTarget(), pad = {append() {}}, picked = [], views = [];
   let cuts = 0;

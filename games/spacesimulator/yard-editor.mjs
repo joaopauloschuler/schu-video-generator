@@ -46,40 +46,76 @@ export function createWorkbench() {
     if (balance) h.overlay(data);
   }
 
-  function preview(at) {
-    if (!at && !target || at && at.join() === target?.join()) return;
+  function preview(at, force = false) {
+    if (!force && (!at && !target || at && at.join() === target?.join())) return;
     target = at;
     el('socket').value = at?.join() || '';
     el('place').disabled = !at;
-    if (!at) {
+    const lifted = draft.section?.lifted;
+    if (!at && !lifted) {
       h.ghost(null);
       report();
       return notice('');
     }
-    const result = draft.preview(at,symmetry);
+    const result = draft.preview(at ?? draft.selected.at,symmetry);
     h.ghost(result.part,!result.error);
     report(result.report);
+    if (lifted && result.error) el('place').disabled = true;
+    if (!at) return notice('');
     if (result.error) return notice(result.error,true,0);
     const r = result.report;
     const state = r.errors[0] || r.warnings[0] || 'Ready';
     notice('XYZ '+at.join(' ')+ ' · '+number(r.massKg)+' kg · '+number(r.cost)+' cr · '+state, !!r.errors.length,0);
   }
 
+  function sectionAction() {
+    el('toggleSection').textContent = draft.section.ids.includes(el('sectionBlock').value) ? 'Remove' : 'Include';
+  }
+
+  function showSection(group) {
+    const { parts, choices, ids, lifted } = group;
+    el('sectionCount').textContent = parts.length+(parts.length === 1 ? ' block' : ' blocks')+
+      (lifted ? ' lifted · Pivot '+group.id : ' selected');
+    const hint = !lifted ? 'Tap neighbours to include or remove them. The amber block is the pivot.' :
+      group.sockets.length ? 'Tap a cyan + or choose a cell for the pivot.' : 'No free fit. Rotate or change the pivot.';
+    el('sectionHint').textContent = hint+' Symmetry paused.';
+    el('liftSection').hidden = lifted;
+    el('sectionChoices').hidden = lifted || !choices.length;
+    if (!lifted) {
+      const list = el('sectionBlock'), previous = list.value;
+      list.replaceChildren(...choices.map(p => new Option(
+        (ids.includes(p.id) ? '✓ ' : '+ ')+CATALOG[p.type].name+' · '+p.id,p.id)));
+      if (choices.some(p => p.id === previous)) list.value = previous;
+      sectionAction();
+    }
+  }
+
   function populateEdit(part) {
-    const { bp, placing } = draft;
-    el('installed').replaceChildren(...bp.parts.map(block =>
+    const { bp, placing, section } = draft;
+    const choosing = section && !section.lifted;
+    el('edit').classList.toggle('moving',!!section);
+    el('installed').replaceChildren(...(section?.parts ?? bp.parts).map(block =>
       new Option(CATALOG[block.type].name+' · '+block.id,block.id)));
     el('installed').value = part.id ?? '';
-    el('installed').hidden = placing === 'add';
+    el('installed').setAttribute('aria-label',choosing ? 'Section pivot' : 'Select installed part');
+    el('installed').hidden = placing === 'add' || !!section?.lifted;
     el('cancel').hidden = !!placing;
+    el('pivotLabel').hidden = !choosing;
+    el('sectionTool').hidden = el('adjustSection').hidden = !section;
+    el('stop').hidden = !placing;
+    el('stop').textContent = section ? 'Cancel section move' : 'Cancel placement';
+    el('moveSection').hidden = !!placing;
+    el('partInfo').hidden = !!section;
+    el('editFields').hidden = !!choosing;
     el('look').hidden = el('modify').hidden = !!placing;
-    el('placement').hidden = !placing;
-    showPart(part,bp.root);
-    if (placing) {
-      const keys = new Set(sockets(bp).map(s => s.at.join()));
+    el('placement').hidden = !placing || !!choosing;
+    if (section) showSection(section);
+    else showPart(part,bp.root);
+    if (placing && !choosing) {
+      const keys = new Set((section?.sockets ?? sockets(bp)).map(s => s.at.join()));
       el('socket').replaceChildren(new Option('Choose cell',''),...[...keys].map(key => new Option(key.replaceAll(',','  '),key)));
       el('place').disabled = true;
-      el('place').textContent = placing === 'move' ? 'Move' : 'Place';
+      el('place').textContent = section ? 'Attach' : placing === 'move' ? 'Move' : 'Place';
     }
     label(el('inspect'),inspecting ? 'Return' : canInspect(part.type) ? 'Inside' : 'Inspect');
     el('focus').disabled = inspecting;
@@ -90,26 +126,28 @@ export function createWorkbench() {
     axes.forEach((button,i) => {
       const axis = button.dataset.axis.toUpperCase();
       button.title = 'Rotate around '+axis+' (Shift to reverse)';
-      label(button,axis+' '+part.rotation[i]+'°');
+      label(button,axis+' '+(section?.rotation ?? part.rotation)[i]+'°');
     });
   }
 
   function render() {
-    const { bp, part, placing } = draft;
-    preview(null);
-    if (bp !== drawn) {
-      h.setBlueprint(bp);
-      drawn = bp;
+    const { bp, part, placing, section } = draft;
+    const lifted = section?.lifted ? section : undefined;
+    const visible = lifted?.remainder ?? bp;
+    if (visible !== drawn) {
+      h.setBlueprint(visible);
+      drawn = visible;
     }
-    h.placement(!!placing);
-    h.select(draft.selected?.id ?? null);
-    report();
+    h.placement(!!placing && (!section || !!lifted),lifted);
+    h.select(draft.selected?.id ?? null,lifted ? null : section);
     el('legend').hidden = inspecting || !balance;
     el('count').textContent = bp.parts.length;
     el('undo').disabled = !draft.canUndo;
     el('redo').disabled = !draft.canRedo;
     el('balance').disabled = inspecting;
-    el('symmetry').disabled = inspecting;
+    el('symmetry').disabled = inspecting || !!section;
+    pressed('symmetry',symmetry && !section);
+    el('yardCinema').disabled = !!lifted;
     el('mode').value = draft.options.mode;
     el('environment').value = draft.options.environment;
     el('checkEnvironment').textContent = draft.options.environment==='air' ? 'Air checks' : 'Orbit checks';
@@ -122,9 +160,11 @@ export function createWorkbench() {
     label(el('interior'),inspecting ? 'Back to ship' : placing ? 'Cancel' : view);
     el('interior').title = inspecting || placing ? 'Return to ship (Esc)' : 'Inspect '+CATALOG[inside.type].name+' (I)';
     el('hint').textContent = inspecting ? CATALOG[inside.type].name :
+      section && !lifted ? 'Tap to adjust section' :
       placing ? 'Tap a cyan + to attach' : 'Drag to orbit · Tap a part to edit';
     canvas.classList.toggle('placing',!!placing);
     if (part) populateEdit(part);
+    preview(null,true);
     shelf.sync();
   }
 
@@ -141,11 +181,24 @@ export function createWorkbench() {
   }
 
   function select(id) {
+    if (draft.section) return editSection(() => draft.toggleSection(id));
     leaveInterior();
     draft.select(id);
     sheet('edit');
     render();
     el('edit').scrollTop = 0;
+  }
+
+  function editSection(action) {
+    try {
+      action();
+      leaveInterior();
+      sheet('edit');
+      render();
+      el('edit').scrollTop = 0;
+    } catch (error) {
+      notice(error.message,true);
+    }
   }
 
   function cancel() {
@@ -191,9 +244,10 @@ export function createWorkbench() {
 
   function commit(at) {
     try {
+      const section = draft.section;
       draft.place(at,symmetry);
       select(draft.selected.id);
-      notice(CATALOG[draft.part.type].name+' attached');
+      notice(section ? 'Section attached' : CATALOG[draft.part.type].name+' attached');
     } catch (error) {
       sheet('edit');
       notice(error.message,true);
@@ -222,7 +276,13 @@ export function createWorkbench() {
       sheet(key);
     }
   };
-  el('installed').onchange = event => select(event.target.value);
+  el('installed').onchange = event => draft.section ?
+    editSection(() => draft.pivot(event.target.value)) : select(event.target.value);
+  el('moveSection').onclick = () => editSection(() => draft.moveSection());
+  el('sectionBlock').onchange = sectionAction;
+  el('toggleSection').onclick = () => select(el('sectionBlock').value);
+  el('liftSection').onclick = () => editSection(() => draft.liftSection());
+  el('adjustSection').onclick = () => editSection(() => draft.adjustSection());
   el('cancel').onclick = el('stop').onclick = cancel;
   el('move').onclick = () => {
     leaveInterior();
