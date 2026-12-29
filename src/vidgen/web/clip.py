@@ -28,7 +28,7 @@ from vidgen.web.music import helper_digest, payload_digest
 from vidgen.web.flights import helper_digest as flight_helper_digest
 from vidgen.web.orbits import helper_digest as orbit_helper_digest
 from vidgen.web.page import WebPage, engine_id, layout_digest
-from vidgen.web.split import JoinCheck, PartsState, is_split, part_path, part_ranges, remove_parts, run_parts
+from vidgen.web.split import JoinCheck, PartsState, is_split, part_path, part_ranges, remove_parts, run_parts, settled_picture
 
 log = logging.getLogger("vidgen.web")
 #: Version of a clip's inputs (2: the theme, ``data``, beats and the files the page loaded; 3:
@@ -203,10 +203,13 @@ def make_web_clip(root: Path, folder: Path, scene_id: str, params: Any, *, size:
                 shared.append(FrameProgress(frames, ready_seconds=time.monotonic() - opened, browsers=len(parts)))
             else:
                 state.check()
-                before = page.frame(part[0] - 1)
+                try:
+                    page.frame(part[0] - 1)
+                except VidgenError as exc:
+                    raise VidgenError(f"{exc} (split: true drew this frame without the frames before it)") from None
                 check_depth(page)
-                joins.drawn(part[0] - 1, before)
-            progress, png = shared[0], b""
+                joins.drawn(part[0] - 1, settled_picture(page, part[0] - 1))
+            progress = shared[0]
             with FramesClipWriter(part_clips[k], fps, size, page.pixels, alpha=True, intermediate=intermediate) as writer:
                 for n in part:
                     state.check()
@@ -224,7 +227,7 @@ def make_web_clip(root: Path, folder: Path, scene_id: str, params: Any, *, size:
                     if n == 0:
                         state.warmed_up()   # its baked maps are kept now, and an error of the page came once
             if k + 1 < len(parts):
-                joins.drawn(part[-1], page.pixels(png))
+                joins.drawn(part[-1], settled_picture(page, part[-1]))
 
     remove_parts(clip)
     if len(parts) == 1:

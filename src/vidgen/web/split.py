@@ -17,10 +17,10 @@ from vidgen.errors import VidgenError
 
 #: A browser draws at least this many frames: loading the page costs as much as many frames.
 MIN_PART_FRAMES = 40
-#: Two screenshots of one page state may differ a little (Chromium's compositor moves CSS
-#: animations between them: up to 25 levels at a few edge pixels). A frame counts as another one
-#: when a pixel differs by more than this many levels, or all of them by more than MEAN_LEVELS on average.
-PIXEL_LEVELS = 32
+#: Two browsers may draw one page state a little differently (up to 6 levels in a few pixels at a
+#: device scale other than 1). A frame counts as another one when a pixel differs by more than this
+#: many levels, or all of them by more than MEAN_LEVELS on average.
+PIXEL_LEVELS = 8
 MEAN_LEVELS = 0.5
 
 
@@ -65,6 +65,13 @@ def is_other_picture(a: np.ndarray, b: np.ndarray) -> bool:
     return bool(levels.max() > PIXEL_LEVELS or levels.mean() > MEAN_LEVELS)
 
 
+def settled_picture(page: Any, n: int) -> np.ndarray:
+    """The pixels of ``page``, a :class:`~vidgen.web.page.WebPage` whose frame ``n`` had a screenshot,
+    from another screenshot: in the first one after a step, Chromium's compositor may still have moving
+    CSS animations a little beside their place (up to 67 levels at their edges)."""
+    return page.pixels(page.screenshot(n))
+
+
 class JoinCheck:
     """The frame before each join, drawn by the browser that came to it frame by frame and by the
     next one, which went straight to it: :meth:`drawn` refuses the page when they differ."""
@@ -75,7 +82,7 @@ class JoinCheck:
         self._waiting: dict[int, np.ndarray] = {}
 
     def drawn(self, n: int, pixels: np.ndarray) -> None:
-        """One of the two pictures of frame ``n``."""
+        """One of the two pictures of frame ``n`` (settled: :func:`settled_picture`)."""
         with self._lock:
             other = self._waiting.pop(n, None)
             if other is None:
@@ -152,4 +159,4 @@ def run_parts(draw: Callable[[int, PartsState], None], count: int) -> None:
 
 
 __all__ = ["JoinCheck", "MIN_PART_FRAMES", "PartsState", "PartsStopped", "is_other_picture", "is_split", "part_path", "part_ranges",
-           "remove_parts", "run_parts"]
+           "remove_parts", "run_parts", "settled_picture"]

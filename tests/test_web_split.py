@@ -50,8 +50,8 @@ def test_the_frames_are_shared_out() -> None:
 def test_two_pictures_differ_by_what_can_be_seen() -> None:
     picture = np.full((20, 20, 4), 200, np.uint8)
     noisy, moved, darker, clear = (picture.copy() for _ in range(4))
-    noisy[3, 3:6, 3] -= 25
-    moved[3, 3, :3] = 0
+    noisy[3, 3:6, 3] -= 6
+    moved[3, 3, :3] -= 12
     darker[..., :3] -= 2
     assert not is_other_picture(picture, picture.copy()) and not is_other_picture(picture, noisy)
     assert is_other_picture(picture, moved) and is_other_picture(picture, darker)
@@ -124,8 +124,9 @@ def test_joined_parts_are_the_clip_written_in_one_go(tmp_path: Path, intermediat
             assert np.abs(a.astype(int) - b).mean() < 2
 
 
-def _painter(log: list[str], picture: Callable[[int, int], int], fail_at: int | None = None) -> type:
-    """A WebPage stand-in painting ``picture(frame, frames it drew before)``."""
+def _painter(log: list[str], picture: Callable[[int, int], int], fail_at: int | None = None, unsettled: int = 0) -> type:
+    """A WebPage stand-in painting ``picture(frame, frames it drew before)``; the first screenshot
+    after its first step is ``unsettled`` levels brighter."""
 
     class Page:
         def __init__(self, root: Path, *_: Any, **__: Any) -> None:
@@ -143,11 +144,12 @@ def _painter(log: list[str], picture: Callable[[int, int], int], fail_at: int | 
         def advance(self, n: int) -> None:
             if n == fail_at:
                 raise VidgenError(f"JavaScript error at {n}")
-            self.level, self.count = picture(n, self.count), self.count + 1
+            self.level, self.count, self.shots = picture(n, self.count), self.count + 1, 0
             self.loaded[f"{n // 60}.png"] = None
 
         def screenshot(self, n: int) -> bytes:
-            return bytes([self.level])
+            self.shots += 1
+            return bytes([self.level + (unsettled if self.count == self.shots == 1 else 0)])
 
         def pixels(self, png: bytes) -> np.ndarray:
             return np.full((16, 16, 4), png[0], np.uint8)
@@ -168,9 +170,9 @@ def draw(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Callable[..., tuple
     (tmp_path / "p.html").write_text("<p>", encoding="utf-8")
 
     def make(params: dict[str, Any], browsers: int = 1, picture: Callable[[int, int], int] = lambda n, _: n + 20, fail_at: int | None = None,
-             folder: str = "web") -> tuple[Path, list[str]]:
+             folder: str = "web", unsettled: int = 0) -> tuple[Path, list[str]]:
         log: list[str] = []
-        monkeypatch.setattr(web_clip, "WebPage", _painter(log, picture, fail_at))
+        monkeypatch.setattr(web_clip, "WebPage", _painter(log, picture, fail_at, unsettled))
         return web_clip.make_web_clip(tmp_path, tmp_path / folder, "p", params, size=SIZE, fps=5, frames=130, layout_frames=[3, 100],
                                       browsers=browsers), log
 
@@ -212,9 +214,15 @@ def test_a_page_that_keeps_state_is_refused_and_leaves_nothing(draw: Any, tmp_pa
     assert list(left.parent.iterdir()) == [kept]
 
 
+def test_the_join_check_waits_for_a_settled_picture(draw: Any) -> None:
+    assert len(draw(SPLIT, browsers=3, unsettled=60)[1]) == 6
+
+
 def test_an_error_of_one_browser_is_the_renders_error(draw: Any, tmp_path: Path) -> None:
-    with pytest.raises(VidgenError, match="JavaScript error at 70"):
+    with pytest.raises(VidgenError, match="JavaScript error at 70$"):
         draw(SPLIT, browsers=3, fail_at=70)
+    with pytest.raises(VidgenError, match=r"JavaScript error at 85( \(split: true drew this frame without the frames before it\))?$"):
+        draw(SPLIT, browsers=3, fail_at=85)
     assert list((tmp_path / "web").iterdir()) == []
 
 
