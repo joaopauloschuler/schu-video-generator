@@ -98,6 +98,39 @@ export function frame(t, ctx) {
 `clamp(x, a = 0, b = 1)` limits; `rng(seed)` makes a function that gives the next number in [0, 1):
 use it in `load`, and `hash` in `frame`. (The animation library Motion is another module, `"motion"`.)
 
+**Poses over time: `track`, `ring`, `kick`.** `track(keys)` makes a function of time from
+`[time, value, ease]` keys: each value is reached at its time, with its own ease (`line`, `smooth`, the
+default, `smoother`, `in`, `out`, `pop`, `cut`). A value is a number, a list or an object; text switches at
+its time. Make a constant track once, outside `frame`. `ring(from, to, t, hz)` is a shake that
+dies away, starting at 0; `kick` starts at 1.
+
+**One list of times for the page and a script.** Keep the film's moments in a JSON file beside the script
+and import it; a page's `<script type="module">` can too. An edit of the file draws the scene again.
+
+```json
+{"open": 0.2, "bell": 0.5}
+```
+
+```js
+// extensions/bell.js, beside extensions/cues.json (above)
+import cues from "./cues.json" with {type: "json"};
+import {track, ring, kick} from "vidgen/motion";
+const pose = track([[0, {y: 20, lids: [0, 0]}], [cues.open, {y: 30, lids: [1, 1]}, "pop"], [cues.bell, {y: 26, lids: [1, 0]}, "in"]]);
+export function frame(t, ctx) {
+  const g = ctx.canvas.getContext("2d"), u = ctx.width / 100, {y, lids} = pose(t);
+  const swing = 6 * ring(cues.bell, cues.bell + 1.5, t, 3);        // the bell swings for 1.5 s
+  const flash = Math.max(0, kick(cues.bell, cues.bell + 0.3, t));  // bright at the stroke
+  g.clearRect(0, 0, ctx.width, ctx.height);
+  g.fillStyle = ctx.theme.colors.primary;
+  lids.forEach((lid, i) => g.fillRect((44 + 8 * i) * u, y * u, 4 * u, (0.5 + 3 * lid) * u));
+  g.globalAlpha = 0.5 + 0.5 * flash;
+  g.fillRect((48 + swing) * u, 40 * u, 4 * u, 4 * u);
+}
+```
+
+The script that makes the sound (`vidgen guide audio`) reads the same file:
+`json.loads(Path("extensions/cues.json").read_text(encoding="utf-8"))`.
+
 **Time belongs to vidgen.** Write ordinary web code: CSS animations and transitions, the Web
 Animations API (`element.animate`), SVG `<animate>`, `requestAnimationFrame` loops, `setTimeout`
 and `setInterval`, `Date.now()`, `performance.now()` and a `<video>` all follow the video's time,
@@ -106,7 +139,7 @@ seeded from the scene id, so every render gives the same frames. A loop that add
 `requestAnimationFrame` works; a picture computed from `t` alone is simpler to get right. Not
 controlled (avoid them, or drive them from `frame`): `<audio>` (the scene has no sound of its
 own), animated GIF / WebP, web workers, iframes, `XMLHttpRequest` and dynamic `import()` (not
-waited for: load data with `await fetch("data.json")` in `load`; a relative path is relative to
+waited for: import a JSON file as below, or `await fetch("data.json")` in `load`; a relative path is relative to
 the page, or to the script of a `script:`), and `ResizeObserver` /
 `IntersectionObserver` callbacks. Ordinary timer, `requestAnimationFrame`, CSS and Web Animations
 code was measured frame-exact. anime.js, Motion, D3, Chart.js and lottie-web ship with vidgen and

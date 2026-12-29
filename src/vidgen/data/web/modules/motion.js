@@ -20,6 +20,57 @@ export const pop = (u) => (u <= 0 ? 0 : u >= 1 ? 1 : 1 + 2.7 * (u - 1) ** 3 + 1.
 /** Up and down again: 0 at a, 1 halfway, 0 at b (half a sine), 0 outside. */
 export const hump = (a, b, x) => { const u = ramp(a, b, x); return u > 0 && u < 1 ? Math.sin(Math.PI * u) : 0; };
 
+// How much of a blow at a is left at t: 1 at a, 0 from b.
+const dying = (a, b, t) => (t < a || t >= b ? 0 : (1 - (t - a) / (b - a)) ** 2);
+/** A shake that dies away: starts at 0 at a, swings hz times a second between -1 and 1, still from b on. */
+export const ring = (a, b, t, hz = 5) => dying(a, b, t) * Math.sin(2 * Math.PI * hz * (t - a));
+/** A blow that dies away: as ring, but starts at 1 at a. */
+export const kick = (a, b, t, hz = 5) => dying(a, b, t) * Math.cos(2 * Math.PI * hz * (t - a));
+
+const EASES = {line: (u) => u, smooth: (u) => smooth(0, 1, u), smoother: (u) => smoother(0, 1, u), in: (u) => u ** 3, out: (u) => 1 - (1 - u) ** 3, pop, cut: () => 0};
+const isMapping = (v) => v !== null && typeof v === "object" && [Object.prototype, null].includes(Object.getPrototypeOf(v));
+const kindOf = (v) => (typeof v === "number" ? "a number" : Array.isArray(v) ? "a list" : isMapping(v) ? "an object" : null);
+/** Why the values a and b cannot be mixed, or null. */
+function mismatch(a, b) {
+  const kind = kindOf(a), other = kindOf(b);
+  if ([a, b].some((v) => typeof v === "number" && !Number.isFinite(v))) return "a value is not a finite number";
+  if (!kind || !other) return null;                       // the value switches
+  if (kind !== other) return `${kind} cannot move to ${other}`;
+  if (kind === "a number") return null;
+  const names = Object.keys(a), others = Object.keys(b);
+  if (kind === "a list" && a.length !== b.length) return `a list of ${a.length} cannot move to a list of ${b.length}`;
+  if (names.length !== others.length || !names.every((n) => Object.hasOwn(b, n))) return `an object with ${names} cannot move to one with ${others}`;
+  return names.map((n) => mismatch(a[n], b[n])).find(Boolean) ?? null;
+}
+/** Between a and b at u: numbers mixed, lists and plain objects item by item (always a new one), anything else still a. */
+function between(a, b, u) {
+  if (Array.isArray(a) && Array.isArray(b)) return a.map((v, i) => between(v, b[i], u));
+  if (isMapping(a) && isMapping(b)) return Object.fromEntries(Object.keys(a).map((n) => [n, between(a[n], b[n], u)]));
+  if (typeof a !== "number" || typeof b !== "number") return a;
+  const y = mix(a, b, u);
+  return u > 1 ? y : clamp(y, Math.min(a, b), Math.max(a, b));   // rounding, as in curve; only pop goes beyond
+}
+/** A function of t through `keys` ([[time, value, ease], ...]): each value is reached at its time,
+ * from the one before, with its own ease (default "smooth"); the first and last are held outside.
+ * Two keys at one time are a jump. */
+export function track(keys) {
+  if (!Array.isArray(keys) || !keys.length) throw new Error("vidgen/motion: track: give one or more [time, value, ease] keys: track(keys)(t)");
+  keys.forEach((key, i) => {
+    const fail = (what) => new Error(`vidgen/motion: track: key ${i + 1}${Array.isArray(key) ? ` (at ${key[0]})` : ""}: ${what}`);
+    if (!Array.isArray(key) || key.length < 2 || key.length > 3 || !Number.isFinite(key[0])) throw fail("give [time, value] or [time, value, ease]");
+    if (!Object.hasOwn(EASES, key[2] ?? "smooth")) throw fail(`unknown ease ${JSON.stringify(key[2])}; use ${Object.keys(EASES).join(", ")}`);
+    const before = keys[Math.max(0, i - 1)], problem = mismatch(before[1], key[1]);
+    if (key[0] < before[0]) throw fail(`times must not go back, but ${key[0]} comes after ${before[0]}`);
+    if (problem) throw fail(problem);
+  });
+  return (t) => {
+    let i = 0;
+    while (i < keys.length && t >= keys[i][0]) i++;          // keys[i] is the next one to reach
+    const from = keys[Math.max(0, i - 1)], to = keys[Math.min(i, keys.length - 1)];
+    return from === to ? between(from[1], from[1], 0) : between(from[1], to[1], EASES[to[2] ?? "smooth"](ramp(from[0], to[0], t)));
+  };
+}
+
 /** A function of x through every one of `points` ([[x, y], ...], x increasing): smooth, and never
  * beyond the two points it is between (monotone cubic); the first and last y are held outside. */
 export function curve(points) {

@@ -25,7 +25,9 @@ scenes:
 - **Bigger type** comes automatically: the `auto` type scale is `large` in portrait. Keep
   texts even shorter than in 16:9 (labels of 1–2 words).
 - **Upload limits**: `render: {max_mb: 16}` makes the file fit, `render: {crf: 25}` makes it smaller
-  at a set quality (`vidgen guide outputs`).
+  at a set quality (`vidgen guide outputs`). The MP4 in `output/` is ready to upload: it starts playing before
+  it is all loaded (faststart) and its colours are tagged, so it needs no `ffmpeg` command.
+- **Time at the end**: give the last beat a `pause: 1.5`, or the scene a `duration:`; do not add a tail to the MP4.
 - **Pictures of your own** (a `web` scene): move them with `vidgen/motion` (`vidgen guide web`).
 - **Faster cuts**: 30–60 s in total, beats of 6–10 words, a new scene every 5–10 s.
 - **The first frame matters**: feeds show it before anything plays. Open with big text at once

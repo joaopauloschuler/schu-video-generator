@@ -9462,6 +9462,8 @@ has it in its cache key.
 | `pop(u)` | 0 at u = 0, about 1.1 near 0.6, 1 from u = 1: `pop(ramp(at, at + 0.3, t))` |
 | `hump(a, b, x)` | 0 at a, 1 halfway, 0 at b (half a sine), 0 outside |
 | `curve([[x, y], …])` → `(x) => y` | a monotone cubic through every point, never beyond the two it is between; the end values are held; x that does not increase is an `Error` |
+| `track([[time, value, ease], …])` → `(t) => value` | each value is reached at its time, from the one before, with its own ease: `line`, `smooth` (default), `smoother`, `in`, `out` (cubic), `pop`, `cut` (switches at its time). The first and last value are held; two keys at one time are a jump. Values: numbers, lists of one length or plain objects with the same keys (nested too, and a new one at each call); anything else (text, `null`, true / false) switches at its time. A time that goes back, an unknown ease or values that do not fit each other are an `Error` naming the key |
+| `ring(a, b, t, hz=5)`, `kick(a, b, t, hz=5)` | a shake from a that has died away at b, `hz` swings a second, within -1 to 1: `ring` starts at 0, `kick` at 1; 0 outside |
 | `clamp(x, a=0, b=1)`, `mix(a, b, u)`, `rng(seed)`, `hash(i, k=0)` | those of `vidgen/music-time` (below) |
 
 **Building blocks for music videos: `vidgen/music-time` and `vidgen/three-kit`** (Step 358). Two more of vidgen's own ES modules (MIT; `data/web/modules/music-time.js` and

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 import shutil
@@ -52,7 +53,7 @@ out.push(five.map((x) => M.smooth(2, 4, x)), five.map((x) => M.smoother(2, 4, x)
 out.push(["ramp", "smooth", "smoother", "hump"].map((k) => [1, 2, 3].map((x) => M[k](2, 2, x))));
 out.push([...five, 3].map((x) => M.hump(2, 4, x)));
 """)
-    assert names == sorted(["clamp", "mix", "ramp", "smooth", "smoother", "pop", "hump", "hash", "rng", "curve"]) and same
+    assert names == sorted(["clamp", "mix", "ramp", "smooth", "smoother", "pop", "hump", "hash", "rng", "curve", "track", "ring", "kick"]) and same
     assert ramps == [0, 0, 0.25, 1, 1, 0.75]
     assert smooths == pytest.approx([0, 0, 0.15625, 1, 1]) and smoothers == pytest.approx([0, 0, 0.103515625, 1, 1])
     assert steps == [[0, 1, 1]] * 3 + [[0, 0, 0]]                    # an empty range is a step, never NaN
@@ -99,3 +100,76 @@ for (const p of [[[0, 0], [2, 1], [1, 2]], [[0, 0], [0, 1]], [], [[0, NaN]], [[0
 """)
     assert "x must increase, but 1 comes after 2" in unsorted and "x must increase, but 0 comes after 0" in twice
     assert all("[x, y] pairs of numbers" in message for message in malformed)
+
+
+def test_track_reaches_each_value_with_its_own_ease(tmp_path: Path) -> None:
+    keys, halves, held, jump, single, beyond = _run_in_node(tmp_path, """
+const f = M.track([[0, 0], [1.2, 5, "out"], [2, 9, "cut"]]);
+out.push([-1, 0, 0.6, 1.2, 1.999, 2, 50].map(f));
+out.push(["line", undefined, "smooth", "smoother", "in", "out", "cut"].map((e) => M.track([[0, 10], [4, 20, e]])(1)));
+out.push(Array.from({length: 99}, (_, i) => M.track([[0, 0.3], [1, 1]])(i / 98)).every((y) => y >= 0.3 && y <= 1));
+out.push([0, 0.999, 1, 1.5].map(M.track([[0, 0], [1, 1, "line"], [1, 5], [2, 5]])));
+out.push([-1, 1, 3].map(M.track([[1, 7]])));
+out.push(M.track([[0, 0], [1, 10, "pop"]])(0.6) - 10 * M.pop(0.6));
+""")
+    assert keys == pytest.approx([0, 0, 4.375, 5, 5, 9, 9])
+    assert halves == pytest.approx([12.5, 11.5625, 11.5625, 11.03515625, 10.15625, 15.78125, 10])
+    assert held is True and jump == pytest.approx([0, 0.999, 5, 5]) and single == [7, 7, 7] and beyond == 0
+
+
+def test_track_values_may_be_lists_objects_or_switch(tmp_path: Path) -> None:
+    nested, switched, table = _run_in_node(tmp_path, """
+const f = M.track([[0, {at: [0, 10], lid: 1, say: "ah"}], [1, {lid: 0, at: [4, 20], say: "oh"}, "line"]]);
+out.push([0.5, 1].map(f));
+const g = M.track([[0, null], [1, "left"], [2, 3]]);
+out.push([0, 0.9, 1, 1.9, 2].map(g));
+f(9).at[0] = 99; f(0).at[0] = 99;      // what a page does to a value stays out of the keys
+out.push([f(9).at, f(0).at]);
+""")
+    assert nested == [{"at": [2, 15], "lid": 0.5, "say": "ah"}, {"at": [4, 20], "lid": 0, "say": "oh"}]
+    assert switched == [None, None, "left", "left", 3] and table == [[4, 20], [0, 10]]
+
+
+def test_track_refuses_keys_it_cannot_join(tmp_path: Path) -> None:
+    messages = _run_in_node(tmp_path, """
+for (const keys of [[[0, 0], [2, 1], [1, 2]], [[0, 0], [1, 1, "back"]], [[0, [1, 2]], [1, [1]]], [[0, {a: 1}], [1, {b: 1}]], [[0, 1], [1, [1]]],
+                    [[0, [NaN]]], [[0, 0], [1]], [["1", 0]], [], 3]) out.push(err(() => M.track(keys)));
+""")
+    parts = ["key 3 (at 1): times must not go back, but 1 comes after 2",
+             'key 2 (at 1): unknown ease "back"; use line, smooth, smoother, in, out, pop, cut',
+             "key 2 (at 1): a list of 2 cannot move to a list of 1", "key 2 (at 1): an object with a cannot move to one with b",
+             "key 2 (at 1): a number cannot move to a list", "key 1 (at 0): a value is not a finite number",
+             "key 2 (at 1): give [time, value]", "key 1 (at 1): give [time, value]", "one or more [time, value, ease] keys", "track(keys)(t)"]
+    assert len(messages) == len(parts) and all(part in message for part, message in zip(parts, messages))
+
+
+def test_ring_starts_at_zero_and_kick_at_one(tmp_path: Path) -> None:
+    ring, kick, empty = _run_in_node(tmp_path, """
+for (const f of [M.ring, M.kick]) out.push([1, 2, 2.05, 2.1, 4, 5].map((t) => f(2, 4, t)).concat(f(2, 4, 3, 0.25)));
+out.push([M.ring(2, 2, 2), M.kick(2, 2, 2), M.kick(3, 2, 2.5)]);
+""")
+    assert ring == pytest.approx([0, 0, 0.975 ** 2, 0, 0, 0, 0.25], abs=1e-12)
+    assert kick == pytest.approx([0, 1, 0, -(0.95 ** 2), 0, 0, 0], abs=1e-12)
+    assert empty == [0, 0, 0]
+
+
+@pytest.mark.slow
+@pytest.mark.render
+@pytest.mark.parametrize("entry", ["script", "page"])
+def test_a_json_file_is_imported_and_the_clip_follows_it(tmp_path: Path, entry: str) -> None:
+    """``import cues from "./cues.json" with {type: "json"}``, in a script and in a page's own module."""
+    pytest.importorskip("playwright.sync_api")
+    from vidgen.browser.chromium import missing_dependency
+    from vidgen.web.clip import make_web_clip
+
+    if missing_dependency() is not None:
+        pytest.skip("no Chromium")
+    code = 'import cues from "./cues.json" with {type: "json"};\nif (cues.bell !== 0.5) throw new Error("cues");\n'
+    folder = tmp_path / "extensions"
+    folder.mkdir()
+    (folder / "cues.json").write_text('{"bell": 0.5}', encoding="utf-8")
+    name = {"script": "film.js", "page": "film.html"}[entry]
+    (folder / name).write_text(code + "export function frame() {}\n" if entry == "script" else f'<p>film</p><script type="module">{code}</script>', encoding="utf-8")
+    make_web_clip(tmp_path, tmp_path / "web", "w", {entry: f"extensions/{name}"}, size=(64, 36), fps=5, frames=2)
+    loaded = json.loads((tmp_path / "web" / "w.json").read_text(encoding="utf-8"))["loaded"]
+    assert loaded["extensions/cues.json"] == hashlib.sha256((folder / "cues.json").read_bytes()).hexdigest()

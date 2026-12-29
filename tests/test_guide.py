@@ -273,7 +273,9 @@ def test_the_web_topics_code_runs_in_chromium(tmp_path: Path) -> None:
         pytest.skip("no Chromium")
     files = web_topic_files()
     assert set(files) == {"extensions/hello.html", "extensions/easing.js", "extensions/orbit.js", "extensions/cube.js", "extensions/studio.js", "extensions/finished.js",
-                          "extensions/space.js", "extensions/kit.js", "extensions/opening.js", "extensions/fragment.js", "extensions/talk.js"}
+                          "extensions/space.js", "extensions/kit.js", "extensions/opening.js", "extensions/fragment.js", "extensions/talk.js", "extensions/bell.js"}
+    [cues] = [body for lang, body in FENCE.findall(topic_text("web")) if lang == "json"]
+    files["extensions/cues.json"] = cues
     for rel, body in files.items():
         (tmp_path / rel).parent.mkdir(parents=True, exist_ok=True)
         (tmp_path / rel).write_text(body, encoding="utf-8")
@@ -287,7 +289,7 @@ def test_the_web_topics_code_runs_in_chromium(tmp_path: Path) -> None:
         return [{"id": b.get("id", f"b{i}"), "index": i, "start": i * 0.3, "end": i * 0.3 + 0.25, "text": b["text"],
                  "words": words(b["text"], i * 0.3)} for i, b in enumerate(scene.get("beats", []))]
 
-    for rel in files:
+    for rel in files.keys() - {"extensions/cues.json"}:
         scene = scenes.get(rel, {"params": {}, "beats": [{"text": "a"}, {"id": "peak", "text": "the shower starts"}]})
         params = {"script" if rel.endswith(".js") else "page": rel, "data": scene["params"].get("data", {})}
         args = {"size": (160, 90), "fps": 10, "frames": 10, "theme": theme, "beats": beats(scene)}
