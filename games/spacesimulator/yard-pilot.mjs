@@ -1,7 +1,8 @@
 import { CATALOG, isSailplane } from './yard-blueprint.mjs';
 import { createFlight, inspectFlight, stepFlight, PRIORITIES, stage, impact, startEVA, board, repair } from './yard-flight.mjs';
-import { createFlightScene, VIEWS } from './yard-scene.mjs';
-import { bindPilotControls, canTestGravity, pilotControls } from './yard-controls.mjs';
+import { createFlightScene } from './yard-scene.mjs';
+import { VIEW_NAMES, groundInRange } from './yard-camera.mjs';
+import { bindPilotControls, cameraKeys, canTestGravity, pilotControls } from './yard-controls.mjs';
 import { createHud, flightInsets } from './yard-hud.mjs';
 import { controlReactor } from './yard-thermal.mjs';
 import { launchIonFlight } from './yard-ion-panel.mjs';
@@ -12,6 +13,13 @@ import { siteEnvironment } from './yard-launch.mjs';
 
 const title = word => word[0].toUpperCase()+word.slice(1);
 const label = p => CATALOG[p.type].name+' · '+p.id;
+const cameraHints = {
+  orbit:'Drag or use arrows to orbit · Pinch or scroll to zoom · Home to reset',
+  pilot:'Look around with arrows or drag · Home faces forward',
+  flyby:'Fixed camera ahead · Home sets up a new pass',
+  ground:'Tracking from the launch site · Flyby takes over at 5.5 km',
+  map:'Projected coast · White dot is your ship · Blue ring marks 100 km · C returns to Chase',
+};
 
 function serviceActions(s) {
   const f=s.flight;
@@ -104,6 +112,7 @@ export function installFlight(yard) {
       notice('');
       s.view.dispose();
       s.panel.replaceChildren();
+      el('flightMap').hidden=true;
       el('flightDeck').hidden=true;
       yard.main.classList.remove('flying');
       yard.canvas.setAttribute('aria-label',canvasLabel);
@@ -117,8 +126,11 @@ export function installFlight(yard) {
     const previousFocus=document.activeElement;
     const view=(options.createView ?? createFlightScene)(yard.h.renderer,f);
     const controls=pilotControls(f,tick,options.commands);
+    const camera=view.controls && cameraKeys(view.controls);
+    if (view.views) el('flightView').replaceChildren(...view.views.map(key => new Option(VIEW_NAMES[key],key)));
+    const ground=view.views && el('flightView').querySelector('[value="ground"]');
     const s={
-      flight:f, view, controls, previousFocus, options, notice, panel:el('flightContext'),
+      flight:f, view, controls, camera, previousFocus, options, notice, panel:el('flightContext'),
       input:{}, selected:null, paused:!!options.paused,
       get throttle() { return controls.throttle; },
       get locked() { return !!f.result || !!options.locked?.(s); },
@@ -126,14 +138,19 @@ export function installFlight(yard) {
       cut:controls.cut,
       pause(value=true) {
         if (!value && s.locked) return;
+        camera?.clear();
         controls.clear();
         s.paused=value;
         update();
       },
       setView(name) {
+        camera?.clear();
         view.setView(name);
         el('flightView').value=name;
-        if (name==='orbit') notice('Drag to orbit · Pinch or scroll to zoom');
+        el('flightMap').hidden=name!=='map';
+        if (name==='map') s.showContext(false);
+        if (cameraHints[name]) notice(cameraHints[name]);
+        else if (camera) notice(VIEW_NAMES[name]+' · Arrows or drag to look · Home to reset');
       },
       select(id) {
         s.selected=id || null;
@@ -179,6 +196,15 @@ export function installFlight(yard) {
         if (active!==s) return;
         options.frame?.(s);
         if (active!==s) return;
+        if (ground) {
+          const outside = !groundInRange(f);
+          if (ground.disabled!==outside) ground.disabled=outside;
+          if (outside && view.view==='ground') {
+            s.setView('flyby');
+            notice('Beyond ground camera range · Switched to Flyby');
+          }
+        }
+        camera?.advance(now);
         update(now);
         view.draw(options.displayFlight?.(s) ?? f,s.input,options.nearby?.(s) ?? [],flightInsets());
         emit('frame');
@@ -192,7 +218,7 @@ export function installFlight(yard) {
     active=s;
     yard.setActive(false);
     yard.main.classList.add('flying');
-    yard.canvas.setAttribute('aria-label','Flight view. Tap a block to inspect.');
+    yard.canvas.setAttribute('aria-label','Flight view. Tap a block to inspect. Drag to look. Pinch or scroll to zoom.');
     el('flightDeck').hidden=false;
     const update=(options.createHud ?? createHud)(s);
     const actions=serviceActions(s);
@@ -271,7 +297,6 @@ export function installFlight(yard) {
       launchTrial({site,orbitSpeed:Number(orbitSpeed.value)});
     };
   }
-  for (const key of VIEWS) el('flightView').add(new Option(title(key),key));
   for (const key of PRIORITIES) el('flightPriority').add(new Option(title(key),key));
   el('flightView').onchange=e => active.setView(e.target.value);
   // Return pointer users to the flight keys after adjusting a native widget.

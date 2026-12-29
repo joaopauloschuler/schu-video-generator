@@ -74,9 +74,12 @@ export function earthTrial() {
     const toggle = el('flightContextToggle');
     const label = 'Flight path'+(warp.value==='1' ? '' : ' · '+warp.value+'×');
     if (toggle.textContent!==label) toggle.textContent=label;
-    if (s.panel.hidden) return;
+    const full = el('flightMap');
+    if (s.panel.hidden && full.hidden) return;
     const path = flightPath(f,report);
-    drawFlightPath(map,path);
+    map.hidden = !full.hidden;
+    drawFlightPath(full.hidden ? map : full,path);
+    if (s.panel.hidden) return;
     title.textContent = status(f,path);
     title.className = path.entry || path.inAir ? 'warn' : 'ready';
     const rows = [

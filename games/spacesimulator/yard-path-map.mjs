@@ -5,10 +5,11 @@ const earthPoint = p => [p.radius*Math.sin(p.angle), -p.radius*Math.cos(p.angle)
 
 /** Fit a coast to a canvas in its orbital plane. Zoom in on short drops
  * so a vertical fall and the atmosphere remain visible at panel scale. */
-export function drawFlightPath(canvas,path) {
-  const { clientWidth:w, clientHeight:h } = canvas;
-  if (!w || !h) return;
-  const ratio = Math.min(2,globalThis.devicePixelRatio || 1);
+export function drawFlightPath(canvas,path,{output=false}={}) {
+  const w = output ? canvas.width : canvas.clientWidth;
+  const h = output ? canvas.height : canvas.clientHeight;
+  if (w<=32 || h<=32) return;
+  const ratio = output ? 1 : Math.min(2,globalThis.devicePixelRatio || 1);
   const width = Math.round(w*ratio), height = Math.round(h*ratio);
   if (canvas.width!==width || canvas.height!==height) {
     canvas.width=width;

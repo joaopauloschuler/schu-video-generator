@@ -41,7 +41,9 @@ Choose **Missions → Shipyard** or [open the hangar](shipyard.html). Pick a sta
 
 **Test the current design.** Choose **Test in orbit**, **Test on runway** or **Test on launchpad** below the preview. Both ground tests start at rest. Try Swift at full throttle on Runway 36 and keep level until liftoff. On the pad, raise Kite’s throttle until thrust exceeds weight. Cut with **X** and use short burns to touch down upright below 1.5 m/s. **Retry** resets the same test.
 
-**Steer.** Tap for fine control or hold to turn faster. **W/S** move the elevator for nose down/up, **A/D** move the ailerons to bank and **Q/E** move the rudder to yaw. Arrows also control pitch and yaw. For docking, toggle **Translate (Z)** to move with **WASD** and **R/F**. EVA always uses these movement keys.
+**Steer.** Tap for fine control or hold to turn faster. **W/S** pitch down or up, **A/D** bank and **Q/E** yaw. For docking, toggle **Translate (Z)** to move with **WASD** and **R/F**. EVA always uses these movement keys.
+
+**Change the view.** Press **C** to cycle cameras. Even while paused (**P**), use **arrows** or drag to look around, pinch or scroll to zoom and press **Home** to reset. **Flyby** tracks successive passes from fixed points ahead of you. On the pad or runway, **Ground tracking** watches liftoff and switches to Flyby at 5.5 km. **Orbital map** fills the flight window with your projected coast in Earth tests.
 
 **Test an orbit.** Choose **Orbit at 200 km → 100% · Circular**, then **Test in orbit**. The engines and field start off. At 7,788 m/s gravity bends the coast into a circle. Try 0% to drop straight down, 90% to reenter, 110% for an ellipse or 142% to escape. Runway and launchpad tests use the same Earth gravity, atmosphere and landing model.
 

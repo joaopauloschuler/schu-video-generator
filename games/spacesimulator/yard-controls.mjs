@@ -10,8 +10,9 @@ const steering = [
   ['KeyQ','Yaw L'], ['KeyW','Nose ↓','Fwd'], ['KeyE','Yaw R'],
   ['KeyA','Bank L','Left'], ['KeyS','Nose ↑','Back'], ['KeyD','Bank R','Right'],
 ];
+const arrows = new Set(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight']);
 const codes = new Set([...movement,...steering].map(([code]) => code).concat(
-  'ArrowUp','ArrowDown','ArrowLeft','ArrowRight','KeyB','KeyT','Equal','Minus'));
+  'KeyB','KeyT','Equal','Minus'));
 
 export function canTestGravity({options,flight}) {
   // Keep a preset accessible during reentry until the pilot restores local gravity.
@@ -134,7 +135,7 @@ export function pilotControls(f, step, commands) {
           step({...commands.read(key => key===code),tap:true});
           return;
         }
-      } else if (!codes.has(code)) return;
+      } else if (!codes.has(code) && !arrows.has(code)) return; // Universe also steers with arrows.
       if (source !== null) held.set(source, code);
       pulses.set(code, source === null ? .12 : .05);
     },
@@ -151,6 +152,31 @@ export function pilotControls(f, step, commands) {
     },
   };
   return controls;
+}
+
+/** Give taps a visible step and holds a real-time rate, even with the simulation paused. */
+export function cameraKeys(orbit) {
+  const held = new Set();
+  let previous;
+  function turn(keys,angle) {
+    const yaw = keys.has('ArrowLeft')-keys.has('ArrowRight');
+    const pitch = keys.has('ArrowUp')-keys.has('ArrowDown');
+    if (yaw) orbit.rotateLeft(yaw*angle);
+    if (pitch) orbit.rotateUp(pitch*angle);
+  }
+  return {
+    press(code) {
+      if (!orbit.enabled) return;
+      turn(new Set([code]),.07);
+      held.add(code);
+    },
+    release(code) { held.delete(code); },
+    clear() { held.clear(); previous=undefined; },
+    advance(now) {
+      if (held.size) turn(held,Math.min(.1,(now-(previous ?? now))/1000)*1.7);
+      previous=now;
+    },
+  };
 }
 
 /** Bind the shared, persistent controls once. Each session supplies a new flight clock. */
@@ -188,6 +214,18 @@ export function bindPilotControls(canvas, current) {
       }
       return;
     }
+    if (arrows.has(e.code) || ['KeyC','KeyV','Home'].includes(e.code)) {
+      e.preventDefault();
+      if (e.repeat) return;
+      if (arrows.has(e.code)) s.camera.press(e.code);
+      else if (e.code==='Home') s.setView(s.view.view);
+      else {
+        const views = [...el('flightView').options].filter(option => !option.disabled);
+        const index = views.findIndex(option => option.selected);
+        s.setView(views[(index+1)%views.length].value);
+      }
+      return;
+    }
     if (!el('fieldControl').hidden && !s.locked && !el('flightField').disabled) {
       const preset = e.code==='KeyG' ? 'flightHover' : !el('flightPresets').hidden &&
         { KeyR:'flightRise', KeyX:'flightGlide' }[e.code];
@@ -206,24 +244,30 @@ export function bindPilotControls(canvas, current) {
       }
     }
     const action = { KeyP:'flightPause', KeyX:'flightCut', KeyZ:'flightTranslate' }[e.code];
-    if (!codes.has(e.code) && !action && e.code!=='KeyV') return;
+    if (!codes.has(e.code) && !action) return;
     e.preventDefault();
     if (e.repeat) return;
     if (action) el(action).click();
-    else if (e.code==='KeyV') {
-      const camera = el('flightView');
-      s.setView(camera.options[(camera.selectedIndex+1)%camera.length].value);
-    } else press(e.code,e.code);
+    else press(e.code,e.code);
   });
-  document.addEventListener('keyup',e => release(e.code));
-  window.addEventListener('blur',() => current()?.controls.clear());
+  document.addEventListener('keyup',e => {
+    current()?.camera?.release(e.code);
+    release(e.code);
+  });
+  window.addEventListener('blur',() => {
+    current()?.camera?.clear();
+    current()?.controls.clear();
+  });
   document.addEventListener('visibilitychange',() => { if (document.hidden) current()?.pause(); });
 
   let tap;
+  const moved = e => Math.hypot(e.clientX-tap.clientX,e.clientY-tap.clientY)>6;
   canvas.addEventListener('pointerdown',e => { tap = current() && e.isPrimary && !e.button ? e : null; });
+  canvas.addEventListener('pointermove',e => { if (tap?.pointerId===e.pointerId && moved(e)) tap=null; });
+  canvas.addEventListener('pointercancel',() => { tap=null; });
   canvas.addEventListener('pointerup',e => {
     const s = current();
-    if (!s || tap?.pointerId!==e.pointerId || Math.hypot(e.clientX-tap.clientX,e.clientY-tap.clientY)>6) return;
+    if (!s || tap?.pointerId!==e.pointerId || moved(e)) return;
     const hit = s.view.pick(e.clientX,e.clientY);
     if (hit) s.select(hit.id);
     tap = null;

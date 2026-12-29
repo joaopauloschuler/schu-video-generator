@@ -76,10 +76,16 @@
   min-height:0;
   gap:8px;
 }
-#flightStatus {
+#flightScreen {
   flex:1;
-  align-self:end;
   min-width:0;
+  display:flex;
+  flex-direction:column;
+  justify-content:flex-end;
+}
+#flightDeck:has(#flightMap:not([hidden])) { background:#03101f }
+#flightMap { flex:1; min-height:0; width:100% }
+#flightStatus {
   display:grid;
   justify-items:center;
   gap:4px;
@@ -224,6 +230,7 @@
   #flightDeck .flight-bar { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:5px }
   #flightDeck .flight-views { grid-area:2/1/3/-1 }
   #flightDeck .flight-views > :not(#flightTools) { flex:1 }
+  #flightDeck #flightView { min-width:0 }
   #flightDeck #flightMetrics { grid-template-columns:repeat(4,minmax(0,1fr)); row-gap:5px }
   #flightMetrics > div { font-size:10px; letter-spacing:.5px }
   #flightMetrics > div:has(#flightPitch) { border-left:none }
