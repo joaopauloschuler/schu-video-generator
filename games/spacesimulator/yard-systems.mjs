@@ -1,6 +1,6 @@
 import { Vector3 } from '../../src/vidgen/data/three/three.core.js';
 import { damage } from './yard-service.mjs';
-import { transferHeat, tripReactor } from './yard-thermal.mjs';
+import { allocateHeat, conventionalEngine, transferHeat, tripReactor } from './yard-thermal.mjs';
 
 export const PRIORITIES = ['balanced', 'drive', 'cooling', 'systems'];
 const clamp = value => Math.max(0, Math.min(1, value));
@@ -23,7 +23,6 @@ function distribute(f, ship, demand, dt) {
   if (f.priority !== 'balanced') supply([f.priority]);
   supply(['drive','cooling','systems'].filter(key => key !== f.priority));
   const powerKW = capacity - available;
-  f.batteryKWh = Math.max(0, Math.min(batteryKWh, f.batteryKWh + (outputKW - powerKW) * dt / 3600));
   return { allocation, powerKW };
 }
 
@@ -36,9 +35,10 @@ function drawFuel(ship, fuelKg, consumed) {
 }
 
 /** RCS commands specify direction and duty. Braking uses the shortest opposing burn. */
-export function runSystems(f, ship, controls, direction, velocity, dt) {
-  const { drives, report, demand, control, usable } = ship;
-  if (ship.thermal) transferHeat(f,ship,dt);
+export function runSystems(f, ship, controls, direction, velocity, dt, air) {
+  const { drives, report, demand, control, usable, thermal } = ship;
+  if (!Number.isFinite(dt) || dt<=0) throw new Error('Invalid systems duration.');
+  if (thermal && thermal.dt!==dt) allocateHeat(report,thermal,f,dt);
   if (controls.brake && report.rcsN) {
     direction.copy(velocity).multiplyScalar(-report.massKg / (dt * report.rcsN)).clampLength(0, 1);
   }
@@ -56,10 +56,11 @@ export function runSystems(f, ship, controls, direction, velocity, dt) {
     body.duty = fraction * (b.rcsN ? rcs : throttle);
     demand[body.bus] += b.powerKW * h * body.duty;
   }
+  // Lock the power split before the burn. Engine heat cannot start its own drive.
   const { allocation, powerKW } = distribute(f, ship, demand, dt);
   const consumed = {};
   direction.normalize();
-  let thrustN = 0, rcsN = 0;
+  let thrustN = 0, rcsN = 0, engineKW = 0;
   for (const body of drives) {
     const { b, bus, flow, force, rated } = body;
     body.duty *= allocation[bus] * allocation.control;
@@ -67,9 +68,15 @@ export function runSystems(f, ship, controls, direction, velocity, dt) {
     force.addScaledVector(b.rcsN ? direction : b.forward, value);
     if (b.rcsN) rcsN += value;
     else thrustN += value;
+    if (conventionalEngine(b)) engineKW += b.heatKW * body.h * body.duty;
     consumed[b.fuel] = (consumed[b.fuel] ?? 0) + body.duty * flow * dt;
   }
   drawFuel(ship, f.fuelKg, consumed);
+  const reentryKW = air?.heatKW ?? 0;
+  if (thermal?.intake && (engineKW || reentryKW)) allocateHeat(report,thermal,f,dt,engineKW,reentryKW);
+  if (thermal?.cells) transferHeat(f,ship,dt);
+  f.batteryKWh = Math.max(0, Math.min(report.batteryKWh, f.batteryKWh + (report.outputKW - powerKW) * dt / 3600));
+  const recovered = engineKW && report.recovery ? report.recovery.engineRecoveredKW/engineKW : 0;
   let heatKW = 0, coolingKW = 0, peak = 0, hotId = null;
   for (const { b,h,bus,duty } of ship.bodies) {
     const level = b.thrustN || b.rcsN ? duty ?? 0 : b.powerKW ? allocation[bus] : 1;
@@ -77,7 +84,7 @@ export function runSystems(f, ship, controls, direction, velocity, dt) {
       ? report.contra.wasteKW * b.intakeKW * h / report.contra.intakeKW : 0;
     const surplus = b.thermalKW && report.thermalReactor.capacityKW
       ? report.thermalReactor.unusedKW * b.thermalKW * h / report.thermalReactor.capacityKW : 0;
-    const waste = b.heatKW * h * level + fieldHeat + surplus;
+    const waste = b.heatKW * h * level * (conventionalEngine(b) ? 1-recovered : 1) + fieldHeat + surplus;
     heatKW += waste;
     coolingKW += b.coolingKW * h * level;
     if (waste > peak) { peak = waste; hotId = b.id; }
@@ -116,7 +123,7 @@ export function atmosphere(f, ship, velocity, dt) {
 }
 
 export function stress(f, ship, forces, systems, air, dt) {
-  const heatKW = systems.heatKW + air.heatKW;
+  const heatKW = systems.heatKW + air.heatKW - (ship.report.recovery?.reentryRecoveredKW ?? 0);
   const capacityKJ = Math.max(50, ship.report.dryMassKg * 0.5);
   f.heat = Math.max(0, Math.min(2, f.heat + (heatKW - systems.coolingKW) * dt / capacityKJ));
   tripReactor(f);

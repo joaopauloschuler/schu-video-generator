@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { starter } from './yard-blueprint.mjs';
+import { inspectFlight } from './yard-flight.mjs';
 import { G } from './yard-contra.mjs';
 import { createVoyage,restoreVoyage,stepVoyage,STEP } from './universe-voyage.mjs';
 import { surfaceField,range,VENT } from './universe-surface.mjs';
@@ -16,7 +17,7 @@ test('vertical burns use one systems step, retain the grid origin and survive a 
   const v=createVoyage(starter('cirrus')),f=v.flight;
   v.here='mars';
   v.autopilot=true;
-  const c=launchPose(),initial=fuel(f);
+  const c=launchPose(),initial=fuel(f),{massKg}=inspectFlight(f);
   c.throttle=1;
   c.field=.5;
   f.batteryKWh=0;
@@ -24,6 +25,9 @@ test('vertical burns use one systems step, retain the grid origin and survive a 
   stepVoyage(v,{ascent:flight(c)});
   assert.ok(c.vy>0 && c.y>PAD.y && c.readings.thrustN>0);
   close(c.readings.contra.level,.5);
+  assert.ok(c.readings.recovery.engineRecoveredKW>0);
+  close(c.readings.recovery.reentryRecoveredKW,0);
+  close(c.vy,((c.readings.thrustN+c.readings.contra.liftN)/massKg+c.tow-3.71)*STEP);
   close(f.elapsed,STEP);
   close(f.batteryKWh,(24+c.readings.contra.outputKW-c.readings.powerKW)*STEP/3600);
   assert.deepEqual(f.position,origin);

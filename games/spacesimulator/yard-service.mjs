@@ -34,7 +34,11 @@ export function stage(f) {
   shiftVelocity(f, before.com, after.com);
   f.batteryKWh *= after.report.batteryKWh / (before.report.batteryKWh || 1);
   f.blueprint = next;
-  if (!after.report.contra) delete f.field;
+  if (!after.report.contra) {
+    delete f.field;
+    delete f.bypassRecovery;
+  }
+  if (before.report.contra) f.readings = null;
   if (!after.report.solar) delete f.sun;
   if (!after.report.thermalReactor) delete f.thermalReactor;
   if (f.thermalKWh) {

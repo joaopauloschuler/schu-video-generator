@@ -135,5 +135,8 @@ test('Cirrus rises, holds altitude, coasts with field off and retains independen
   const orbit = createFlight(bp,{mode:'engineering'});
   stepFlight(orbit,{throttle:1});
   assert.ok(orbit.readings.thrustN>0);
+  near(orbit.readings.contra.heatDrawKW,.8*stats({type:'chemical'}).heatKW);
+  stepFlight(orbit,{throttle:1,bypassRecovery:true});
+  assert.ok(orbit.readings.thrustN>0);
   assert.equal(orbit.readings.contra.heatDrawKW,0);
 });

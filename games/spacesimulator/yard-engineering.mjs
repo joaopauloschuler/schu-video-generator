@@ -2,7 +2,7 @@ import { Matrix3, Vector3 } from '../../src/vidgen/data/three/three.core.js';
 import { PITCH, links, stats, forward, isSailplane, orient, validateBlueprint } from './yard-blueprint.mjs';
 import { contraPerformance, G } from './yard-contra.mjs';
 import { EARTH_RADIUS_RATIO, solarHeat } from './yard-solar.mjs';
-import { allocateHeat, reactorHeat } from './yard-thermal.mjs';
+import { allocateHeat, conventionalEngine, reactorHeat } from './yard-thermal.mjs';
 
 export const BUDGET = 65000, EARTH_RADIUS = 6371000;
 export { G };
@@ -141,7 +141,7 @@ export function vehicle(bp, state, ambient) {
     drives.push(body);
   }
   return { report, bodies, com, inertia, density, control, demand, usable, tanks, drives, engines,
-    ...(cells && { thermal }) };
+    ...((cells || intake) && { thermal }) };
 }
 
 /** Resolve body forces, torque and joint reactions from the tips to the root. */
@@ -201,7 +201,8 @@ function checks(bp, ship, report, options) {
   const { bodies, demand, engines, usable } = ship;
   const issues = [], warnings = [];
   if ((report.solar || report.thermalReactor || report.thermalBattery) && !contra?.intakeKW) warnings.push('Fit a Contraentropic Device to convert heat.');
-  if (report.thermalBattery && !report.thermalBattery.storedKWh && !report.solar && !report.thermalReactor) {
+  const canRecover = contra?.intakeKW && !options.bypassRecovery && (report.burn || options.environment==='air');
+  if (report.thermalBattery && !report.thermalBattery.storedKWh && !report.solar && !report.thermalReactor && !canRecover) {
     warnings.push('Fit solar thermal panels or a thermal reactor to charge the Thermal Battery.');
   }
   if (cost > budget) issues.push(`Reduce the build cost by ${cost - budget} credits.`);
@@ -220,7 +221,7 @@ function checks(bp, ship, report, options) {
   if (loadRatio > 1) issues.push(`Reinforce ${report.weakId} or reduce thrust.`);
   if (ship.engines.some(({ b }) => b.airOnly) && !ship.density) warnings.push('Air turbines are offline in orbit.');
   if (powerKW > outputKW + 4 * batteryKWh) issues.push('Add power or batteries to reach full thrust.');
-  else if (powerKW > outputKW) warnings.push('Full thrust drains the battery.');
+  else if (powerKW > (report.burn?.outputKW ?? outputKW)) warnings.push('Full thrust drains the battery.');
   if (heatKW > coolingKW) warnings.push('Add cooling or shorten burns to avoid overheating.');
   if (new Vector3(...report.torqueNm).length() > 1) warnings.push('Offset thrust turns the ship. Balance engines around the centre of mass.');
   if (!rcsN && !sailplane) warnings.push('Fit RCS for translation and braking.');
@@ -240,15 +241,27 @@ export function analyze(blueprint, options = {}) {
   const ship = vehicle(bp, { ...options, loads: checkLoads(bp, options.loads ?? []) });
   const { bodies, report, drives, inertia, demand, com } = ship;
   const centre = new Vector3();
-  let grossThrustN = 0, heatKW = (report.contra?.wasteKW ?? 0) + (report.thermalReactor?.unusedKW ?? 0);
+  let grossThrustN = 0, heatKW = 0, engineKW = 0;
   for (const { b,h } of bodies) if (!b.thrustN && !b.rcsN) heatKW += b.heatKW * h;
   for (const { b,h,rated,force } of drives) {
     if (b.rcsN) continue;
     grossThrustN += rated;
     centre.addScaledVector(b.at, rated);
     heatKW += b.heatKW * h;
+    if (conventionalEngine(b)) engineKW += b.heatKW * h;
     force.addScaledVector(b.forward, rated);
   }
+  // Keep ideal full-burn recovery separate from idle power and launch checks.
+  if (engineKW && report.contra) {
+    report.burn = {
+      solar:report.solar && { ...report.solar },
+      thermalReactor:report.thermalReactor && { ...report.thermalReactor },
+    };
+    allocateHeat(report.burn,ship.thermal,options,ship.thermal.dt,engineKW);
+    heatKW -= report.burn.recovery.engineRecoveredKW;
+  }
+  const { contra,thermalReactor } = report.burn ?? report;
+  heatKW += (contra?.wasteKW ?? 0) + (thermalReactor?.unusedKW ?? 0);
   const { force, torque, loadRatio, weakId } = resolveForces(ship);
   const thrustN = force.length(), acceleration = thrustN / report.massKg;
   Object.assign(report, endurance(ship), {

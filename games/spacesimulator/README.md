@@ -59,7 +59,9 @@ Use **Time warp** to change pace and **P** to pause or resume. **Cut** (**X**) s
 
 **Store heat for later.** Fit a **Thermal Battery** under **Power**. Set **Field** to zero to charge from surplus reactor heat or sunlight. A standard battery starts empty, stores 90% of incoming heat up to 12 kWh and transfers up to 150 kW each way. In **Systems**, choose **Hold charge** to reserve heat while charging. Choose **Allow discharge** and raise Field in eclipse to use it.
 
-**Field** controls how much heat the device takes from air, then sunlight, then thermal reactors, then stored heat. It converts 40% to electricity even in zero gravity. Each kW of heat gives 245 N of lift at Earth’s surface. Lift scales with local gravity and acts through the centre of mass in the opposite direction. In the freely falling orbital yard this pushes the ship away from Earth.
+**Recover waste heat.** Throttle up Cirrus or glide Black Swan down from space. The device collects up to 80% of conventional main engine and reentry heat within its intake rating. Ion drives and RCS are excluded. A Thermal Battery can store surplus even with Field off. Choose **Systems → Bypass recovery** to compare heat reaching the hull before cooling. Storage losses and roller heat still warm the hull.
+
+**Field** controls how much heat the device converts. It draws from recovered heat, air, sunlight, thermal reactors and stored heat in that order. It converts 40% to electricity even in zero gravity. Each kW of heat gives 245 N of lift at Earth’s surface. Lift scales with local gravity and acts through the centre of mass in the opposite direction. In the freely falling orbital yard this pushes the ship away from Earth.
 
 **Compare gravity.** Choose **Library → Black Swan**, select **Orbit** under **Engineering**, then choose **Test flight → Systems → Test gravity**. Switch between the local orbit, Moon, asteroid, deep space and zero gravity. With steady heat and mass, weaker gravity gives less lift and the same percentage of weight relief until gravity reaches zero, where lift stops. The presets change gravity alone.
 

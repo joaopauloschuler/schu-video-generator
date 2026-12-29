@@ -3,20 +3,29 @@ import { CATALOG } from './yard-catalog.mjs';
 export const G = 9.80665;
 const SUPPORTED_KG_PER_KW = 245 / G; // 245 N/kW at standard Earth gravity.
 
+/** Reevaluate a measured heat flow under a different local gravity. */
+export function fieldLift(heatDrawKW,massKg,gravity) {
+  const supportedKg = heatDrawKW * SUPPORTED_KG_PER_KW;
+  return {
+    liftN: supportedKg * Math.max(0,gravity),
+    relief: massKg > 0 && gravity > 0 ? supportedKg / massKg : 0,
+  };
+}
+
 /**
- * Fictional Searl-inspired rollers draw ambient heat first, then external supplies.
+ * Fictional Searl-inspired rollers use recovered waste, air, then other supplies.
  * intakeKW is the sum of the healthy collectors' sea-level ratings.
  * Lift opposes local gravity across the whole vehicle, independent of attitude.
  */
 export function contraPerformance({
   intakeKW = CATALOG.contra.intakeKW, temperatureK = 0, densityKgM3 = 0,
-  externalKW = 0, reserveKW = 0, reserveRatingKW = reserveKW,
+  externalKW = 0, recoveredKW = 0, reserveKW = 0, reserveRatingKW = reserveKW,
   field = 1, massKg = 0, gravity = G, climbMS = 0, centripetalMS2 = 0,
 } = {}) {
   const flux = Math.min(1.4, Math.max(0,densityKgM3) / 1.225 * (Math.max(0,temperatureK) / 288.15) ** 2);
   const ambientKW = intakeKW * flux;
-  // Hot, dense air can exceed nominal rating. External heat only fills spare capacity.
-  const supply = kw => ambientKW + Math.min(Math.max(0,intakeKW - ambientKW),Math.max(0,externalKW + kw));
+  // Only hot, dense air can exceed nominal rating.
+  const supply = kw => ambientKW + Math.min(Math.max(0,intakeKW - ambientKW),Math.max(0,recoveredKW + externalKW + kw));
   const availableKW = supply(reserveKW);
   // Work in supported mass so hover and relief stay precise even in very weak fields.
   let request = field;
@@ -29,12 +38,10 @@ export function contraPerformance({
   // cannot cycle between charging and discharging.
   const targetKW = field==='hover' ? availableKW : supply(reserveRatingKW);
   const heatDrawKW = Math.min(availableKW,targetKW * level);
-  const supportedKg = heatDrawKW * SUPPORTED_KG_PER_KW;
   return {
     intakeKW, temperatureK, densityKgM3, ambientKW, availableKW, level, heatDrawKW,
-    externalDrawKW: Math.max(0,heatDrawKW - ambientKW),
+    externalDrawKW: Math.max(Math.min(heatDrawKW,recoveredKW),heatDrawKW - ambientKW),
     outputKW: heatDrawKW * .4, wasteKW: heatDrawKW * .04,
-    liftN: supportedKg * Math.max(0,gravity),
-    relief: massKg > 0 && gravity > 0 ? supportedKg / massKg : 0,
+    ...fieldLift(heatDrawKW,massKg,gravity),
   };
 }

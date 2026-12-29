@@ -29,13 +29,14 @@ function attitude(q) {
   return copy;
 }
 
-function holdHeat(value) {
-  if (typeof value !== 'boolean') throw new Error('Invalid thermal battery setting.');
+function thermalSwitch(value) {
+  if (typeof value !== 'boolean') throw new Error('Invalid thermal setting.');
   return value;
 }
 
 function initialFlight(bp, options) {
-  const { mode = 'creative', environment = isSailplane(bp) ? 'air' : 'orbit', priority = 'balanced' } = options;
+  const { mode = 'creative', environment = isSailplane(bp) ? 'air' : 'orbit', priority = 'balanced',
+    bypassRecovery = false } = options;
   if (!['creative','engineering'].includes(mode) || !['orbit','air'].includes(environment) ||
       !PRIORITIES.includes(priority)) throw new Error('Unknown flight settings.');
   const air = environment === 'air';
@@ -55,10 +56,10 @@ function initialFlight(bp, options) {
   const field = options.field === 'hover' ? 'hover' : number(options.field ?? (sailplane ? 0 : 1), 0, 1);
   const f = {
     blueprint: bp, mode, environment, priority, health, fuelKg,
-    ...(device && { field }),
+    ...(device && { field, bypassRecovery:thermalSwitch(bypassRecovery) }),
     ...(solar && { sun:sunlight(options.sun) }),
     ...(thermal && { thermalReactor:reactorSettings(options.thermalReactor) }),
-    ...(thermalKWh && { thermalKWh, holdHeat:holdHeat(options.holdHeat ?? false) }),
+    ...(thermalKWh && { thermalKWh, holdHeat:thermalSwitch(options.holdHeat ?? false) }),
     ...(air && (solar || thermal || thermalKWh || options.altitudeGravity===true) && { altitudeGravity:true }),
     ...(options.gravity !== undefined && { gravity:number(options.gravity,0,1e3) }),
     loads: checkLoads(bp, options.loads ?? []),
@@ -113,7 +114,7 @@ export function restoreFlight(raw) {
         Object.keys(saved).length!==Object.keys(f.thermalKWh).length) {
       throw new Error('Invalid thermal battery inventory.');
     }
-    f.holdHeat = holdHeat(raw.holdHeat);
+    f.holdHeat = thermalSwitch(raw.holdHeat);
     for (const part of bp.parts) {
       if (!Object.hasOwn(f.thermalKWh,part.id)) continue;
       f.thermalKWh[part.id] = number(saved[part.id],0,stats(part).thermalKWh*f.health[part.id]);
@@ -229,13 +230,15 @@ export function stepFlight(f, controls = {}) {
     f.field = controls.field === 'hover' ? 'hover' : number(controls.field, 0, 1);
   }
   if (f.sun && !f.eva && controls.sun) f.sun = sunlight({ ...f.sun, ...controls.sun });
-  if (f.thermalKWh && !f.eva && controls.holdHeat!==undefined) f.holdHeat = holdHeat(controls.holdHeat);
+  if (f.field!==undefined && !f.eva && controls.bypassRecovery!==undefined) {
+    f.bypassRecovery = thermalSwitch(controls.bypassRecovery);
+  }
+  if (f.thermalKWh && !f.eva && controls.holdHeat!==undefined) f.holdHeat = thermalSwitch(controls.holdHeat);
   if (f.thermalReactor) {
     tripReactor(f);
     if (controls.thermalReactor!==undefined) controlReactor(f,controls.thermalReactor);
   }
   const ship = vehicle(f.blueprint, f);
-  const { contra, massKg, gravity, solar, thermalReactor, thermalBattery } = ship.report;
   const q = new Quaternion(...f.quaternion), omega = new Vector3(...f.omega);
   const velocity = new Vector3(...f.velocity);
   const sailplane = f.environment === 'air' && isSailplane(f.blueprint);
@@ -248,8 +251,9 @@ export function stepFlight(f, controls = {}) {
     input.set(0,0,0);
     controls = { acceleration: controls.acceleration, torqueNm: controls.torqueNm };
   }
-  const systems = runSystems(f, ship, controls, input, bodyVelocity, STEP);
   const air = atmosphere(f, ship, bodyVelocity, STEP);
+  const systems = runSystems(f, ship, controls, input, bodyVelocity, STEP, air);
+  const { contra, massKg, gravity, solar, thermalReactor, thermalBattery, recovery, outputKW } = ship.report;
   const forces = resolveForces(ship, omega, new Vector3(...(controls.torqueNm ?? [0,0,0])));
   const accel = forces.force.divideScalar(ship.report.massKg).applyQuaternion(q);
   if (controls.acceleration) accel.add(new Vector3(...controls.acceleration));
@@ -270,7 +274,7 @@ export function stepFlight(f, controls = {}) {
   f.readings = {
     thrustN: systems.thrustN, rcsN: systems.rcsN, powerKW: systems.powerKW,
     allocation: systems.allocation, heatKW, coolingKW: systems.coolingKW,
-    ...(contra && { contra }),
+    ...(contra && { contra, recovery, outputKW, field:f.field }),
     ...(solar && { solar }),
     ...(thermalReactor && { thermalReactor }),
     ...(thermalBattery && { thermalBattery }),

@@ -56,6 +56,9 @@ function serviceActions(s) {
       if (value==='') delete f.gravity;
       else f.gravity = Number(value);
     },
+    BypassRecovery() {
+      if (f.field!==undefined && !f.eva) f.bypassRecovery = !f.bypassRecovery;
+    },
     ThermalHold() {
       if (f.thermalKWh && !f.eva) f.holdHeat = !f.holdHeat;
     },
@@ -271,6 +274,7 @@ export function installFlight(yard) {
   el('reactorToggle').onclick=() => active.action('ReactorToggle');
   el('reactorScram').onclick=() => active.action('ReactorScram');
   el('thermalHold').onclick=() => active.action('ThermalHold');
+  el('bypassRecovery').onclick=() => active.action('BypassRecovery');
   el('solarMode').onchange=e => { active.flight.sun.mode=e.target.value; };
   el('solarDistance').onchange=e => {
     const sun=active.flight.sun;

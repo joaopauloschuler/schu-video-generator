@@ -84,7 +84,7 @@ export function refit(f, bp) {
   if (fresh.thermalKWh) f.thermalKWh = fresh.thermalKWh;
   else delete f.thermalKWh;
   if (fresh.altitudeGravity) f.altitudeGravity = true;
-  for (const key of ['sun','field','thermalReactor','holdHeat']) {
+  for (const key of ['sun','field','bypassRecovery','thermalReactor','holdHeat']) {
     if (key in fresh) f[key] ??= fresh[key];
     else delete f[key];
   }
@@ -136,7 +136,7 @@ export function weld(host, guest) {
   Object.assign(host, { blueprint, health, fuelKg, readings:null,
     heat:(host.heat*a + f.heat*b)/(a+b), batteryKWh:host.batteryKWh + f.batteryKWh,
     budget:Math.min(Number.MAX_VALUE, host.budget + f.budget) });
-  for (const key of ['sun','field']) if (key in f) host[key] ??= f[key];
+  for (const key of ['sun','field','bypassRecovery']) if (key in f) host[key] ??= f[key];
   if (f.thermalKWh) {
     host.thermalKWh ??= {};
     for (const [id,stored] of Object.entries(f.thermalKWh)) host.thermalKWh[ids.get(id)] = stored;
