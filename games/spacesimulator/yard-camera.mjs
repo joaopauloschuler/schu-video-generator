@@ -1,6 +1,7 @@
 import { Box3, MathUtils, Matrix4, Object3D, Quaternion, Vector3 } from '../../src/vidgen/data/three/three.core.js';
 import { bounds, frameCamera, placeBlock } from './yard-spatial.mjs';
 import { centre } from './yard-docking.mjs';
+import { surfaceHeight } from './yard-launch.mjs';
 
 export const VIEWS = Object.freeze(['chase','pilot','orbit','cinematic','formation']);
 const hulls = new WeakMap();
@@ -84,6 +85,11 @@ export function flightCamera(camera) {
       } else if (view==='cinematic') {
         const azimuth = 1.1 + time*.154;
         back.set(Math.sin(azimuth),.32+.18*Math.cos(time*.24),Math.cos(azimuth));
+      } else if (f.site==='pad') {
+        // Looking along the tail of a vertical vehicle would bury the camera under the stand.
+        inverse.copy(attitude).invert();
+        camera.up.applyQuaternion(inverse);
+        back.set(.58,.45,1).applyQuaternion(inverse);
       } else if (air && targetBox && !targetBox.isEmpty()) {
         // Stay behind the runway heading through the nose-down transition to glide.
         const slope = MathUtils.clamp(f.position[1]*.002,.03,.2);
@@ -104,8 +110,9 @@ export function flightCamera(camera) {
     }
     camera.position.applyQuaternion(attitude);
     camera.quaternion.premultiply(attitude);
-    if (air && camera.position.y+f.position[1]<.3) {
-      camera.position.y = .3-f.position[1];
+    const floor = f.site ? surfaceHeight(f.position[0]+camera.position.x,f.position[2]+camera.position.z) : 0;
+    if (air && camera.position.y+f.position[1]<floor+.3) {
+      camera.position.y = floor+.3-f.position[1];
       if (!pilot) {
         camera.up.applyQuaternion(attitude);
         camera.lookAt(target.applyQuaternion(attitude));

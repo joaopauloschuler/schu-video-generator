@@ -5,7 +5,8 @@ import { bindPilotControls, canTestGravity, pilotControls } from './yard-control
 import { createHud, flightInsets } from './yard-hud.mjs';
 import { controlReactor } from './yard-thermal.mjs';
 import { launchIonFlight } from './yard-ion-panel.mjs';
-import { button, el } from './yard-ui.mjs';
+import { el } from './yard-ui.mjs';
+import { siteEnvironment } from './yard-launch.mjs';
 
 const title = word => word[0].toUpperCase()+word.slice(1);
 const label = p => CATALOG[p.type].name+' · '+p.id;
@@ -221,35 +222,45 @@ export function installFlight(yard) {
     const flight=createFlight(bp,options);
     const air=flight.environment==='air';
     const sailplane=air && isSailplane(flight.blueprint);
-    const winged=air && !sailplane && flight.blueprint.parts.some(p => p.type==='wing');
+    const siteName = { runway:'Runway 36', pad:'Launchpad' }[flight.site];
     const field=air && flight.field!==undefined;
     if (options.field==='hover' && inspectFlight(flight).contra.relief<.999999) {
       throw new Error('Add heat sources or lift devices to hover at 200 km.');
     }
     const s=start(flight,{
-      label:'Test flight', trial:true, throttle:winged ? .07 : 0,
+      label:siteName ?? 'Test flight', trial:true,
       retry() { exit(); trial(bp,options); },
     });
     if (sailplane) return;
-    if (flight.thermalReactor) s.notice('Systems · Adjust reactor output to limit unused heat');
+    if (flight.grounded) {
+      const report = inspectFlight(flight);
+      if (field) s.notice('Raise Field for lift · Hover (G) steadies your altitude');
+      else if (!report.thrustN) s.notice('No main thrust · Check engines, fuel and power',true);
+      else if (flight.site==='pad') {
+        if (-report.thrust[2]<=report.massKg*report.gravity) s.notice('Thrust below weight · Add forward thrust or reduce mass',true);
+        else s.notice('Raise throttle (+) until thrust exceeds weight');
+      } else if (!report.liftM2) s.notice('No wings · Try the launchpad for vertical thrust',true);
+      else s.notice('Raise throttle (+) · Hold level until the wings lift');
+    } else if (flight.thermalReactor) s.notice('Systems · Adjust reactor output to limit unused heat');
     else if (flight.sun) s.notice('Systems · Adjust solar thermal panels and sunlight');
-    else if (field) s.notice('Adjust Field to change lift · Hover steadies your altitude');
-    else s.notice(air ? (winged ? 'Throttle set to 7% · Keep wings level' : 'No wings · Pitch up and add thrust') :
-      'Translate (Z) for thrusters · Open Systems to practice repairs');
+    else s.notice('Translate (Z) for thrusters · Open Systems to practice repairs');
   }
   function launchTrial(settings) {
     try { trial(yard.bp,{...yard.options,...settings}); }
     catch (error) { yard.notice(error.message,true,7500); }
   }
-  el('spaceTrial').onclick=() => launchTrial({position:[0,200000,0], field:'hover'});
+  el('spaceTrial').onclick=() => launchTrial({environment:'air',position:[0,200000,0], field:'hover'});
   el('ionTrial').onclick=() => {
     try { launchIonFlight(deck,yard.bp,yard.options); }
     catch (error) { yard.notice(error.message,true,7500); }
   };
-  const launch=button('Test flight',() => launchTrial(),'up');
-  launch.id='launch';
-  launch.className='primary';
-  el('yardActions').append(launch);
+  for (const button of el('testSites').querySelectorAll('[data-site]')) {
+    const {site} = button.dataset;
+    button.onclick = () => {
+      yard.configure({environment:siteEnvironment(site)});
+      launchTrial({site});
+    };
+  }
   for (const key of VIEWS) el('flightView').add(new Option(title(key),key));
   for (const key of PRIORITIES) el('flightPriority').add(new Option(title(key),key));
   el('flightView').onchange=e => active.setView(e.target.value);

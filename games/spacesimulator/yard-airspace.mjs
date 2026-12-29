@@ -4,6 +4,8 @@ import { noiseTile } from 'vidgen/space-clouds';
 import { atmosphere, cloudDeck, runway, texture } from './airfield.mjs';
 import { RUNWAY_Z } from './yard-glide.mjs';
 import { bounds } from './yard-spatial.mjs';
+import { surfaceHeight } from './yard-launch.mjs';
+import { launchpad } from './yard-launchpad.mjs';
 
 // Surface markings stay in geographical coordinates as the aircraft crosses tiles.
 function fields() {
@@ -158,7 +160,7 @@ export function airspace(scene, space) {
     new THREE.MeshBasicMaterial({map:shade,transparent:true,depthWrite:false}));
   scene.add(land,field,layer,sky,shadow);
   scene.fog = new THREE.Fog(0xbdcee4,600,10000);
-  let blueprint, box, horizon;
+  let blueprint, box, horizon, pad;
   const size = new THREE.Vector3(), heading = new THREE.Vector3(), q = new THREE.Quaternion();
   return {
     update(f,camera) {
@@ -174,6 +176,8 @@ export function airspace(scene, space) {
         horizon.earth.object.visible = horizon.sky.visible = high;
         if (high) horizon.update(f,camera);
       }
+      if (f.site && !pad) field.add(pad = launchpad());
+      if (pad) pad.visible = !!f.site;
       field.position.set(-x,-y,RUNWAY_Z-z);
       const dx = Math.round(x/125)*125, dz = Math.round(z/125)*125;
       land.material.uniforms.origin.value.set(dx,dz);
@@ -190,7 +194,7 @@ export function airspace(scene, space) {
           shadow.scale.set(size.x*1.3,1,size.z*1.3);
         }
         box.getCenter(shadow.position).applyQuaternion(q.fromArray(f.quaternion));
-        shadow.position.y = .08-y;
+        shadow.position.y = .08-y+(pad?.visible ? surfaceHeight(x,z) : 0);
         heading.set(0,0,1).applyQuaternion(q);
         shadow.rotation.y = Math.atan2(heading.x,heading.z);
         shadow.material.opacity = 1-THREE.MathUtils.smoothstep(y,1,38);

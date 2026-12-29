@@ -194,7 +194,7 @@ function checks(bp, ship, report, options) {
   const { contra, batteryKWh, powerKW, coolingKW, heatKW, cost, thrustN, rcsN, budget, loadRatio } = report;
   const sailplane = options.environment === 'air' && isSailplane(bp);
   // Check launch capability at the runway, leaving live generation and lift untouched.
-  const full = sailplane && contra ? contraPerformance({
+  const full = (sailplane || options.grounded) && contra ? contraPerformance({
     intakeKW:contra.intakeKW, massKg:report.massKg, densityKgM3:1.225, temperatureK:288.15,
   }) : contra;
   const outputKW = report.outputKW + ((full?.outputKW ?? 0) - (contra?.outputKW ?? 0));
@@ -212,7 +212,7 @@ function checks(bp, ship, report, options) {
     if (!usable[family]) issues.push(`Fit or refill a ${family} tank.`);
   }
   const station = options.environment !== 'air' && bodies.some(({ b, h }) => h && b.part.type === 'dock');
-  const canLift = options.environment === 'air' ? contra?.relief >= 1 : contra?.liftN > 0;
+  const canLift = options.environment === 'air' ? full?.relief >= 1 : contra?.liftN > 0;
   if (sailplane) {
     if (!(full?.relief > 1)) issues.push('Fit enough contraentropic lift to exceed the weight on the runway.');
   } else if (!thrustN && !rcsN && !station && !canLift) {

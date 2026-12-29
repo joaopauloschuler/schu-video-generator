@@ -42,6 +42,18 @@ test('rolling chase, orbit and cinematic cameras keep every starter clear of the
   }
 });
 
+test('the pad chase camera frames an upright ship above the platform', () => {
+  const camera = new PerspectiveCamera(44,1,.08,44000), aim = flightCamera(camera);
+  for (const key of ['tug','explorer']) {
+    const f = createFlight(starter(key),{site:'pad'});
+    for (const layout of [phone,desktop]) {
+      aim(f,'chase',layout.width,layout.height,layout);
+      checkShip(camera,layout,f,new Vector3());
+      assert.ok(camera.position.y>0);
+    }
+  }
+});
+
 test('camera keeps a sideways deployed canopy inside the phone viewport', () => {
   const bp = edit(starter('tug'),{op:'add',type:'parachute',at:[3,0,1],rotation:[0,0,270]});
   const f = createFlight(bp,{environment:'air'});

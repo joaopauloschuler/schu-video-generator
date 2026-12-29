@@ -186,6 +186,7 @@ function field(f,c,burn) {
 function sailplaneHint(f,assist) {
   const height = f.position[1], speed = Math.hypot(f.velocity[0],f.velocity[2]);
   if (f.field === undefined) return 'Fit a lift device for takeoff';
+  if (f.grounded && f.site==='pad') return 'Launchpad · Rise (R) to take off';
   if (height < 2 && speed < 1 && !f.velocity[1]) return 'Runway 36 · Rise (R) to take off';
   if ((f.sun || f.thermalReactor) && height>2000) {
     if (f.thermalReactor) return 'Field flight · G to brake · Adjust heat in Systems';

@@ -33,7 +33,7 @@ function collector(c,solar,reactor,battery,burn) {
     const medium = c.densityKgM3 ? number(c.temperatureK-273.15,1)+' °C air' : 'Vacuum';
     panel.append(node('b',force(c.liftN)+' lift · '+reading(c.relief*100)+'% of weight','ready'),
       node('small',medium+' · '+kW(c.heatDrawKW)+' intake → '+kW(c.outputKW)+' electric'));
-  } else if (c && !burn) panel.append(node('small','Try Air trial, solar thermal panels or a Nuclear Thermal Reactor.'));
+  } else if (c && !burn) panel.append(node('small','Try the runway, solar thermal panels or a Nuclear Thermal Reactor.'));
   if (burn) panel.append(node('small','Full burn · '+kW(burn.recovery.engineRecoveredKW)+' engine heat recovered · '+
     kW(burn.outputKW)+' total electric'));
   return panel;

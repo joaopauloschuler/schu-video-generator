@@ -111,8 +111,9 @@ export function createWorkbench() {
     el('symmetry').disabled = inspecting;
     el('mode').value = draft.options.mode;
     el('environment').value = draft.options.environment;
+    el('checkEnvironment').textContent = draft.options.environment==='air' ? 'Air checks' : 'Orbit checks';
     el('ionTrial').hidden = !bp.parts.some(p => p.type==='ion') || !draft.report.contra;
-    el('spaceTrial').hidden = draft.options.environment!=='air' || !isSailplane(bp) ||
+    el('spaceTrial').hidden = !isSailplane(bp) ||
       !(draft.report.solar || draft.report.thermalReactor) || !draft.report.contra;
     const inside = draft.selected ?? bp.parts.find(block => block.id === bp.root);
     const view = canInspect(inside.type) ? 'Interior' : 'Inspect';

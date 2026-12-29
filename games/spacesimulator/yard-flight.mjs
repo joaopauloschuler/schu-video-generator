@@ -1,5 +1,6 @@
 import { Vector3, Quaternion } from '../../src/vidgen/data/three/three.core.js';
 import { STEP } from './flight.mjs';
+import { groundContact, placeOnGround, siteEnvironment, supportLaunch } from './yard-launch.mjs';
 import { RUNWAY_Z, glideAttitude } from './yard-glide.mjs';
 import { isSailplane, stats, validateBlueprint } from './yard-blueprint.mjs';
 import { analyze, checkLoads, resolveForces, vehicle } from './yard-engineering.mjs';
@@ -69,7 +70,14 @@ function initialFlight(bp, options) {
     omega: vector(options.omega ?? [0,0,0]), heat: 0, elapsed: 0, chute: false,
     eva: null, result: null, readings: null,
   };
-  if (sailplane && !options.position) {
+  if (options.site !== undefined) {
+    if (siteEnvironment(options.site)!==environment) throw new Error('Invalid launch environment.');
+    f.site = options.site;
+    if (air) {
+      if (typeof options.grounded!=='boolean') throw new Error('Invalid ground state.');
+      f.grounded = options.grounded;
+    }
+  } else if (sailplane && !options.position) {
     const contact = groundContact(vehicle(bp,f), new Quaternion(...f.quaternion));
     f.position = [0, contact.height, RUNWAY_Z];
   }
@@ -79,7 +87,12 @@ function initialFlight(bp, options) {
 /** Position is the grid origin in metres. Velocity is world COM m/s. Omega is body rad/s. */
 export function createFlight(blueprint, options = {}) {
   const bp = validateBlueprint(blueprint);
+  if (options.site !== undefined) {
+    const environment = siteEnvironment(options.site);
+    options = { ...options, environment, ...(environment==='air' && { grounded:true, field:0 }) };
+  }
   const f = initialFlight(bp, options);
+  if (f.grounded) placeOnGround(f,vehicle(bp,f));
   const report = analyze(bp, { ...f, budget: options.budget });
   if (!report.canLaunch) throw new Error(report.errors.join(' '));
   f.batteryKWh = report.batteryKWh;
@@ -193,22 +206,12 @@ function turn(q, omega, controls, ship, torque, systems, air, glider) {
   }
 }
 
-function groundContact(ship, q) {
-  let contact;
-  for (const { b,h } of ship.bodies) {
-    const gear = b.gearDepthM ?? (b.part.type === 'gear' ? 1.45 : 0);
-    const wheel = gear > 0 && h > 0 && b.up.clone().applyQuaternion(q).y > 0.93;
-    const depth = (wheel ? gear : b.bellyDepthM ?? .8) * b.part.scale;
-    const height = depth - b.at.clone().applyQuaternion(q).y;
-    if (!contact || height > contact.height) contact = { b,wheel,height };
-  }
-  return contact;
-}
-
 function touchdown(f, ship, q, parked) {
-  const contact = groundContact(ship,q);
+  const contact = groundContact(ship,q,f);
   if (f.position[1] > contact.height) return;
   f.position[1] = contact.height;
+  // During rotation the aft wheels can still touch while the centre of mass climbs.
+  if (f.site && f.velocity[1]>0) return;
   if (parked) {
     f.velocity = [0,0,0];
     return;
@@ -242,7 +245,7 @@ export function stepFlight(f, controls = {}) {
   const q = new Quaternion(...f.quaternion), omega = new Vector3(...f.omega);
   const velocity = new Vector3(...f.velocity);
   const sailplane = f.environment === 'air' && isSailplane(f.blueprint);
-  const parked = sailplane && !velocity.lengthSq() && !omega.lengthSq() &&
+  const parked = !f.site && sailplane && !velocity.lengthSq() && !omega.lengthSq() &&
     f.position[1] <= groundContact(ship,q).height;
   const bodyVelocity = velocity.clone().applyQuaternion(q.clone().conjugate());
   const input = new Vector3(axis(controls.right), axis(controls.up), -axis(controls.forward)).clampLength(0,1);
@@ -260,15 +263,19 @@ export function stepFlight(f, controls = {}) {
   // The orbital yard falls with Earth gravity. Only the differential field force remains.
   if (f.environment === 'air') accel.y += (contra?.liftN ?? 0) / massKg - gravity;
   else if (contra?.liftN) accel.addScaledVector(EARTH_DIRECTION,-contra.liftN / massKg);
-  const centre = new Vector3(...f.position).add(ship.com.clone().applyQuaternion(q));
-  centre.addScaledVector(velocity, STEP).addScaledVector(accel, STEP * STEP / 2);
-  velocity.addScaledVector(accel, STEP);
-  if (controls.brake && velocity.lengthSq() < 1e-20) velocity.set(0,0,0);
-  if (!parked) turn(q, omega, controls, ship, forces.torque, systems, air, sailplane && f);
-  f.position = centre.sub(ship.com.clone().applyQuaternion(q)).toArray();
-  f.quaternion = q.toArray();
-  f.velocity = velocity.toArray();
-  f.omega = omega.toArray();
+  const supported = f.grounded;
+  if (supported) supportLaunch(f,ship,q,accel);
+  if (!f.grounded) {
+    const centre = new Vector3(...f.position).add(ship.com.clone().applyQuaternion(q));
+    centre.addScaledVector(velocity, STEP).addScaledVector(accel, STEP * STEP / 2);
+    velocity.addScaledVector(accel, STEP);
+    if (controls.brake && velocity.lengthSq() < 1e-20) velocity.set(0,0,0);
+    if (!parked && !supported) turn(q, omega, controls, ship, forces.torque, systems, air, sailplane && f);
+    f.position = centre.sub(ship.com.clone().applyQuaternion(q)).toArray();
+    f.quaternion = q.toArray();
+    f.velocity = velocity.toArray();
+    f.omega = omega.toArray();
+  }
   f.elapsed += STEP;
   const heatKW = stress(f, ship, forces, systems, air, STEP);
   f.readings = {
@@ -281,6 +288,6 @@ export function stepFlight(f, controls = {}) {
     ...(thermalBattery && { thermalBattery }),
     liftN: air.liftN + (contra?.liftN ?? 0), dragN: air.dragN, loadRatio: forces.loadRatio, weakId: forces.weakId,
   };
-  if (f.environment === 'air') touchdown(f, ship, q, parked);
+  if (f.environment === 'air' && !f.grounded) touchdown(f, ship, q, parked);
   return f;
 }

@@ -216,7 +216,7 @@ export function installOrbit(yard,deck) {
     el('fleetCount').textContent = 'Vessels · '+list.length;
     el('fleetRoster').hidden = !selected;
     el('fleetDraft').textContent = yard.bp.name;
-    el('fleetMode').textContent = (yard.options.environment==='air' ? 'Earth airspace' : 'Earth orbit')+' · '+yard.options.mode;
+    el('fleetMode').textContent = el('mode').selectedOptions[0].textContent;
     el('fleetSaved').textContent = !fleet.saved && list.length ? temporary : 'Commission to keep flight progress on this device. Test flights are temporary.';
     el('fleetSaved').className = !fleet.saved && list.length ? 'warn' : '';
     status.textContent = '';

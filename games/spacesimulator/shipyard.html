@@ -124,6 +124,11 @@
         <div id="loading" role="status">Opening assembly bay…</div>
         <div id="notice" role="status" hidden></div>
       </div>
+      <div id="testSites" role="group" aria-label="Test this design">
+        <button data-site="orbit" data-icon="orbit">Test in orbit</button>
+        <button data-site="runway" data-icon="runway">Test on runway</button>
+        <button data-site="pad" data-icon="up">Test on launchpad</button>
+      </div>
       <div class="viewbar row">
         <button id="interior" data-icon="eye" title="Inspect the command root (I)">Interior</button>
         <button id="yardCinema" data-icon="camera" aria-haspopup="dialog" title="Turntable, movie and PNG">Studio</button>
@@ -140,9 +145,7 @@
         <select id="mode" aria-label="Build mode">
           <option value="creative">Creative</option><option value="engineering">Engineering</option>
         </select>
-        <select id="environment" aria-label="Flight environment">
-          <option value="orbit">Orbit</option><option value="air">Air trial</option>
-        </select>
+        <small id="checkEnvironment"></small>
       </div>
       <div id="readiness" role="status"></div>
       <button id="spaceTrial" data-icon="up" hidden>Hover at 200 km</button>
@@ -406,7 +409,11 @@
     </div>
     <p id="fleetSaved"></p>
     <div id="commissionRow">
-      <div><h3>Current draft</h3><strong id="fleetDraft"></strong><small id="fleetMode"></small></div>
+      <div><h3>Current draft</h3><strong id="fleetDraft"></strong><small id="fleetMode"></small>
+        <select id="environment" aria-label="Commission in">
+          <option value="orbit">Earth orbit</option><option value="air">Earth airspace</option>
+        </select>
+      </div>
     </div>
     <h3>Quick starts · Earth orbit</h3>
     <div id="fleetStarts"></div>
@@ -435,13 +442,14 @@
       <dt>Throttle · cut · brake</dt><dd>+ − · X · B</dd>
       <dt>Camera · pause</dt><dd>V · P</dd>
     </dl>
-    <p>Black Swan starts on Runway 36. Press R to rise and G to brake into hover. Press X to glide in air or fall in space. In Systems, track the Sun with the wing panels to keep climbing as the air thins.</p>
+    <p>For Black Swan, choose Test on runway. Press R to rise and G to brake into hover. Press X to glide in air or fall in space. In Systems, track the Sun with the wing panels to keep climbing as the air thins.</p>
+    <p>On the launchpad, increase throttle until thrust exceeds weight. Cut with X and use short burns to slow your descent. Touch down upright below 1.5 m/s.</p>
     <p>For docking, choose Translate (Z). W/S thrust forward or back, A/D left or right. Tap to move, then coast. Press Z again to steer. Brake cuts the main engines and uses RCS fuel to stop drift. Orbit camera supports drag and pinch.</p>
     <p>In orbital trials, Resume starts manual flight. Guide the docking port through the lit gates. Use Brake to stop before the next target, or choose Auto-fly in Course. A flight input cancels Auto-fly.</p>
     <p>In Fleet, commission two ships with ports. Select a target and approach. Tap forward for a nose port, then brake below 0.55 m/s. The collars capture when aligned. Auto-dock uses your RCS fuel. Any flight input returns manual control.</p>
-    <p>In air, try the winged explorer near 7% throttle. Land level on gear below 115 m/s with less than 4 m/s of descent. Open parachutes below 50 m/s.</p>
-    <p>On Runway 36, tap Rise (R). At 65 m, choose Hover (G), then Glide (X). Leave Assist on to lower the nose and build airspeed with the field off. Hold A or D to bank, then release to level the wings before landing.</p>
-    <p>Try Cirrus in Air trial. Its fictional Contraentropic Devices harvest heat from the air. Adjust Field with [ and ] or choose Hover (G) to steady your altitude. Above 100% of weight the field lifts you. Thin air limits intake. In vacuum, add solar thermal panels or a Nuclear Thermal Reactor. In Systems, track the Sun or adjust reactor output. Unused reactor heat warms the hull.</p>
+    <p>For Swift, apply full throttle on Runway 36. Hold level until liftoff, then ease back toward 7% for cruise. Land level on gear below 115 m/s with less than 4 m/s of descent. Open parachutes below 50 m/s.</p>
+    <p>For sailplanes on Runway 36, tap Rise (R). At 65 m, choose Hover (G), then Glide (X). Leave Assist on to lower the nose and build airspeed with the field off. Hold A or D to bank, then release to level the wings before landing.</p>
+    <p>Try Cirrus on the runway. Its fictional Contraentropic Devices harvest heat from the air. Adjust Field with [ and ] or choose Hover (G) to steady your altitude. Above 100% of weight the field lifts you. Thin air limits intake. In vacuum, add solar thermal panels or a Nuclear Thermal Reactor. In Systems, track the Sun or adjust reactor output. Unused reactor heat warms the hull.</p>
     <p>In an Orbit test flight, choose Systems → Test gravity to compare lift from the same heat. Lift opposes gravity and scales with it. In zero gravity the device still generates electricity.</p>
     <p>The device can recover up to 80% of main engine and reentry heat. Ion drives and RCS are excluded. In Systems, choose Bypass recovery to compare the heat reaching the hull.</p>
     <p>A Thermal Battery stores surplus sunlight, reactor heat and recovered heat. Even with Field off, you can store reentry heat during a glide. In Systems, choose Hold charge to save heat for an eclipse.</p>
@@ -481,7 +489,8 @@
       <button data-close data-icon="close" aria-label="Close controls"></button>
     </div>
     <p>Drag a part onto a cyan socket or select a part and tap a socket. The Edit panel also lists the free cells. Each step is 2 m. The nose points along −Z.</p>
-    <p>For antigravity, fit a Contraentropic Device under Power or choose Library → Cirrus → Test flight. Its fictional rollers turn heat from the air into electricity and lift. Keep an engine and a power source for orbit.</p>
+    <p>Try the same design in orbit, level on Runway 36 or upright on the launchpad. Ground tests start at rest. Use throttle for engines or Field for lift. Engineering checks update for the chosen environment.</p>
+    <p>For antigravity, fit a Contraentropic Device under Power or choose Library → Cirrus → Test on runway. Its fictional rollers turn heat from the air into electricity and lift. Keep an engine and a power source for orbit.</p>
     <p>Tap a fitted part or choose it under Edit. Mirror copies it across the command root. Symmetry edits matching pairs and adds both sides together.</p>
     <p>Drag to orbit. Pinch or scroll to zoom. Use two fingers or the right mouse button to pan.</p>
     <dl>
