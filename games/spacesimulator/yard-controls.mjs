@@ -225,6 +225,8 @@ export function bindPilotControls(canvas, current) {
 
   function press(source,code) {
     const s = current();
+    // The guided Ion Swan has no RCS, and the tether is only for EVA.
+    if (s?.trip?.active && ['KeyR','KeyF','KeyB','KeyT'].includes(code)) return;
     if (s && !s.paused && !s.locked) s.controls.press(source,code);
   }
   const release = source => current()?.controls.release(source);

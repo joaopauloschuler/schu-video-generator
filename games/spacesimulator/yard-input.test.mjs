@@ -95,6 +95,13 @@ test('flight arrows look while flying or paused, leaving widgets, mission comman
   session.trip = {active:true};
   assert.ok(key('KeyX',true));
   assert.equal(cuts,1);
+  session.paused = false;
+  let takeovers = 0;
+  controls.onManual = () => takeovers++;
+  for (const code of ['KeyR','KeyF','KeyB','KeyT']) key(code);
+  assert.equal(takeovers,0);
+  for (const code of ['KeyW','Equal','Minus']) key(code);
+  assert.equal(takeovers,3);
   session.trip = null;
   session.options.commands = {enabled:() => false};
   assert.ok(!key('ArrowLeft') && !key('KeyC'));
