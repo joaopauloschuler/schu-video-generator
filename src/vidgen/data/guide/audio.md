@@ -140,7 +140,7 @@ A voice may read Markdown (`**fast**`), URLs, `[pause]`, `[warmly]`, `<b>` and T
 `vidgen validate` and `vidgen tts` warn. Use the beat's `pause:` and `emotion:`, or a `pronunciation:` entry.
 `vidgen tts` refuses a beat with nothing to say (`...`, `♪`): for a silence, set `pause: S` on the beat before it instead.
 Pauses that sound uneven come from the silence at the ends of the MP3s: `narration: {pad_from: speech}` counts `pad` and `pause:` between the speech.
-Short beats that sound slow, mostly with Kokoro (over 1 s of silence around each line): `narration: {trim: true}` plays every line without it and moves the word
+Short beats that sound slow, mostly with Kokoro (about 1 s of silence around each line): `narration: {trim: true}` plays every line without it and moves the word
 times along. The files in `audio/` stay as they are, so never cut them yourself.
 
 ```yaml

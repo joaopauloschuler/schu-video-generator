@@ -2995,8 +2995,10 @@ between two beats of a scene is `pad` (or the beat's `pause:`), whatever silence
   settings, as are beats without audio.
 
 **Lines without their silence (`trim: true`).** Every line plays without the silence at both ends of its MP3 (Kokoro:
-about 0.45 s before the speech and 0.67 s after it), so short beats and Shorts lose the slow gaps, also at the start and end of a scene.
+0.3 to 0.45 s before the speech and 0.45 to 0.67 s after it), so short beats and Shorts lose the slow gaps, also at the start and end of a scene.
 `trim: {lead: 0.03, tail: 0.05}` sets the seconds kept before and after the speech; these are the defaults.
+The speech lasts from the first to the last sound within 40 dB of the line's loudest moment. A voice that breathes out softly
+after its last word is cut in that breath; `tail: 0.3` keeps it.
 
 - The files in `audio/` are never changed: vidgen plays trimmed copies in `build/narration/`, makes them when they are needed and
   again when a recording changes. `vidgen tts` and `vidgen readback` still work on the recordings.
