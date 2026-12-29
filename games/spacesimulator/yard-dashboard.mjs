@@ -1,6 +1,7 @@
 import { CATALOG, stats } from './yard-blueprint.mjs';
 import { contraPerformance } from './yard-contra.mjs';
-import { el, force, kW, node, number, reading } from './yard-ui.mjs';
+import { wheelTorque } from './yard-engineering.mjs';
+import { el, force, kW, node, number, reading, torque } from './yard-ui.mjs';
 
 const kg = n => number(n,1)+' kg';
 const vector = v => v.map(n => number(n,2)).join('  ')+' m';
@@ -67,6 +68,7 @@ export function showReport(r, mode, preview = false) {
     gauge('Cost',number(cost)+(limited ? ' / '+number(budget) : ' / ∞')+' cr',limited ? cost/budget : null,limited && cost>budget),
     gauge(r.burn ? 'Start power' : 'Power',pair(r.powerKW,r.outputKW),ratio(r.powerKW,r.outputKW),r.powerKW>r.outputKW),
     gauge('Heat',pair(r.heatKW,r.coolingKW),ratio(r.heatKW,r.coolingKW),r.heatKW>r.coolingKW),
+    gauge('Wheel torque',torque(wheelTorque(r)),null),
     gauge('Joint load',number(100*loadRatio,1)+'%',loadRatio,loadRatio>1),
     gauge('Propellant',kg(r.fuelKg),r.fuelKg/r.massKg),
   );
@@ -74,7 +76,8 @@ export function showReport(r, mode, preview = false) {
     ['Dry mass',kg(r.dryMassKg)],
     ...Object.entries(r.propellant).map(([name,mass]) => [name,kg(mass)]),
     ['Burn',number(r.burnS,1)+' s'],['Acceleration',number(r.acceleration,3)+' m/s²'],
-    ['RCS',force(r.rcsN)],['Torque',number(Math.hypot(...r.torqueNm),1)+' N·m'],
+    ['RCS',force(r.rcsN)],['Drive torque',number(Math.hypot(...r.torqueNm),1)+' N·m'],
+    ...(r.gyroNm ? [['Gyro boost','+'+torque(r.gyroNm)]] : []),
     ['Mass centre',vector(r.com)],['Thrust centre',r.thrustCenter ? vector(r.thrustCenter) : '—'],
     ['Battery',number(r.batteryKWh,1)+' kWh'],['Lift / drag',number(r.liftM2,1)+' / '+number(r.dragM2,1)+' m²'],
     ['Peak joint',r.weakId ?? '—'],['Next stage',r.stage || 'None'],['Crew',r.crew],['Payload',kg(r.payloadKg)],
@@ -93,6 +96,7 @@ export function showPart(part, root) {
     kg(s.massKg)+' dry',number(s.price)+' cr',
     s.fuel && (s.fuelKg ? kg(s.fuelKg)+' ' : '')+s.fuel,
     s.thrustN && force(s.thrustN), s.rcsN && force(s.rcsN)+' RCS',
+    s.gyroNm && '+'+torque(s.gyroNm)+' steering',
     s.outputKW && '+'+kW(s.outputKW),s.powerKW && '−'+kW(s.powerKW),
     s.solarM2 && number(s.solarM2,1)+' m² aperture',
     s.thermalKW && kW(s.thermalKW)+' thermal output',
@@ -103,6 +107,7 @@ export function showPart(part, root) {
   ].filter(Boolean);
   const location = part.at ? 'XYZ  '+part.at.join('  ')+(part.id === root ? ' · Root' : '') : 'New part';
   el('partInfo').replaceChildren(node('h2',CATALOG[part.type].name),node('b',location),node('small',specs.join(' · ')));
+  if (s.gyroNm) el('partInfo').append(node('small','Turns all three axes without propellant. Mount near the mass centre for faster turns. Draws Systems power continuously.'));
   if (s.solarM2) el('partInfo').append(node('small','Matte black panels supply heat only. Pair with a Contraentropic Device. Deploy, fix or stow in Systems.'));
   if (s.thermalKW) el('partInfo').append(node('small','Feeds a Contraentropic Device even in eclipse. Fit radiators and reduce output in Systems when heat goes unused.'));
   if (s.thermalKWh) el('partInfo').append(node('small','Starts empty. Lower Field to store spare solar, reactor or recovered heat.'));

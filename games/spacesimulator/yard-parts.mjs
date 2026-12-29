@@ -90,6 +90,56 @@ function capsule({ add, box, disk, ring, rod, kit, mount }, bridge) {
   }
 }
 
+// A compact fixed race or a tilting cradle on two opposed trunnions.
+function flywheel({ add, box, rod, ring, extras, section }, gimballed) {
+  const rotor = section(), radius = gimballed ? .414 : .56;
+  const accent = gimballed ? gold : ice;
+  rotor.ring(gimballed ? orange : blue,radius,0,.1);
+  rotor.disk(trim,.158,-.146,.146,.158,12);
+  for (const s of both) {
+    rotor.ring(accent,radius,s*.086,.024);
+    rotor.ring(ink,.122,s*.147,.038);
+  }
+  around(6,(a,x,y,i) => {
+    rotor.rod(i%2 ? shell : ink,[x*.12,y*.12,0],[x*radius,y*radius,0],.062);
+    rotor.box(i===0 ? accent : white,[.104,.135,.216],[x*radius,y*radius,0],[0,0,a]);
+  });
+  const wheel = rotor.finish('flywheel');
+  if (gimballed) {
+    ring(white,.737,0,.06);
+    add(trim,new THREE.TorusGeometry(.737,.044,6,40),[0,0,0],[QUARTER,0,0],'keep');
+    for (const s of both) {
+      rod(ink,[s*.529,0,0],[s*.793,0,0],.121);
+      rod(gold,[s*.656,0,0],[s*.72,0,0],.145);
+      box(ink,[.34,.126,.23],[0,s*.73,0]);
+      box(lamp,[.211,.135,.107],[0,s*.73,0]);
+    }
+    const cradle = section();
+    cradle.ring(orange,.578,0,.049);
+    for (const s of both) {
+      cradle.rod(shell,[0,0,s*.213],[0,s*.545,s*.159],.044);
+      cradle.rod(trim,[0,s*.545,s*.159],[0,s*.578,0],.059);
+    }
+    cradle.disk(ink,.073,-.248,.248);
+    const pivot = cradle.finish('cradle');
+    pivot.rotation.x = .69;
+    pivot.add(wheel);
+    extras.add(pivot);
+  } else {
+    for (const s of both) {
+      ring(white,.696,s*.21,.074);
+      ring(blue,.7,s*.272,.031);
+      rod(trim,[-.682,0,s*.235],[.682,0,s*.235],.045);
+      rod(ink,[0,0,s*.136],[0,0,s*.284],.078);
+    }
+    around(8,(a,x,y) => {
+      box(ink,[.117,.18,.446],[x*.731,y*.731,0],[0,0,a]);
+      box(ice,[.053,.08,.283],[x*.773,y*.773,0],[0,0,a]);
+    });
+    extras.add(wheel);
+  }
+}
+
 function dock({ kit, mount, disk, ring, box }) {
   disk(ink,.5,-.39,.78);
   disk(white,.56,-.32,.5,.69);
@@ -435,6 +485,7 @@ function build(b, type) {
     return;
   }
   if (type === 'cockpit' || type === 'bridge') return capsule(b,type==='bridge');
+  if (type === 'reactionWheel' || type === 'cmg') return flywheel(b,type==='cmg');
   if (type === 'solarThermal') return thermalPanel(b);
   if (type === 'thermalReactor') return thermalReactor(b);
   if (type === 'thermalBattery') return thermalBattery(b);

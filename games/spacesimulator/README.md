@@ -45,6 +45,8 @@ To move a branch or wing, choose a block under **Edit → Move section**. Tap ad
 
 **Steer.** Tap for fine control or hold to turn faster. **W/S** pitch down or up, **A/D** bank and **Q/E** yaw. For docking, toggle **Translate (Z)** to move with **WASD** and **R/F**. EVA always uses these movement keys.
 
+**Turn a heavy ship.** Under **Parts → Command**, fit a **Reaction Wheel** near the mass centre or use a **Control Moment Gyroscope** for four times the added torque. Both draw continuous power and produce heat. Check **Systems** for available wheel torque. Cut thrust with **X** and steer to turn without changing your coast or spending propellant. Translation and braking still need RCS.
+
 **Aim for a burn.** In Earth tests, keep **Assist** on and choose **Prograde** to face along your velocity or **Retrograde** to face against it. The wheels track climbs and descents. Wait for **Aligned**, then set throttle yourself. Tap the same button or steer to release. EVA, switching off Assist or slowing below 0.5 m/s also releases the hold.
 
 **Change the view.** Press **C** to cycle cameras. Even while paused (**P**), use **arrows** or drag to look around, pinch or scroll to zoom and press **Home** to reset. **Flyby** tracks successive passes from fixed points ahead of you. On the pad or runway, **Ground tracking** watches liftoff and switches to Flyby at 5.5 km. **Orbital map** fills the flight window with your projected coast in Earth tests.

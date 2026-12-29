@@ -1,6 +1,6 @@
 import { Vector3 } from '../../src/vidgen/data/three/three.core.js';
 import { createFlight, STEP } from './yard-flight.mjs';
-import { vehicle, resolveForces } from './yard-engineering.mjs';
+import { vehicle, resolveForces, wheelTorque } from './yard-engineering.mjs';
 import { runSystems, stress } from './yard-systems.mjs';
 import { ION_ALTITUDE, ION_RADIUS, ION_MU, ION_SPEED } from './yard-earth.mjs';
 
@@ -68,11 +68,13 @@ function sample(f,ship,throttle,dt,ve=0,flow=0) {
   const dropKW = liftN>0 ? contra.outputKW*(1-minLiftN/liftN) : 0;
   if (systems.powerKW > outputKW-dropKW+4*batteryKWh+1e-8) return { error:powerError };
   const forces = resolveForces(ship);
-  if (forces.torque.length()>ship.control*18000 || forces.loadRatio>1) return { error:'Balance the ion drives.' };
+  const limit = wheelTorque(ship.report,systems.allocation);
+  if (forces.torque.length()>limit || forces.loadRatio>1) return { error:'Balance the ion drives.' };
   stress(next,ship,forces,systems,{heatKW:0},dt);
   if (next.heat>=1 || next.thermalReactor?.status==='tripped') return { error:'Overheating. Add cooling.' };
   const readings = {
     ...systems, contra, thermalReactor, thermalBattery, solar, outputKW, recovery:ship.report.recovery,
+    ...(ship.report.gyroNm && { wheelDuty:forces.torque.length()/limit }),
     field:f.field, bypassRecovery:f.bypassRecovery, holdHeat:f.holdHeat, solarMode:f.sun?.mode,
     liftN:contra.liftN, dragN:0, loadRatio:forces.loadRatio, weakId:forces.weakId,
   };

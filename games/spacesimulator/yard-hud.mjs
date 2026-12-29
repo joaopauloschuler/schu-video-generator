@@ -3,9 +3,10 @@ import { canHoldVelocity, velocityAim } from './yard-velocity.mjs';
 import { Euler, Quaternion } from '../../src/vidgen/data/three/three.core.js';
 import { CATALOG, PITCH, isSailplane } from './yard-blueprint.mjs';
 import { fieldLift } from './yard-contra.mjs';
+import { wheelTorque } from './yard-engineering.mjs';
 import { REACH, evaDistance, inspectFlight, worldDirection } from './yard-flight.mjs';
 import { TRIP_HEAT, RESTART_HEAT, STORAGE_EFFICIENCY, RECOVERY_FRACTION } from './yard-thermal.mjs';
-import { el, force, kW, node, number, reading } from './yard-ui.mjs';
+import { el, force, kW, node, number, reading, torque } from './yard-ui.mjs';
 
 const percent = x => Math.round(100*x)+'%';
 const metres = n => Math.abs(n)>=10000 ? number(n/1000,1)+' km' : number(n,1)+' m';
@@ -77,9 +78,16 @@ export function flightReport(f) {
 function readings(f,report) {
   const r = f.readings;
   const c = report.contra;
+  const limit = wheelTorque(report,r?.allocation);
+  const systemsPower = r?.allocation?.systems ?? 1;
+  const gyroStatus = !report.commandNm ? 'No command' : !report.gyroNm ? 'Destroyed' :
+    !limit || !systemsPower ? 'No power' : systemsPower < 1 ? 'Power limited' :
+    r?.wheelDuty > .005 ? percent(r.wheelDuty)+' load' : 'Ready';
   const rows = [
     ['Battery',number(f.batteryKWh,2)+' kWh'],
     ['Draw / supply',reading(r?.powerKW ?? 0,1)+' / '+kW(report.outputKW)],
+    ['Wheel limit',torque(limit)],
+    ...(report.gyroNm !== undefined ? [['Gyros',gyroStatus]] : []),
     ...(c ? [
       ['Air density',reading(c.densityKgM3,3)+' kg/m³'],
       ['Air draw',kW(c.heatDrawKW-c.externalDrawKW)],
@@ -93,7 +101,7 @@ function readings(f,report) {
     ] : []),
     ['Drive power',percent(r?.allocation.drive ?? 1)],
     ['Cooling power',percent(r?.allocation.cooling ?? 1)],
-    ['Systems power',percent(r?.allocation.systems ?? 1)],
+    ['Systems power',percent(systemsPower)],
     ['Thrust',number(r?.thrustN ?? 0)+' N'],
     ['Joint load',percent(r?.loadRatio ?? 0)],
     ...Object.entries(report.propellant).map(([kind,kg]) => [kind==='mono' ? 'RCS' : kind, number(kg,2)+' kg']),

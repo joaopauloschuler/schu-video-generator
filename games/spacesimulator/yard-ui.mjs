@@ -41,6 +41,7 @@ export function force(n) {
 }
 
 export const kW = (n,digits=1) => reading(n,digits)+' kW';
+export const torque = n => reading(n/1000,2)+' kN·m';
 
 export function node(tag, text = '', className = '') {
   const item = document.createElement(tag);

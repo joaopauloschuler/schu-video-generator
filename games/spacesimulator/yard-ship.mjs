@@ -57,12 +57,16 @@ function attachment(kit, a, b) {
   // accessories use narrower exposed spars.
   const axial = group => Math.abs(direction.dot(axis.clone().applyQuaternion(group.quaternion))) > .99;
   const thin = [a,b].some(node =>
-    ['solar','solarThermal','radiator','sail','wing','fin','gear','rcs','contra'].includes(node.name));
+    ['solar','solarThermal','radiator','sail','wing','fin','gear','rcs','contra','reactionWheel','cmg'].includes(node.name));
   const link = kit.get(thin ? 'spar' : axial(a) && axial(b) ? 'joint' : 'brace').clone();
   const radius = Math.min(a.scale.x,b.scale.x);
-  link.position.lerpVectors(a.position,b.position,.5);
+  // End the spar at the wheel housing so it clears the spinning hardware.
+  const inset = node => CATALOG[node.name].gyroNm ?
+    node.scale.x * (node.name==='reactionWheel' && axial(node) ? .24 : .73) : 0;
+  const start = inset(a), end = inset(b);
+  link.position.lerpVectors(a.position,b.position,.5).addScaledVector(direction,(start-end)/2);
   link.quaternion.setFromUnitVectors(axis,direction);
-  link.scale.set(radius,radius,1);
+  link.scale.set(radius,radius,1-(start+end)/2);
   return link;
 }
 
@@ -74,6 +78,9 @@ function instrument(part, group, kit) {
   const shell = group.children[0];
   const surfaces = spec.group==='Sailplane' ? surfaceMotion(shell) : null;
   const rotor = part.type==='contra' ? rotorMotion(shell) : null;
+  const wheel = spec.gyroNm && shell.getObjectByName('flywheel');
+  const cradle = wheel && shell.getObjectByName('cradle');
+  let wheelTime;
   const blanket = spec.solarM2 && shell.getObjectByName('blanket');
   const pivot = blanket || (spec.solarM2 && shell.getObjectByName('gimbal'));
   let panelTime;
@@ -111,6 +118,15 @@ function instrument(part, group, kit) {
       if (rotor) {
         const c = f.readings?.contra;
         rotor.update(f.elapsed,c?.intakeKW ? health * c.heatDrawKW / c.intakeKW : 0);
+      }
+      if (wheel) {
+        // Limit apparent speed in time warp and freeze on pause or power loss.
+        const dt = THREE.MathUtils.clamp(f.elapsed-(wheelTime ?? f.elapsed),0,.1);
+        wheelTime = f.elapsed;
+        const power = health * (f.readings?.allocation?.systems ?? 0);
+        const load = f.readings?.wheelDuty ?? 0;
+        wheel.rotation.z += dt * power * (cradle ? 8 : 3+6*load);
+        if (cradle) cradle.rotation.x += (.69+.63*load-cradle.rotation.x)*dt*power*8;
       }
       if (heatLight && spec.thermalKWh) {
         const stored = f.thermalKWh?.[part.id] ?? 0;
