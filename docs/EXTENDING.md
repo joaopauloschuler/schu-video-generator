@@ -1470,6 +1470,14 @@ an effect over the whole track, and `.save(path)` writes a 16-bit WAV file (it w
 wind, steps and whooshes. Play the file with `music: {source: assets/soundtrack.wav, level: file}`; a whole
 script is in `vidgen guide audio`.
 
+**Speech made by a script.** `save_line(project, beat_id, samples, rate, words=None)` stores numpy samples (floats, full
+scale 1.0, mono or stereo, any rate) as [your own recording](CONFIG.md#your-own-recordings-vidgen-narration-import) of a
+beat, which `vidgen tts` leaves alone, and returns the MP3. `words` is `[("text", start, end), ...]` in seconds of the
+samples (also `WordTime`s): all the words as the voice says them (`project.spoken(beat).spoken`: a `pronunciation:` entry's
+spoken form), without which their times are estimated. Capitals and punctuation do not count, a voice sound (`[laugh]`)
+may be left out, and a word may start before the one before it has ended (two speakers). A replaced recording is kept, and the same samples
+again leave the MP3 as it is, so nothing is rendered again. Voice the line with `vidgen tts --beat ID` to go back.
+
 **Subtitles written by a script.** `write_subtitles(path, rows)` writes an `.srt` file for `subtitles: {file: ...}`.
 A row is `{"at": 12.4, "text": "It was in!", "end": 13.5, "who": "Man 1"}`: `at` and `end` are seconds of the film and
 `who` goes before the text (`Man 1: It was in!`); only `at` and `text` are needed. The rows may come in any order and are shown one at a time:

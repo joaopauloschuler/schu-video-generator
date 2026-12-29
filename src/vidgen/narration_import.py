@@ -64,8 +64,7 @@ class ImportedRecording:
     is_copy: bool = False
     #: The copy in ``audio/.replaced/`` of an earlier recording of the author's.
     keeps: Path | None = None
-    #: The spoken text and its character times (:func:`vidgen.speech.write_alignment`), of a
-    #: recording cut from a reading.
+    #: The spoken text and its character times (:func:`vidgen.speech.write_alignment`), where they are known.
     alignment: tuple[str, Mapping[str, Any]] | None = None
 
 
@@ -315,6 +314,24 @@ def _cold_open_copies(
     return copies
 
 
+def store_recordings(
+    project: Project, statuses: dict[str, BeatAudioStatus], imported: dict[str, ImportedRecording], *, dry_run: bool = False
+) -> list[ImportedRecording]:
+    """Put ``imported`` (by beat id) and the cold-open copies of their beats in the audio folder, which the caller has locked,
+    keeping what they replace; returns all of them. ``dry_run``: writes nothing."""
+    folder, texts = project.audio_dir, {beat.id: beat.text for _, beat in project.beats()}
+    recordings = [*imported.values(), *_cold_open_copies(project, statuses, imported)]
+    replaced = [recording for recording in recordings if not _is_in_place(statuses[recording.beat_id], recording)]
+    for recording in replaced:   # every old recording is kept before the first one is replaced
+        if not dry_run:
+            keep_take(folder, recording.beat_id)
+        recording.keeps = keep_unknown_recording(folder, recording.beat_id, dry_run=dry_run)
+    if not dry_run:
+        for recording in recordings:
+            _write(folder, statuses[recording.beat_id], recording, texts[recording.beat_id])
+    return recordings
+
+
 def import_narration(
     project: Project, path: Path, *, beat_ids: Sequence[str] = (), dry_run: bool = False, out: Callable[[str], None] = print
 ) -> NarrationImport:
@@ -357,15 +374,8 @@ def import_narration(
             log.warning(message)
         for beat_id in unchanged:
             del imported[beat_id]
-        recordings = [*imported.values(), *_cold_open_copies(project, statuses, imported)]
-        replaced = [recording for recording in recordings if not _is_in_place(statuses[recording.beat_id], recording)]
-        for recording in replaced:   # every old recording is kept before the first one is replaced
-            if not dry_run:
-                keep_take(folder, recording.beat_id)
-            recording.keeps = keep_unknown_recording(folder, recording.beat_id, dry_run=dry_run)
+        recordings = store_recordings(project, statuses, imported, dry_run=dry_run)
         for recording in recordings:
-            if not dry_run:
-                _write(folder, statuses[recording.beat_id], recording, texts[recording.beat_id])
             out(f"{'would import' if dry_run else 'imported'} {recording.beat_id} from {recording.source.name} ({recording.seconds:.1f} s)")
             if recording.keeps is not None:
                 out(f"    {'would keep' if dry_run else 'kept'} the old {recording.beat_id}.mp3 as {project_relative(recording.keeps, project.root)}")

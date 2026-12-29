@@ -3376,7 +3376,8 @@ the next `vidgen tts` (`--variant NAME`) replaces the copy. When only the base c
 beat changes, the variant keeps its copy.
 
 **Word times.** A beat cut from a long recording has the times at which its words were heard. A file
-imported by name or saved over vidgen's MP3 has none: captions and `at: "@word"` use estimates
+imported by name or saved over vidgen's MP3 has none (a script can store them with its audio:
+`vidgen.api.save_line`, see [EXTENDING](EXTENDING.md)): captions and `at: "@word"` use estimates
 within its speech. `vidgen readback` checks what a recording says.
 
 ## Pronunciation (`pronunciation:`)

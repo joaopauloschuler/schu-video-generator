@@ -216,6 +216,19 @@ Samples are numpy arrays at 48 kHz (mono, or two columns), `gain` is linear, `pa
 has an RMS of 1, so give it a small gain, and another `seed` for another take. For a few built-in effects at
 beats, `sfx:` needs no script.
 
+**Speech made by a script** (two voices in one line, a voice model you direct yourself, a line paced again) becomes the
+beat's own recording, which `vidgen tts` leaves alone:
+
+```python
+from vidgen.api import save_line
+
+save_line(Project.load(project), "sign_b1", samples, 24000,   # numpy floats up to 1.0; mono, or two columns
+          words=[("This", 0.1, 0.3), ("sign", 0.3, 0.7), ("is", 0.7, 0.8), ("lying.", 0.8, 1.4)])
+```
+
+`words` are all the words of the beat as the voice says them, in seconds of the samples: captions, `at: "@word"` and
+`ctx.beats` use them. Without `words` the times are estimated.
+
 **Words that no beat says** (they are in the soundtrack, or a noise tells the story) need subtitles too. The
 same script can write them, in seconds of the film:
 
