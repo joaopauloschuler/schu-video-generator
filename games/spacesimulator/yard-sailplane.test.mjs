@@ -16,7 +16,8 @@ for (const [key,count] of Object.entries(designs)) {
     const collectors = bp.parts.filter(p => stats(p).intakeKW);
     assert.equal(collectors.length, count);
     assert.ok(bp.parts.every(p => stats(p).group === 'Sailplane'));
-    assert.equal(bp.parts.filter(p => stats(p).gearDepthM === .65).length, 2);
+    const depth = key==='blackSwan' ? 1.08 : .65;
+    assert.equal(bp.parts.filter(p => stats(p).gearDepthM === depth).length, 2);
     const f = createFlight(bp, air);
     const r = inspectFlight(f);
     assert.equal(r.thrustN + r.rcsN + r.fuelKg, 0);

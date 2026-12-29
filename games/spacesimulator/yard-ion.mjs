@@ -7,7 +7,7 @@ import { ION_ALTITUDE, ION_RADIUS, ION_MU, ION_SPEED } from './yard-earth.mjs';
 export { ION_ALTITUDE, ION_RADIUS, ION_MU, ION_SPEED };
 export const ION_CIRCUMFERENCE = 2*Math.PI*ION_RADIUS, ION_PERIOD = ION_CIRCUMFERENCE/ION_SPEED;
 const gravity = ION_MU / ION_RADIUS**2;
-const maxStep = 720;
+export const MAX_ION_STEP = 720;
 const speedTolerance = 1e-8;
 const liftError = 'Insufficient lift at 200 km. Add heat sources or lift devices.';
 const powerError = 'Insufficient electrical power. Add generation or reduce throttle.';
@@ -40,15 +40,15 @@ function meanGain(ve, fraction) {
 
 function sample(f,ship,throttle,dt,ve=0,flow=0) {
   const { massKg } = ship.report;
+  const initialSpeed = f.ion?.speed ?? -f.velocity[2];
   const requiredLift = fraction => {
-    const speed = f.ion.speed-ve*Math.log1p(-fraction);
+    const speed = initialSpeed-ve*Math.log1p(-fraction);
     return massKg*(1-fraction)*(gravity-speed**2/ION_RADIUS);
   };
   let liftN = requiredLift(0), endLiftN = liftN;
   if (ship.report.contra.liftN+1e-7 < liftN) return { error:liftError };
   if (throttle && dt>STEP) {
-    // The field supplies less electricity as mass falls and speed rises.
-    // Integrate its load with Simpson's rule before assigning heat and power.
+    // Integrate the changing field load before assigning heat and power.
     const fraction = flow*throttle*dt/massKg;
     endLiftN = requiredLift(fraction);
     liftN = (liftN+4*requiredLift(fraction/2)+endLiftN)/6;
@@ -64,34 +64,39 @@ function sample(f,ship,throttle,dt,ve=0,flow=0) {
   if (contra.liftN+1e-7 < liftN) return { error:liftError };
   if (Object.values(systems.allocation).some(value => value<1-1e-10)) return { error:powerError };
   // Check the battery's discharge rate at minimum field generation too.
-  const dropKW = liftN>0 ? contra.outputKW*(1-endLiftN/liftN) : 0;
+  const minLiftN = Math.min(requiredLift(0),endLiftN);
+  const dropKW = liftN>0 ? contra.outputKW*(1-minLiftN/liftN) : 0;
   if (systems.powerKW > outputKW-dropKW+4*batteryKWh+1e-8) return { error:powerError };
   const forces = resolveForces(ship);
   if (forces.torque.length()>ship.control*18000 || forces.loadRatio>1) return { error:'Balance the ion drives.' };
   stress(next,ship,forces,systems,{heatKW:0},dt);
   if (next.heat>=1 || next.thermalReactor?.status==='tripped') return { error:'Overheating. Add cooling.' };
   const readings = {
-    ...systems, contra, thermalReactor, thermalBattery, solar,
+    ...systems, contra, thermalReactor, thermalBattery, solar, outputKW, recovery:ship.report.recovery,
+    field:f.field, bypassRecovery:f.bypassRecovery, holdHeat:f.holdHeat, solarMode:f.sun?.mode,
     liftN:contra.liftN, dragN:0, loadRatio:forces.loadRatio, weakId:forces.weakId,
   };
   return { next, readings };
 }
 
-function burnProfile(ship,speed) {
+/** Full-throttle time, xenon and along-track travel for either sense of the burn. */
+export function ionBurnProfile(ship,speed,target=ION_SPEED) {
   let thrust = 0, flow = 0;
   for (const drive of ship.drives) if (!drive.b.rcsN) {
     thrust += drive.rated;
     flow += drive.flow;
   }
-  const ve = flow ? thrust/flow : 0;
-  const xenonKg = ve && speed<ION_SPEED ? -ship.report.massKg*Math.expm1((speed-ION_SPEED)/ve) : 0;
-  return { ve, flow, xenonKg, burnS:flow ? xenonKg/flow : 0 };
+  const ve = flow ? thrust/flow * (target===0 ? -1 : 1) : 0;
+  const fraction = ve ? Math.max(0,-Math.expm1((speed-target)/ve)) : 0;
+  const xenonKg = ship.report.massKg*fraction;
+  const burnS = flow ? xenonKg/flow : 0;
+  return { ve, flow, xenonKg, burnS, distance:burnS*(speed+meanGain(ve,fraction)) };
 }
 
 /** Estimate the remaining full-throttle burn from usable propellant and live mass. */
 export function planIonInsertion(f) {
   const ship = vehicle(f.blueprint,f);
-  const { xenonKg, burnS, flow, ve } = burnProfile(ship,f.ion.speed);
+  const { xenonKg, burnS, flow, ve } = ionBurnProfile(ship,f.ion.speed);
   const availableKg = ship.usable.xenon ?? 0;
   // Use the same cutoff tolerance for an exactly sized fuel load and the live burn.
   const toleranceKg = ve ? (ship.report.massKg-xenonKg)*speedTolerance/ve : 0;
@@ -113,9 +118,9 @@ export function startIonInsertion(f) {
   // Sample more closely as field generation falls near cutoff. Live integration
   // always keeps its shorter step and checks every resource again.
   let remaining = plan.burnS;
-  if (!ion.coast) remaining -= segment(preview,1,maxStep);
+  if (!ion.coast) remaining -= segment(preview,1,MAX_ION_STEP);
   while (!preview.result && !preview.ion.coast) {
-    remaining -= segment(preview,1,Math.max(maxStep,remaining/2));
+    remaining -= segment(preview,1,Math.max(MAX_ION_STEP,remaining/2));
   }
   stepIonFlight(preview,0,ION_PERIOD);
   if (preview.result) throw new Error(preview.result);
@@ -133,41 +138,58 @@ export function cancelIonInsertion(f) {
   f.ion.warp = 1;
 }
 
-function segment(f,throttle,limit) {
-  const { ion } = f;
+/** Spend the actual inventories and return the integrated arc for the caller's coordinate system. */
+export function advanceIonArc(f,throttle,limit,target=ION_SPEED) {
+  const speed = f.ion?.speed ?? -f.velocity[2];
   const ship = vehicle(f.blueprint,f);
   const { massKg } = ship.report;
-  if (ion.coast) throttle = 0;
-  else if (ion.auto) throttle = 1;
-  const { ve, flow, xenonKg } = burnProfile(ship,ion.speed);
-  if (!ship.control) { f.result='Command lost.'; return 0; }
-  if (throttle && !flow) { f.result='No usable xenon or ion drive.'; return 0; }
+  const { ve, flow, xenonKg } = ionBurnProfile(ship,speed,target);
+  if (!ship.control) return { error:'Command lost.' };
+  if (throttle && !flow) return { error:'No usable xenon or ion drive.' };
   const cutoff = throttle ? xenonKg/(flow*throttle) : Infinity;
   const empty = throttle ? ship.usable.xenon/(flow*throttle) : Infinity;
   let dt = Math.min(limit,cutoff,empty);
-  if (!(dt>0)) { f.result='Unable to advance the ion burn.'; return 0; }
+  if (!(dt>0)) return { error:'Unable to advance the ion burn.' };
   let trial = sample(f,ship,throttle,dt,ve,flow);
   // Resolve a power, heat or reserve boundary to within one simulated second.
   while (trial.error && dt>1) {
     dt /= 2;
     trial = sample(f,vehicle(f.blueprint,f),throttle,dt,ve,flow);
   }
-  if (trial.error) { f.result=trial.error; return 0; }
+  if (trial.error) return trial;
   const { next, readings } = trial;
-  const fraction = ve ? readings.thrustN*dt/(ve*massKg) : 0;
-  const distance = dt*(ion.speed+meanGain(ve,fraction));
-  ion.arc += distance;
-  ion.speed -= ve*Math.log1p(-fraction);
-  f.position[2] = -ion.arc || 0;
-  f.velocity[2] = -ion.speed || 0;
+  const fraction = ve ? readings.thrustN*dt/(Math.abs(ve)*massKg) : 0;
+  const distance = dt*(speed+meanGain(ve,fraction));
+  const end = speed-ve*Math.log1p(-fraction);
   f.elapsed += dt;
   f.readings = readings;
   f.batteryKWh = next.batteryKWh;
   f.fuelKg = next.fuelKg;
   if (f.thermalKWh) f.thermalKWh = next.thermalKWh;
   f.heat = next.heat;
+  const reached = target===0 ? end<=0 : end>=target;
+  return { dt, distance, speed:end, cutoff:dt===cutoff || (throttle && reached), empty:dt===empty };
+}
+
+/** Check idle power and refresh the instruments at cutoff without advancing the clock. */
+export function idleIonDrive(f) {
+  const idle = sample(f,vehicle(f.blueprint,f),0,STEP);
+  if (!idle.error) f.readings = idle.readings;
+  return idle.error;
+}
+
+function segment(f,throttle,limit) {
+  const { ion } = f;
+  if (ion.coast) throttle = 0;
+  else if (ion.auto) throttle = 1;
+  const { error, dt, distance, speed, cutoff, empty } = advanceIonArc(f,throttle,limit);
+  if (error) { f.result=error; return 0; }
+  ion.arc += distance;
+  ion.speed = speed;
+  f.position[2] = -ion.arc || 0;
+  f.velocity[2] = -ion.speed || 0;
   if (ion.coast && ion.auto) {
-    if (f.field!==0 || readings.liftN!==0 || readings.thrustN!==0 ||
+    if (f.field!==0 || f.readings.liftN!==0 || f.readings.thrustN!==0 ||
         f.position[1]!==ION_ALTITUDE || ion.speed!==ION_SPEED) {
       f.result = 'Lost the unpowered circular coast.';
       return dt;
@@ -182,23 +204,21 @@ function segment(f,throttle,limit) {
       ion.verified = true;
       cancelIonInsertion(f);
     }
-  } else if (dt===cutoff || dt===empty || (throttle && ion.speed>=ION_SPEED)) {
+  } else if (cutoff || empty) {
     // Rounded velocity can reach the target a fraction of a tick before the
     // calculated cutoff. Do not attempt a zero-duration burn on the next tick.
     if (Math.abs(ion.speed-ION_SPEED)>speedTolerance) {
-      f.result = dt===empty ? 'Xenon depleted before circular speed.' : 'Burn fell short of circular speed.';
+      f.result = empty ? 'Xenon depleted before circular speed.' : 'Burn fell short of circular speed.';
       return dt;
     }
     ion.cutoff = f.elapsed;
     ion.speed = ION_SPEED;
     f.velocity[2] = -ION_SPEED;
     f.field = 0;
-    const idle = sample(f,vehicle(f.blueprint,f),0,STEP);
-    if (idle.error) f.result = idle.error;
-    else {
+    f.result = idleIonDrive(f) ?? null;
+    if (!f.result) {
       ion.coast = true;
       if (ion.auto) ion.warp = 1000;
-      f.readings = idle.readings;
     }
   }
   return dt;
@@ -208,7 +228,7 @@ function segment(f,throttle,limit) {
 export function stepIonFlight(f,throttle,dt) {
   if (!Number.isFinite(throttle) || throttle<0 || throttle>1 ||
       !Number.isFinite(dt) || dt<0 || dt>365*86400) throw new Error('Invalid ion flight command.');
-  while (dt>0 && !f.result) dt -= segment(f,throttle,Math.min(dt,maxStep));
+  while (dt>0 && !f.result) dt -= segment(f,throttle,Math.min(dt,MAX_ION_STEP));
   if (f.result) {
     cancelIonInsertion(f);
     f.ion.verified = false;

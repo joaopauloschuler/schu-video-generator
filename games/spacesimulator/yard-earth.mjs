@@ -20,7 +20,7 @@ export function massCentre(f,com) {
 // The surface coordinates are the great-circle distance and direction from
 // the airfield origin, expressed in the transported local frame. Rotate the
 // bearing back to the origin as the craft advances along its tangent.
-function groundTrack(p,dx,dz,angle) {
+export function groundTrack(p,dx,dz,angle) {
   const distance = Math.hypot(p.x,p.z);
   const arc = distance/EARTH_RADIUS;
   const scale = distance ? Math.sin(arc)/distance : 0;

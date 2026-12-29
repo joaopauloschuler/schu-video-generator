@@ -31,6 +31,8 @@ function airframe(name, massKg, price, dragM2, liftM2, details) {
 }
 
 const wheel = { gearDepthM: .65, bellyDepthM: .44, clearance: 'below' };
+// Both Swan wheel mounts need clearance for a heavy xenon bottle.
+const swanWheel = { ...wheel, gearDepthM: 1.08 };
 const concealed = { keywords: 'contraentropic device antigravity lift heat electricity' };
 
 function swanPanel(name, massKg, price, dragM2, liftM2, solarM2, details) {
@@ -130,10 +132,10 @@ export const CATALOG = Object.freeze({
   gullTip: airframe('Gull wing · tip', 15, 450, .005, 1.6),
 
   swanCanopy: airframe('Swan · canopy', 108, 1670, .023, 0, {
-    ...wheel, control: true, crew: 1, batteryKWh: 4, powerKW: .55, heatKW: .25,
+    ...swanWheel, control: true, crew: 1, batteryKWh: 4, powerKW: .55, heatKW: .25,
   }),
   swanKeel: airframe('Swan · thermal battery keel', 105, 1510, .022, 2.4, {
-    ...wheel, thermalKWh: 2, thermalChargeKW: 42, thermalDischargeKW: 44, coolingKW: 1,
+    ...swanWheel, thermalKWh: 2, thermalChargeKW: 42, thermalDischargeKW: 44, coolingKW: 1,
   }),
   swanBoom: airframe('Swan · carbon boom', 22, 410, .006, 0, { bellyDepthM: .22 }),
   swanTail: airframe('Swan · swept V-tail', 29, 855, .012, 1.65, { radiusM: 1.65 }),

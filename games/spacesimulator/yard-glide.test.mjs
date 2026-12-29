@@ -14,7 +14,8 @@ for (const key of ['albatross','dragonfly','condor','blackSwan']) {
   test(key+' lifts from rest, hovers and glides without power to a runway landing', () => {
     const f = createFlight(starter(key),{mode:'engineering'});
     fly(f,1);
-    assert.deepEqual(f.position,[0,.65,RUNWAY_Z]);
+    const depth = key==='blackSwan' ? 1.08 : .65;
+    assert.deepEqual(f.position,[0,depth,RUNWAY_Z]);
     assert.deepEqual(f.velocity,[0,0,0]);
     assert.equal(f.result,null);
     assert.equal(f.field,0);
@@ -23,7 +24,7 @@ for (const key of ['albatross','dragonfly','condor','blackSwan']) {
     assert.deepEqual([...report.errors,...report.warnings],[]);
     assert.ok(f.batteryKWh < report.batteryKWh);
     stepFlight(f,{field:1});
-    assert.ok(f.position[1] > .65 && f.velocity[1] > 0);
+    assert.ok(f.position[1] > depth && f.velocity[1] > 0);
     assert.ok(f.readings.contra.outputKW > 0 && f.readings.contra.relief > 1);
     while (!f.result && f.position[1]<65 && f.elapsed<10) stepFlight(f);
     assert.ok(f.position[1]>=65);
