@@ -115,7 +115,7 @@ def make_web_clip(root: Path, folder: Path, scene_id: str, params: Any, *, size:
                   theme: Mapping[str, Any] | None = None, beats: Sequence[Mapping[str, Any]] = (),
                   shape: Mapping[str, Any] | None = None, layout_frames: Iterable[int] = (),
                   music: Mapping[str, Any] | None = None, intermediate: str = "lossless", orbits: Mapping[str, Any] | None = None,
-                  draw_mode: str | None = None) -> Path:
+                  draw_mode: str | None = None, end: float | None = None) -> Path:
     """``folder/<scene_id>.mkv``: ``frames`` screenshots with alpha (RGBA, FFV1 ``bgra``) of the
     scene's page (``params``: its ``page`` or ``script``, a path in the project folder ``root``,
     its ``data`` and its ``design_width``) at ``fps`` and ``size`` (the frames' pixels: the page's
@@ -128,7 +128,8 @@ def make_web_clip(root: Path, folder: Path, scene_id: str, params: Any, *, size:
     ``warnings`` when it has any: they are logged again each time the clip is reused. When it draws,
     it also reads the page's text at ``layout_frames`` (after their screenshots) into
     ``<scene_id>.layout.json`` (:func:`web_page_layouts` reads them back). ``music``:
-    the scene's music data, ``ctx.music``; ``orbits`` its orbit data, ``ctx.orbits``. ``intermediate``: how the frames are kept
+    the scene's music data, ``ctx.music``; ``orbits`` its orbit data, ``ctx.orbits``.
+    ``end``: ``ctx.end``, not in the key because it follows from ``frames``. ``intermediate``: how the frames are kept
     (``compact``: H.264 4:4:4 with a lossless alpha stream, the record then says
     ``"intermediate": "compact"``); it is not in the key: a lossless clip is reused for either,
     a compact one only while ``compact`` is asked for. While it draws, :class:`FrameProgress`
@@ -166,7 +167,7 @@ def make_web_clip(root: Path, folder: Path, scene_id: str, params: Any, *, size:
     with WebPage(root, entry, scene_id=scene_id, size=size, fps=fps, frames=frames,
                  theme=dict(theme) if theme is not None else None, data=data, beats=[dict(b) for b in beats], shape=shape,
                  design_width=inputs.get("design_width"), music=dict(music) if music is not None else None,
-                 orbits=dict(orbits) if orbits is not None else None, draw_mode=draw_mode) as page:
+                 orbits=dict(orbits) if orbits is not None else None, draw_mode=draw_mode, end=end) as page:
         progress = FrameProgress(frames, ready_seconds=time.monotonic() - opened)
         with FramesClipWriter(clip, fps, size, page.pixels, alpha=True, intermediate=intermediate) as writer:
             for n in range(frames):
@@ -196,7 +197,8 @@ def make_web_clip(root: Path, folder: Path, scene_id: str, params: Any, *, size:
 def web_page_layouts(root: Path, folder: Path, scene_id: str, params: Any, *, size: tuple[int, int], fps: int, frames: int,
                      theme: Mapping[str, Any] | None = None, beats: Sequence[Mapping[str, Any]] = (),
                      shape: Mapping[str, Any] | None = None, at: Iterable[int] = (),
-                     music: Mapping[str, Any] | None = None, orbits: Mapping[str, Any] | None = None) -> dict[int, dict[str, Any]]:
+                     music: Mapping[str, Any] | None = None, orbits: Mapping[str, Any] | None = None,
+                     end: float | None = None) -> dict[int, dict[str, Any]]:
     """The page's text at frames ``at`` (frame -> the reading of ``data/web/layout.js``, page
     pixels), for the clip :func:`make_web_clip` makes from the same arguments: the readings kept
     beside the clip, else read now in one Chromium that steps the page frame by frame (no
@@ -211,7 +213,7 @@ def web_page_layouts(root: Path, folder: Path, scene_id: str, params: Any, *, si
         with WebPage(root, entry, scene_id=scene_id, size=size, fps=fps, frames=frames,
                      theme=dict(theme) if theme is not None else None, data=data, beats=[dict(b) for b in beats],
                      shape=inputs["shape"], design_width=inputs.get("design_width"),
-                     music=dict(music) if music is not None else None, orbits=dict(orbits) if orbits is not None else None) as page:
+                     music=dict(music) if music is not None else None, orbits=dict(orbits) if orbits is not None else None, end=end) as page:
             for n in range(missing[-1] + 1):
                 page.advance(n)
                 if n in missing:

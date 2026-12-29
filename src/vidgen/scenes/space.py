@@ -214,7 +214,7 @@ class Space(Web):
         if p.world is not None and p.flights is not None:
             extra["orbits"] = web_with_flights(None, scene_flights(self.project, self.spec.id, p, fps, frames, extra.get("music")))
         return {**extra, "root": root, "folder": self.project.render_dir(self.is_preview) / "web", "scene_id": self.spec.id,
-                "params": page, "size": size, "fps": fps, "frames": frames, "theme": theme, "beats": beats,
+                "params": page, "size": size, "fps": fps, "frames": frames, "end": (frames - SPARE_FRAMES) / fps, "theme": theme, "beats": beats,
                 "shape": web_page_shape(frame, "bleed")}
 
 

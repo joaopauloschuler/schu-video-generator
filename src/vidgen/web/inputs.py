@@ -246,13 +246,21 @@ def json_problem(value: Any, path: str = "data") -> str | None:
             "(use text, numbers, true/false, null, lists and mappings; quote a date)")
 
 
-def page_beats(spans: Sequence[Any], beats: Sequence[Any], words: Sequence[Sequence[Any]]) -> list[dict[str, Any]]:
+def page_beats(spans: Sequence[Any], beats: Sequence[Any], words: Sequence[Sequence[Any]],
+               units: Mapping[str, Sequence[Any]] | None = None) -> list[dict[str, Any]]:
     """``ctx.beats``: per beat its ``id``, ``index``, ``start`` and ``end`` (seconds on the scene's
-    clock: when its narration starts and ends), ``text`` and ``words`` (``{text, start, end}``)."""
+    clock: when its narration starts and ends), ``text`` and ``words`` (``{text, start, end}``).
+    ``units``: by beat id, the times of the :func:`~vidgen.text_units.timing_units` of a text where they
+    are not its words (Chinese, Japanese, words joined by a dash); that beat gets them as ``units``,
+    which ``ctx.word`` then searches. Other beats have no ``units``."""
+    def timed(items: Sequence[Any]) -> list[dict[str, Any]]:
+        return [{"text": w.text, "start": round(w.start, 6), "end": round(w.end, 6)} for w in items]
+
+    units = units or {}
     return [
         {"id": span.id, "index": i, "start": round(span.start, 6), "end": round(span.end, 6), "text": beat.text,
-         "words": [{"text": w.text, "start": round(w.start, 6), "end": round(w.end, 6)} for w in timed]}
-        for i, (span, beat, timed) in enumerate(zip(spans, beats, words))
+         "words": timed(said), **({"units": timed(units[span.id])} if span.id in units else {})}
+        for i, (span, beat, said) in enumerate(zip(spans, beats, words))
     ]
 
 
@@ -270,22 +278,25 @@ def scene_page_inputs(scene: Any, spans: Sequence[Any], css_scale: float = 1.0) 
     from vidgen.fonts import project_fonts
     from vidgen.render.fingerprint import missing_theme_fonts
     from vidgen.speech import beat_word_times
+    from vidgen.text_units import timing_units
     from vidgen.web.entry import served_prefix
 
     project = scene.project
     interrupted = project.interrupted_lines()
-    words = [
-        beat_word_times(project.audio_dir, beat.id, beat.text, span.start, max(span.end, span.start + interrupted.get(beat.id, 0.0)),
-                        project.spoken(beat), project.config.language)
-        for beat, span in zip(scene.beats, spans)
-    ]
+
+    def times(beat: Any, span: Any, units: bool = False) -> list[Any]:
+        return beat_word_times(project.audio_dir, beat.id, beat.text, span.start, max(span.end, span.start + interrupted.get(beat.id, 0.0)),
+                               project.spoken(beat), project.config.language, units)
+
+    words = [times(beat, span) for beat, span in zip(scene.beats, spans)]
+    units = {beat.id: times(beat, span, units=True) for beat, span in zip(scene.beats, spans) if timing_units(beat.text) != beat.text.split()}
     prefix = served_prefix(project)   # the project folder's place on the page (web_root:)
     fonts = [replace(font, rel=prefix + font.rel) for font in project_fonts(project.root)]
     theme = page_theme(scene.theme, float(config.pixel_height) / (72 * float(config.frame_height) * css_scale), fonts)
     missing = missing_theme_fonts(project)
     if missing:
         theme["missing_fonts"] = missing
-    return theme, page_beats(spans, scene.beats, words)
+    return theme, page_beats(spans, scene.beats, words, units)
 
 
 __all__ = ["ASPECT_TOLERANCE", "DESIGN_WIDTH_MAX", "DESIGN_WIDTH_MIN", "IMPORT_MAP", "NAMED_ASPECTS", "THEME_STYLE_ID", "aspect_name",

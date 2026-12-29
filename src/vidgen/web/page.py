@@ -59,8 +59,9 @@ FONT_RECIPE = 'see "Using another font" in `vidgen guide web`'
 DATA_DIR = Path(__file__).resolve().parent.parent / "data" / "web"
 CLOCK_FILE = DATA_DIR / "clock.js"
 MEDIA_FILE = DATA_DIR / "media.js"
+WORDS_FILE = DATA_DIR / "words.js"
 RUNTIME_FILE = DATA_DIR / "runtime.js"
-INIT_FILES: tuple[Path, ...] = (CLOCK_FILE, MEDIA_FILE, RUNTIME_FILE)
+INIT_FILES: tuple[Path, ...] = (CLOCK_FILE, MEDIA_FILE, WORDS_FILE, RUNTIME_FILE)
 CANVAS_FILE = DATA_DIR / "canvas.html"
 #: vidgen's layout reader (a function evaluated after a screenshot; not part of the frames).
 LAYOUT_FILE = DATA_DIR / "layout.js"
@@ -357,6 +358,7 @@ class WebPage:
     Starts Chromium on enter, closes it on exit; requests outside ``root`` are refused (one
     warning per URL, also in :attr:`refused`). ``theme`` (``ctx.theme``, also the CSS custom
     properties), ``data`` (``ctx.data``) and ``beats`` (``ctx.beats``) are what the page is given;
+    ``end``: the second the video leaves the page (``ctx.end``; default: after all ``frames``);
     ``shape`` is the video's shape (:func:`~vidgen.web.inputs.page_shape`; default:
     a page filling a frame of ``size``), in ``ctx`` and as attributes of ``<html>``.
     ``design_width``: the page's window is that many CSS pixels wide (:attr:`viewport`)
@@ -378,7 +380,7 @@ class WebPage:
                  theme: dict[str, Any] | None = None, data: dict[str, Any] | None = None,
                  beats: list[dict[str, Any]] | None = None, shape: dict[str, Any] | None = None,
                  design_width: int | None = None, music: dict[str, Any] | None = None, orbits: dict[str, Any] | None = None,
-                 baked: BakedStore | bool = True, draw_mode: str | None = None) -> None:
+                 baked: BakedStore | bool = True, draw_mode: str | None = None, end: float | None = None) -> None:
         self.root, self.entry, self.scene_id = root, entry, scene_id
         self.draw_mode = draw_mode
         self.baked: BakedStore | None = (default_store() if baked else None) if isinstance(baked, bool) else baked
@@ -389,6 +391,7 @@ class WebPage:
         self.music = music
         self.orbits = orbits
         self.size, self.fps, self.frames = size, fps, frames
+        self.end = frames / fps if end is None else end
         self.design_width = design_width
         self.viewport, self.scale = page_viewport(size, design_width)
         self.theme, self.data, self.beats = theme, dict(data or {}), list(beats or [])
@@ -664,7 +667,7 @@ class WebPage:
             raise VidgenError(f"scene '{self.scene_id}': {self.entry.posix} did not load: {first_line(exc)}") from None
         self._limit = _TimeLimit(renderer_pids(browser))
         info = {"scene": self.scene_id, "width": width, "height": height, "fps": self.fps,
-                "frames": self.frames, "duration": self.frames / self.fps, "theme": self.theme, "data": self.data,
+                "frames": self.frames, "duration": self.frames / self.fps, "end": self.end, "theme": self.theme, "data": self.data,
                 "beats": self.beats, **self.shape, **({} if self.music is None else {"music": self.music}),
                 **({} if self.orbits is None else {"orbits": self.orbits}),
                 **({} if self.draw_mode is None else {"draw_mode": self.draw_mode})}

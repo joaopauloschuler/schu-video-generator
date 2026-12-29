@@ -9,7 +9,7 @@ one commit `Step N: <summary>`). When a step is finished, its items are removed 
 if only part is done, the item stays as `[~]` with a note on what is left. Work that downloads
 or calls a paid or remote service stays optional and is mocked in tests.
 
-**Next step number: 725** (the last completed step is 724). Each step raises this number in its commit.
+**Next step number: 726** (the last completed step is 725). Each step raises this number in its commit.
 
 ## Phase E — Outputs, extras, guidance
 
@@ -518,7 +518,6 @@ Bugs / correctness
 - [ ] `vidgen mcp`: files found by scanning a folder (`assets/sfx/`, `assets/icons/`, `audio/`) are not confined to the root; a link there can point outside (Step 102)
 - [ ] Lint `facing_away` takes the nearest character as the listener, so a speaker turned to the one it addresses farther away is reported (seen on a seated speaker in the Step 102 showcase draft) (Step 102)
 - [ ] `theme.fonts.body` has no effect on text drawn without a font role, captions among them: `fit_text_sized` in `layout.py` falls back to `theme.font`, while docs/CONFIG.md ("Fonts") lists subtitles and captions under the role `body`. Seen with `fonts: {heading: Jost, body: Jost}`: the captions stay Inter; `font: Jost` works
-- [ ] `web` scenes: `ctx.duration` and `ctx.frames` count the 2 spare frames (`SPARE_FRAMES`, `scenes/web.py`) that the video cuts off, though the guide calls them the frames drawn; a page that loops back to its first picture at `ctx.duration` jumps by 2 frames. Orbit and flight data already get `frames - SPARE_FRAMES`
 - [ ] Changing `voice.voice_id` marks every scene out of date, also without new narration: `voices` is left out of the scene fingerprint, `voice` is not (`fingerprint_inputs`). Captions read the voice's colour, so keep what is drawn
 - [ ] `redact: [0.1, 0.1, 0.2, 0.2]` (the outer list is missing) prints the same error four times; say once that `redact` is a list of areas
 - [ ] The "shown elsewhere without `redact`" warning cannot be silenced when the other scene plays a harmless part of the same recording

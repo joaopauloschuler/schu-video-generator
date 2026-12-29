@@ -101,11 +101,13 @@ own code with it. `vidgen render` tells you instead (below, "Render cost").
 |---|---|
 | `width`, `height` | the page's size in CSS pixels (the whole frame, or the body region with `region: body`): the frame's own pixels, or with `design_width` the design window's ("Porting a page built in fixed pixels" below) |
 | `aspect`, `orientation` | the video's shape: `"16:9"`, `"9:16"`, `"1:1"`…; `landscape`, `portrait`, `square` |
-| `fps`, `frames`, `duration` | frame rate, frames drawn, their length in seconds (the beats, the 0.5 s fade-out unless `fade: false`) |
+| `fps`, `frames`, `duration` | frame rate, frames drawn, their length in seconds (the beats, the 0.5 s fade-out unless `fade: false`, and 2 spare frames the video does not show) |
+| `end` | the second the video leaves the page (`duration` without the spare frames): time a last move or a loop to it |
 | `canvas` | the bare page's canvas (`script:`), else `null` |
 | `theme` | `colors` (name → hex: `text`, `dim`, `primary`, `secondary`, `tertiary`, `accent`, `highlight`, `surface`…), `background`, `palette` (list), `fonts` (`heading`, `body`, `mono`… → family), `font_files` (the files in the project's `fonts/` folder: `[{family, weight, style, url}]`), `sizes` (`title`, `heading`, `body`, `caption`, `small` → CSS px for this frame) |
 | `data` | the scene's `data:` (`{}` without one) |
 | `beats` | `[{id, index, start, end, text, words: [{text, start, end}]}]`, seconds from the scene's start (`[]` without narration) |
+| `word(beat, words, {nth, edge})` | when a word is said, in seconds from the scene's start ("Revealing on the narration" below) |
 | `scene`, `frame`, `region` | the scene id, the video frame's `{width, height}`, `bleed` or `body` |
 | `music` | with `music_data:` only: the video's music ("Pictures that follow the music" below) |
 | `orbits` | with `orbit_data:` only: planets, moons and spacecraft on their orbits ("Orbits on a page" below) |
@@ -128,12 +130,16 @@ your beats ids) and `data-beat-index` (from 0), changed exactly when the beat st
 a word's time reveals a thing on the word that names it:
 
 ```js
-// in frame(t, ctx): the time "shower" is said in the second beat (else that beat's start)
-const beat = ctx.beats[1];
-const word = beat ? beat.words.find((w) => w.text.toLowerCase().startsWith("shower")) : undefined;
-const at = word ? word.start : beat ? beat.start : 0;
+// in frame(t, ctx): from the moment beat "peak" says "shower"
+const at = ctx.word("peak", "shower");
 const shown = Math.min(1, Math.max(0, (t - at) / 0.6));   // 0 → 1 over 0.6 s from that word
 ```
+
+`ctx.word("peak", "meteor shower", {nth: 2, edge: "end"})` is when beat `peak` has said both words for the
+second time (default: `nth: 1`, `edge: "start"`). It finds whole words, without case, accents or
+punctuation, as an action's `at: "@shower"` does; a word the beat does not say, or a beat the scene
+does not have, stops the render with a message. In a translated video the beat says other words: use
+`ctx.beats` there, or give the words in `data:`.
 
 Words are timed like the captions (the voice's own timings once `vidgen tts` ran; before that,
 estimated from the word count, so the reveal moves a little when the voice arrives). A

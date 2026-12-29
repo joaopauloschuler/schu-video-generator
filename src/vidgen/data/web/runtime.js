@@ -1,5 +1,5 @@
 // vidgen's part of a `web` scene's page. A fragment joined after
-// clock.js and media.js: it records the page's uncaught errors, runs the page's hooks
+// clock.js, media.js and words.js: it records the page's uncaught errors, runs the page's hooks
 // (window.vidgen.load and .frame; a `script:` module's exports are put there) and, for each frame,
 // moves the clock and the page's animations to the frame's time.
 const errors = [];
@@ -86,7 +86,7 @@ const run = {
   // After the page loaded, before frame 0 (the clock at 0): data-beat of frame 0, fonts,
   // pictures and videos, then load(ctx). Returns the errors so far.
   async start(info) {
-    ctx = { ...info, canvas: document.getElementById('vidgen-canvas') };
+    ctx = { ...info, canvas: document.getElementById('vidgen-canvas'), word: (...args) => wordTime(info.beats, ...args) };
     showBeat(0, false);
     await settleFonts();
     await media.decodeImages();

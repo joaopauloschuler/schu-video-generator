@@ -187,7 +187,7 @@ class Web(NarratedScene):
     def page_clip_args(self, box: Region | None = None) -> dict[str, Any]:
         """What the page's frames are drawn from, as the arguments of ``make_web_clip``: the
         project folder, the clip's folder, the size of ``box`` in pixels (default: the box the
-        scene gives its page, :meth:`_page_box`), the frame rate, how many frames, the theme,
+        scene gives its page, :meth:`_page_box`), the frame rate, how many frames, ``end`` (the second the video leaves the page), the theme,
         the beats, the video's shape and, with ``music_data:``, ``music``, with ``orbit_data:``, ``orbits`` (with ``flight_data:`` it carries ``flights``). ``vidgen still`` draws single frames from the same
         arguments."""
         if box is None:
@@ -210,8 +210,8 @@ class Web(NarratedScene):
             extra["orbits"] = web_with_flights(extra.get("orbits"), flights)
         return {**extra,
             "root": web_served_root(self.project), "folder": self.project.render_dir(self.is_preview) / "web", "scene_id": self.spec.id,
-            "params": web_served_params(self.project, self.params), "size": size, "fps": int(config.frame_rate), "frames": frames, "theme": theme,
-            "beats": beats, "shape": web_page_shape(frame, self.params.region),
+            "params": web_served_params(self.project, self.params), "size": size, "fps": int(config.frame_rate), "frames": frames,
+            "end": (frames - SPARE_FRAMES) / int(config.frame_rate), "theme": theme, "beats": beats, "shape": web_page_shape(frame, self.params.region),
         }
 
     def _draw_view(self, box: Region) -> Path:
