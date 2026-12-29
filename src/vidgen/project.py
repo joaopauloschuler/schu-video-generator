@@ -562,11 +562,32 @@ class Project:
 
     @property
     def audio_dir(self) -> Path:
-        """Narration MP3s and their hash files: the folder named like the config file in
+        """The recorded narration MP3s and their hash files (:attr:`narration_dir`: as they are played): the folder named like the config file in
         :attr:`shared_audio_dir` when it exists (or :attr:`separate_audio`), else :attr:`shared_audio_dir`."""
         shared = self.shared_audio_dir
         own = shared / self.config_file.name
         return own if self.separate_audio or own.is_dir() else shared
+
+    @property
+    def narration_dir(self) -> Path:
+        """The folder of the beats' MP3s, word times and visemes as they are played: :attr:`audio_dir`, or with
+        ``narration.trim`` the trimmed copies, made here when they are not current (:mod:`vidgen.narration_lines`)."""
+        from vidgen import narration_lines
+
+        return narration_lines.narration_dir(self)
+
+    def narration_mp3(self, beat_id: str) -> Path:
+        """A beat's MP3 as it is played, in the folder that :attr:`narration_dir` gives (only this beat is brought
+        up to date); it may not exist."""
+        from vidgen import narration_lines
+
+        return narration_lines.narration_mp3(self, beat_id)
+
+    def narration_cut(self, beat_id: str) -> float:
+        """Seconds of a beat's recording in :attr:`audio_dir` that ``narration.trim`` leaves out before its line."""
+        from vidgen import narration_lines
+
+        return narration_lines.cut_before(self, beat_id)
 
     @property
     def shared_audio_dir(self) -> Path:

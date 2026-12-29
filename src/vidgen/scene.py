@@ -788,8 +788,8 @@ class NarratedScene(MovingCameraScene):
         raise VidgenError(f"scene '{self.spec.id}': unknown beat {beat!r} (beats: {known})")
 
     def beat_audio(self, beat: str | int | BeatConfig) -> Path | None:
-        """The beat's MP3 in ``project.audio_dir``, or ``None`` if it does not exist."""
-        path = self.project.audio_dir / f"{self.beat(beat).id}.mp3"
+        """The beat's MP3 as it plays (``project.narration_mp3``), or ``None`` if it does not exist."""
+        path = self.project.narration_mp3(self.beat(beat).id)
         return path if path.is_file() else None
 
     def beat_duration(self, beat: str | int | BeatConfig) -> float:

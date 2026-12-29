@@ -9,7 +9,7 @@ one commit `Step N: <summary>`). When a step is finished, its items are removed 
 if only part is done, the item stays as `[~]` with a note on what is left. Work that downloads
 or calls a paid or remote service stays optional and is mocked in tests.
 
-**Next step number: 729** (the last completed step is 728). Each step raises this number in its commit.
+**Next step number: 730** (the last completed step is 729). Each step raises this number in its commit.
 
 ## Phase E — Outputs, extras, guidance
 
@@ -440,7 +440,6 @@ Bugs / correctness
 - [ ] `vidgen tts --force` together with a newly added emotion or effect whose step fails: the next run can put a needless copy in `audio/.replaced/`
 - [ ] The error for an OpenRouter speech reply without audio (`as_wav`) quotes the reply without removing the API key; use `no_audio_error` of `tts/audio_reply.py`
 - [ ] `vidgen readback` (and lint's `readback`) counts a spelling variant as a misheard word: the text says "gray", faster-whisper writes "grey", and the beat is flagged. Treat US and UK spellings (gray/grey, color/colour) as the same word when comparing
-- [ ] Kokoro clips keep the silence around the speech (about 0.45 s before and 0.67 s after, in each beat): short beats sound slow, and a Short of 8 to 13 beats grows by several seconds. Trim it to a small margin and shift the word times, or document it in `vidgen guide audio`
 - [ ] `vidgen validate` prints `theme contrast: palette[0..4] ... too low` for a project with only `web` scenes, which never draw the palette: check the palette only when a scene uses it
 - [ ] `tests/test_tts.py::test_changed_voice_is_voiced_and_timings_move_along` fails when `ELEVENLABS_API_KEY` is not set, although its provider is a fake: set a dummy key with `monkeypatch`
 - [ ] `tests/test_schema.py::test_examples_validate_against_their_schema` (slow) fails for `outbound` and `gallery`: the `space` scene accepts one `camera` move written as a mapping, but the JSON schema allows only a list

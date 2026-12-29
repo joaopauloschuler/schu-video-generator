@@ -1079,6 +1079,15 @@ PronunciationMap = dict[Annotated[str, Field(min_length=1)], PronunciationValue]
 DEFAULT_WORDS_PER_SECOND = 2.6
 
 
+class NarrationTrim(_Strict):
+    """The silence ``narration.trim`` keeps around the speech of each line."""
+
+    lead: float = Field(default=0.03, ge=0, allow_inf_nan=False)
+    """Seconds kept before the speech."""
+    tail: float = Field(default=0.05, ge=0, allow_inf_nan=False)
+    """Seconds kept after the speech."""
+
+
 class NarrationConfig(_Strict):
     """Timing of narrated beats."""
 
@@ -1086,10 +1095,17 @@ class NarrationConfig(_Strict):
     """Seconds of silence after each beat."""
     pad_from: Literal["file", "speech"] = "file"
     """What pad and a beat's pause: count from: the end of the beat's MP3 (file), or the end of its speech (speech), so the silence each MP3 ends and starts with does not add to the pause."""
+    trim: Annotated[bool, Field(strict=True)] | NarrationTrim = False
+    """Play each line without the silence its MP3 starts and ends with: true, or the seconds to keep as {lead: 0.03, tail: 0.05}. The files in audio/ stay as they are."""
     words_per_second: PositiveFloat = DEFAULT_WORDS_PER_SECOND
     """Speech rate used to estimate a beat's duration when it has no audio yet."""
     max_paid_chars: int | None = Field(default=None, ge=0)
     """`vidgen tts` refuses a run that would bill more characters than this, before it sends anything (Kokoro is free and does not count); --max-chars replaces it for one run; default: no limit."""
+
+    @field_validator("trim")
+    @classmethod
+    def _default_margins(cls, value: bool | NarrationTrim) -> bool | NarrationTrim:
+        return NarrationTrim() if value is True else value
 
 
 class SttConfig(_Strict):

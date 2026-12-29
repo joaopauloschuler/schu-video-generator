@@ -148,13 +148,25 @@ def voiced_spoken(spoken: Spoken, sounds: Sequence[VoiceSound], voice: VoiceConf
     return spoken.inserted(inserts) if inserts else spoken
 
 
+def _generated_seconds(kind: str) -> float:
+    from vidgen.sfx import BUILTIN_SOUNDS
+
+    return BUILTIN_SOUNDS[VOICE_SOUNDS[kind].sfx or ""].duration
+
+
+def generated_room(beat: BeatConfig, voice: VoiceConfig) -> tuple[float, float]:
+    """Seconds the generated sounds of ``beat`` take before its first and after its last word (:func:`sound_spans`)."""
+    words = len(beat.text.split())
+    made = [s for s in beat.voice_sounds if words and sound_voicing(voice, s, words) is None]
+    before, after = ([_generated_seconds(s.kind) + SOUND_GAP for s in made if (s.word == 0) is is_before] for is_before in (True, False))
+    return max(before, default=0.0), max(after, default=0.0)
+
+
 def sound_spans(sounds: Sequence[VoiceSound], words: Sequence[WordTime], seconds: float, voice: VoiceConfig) -> list[SoundSpan]:
     """When each sound of a beat is heard (seconds from its start), from ``words`` (the written
     words' times, :func:`vidgen.speech.beat_word_times`) over its ``seconds``: a said sound fills
     the gap between its words; a generated one ends :data:`SOUND_GAP` before the first word or
     starts that long after the last."""
-    from vidgen.sfx import BUILTIN_SOUNDS
-
     out: list[SoundSpan] = []
     n = len(words)
     for sound in sounds:
@@ -165,7 +177,7 @@ def sound_spans(sounds: Sequence[VoiceSound], words: Sequence[WordTime], seconds
             end = words[k].start if k < n else seconds
             out.append(SoundSpan(sound.kind, sound.word, start, max(end, start), False))
             continue
-        length = BUILTIN_SOUNDS[VOICE_SOUNDS[sound.kind].sfx or ""].duration
+        length = _generated_seconds(sound.kind)
         if k == 0:
             end = words[0].start - SOUND_GAP
             out.append(SoundSpan(sound.kind, sound.word, end - length, end, True))
@@ -183,7 +195,7 @@ def beat_sound_spans(project: Project, beat: BeatConfig, seconds: float) -> list
     if not beat.voice_sounds:
         return []
     spoken = project.spoken(beat)
-    words = beat_word_times(project.audio_dir, beat.id, beat.text, 0.0, seconds, spoken, project.config.language)
+    words = beat_word_times(project.narration_mp3(beat.id).parent, beat.id, beat.text, 0.0, seconds, spoken, project.config.language)
     return sound_spans(beat.voice_sounds, words, seconds, project.beat_voice(beat.id))
 
 

@@ -283,9 +283,10 @@ def scene_page_inputs(scene: Any, spans: Sequence[Any], css_scale: float = 1.0) 
 
     project = scene.project
     interrupted = project.interrupted_lines()
+    narration_dir = project.narration_dir
 
     def times(beat: Any, span: Any, units: bool = False) -> list[Any]:
-        return beat_word_times(project.audio_dir, beat.id, beat.text, span.start, max(span.end, span.start + interrupted.get(beat.id, 0.0)),
+        return beat_word_times(narration_dir, beat.id, beat.text, span.start, max(span.end, span.start + interrupted.get(beat.id, 0.0)),
                                project.spoken(beat), project.config.language, units)
 
     words = [times(beat, span) for beat, span in zip(scene.beats, spans)]

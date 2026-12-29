@@ -292,7 +292,7 @@ def music_inputs(project: Any, fps: int) -> dict[str, Any]:
     version (a piece's render depends on it), the frame rate, the music settings (``music:``,
     ``score:``, ``soundfont``, every scene's ``music:`` and beats' motifs), the music files (score
     files by contents, others by size and time), the planned timeline, when the music ducks the
-    narration files' sizes and times, and :func:`_planning_inputs`."""
+    narration files' sizes and times (and how they are trimmed), and :func:`_planning_inputs`."""
     from vidgen import __version__
     from vidgen.music import PROJECT_MUSIC_DIR
 
@@ -322,6 +322,8 @@ def music_inputs(project: Any, fps: int) -> dict[str, Any]:
     }
     if _ducks(cfg):
         data["speech"] = {b.id: _file_digest(project.audio_dir / f"{b.id}.mp3") for _, b in project.beats()}
+    if cfg.narration.trim:   # the recordings above are played without the silence around the speech
+        data["trim"] = cfg.narration.model_dump(mode="json", include={"trim"})["trim"]
     return {**data, **_planning_inputs(project)}
 
 

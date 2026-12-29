@@ -36,6 +36,7 @@ from typing import TYPE_CHECKING, Any, Literal
 from vidgen import __version__, carry, chapter_export, hooks, mix, musicfit, sfx, sound_cues, transitions
 from vidgen.errors import VidgenError
 from vidgen.includes import project_relative
+from vidgen.narration_lines import narration_dir
 from vidgen.next_command import go_on_text, render_command, tts_command
 from vidgen.output_guard import refuse_overwriting_sources, video_outputs
 from vidgen.project import Project, require_confined
@@ -719,6 +720,7 @@ def render_scenes(
             warn_audio(project)
             warn_takes(project)
             mark_new_recordings(project)
+            narration_dir(project)   # trimmed lines are made once, not by each worker
             warn_images(project)
             to_render = with_carried(project, preview, scene_ids)
             check_drawn_scenes(project, to_render, theme)
@@ -1042,7 +1044,7 @@ def video_cues(project: Project, timings: dict[str, Any]) -> list[Cue]:
     times from the narration MP3s, what the TTS got for each beat, its speaker, the language, the config's interruptions."""
     spoken = {beat.id: project.spoken(beat) for _, beat in project.beats()}
     return cues_from_timings(
-        timings, project.audio_dir, project.pronunciation, project.speaker_tags(), project.config.language, spoken, project.interrupted_lines()
+        timings, project.narration_dir, project.pronunciation, project.speaker_tags(), project.config.language, spoken, project.interrupted_lines()
     )
 
 
@@ -1673,6 +1675,7 @@ def _start_render(project: Project, preview: bool, scenes: list[str] | None) -> 
     warn_audio(project)
     warn_takes(project)
     mark_new_recordings(project)
+    narration_dir(project)   # trimmed lines are made once, not by each worker
     warn_images(project)
     warn_fonts(project)
     return selected, ffmpeg

@@ -7,9 +7,9 @@ import json
 import os
 import re
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from vidgen.config import FormatConfig, LintIgnore
 from vidgen.errors import VidgenError
@@ -17,6 +17,9 @@ from vidgen.lint.findings import Finding
 from vidgen.lint.rules import RULES, Issue, SceneContext, StillContext, severity_rank
 from vidgen.project import Project
 from vidgen.render.worker import scene_activity_path, scene_layout_path
+
+if TYPE_CHECKING:
+    from vidgen.speech_flags import WordFlag
 
 #: ``fail_on`` values: the lowest severity that fails the command (``never``: none).
 FAIL_ON: tuple[str, ...] = ("error", "warning", "info", "never")
@@ -208,7 +211,7 @@ def _timing_findings(
         return [], 0
     lint = project.config.lint
     activity = _read(scene_activity_path(project, preview, scene_id), scene_id, "activity file")
-    ctx = SceneContext(scene_id, activity, project.audio_dir, project.spoken_texts(), project.config.language)
+    ctx = SceneContext(scene_id, activity, project.narration_dir, project.spoken_texts(), project.config.language)
     ctx.said = {beat.id: project.spoken(beat) for beat in project.scene(scene_id).beats}
     flags = speech_flags or {}
     ctx.speech_flags = {beat.id: flags[beat.id] for beat in project.scene(scene_id).beats if beat.id in flags}
@@ -361,7 +364,13 @@ def _speech_flags(project: Project, scene_ids: list[str], log: Callable[[str], N
     if not beat_ids:
         return {}
     result = run_readback(project, beat_ids=beat_ids, log=log)
-    return {b.beat: b.flags for b in result.beats}
+    return {b.beat: [_into_beat(flag, project.narration_cut(b.beat)) for flag in b.flags] for b in result.beats}
+
+
+def _into_beat(flag: WordFlag, cut: float) -> WordFlag:
+    """``flag``, timed in the beat's recording, timed in the beat as it plays: ``cut`` seconds before the line are not played."""
+    start, end = (None if t is None else max(t - cut, 0.0) for t in (flag.start, flag.end))
+    return replace(flag, start=start, end=end)
 
 
 def lint_project(

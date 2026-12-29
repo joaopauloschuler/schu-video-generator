@@ -217,7 +217,7 @@ def line_seconds(project: Project, beat_id: str, seconds: float) -> float:
         beat.id == beat_id and has_joins([follower]) for scene in project.config.scenes for beat, follower in zip(scene.beats, scene.beats[1:])
     ):
         return seconds
-    return beat_speech_end(project.audio_dir, beat_id, seconds)
+    return beat_speech_end(project.narration_mp3(beat_id).parent, beat_id, seconds)
 
 
 def has_joins(beats: Sequence[BeatConfig]) -> bool:
@@ -235,7 +235,7 @@ def beat_lines(project: Project, beats: Sequence[BeatConfig], seconds: Callable[
         d = seconds(beat)
         follower = beats[k + 1] if k + 1 < len(beats) else None
         joined = follower is not None and (follower.overlap is not None or follower.interrupt)
-        start, end = beat_speech(project.audio_dir, beat.id, d) if joined or from_speech else (0.0, d)
+        start, end = beat_speech(project.narration_mp3(beat.id).parent, beat.id, d) if joined or from_speech else (0.0, d)
         cut_inside = follower is not None and follower.interrupt and follower.overlap is None
         last_word = beat_last_word(project, beat) if cut_inside else None
         lines.append(SpokenLine(d, end, beat.overlap, beat.interrupt, last_word, beat.pause, start if from_speech else None))
@@ -247,7 +247,7 @@ def beat_last_word(project: Project, beat: BeatConfig) -> tuple[float, float] | 
     the word timings stored with its MP3; ``None`` without them."""
     from vidgen.speech import stored_word_times
 
-    words = stored_word_times(project.audio_dir, beat.id, project.spoken(beat).spoken)
+    words = stored_word_times(project.narration_mp3(beat.id).parent, beat.id, project.spoken(beat).spoken)
     return (words[-1].start, words[-1].end) if words else None
 
 

@@ -46,11 +46,11 @@ BEATS: list[tuple[dict[str, Any], tuple[float, float, float] | None]] = [
 ]
 
 
-def talk(make_project, pad_from: str | None, beats: list[tuple[dict[str, Any], Any]] = BEATS, folder: str = "p", **extra: Any) -> Project:
+def talk(make_project, pad_from: str | None, beats: list[tuple[dict[str, Any], Any]] = BEATS, folder: str = "p", trim: bool = False, **extra: Any) -> Project:
     """A project of one scene ``talk`` with ``beats`` and their recordings, then a scene ``end``."""
     scenes = [{"id": "talk", "type": "text_card", "params": {"text": "Hi"}, "beats": [{"text": "one two", **keys} for keys, _ in beats]},
               {"id": "end", "type": "text_card", "params": {"text": "Bye"}, "duration": 1.0}]
-    narration = {"pad": PAD, "words_per_second": 2.0, **({"pad_from": pad_from} if pad_from else {})}
+    narration = {"pad": PAD, "words_per_second": 2.0, "trim": trim, **({"pad_from": pad_from} if pad_from else {})}
     project = Project.load(make_project(minimal_config(scenes=scenes, voices=VOICES, narration=narration, format={"width": 160, "height": 90, "fps": FPS},
                                                        **{"pacing": {"timing": "video"}, **extra}), folder=folder))
     for beat, (_, sound) in zip(project.config.scenes[0].beats, beats):
@@ -79,9 +79,9 @@ def test_windows_count_from_speech_to_speech() -> None:
     assert long_silence == BeatWindow(0.7, 0.0, 0.7)               # never before the speech has ended
 
 
-@pytest.mark.parametrize("pad_from", ["file", "speech"])
-def test_everything_that_times_beats_agrees(make_project, pad_from: str) -> None:
-    project = talk(make_project, pad_from)
+@pytest.mark.parametrize(("pad_from", "trim"), [("file", False), ("speech", False), ("file", True), ("speech", True)])
+def test_everything_that_times_beats_agrees(make_project, pad_from: str, trim: bool) -> None:
+    project = talk(make_project, pad_from, trim=trim)
     spec = project.scene("talk")
     with extensions.project_session(project), tempconfig({"frame_rate": FPS}):
         scene = built(project)
@@ -89,7 +89,7 @@ def test_everything_that_times_beats_agrees(make_project, pad_from: str) -> None
         windows = [scene.beat_window(beat) for beat in scene.beats]
         plan = VideoPlan(project, FPS)
         video = plan_audio(project).scenes[0]
-        speech = plan_audio(talk(make_project, pad_from, folder="q", pacing={"timing": "speech", "line": PAD, "speaker": PAD, "lead_in": 0})).scenes[0]
+        speech = plan_audio(talk(make_project, pad_from, folder="q", trim=trim, pacing={"timing": "speech", "line": PAD, "speaker": PAD, "lead_in": 0})).scenes[0]
         slot = scene_slots(project, [video])[0]
         moved = Image._moving_time(scene)
     frames = [round(start * FPS) for start in starts]

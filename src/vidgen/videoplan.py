@@ -148,7 +148,7 @@ def _decoded_length(path: str, size: int, mtime: int) -> float:
 
 def beat_seconds(project: Project, beat_id: str, text: str) -> float:
     """``d`` of a beat: its MP3's decoded length, else the word-count estimate."""
-    path = project.audio_dir / f"{beat_id}.mp3"
+    path = project.narration_mp3(beat_id)
     try:
         st = path.stat()
     except OSError:

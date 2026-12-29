@@ -258,11 +258,14 @@ def _changed_outro(spec: SceneConfig) -> float | None:
     return seconds if seconds != float(getattr(entry.cls, "outro", 0.0)) else None
 
 
-def _set_timing(spec: SceneConfig) -> dict[str, Any]:
-    """``pauses`` and ``outro`` of a scene that sets them, without the unset ones: both change its
-    planned length."""
+def _set_timing(project: Project, spec: SceneConfig) -> dict[str, Any]:
+    """``pauses`` and ``outro`` of a scene that sets them, and with ``narration.trim`` the silence its beats keep for
+    their voice sounds, without the unset ones: each changes its planned length."""
+    from vidgen.narration_lines import kept_silence
+
     pauses, outro = _pauses(spec), _changed_outro(spec)
-    return {**({"pauses": pauses} if pauses else {}), **({"outro": outro} if outro is not None else {})}
+    kept = {b.id: list(kept_silence(project, b)) for b in spec.beats if b.voice_sounds} if project.config.narration.trim else {}
+    return {**({"pauses": pauses} if pauses else {}), **({"outro": outro} if outro is not None else {}), **({"kept_silence": kept} if kept else {})}
 
 
 def _staging(project: Project, spec: Any) -> Any:
@@ -350,7 +353,7 @@ def _overlay_inputs(project: Project) -> Any:
             "overlays": s.overlays,
             "transition": s.model_dump(mode="json")["transition"],  # crossfades move later scenes
             **({"joins": _joins(s)} if _joins(s) else {}),  # overlapping lines move later beats
-            **_set_timing(s),
+            **_set_timing(project, s),
             "beats": [
                 [
                     b.id, b.text, said[b.id], speakers[b.id],
@@ -559,7 +562,7 @@ def _next_transition(project: Project, scene_id: str) -> Any:
     after = config.scenes[i + 1]
     # a crossfade's or fade's length is limited by the next scene's own length (its beats)
     beats = [[b.id, _stat(project.audio_dir / f"{b.id}.mp3"), b.text] for b in after.beats]
-    optional = [part for part in (_joins(after), _set_timing(after), _alignments(project, sorted(_cut_on_a_word(after)))) if part]
+    optional = [part for part in (_joins(after), _set_timing(project, after), _alignments(project, sorted(_cut_on_a_word(after)))) if part]
     return [t.model_dump(mode="json"), after.duration, beats, *optional]
 
 
@@ -793,9 +796,10 @@ def fingerprint_inputs(project: Project, scene_id: str, overlays: Any = None, wi
         excluded.add("cut")
     # characters' reference sheets are inputs of generated shots, not of renders
     # deleting the frames clips after a render, and encoding the joined film, change no scene (`render.intermediate` can)
-    # the limit of a `vidgen tts` run changes no audio
+    # the limit of a `vidgen tts` run changes no audio; `trim` is left out when it is off, so those renders stay current
+    unread_narration = {"max_paid_chars"} if project.config.narration.trim else {"max_paid_chars", "trim"}
     config = project.config.model_dump(mode="json", exclude={**dict.fromkeys(excluded, True), "characters": {"__all__": {"reference_sheet"}},
-                                                             "render": {"keep_intermediates", "crf", "max_mb"}, "narration": {"max_paid_chars"}})
+                                                             "render": {"keep_intermediates", "crf", "max_mb"}, "narration": unread_narration})
     assets = project.root / "assets"
     # generated clips reach renders only as takes ("generated" below); music files are mixed at
     # the join, and count only for the scenes that name them ("named_files" below); no scene reads

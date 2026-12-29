@@ -253,11 +253,11 @@ def beat_words(project: Project, beat: BeatConfig, seconds: float | None = None,
     which :func:`find_words` counts in, instead of its words between spaces."""
     from vidgen.speech import audio_duration, beat_word_times
 
+    mp3 = project.narration_mp3(beat.id)
     if seconds is None:
-        mp3 = project.audio_dir / f"{beat.id}.mp3"
         seconds = audio_duration(mp3) if mp3.is_file() else beat.estimated_duration(project.config.narration.words_per_second)
     spoken = project.spoken(beat)
-    return seconds, beat_word_times(project.audio_dir, beat.id, beat.text, 0.0, seconds, spoken, project.config.language, units)
+    return seconds, beat_word_times(mp3.parent, beat.id, beat.text, 0.0, seconds, spoken, project.config.language, units)
 
 
 def _audio_window(project: Project, scene: SceneConfig, k: int, seconds: float) -> BeatWindow:
@@ -273,7 +273,7 @@ def retime_project_anchors(project: Project) -> None:
     word times (the config resolved them from the text alone)."""
     for scene in project.config.scenes:
         for k, beat in enumerate(scene.beats):
-            if any(act.follows_line for act in beat.actions) and (project.audio_dir / f"{beat.id}.mp3").is_file():
+            if any(act.follows_line for act in beat.actions) and project.narration_mp3(beat.id).is_file():
                 seconds, times = beat_words(project, beat, units=True)
                 time_beat_anchors(beat, times, seconds, _audio_window(project, scene, k, seconds))
 

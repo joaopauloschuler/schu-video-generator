@@ -1045,7 +1045,7 @@ def _beat_seconds(project: Project, beat: BeatConfig) -> float:
     """A beat's narration length: its MP3's, else the word-count estimate."""
     from vidgen.speech import audio_duration
 
-    mp3 = project.audio_dir / f"{beat.id}.mp3"
+    mp3 = project.narration_mp3(beat.id)
     return audio_duration(mp3) if mp3.is_file() else beat.estimated_duration(project.config.narration.words_per_second)
 
 

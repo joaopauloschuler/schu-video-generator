@@ -596,7 +596,7 @@ def _write_audio(ffmpeg: str, project: Project, shot: Shot, written: list[Path],
         written.append(dest)
         out(f"{shot.id}: the film's sound {dest.relative_to(project.root).as_posix()} ({shot.length:.2f} s from {start:.2f} s of {film.name})")
         return
-    source = project.audio_dir / f"{shot.beat.id}.mp3"
+    source = project.narration_mp3(shot.beat.id)
     if not source.is_file():
         raise VidgenError(f"shot {shot.id}: the beat has no voice yet ({source.name}): run `vidgen tts` first")
     cut_audio(ffmpeg, source, dest, shot.offset, shot.length)

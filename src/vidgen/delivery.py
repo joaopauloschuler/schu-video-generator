@@ -288,7 +288,7 @@ def speech_lines(project: Project, timings: Mapping[str, Any]) -> list[tuple[int
     for i, scene in enumerate(timings["scenes"]):
         for beat in scene["beats"]:
             start, end = beat["start"], beat["end"]
-            mp3 = project.audio_dir / f"{beat['id']}.mp3"
+            mp3 = project.narration_mp3(beat["id"])
             if mp3.is_file():
                 try:
                     s0, s1 = speech_bounds(mp3)

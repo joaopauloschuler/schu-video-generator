@@ -92,7 +92,7 @@ Timing rules:
   `d + narration.pad` seconds have passed. If your animations take longer, nothing is cut.
 - `for beat, d in self.narrate_all():` narrates every beat in order.
 - Without audio (before `vidgen tts`), `d` is estimated from the word count. With `narration.pad_from: speech`
-  it ends with the speech, without the silence at the MP3's end.
+  it ends with the speech, without the silence at the MP3's end. With `narration.trim` it is the trimmed line's length.
 - A **silent scene** (no beats, `duration: 3` in the config) is held to its duration
   automatically; `self.hold()` holds earlier.
 - If you override `tear_down`, call `super().tear_down()`.
@@ -1461,7 +1461,8 @@ and `index` / `count` are positions in that list.
 scene that shows the narration its own way):
 - `beat_word_times(audio_dir, beat_id, text, start, end) -> [WordTime(text, start, end)]`: when
   each word of a beat is spoken, `start`..`end` being its narration (e.g. a `BeatSlot`'s, from
-  `self.context.scene.beats`; audio folder `self.context.project.audio_dir`): from the stored
+  `self.context.scene.beats`; audio folder `self.context.project.narration_dir`, the lines as they are played;
+  `project.audio_dir` has the recordings, which `narration.trim` plays shorter): from the stored
   ElevenLabs alignment (`voice.timestamps`), else estimated within the MP3's speech, else over the
   beat. `estimate_word_times(words, start, end)` is the estimate alone (by `syllables(word)`,
   with pauses after punctuation); `speech_bounds(path)` finds the speech in an audio file;

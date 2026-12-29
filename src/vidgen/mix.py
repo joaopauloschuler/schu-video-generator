@@ -357,7 +357,7 @@ def speech_spans(project: Project, timings: dict[str, Any]) -> list[tuple[float,
     for scene in timings["scenes"]:
         for beat in scene["beats"]:
             start, end = beat.get("speech", (beat["start"], beat["end"]))
-            mp3 = project.audio_dir / f"{beat['id']}.mp3"
+            mp3 = project.narration_mp3(beat["id"])
             if "speech" not in beat and mp3.is_file():
                 try:
                     s0, s1 = speech_bounds(mp3)

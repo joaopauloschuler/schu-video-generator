@@ -2973,6 +2973,7 @@ uses them.
 narration:
   pad: 0.35               # seconds of silence after each beat
   pad_from: file          # or speech: the pad counts between the speech of two lines, not between their MP3s
+  trim: false             # true: play each line without the silence around its speech; or {lead: 0.03, tail: 0.05}
   words_per_second: 2.6   # duration estimate for beats that have no audio yet
   max_paid_chars: null    # e.g. 2000: `vidgen tts` refuses a run that would bill more (null: no limit)
 ```
@@ -2992,6 +2993,17 @@ between two beats of a scene is `pad` (or the beat's `pause:`), whatever silence
 - The gaps of [`pacing`](#audio-only-audio_only-sections-pacing) in an audio-only render count in the same way.
 - Lines joined by [`overlap` or `interrupt`](#overlapping-lines-overlap-interrupt) are timed the same with both
   settings, as are beats without audio.
+
+**Lines without their silence (`trim: true`).** Every line plays without the silence at both ends of its MP3 (Kokoro:
+about 0.45 s before the speech and 0.67 s after it), so short beats and Shorts lose the slow gaps, also at the start and end of a scene.
+`trim: {lead: 0.03, tail: 0.05}` sets the seconds kept before and after the speech; these are the defaults.
+
+- The files in `audio/` are never changed: vidgen plays trimmed copies in `build/narration/`, makes them when they are needed and
+  again when a recording changes. `vidgen tts` and `vidgen readback` still work on the recordings.
+- Beat lengths, captions, subtitles, words in `at: "@word"`, lip sync, ducking and overlaps follow the trimmed line.
+- A beat with a generated [`[sigh]` or `[gasp]`](#voice-sounds) keeps the MP3's silence that the sound plays in.
+- A project's own Python finds the lines as they are played in `project.narration_dir`; `project.audio_dir` has the recordings.
+- With `pad_from: speech` as well, the kept `lead` and `tail` count as part of the pause.
 
 Words are counted between spaces. In Chinese and Japanese text a Han character counts as 0.55 word
 and a kana as 0.35 (at 2.6: about 4.7 Han or 7.4 kana per second), and a run of other letters or

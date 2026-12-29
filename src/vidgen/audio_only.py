@@ -354,7 +354,7 @@ class _SpeechTimer:
         for beat, window, d in zip(spec.beats, self.windows(i), seconds):
             scene.beats.append(PlacedBeat(beat.id, clock, clock + window.heard, beat.text, window.shape, _staging(project, spec, beat), window.body))
             # gaps from speech to speech hold the silence this MP3 starts with: the sting is ahead of the speech, not of the MP3
-            silence = beat_speech(project.audio_dir, beat.id, d)[0] if project.config.narration.pad_from == "speech" else 0.0
+            silence = beat_speech(project.narration_mp3(beat.id).parent, beat.id, d)[0] if project.config.narration.pad_from == "speech" else 0.0
             sting_at = _sting_time(project, beat, clock, window.heard, self.pacing.sting_before - silence)
             scene.events += _beat_events(project, spec, beat, clock, window, d, sting_at, None)
             clock += window.window
@@ -439,7 +439,7 @@ def _voice_samples(project: Project, beat: PlacedBeat, limit: int) -> np.ndarray
     """A beat's voice as ``(n, 2)`` float32 at :data:`~vidgen.sfx.RATE`, as its shape plays it
     and its staging places it (longer by a room's tail, faded out by ``limit`` samples: the end
     of the audio)."""
-    samples = stereo(decode_audio(project.audio_dir / f"{beat.id}.mp3"))
+    samples = stereo(decode_audio(project.narration_mp3(beat.id)))
     samples = samples if beat.shape.plain else shape_voice(samples, RATE, beat.shape)
     return samples if beat.staging.plain else stage_voice(samples, beat.staging, limit)
 
@@ -450,7 +450,7 @@ def write_voice_track(path: Path, project: Project, beats: Sequence[PlacedBeat],
     sound: ``(start seconds, WAV)``); written in :data:`BLOCK` blocks, each beat
     decoded when the first block it sounds in is written."""
     pending: list[tuple[int, int, PlacedBeat | Path]] = sorted(
-        [(round(b.start * RATE), k, b) for k, b in enumerate(beats) if (project.audio_dir / f"{b.id}.mp3").is_file()]
+        [(round(b.start * RATE), k, b) for k, b in enumerate(beats) if project.narration_mp3(b.id).is_file()]
         + [(round(t * RATE), len(beats) + k, wav) for k, (t, wav) in enumerate(clips)],
         key=lambda item: (item[0], item[1]),
     )

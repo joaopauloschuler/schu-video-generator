@@ -286,7 +286,7 @@ def deck_frames(
         for beat in spec.beats:
             timing = beats.get(beat.id, {"start": 0.0, "end": 0.0})
             begin, end = float(timing["start"]), float(timing["end"])
-            mp3 = project.audio_dir / f"{beat.id}.mp3"
+            mp3 = project.narration_mp3(beat.id)
             audio = mp3 if mp3.is_file() else None
             deck_beats[beat.id] = DeckBeat(beat.id, beat.text, begin, end, audio)
             if audio is not None:

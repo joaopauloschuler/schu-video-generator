@@ -705,7 +705,7 @@ def run_readback(
         compared.suggestions = beat_suggestions(compared, imports.get(beat)) if compared.edits else []
         compared.flags = beat_flags(project, compared, result.flag_settings)
         result.beats.append(compared)
-    set_video_times(result.flags, beat_video_starts(project))
+    set_video_times(result.flags, {beat: start - project.narration_cut(beat) for beat, start in beat_video_starts(project).items()})
     return result
 
 

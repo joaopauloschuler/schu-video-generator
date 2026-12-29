@@ -551,7 +551,7 @@ class Captions(TimedText):
         width = self._word_width(size, weight)
         space = width("x x") - width("xx")
         project = self.context.project
-        audio = project.audio_dir
+        audio = project.narration_dir
         voices = project.voice_names()
         tags = self._speaker_tags() if self.speakers in ("name", "both") else {}
         language = project.config.language  # where cues break, how words are timed
