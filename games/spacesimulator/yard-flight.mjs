@@ -5,7 +5,7 @@ import { groundContact, placeOnGround, siteEnvironment, supportLaunch } from './
 import { RUNWAY_Z, glideAttitude } from './yard-glide.mjs';
 import { canHoldVelocity, velocityAim } from './yard-velocity.mjs';
 import { isSailplane, stats, validateBlueprint } from './yard-blueprint.mjs';
-import { analyze, checkLoads, resolveForces, vehicle } from './yard-engineering.mjs';
+import { analyze, checkLoads, resolveForces, vehicle, wheelTorque } from './yard-engineering.mjs';
 import { atmosphere, PRIORITIES, runSystems, stress } from './yard-systems.mjs';
 import { impact, moveSuit, resumeEVA } from './yard-service.mjs';
 import { EARTH_DIRECTION, sunlight } from './yard-solar.mjs';
@@ -193,11 +193,11 @@ function demandRate(controls, q) {
   return new Vector3(axis(controls.pitch), -axis(controls.yaw), -axis(controls.roll)).multiplyScalar(0.85);
 }
 
-// Embedded command wheels and wing surfaces track a requested body rate.
-// Their torque limit leaves an unbalanced drive free to overpower stabilization.
+// The wheels deliver a pure couple regardless of their mounting point.
+// Apply it after resolving external forces so only angular momentum changes.
 function turn(q, omega, controls, ship, torque, systems, air, glider, dt) {
-  const authority = ship.control ? systems.allocation.control *
-    (ship.control * 18000 + air.q * ship.report.liftM2 * 2) : 0;
+  const surfaces = ship.control ? systems.allocation.control * air.q * ship.report.liftM2 * 2 : 0;
+  const authority = wheelTorque(ship.report,systems.allocation) + surfaces;
   const momentum = omega.clone().applyMatrix3(ship.inertia);
   const gyro = omega.clone().cross(momentum);
   const desired = demandRate(controls, q);
@@ -219,6 +219,7 @@ function turn(q, omega, controls, ship, torque, systems, air, glider, dt) {
     const delta = new Quaternion().setFromAxisAngle(omega.clone().normalize(), omega.length() * dt);
     q.multiply(delta).normalize();
   }
+  return authority ? desired.length() / authority : 0;
 }
 
 function touchdown(f, ship, q, parked) {
@@ -286,6 +287,7 @@ export function stepFlight(f, controls = {}, dt = STEP) {
   const accel = forces.force.divideScalar(ship.report.massKg).applyQuaternion(q);
   if (controls.acceleration) accel.add(new Vector3(...controls.acceleration));
   const supported = f.grounded;
+  let wheelDuty = 0;
   if (supported) {
     const radius = EARTH_RADIUS+ship.report.altitude;
     const net = accel.clone();
@@ -313,7 +315,7 @@ export function stepFlight(f, controls = {}, dt = STEP) {
       const count = hold ? Math.ceil(dt/.05) : 1;
       for (let i=0;i<count;i++) {
         const torque = count===1 ? forces.torque : forces.torque.clone();
-        turn(q, omega, controls, ship, torque, systems, air, sailplane && f, hold ? dt/count : STEP);
+        wheelDuty = turn(q, omega, controls, ship, torque, systems, air, sailplane && f, hold ? dt/count : STEP);
       }
     }
     f.position = centre.sub(ship.com.clone().applyQuaternion(q)).toArray();
@@ -326,6 +328,7 @@ export function stepFlight(f, controls = {}, dt = STEP) {
   f.readings = {
     thrustN: systems.thrustN, rcsN: systems.rcsN, powerKW: systems.powerKW,
     allocation: systems.allocation, heatKW, coolingKW: systems.coolingKW,
+    ...(ship.report.gyroNm !== undefined && { wheelDuty }),
     ...(contra && { contra, recovery, outputKW, field:f.field, bypassRecovery:f.bypassRecovery,
       holdHeat:f.holdHeat, solarMode:f.sun?.mode }),
     ...(solar && { solar }),

@@ -93,6 +93,7 @@ export function vehicle(bp, state, ambient) {
       }
     }
     if (b.control) control += h * b.part.scale ** 2;
+    if (b.gyroNm) report.gyroNm = (report.gyroNm ?? 0) + b.gyroNm * h;
     if (b.solarM2 || b.solarSkinM2) solar = true;
     if (b.thermalKW) thermalKW = (thermalKW ?? 0) + b.thermalKW * h;
     if (b.thermalKWh) (cells ??= []).push({ b,h });
@@ -101,6 +102,7 @@ export function vehicle(bp, state, ambient) {
     if (!b.thrustN && !b.rcsN) demand[bus] += b.powerKW * h;
     return { b, h, bus, mass, jointMass: mass, arm: b.at.clone(), force: new Vector3() };
   });
+  report.commandNm = control * 18000;
   for (const load of state.loads ?? []) {
     report.loadKg += load.massKg;
     report.massKg += load.massKg;
@@ -148,6 +150,12 @@ export function vehicle(bp, state, ambient) {
   }
   return { report, bodies, com, inertia, density, control, demand, usable, tanks, drives, engines,
     ...((cells || intake) && { thermal }) };
+}
+
+/** Internal three-axis torque limit in N·m. Add-on rotors draw continuous Systems power. */
+export function wheelTorque({ commandNm, gyroNm = 0 }, allocation) {
+  if (!commandNm) return 0;
+  return (commandNm + gyroNm * (allocation?.systems ?? 1)) * (allocation?.control ?? 1);
 }
 
 /** Resolve body forces, torque and joint reactions from the tips to the root. */

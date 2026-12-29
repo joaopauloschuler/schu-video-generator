@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { CATALOG } from './yard-blueprint.mjs';
-import { button, el, node, number } from './yard-ui.mjs';
+import { button, el, node, number, torque } from './yard-ui.mjs';
 
 // Draw the kit once in a single atlas, without changing the hangar canvas.
 function thumbnails({ ship, renderer }, types) {
@@ -64,9 +64,10 @@ export function populateCatalog(h, choose) {
   const groups = new Set(types.map(type => CATALOG[type].group));
   for (const group of groups) filter.add(new Option(group,group));
   const tiles = types.map(type => {
-    const { name, massKg, price, fuel } = CATALOG[type];
+    const { name, massKg, price, fuel, gyroNm } = CATALOG[type];
     const item = button(name, () => choose(type));
-    item.title = [name, number(massKg)+' kg dry', number(price)+' cr', fuel].filter(Boolean).join(' · ');
+    item.title = [name, number(massKg)+' kg dry', number(price)+' cr', fuel,
+      gyroNm && '+'+torque(gyroNm)+' steering'].filter(Boolean).join(' · ');
     item.dataset.type = type;
     return item;
   });
