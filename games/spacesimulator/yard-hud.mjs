@@ -38,12 +38,15 @@ function measure(f,approach) {
 
 // Inspection assumes idle engines. Show metered flows while recovery is
 // active, but let a changed control or exhausted reserve take effect at once.
-function flightReport(f) {
+export function flightReport(f) {
   const report = inspectFlight(f), r = f.readings;
-  if (!(r?.recovery?.drawKW || r?.recovery?.storedKW) || f.bypassRecovery ||
+  if (!r?.recovery || f.bypassRecovery!==r.bypassRecovery || f.holdHeat!==r.holdHeat ||
+      f.sun?.mode!==r.solarMode || report.solar?.irradianceWm2!==r.solar?.irradianceWm2 ||
       report.contra?.intakeKW!==r.contra.intakeKW || f.field!==r.field ||
       report.thermalReactor?.status!==r.thermalReactor?.status ||
-      report.thermalReactor?.level!==r.thermalReactor?.level ||
+      report.thermalReactor?.level!==r.thermalReactor?.level) return report;
+  report.heatReadings = r;
+  if (!(r.recovery.drawKW || r.recovery.storedKW) ||
       (r.thermalBattery?.dischargeKW && !report.thermalBattery?.outputLimitKW)) return report;
   const contra = f.environment==='air' ? r.contra :
     { ...r.contra, ...fieldLift(r.contra.heatDrawKW,report.massKg,report.gravity) };
@@ -83,7 +86,7 @@ function recoveryControls(f,report,locked) {
   const available = report.contra && !f.ion && (report.burn || f.environment==='air' || f.readings?.recovery?.engineKW);
   panel.hidden = el('recoveryReadout').hidden = !available;
   if (!available) return;
-  const r = f.readings, data = r?.recovery ?? report.recovery;
+  const r = report.heatReadings, data = r?.recovery ?? report.recovery;
   const {engineRecoveredKW,reentryRecoveredKW,drawKW,storedKW} = data;
   const summary = f.bypassRecovery ? 'Recovery bypassed' : 'Recovered '+number(engineRecoveredKW,1)+
     ' kW engine · '+number(reentryRecoveredKW,1)+' kW reentry';

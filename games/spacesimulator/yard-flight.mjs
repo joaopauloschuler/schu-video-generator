@@ -274,7 +274,8 @@ export function stepFlight(f, controls = {}) {
   f.readings = {
     thrustN: systems.thrustN, rcsN: systems.rcsN, powerKW: systems.powerKW,
     allocation: systems.allocation, heatKW, coolingKW: systems.coolingKW,
-    ...(contra && { contra, recovery, outputKW, field:f.field }),
+    ...(contra && { contra, recovery, outputKW, field:f.field, bypassRecovery:f.bypassRecovery,
+      holdHeat:f.holdHeat, solarMode:f.sun?.mode }),
     ...(solar && { solar }),
     ...(thermalReactor && { thermalReactor }),
     ...(thermalBattery && { thermalBattery }),

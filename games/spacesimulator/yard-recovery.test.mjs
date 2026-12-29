@@ -4,6 +4,7 @@ import { Vector3 } from '../../src/vidgen/data/three/three.core.js';
 import { edit, newBlueprint, starter } from './yard-blueprint.mjs';
 import { analyze, createFlight, inspectFlight, restoreFlight, stage, STEP, stepFlight } from './yard-flight.mjs';
 import { vehicle } from './yard-engineering.mjs';
+import { flightReport } from './yard-hud.mjs';
 import { runSystems } from './yard-systems.mjs';
 
 const near = (a,b) => assert.ok(Math.abs(a-b)<1e-8,a+' != '+b);
@@ -34,6 +35,24 @@ test('a vacuum burn cools the engine and generates power without subsidizing its
   near(f.batteryKWh,1+(outputKW-powerKW)*STEP/3600);
   stepFlight(f);
   near(f.readings.contra.outputKW+f.readings.recovery.engineKW,0);
+});
+
+test('paused instruments retain measured heat across gravity changes and clear it on rerouting',()=>{
+  const f = createFlight(add(bank,'solarThermal',[0,1,0]));
+  stepFlight(f,{throttle:1});
+  const stored = {...f.thermalKWh};
+  f.gravity = 0;
+  const paused = flightReport(f);
+  near(paused.contra.liftN,0);
+  near(paused.contra.outputKW,f.readings.contra.outputKW);
+  near(paused.heatReadings.recovery.drawKW,11.2);
+  for (const setting of [{bypassRecovery:true},{holdHeat:true},{field:0},{sun:{...f.sun,eclipse:true}}]) {
+    assert.equal(flightReport({...f,...setting}).heatReadings,undefined);
+  }
+  assert.deepEqual(f.thermalKWh,stored);
+  stepFlight(f,{throttle:1,bypassRecovery:true});
+  near(flightReport(f).heatReadings.heatKW,f.readings.heatKW);
+  near(flightReport(f).heatReadings.recovery.drawKW,0);
 });
 
 test('recovery follows delivered duty through throttle, damage, power and fuel limits',()=>{
