@@ -177,9 +177,9 @@ export function createFleet(storage = () => globalThis.localStorage) {
     }
     const { host, port, socket } = match;
     const target = host.flight;
-    const before = { position:f.position, quaternion:f.quaternion };
+    const before = { position:f.position, quaternion:f.quaternion, sweep:f.sweep };
     const others = [host, ...children(host.id).filter(c => c.mount.kind === 'dock')].map(({ id,flight:body }) =>
-      ({ id, body, prior:{ position:body.position, quaternion:body.quaternion } }));
+      ({ id, body, prior:{ position:body.position, quaternion:body.quaternion, sweep:body.sweep } }));
     const command = controls.autoDock && !f.eva ? guidance(f,target,port,socket).controls : controls;
     stepFlight(f,command);
     stepFlight(target);

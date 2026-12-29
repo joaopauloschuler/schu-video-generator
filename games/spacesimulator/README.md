@@ -43,6 +43,8 @@ To move a branch or wing, choose a block under **Edit → Move section**. Tap ad
 
 **Test the current design.** Choose **Test in orbit**, **Test on runway** or **Test on launchpad** below the preview. Both ground tests start at rest. Try Swift at full throttle on Runway 36 and keep level until liftoff. On the pad, raise Kite’s throttle until thrust exceeds weight. Cut with **X** and use short burns to touch down upright below 1.5 m/s. **Retry** resets the same test.
 
+**Try the big wings.** Choose **Library → Falcon → Test on runway**. Use full throttle and hold level to lift off near 57 m/s. Above 115 m/s press **H** or tap **Sweep** for speed. Sweep in orbit for docking clearance. **Extend** before slowing to land. Under **Atmosphere**, fit long glider wings for a lower stall speed or delta wings for fast flight and reentry. **Balance** shows lift relative to mass. Engineering estimates stall at sea level without field lift.
+
 **Steer.** Tap for fine control or hold to turn faster. **W/S** pitch down or up, **A/D** bank and **Q/E** yaw. For docking, toggle **Translate (Z)** to move with **WASD** and **R/F**. EVA always uses these movement keys.
 
 **Turn a heavy ship.** Under **Parts → Command**, fit a **Reaction Wheel** near the mass centre or use a **Control Moment Gyroscope** for four times the added torque. Both draw continuous power and produce heat. Check **Systems** for available wheel torque. Cut thrust with **X** and steer to turn without changing your coast or spending propellant. Translation and braking still need RCS.

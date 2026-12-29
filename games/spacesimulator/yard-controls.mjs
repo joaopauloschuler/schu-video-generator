@@ -284,7 +284,8 @@ export function bindPilotControls(canvas, current) {
         return;
       }
     }
-    const action = { KeyP:'flightPause', KeyX:'flightCut', KeyZ:'flightTranslate' }[e.code];
+    const action = { KeyP:'flightPause', KeyX:'flightCut', KeyZ:'flightTranslate', KeyH:'flightSweep' }[e.code];
+    if (action==='flightSweep' && el(action).hidden) return;
     if (!codes.has(e.code) && !action) return;
     e.preventDefault();
     if (e.repeat) return;

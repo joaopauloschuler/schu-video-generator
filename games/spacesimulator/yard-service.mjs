@@ -39,6 +39,10 @@ export function stage(f) {
     delete f.bypassRecovery;
   }
   if (before.report.contra) f.readings = null;
+  if (!next.parts.some(p => p.type==='swingWing')) {
+    delete f.sweep;
+    delete f.sweepTarget;
+  }
   if (!after.report.solar) delete f.sun;
   if (!after.report.thermalReactor) delete f.thermalReactor;
   if (f.thermalKWh) {

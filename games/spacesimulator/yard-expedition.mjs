@@ -37,10 +37,10 @@ function power(f,acceleration,dt) {
 }
 
 function titan(f,report) {
-  const wings = f.blueprint.parts.filter(p => p.type==='wing');
+  const wings = f.blueprint.parts.filter(p => p.type==='wing' || p.side && orient(p,[0,0,-1])[2]===-1);
   const lift = wings.reduce((n,p) => n + stats(p).liftM2*Math.max(0,orient(p,[0,1,0])[1]),0);
   if (!lift || -report.thrust[2] < 2*68**2*report.dragM2) {
-    throw new Error('Titan needs level swept wings and enough forward thrust to cruise. Try Swift.');
+    throw new Error('Titan needs level wings and enough forward thrust to cruise. Try Swift.');
   }
   const response = Math.min(1,Math.sqrt(150*lift/report.massKg));
   Object.assign(f,titanFlightFields({titanFree:true}),{titanTarget:'island',altitude:2150});

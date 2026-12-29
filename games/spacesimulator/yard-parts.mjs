@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { craftKit } from 'vidgen/space-craft';
 import { CATALOG } from './yard-blueprint.mjs';
-import { airframe } from './yard-sailplane.mjs';
+import { airframe, wideWing } from './yard-sailplane.mjs';
 import { rotor } from './yard-rotor.mjs';
 import { cabin } from './yard-rooms.mjs';
 
@@ -555,8 +555,10 @@ export function partsKit() {
       const key = inside ? 'inside-' + type : type;
       if (!cache.has(key)) {
         const sail = CATALOG[type]?.group === 'Sailplane';
-        const b = tools(kit, sail ? 'enamel' : 'skin');
-        if (sail) airframe(b,type,CATALOG[type]);
+        const wide = CATALOG[type]?.pressure;
+        const b = tools(kit, sail || wide ? 'enamel' : 'skin');
+        if (wide) wideWing(b,type);
+        else if (sail) airframe(b,type,CATALOG[type]);
         else if (inside) cabin(b,type);
         else build(b,type);
         const group = b.finish(key);

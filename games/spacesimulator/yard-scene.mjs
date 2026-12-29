@@ -51,12 +51,12 @@ function orbitScene(scene,renderer,sun,ascent = false) {
 function stageDisplay(scene) {
   const spent = new Set();
   return {
-    separate(f,removed,health={}) {
-      for (const group of separatedStages(f,removed)) {
+    separate(f,removed,health={},sweep=f.sweep) {
+      for (const group of separatedStages(f,removed,sweep)) {
         const { blueprint } = group;
         const model = createShip(blueprint);
         const status = Object.fromEntries(blueprint.parts.map(({id}) => [id,health[id] ?? 1]));
-        model.update({...f,blueprint,health:status,readings:null,chute:false});
+        model.update({...f,blueprint,sweep,health:status,readings:null,chute:false});
         model.object.traverse(node => { if (node.isLight) node.visible = false; });
         scene.add(model.object);
         spent.add({ model, root:blueprint.root, place:group.place });

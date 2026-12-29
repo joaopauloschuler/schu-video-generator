@@ -1,5 +1,6 @@
 import { Box3, MathUtils, Vector3 } from '../../src/vidgen/data/three/three.core.js';
-import { CATALOG, PITCH } from './yard-blueprint.mjs';
+import { wingPoints } from './yard-wings.mjs';
+import { CATALOG, orient, PITCH } from './yard-blueprint.mjs';
 
 /** Detached wings retain the aircraft's symmetry plane in grid coordinates. */
 export function centrelineX(bp) {
@@ -15,13 +16,22 @@ export function placeBlock(object, { at, rotation = [0,0,0], scale = 1 }) {
 }
 
 /** Conservative local hull envelope, including undersized and heavy modules. */
-export function bounds({ parts }) {
+export function bounds({ parts }, sweep = 0) {
   const box = new Box3();
   const point = new Vector3();
-  for (const { at, scale, type } of parts) {
+  for (const part of parts) {
+    const { at, scale, type } = part;
     const half = (CATALOG[type]?.radiusM ?? 0.8) * scale;
     box.expandByPoint(point.fromArray(at).multiplyScalar(PITCH).addScalar(half));
     box.expandByPoint(point.fromArray(at).multiplyScalar(PITCH).addScalar(-half));
+    if (part.side) {
+      const pivot = new Vector3(...at).multiplyScalar(PITCH);
+      const panel = new Box3();
+      for (const local of wingPoints(part,type==='swingWing' ? sweep : 0)) {
+        panel.expandByPoint(point.fromArray(orient(part,local)));
+      }
+      box.union(panel.expandByScalar((type==='deltaWing' ? .7 : .32)*scale).translate(pivot));
+    }
   }
   return box;
 }

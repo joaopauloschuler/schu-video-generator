@@ -1,5 +1,6 @@
 import { Matrix3, Vector3 } from '../../src/vidgen/data/three/three.core.js';
 import { PITCH, links, stats, forward, isSailplane, orient, validateBlueprint } from './yard-blueprint.mjs';
+import { wingProfile } from './yard-wings.mjs';
 import { contraPerformance, G } from './yard-contra.mjs';
 import { EARTH_RADIUS, earthDensity, earthGravity, massCentre } from './yard-earth.mjs';
 import { EARTH_RADIUS_RATIO, solarHeat } from './yard-solar.mjs';
@@ -81,10 +82,14 @@ export function vehicle(bp, state, ambient) {
     report.fuelKg += kg;
     report.stage = Math.max(report.stage, b.part.stage);
     report.cost += b.price;
-    report.dragM2 += b.dragM2;
+    const wing = b.pressure && wingProfile(b,state.sweep);
+    const arm = b.at.clone();
+    if (wing) arm.addScaledVector(wing.offset,.72);
+    report.dragM2 += wing?.dragM2 ?? b.dragM2;
+    report.liftM2 += (wing?.liftM2 ?? b.liftM2) * h;
     report.crew += b.crew;
-    for (const key of ['liftM2','outputKW','coolingKW','batteryKWh','payloadKg']) report[key] += b[key] * h;
-    com.addScaledVector(b.at, mass);
+    for (const key of ['outputKW','coolingKW','batteryKWh','payloadKg']) report[key] += b[key] * h;
+    com.addScaledVector(arm, mass);
     if (b.fuelKg) {
       report.propellant[b.fuel] = (report.propellant[b.fuel] ?? 0) + kg;
       if (h && kg > 0) {
@@ -100,7 +105,7 @@ export function vehicle(bp, state, ambient) {
     if (b.intakeKW) intakeKW = (intakeKW ?? 0) + b.intakeKW * h;
     const bus = b.control ? 'control' : b.coolingKW ? 'cooling' : 'systems';
     if (!b.thrustN && !b.rcsN) demand[bus] += b.powerKW * h;
-    return { b, h, bus, mass, jointMass: mass, arm: b.at.clone(), force: new Vector3() };
+    return { b, h, bus, mass, jointMass: mass, arm, wing, force: new Vector3() };
   });
   report.commandNm = control * 18000;
   for (const load of state.loads ?? []) {
@@ -136,6 +141,11 @@ export function vehicle(bp, state, ambient) {
     const { b, arm, mass, h } = body;
     arm.sub(com);
     addInertia(inertia, arm, mass, 1.6 * b.part.scale);
+    if (body.wing) {
+      body.pressureArm = body.wing.offset.clone().add(b.at).sub(com);
+      // Account for the spread of skin and spars about the panel's centre.
+      addInertia(inertia, body.wing.offset, .3*mass);
+    }
     if (!h || !(b.thrustN || b.rcsN)) continue;
     engines.push(body);
     if (!usable[b.fuel]) continue;
@@ -163,15 +173,18 @@ export function resolveForces(ship, omega = new Vector3(), torque = new Vector3(
   const force = new Vector3();
   for (const body of ship.bodies) {
     force.add(body.force);
-    torque.add(body.arm.clone().cross(body.force));
+    torque.add((body.pressureArm ?? body.arm).clone().cross(body.force));
   }
   const accel = force.clone().divideScalar(ship.report.massKg);
   let loadRatio = 0, weakId = null;
   for (let i = ship.bodies.length - 1; i >= 0; i--) {
-    const { b, h, arm, jointMass, force: applied } = ship.bodies[i];
+    const { b, h, arm, wing, jointMass, force: applied } = ship.bodies[i];
     const reaction = omega.clone().cross(omega.clone().cross(arm)).add(accel).multiplyScalar(jointMass);
     reaction.sub(applied);
-    const ratio = Math.max(reaction.length(), applied.length()) / (b.maxLoadN * (0.35 + 0.65 * h));
+    // A metre of lever arm on a standard root converts bending moment
+    // into equivalent spar load. A wider mount increases that lever.
+    const bending = wing ? wing.offset.clone().cross(applied).length()/b.part.scale : 0;
+    const ratio = Math.hypot(Math.max(reaction.length(), applied.length()),bending) / (b.maxLoadN * (0.35 + 0.65 * h));
     if (ratio > loadRatio) { loadRatio = ratio; weakId = b.id; }
     if (b.parent >= 0) ship.bodies[b.parent].force.sub(reaction);
   }
@@ -249,6 +262,27 @@ function checks(bp, ship, report, options) {
   return { warnings, errors: issues, canLaunch: !issues.length };
 }
 
+// Level, unassisted, one-g estimate at sea level. Use the same healthy
+// lifting area and CL limits as the flight model. Fins cannot carry weight.
+function wingEstimate({ bodies, report, com }) {
+  const centre = new Vector3();
+  let area = 0, capacity = 0;
+  for (const { b,h,wing } of bodies) {
+    if (!b.liftM2 || !h || !b.up.y || (wing && b.forward.z!==-1)) continue;
+    const panel = (wing?.liftM2 ?? b.liftM2)*h;
+    const lift = panel*(wing?.maxCL ?? 1.25);
+    area += panel;
+    capacity += lift;
+    centre.addScaledVector(b.at,lift);
+    if (wing) centre.addScaledVector(wing.offset,lift);
+  }
+  if (!capacity) return;
+  report.wing = {
+    loading:report.massKg/area, stallMS:Math.sqrt(2*report.massKg*G/(1.225*capacity)),
+    centre:centre.divideScalar(capacity).toArray(), lateral:centre.x-com.x, aft:centre.z-com.z,
+  };
+}
+
 /** Estimate simultaneous full main thrust at the current mass and inlet density. */
 export function analyze(blueprint, options = {}) {
   const bp = validateBlueprint(blueprint);
@@ -256,6 +290,7 @@ export function analyze(blueprint, options = {}) {
   if (!Number.isFinite(budget) || budget < 0) throw new Error('Use a nonnegative credit budget.');
   const ship = vehicle(bp, { ...options, loads: checkLoads(bp, options.loads ?? []) });
   const { bodies, report, drives, inertia, demand, com } = ship;
+  if (report.liftM2) wingEstimate(ship);
   const centre = new Vector3();
   let grossThrustN = 0, heatKW = 0, engineKW = 0;
   for (const { b,h } of bodies) if (!b.thrustN && !b.rcsN) heatKW += b.heatKW * h;

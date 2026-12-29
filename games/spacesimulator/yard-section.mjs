@@ -52,8 +52,12 @@ export function positionSection(offsets, at) {
 /** Check only contacts between the two rigid pieces while listing sockets. */
 export function sectionSockets(remainder, offsets) {
   const solid = new Set(remainder.parts.map(p => p.at.join()));
-  const blocked = new Set([...solid, ...remainder.parts.map(reserved)]);
-  const clearance = offsets.map(reserved).filter(Boolean).map(key => key.split(',').map(Number));
+  const blocked = new Set(solid), panels = new Set(solid);
+  for (const p of remainder.parts) for (const cell of reserved(p)) {
+    blocked.add(cell.join());
+    if (p.side) panels.add(cell.join());
+  }
+  const clearance = offsets.flatMap(p => reserved(p).map(cell => ({ cell, avoid:p.side ? blocked : panels })));
   const seen = new Set();
   return sockets(remainder).filter(({ at }) => {
     const key = at.join();
@@ -63,6 +67,6 @@ export function sectionSockets(remainder, offsets) {
       const cell = translate(part.at,at);
       if (cell.some(n => Math.abs(n)>MAX_CELL) || blocked.has(cell.join())) return false;
     }
-    return clearance.every(offset => !solid.has(translate(offset,at).join()));
+    return clearance.every(({cell,avoid}) => !avoid.has(translate(cell,at).join()));
   });
 }

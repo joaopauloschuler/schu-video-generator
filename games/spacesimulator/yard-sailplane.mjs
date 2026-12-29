@@ -1,4 +1,5 @@
 import * as THREE from '../../src/vidgen/data/three/three.core.js';
+import { plans, sweepAngle } from './yard-wings.mjs';
 
 const pearl = 0xf9f8ee, silver = 0xb8cdda, ink = 0x102139, steel = 0x44607c;
 const vermilion = 0xfa3822, gold = 0xffb320, teal = 0x00c7bf, blue = 0x234caa;
@@ -76,16 +77,55 @@ function foil(b, stations, angle = 0, leadingEdge, surface) {
   b.extras.add(pivot);
 }
 
+// Broad, single-piece atmospheric panels use the sailplane sections
+// with a fixed hardpoint, an outboard elevon and a lit wingtip.
+export function wideWing(b,type) {
+  const paint = {navy:ink, mint:teal, carbon, copper, graphite, silver, orange:0xff651a};
+  const stations = plans[type].map(([x,y,front,aft,color]) => [x,y,front,aft,paint[color]]);
+  const swing = type==='swingWing', delta = type==='deltaWing';
+  const panel = swing ? b.section() : b;
+  const split = delta ? 4 : 3;
+  const edge = delta ? carbon : steel;
+  foil(panel,stations.slice(0,split+1),0,edge);
+  foil(panel,stations.slice(split,-2),0,edge,'elevon');
+  foil(panel,stations.slice(-3),0,edge);
+  const [x,y,front,aft] = stations.at(-1);
+  panel.rod(ink,[x,y,front-.13],[x,y,aft+.1],.068);
+  panel.box(0x75fff9,[.142,.085,.24],[x,y,front-.11]);
+  if (swing) {
+    // Twin bearing caps bracket the moving skin, with a pointer on the upper race.
+    b.box(steel,[.86,.44,1.27],[-.46,0,0]);
+    for (const side of [-1,1]) {
+      for (const [radius,height,offset,color] of [[.83,.19,.27,ink],[.72,.1,.39,silver],[.57,.07,.47,paint.orange],[.4,.08,.53,ink]]) {
+        b.add(color,new THREE.CylinderGeometry(radius,radius,height,32),[0,side*offset,0]);
+      }
+      for (let i=0;i<8;i++) {
+        const a = i*Math.PI/4;
+        b.add(steel,new THREE.CylinderGeometry(.044,.055,.035,6),[.645*Math.cos(a),side*.45,.645*Math.sin(a)]);
+      }
+      panel.box(0x75fff9,[.35,.04,.09],[.19,side*.574,0]);
+    }
+    b.extras.add(panel.finish('sweepPivot'));
+  } else {
+    const r = delta ? .65 : .32;
+    b.box(ink,[.46,r*2,1.62],[-.46,0,0]);
+    for (const z of [-.58,.58]) b.box(delta ? copper : teal,[.5,r*2+.03,.1],[-.46,0,z]);
+  }
+}
+
 /** Bind once per cloned panel. A mirrored fin needs opposite local rotation. */
 export function surfaceMotion(shell) {
-  const surfaces = shell.children.filter(node => node.userData.hinge).map(node =>
+  const pivot = shell.getObjectByName('sweepPivot');
+  const surfaces = (pivot ?? shell).children.filter(node => node.userData.hinge).map(node =>
     ({node, axis:new THREE.Vector3(...node.userData.hinge)}));
   if (!surfaces.length) return;
-  return ({pitch=0,roll=0,yaw=0}) => {
+  return ({pitch=0,roll=0,yaw=0}, sweep=0) => {
+    if (pivot) pivot.rotation.y = -sweepAngle(sweep);
     const mirror = Math.sign(shell.scale.x);
     for (const {node,axis} of surfaces) {
       // Positive pitch lifts both trailing edges. Right yaw moves both to starboard.
-      const travel = node.name==='aileron' ? -mirror*roll :
+      const travel = node.name==='elevon' ? -pitch-mirror*roll :
+        node.name==='aileron' ? -mirror*roll :
         node.name==='elevator' ? -pitch : node.name==='rudder' ? mirror*yaw :
         mirror*yaw - Math.sign(axis.x)*pitch;
       node.quaternion.setFromAxisAngle(axis,THREE.MathUtils.clamp(travel*1.45,-.55,.55));

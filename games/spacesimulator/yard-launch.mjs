@@ -1,4 +1,6 @@
 import { Quaternion, Vector3 } from '../../src/vidgen/data/three/three.core.js';
+import { orient } from './yard-grid.mjs';
+import { wingPoints } from './yard-wings.mjs';
 import { STEP } from './flight.mjs';
 import { RUNWAY_Z } from './yard-glide.mjs';
 
@@ -28,6 +30,15 @@ export function groundContact(ship,q,f) {
     const surface = f?.site ? surfaceHeight(f.position[0]+at.x,f.position[2]+at.z) : 0;
     const height = surface + depth - at.y;
     if (!contact || height > contact.height) contact = { b,wheel,height };
+    if (!b.pressure || !h) continue;
+    // A banked tip can strike before the wheels, even with the root well clear.
+    for (const sample of wingPoints(b.part,f?.sweep)) {
+      const point = new Vector3(...orient(b.part,sample)).add(b.at);
+      at.copy(point).applyQuaternion(q);
+      const floor = f?.site ? surfaceHeight(f.position[0]+at.x,f.position[2]+at.z) : 0;
+      const tipHeight = floor + .12*b.part.scale - at.y;
+      if (tipHeight > contact.height) contact = { b, wheel:false, height:tipHeight, point };
+    }
   }
   return contact;
 }

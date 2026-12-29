@@ -56,6 +56,10 @@ export function showReport(r, mode, preview = false) {
   for (const [title,text] of [
     ['Wet mass',kg(r.massKg)],['Thrust',force(r.thrustN)],
     ['Ideal Δv',number(r.deltaV)+' m/s'],['TWR',number(r.twr,3)],
+    ...(r.wing ? [
+      ['Stall · sea level',number(r.wing.stallMS,1)+' m/s'],
+      ['Wing loading',number(r.wing.loading,1)+' kg/m²'],
+    ] : []),
   ]) {
     const cell = node('div');
     cell.append(node('small',title),node('b',text));
@@ -63,6 +67,10 @@ export function showReport(r, mode, preview = false) {
   }
   el('metrics').replaceChildren(
     metrics,
+    ...(r.wing ? [gauge('Lift vs mass',[
+      Math.abs(r.wing.aft)<.005 ? 'Centred' : number(Math.abs(r.wing.aft),2)+' m '+(r.wing.aft>0 ? 'aft' : 'forward'),
+      Math.abs(r.wing.lateral)>.005 && number(Math.abs(r.wing.lateral),2)+' m '+(r.wing.lateral>0 ? 'right' : 'left'),
+    ].filter(Boolean).join(' · '),null,Math.abs(r.wing.lateral)>.15)] : []),
     ...(r.contra || r.solar || r.thermalReactor || r.thermalBattery ?
       [collector(r.contra,r.solar,r.thermalReactor,r.thermalBattery,r.burn)] : []),
     gauge('Cost',number(cost)+(limited ? ' / '+number(budget) : ' / ∞')+' cr',limited ? cost/budget : null,limited && cost>budget),
@@ -107,6 +115,7 @@ export function showPart(part, root) {
   ].filter(Boolean);
   const location = part.at ? 'XYZ  '+part.at.join('  ')+(part.id === root ? ' · Root' : '') : 'New part';
   el('partInfo').replaceChildren(node('h2',CATALOG[part.type].name),node('b',location),node('small',specs.join(' · ')));
+  if (s.hint) el('partInfo').append(node('small',s.hint));
   if (s.gyroNm) el('partInfo').append(node('small','Turns all three axes without propellant. Mount near the mass centre for faster turns. Draws Systems power continuously.'));
   if (s.solarM2) el('partInfo').append(node('small','Matte black panels supply heat only. Pair with a Contraentropic Device. Deploy, fix or stow in Systems.'));
   if (s.thermalKW) el('partInfo').append(node('small','Feeds a Contraentropic Device even in eclipse. Fit radiators and reduce output in Systems when heat goes unused.'));

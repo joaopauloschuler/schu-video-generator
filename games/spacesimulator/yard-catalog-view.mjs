@@ -20,7 +20,8 @@ function thumbnails({ ship, renderer }, types) {
     const exhaust = [];
     group.traverse(mesh => { if (mesh.userData.plume) exhaust.push(mesh); });
     for (const mesh of exhaust) mesh.removeFromParent();
-    group.rotation.set(.42,CATALOG[type].thrustN ? -.85 : 2.2,0);
+    if (CATALOG[type].pressure) group.rotation.set(1,.32,0);
+    else group.rotation.set(.42,CATALOG[type].thrustN ? -.85 : 2.2,0);
     const box = new THREE.Box3().setFromObject(group,true);
     const dimensions = box.getSize(new THREE.Vector3());
     const scale = .88*Math.min(width/dimensions.x,height/dimensions.y);
