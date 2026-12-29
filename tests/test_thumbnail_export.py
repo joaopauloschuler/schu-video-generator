@@ -868,7 +868,7 @@ def _web_project(make_project, thumbnail: dict[str, Any], script: str = SHADES) 
     return root
 
 
-def test_the_thumbnails_data_goes_with_a_web_scene(make_project) -> None:
+def test_the_thumbnails_data_goes_with_a_web_scene(make_project, capsys: pytest.CaptureFixture[str]) -> None:
     from vidgen import extensions
 
     def problems(thumbnail: dict[str, Any], folder: str) -> list[str]:
@@ -880,6 +880,15 @@ def test_the_thumbnails_data_goes_with_a_web_scene(make_project) -> None:
     assert problems({"scene": "film", "overlays": False}, "b") == []
     [found] = problems({"scene": "card", "data": {}}, "c")
     assert found.startswith("thumbnail.data: scene 'card' is a text_card scene; data: goes with a web scene")
+
+    def with_wrong_data(config: dict[str, Any]) -> Path:
+        config["scenes"][0]["params"]["data"] = [1, 2]
+        return make_project(config, folder="d")
+
+    root = _web_project(with_wrong_data, {"scene": "film", "data": {"cover": True}})
+    assert main(["validate", str(root)]) == 1   # the scene's own data: is wrong: told once, at the scene
+    err = capsys.readouterr().err
+    assert "scenes[0].params.data" in err and "thumbnail" not in err
 
 
 @pytest.mark.slow

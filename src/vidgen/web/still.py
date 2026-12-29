@@ -142,8 +142,10 @@ def web_scene_spec(project: Project, scene_id: str) -> Any:
 
 
 def with_page_data(params: Mapping[str, Any], data: Mapping[str, Any]) -> dict[str, Any]:
-    """A ``web`` scene's ``params`` with ``data`` laid over their ``data:`` (key by key; a value replaces the whole value)."""
-    return {**params, "data": {**(params.get("data") or {}), **data}}
+    """A ``web`` scene's ``params`` with ``data`` laid over their ``data:`` (key by key; a value replaces the whole value);
+    unchanged when their ``data:`` is no mapping, which the scene's own check then reports."""
+    own = params.get("data") or {}
+    return {**params, "data": {**own, **data}} if isinstance(own, Mapping) else dict(params)
 
 
 def page_setup(project: Project, preview: bool, scene_id: str, data: Mapping[str, Any] | None = None) -> tuple[dict[str, Any], str, str]:

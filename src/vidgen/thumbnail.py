@@ -181,6 +181,8 @@ def _data_problems(project: Project, spec: ThumbnailConfig, theme: Theme) -> lis
     scene = project.scene(spec.scene)
     if not is_web_type(scene.type):
         return [Problem("thumbnail.data", f"scene '{scene.id}' is a {scene.type} scene; data: goes with a web scene, whose page reads it as ctx.data")]
+    if not isinstance(scene.params.get("data") or {}, dict):   # reported with the scene
+        return []
     cls = registry.get(scene.type).cls
     try:
         cls.validate_params(with_page_data(scene.params, spec.data), theme)
