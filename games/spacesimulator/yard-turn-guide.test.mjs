@@ -66,7 +66,10 @@ test('the rotation guide fits below the legend on a phone and a wide canvas', ()
   const bp = add(starter(),'truss',[0,-1,0]);
   const box = bounds(bp), hull = bp.parts.map(part => bounds({parts:[part]}));
   guide.setTurn(analyze(bp),box.getSize(point).length());
-  for (const [width,height] of [[430,277],[375,235],[817,601]]) {
+  // Short bays put the two-line legend in its own 35 px row above the canvas.
+  for (const [width,height,legendBottom] of [
+    [320,120-35,0], [360,180-35,0], [375,236,44], [395,260,44], [430,277,44], [817,601,44],
+  ]) {
     const camera = new PerspectiveCamera(36,width/height,.04,2500);
     frameCamera(camera,point,box,undefined,hull);
     guide.fit(camera,width,height);
@@ -81,6 +84,6 @@ test('the rotation guide fits below the legend on a phone and a wide canvas', ()
         bottom = Math.max(bottom,y);
       }
     }
-    assert.ok(top>44 && bottom<height && bottom-top>height*.2);
+    assert.ok(top>legendBottom && bottom<height && bottom-top>height*.2);
   }
 });
