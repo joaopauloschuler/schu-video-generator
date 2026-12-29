@@ -78,6 +78,24 @@ export function frame(t, ctx) {
 }
 ```
 
+**Easing: `vidgen/motion`.** Do not write `clamp`, `ramp` or `pop` again in each script; import them
+(in a `page:`, from a `<script type="module">`). **The range comes first, the value last**:
+`ramp(from, to, t)`, not `ramp(t, from, to)`.
+
+```js
+import {clamp, mix, ramp, smooth, smoother, pop, hump, hash, rng, curve} from "vidgen/motion";
+// in frame(t, ctx):
+const u = ramp(1, 1.5, t);                 // 0 until 1 s, a straight line to 1 at 1.5 s, then 1
+const x = mix(100, 400, smooth(1, 2, t));  // from 100 to 400 with a soft start and stop (smoother: softer still)
+const size = pop(ramp(1, 1.3, t));         // appears: 0, a little too large (1.1), then 1
+const glow = hump(2, 3, t);                // 0 at 2 s, 1 at 2.5 s, 0 again at 3 s
+const height = curve([[0, 0], [2, 5], [3, 5], [6, 1]])(t);   // through every [t, value], never beyond them
+const tilt = hash(7) - 0.5;                // a number in [0, 1) that is always the same for 7
+```
+
+`clamp(x, a = 0, b = 1)` limits; `rng(seed)` makes a function that gives the next number in [0, 1):
+use it in `load`, and `hash` in `frame`. (The animation library Motion is another module, `"motion"`.)
+
 **Time belongs to vidgen.** Write ordinary web code: CSS animations and transitions, the Web
 Animations API (`element.animate`), SVG `<animate>`, `requestAnimationFrame` loops, `setTimeout`
 and `setInterval`, `Date.now()`, `performance.now()` and a `<video>` all follow the video's time,
@@ -132,7 +150,7 @@ a word's time reveals a thing on the word that names it:
 ```js
 // in frame(t, ctx): from the moment beat "peak" says "shower"
 const at = ctx.word("peak", "shower");
-const shown = Math.min(1, Math.max(0, (t - at) / 0.6));   // 0 → 1 over 0.6 s from that word
+const shown = ramp(at, at + 0.6, t);   // 0 → 1 over 0.6 s from that word (vidgen/motion)
 ```
 
 `ctx.word("peak", "meteor shower", {nth: 2, edge: "end"})` is when beat `peak` has said both words for the

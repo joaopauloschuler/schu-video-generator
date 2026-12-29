@@ -9298,6 +9298,19 @@ the table (the looks of `camera_look:` of [`space`](#space) scenes, which reads 
 `camera` is their default); an unknown name is an `Error` with a did-you-mean. A page of your own gets
 no look unless it asks (three-finish's own defaults keep the sensor and lens off). No config key.
 
+**Easing: `vidgen/motion`.** Plain JavaScript (`data/web/modules/motion.js`), imported by name. The
+range comes first and the value last: `ramp(from, to, t)`. No config key; only a page that imports it
+has it in its cache key.
+
+| name | what it is |
+|---|---|
+| `ramp(a, b, x)` | 0 at a, 1 at b, linear between, held outside; `a > b` falls from 1 to 0; `a == b` is a step |
+| `smooth(a, b, x)`, `smoother(a, b, x)` | `ramp` with a soft start and stop: cubic, quintic |
+| `pop(u)` | 0 at u = 0, about 1.1 near 0.6, 1 from u = 1: `pop(ramp(at, at + 0.3, t))` |
+| `hump(a, b, x)` | 0 at a, 1 halfway, 0 at b (half a sine), 0 outside |
+| `curve([[x, y], …])` → `(x) => y` | a monotone cubic through every point, never beyond the two it is between; the end values are held; x that does not increase is an `Error` |
+| `clamp(x, a=0, b=1)`, `mix(a, b, u)`, `rng(seed)`, `hash(i, k=0)` | those of `vidgen/music-time` (below) |
+
 **Building blocks for music videos: `vidgen/music-time` and `vidgen/three-kit`** (Step 358). Two more of vidgen's own ES modules (MIT; `data/web/modules/music-time.js` and
 `three-kit.js`, served as `/__vidgen__/modules/<file>`), imported by name like
 `vidgen/three-finish`. `vidgen/music-time` is plain JavaScript (no three.js, no DOM);

@@ -22,6 +22,9 @@ scenes:
   should not hang over a pause: `stay: 0.3`. For a song as the music: `lyrics` with `style: karaoke` (`vidgen guide overlays`).
 - **Bigger type** comes automatically: the `auto` type scale is `large` in portrait. Keep
   texts even shorter than in 16:9 (labels of 1–2 words).
+- **Upload limits**: `render: {max_mb: 16}` makes the file fit, `render: {crf: 25}` makes it smaller
+  at a set quality (`vidgen guide outputs`).
+- **Pictures of your own** (a `web` scene): move them with `vidgen/motion` (`vidgen guide web`).
 - **Faster cuts**: 30–60 s in total, beats of 6–10 words, a new scene every 5–10 s.
 - **The first frame matters**: feeds show it before anything plays. Open with big text at once
   (`stat`, `text_card`), never a silent card, and set a designed `thumbnail:` (the cover).
