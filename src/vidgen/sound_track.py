@@ -30,7 +30,12 @@ class SoundTrack:
         dB), panned from -1 (left) to 1 (right)."""
         if at < 0:
             raise VidgenError(f"SoundTrack.put: a sound cannot start before the track, at {at:g} s")
-        sound = stereo(np.asarray(samples), pan=min(1.0, max(-1.0, pan))) * gain
+        samples = np.asarray(samples)
+        if samples.ndim not in (1, 2) or (samples.ndim == 2 and samples.shape[1] not in (1, 2)):
+            raise VidgenError(f"SoundTrack.put: samples must have the shape (n,) or (n, 2), not {samples.shape}")
+        if not len(samples):
+            return
+        sound = stereo(samples, pan=min(1.0, max(-1.0, pan))) * gain
         length = len(self.samples)
         start = round(at * RATE)
         if self.loop:

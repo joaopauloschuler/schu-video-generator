@@ -66,6 +66,27 @@ def test_a_negative_time_and_an_empty_track_are_refused() -> None:
         SoundTrack(0)
 
 
+@pytest.mark.parametrize("shape", [(2, 50), (50, 6), (5, 2, 2), ()])
+def test_samples_of_another_shape_are_refused(shape: tuple[int, ...]) -> None:
+    with pytest.raises(VidgenError, match=r"shape \(n,\) or \(n, 2\)"):
+        SoundTrack(0.1).put(0, np.ones(shape))
+
+
+@pytest.mark.parametrize("loop", [False, True])
+@pytest.mark.parametrize("shape", [(0,), (0, 2)])
+def test_an_empty_sound_adds_nothing(shape: tuple[int, ...], loop: bool) -> None:
+    track = SoundTrack(0.1, loop=loop)
+    track.put(0, np.ones(shape))
+    assert not track.samples.any()
+
+
+def test_the_given_samples_stay_as_they_are() -> None:
+    for sound in (np.arange(6), np.ones((6, 2), dtype=np.float32)):
+        before = sound.copy()
+        SoundTrack(3 / RATE, loop=True).put(0, sound, gain=0.5, pan=0.5)
+        assert np.array_equal(sound, before)
+
+
 def test_save_warns_only_of_a_peak_above_full_scale(tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:
     track = SoundTrack(0.1)
     track.put(0, np.ones(10), gain=0.9)
