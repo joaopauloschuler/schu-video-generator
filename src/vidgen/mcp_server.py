@@ -41,6 +41,7 @@ from vidgen.mcp_tools import (
     RootPolicy,
     cli_args,
     cost_refusal,
+    flow_yaml,
     page_of,
     prepare_picture,
 )
@@ -609,6 +610,7 @@ def build_server(root: Path) -> Any:
         exact: Annotated[bool, Field(description="step the page through every frame before each still, as the render does: "
                                                  "for a page that keeps state from frame to frame (slower)")] = False,
         transparent: Annotated[bool, Field(description="keep the page's transparency instead of the video's background colour")] = False,
+        data: Annotated[dict[str, Any] | None, Field(description="values laid over the scene's data: for these stills (the page's ctx.data)")] = None,
         images: Images = DEFAULT_IMAGES,
         image_offset: Offset = 0,
     ) -> Any:
@@ -617,6 +619,7 @@ def build_server(root: Path) -> Any:
         options = {
             "scene": scene, "at": at, "frame": frame, "count": count, "size": size, "variant": variant, "out": str(folder),
             "sheet": str(folder / "contact_sheet.png") if sheet else None, "columns": columns, "exact": exact, "transparent": transparent,
+            "data": [f"{key}={flow_yaml(value)}" for key, value in (data or {}).items()],
         }
         doc = await call(ctx, args_of(["still"], [str(root)], options), heavy=True)
         paths = ([doc["sheet"]] if doc.get("sheet") else []) + [s["path"] for s in doc.get("stills", [])]

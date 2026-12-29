@@ -761,6 +761,11 @@ class Project:
             name += "_source"
         return self.build_dir / name
 
+    def film_render_dir(self, preview: bool) -> Path:
+        """The :meth:`render_dir` of the film itself, also for a project :meth:`without_overlays`."""
+        folder = self.render_dir(preview)
+        return folder.with_name(folder.name.removesuffix("_bare")) if self.bare else folder
+
     def render_format(self, preview: bool) -> FormatConfig:
         """Resolution/fps for a final or preview render, or a :attr:`draft`'s (:func:`draft_format`)."""
         if self.draft:

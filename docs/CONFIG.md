@@ -70,7 +70,7 @@ project folder. Contents: [top level](#top-level), [scenes and beats](#scenes-an
 | `citations` | `{show: footer, card_seconds: 4, description: true}` | how scenes' [`references`](#references-and-figure-credits-references-figure_credit-citations) show on screen: a `footer` line, a `marker` (`[1, 2]`), a `card` at the scene's end, or `none`; `description`: the numbered list in `<output>_chapters.txt` |
 | `metadata` | `{}` (title: the `title`) | tags of the MP4: `title`, `artist`, `album`, `comment`, `description`, `copyright`, `date`, `genre`; see [chapters in the outputs](#chapters-in-the-outputs-chapters-metadata) |
 | `publish` | `{}` | the upload texts `vidgen publish` writes: `title`, `description`, `links`, `hashtags`, `tags`, `credits`, and `no_voice`; see [upload texts](#upload-texts-publish-vidgen-publish) |
-| `thumbnail` | none | the thumbnail `<output>_thumbnail.png`, written by `vidgen render` and `vidgen thumbnail`: a scene's frame `{scene, beat, at, overlays}` or a designed card `{title, subtitle, icon, image, layout, focus, shade, highlight, preset, background}`, + `{jpeg, auto}`; see [thumbnail](#thumbnail-thumbnail-vidgen-thumbnail) |
+| `thumbnail` | none | the thumbnail `<output>_thumbnail.png`, written by `vidgen render` and `vidgen thumbnail`: a scene's frame `{scene, beat, at, overlays, data}` or a designed card `{title, subtitle, icon, image, layout, focus, shade, highlight, preset, background}`, + `{jpeg, auto}`; see [thumbnail](#thumbnail-thumbnail-vidgen-thumbnail) |
 | `stt` | `{provider: faster_whisper}` | speech to text for `vidgen readback` (the narration transcribed and compared with the beat texts): `{provider, model, language, device}`; see [readback](#readback-vidgen-readback) |
 | `imagegen` | `{provider: openai, model: gpt-image-1, size: auto}` | image generation for `generate:` params and `vidgen imagegen`: `{provider (openai \| openrouter), model, size, quality, resolution, style, negative, svg_model}`; see [generated images](#generated-images-imagegen-vidgen-imagegen) |
 | `cartoon_style` | none | style words added to every `generate:` prompt of [`stage`](#generated-backgrounds-cartoon_style) scenes, so a cartoon's backgrounds look alike (`"flat colours, thick outlines, soft shadows"`); part of those pictures' cache key; a variant may change it |
@@ -595,12 +595,20 @@ thumbnail:                    # a frame of a scene
   overlays: false             # without captions, watermark, ... (default true)
 ```
 
+```yaml
+thumbnail:                    # one still of a web scene's page, with values of its own
+  scene: film
+  at: 0.4
+  data: {cover: true}         # laid over the scene's data: the page reads ctx.data.cover and shows its title
+```
+
 | key | default | |
 |---|---|---|
 | `scene` | none | frame thumbnail: the scene; its frame comes from the scene's render (`build/<final\|preview>[_<variant>]/scenes/<scene>.mp4`), which is rendered first when it is missing or stale (fingerprint, as for `vidgen storyboard`) |
 | `beat` | the scene's last beat | frame thumbnail: a beat of the scene, its id or its number from 1 (not on a silent scene) |
 | `at` | the beat's last frame | frame thumbnail: seconds into the beat, or into the scene without `beat`. Default: the beat's last frame (narration + `narration.pad`, the "end of beat" of [frame stills](#frame-stills-vidgen-render---frames)); a silent scene's frame just before its fade-out |
-| `overlays` | `true` | frame thumbnail: with the video's [overlays](#overlays). `false` renders the scene once more without any overlay into `build/..._bare/` (kept for the next time; the scene lays out without the room overlays `reserve`) |
+| `overlays` | `true` | frame thumbnail: with the video's [overlays](#overlays). `false` renders the scene once more without any overlay into `build/..._bare/` (kept for the next time; the scene lays out without the room overlays `reserve`). A `web` scene's page is not drawn again when the film's frames of it are still there and fit |
+| `data` | none | frame thumbnail of a `web` scene (or a type that subclasses `Web`): values laid over the scene's [`data:`](#web), key by key, for this picture only. vidgen draws the page once at `at` / `beat`, over the video's background, and renders no scene, so what vidgen adds is not in it: the `title`, a `backdrop:`, overlays, the fade. With `region: body` it is the page's box. The page jumps straight to that time, as in `vidgen still` without `--exact`. `data: {}`: the page as it is. Not with `overlays: true` |
 | `title` | the video's `title` | designed: the title, bold, as large as fits in 3 lines (4 in 9:16), font role `heading` |
 | `subtitle` | none | designed: a line under the title (font role `body`, the first of the theme's `highlight`, `primary`, `accent` that reaches 4.5:1 on the background, else the title's colour) |
 | `icon` | none | designed: an icon (`vidgen list-icons`) in `primary` on a `surface` disc, right of the text (above it in 9:16 / square) |
@@ -614,7 +622,7 @@ thumbnail:                    # a frame of a scene
 | `jpeg` | `false` | also write `<output>_thumbnail.jpg`: the best JPEG quality (92 down to 55) under YouTube's 2 MB limit. While a PNG you edited stays, the JPEG is made from it. Without `jpeg` vidgen removes the JPEG it wrote; one that you edited or added stays, with a warning, as `vidgen publish` takes the JPEG before the PNG |
 | `auto` | `true` | write the thumbnail at the end of every `vidgen render` (`false`: only `vidgen thumbnail`) |
 
-A thumbnail is either a frame (`scene`, `beat`, `at`, `overlays`) or a designed card (`title`,
+A thumbnail is either a frame (`scene`, `beat`, `at`, `overlays`, `data`) or a designed card (`title`,
 `subtitle`, `icon` / `image`, `layout`, `focus`, `shade`, `highlight`, `preset`, `background`); mixing the two is a config error, and
 `vidgen validate` checks the scene, beat, icon, image, highlight, preset and colour. Without a `thumbnail:`
 section `vidgen thumbnail` draws a designed card of the video's title (and `render` writes none).
@@ -10919,7 +10927,7 @@ lights, craft and phenomena as Phase AN adds them), each with the one line that 
 
 **Single frames: `vidgen still`** (Step 342). `vidgen still [PROJECT] --scene ID
 (--at SECONDS | --frame N | --count N)... [--size final|preview|draft|WxH] [--variant NAME]
-[--out FILE|DIR] [--sheet FILE [--columns N]] [--exact] [--transparent] [--json]` writes frames of
+[--out FILE|DIR] [--sheet FILE [--columns N]] [--exact] [--transparent] [--data KEY=VALUE]... [--json]` writes frames of
 a `web` scene's page as PNG files without rendering the scene. vidgen builds the scene as a render
 does and opens its page with the same theme, `data:`, beats, shape, size and frame rate, so a
 still is the picture the render's page clip (`build/<quality>/web/<scene>.mkv`) holds for that
@@ -10937,6 +10945,7 @@ frame (compared pixel for pixel in `tests/test_web_still.py` and with eight fram
 | `--sheet FILE` | also a contact sheet (PNG or JPEG, up to 1920 px wide) of the stills in the order asked, each labelled `scene  12.500 s  f375`; `--columns N` (1–12) sets the stills per row |
 | `--exact` | step the page through every frame before each still (see below) |
 | `--transparent` | keep the page's alpha; by default the page is laid over the video's background colour |
+| `--data KEY=VALUE` | a value laid over the scene's `data:` for these stills, read as YAML (`--data cover=true --data "words=[a, b]"`). Repeatable. [`thumbnail: {scene, at, data}`](#thumbnail-thumbnail-vidgen-thumbnail) keeps such a picture as the video's thumbnail |
 
 - **Order.** Stills are drawn in the order asked, on one page while each is later than the one
   before. The clock cannot go back: a still at or before the page's time opens a new page (the
@@ -22740,7 +22749,7 @@ on a failed scene are as for `vidgen render --json`.
 | `kept_edit` | bool | `path` is a PNG you edited, left as it is; `small` and `source` then describe vidgen's own picture, and `checks` has only `file_size` |
 | `jpeg`, `jpeg_bytes` | str \| null, int \| null | the JPEG (`null` without `jpeg` / `--jpeg`) |
 | `small` | str | the copy at YouTube's small size (long side 320 px), to look at |
-| `source` | object | frame: `{scene, beat, at, frame, time, overlays, render, render_size}` (`frame` / `time` in the scene's render, `render` that MP4); design: `{title, subtitle, icon, image, layout, highlight, preset, background, title_px, subtitle_px, title_lines}` |
+| `source` | object | frame: `{scene, beat, at, frame, time, overlays, render, render_size}` (`frame` / `time` in the scene's render, `render` that MP4; with `data` also `data`, `render` is `null` and `render_size` the page's size); design: `{title, subtitle, icon, image, layout, highlight, preset, background, title_px, subtitle_px, title_lines}` |
 | `checks` | list | `{rule, severity, message}`, see [thumbnail](#thumbnail-thumbnail-vidgen-thumbnail) |
 | `rendered` | list | scenes rendered for a frame thumbnail (empty when their renders were current) |
 | `elapsed` | float | wall time of the command |

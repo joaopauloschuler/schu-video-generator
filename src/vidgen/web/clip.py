@@ -124,7 +124,7 @@ def make_web_clip(root: Path, folder: Path, scene_id: str, params: Any, *, size:
                   shape: Mapping[str, Any] | None = None, layout_frames: Iterable[int] = (),
                   music: Mapping[str, Any] | None = None, intermediate: str = "lossless", orbits: Mapping[str, Any] | None = None,
                   draw_mode: str | None = None, end: float | None = None, film: Mapping[str, Any] | None = None,
-                  browsers: int = 1, voice: Mapping[str, Any] | None = None) -> Path:
+                  browsers: int = 1, voice: Mapping[str, Any] | None = None, other_folder: Path | None = None) -> Path:
     """``folder/<scene_id>.mkv``: ``frames`` screenshots with alpha (RGBA, FFV1 ``bgra``) of the
     scene's page (``params``: its ``page`` or ``script``, a path in the project folder ``root``,
     its ``data`` and its ``design_width``) at ``fps`` and ``size`` (the frames' pixels: the page's
@@ -150,6 +150,10 @@ def make_web_clip(root: Path, folder: Path, scene_id: str, params: Any, *, size:
     the same; the record then says how many (``"browsers"``), and that clip is reused only while
     ``split`` is on. A page whose frame before a join differs in the two browsers is an error.
 
+    ``other_folder``: another render's clips of this scene, only read: when ``folder`` has no clip to
+    reuse and the clip there is this one (the same key and unchanged files), its path is returned
+    and its record is copied to ``folder``.
+
     ``draw_mode`` ``"depth"``: the scene's depth pass instead, ``folder/<scene_id>.depth.mkv``
     (+ ``.json``), drawn with ``ctx.draw_mode`` (vidgen/three-finish packs the depth into the pixels:
     always lossless, no layout readings); a page that draws no depth frame is an error."""
@@ -160,18 +164,33 @@ def make_web_clip(root: Path, folder: Path, scene_id: str, params: Any, *, size:
     if draw_mode is not None:
         intermediate, layout_frames = "lossless", ()
     clip, record = folder / f"{name}.mkv", record_path(folder, name)
-    stored = read_record(record) or {}
-    loaded = stored.get("loaded") if isinstance(stored.get("loaded"), dict) else {}
-    if clip.is_file() and stored.get("key") == key and clip_serves(stored.get("intermediate"), intermediate) \
-            and (is_split(params) or "browsers" not in stored):
-        changed = loaded_changed(root, loaded)
-        if not changed:
-            log.info("%s: reusing the web frames (%s)", scene_id, clip.name)
-            told = stored.get("warnings")
-            for message in told if isinstance(told, list) else ():
-                log.warning("%s", message)
-            return clip
-        log.info("%s: %s changed since the web frames were drawn", scene_id, ", ".join(changed))
+
+    def reusable(found: Path, stored: Mapping[str, Any]) -> bool:
+        """Whether the clip ``found``, of the record ``stored``, is the one asked for (its page's warnings are then logged again)."""
+        if not (found.is_file() and stored.get("key") == key and clip_serves(stored.get("intermediate"), intermediate)
+                and (is_split(params) or "browsers" not in stored)):
+            return False
+        loaded = stored.get("loaded")
+        changed = loaded_changed(root, loaded if isinstance(loaded, dict) else {})
+        if changed:
+            log.info("%s: %s changed since the web frames were drawn", scene_id, ", ".join(changed))
+            return False
+        log.info("%s: reusing the web frames (%s)", scene_id, found.name)
+        told = stored.get("warnings")
+        for message in told if isinstance(told, list) else ():
+            log.warning("%s", message)
+        return True
+
+    if reusable(clip, read_record(record) or {}):
+        return clip
+    if other_folder is not None:
+        other, stored = other_folder / f"{name}.mkv", read_record(record_path(other_folder, name)) or {}
+        if reusable(other, stored):
+            clip.unlink(missing_ok=True)   # the record written now is not this old clip's
+            write_text_atomic(record, json.dumps(stored, indent=1) + "\n")
+            if draw_mode is None:
+                _store_layouts(folder, scene_id, key, _stored_layouts(other_folder, scene_id, key))
+            return other
     log.info("%s: drawing %d web frames of %s%s", scene_id, frames, entry.posix, "" if draw_mode is None else f" ({draw_mode} pass)")
     record.unlink(missing_ok=True)
     if draw_mode is None:

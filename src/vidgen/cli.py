@@ -1645,7 +1645,7 @@ def _thumbnail(args: argparse.Namespace, variant: str | None) -> CommandResult:
     source = result.source
     if result.kind == "frame":
         what = f"frame {source['frame']} of {source['scene']}" + (f" ({source['beat']})" if source["beat"] else "")
-        what += f" @ {source['time']:.2f} s" + ("" if source["overlays"] else ", no overlays")
+        what += f" @ {source['time']:.2f} s" + ("" if source["overlays"] else ", no overlays" if source["render"] else ", its page alone with the thumbnail's data")
     else:
         what = f"designed, title {source['title_px']} px"
     if result.kept_edit:
@@ -1692,7 +1692,7 @@ def cmd_still(args: argparse.Namespace) -> CommandResult:
         args.project, args.scene, moments=[Moment(kind, value) for kind, value in args.moments or []], count=args.count,
         size=args.size, variant=args.variant, out=Path(args.out) if args.out else None,
         sheet=Path(args.sheet) if args.sheet else None, columns=args.columns, exact=args.exact, transparent=args.transparent,
-        on_still=report,
+        data=dict(args.data), on_still=report,
     )
     elapsed = time.monotonic() - started
     if args.json:
@@ -3353,6 +3353,21 @@ class _OneVariantAction(argparse.Action):
         setattr(namespace, self.dest, values)
 
 
+def _page_value(text: str) -> tuple[str, Any]:
+    """``--data KEY=VALUE`` of ``vidgen still``: the key, and the value read as YAML."""
+    import yaml
+
+    from vidgen.yamlload import load_yaml
+
+    key, equals, value = text.partition("=")
+    if not equals or not key.strip():
+        raise argparse.ArgumentTypeError(f"{text!r}: expected KEY=VALUE, e.g. cover=true")
+    try:
+        return key.strip(), load_yaml(value)
+    except yaml.YAMLError as exc:
+        raise argparse.ArgumentTypeError(f"{text!r}: the value is not YAML: {str(exc).splitlines()[0]}") from None
+
+
 class _MomentAction(argparse.Action):
     """``--at`` and ``--frame`` of ``vidgen still``: each value (or comma-separated list) is added
     to one list of ``(kind, value)`` in the order given on the command line."""
@@ -3909,6 +3924,8 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--exact", action="store_true",
                    help="step the page through every frame before each still, as the render does (for a page that keeps state from frame to frame; slower)")
     p.add_argument("--transparent", action="store_true", help="keep the page's transparency (default: the page over the video's background colour)")
+    p.add_argument("--data", action="append", default=[], type=_page_value, metavar="KEY=VALUE",
+                   help="a value laid over the scene's data: for these stills (ctx.data), read as YAML: --data cover=true (repeatable)")
     json_arg(p)
     p.set_defaults(func=cmd_still)
 

@@ -1390,6 +1390,7 @@ vidgen still . --scene gears --at 2.5                         # one frame, final
 vidgen still . --scene gears --at 0,4,8,12 --sheet look.png   # four frames in one browser + a contact sheet
 vidgen still . --scene gears --count 12 --size preview --sheet look.png --out /tmp/gears
 vidgen still . --scene gears --frame 75 --size 640x360 --out one.png
+vidgen still . --scene gears --at 0.4 --data cover=true       # with a value laid over the scene's data:
 ```
 
 - `--at` counts **seconds from the scene's start** (the `t` your `frame(t, ctx)` gets), not the

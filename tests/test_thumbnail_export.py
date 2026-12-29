@@ -8,6 +8,7 @@ import json
 import logging
 import re
 import shutil
+from datetime import date
 from pathlib import Path
 from typing import Any
 
@@ -55,6 +56,10 @@ def test_config_kinds_and_errors() -> None:
         ({"image": "a.png", "layout": "beside", "focus": [0, 1], "shade": 1}, "focus and shade need layout: behind"),
         ({"image": "a.png", "layout": "behind", "shade": 2}, "thumbnail.shade"),
         ({"scene": "intro", "highlight": "x"}, "not both"),
+        ({"data": {}}, "data need scene"),
+        ({"title": "x", "data": {"cover": True}}, "not both"),
+        ({"scene": "intro", "data": {}, "overlays": True}, "overlays: true cannot go with it"),
+        ({"scene": "intro", "data": {"when": date(2026, 1, 1)}}, "data.when: 2026-01-01 is a date"),
     ]
     for value, message in bad:
         with pytest.raises(VidgenError, match=message):
@@ -783,6 +788,13 @@ def test_export_without_a_render(make_project, capsys: pytest.CaptureFixture[str
 # ----- rendered ----------------------------------------------------------------------------------
 
 FPS = 10
+#: A page in the colour of its data; ``cover`` makes the green full.
+SHADES = """export function frame(t, ctx) {
+  const c = ctx.canvas.getContext("2d"), {red, blue, cover} = ctx.data;
+  c.fillStyle = `rgb(${red}, ${cover ? 255 : 100}, ${blue})`;
+  c.fillRect(0, 0, ctx.width, ctx.height);
+}
+"""
 
 
 @pytest.fixture(scope="module")
@@ -844,6 +856,71 @@ def test_frame_thumbnail_without_overlays(rendered: Path) -> None:
     with Image.open(drawn.path) as image:
         with_bar = image.crop((0, 700, 1280, 720)).convert("L").getextrema()
     assert with_bar[1] > without[1] + 40  # the progress bar along the bottom edge only with overlays
+
+
+def _web_project(make_project, thumbnail: dict[str, Any], script: str = SHADES) -> Path:
+    """A silent ``web`` scene and a card, under a progress bar, 160x90 at 5 fps."""
+    web = {"id": "film", "type": "web", "duration": 2.0, "params": {"script": "film.js", "data": {"red": 40, "blue": 80}}}
+    root = make_project({"title": "W", "output": "out", "format": {"width": 160, "height": 90, "fps": 5}, "preview": {"width": 160, "height": 90, "fps": 5},
+                         "transition": "cut", "overlays": [{"type": "progress_bar", "position": "bottom"}], "thumbnail": thumbnail,
+                         "scenes": [web, silent("card", 1.0)]})
+    (root / "film.js").write_text(script, encoding="utf-8")
+    return root
+
+
+def test_the_thumbnails_data_goes_with_a_web_scene(make_project) -> None:
+    from vidgen import extensions
+
+    def problems(thumbnail: dict[str, Any], folder: str) -> list[str]:
+        project = Project.load(_web_project(lambda config: make_project(config, folder=folder), thumbnail))
+        with extensions.project_session(project) as theme:
+            return [str(p) for p in th.thumbnail_problems(project, theme)]
+
+    assert problems({"scene": "film", "at": 0.4, "data": {"cover": True}}, "a") == []
+    assert problems({"scene": "film", "overlays": False}, "b") == []
+    [found] = problems({"scene": "card", "data": {}}, "c")
+    assert found.startswith("thumbnail.data: scene 'card' is a text_card scene; data: goes with a web scene")
+
+
+@pytest.mark.slow
+@pytest.mark.render
+@needs_ffmpeg
+def test_a_web_scenes_thumbnail_with_its_own_data_and_without_overlays(make_project, monkeypatch: pytest.MonkeyPatch) -> None:
+    """``data``: one still, no scene rendered; ``overlays: false`` after a render: the film's frames, no page opened."""
+    pytest.importorskip("playwright.sync_api")
+    from vidgen.browser import chromium
+
+    if chromium.missing_dependency() is not None:
+        pytest.skip("Chromium for Playwright is not available")
+    from vidgen.render.pipeline import render_project
+    from vidgen.web.still import Moment, make_web_stills
+
+    root = _web_project(make_project, {"scene": "film", "at": 1.0, "data": {"red": 200, "cover": True}})
+    result = th.make_thumbnail(Project.load(root), preview=True)
+    assert result.rendered == [] and not (root / "build" / "preview" / "scenes").exists()
+    source = {"scene": "film", "beat": None, "at": 1.0, "frame": 5, "time": 1.0, "overlays": False, "data": {"red": 200, "cover": True},
+              "render": None, "render_size": [160, 90]}
+    assert result.source == source
+    with Image.open(result.path) as image:
+        assert image.size == (1280, 720) and image.getpixel((300, 710)) == (200, 255, 80)   # blue stays the scene's; no progress bar
+    still = make_web_stills(root, "film", moments=[Moment("at", 1.0)], data={"blue": 7}, out=root / "one.png").stills[0]
+    with Image.open(still.path) as image:
+        assert image.getpixel((40, 40)) == (40, 100, 7)
+    with pytest.raises(VidgenError, match="past the end of scene 'film'"):
+        th.make_thumbnail(Project.load(root), preview=True, spec=ThumbnailConfig(scene="film", at=9, data={}))
+
+    project = Project.load(root)
+    render_project(project, preview=True, no_audio=True)
+    clips, bare = root / "build" / "preview" / "web", root / "build" / "preview_bare" / "web"
+    before = {p.name: (p.stat().st_mtime_ns, p.read_bytes()) for p in clips.iterdir()}
+    spec = ThumbnailConfig(scene="film", at=1.0, overlays=False)
+    assert th.make_thumbnail(project, preview=True, spec=spec).rendered == ["film"]
+    assert not (bare / "film.mkv").exists() and (bare / "film.json").read_bytes() == before["film.json"][1]   # its page was not drawn
+    assert th.make_thumbnail(project, preview=True, spec=spec).rendered == []
+    (root / "film.js").write_text(SHADES.replace("100", "150"), encoding="utf-8")
+    assert th.make_thumbnail(project, preview=True, spec=spec).rendered == ["film"]
+    assert (bare / "film.mkv").is_file()   # the film's frames are out of date: drawn in its own folder
+    assert {p.name: (p.stat().st_mtime_ns, p.read_bytes()) for p in clips.iterdir()} == before
 
 
 @pytest.mark.slow

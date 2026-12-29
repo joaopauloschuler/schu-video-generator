@@ -230,14 +230,14 @@ class Web(NarratedScene):
 
     def _draw_view(self, box: Region) -> Path:
         """The clip of the page's frames at the size of ``box`` (drawn now, or reused while its
-        inputs are unchanged); drawing it also reads the page's text at the stills' frames. With
+        inputs are unchanged; for a frame without overlays also the film's own clip); drawing it also reads the page's text at the stills' frames. With
         ``depth`` among the guide passes asked for (``vidgen render --guide-passes``, a shot's
         ``guide: depth``), the page's depth pass too, beside it."""
         self._clip_args: dict[str, Any] = self.page_clip_args(box)
         self._still_frames = planned_still_frames(self)
         self._layouts: dict[int, dict[str, Any]] = {}
         clip = make_web_clip(**self._clip_args, layout_frames=self._still_frames, intermediate=self.project.config.render.intermediate,
-                             browsers=self.browsers)
+                             browsers=self.browsers, other_folder=self.project.film_render_dir(self.is_preview) / "web" if self.project.bare else None)
         passes = tuple(p for p in WEB_GUIDE_PASSES if p in self.guide_passes)
         for mode in passes:
             make_web_clip(**self._clip_args, draw_mode=mode, browsers=self.browsers)

@@ -28,6 +28,9 @@
   writes it with the video, `vidgen thumbnail` alone; open the small copy it names
   (`build/.../thumbnail/<name>_small.png`, YouTube's 320 px) and fix the checks it prints. A
   frame of a scene works too: `vidgen thumbnail --scene results --beat 2`.
+  A `web` page can draw its own cover: `thumbnail: {scene: film, at: 0.4, data: {cover: true}}` lays
+  `data` over the scene's `data:` and draws one still of the page (no title, backdrop, overlays or
+  fade by vidgen), so no second project is needed. Try values with `vidgen still --data cover=true`.
   `image: FILE, layout: behind` fills the card with a picture behind the title: pick one whose
   subject is on the right (9:16: at the top), keep it in the crop with `focus: [x, y]`, raise `shade`
   (0.75) on a `contrast` warning. `highlight: ["77%"]` colours words of the title; translate

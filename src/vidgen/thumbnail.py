@@ -5,7 +5,8 @@ Two kinds, chosen by the ``thumbnail:`` config (:class:`vidgen.config.ThumbnailC
 - a **frame** of a scene (``scene``, ``beat``, ``at``): read from the scene's render (rendered
   first when it is missing or stale by its fingerprint), with the video's overlays, or with
   ``overlays: false`` from a render of the project :meth:`~vidgen.project.Project.without_overlays`
-  in ``build/..._bare``;
+  in ``build/..._bare``; with ``data`` one still of a ``web`` scene's page, drawn with those
+  values laid over the scene's ``data:``, no render;
 - a **designed** title card (``title``, ``subtitle``, ``icon`` / ``image``, ``preset`` /
   ``background``) drawn with Pillow in the theme's colours and fonts: one big bold title sized
   to fill its box, legible when YouTube shows it small; ``layout: behind`` draws it on the image.
@@ -138,12 +139,14 @@ def small_dir(project: Project, preview: bool) -> Path:
 
 def thumbnail_problems(project: Project, theme: Theme) -> list[Problem]:
     """A designed thumbnail's icon, image, preset and background colour exist and its ``highlight`` is in the
-    title (call with the project's extensions active; scene and beat are checked by the config itself)."""
+    title; a frame's ``data`` fits its ``web`` scene (call with the project's extensions active; scene and beat are checked by the config itself)."""
     from vidgen.icons import available_icons, resolve_icon, unknown_icon_message
 
     spec = project.config.thumbnail
-    if spec is None or spec.kind != "design":
+    if spec is None:
         return []
+    if spec.kind == "frame":
+        return _data_problems(project, spec, theme)
     problems: list[Problem] = []
     if spec.icon is not None:
         icons = available_icons(project.root)
@@ -162,6 +165,28 @@ def thumbnail_problems(project: Project, theme: Theme) -> list[Problem]:
         except VidgenError as exc:
             problems.append(Problem("thumbnail.background", str(exc)))
     return problems + _missing_highlights(project, spec, design_theme)[0]
+
+
+def _data_problems(project: Project, spec: ThumbnailConfig, theme: Theme) -> list[Problem]:
+    """``data`` goes with a ``web`` scene, whose type takes these values."""
+    from pydantic import ValidationError
+
+    from vidgen import registry
+    from vidgen.validation import validation_problems
+    from vidgen.web.entry import is_web_type
+    from vidgen.web.still import with_page_data
+
+    if spec.data is None or spec.scene is None:
+        return []
+    scene = project.scene(spec.scene)
+    if not is_web_type(scene.type):
+        return [Problem("thumbnail.data", f"scene '{scene.id}' is a {scene.type} scene; data: goes with a web scene, whose page reads it as ctx.data")]
+    cls = registry.get(scene.type).cls
+    try:
+        cls.validate_params(with_page_data(scene.params, spec.data), theme)
+    except ValidationError as exc:   # the scene's other params are checked with the scene
+        return [p for p in validation_problems(exc, ("thumbnail",), cls.params_model()) if p.location.startswith("thumbnail.data")]
+    return []
 
 
 def thumbnail_warnings(project: Project) -> list[str]:
@@ -245,7 +270,10 @@ def make_thumbnail(
     rendered: list[str] = []
     checks: list[ThumbnailCheck] = []
     if spec.kind == "frame":
-        image, source, rendered = _frame_thumbnail(project, preview, spec, jobs)
+        if spec.data is not None:
+            image, source = _page_thumbnail(project, preview, spec)
+        else:
+            image, source, rendered = _frame_thumbnail(project, preview, spec, jobs)
         if image.width < size[0] and image.height < size[1]:
             checks.append(
                 ThumbnailCheck(
@@ -392,6 +420,38 @@ def _frame_thumbnail(project: Project, preview: bool, spec: ThumbnailConfig, job
         "render_size": [timings["render"]["width"], timings["render"]["height"]],
     }
     return read_frame(video, frame), info, rendered
+
+
+def _page_thumbnail(project: Project, preview: bool, spec: ThumbnailConfig) -> tuple[Image.Image, dict[str, Any]]:
+    """One still of the page of ``spec``'s ``web`` scene with ``spec.data`` laid over its ``data:``, on the video's background."""
+    from vidgen import extensions
+    from vidgen.videoplan import scene_outro
+    from vidgen.web.still import over_background, page_setup, still_page
+
+    assert spec.scene is not None
+    scene = project.scene(spec.scene)
+    with extensions.project_session(project) as theme:
+        problems = _data_problems(project, spec, theme)
+        if problems:
+            raise VidgenError("\n".join(["invalid thumbnail", *(f"  {p}" for p in problems)]), problems=problems)
+        outro = scene_outro(scene)
+    args, background, _ = page_setup(project, preview, scene.id, spec.data)
+    planned = {"duration": args["end"], "beats": args["beats"], "render": {"fps": args["fps"]}}
+    frame, beat = frame_number(project, spec, planned, outro)
+    log.info("thumbnail: drawing frame %d of the page of %s with its own data", frame, scene.id)
+    with still_page(args) as page:
+        picture = Image.fromarray(over_background(page.frame(frame), background))
+    return picture, {
+        "scene": scene.id,
+        "beat": beat,
+        "at": spec.at,
+        "frame": frame,
+        "time": round(frame / args["fps"], 6),
+        "overlays": False,
+        "data": spec.data,
+        "render": None,
+        "render_size": list(args["size"]),
+    }
 
 
 def render_current(project: Project, preview: bool, scene_id: str) -> bool:

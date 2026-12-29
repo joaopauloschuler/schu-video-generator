@@ -14,9 +14,9 @@ import pytest
 
 from vidgen import extensions
 from vidgen.browser import chromium
-from vidgen.cli import build_parser, main
+from vidgen.cli import UsageError, build_parser, main
 from vidgen.errors import VidgenError
-from vidgen.mcp_tools import cli_args
+from vidgen.mcp_tools import cli_args, flow_yaml
 from vidgen.project import Project
 from vidgen.web.still import (
     Moment,
@@ -30,6 +30,7 @@ from vidgen.web.still import (
     still_paths,
     still_project,
     web_scene_spec,
+    with_page_data,
 )
 
 WEBCUT = '''from vidgen.api import scene
@@ -143,6 +144,19 @@ def test_the_command_line_keeps_the_order_of_at_and_frame() -> None:
     line = cli_args(["still"], ["p"], {"scene": "s", "at": [1.0, 2.5], "frame": [7], "exact": True, "sheet": None})
     assert line == ["still", "p", "--scene=s", "--at=1.0", "--at=2.5", "--frame=7", "--exact", "--json"]
     assert build_parser().parse_args(line).moments == [("at", 1.0), ("at", 2.5), ("frame", 7.0)]
+
+
+def test_data_values_are_read_as_yaml() -> None:
+    line = ["still", "p", "--scene", "s", "--data", "cover=true", "--data", "at=[1, 2]", "--data", "url=a=b"]
+    assert build_parser().parse_args(line).data == [("cover", True), ("at", [1, 2]), ("url", "a=b")]
+    for wrong, message in (("cover", "expected KEY=VALUE"), ("cover=[1", "the value is not YAML")):
+        with pytest.raises(UsageError, match=message):
+            build_parser().parse_args(["still", "p", "--data", wrong])
+    values = {"a": "10:30", "b": 1e-05, "c": {"d": [None, True, "x: \n\U0001f600"]}, "e": "word", "f": ""}
+    options = {"data": [f"{key}={flow_yaml(value)}" for key, value in values.items()]}   # as the MCP tool sends them
+    assert dict(build_parser().parse_args(cli_args(["still"], ["p"], options)).data) == values
+    assert with_page_data({"script": "s.js", "data": {"t0": 3, "x": {"y": 1}}}, {"x": 2}) == {"script": "s.js", "data": {"t0": 3, "x": 2}}
+    assert with_page_data({"script": "s.js"}, {"x": 2})["data"] == {"x": 2}
 
 
 def test_a_scene_that_is_unknown_or_not_a_web_scene_is_refused(make_project: Any) -> None:

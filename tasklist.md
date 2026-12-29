@@ -9,7 +9,7 @@ one commit `Step N: <summary>`). When a step is finished, its items are removed 
 if only part is done, the item stays as `[~]` with a note on what is left. Work that downloads
 or calls a paid or remote service stays optional and is mocked in tests.
 
-**Next step number: 741** (the last completed step is 740). Each step raises this number in its commit.
+**Next step number: 742** (the last completed step is 741). Each step raises this number in its commit.
 
 ## Phase E — Outputs, extras, guidance
 
@@ -207,7 +207,7 @@ or calls a paid or remote service stays optional and is mocked in tests.
 - [ ] Not covered: an extension scene type that does not subclass `Web` and calls `vidgen.api.make_web_clip` itself (its script is in no render fingerprint); the real Escapement project was not rendered (read-only; its layout was rebuilt small); Windows and macOS
 
 ### Step 342 — `vidgen still`: single frames of a `web` scene's page without rendering it
-- [ ] Not done: a time on the video's clock (without `--scene`); stills of other scene types; `data:` values overridden on the command line; a still with vidgen's title, overlays and captions; `--exact` on a WebGL canvas that is never cleared was not tried; Windows and macOS
+- [ ] Not done: a time on the video's clock (without `--scene`); stills of other scene types; a still with vidgen's title, overlays and captions; `--exact` on a WebGL canvas that is never cleared was not tried; Windows and macOS
 
 ### Step 343 — Synth instruments I: brass and organ
 - [ ] Not done: nobody has listened (the owner's judgment of the demo files is open); (slurs and glides: done in Step 346); in `vidgen studio` the `drawbars` setting is a plain slider (0 to 888888888), not nine bars; (`registration` as a list of its names and the cookbook's table of all instruments: done in Step 351)
@@ -436,7 +436,6 @@ Bugs / correctness
 - [ ] Manim 0.19 to 0.22.0 with Pillow 13 stops every picture and clip scene with `ValueError: Invalid mode for data type` (`Image.fromarray(..., mode=...)`); Manim 0.22.1 with Pillow 13.0 renders them. An environment that keeps an older Manim still meets it: require `manim>=0.22.1` on Python 3.11 and later
 - [ ] `bar_chart`, `icon_grid`, `photos`, `pie`, `timeline`: `highlight: true` (and `now: true` in `timeline`) counts as index 1. In `bar_chart`, `icon_grid` and `photos` a repeated label makes `bar:<label>` or `item:<label>` name two things. Refuse them with a clear message, as `quiz` refuses a boolean `answer`
 - [ ] `load_yaml` does not limit nested YAML aliases enough: 20 doubling levels in an included cast take about 10 s to load. Count the expanded nodes and refuse the file above a limit
-- [ ] `thumbnail: {scene: X, beat: B, overlays: false}` with a `web` scene draws all its frames a second time after the video is joined (a 36 s three.js Short: 15 more minutes); one still of the page would do
 - [ ] `vidgen render --scene ID` promises to join the other scenes' existing renders as they are, but after the join it draws the whole `thumbnail: {scene: X}` scene again when X is out of date (`_frame_thumbnail` in `thumbnail.py`; a three.js scene: 10 more minutes), and stopping it there leaves X without its clip. With `--scene`, take the frame from X's existing clip and say that it is out of date
 - [ ] After `vidgen tts --force`, an older recording of the same line under another or unused beat id in `audio/` can come back when beats are moved
 - [ ] `vidgen tts --force` together with a newly added emotion or effect whose step fails: the next run can put a needless copy in `audio/.replaced/`

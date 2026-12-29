@@ -3392,13 +3392,13 @@ class PublishConfig(_Strict):
 
 
 #: Keys of a thumbnail grabbed from a scene's frame, and of a designed one.
-THUMBNAIL_FRAME_KEYS = ("scene", "beat", "at", "overlays")
+THUMBNAIL_FRAME_KEYS = ("scene", "beat", "at", "overlays", "data")
 THUMBNAIL_DESIGN_KEYS = ("title", "subtitle", "icon", "image", "layout", "focus", "shade", "highlight", "preset", "background")
 
 
 class ThumbnailConfig(_Strict):
     """The video's thumbnail: a frame of a scene (``scene``, ``beat``, ``at``,
-    ``overlays``) or a designed title card (``title``, ``subtitle``, ``icon`` / ``image``, ``layout``,
+    ``overlays``, ``data``) or a designed title card (``title``, ``subtitle``, ``icon`` / ``image``, ``layout``,
     ``focus``, ``shade``, ``highlight``, ``preset`` / ``background``); without either, a designed card of the video's title."""
 
     scene: Identifier | None = None
@@ -3409,6 +3409,8 @@ class ThumbnailConfig(_Strict):
     """Frame thumbnail: seconds into the beat (or into the scene without beat); default: the beat's last frame."""
     overlays: bool | None = None
     """Frame thumbnail: draw the video's overlays (captions, watermark...) on the frame; default true (false renders the scene once more without them)."""
+    data: dict[str, Any] | None = None
+    """Frame thumbnail of a web scene: values laid over the scene's data: for this one picture ({cover: true}). The page is drawn once, alone: no title, overlays or fade, and the scene is not rendered."""
     title: str | None = Field(default=None, min_length=1)
     """Designed thumbnail: the big title (a few words); default: the video's title."""
     subtitle: str | None = Field(default=None, min_length=1)
@@ -3434,6 +3436,16 @@ class ThumbnailConfig(_Strict):
     auto: bool = True
     """Write the thumbnail at the end of every `vidgen render` (false: only with `vidgen thumbnail`)."""
 
+    @field_validator("data", mode="before")
+    @classmethod
+    def _json_data(cls, value: Any) -> Any:
+        from vidgen.web.inputs import json_problem
+
+        problem = json_problem(value)
+        if problem is not None:
+            raise ValueError(problem)
+        return value
+
     @model_validator(mode="after")
     def _one_kind(self) -> ThumbnailConfig:
         frame = [k for k in THUMBNAIL_FRAME_KEYS if getattr(self, k) is not None]
@@ -3444,6 +3456,8 @@ class ThumbnailConfig(_Strict):
             )
         if frame and self.scene is None:
             raise ValueError(f"{', '.join(frame)} need scene: the scene whose frame becomes the thumbnail")
+        if self.data is not None and self.overlays:
+            raise ValueError("data draws the scene's page alone, so overlays: true cannot go with it; remove one of them")
         if self.icon is not None and self.image is not None:
             raise ValueError("a designed thumbnail shows an icon or an image, not both")
         if self.layout == "behind" and self.image is None:
@@ -4729,7 +4743,7 @@ class VideoConfig(_Strict):
     publish: PublishConfig = Field(default_factory=PublishConfig)
     """The upload texts `vidgen publish` writes into <output>_publish.txt {title, description, links, hashtags, tags, credits}; credits: here are written, the top-level ones spoken; no_voice: true for a film meant without a voice."""
     thumbnail: ThumbnailConfig | None = None
-    """The thumbnail <output>_thumbnail.png: a scene's frame {scene, beat, at, overlays} or a designed card {title, subtitle, icon, image, layout, focus, shade, highlight, preset, background}, + {jpeg, auto}."""
+    """The thumbnail <output>_thumbnail.png: a scene's frame {scene, beat, at, overlays, data} or a designed card {title, subtitle, icon, image, layout, focus, shade, highlight, preset, background}, + {jpeg, auto}."""
     stt: SttConfig = Field(default_factory=SttConfig)
     """Speech to text for `vidgen readback` (the narration transcribed and compared with the text): {provider, model, language, device}."""
     imagegen: ImagegenConfig = Field(default_factory=ImagegenConfig)
