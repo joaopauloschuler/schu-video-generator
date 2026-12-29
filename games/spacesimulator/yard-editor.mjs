@@ -1,5 +1,6 @@
 import { CATALOG, SCALES, isSailplane, sockets } from './yard-blueprint.mjs';
 import { createDraft } from './yard-draft.mjs';
+import { isRoundTripDesign } from './yard-roundtrip.mjs';
 import { createLibrary } from './yard-library.mjs';
 import { canInspect, createHangar } from './yard-hangar.mjs';
 import { populateCatalog } from './yard-catalog-view.mjs';
@@ -113,6 +114,7 @@ export function createWorkbench() {
     el('environment').value = draft.options.environment;
     el('checkEnvironment').textContent = draft.options.environment==='air' ? 'Air checks' : 'Orbit checks';
     el('ionTrial').hidden = !bp.parts.some(p => p.type==='ion') || !draft.report.contra;
+    el('roundTripLaunch').hidden = !isRoundTripDesign(bp);
     el('spaceTrial').hidden = !isSailplane(bp) ||
       !(draft.report.solar || draft.report.thermalReactor) || !draft.report.contra;
     const inside = draft.selected ?? bp.parts.find(block => block.id === bp.root);

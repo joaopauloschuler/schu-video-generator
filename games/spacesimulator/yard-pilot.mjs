@@ -132,7 +132,7 @@ export function installFlight(yard) {
     const s={
       flight:f, view, controls, camera, previousFocus, options, notice, panel:el('flightContext'),
       input:{}, selected:null, paused:!!options.paused,
-      get throttle() { return controls.throttle; },
+      get throttle() { return s.trip?.active ? s.trip.throttle : controls.throttle; },
       get locked() { return !!f.result || !!options.locked?.(s); },
       setThrottle:controls.setThrottle,
       cut:controls.cut,
@@ -225,6 +225,7 @@ export function installFlight(yard) {
     s.action=name => {
       if (s.locked) return;
       try {
+        controls.onManual?.();
         actions[name]();
         options.action?.(s,name.toLowerCase());
       } catch (error) { notice(error.message,true); }
@@ -257,10 +258,10 @@ export function installFlight(yard) {
     }
     const s=start(flight,{
       label:siteName ?? 'Test flight', trial:true,
-      ...(flight.site && earthTrial()),
+      ...(flight.site && earthTrial(options.roundTrip)),
       retry() { exit(); trial(bp,options); },
     });
-    if (sailplane) return;
+    if (sailplane || s.startRoundTrip) return;
     if (flight.grounded) {
       const report = inspectFlight(flight);
       if (field) s.notice('Raise Field for lift · Hover (G) steadies your altitude');
@@ -283,6 +284,10 @@ export function installFlight(yard) {
   el('ionTrial').onclick=() => {
     try { launchIonFlight(deck,yard.bp,yard.options); }
     catch (error) { yard.notice(error.message,true,7500); }
+  };
+  el('roundTripLaunch').onclick=() => {
+    yard.configure({environment:'air'});
+    launchTrial({site:'runway',roundTrip:true});
   };
   const orbitSpeed = el('orbitSpeed');
   function speedLabel() {
@@ -315,24 +320,28 @@ export function installFlight(yard) {
   el('flightExit').onclick=exit;
   el('flightHelp').onclick=() => { active.pause(); el('pilotGuide').showModal(); };
   el('flightThrottle').oninput=e => active.setThrottle(e.target.valueAsNumber/100);
-  el('flightField').oninput=e => { active.flight.field=e.target.valueAsNumber/100; };
-  el('reactorLevel').oninput=e => controlReactor(active.flight,{level:e.target.valueAsNumber/100});
+  function manualFlight() {
+    active.controls.onManual?.();
+    return active.flight;
+  }
+  el('flightField').oninput=e => { manualFlight().field=e.target.valueAsNumber/100; };
+  el('reactorLevel').oninput=e => controlReactor(manualFlight(),{level:e.target.valueAsNumber/100});
   el('reactorToggle').onclick=() => active.action('ReactorToggle');
   el('reactorScram').onclick=() => active.action('ReactorScram');
   el('thermalHold').onclick=() => active.action('ThermalHold');
   el('bypassRecovery').onclick=() => active.action('BypassRecovery');
-  el('solarMode').onchange=e => { active.flight.sun.mode=e.target.value; };
+  el('solarMode').onchange=e => { manualFlight().sun.mode=e.target.value; };
   el('solarDistance').onchange=e => {
-    const sun=active.flight.sun;
+    const sun=manualFlight().sun;
     if (e.target.value && e.target.validity.valid) sun.distanceAU=e.target.valueAsNumber;
     else active.notice('Enter a Sun distance from 0.1 to 100 AU.',true);
     e.target.value=sun.distanceAU;
   };
-  el('solarEclipse').onclick=() => { active.flight.sun.eclipse=!active.flight.sun.eclipse; };
-  el('flightRise').onclick=() => { active.flight.field=1; };
-  el('flightGlide').onclick=() => { active.flight.field=0; };
+  el('solarEclipse').onclick=() => { manualFlight().sun.eclipse=!active.flight.sun.eclipse; };
+  el('flightRise').onclick=() => { manualFlight().field=1; };
+  el('flightGlide').onclick=() => { manualFlight().field=0; };
   el('flightHover').onclick=() => {
-    const f=active.flight;
+    const f=manualFlight();
     f.field=f.field==='hover' ? el('flightField').valueAsNumber/100 : 'hover';
   };
   el('flightCut').onclick=() => active.cut();

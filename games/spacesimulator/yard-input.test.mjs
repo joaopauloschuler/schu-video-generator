@@ -53,9 +53,10 @@ test('Save commits the typed name first and Undo respects text editing', t => {
 
 test('flight arrows look while flying or paused, leaving widgets, mission commands and taps intact', t => {
   const canvas = new EventTarget(), pad = {append() {}}, picked = [], views = [];
+  let cuts = 0;
   const page = mount(t,{
     flightMove:pad,flightTurn:pad,flightTranslate:{},flightDeck:{querySelectorAll:() => []},
-    fieldControl:{hidden:true},
+    fieldControl:{hidden:true},flightCut:{click:() => cuts++},
     flightView:{options:[{value:'chase',selected:true},{value:'ground',disabled:true},{value:'map'}]},
   });
   page.createElement = () => ({dataset:{},prepend(){},setAttribute(){}});
@@ -91,6 +92,17 @@ test('flight arrows look while flying or paused, leaving widgets, mission comman
   assert.ok(key('ArrowDown') && pitch<held);
   assert.ok(key('Home') && key('KeyC'));
   assert.deepEqual(views,['chase','map']);
+  session.trip = {active:true};
+  assert.ok(key('KeyX',true));
+  assert.equal(cuts,1);
+  session.paused = false;
+  let takeovers = 0;
+  controls.onManual = () => takeovers++;
+  for (const code of ['KeyR','KeyF','KeyB','KeyT']) key(code);
+  assert.equal(takeovers,0);
+  for (const code of ['KeyW','Equal','Minus']) key(code);
+  assert.equal(takeovers,3);
+  session.trip = null;
   session.options.commands = {enabled:() => false};
   assert.ok(!key('ArrowLeft') && !key('KeyC'));
 

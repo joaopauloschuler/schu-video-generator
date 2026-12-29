@@ -122,15 +122,21 @@ export function pilotControls(f, step, commands) {
     if (velocityHold && (!canHoldVelocity(f) || crossedStop(before,f.velocity))) velocityHold = null;
   }
   const controls = {
-    clear, active, setThrottle,
+    clear, active,
+    setThrottle(value) {
+      controls.onManual?.();
+      setThrottle(value);
+    },
     get assist() { return assist; },
     set assist(value) {
+      controls.onManual?.();
       assist = value;
       if (!assist) velocityHold = null;
     },
     get velocityHold() { return velocityHold; },
     toggleVelocityHold(mode) {
       if (commands || !assist || !canHoldVelocity(f)) return;
+      controls.onManual?.();
       if (velocityHold===mode) {
         velocityHold = null;
         return;
@@ -144,6 +150,7 @@ export function pilotControls(f, step, commands) {
     get translate() { return translate && !gliding(); },
     toggleTranslation() {
       if (commands || f.eva || f.ion || gliding()) return;
+      controls.onManual?.();
       translate = !translate;
       // A held key or queued tap must never fire a thruster on switching modes.
       for (const code of ['KeyW','KeyA','KeyS','KeyD']) forget(code);
@@ -151,6 +158,7 @@ export function pilotControls(f, step, commands) {
     },
     get throttle() { return throttle; },
     cut() {
+      controls.onManual?.();
       throttle = 0;
       // Require a fresh throttle command after cutoff, even between ticks.
       forget('Equal');
@@ -164,6 +172,7 @@ export function pilotControls(f, step, commands) {
           return;
         }
       } else if (!codes.has(code) && !arrows.has(code)) return; // Universe also steers with arrows.
+      controls.onManual?.();
       if (velocityHold && steers(code)) velocityHold = null;
       if (source !== null) held.set(source, code);
       pulses.set(code, source === null ? .12 : .05);
@@ -216,6 +225,8 @@ export function bindPilotControls(canvas, current) {
 
   function press(source,code) {
     const s = current();
+    // The guided Ion Swan has no RCS, and the tether is only for EVA.
+    if (s?.trip?.active && ['KeyR','KeyF','KeyB','KeyT'].includes(code)) return;
     if (s && !s.paused && !s.locked) s.controls.press(source,code);
   }
   const release = source => current()?.controls.release(source);
@@ -232,10 +243,11 @@ export function bindPilotControls(canvas, current) {
   }
   document.addEventListener('keydown',e => {
     const s = current();
-    const ionShortcut = s?.flight.ion && (e.code==='KeyP' || e.code==='KeyX') &&
-      (e.target===el('ionWarp') || e.target===el('flightThrottle'));
+    const shortcut = (e.code==='KeyP' || e.code==='KeyX') &&
+      ((s?.flight.ion && (e.target===el('ionWarp') || e.target===el('flightThrottle'))) ||
+        (s?.trip?.active && e.target.closest('select, input[type=range]')));
     if (!s || e.defaultPrevented || e.isComposing || e.altKey || e.ctrlKey || e.metaKey ||
-        document.querySelector('dialog[open]') || (!ionShortcut && e.target.closest('textarea, [contenteditable], select, input'))) return;
+        document.querySelector('dialog[open]') || (!shortcut && e.target.closest('textarea, [contenteditable], select, input'))) return;
     if (s.options.commands && e.code!=='KeyP') {
       if (s.options.commands.enabled(e.code) || e.code==='Space') {
         e.preventDefault();
