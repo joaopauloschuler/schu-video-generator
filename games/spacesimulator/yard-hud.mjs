@@ -19,7 +19,7 @@ function write(id,text) {
   if (item.textContent!==text) item.textContent=text;
 }
 
-function velocityControls({flight:f,controls,options,locked,paused}) {
+function velocityControls({flight:f,controls,options,locked,paused,trip}) {
   const row = el('flightVelocity');
   row.hidden = !options.trial || !f.site || !!f.ion || !!f.eva;
   if (row.hidden) return;
@@ -31,7 +31,8 @@ function velocityControls({flight:f,controls,options,locked,paused}) {
     button.disabled = paused || !!unavailable;
     button.setAttribute('aria-pressed',velocityHold===name.toLowerCase());
   }
-  const state = unavailable || (!velocityHold ? 'Manual' : velocityAim(f,velocityHold).aligned ? 'Aligned' : 'Aiming');
+  const state = trip?.active ? 'Auto' :
+    unavailable || (!velocityHold ? 'Manual' : velocityAim(f,velocityHold).aligned ? 'Aligned' : 'Aiming');
   write('flightAim',state);
   el('flightAim').className = state==='Aligned' ? 'ready' : state==='Aiming' ? 'warn' : '';
 }
@@ -41,7 +42,9 @@ function measure(f,approach,altitude) {
   const {x,y,z} = new Euler().setFromQuaternion(new Quaternion(...f.quaternion),'YXZ');
   const nose = worldDirection(f,[0,0,-1]);
   const forward = f.velocity.reduce((n,v,i) => n + v*nose[i],0);
-  write('flightTime',two(f.elapsed/60)+':'+two(f.elapsed%60));
+  const days = Math.floor(f.elapsed/86400);
+  const clock = days ? days+'d '+two(f.elapsed/3600%24)+':'+two(f.elapsed/60%60) : two(f.elapsed/60);
+  write('flightTime',clock+':'+two(f.elapsed%60));
   write('flightSpeed',velocity(Math.hypot(...f.velocity)));
   write('flightRangeLabel',approach?.label ?? (local ? 'Altitude' : 'Range'));
   write('flightRange',approach ? approach.range.toFixed(2)+' m' : metres(local ? altitude ?? f.position[1] : Math.hypot(...f.position)));

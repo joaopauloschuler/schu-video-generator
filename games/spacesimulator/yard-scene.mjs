@@ -30,13 +30,13 @@ function orbitScene(scene,renderer,sun,ascent = false) {
         // Preserve Earth's apparent radius directly below the aircraft. Keep
         // the rendered surface behind nearby ships low in the transition.
         const ratio = 6371000 / (6371000 + f.position[1]);
-        weather(ratio,f.position[0],f.position[2]);
+        weather(ratio,f.position[0],f.skyZ ?? f.position[2]);
         const distance = Math.max(19000,300/(1-ratio));
         centre.set(0,-distance,0);
         earth.object.scale.setScalar(distance*ratio);
       }
       earth.object.position.copy(camera.position).add(centre);
-      earth.spinner.rotation.y = 1.48 + (ascent ? 0 : f.elapsed*.0024) - f.position[2]/6371000;
+      earth.spinner.rotation.y = 1.48 + (ascent ? 0 : f.elapsed*.0024) - (f.skyZ ?? f.position[2])/6371000;
     },
     dispose() {
       earth.dispose();

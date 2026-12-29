@@ -3,6 +3,8 @@ import { ATMOSPHERE } from './yard-earth.mjs';
 import { fieldLift } from './yard-contra.mjs';
 import { flightPath } from './yard-trajectory.mjs';
 import { drawFlightPath } from './yard-path-map.mjs';
+import { isRoundTripDesign } from './yard-roundtrip.mjs';
+import { roundTripPanel } from './yard-roundtrip-panel.mjs';
 import { button, el, node, number } from './yard-ui.mjs';
 
 const height = n => n===undefined ? '—' : n<0 ? 'Below ground' :
@@ -20,8 +22,8 @@ function status(f,path) {
 }
 
 /** Flight-deck hooks for the three free Earth tests. */
-export function earthTrial() {
-  let warp, map, title, half, data, note, halfLevel;
+export function earthTrial(autoStart=false) {
+  let warp, map, title, half, data, note, halfLevel, guide;
   function start(s) {
     const panel = node('div','','path-panel');
     const row = node('div','','row');
@@ -40,14 +42,21 @@ export function earthTrial() {
     time.append(warp);
     data = node('dl');
     note = node('small');
-    half = button('Offset 50% of weight',() => { s.flight.field=halfLevel; });
+    half = button('Offset 50% of weight',() => {
+      s.controls.onManual?.();
+      s.flight.field=halfLevel;
+    });
     half.id = 'halfWeight';
     half.hidden = true;
     panel.append(row,map,time,data,half,note);
+    if (s.flight.site==='runway' && isRoundTripDesign(s.flight.blueprint)) {
+      guide = roundTripPanel(s);
+      if (autoStart) s.startRoundTrip();
+    } else s.showContext(s.flight.site==='orbit' && matchMedia('(min-width: 941px) and (min-height: 571px)').matches);
     s.panel.append(panel);
-    s.showContext(s.flight.site==='orbit' && matchMedia('(min-width: 941px) and (min-height: 571px)').matches);
   }
-  function step({flight:f},input) {
+  function step({flight:f,trip},input) {
+    if (trip?.active) return guide.step();
     if (!canCoast(f,input)) warp.value='1';
     const duration = STEP*Number(warp.value);
     // Only coast steps may be long. Recheck at least once a second for
@@ -69,7 +78,8 @@ export function earthTrial() {
   function metrics(s,report) {
     if (!warp) return;
     const f = s.flight;
-    warp.disabled = !canCoast(f,s.input);
+    guide?.metrics(report);
+    warp.disabled = !!s.trip?.active || !canCoast(f,s.input);
     if (warp.disabled) warp.value='1';
     const toggle = el('flightContextToggle');
     const label = 'Flight path'+(warp.value==='1' ? '' : ' · '+warp.value+'×');
@@ -79,6 +89,7 @@ export function earthTrial() {
     const path = flightPath(f,report);
     map.hidden = !full.hidden;
     drawFlightPath(full.hidden ? map : full,path);
+    if (s.trip?.active || s.trip?.phase==='landed') return;
     if (s.panel.hidden) return;
     title.textContent = status(f,path);
     title.className = path.entry || path.inAir ? 'warn' : 'ready';

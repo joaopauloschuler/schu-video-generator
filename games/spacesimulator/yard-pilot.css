@@ -273,3 +273,93 @@
 }
 #flightDeck #flightBase.sailplane #flightEngine { grid-area:auto }
 #flightBase.sailplane #flightPresets button { min-height:40px }
+
+/* The runway guide leaves the same coast chart available beneath the route. */
+#flightDeck .trip-panel {
+  display:grid;
+  gap:10px;
+  align-items:center;
+  grid-template-columns:minmax(0,1fr);
+  padding-bottom:12px;
+}
+#flightDeck .trip-panel strong { flex:1; font-size:15px; line-height:1.2 }
+.trip-panel b { color:var(--amber); font:600 13px var(--mono) }
+.trip-panel progress {
+  width:100%;
+  height:7px;
+  border:none;
+  border-radius:4px;
+  overflow:hidden;
+  accent-color:var(--cyan);
+}
+.trip-panel progress::-webkit-progress-bar { background:#294157 }
+.trip-panel progress::-webkit-progress-value { background:linear-gradient(90deg,#429cd9,var(--cyan)) }
+#flightDeck .trip-panel dl {
+  display:grid;
+  grid-template-columns:auto 1fr;
+  gap:6px;
+  border-block:var(--edge);
+  padding:9px 0;
+  font-size:12px;
+}
+.trip-panel dt { color:var(--muted) }
+.trip-panel dd { font:600 13px var(--mono); text-align:right }
+.trip-panel :is(dt,dd):nth-last-child(-n+4) { color:var(--cyan) }
+#flightDeck #roundTripAbort { border-color:#ffc57780; color:var(--amber) }
+#workbench .trip-panel:not([hidden]) + .path-panel > :not(canvas) { display:none }
+@media(min-width:941px) and (min-height:571px) {
+  #flightContext:has(.trip-panel:not([hidden])) { display:flex; flex-direction:column }
+  .trip-panel:not([hidden]) + .path-panel { flex:1; grid-template-rows:minmax(0,1fr); min-height:112px }
+  .trip-panel:not([hidden]) + .path-panel #flightPath { height:100% }
+}
+@media(max-width:940px) and (min-height:571px) {
+  #flightDeck #flightContext:has(.trip-panel:not([hidden])) {
+    --inset-top:1;
+    width:100%;
+    bottom:auto;
+    max-height:47%;
+    padding:5px 8px;
+  }
+  .trip-panel:not([hidden]) + .path-panel { display:none }
+  #flightDeck .trip-panel { grid-template-columns:minmax(0,1fr) auto; gap:4px 8px; padding:0 }
+  #flightDeck .trip-panel strong { font-size:13px }
+  #flightDeck .trip-panel .row { display:contents }
+  #flightDeck .trip-panel .row button { display:none }
+  #flightDeck .trip-panel b { text-align:right; font-size:12px }
+  #flightDeck .trip-panel p { font-size:11px; line-height:1.25 }
+  #flightDeck .trip-panel progress { grid-column:1/-1; height:5px }
+  #flightDeck .trip-panel dl {
+    grid-column:1/-1;
+    grid-template-columns:repeat(5,auto);
+    border:none;
+    padding:0;
+    font-size:10px;
+    gap:1px 5px;
+    justify-content:space-between;
+  }
+  .trip-panel dt { grid-row:1 }
+  .trip-panel dd { grid-row:2; text-align:left; font-size:clamp(10px,2.8vw,12px); white-space:nowrap }
+  #flightDeck #roundTripAbort { grid-area:3/2 }
+  #flightDeck #roundTripStart { grid-area:1/2/3/3 }
+  #flightDeck .trip-panel:has(#roundTripStart:not([hidden])) b { display:none }
+}
+@media(max-width:480px) and (min-height:571px) {
+  #flightDeck .trip-panel dl { grid-template-columns:repeat(4,auto) }
+  .trip-panel :is(dt,dd):nth-child(n+3):nth-child(-n+4) { display:none }
+  #flightDeck .trip-panel:has(#roundTripAbort[hidden]) :is(dt,dd):nth-child(n+3):nth-child(-n+4) { display:block }
+  #flightDeck .trip-panel:has(#roundTripAbort[hidden]) :is(dt,dd):nth-last-child(-n+4) { display:none }
+  #flightDeck .trip-panel:has(#roundTripAbort[hidden]) p { grid-column:1/-1 }
+  #flightDeck .trip-panel:has(#roundTripStart:not([hidden])) p { grid-column:1 }
+}
+@media(max-height:570px) {
+  #flightDeck #flightContext:has(.trip-panel:not([hidden])) {
+    position:static;
+    width:min(35vw,246px);
+    padding:5px 8px;
+  }
+  #flightDeck .trip-panel { gap:4px; padding-bottom:5px }
+  #flightDeck .trip-panel strong { font-size:12px }
+  #flightDeck .trip-panel dl { gap:2px; font-size:11px; padding:4px 0 }
+  .trip-panel :is(b,dd) { font-size:11px }
+  #flightDeck #roundTripAbort { grid-row:4 }
+}

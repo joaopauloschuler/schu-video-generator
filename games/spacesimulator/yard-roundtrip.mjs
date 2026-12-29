@@ -16,6 +16,10 @@ const fullLift = ({contra,massKg}) => fieldLift(contra.intakeKW,massKg,1).relief
 const hardware = part => [part.type,part.at,part.rotation,part.scale].join();
 const swan = new Set(starter('ionSwan').parts.map(hardware));
 
+export function isRoundTripDesign({parts}) {
+  return parts.length===swan.size && parts.every(p=>swan.has(hardware(p)));
+}
+
 function checkSystems(f) {
   if (f.eva || f.chute || f.gravity!==undefined) return 'Use Earth gravity with the pilot aboard and chute stowed.';
   if (f.sun?.mode!=='tracking' || f.sun.eclipse || f.sun.distanceAU!==1) return 'Use tracking panels in sunlight at 1 AU.';
@@ -30,8 +34,7 @@ export function startRoundTrip(f) {
       f.velocity.some(Boolean) || f.omega.some(Boolean) || f.quaternion[3]!==1) {
     throw new Error('Start at rest on Runway 36.');
   }
-  const { parts } = f.blueprint;
-  if (parts.length!==swan.size || parts.some(p=>!swan.has(hardware(p))) || f.loads.length) {
+  if (!isRoundTripDesign(f.blueprint) || f.loads.length) {
     throw new Error('Load the Ion Swan starter with its original hardware and no payload.');
   }
   const error = checkSystems(f);
@@ -62,7 +65,7 @@ function centreOf(f) {
 
 // Set Meridian's orbit once, from the planned insertion arc. Its higher track
 // gives clearance on earlier passes and a slow drift during the encounter.
-function stationFix(f,trip) {
+export function stationFix(f,trip) {
   const centre = centreOf(f);
   const angle = trip.stationPhase+stationRate*(f.elapsed-trip.insertionTime)+centre.z/EARTH_RADIUS;
   const sin = Math.sin(angle), cos = Math.cos(angle);
