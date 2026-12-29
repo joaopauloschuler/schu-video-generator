@@ -18,7 +18,8 @@ scenes:
 
 - **Captions on**: most people watch muted. `captions` with `style: karaoke` shows a few big
   words with the spoken one highlighted; `voice: {timestamps: true}` makes the word timing
-  exact (same TTS price). For a song as the music: `lyrics` with `style: karaoke` (`vidgen guide overlays`).
+  exact (same TTS price). Words your own picture already shows: `skip: [beat ids]`; captions that
+  should not hang over a pause: `stay: 0.3`. For a song as the music: `lyrics` with `style: karaoke` (`vidgen guide overlays`).
 - **Bigger type** comes automatically: the `auto` type scale is `large` in portrait. Keep
   texts even shorter than in 16:9 (labels of 1–2 words).
 - **Faster cuts**: 30–60 s in total, beats of 6–10 words, a new scene every 5–10 s.

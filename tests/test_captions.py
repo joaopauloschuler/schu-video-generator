@@ -383,9 +383,70 @@ def test_plate_contrast_is_the_worst_case() -> None:
 def test_options_are_validated(make_project) -> None:
     from vidgen.cli import project_problems
 
-    project = load(make_project, [narrated("a", "Hi there.")], [{"type": "captions", "style": "marquee", "max_lines": 5, "pop": 3}])
+    project = load(make_project, [narrated("a", "Hi there.")], [{"type": "captions", "style": "marquee", "max_lines": 5, "pop": 3, "stay": -1}])
     found = {p.location for p in project_problems(project)}
-    assert {"overlays[0].style", "overlays[0].max_lines", "overlays[0].pop"} <= found
+    assert {"overlays[0].style", "overlays[0].max_lines", "overlays[0].pop", "overlays[0].stay"} <= found
+
+
+def beat_cues_of(project: Project, scene_id: str = "a") -> list[tuple[int, Any]]:
+    """The scene's captions, each with its beat's index, cut for a wide frame without drawing them."""
+    plan = VideoPlan(project, FPS)
+    (cap,) = scene_overlays(project, project.scene(scene_id), extensions.activate(project), plan)
+    return [(k, cue) for k, cue, _ in cap._cue_texts(30, "NORMAL", 8.0)]  # type: ignore[attr-defined]
+
+
+def test_stay_takes_a_caption_away_after_its_last_word_and_never_lengthens_it(make_project) -> None:
+    scenes = [narrated("a", LONG, "The end.")]
+    usual = beat_cues_of(load(make_project, scenes, [{"type": "captions"}]))
+    assert len(usual) > 2 and usual[-1][1].end > usual[-1][1].words[-1].end + 0.05
+    for stay in (0, 0.05, 100):
+        brief = beat_cues_of(load(make_project, scenes, [{"type": "captions", "stay": stay}]))
+        assert [(k, c.start, c.lines) for k, c in brief] == [(k, c.start, c.lines) for k, c in usual]
+        assert [c.end for _, c in brief] == pytest.approx([min(c.end, c.words[-1].end + stay) for _, c in usual])
+
+
+def test_skipped_beats_get_no_caption_and_the_others_keep_theirs(make_project) -> None:
+    scenes = [narrated("a", "One is here.", "Two is here.", "Three is here.")]
+    usual = beat_cues_of(load(make_project, scenes, [{"type": "captions"}]))
+    assert beat_cues_of(load(make_project, scenes, [{"type": "captions", "skip": ["a_b2"]}])) == [(k, cue) for k, cue in usual if k != 1]
+
+
+def test_a_skipped_beat_does_not_make_the_line_it_overlaps_one_line_high(make_project) -> None:
+    scenes = [narrated("a", LONG, "Yes.")]
+    scenes[0]["beats"][1]["overlap"] = 1.0
+    crowded = beat_cues_of(load(make_project, scenes, [{"type": "captions"}]))
+    alone = beat_cues_of(load(make_project, scenes, [{"type": "captions", "skip": ["a_b2"]}]))
+    assert max(len(cue.lines) for _, cue in crowded) == 1 and max(len(cue.lines) for _, cue in alone) == 2
+
+
+def test_a_scene_with_every_beat_skipped_reserves_nothing(make_project) -> None:
+    project = load(make_project, [narrated("a", "One.", "Two."), narrated("b", "Three.")], [{"type": "captions", "skip": ["a_b1", "a_b2"]}])
+    assert built(project, "a") == [] and len(built(project, "b")) == 1
+
+
+def test_a_skipped_beats_speaker_tag_passes_to_the_speakers_next_line(make_project) -> None:
+    scenes = [narrated("a", "One.", "Two.", "Three.", "Four.")]
+    for beat, voice in zip(scenes[0]["beats"], ["ana", "bob", "bob", "ana"]):
+        beat["voice"] = voice
+    voices = {"ana": {"voice_id": "a"}, "bob": {"voice_id": "b"}}
+    project = load(make_project, scenes, [{"type": "captions", "speakers": "name", "skip": ["a_b2"]}], voices=voices)
+    assert [cue.prefix for _, cue in beat_cues_of(project)] == ["Ana:", "Bob:", "Ana:"]
+
+
+def test_skip_names_beats_of_the_video_also_those_a_variant_cuts(make_project) -> None:
+    from vidgen.cli import project_problems
+
+    def messages(skip: list[str], variant: str | None = None, **extra: Any) -> list[tuple[str, str]]:
+        config = minimal_config(scenes=[narrated("a", "One.", "Two."), narrated("b", "Three.")], narration=NARRATION,
+                                overlays=[{"type": "captions", "skip": skip}], **extra)
+        return [(p.location, p.message) for p in project_problems(Project.load(make_project(config), variant)) if "skip" in p.location]
+
+    assert messages(["a_b2", "b_b1"]) == []
+    assert messages(["a_b22"]) == [("overlays[0].skip", "no beat 'a_b22'; did you mean 'a_b2' or 'a_b1'?")]
+    cut = {"scenes": [{"scene": "a", "beats": ["a_b1"]}]}
+    assert messages(["a_b2", "b_b1"], "short", variants={"short": {"cut": cut}}) == []
+    assert len(messages(["a_b22"], "short", variants={"short": {"cut": cut}})) == 1
+    assert messages(["a_b2", "b_b1"], cut=cut) == []
 
 
 @pytest.mark.slow

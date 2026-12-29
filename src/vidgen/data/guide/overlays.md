@@ -27,7 +27,9 @@ scenes:
 - `progress_bar` and `chapter_indicator` for videos over 2 minutes with chapters.
 - `lower_third` once, when a person or place first appears (5 s).
 - `watermark` small and faint, or not at all.
-- `captions` for social and muted viewing (`vidgen guide social`).
+- `captions` for social and muted viewing (`vidgen guide social`). `stay: 0.3` takes each caption away
+  0.3 s after its last word (else it waits for the next one), so it does not cover a pause; `skip: [hook]`
+  gives those beats (by id) no caption, for words the picture shows itself. The SRT keeps them.
 - `lyrics` when the music is a song: `{type: lyrics, file: assets/music/song.lrc}` shows each line
   (`[mm:ss.xx] text`, times from the start of the song) as it is sung, above the captions. It needs
   `music: {source: assets/music/song.mp3, loop: false}`, one cue; hide it on a scene with `exclude`.

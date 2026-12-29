@@ -20197,7 +20197,10 @@ a line; fuller cues and balanced lines are preferred. Chinese and Japanese text 
 highlighted by character (never a break before closing punctuation or after an opening bracket);
 in the SRT such a character takes two of a line's 42 columns. A cue appears when its first word is spoken
 and stays until the next one; a beat's last cue stays through the pause after it (until the next
-beat, the scene's last until the scene ends). Silent scenes show none.
+beat, the scene's last until the scene ends). With `stay: 0.3` every caption leaves at most 0.3 s
+after its last word, so none hangs over a pause, a cut or the music. Silent scenes show none, nor do
+the beats listed in `skip`: for words the picture shows itself. A skipped beat stays in the SRT, the caption
+before it still leaves when it starts, and a scene whose beats are all skipped reserves no room.
 
 **Word times** come from the MP3's character timings when `vidgen tts` stored them
 (`voice.timestamps: true`, `audio/<beat_id>.align.json`); otherwise they are estimated: the
@@ -20235,6 +20238,8 @@ a warning).
 | `lift` | `0`; 9:16 `0.12`; a Short `0.03` | bottom captions: raised by this share of the safe height (of a Short: of the part the app leaves clear) |
 | `speakers` | `subtitles.speakers` | who speaks ([multiple voices](#multiple-voices-voices)): `name` (a `Label:` tag in the speaker's colour before a beat whose speaker changed), `color` (each speaker's words in its colour), `both`, or `off` |
 | `genes` | `true` | gene symbols in italics (protein names stay roman): the symbols the video's cell-biology scenes declare as genes — a `cell` or `molecule` scene's `gene.name`, a molecule's `gene`, a `pathway`'s gene nodes — wherever the narration writes them, except where the next word makes it the protein ("SERPINA1 protein", "EGFR kinase"); `false`: as written |
+| `stay` | none | seconds (0 or more) a caption stays after its last word, at most; none: until the next caption or beat |
+| `skip` | `[]` | ids of the beats that get no caption (`[hook, title_b2]`); in a variant also beats its `cut:` leaves out |
 
 **Speakers.** With [named voices](#multiple-voices-voices), `speakers: name` puts the speaker's
 label (`Guest:`) at the start of the first cue of each beat whose voice differs from the beat

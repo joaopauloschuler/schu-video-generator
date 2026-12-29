@@ -14,7 +14,7 @@ shares: the look, the place and what shows when.
 import logging
 from bisect import bisect_right
 from collections.abc import Callable, Hashable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from functools import lru_cache
 from typing import Any, ClassVar, Literal
 
@@ -471,15 +471,27 @@ class Captions(TimedText):
         """Show who speaks (voices:): name (a "Label:" tag in the speaker's colour where the speaker changes), color (each speaker's words in its colour), both, off; default subtitles.speakers."""
         genes: bool = True
         """Gene symbols in italics (protein names stay roman): the symbols the video's cell-biology scenes declare as genes (a cell or molecule scene's gene name, a molecule's gene, a pathway's gene nodes); not where the next word makes it the protein (SERPINA1 protein)."""
+        stay: float | None = Field(None, ge=0)
+        """Seconds a caption stays after its last word, at most; default none: until the next caption or beat."""
+        skip: list[str] = Field(default_factory=list)
+        """Ids of the beats that get no caption, e.g. where the picture shows the words itself (the SRT keeps them)."""
 
         @field_validator("style", mode="before")
         @classmethod
         def _style_alias(cls, value: Any) -> Any:
             return "karaoke" if value == "words" else value
 
+    @classmethod
+    def validate_project(cls, options: Any, project: Any, scenes: Sequence[str]) -> list[str]:
+        """``skip`` names beats of the video, or of the full video this variant is made from."""
+        if project.base_config.cut is not None:   # the beats the video's own cut leaves out are not known here
+            return []
+        known = [beat.id for config in (project.config, project.base_config) for scene in config.scenes for beat in scene.beats]
+        return [f"skip: no beat '{beat_id}'{did_you_mean(beat_id, known)}" for beat_id in options.skip if beat_id not in known]
+
     def shown_in(self, start: float, end: float) -> bool:
-        """Only on scenes with narration (silent scenes have nothing to caption, nor reserve)."""
-        return bool(self.context.scene.beats)
+        """Only on scenes with a beat to caption (the others reserve nothing)."""
+        return any(beat.id not in self.options.skip for beat in self.context.scene.beats)
 
     @property
     def speakers(self) -> str:
@@ -518,27 +530,39 @@ class Captions(TimedText):
             out[name] = resolve_color(color)
         return out, opacity
 
+    def _speaker_tags(self) -> dict[str, str]:
+        """The label before each beat whose speaker changed; a skipped beat's passes to the next beat of its speaker."""
+        tags = self.context.project.speaker_tags("name")
+        voices = self.context.project.voice_names()
+        beats = self.context.scene.beats
+        for beat, following in zip(beats, beats[1:]):
+            if beat.id in self.options.skip and beat.id in tags and voices.get(beat.id) == voices.get(following.id):
+                tags[following.id] = tags[beat.id]
+        return tags
+
     # ----- cues ------------------------------------------------------------------------------
 
     def _cue_texts(self, size: float, weight: str, max_width: float) -> list[tuple[int, CaptionCue, str | None]]:
         """The scene's cues (scene times; each shown until the next starts, the last of a beat
         until the next beat (or its own :func:`caption_ends` when the next overlaps it), the scene's last until
-        the scene ends), each with its beat's index and the name of its voice (``None``: the
-        base voice). Beats that overlap get one-line cues."""
+        the scene ends; at most ``stay`` after its last word), each with its beat's index and the name of
+        its voice (``None``: the base voice). Beats that overlap get one-line cues; those in ``skip`` none."""
         scene = self.context.scene
         width = self._word_width(size, weight)
         space = width("x x") - width("xx")
         project = self.context.project
         audio = project.audio_dir
         voices = project.voice_names()
-        tags = project.speaker_tags("name") if self.speakers in ("name", "both") else {}
+        tags = self._speaker_tags() if self.speakers in ("name", "both") else {}
         language = project.config.language  # where cues break, how words are timed
         interrupted = project.interrupted_lines()
         out = []
         beats = scene.beats
         ends = caption_ends([(beat.id, beat.start, beat.end) for beat in beats], audio)
-        crowded = overlapping_beats([(beat.start, end) for beat, end in zip(beats, ends)])
-        for k, beat in enumerate(beats):
+        captioned = [k for k, beat in enumerate(beats) if beat.id not in self.options.skip]
+        crowded = {captioned[n] for n in overlapping_beats([(beats[k].start, ends[k]) for k in captioned])}
+        for k in captioned:
+            beat = beats[k]
             until = max(beats[k + 1].start, ends[k]) if k + 1 < len(beats) else scene.duration
             # The written words, timed by the audio of their spoken form (pronunciation;
             # voice sounds).
@@ -552,5 +576,7 @@ class Captions(TimedText):
                 max_width=max_width, max_lines=1 if k in crowded else self._setting("max_lines"), max_words=self._setting("max_words"), until=until,
                 prefix=prefix, prefix_width=tag_width, language=language, cut=line_end > beat.end + 1e-6,
             )
+            if self.options.stay is not None:
+                cues = [replace(cue, end=min(cue.end, cue.words[-1].end + self.options.stay)) for cue in cues]
             out.extend((k, cue, voices.get(beat.id)) for cue in cues)
         return out
