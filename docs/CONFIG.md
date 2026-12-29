@@ -5136,7 +5136,8 @@ The file plays once from the cue's start, at the level it was made at and withou
 as other music does; `duck: false` keeps the file's own balance. A built-in bed, a project piece or
 `compose` with `level: file` is a problem in `vidgen validate`. [`audio.normalize: auto`](#loudness-of-the-final-mix-audio)
 still scales the whole mix, narration and file together, to `target_lufs`: the balance between them
-stays, and `audio: {normalize: false}` keeps the levels as they are.
+stays, and `audio: {normalize: false}` keeps the levels as they are. A script can write the file with
+`vidgen.api.SoundTrack` ([EXTENDING](EXTENDING.md)).
 
 **Ducking** (`duck:`): the music goes down while the narrator speaks — keyed off the narration
 alone: each beat from its start to the end of its speech (the MP3's trailing silence cut off; the

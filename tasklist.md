@@ -9,7 +9,7 @@ one commit `Step N: <summary>`). When a step is finished, its items are removed 
 if only part is done, the item stays as `[~]` with a note on what is left. Work that downloads
 or calls a paid or remote service stays optional and is mocked in tests.
 
-**Next step number: 733** (the last completed step is 732). Each step raises this number in its commit.
+**Next step number: 734** (the last completed step is 733). Each step raises this number in its commit.
 
 ## Phase E — Outputs, extras, guidance
 
@@ -654,8 +654,11 @@ Quality (what an agent's video looks like)
 - [ ] `open_upright` (`pictures.py`) copies a whole photo before it is cropped: 96 megapixels take about 1 GB and 2.7 s per scene
 - [ ] Possible: `bar_chart` values flash scientific notation for a frame while the bars grow (values below 1)
 - [ ] `excerpt`: the title is off centre, or hidden in 9:16, beside a host or `side_picture`: `Excerpt.construct` calls `chart_title` without `area`
+- [ ] `vidgen timings -o` may replace files in `build/`: `output_guard` does not protect that folder
+- [ ] `docs/gallery/web/web.md` lacks the newer `web` params (`fade`, `flight_data`, `film_data`): regenerate it with `vidgen gallery`
 
 Nice-to-have / performance
+- [ ] `film_data`: the film's times are computed again for every opted-in scene, so the fingerprints of a film with 60 such scenes take seconds: compute them once per project state
 - [ ] Feature: `start: 12.4` on a beat (seconds): vidgen works out the pause before it, and says by how much the line before is too long. Projects compute these pauses by script
 - [ ] Feature: `pause_before: {"@word": 0.35}` on a beat: silence inserted before a word of the line, made in the played copy (`narration_lines.py`)
 - [ ] Placing one `connect` arrow or `callout` label in a long code listing takes 1 to 2.5 s, nearly all in `label_avoid` (`callout_action.py`)

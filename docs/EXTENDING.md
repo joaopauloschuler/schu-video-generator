@@ -1462,6 +1462,14 @@ seconds of the film (planned, at `fps`, default the final format's), as a dictio
 It needs no render, so a project's own script can place sounds by it:
 `film_timings(Project.load(folder))` with `from vidgen.project import Project`.
 
+**A soundtrack written by a script.** `SoundTrack(seconds, loop=False)` is a silent stereo track at 48 kHz.
+`.put(at, samples, gain=1.0, pan=0.0)` adds a numpy sound at a second, with a linear gain and the pan of `sfx:`;
+what runs over the end is cut, or wraps to the start with `loop=True`. `.samples` is the `(n, 2)` array, for
+an effect over the whole track, and `.save(path)` writes a 16-bit WAV file (it warns when the peaks clip).
+`band_noise(seconds, low, high, seed=1)` is noise between two frequencies (Hz) with an RMS of 1, the start of
+wind, steps and whooshes. Play the file with `music: {source: assets/soundtrack.wav, level: file}`; a whole
+script is in `vidgen guide audio`.
+
 **Narration text and word times** (what the `captions` overlay is built from, for an overlay or a
 scene that shows the narration its own way):
 - `beat_word_times(audio_dir, beat_id, text, start, end) -> [WordTime(text, start, end)]`: when

@@ -187,7 +187,31 @@ the `lyrics` overlay (`vidgen guide overlays`).
 **A finished soundtrack** (one file your own script writes for the whole video, music and effects):
 `music: {source: assets/soundtrack.wav, level: file}` plays it once at its own level, without
 fades; do not compute a `volume` from its loudness. It still ducks under the voice (`duck: false`:
-never), and the whole mix is still normalised (`audio: {normalize: false}`: not).
+never), and the whole mix is still normalised (`audio: {normalize: false}`: not). Such a script, placed by the
+voice, so that running it again follows a changed narration:
+
+```python
+# assets/make_sounds.py
+from pathlib import Path
+import numpy as np
+from vidgen.api import SoundTrack, band_noise, film_timings, synthesize
+from vidgen.project import Project
+
+project = Path(__file__).resolve().parent.parent
+film = film_timings(Project.load(project))
+track = SoundTrack(film["duration"])   # loop=True: what runs over the end comes in again at the start
+track.put(0, band_noise(film["duration"], 120, 700), gain=0.01)   # air under everything
+gust = band_noise(0.6, 400, 2600) * np.hanning(round(0.6 * 48000))
+for scene in film["scenes"]:
+    track.put(scene["start"], gust, gain=0.05, pan=-0.4)
+    for beat in scene["beats"]:
+        track.put(beat["speech"][1], synthesize("pop"), gain=0.8)   # where the line ends
+track.save(project / "assets" / "soundtrack.wav")
+```
+
+Samples are numpy arrays at 48 kHz (mono, or two columns), `gain` is linear, `pan` goes from -1 to 1. `band_noise`
+has an RMS of 1, so give it a small gain, and another `seed` for another take. For a few built-in effects at
+beats, `sfx:` needs no script.
 
 Five documentary beds add a soft kick and a synth bass under the chords. **For presentations and
 documentaries, suggest `momentum` first** (`music: {source: momentum, volume: -2}`); the others
