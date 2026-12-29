@@ -43,6 +43,8 @@ Choose **Missions → Shipyard** or [open the hangar](shipyard.html). Pick a sta
 
 **Steer.** Tap for fine control or hold to turn faster. **W/S** pitch down or up, **A/D** bank and **Q/E** yaw. For docking, toggle **Translate (Z)** to move with **WASD** and **R/F**. EVA always uses these movement keys.
 
+**Aim for a burn.** In Earth tests, keep **Assist** on and choose **Prograde** to face along your velocity or **Retrograde** to face against it. The wheels track climbs and descents. Wait for **Aligned**, then set throttle yourself. Tap the same button or steer to release. EVA, switching off Assist or slowing below 0.5 m/s also releases the hold.
+
 **Change the view.** Press **C** to cycle cameras. Even while paused (**P**), use **arrows** or drag to look around, pinch or scroll to zoom and press **Home** to reset. **Flyby** tracks successive passes from fixed points ahead of you. On the pad or runway, **Ground tracking** watches liftoff and switches to Flyby at 5.5 km. **Orbital map** fills the flight window with your projected coast in Earth tests.
 
 **Test an orbit.** Choose **Orbit at 200 km → 100% · Circular**, then **Test in orbit**. The engines and field start off. At 7,788 m/s gravity bends the coast into a circle. Try 0% to drop straight down, 90% to reenter, 110% for an ellipse or 142% to escape. Runway and launchpad tests use the same Earth gravity, atmosphere and landing model.

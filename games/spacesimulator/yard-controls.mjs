@@ -1,5 +1,6 @@
 import { isSailplane } from './yard-blueprint.mjs';
 import { STEP } from './yard-flight.mjs';
+import { canHoldVelocity, crossedStop } from './yard-velocity.mjs';
 import { button, el, node } from './yard-ui.mjs';
 
 const movement = [
@@ -61,6 +62,7 @@ function deflect(value,target) {
 export function pilotControls(f, step, commands) {
   const held = new Map(), pulses = new Map();
   let remainder = 0, previous, throttle = 0, translate = false;
+  let assist = true, velocityHold = null;
   let pitch = 0, roll = 0, yaw = 0;
   const active = code => pulses.has(code) || [...held.values()].includes(code);
   const axis = (plus,minus) => active(plus) - active(minus);
@@ -73,6 +75,7 @@ export function pilotControls(f, step, commands) {
     for (const [source,key] of held) if (key===code) held.delete(source);
   }
   function clear() {
+    if (f.eva || f.result) velocityHold = null;
     pitch = roll = yaw = 0;
     held.clear();
     pulses.clear();
@@ -80,6 +83,7 @@ export function pilotControls(f, step, commands) {
     remainder = 0;
   }
   function shipInput(piloting) {
+    if (velocityHold && (!piloting || !canHoldVelocity(f))) velocityHold = null;
     const move = !piloting || f.eva || controls.translate;
     const input = {
       right:move ? axis('KeyD','KeyA') : 0,
@@ -101,7 +105,9 @@ export function pilotControls(f, step, commands) {
       yaw = axis('ArrowRight','ArrowLeft');
       roll = axis('KeyE','KeyQ');
     }
-    return { ...input, pitch:rate*pitch, yaw:rate*yaw, roll:rate*roll, throttle, assist:controls.assist };
+    if (pitch || yaw || roll) velocityHold = null;
+    if (velocityHold) input.velocityHold = velocityHold;
+    return { ...input, pitch:rate*pitch, yaw:rate*yaw, roll:rate*roll, throttle, assist };
   }
   function tick(piloting) {
     const input = commands ? commands.read(active) : shipInput(piloting);
@@ -109,10 +115,22 @@ export function pilotControls(f, step, commands) {
       if (seconds <= STEP) pulses.delete(code);
       else pulses.set(code, seconds - STEP);
     }
+    const before = f.velocity;
     step(input);
+    if (velocityHold && (!canHoldVelocity(f) || crossedStop(before,f.velocity))) velocityHold = null;
   }
   const controls = {
-    clear, active, setThrottle, assist:true,
+    clear, active, setThrottle,
+    get assist() { return assist; },
+    set assist(value) {
+      assist = value;
+      if (!assist) velocityHold = null;
+    },
+    get velocityHold() { return velocityHold; },
+    toggleVelocityHold(mode) {
+      if (commands || !assist || !canHoldVelocity(f)) return;
+      velocityHold = velocityHold===mode ? null : mode;
+    },
     get translate() { return translate && !gliding(); },
     toggleTranslation() {
       if (commands || f.eva || f.ion || gliding()) return;
@@ -136,6 +154,8 @@ export function pilotControls(f, step, commands) {
           return;
         }
       } else if (!codes.has(code) && !arrows.has(code)) return; // Universe also steers with arrows.
+      if (velocityHold && steering.some(([key,,translation]) =>
+        key===code && !(controls.translate && translation))) velocityHold = null;
       if (source !== null) held.set(source, code);
       pulses.set(code, source === null ? .12 : .05);
     },
