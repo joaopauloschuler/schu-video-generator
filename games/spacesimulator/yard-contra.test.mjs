@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { edit, starter, newBlueprint, stats } from './yard-blueprint.mjs';
 import { contraPerformance, G } from './yard-contra.mjs';
+import { EARTH_DIRECTION } from './yard-solar.mjs';
 import {
   STEP, analyze, createFlight, impact, inspectFlight, restoreFlight, stage, stepFlight,
 } from './yard-flight.mjs';
@@ -9,6 +10,37 @@ import {
 const air = { environment:'air', mode:'engineering' };
 const device = (bp,at,options) => edit(bp,{ op:'add',type:'contra',at,...options });
 const near = (actual,target) => assert.ok(Math.abs(actual-target)<1e-7,actual+' != '+target);
+
+test('the same heat supports the same mass from extremely weak fields through twice Earth gravity', () => {
+  const massKg = 1000, externalKW = 1e-9;
+  for (const gravity of [1e-30,1e-6,.001,1.62,G,2*G]) {
+    const c = contraPerformance({externalKW,massKg,gravity});
+    assert.equal(c.outputKW,.4*externalKW);
+    near(c.liftN/(245*externalKW*gravity/G),1);
+    near(c.relief/(245*externalKW/(massKg*G)),1);
+    const hover = contraPerformance({externalKW:100,massKg,gravity,field:'hover'});
+    near(hover.heatDrawKW,massKg*G/245);
+    near(hover.liftN/(massKg*gravity),1);
+  }
+});
+
+test('a faint solar input lifts through the mass centre against orbital gravity and coasts at zero', () => {
+  const bp = edit(device(newBlueprint(),[1,0,0]),{op:'add',type:'solarThermal',at:[0,1,0]});
+  const f = createFlight(bp,{gravity:1e-12,sun:{distanceAU:100},quaternion:[1,0,0,0]});
+  const {massKg,solar} = inspectFlight(f);
+  const dv = STEP*245*solar.heatKW*f.gravity/(G*massKg);
+  stepFlight(f,{assist:false});
+  EARTH_DIRECTION.toArray().forEach((g,i) => near(f.velocity[i]/dv,-g));
+  assert.deepEqual(f.omega,[0,0,0]);
+  assert.equal(f.readings.thrustN,0);
+  const {velocity} = f;
+  f.gravity = 0;
+  stepFlight(f);
+  assert.deepEqual(f.velocity,velocity);
+  assert.equal(f.readings.contra.outputKW,.4*solar.heatKW);
+  assert.equal(f.readings.contra.relief,0);
+  assert.equal(f.readings.liftN,0);
+});
 
 test('heat intake falls in cold or thin air and stops in vacuum even at high temperature', () => {
   const ambient = { densityKgM3:1.225, temperatureK:288.15, massKg:3200 };

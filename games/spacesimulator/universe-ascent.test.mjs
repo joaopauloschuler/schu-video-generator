@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { starter } from './yard-blueprint.mjs';
+import { G } from './yard-contra.mjs';
 import { createVoyage,restoreVoyage,stepVoyage,STEP } from './universe-voyage.mjs';
 import { surfaceField,range,VENT } from './universe-surface.mjs';
 import { launchPose,guideAscent,stepAscent,PAD,ORBIT } from './universe-ascent.mjs';
@@ -41,12 +42,17 @@ test('loaned Cirrus crosses the basin and hovers on vent heat alone',()=>{
   close(v.flight.elapsed,STEP);
   const cold=c.readings.contra;
   assert.ok(cold.relief<1 && cold.heatDrawKW>0);
+  close(cold.liftN/cold.heatDrawKW,245*3.71/G);
   guideAscent(c,'vent');
   for (let i=0;i<18/STEP;i++) stepAscent(v.flight,ascent);
   assert.ok(range(c,VENT)<1);
   assert.ok(Math.abs(c.vy)<.02);
   assert.ok(c.readings.contra.availableKW>cold.availableKW*2);
   close(c.readings.thrustN,0);
+  close(c.tow,0);
+  const hoveringFuel=fuel(c.loan);
+  for (let i=0;i<1/STEP;i++) stepAscent(v.flight,ascent);
+  assert.equal(fuel(c.loan),hoveringFuel);
   c.field=1;
   c.guide=null;
   stepAscent(v.flight,ascent);

@@ -1,10 +1,8 @@
 import { CATALOG, stats } from './yard-blueprint.mjs';
 import { contraPerformance } from './yard-contra.mjs';
-import { el, node, number } from './yard-ui.mjs';
+import { el, force, kW, node, number, reading } from './yard-ui.mjs';
 
 const kg = n => number(n,1)+' kg';
-const force = n => n >= 1000 ? number(n/1000,2)+' kN' : number(n,2)+' N';
-const kW = n => number(n,1)+' kW';
 const vector = v => v.map(n => number(n,2)).join('  ')+' m';
 
 function gauge(name, text, ratio, warn = false) {
@@ -33,7 +31,7 @@ function collector(c,solar,reactor,battery) {
   if (battery) panel.append(node('small',number(battery.capacityKWh,2)+' kWh heat capacity · '+kW(battery.chargeKW)+' in'));
   if (c?.availableKW) {
     const medium = c.densityKgM3 ? number(c.temperatureK-273.15,1)+' °C air' : 'Vacuum';
-    panel.append(node('b',force(c.liftN)+' lift · '+number(c.relief*100)+'% of weight','ready'),
+    panel.append(node('b',force(c.liftN)+' lift · '+reading(c.relief*100)+'% of weight','ready'),
       node('small',medium+' · '+kW(c.heatDrawKW)+' intake → '+kW(c.outputKW)+' electric'));
   } else if (c) panel.append(node('small','Try Air trial, solar thermal panels or a Nuclear Thermal Reactor.'));
   return panel;

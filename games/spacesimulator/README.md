@@ -59,7 +59,9 @@ Use **Time warp** to change pace and **P** to pause or resume. **Cut** (**X**) s
 
 **Store heat for later.** Fit a **Thermal Battery** under **Power**. Set **Field** to zero to charge from surplus reactor heat or sunlight. A standard battery starts empty, stores 90% of incoming heat up to 12 kWh and transfers up to 150 kW each way. In **Systems**, choose **Hold charge** to reserve heat while charging. Choose **Allow discharge** and raise Field in eclipse to use it.
 
-**Field** controls how much heat the device takes from air, then sunlight, then thermal reactors, then stored heat. It converts 40% to electricity. Lift always opposes local gravity and vanishes in zero gravity. In the freely falling orbital yard, field lift accelerates the ship away from Earth. Set Field to zero to coast.
+**Field** controls how much heat the device takes from air, then sunlight, then thermal reactors, then stored heat. It converts 40% to electricity even in zero gravity. Each kW of heat gives 245 N of lift at Earth’s surface. Lift scales with local gravity and acts through the centre of mass in the opposite direction. In the freely falling orbital yard this pushes the ship away from Earth.
+
+**Compare gravity.** Choose **Library → Black Swan**, select **Orbit** under **Engineering**, then choose **Test flight → Systems → Test gravity**. Switch between the local orbit, Moon, asteroid, deep space and zero gravity. With steady heat and mass, weaker gravity gives less lift and the same percentage of weight relief until gravity reaches zero, where lift stops. The presets change gravity alone.
 
 Choose **Orbit** or **Air trial** under Engineering. **Creative** lets you launch with warnings. **Engineering** checks the 65,000-credit budget, power, fuel and joint loads. Both simulate off-center thrust, fuel use, heat and damage. Try **Test flight** with Kite in orbit or Swift in air. In **Translate** mode, tap **W** to thrust forward. **B** brakes and **P** pauses. The highest numbered stage drops first. In orbit, use **Systems → Simulate impact**, start **EVA**, approach within 2.4 m and choose **Repair**. Hold **Reel in** to board.
 

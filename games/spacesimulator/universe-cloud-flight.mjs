@@ -23,7 +23,7 @@ export function cloudAir({x,y,z},time) {
   return {
     heat, wind:3*sin(.019*z+.23*time)+1.6*cos(y*.064),
     rise:7*heat-1.2*hollow,
-    temperatureK:282+60*heat-32*hollow-.48*y,
+    temperatureK:282+60*heat-32*Math.sqrt(hollow)-.48*y,
     densityKgM3:1.24-.0026*y-.11*heat,
   };
 }

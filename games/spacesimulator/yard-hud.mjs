@@ -1,9 +1,9 @@
-import { showTranslation } from './yard-controls.mjs';
+import { canTestGravity, showTranslation } from './yard-controls.mjs';
 import { Euler, Quaternion } from '../../src/vidgen/data/three/three.core.js';
 import { CATALOG, PITCH, isSailplane } from './yard-blueprint.mjs';
 import { REACH, evaDistance, inspectFlight, worldDirection } from './yard-flight.mjs';
 import { TRIP_HEAT, RESTART_HEAT, STORAGE_EFFICIENCY } from './yard-thermal.mjs';
-import { el, node, number } from './yard-ui.mjs';
+import { el, force, kW, node, number, reading } from './yard-ui.mjs';
 
 const percent = x => Math.round(100*x)+'%';
 const metres = n => Math.abs(n)>=10000 ? number(n/1000,1)+' km' : number(n,1)+' m';
@@ -40,17 +40,17 @@ function readings(f,report) {
   const c = report.contra;
   const rows = [
     ['Battery',number(f.batteryKWh,2)+' kWh'],
-    ['Draw / supply',number(r?.powerKW ?? 0,1)+' / '+number(report.outputKW,1)+' kW'],
+    ['Draw / supply',reading(r?.powerKW ?? 0,1)+' / '+kW(report.outputKW)],
     ...(c ? [
-      ['Air density',number(c.densityKgM3,3)+' kg/m³'],
-      ['Air draw',number(c.heatDrawKW-c.externalDrawKW,1)+' kW'],
-      ['External draw',number(c.externalDrawKW,1)+' kW'],
-      ['Heat intake',number(c.heatDrawKW,1)+' kW'],
-      ['Intake rating',number(c.intakeKW,1)+' kW'],
-      ['Generation',number(c.outputKW,1)+' kW'],
-      ['Roller heat',number(c.wasteKW,1)+' kW'],
-      ['Local gravity',number(report.gravity,2)+' m/s²'],
-      ['Antigravity',number(c.liftN/1000,2)+' kN'],
+      ['Air density',reading(c.densityKgM3,3)+' kg/m³'],
+      ['Air draw',kW(Math.min(c.heatDrawKW,c.ambientKW))],
+      ['External draw',kW(c.externalDrawKW)],
+      ['Heat intake',kW(c.heatDrawKW)],
+      ['Intake rating',kW(c.intakeKW)],
+      ['Generation',kW(c.outputKW)],
+      ['Roller heat',kW(c.wasteKW)],
+      ['Local gravity',reading(report.gravity,2)+' m/s²'],
+      ['Antigravity',force(c.liftN)],
     ] : []),
     ['Drive power',percent(r?.allocation.drive ?? 1)],
     ['Cooling power',percent(r?.allocation.cooling ?? 1)],
@@ -70,8 +70,8 @@ function batteryControls(f,battery,locked) {
   panel.inert = locked || !!f.eva;
   const { capacityKWh,storedKWh,chargeKW,dischargeKW,enduranceS } = battery;
   write('thermalStored',number(storedKWh,3)+' / '+number(capacityKWh,2)+' kWh');
-  write('thermalInput',number(chargeKW,2)+' kW');
-  write('thermalOutput',number(dischargeKW,2)+' kW');
+  write('thermalInput',kW(chargeKW,2));
+  write('thermalOutput',kW(dischargeKW,2));
   write('thermalEndurance',enduranceS===null ? '—' : number(enduranceS,1)+' s');
   el('thermalHold').setAttribute('aria-pressed',f.holdHeat);
   el('thermalHold').disabled = !capacityKWh;
@@ -97,11 +97,11 @@ function reactorControls(f,reactor,locked) {
   write('reactorToggle',running ? 'Stop' : 'Restart');
   el('reactorToggle').disabled = !running && (hot || !capacityKW);
   el('reactorScram').disabled = !running;
-  write('reactorProduced',number(heatKW,1)+' kW');
-  write('reactorDraw',number(drawKW,1)+' kW');
+  write('reactorProduced',kW(heatKW));
+  write('reactorDraw',kW(drawKW));
   el('reactorStoredLabel').hidden = el('reactorStored').hidden = !f.thermalKWh;
-  if (f.thermalKWh) write('reactorStored',number(reactor.storedKW,1)+' kW');
-  write('reactorUnused',number(unusedKW,1)+' kW');
+  if (f.thermalKWh) write('reactorStored',kW(reactor.storedKW));
+  write('reactorUnused',kW(unusedKW));
   el('reactorUnused').className = unusedKW>.05 ? 'warn' : '';
   write('reactorSafety',running ? 'Unused heat warms the hull. Automatic shutdown at '+percent(TRIP_HEAT)+'.' :
     hot ? 'Cool to '+percent(RESTART_HEAT)+' to restart. Check radiators.' : 'Set output before restarting.');
@@ -116,8 +116,8 @@ function solarControls(f,solar,locked) {
   if (document.activeElement!==el('solarDistance')) el('solarDistance').value = distanceAU;
   el('solarControls').inert = locked || !!f.eva;
   write('solarEclipse',eclipse ? 'Return to sunlight' : 'Simulate eclipse');
-  write('solarReadout',number(solar.projectedM2,1)+' m² facing Sun · '+number(solar.irradianceWm2)+
-    ' W/m² → '+number(solar.heatKW,2)+' kW heat');
+  write('solarReadout',number(solar.projectedM2,1)+' m² facing Sun · '+reading(solar.irradianceWm2)+
+    ' W/m² → '+kW(solar.heatKW,2)+' heat');
 }
 
 function field(f,c) {
@@ -133,9 +133,9 @@ function field(f,c) {
   el('flightField').value = idle ? 0 : Math.round(100*c.level);
   write('fieldPercent',idle ? 'Off' : percent(c.level));
   const medium = f.sun?.eclipse ? 'Eclipse' : vacuum ? 'Vacuum' : number(c.temperatureK-273.15,1)+' °C';
-  write('fieldAir',medium+' · '+number(c.heatDrawKW,1)+' kW heat');
-  write('fieldPower','→ '+number(c.outputKW,1)+' kW electric');
-  write('fieldLift',number(c.liftN/1000,1)+' kN lift · '+percent(c.relief)+' of weight');
+  write('fieldAir',medium+' · '+kW(c.heatDrawKW)+' heat');
+  write('fieldPower','→ '+kW(c.outputKW)+' electric');
+  write('fieldLift',force(c.liftN)+' lift · '+reading(100*c.relief)+'% of weight');
 }
 
 function sailplaneHint(f,assist) {
@@ -264,6 +264,13 @@ export function createHud(s) {
     }
     if (eva) suit(f,part);
     if (!el('flightSystems').hidden) {
+      const testGravity = canTestGravity(s);
+      el('gravityControls').hidden = !testGravity;
+      if (testGravity) {
+        el('flightGravity').disabled = locked || eva;
+        el('flightGravity').value = f.gravity ?? '';
+        write('gravityReadout',reading(report.gravity,2)+' m/s² · '+force(report.contra.liftN)+' lift');
+      }
       batteryControls(f,report.thermalBattery,locked);
       reactorControls(f,report.thermalReactor,locked);
       solarControls(f,report.solar,locked);

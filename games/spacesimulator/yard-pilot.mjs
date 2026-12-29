@@ -1,7 +1,7 @@
 import { CATALOG, isSailplane } from './yard-blueprint.mjs';
 import { createFlight, inspectFlight, stepFlight, PRIORITIES, stage, impact, startEVA, board, repair } from './yard-flight.mjs';
 import { createFlightScene, VIEWS } from './yard-scene.mjs';
-import { bindPilotControls, pilotControls } from './yard-controls.mjs';
+import { bindPilotControls, canTestGravity, pilotControls } from './yard-controls.mjs';
 import { createHud, flightInsets } from './yard-hud.mjs';
 import { controlReactor } from './yard-thermal.mjs';
 import { launchIonFlight } from './yard-ion-panel.mjs';
@@ -50,6 +50,12 @@ function serviceActions(s) {
       s.notice('Back on board');
     },
     Priority() { f.priority=el('flightPriority').value; },
+    Gravity() {
+      if (!canTestGravity(s) || f.eva) return;
+      const value = el('flightGravity').value;
+      if (value==='') delete f.gravity;
+      else f.gravity = Number(value);
+    },
     ThermalHold() {
       if (f.thermalKWh && !f.eva) f.holdHeat = !f.holdHeat;
     },
@@ -283,6 +289,7 @@ export function installFlight(yard) {
   el('flightAssist').onclick=() => { active.controls.assist=!active.controls.assist; };
   el('flightTarget').onchange=el('flightPart').onchange=e => active.select(e.target.value);
   el('flightPriority').onchange=() => active.action('Priority');
+  el('flightGravity').onchange=() => active.action('Gravity');
   for (const name of ['Stage','Chute','Drill','EVA','Board','Repair']) {
     el('flight'+name).onclick=() => active.action(name);
   }

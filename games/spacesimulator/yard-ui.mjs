@@ -28,6 +28,18 @@ const paths = {
 export const el = id => document.getElementById(id);
 export const number = (n, digits = 0) => n.toLocaleString('en-US',{ maximumFractionDigits:digits });
 
+/** Preserve small nonzero instrument readings without adding decimals to normal values. */
+export function reading(n,digits=0) {
+  return n && Math.abs(n)<10**-digits ? String(Number(n.toPrecision(3))) : number(n,digits);
+}
+
+export function force(n) {
+  if (n>0 && n<1) return reading(n*1000,2)+' mN';
+  return n>=1000 ? number(n/1000,2)+' kN' : number(n,2)+' N';
+}
+
+export const kW = (n,digits=1) => reading(n,digits)+' kW';
+
 export function node(tag, text = '', className = '') {
   const item = document.createElement(tag);
   item.textContent = text;

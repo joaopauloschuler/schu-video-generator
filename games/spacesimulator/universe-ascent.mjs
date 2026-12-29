@@ -63,11 +63,10 @@ export function stepAscent(f,{pose:c,plan,field},input={}) {
   const target=steer(c,plan,field,input);
   // A loaned skiff coasts alongside the ship until the pilot starts down.
   const coasting=c.y===ORBIT && target===0;
-  const surfaceGravity=plan.world==='mars'?3.71:10.6;
-  const gravity=coasting?0:surfaceGravity;
+  const gravity=coasting?0:plan.world==='mars'?3.71:10.6;
   c.air=field.air(c.x,c.y,c.z);
   const densityKgM3=c.air.densityKgM3*(1-smoothstep(c.y,1800,2800));
-  const ship=vehicle(f.blueprint,f,{...c.air,densityKgM3,gravity,surfaceGravity,field:c.field,climbMS:c.vy-(target??0)});
+  const ship=vehicle(f.blueprint,f,{...c.air,densityKgM3,gravity,field:c.field,climbMS:c.vy-(target??0)});
   const {report}=ship,{massKg,contra}=report;
   const lift=(contra?.liftN??0)/massKg;
   const drag=.5*densityKgM3*report.dragM2*c.vy*Math.abs(c.vy)/massKg;

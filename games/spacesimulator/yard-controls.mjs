@@ -13,6 +13,10 @@ const steering = [
 const codes = new Set([...movement,...steering].map(([code]) => code).concat(
   'ArrowUp','ArrowDown','ArrowLeft','ArrowRight','KeyB','KeyT','Equal','Minus'));
 
+export function canTestGravity({options,flight}) {
+  return options.trial && flight.environment==='orbit' && flight.field!==undefined && !flight.ion;
+}
+
 function addPad(container, [code,label,translation]) {
   const key = code.at(-1);
   const pad = button(label,null,null,label+' ('+key+')');

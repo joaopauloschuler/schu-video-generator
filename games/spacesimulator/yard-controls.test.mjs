@@ -2,7 +2,25 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { starter } from './yard-blueprint.mjs';
 import { STEP, createFlight, startEVA, stepFlight } from './yard-flight.mjs';
-import { pilotControls } from './yard-controls.mjs';
+import { canTestGravity, pilotControls } from './yard-controls.mjs';
+import { force, kW, reading } from './yard-ui.mjs';
+
+test('gravity presets apply only to orbital test flights with a device', () => {
+  const options = {trial:true}, flight = createFlight(starter('cirrus'),{field:0});
+  assert.ok(canTestGravity({options,flight}));
+  assert.ok(!canTestGravity({options:{},flight}));
+  assert.ok(!canTestGravity({options,flight:createFlight(starter())}));
+  assert.ok(!canTestGravity({options,flight:{...flight,environment:'air'}}));
+  assert.ok(!canTestGravity({options,flight:{...flight,ion:{}}}));
+});
+
+test('field readings distinguish weak inputs and forces from zero', () => {
+  assert.equal(reading(1e-6,2),'0.000001');
+  assert.equal(force(.00107),'1.07 mN');
+  assert.equal(force(0),'0 N');
+  assert.equal(kW(.00001),'0.00001 kW');
+  assert.equal(kW(0),'0 kW');
+});
 
 test('the flight clock carries fractions, caps a slow frame and stops inside a tick', () => {
   const f=createFlight(starter());
