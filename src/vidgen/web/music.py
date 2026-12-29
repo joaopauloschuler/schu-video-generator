@@ -39,6 +39,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from vidgen.errors import VidgenError
 from vidgen.fileio import write_text_atomic
+from vidgen.film_timings import planned_timings
 
 log = logging.getLogger("vidgen.web")
 
@@ -223,21 +224,6 @@ def _packed(values: Sequence[float] | np.ndarray, dtype: str) -> str:
 
 
 # ----- the video's music ---------------------------------------------------------------------------
-
-
-def planned_timings(project: Any, fps: int) -> dict[str, Any]:
-    """The video's timings as planned before anything is rendered (:class:`vidgen.videoplan.VideoPlan`),
-    in the shape the join's mix reads: scenes with ``id``, ``type``, ``start``, ``duration`` and
-    ``beats`` (``id``, ``text``, ``start``, ``end``; video seconds), and ``duration``."""
-    from vidgen.videoplan import VideoPlan
-
-    plan = VideoPlan(project, fps)
-    scenes = [
-        {"id": s.id, "type": s.type, "start": s.start, "duration": s.duration,
-         "beats": [{"id": b.id, "text": b.text, "start": s.start + b.start, "end": s.start + b.end} for b in s.beats]}
-        for s in plan.scenes
-    ]
-    return {"scenes": scenes, "duration": plan.duration}
 
 
 def has_music(config: Any) -> bool:

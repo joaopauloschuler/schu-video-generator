@@ -45,7 +45,7 @@ JSON_COMMANDS: tuple[str, ...] = (
     "validate", "list-scenes", "list-themes", "list-icons", "list-sfx", "list-music", "list-pronunciation", "render", "schema", "storyboard", "lint",
     "thumbnail", "export", "subtitles", "dub-track", "translate-template", "slides", "article", "review", "player", "readback", "guide", "gallery", "plan",
     "init", "tts", "imagegen", "character-sheet", "direct", "screenplay", "cast", "animatic", "music", "story", "shorts", "audio",
-    "generate", "motion", "at", "parts", "space-page", "publish", "narration", "script",
+    "generate", "motion", "at", "parts", "space-page", "publish", "narration", "script", "timings",
 )
 
 #: What a command function returns: an exit code, or (with ``--json``) the JSON document.
@@ -1090,6 +1090,25 @@ def cmd_script(args: argparse.Namespace) -> CommandResult:
         _print_any_language(page)
     else:
         print(f"script: {output}")
+    return 0
+
+
+def cmd_timings(args: argparse.Namespace) -> CommandResult:
+    """Print where every scene, beat and line of the planned film is, or write it with the words' times to ``--output``."""
+    from vidgen.film_timings import film_timings, film_timings_text, write_film_timings
+
+    project = Project.load(args.project, variant=args.variant)
+    _log_untranslated(project)
+    timings = film_timings(project, project.render_format(args.preview).fps)
+    output = Path(args.output).resolve() if args.output else None
+    if output is not None:
+        write_film_timings(project, timings, output)
+    if args.json:
+        return jsonout.timings_document(project, timings, args.preview, output)
+    if output is None:
+        _print_any_language(film_timings_text(timings) + "\n")
+    else:
+        print(f"timings: {output}")
     return 0
 
 
@@ -3598,6 +3617,13 @@ def build_parser() -> argparse.ArgumentParser:
     edited.add_argument("--apply", metavar="FILE", help="write the texts changed on an edited page into the project's YAML (only those `text:` values) and list those it cannot write (exit code 1)")
     p.add_argument("--beat", action="append", default=[], metavar="ID", help="with --apply: write only this beat (repeatable), also when its text changed in the project too")
     p.set_defaults(func=cmd_script)
+
+    p = sub.add_parser("timings", help="where every scene, beat and spoken word of the film is, in seconds, before anything is rendered: for scripts that time pictures and sounds by the voice")
+    project_arg(p)
+    variant_arg(p)
+    p.add_argument("--preview", action="store_true", help="at the preview's frame rate (beats start on whole frames)")
+    p.add_argument("--output", "-o", metavar="FILE", help="write the times, words included, to this .json file instead of printing a table; never replaces another file the project uses")
+    p.set_defaults(func=cmd_timings)
 
     p = sub.add_parser("readback", help="transcribe the narration (speech to text) and compare it with the beat texts: misheard, missing or extra words, unclear words and pauses")
     project_arg(p)

@@ -564,6 +564,13 @@ def script_document(project: Project, script: NarrationScript, output: Path | No
     )
 
 
+def timings_document(project: Project, timings: Mapping[str, Any], preview: bool, output: Path | None) -> dict[str, Any]:
+    """The ``vidgen timings --json`` document: the film's timings (:func:`vidgen.film_timings.film_timings`); ``output``
+    is the file they were written to, if any."""
+    return envelope("timings", True, project=_path(project.root), variant=project.variant, preview=preview,
+                    file=None if output is None else _path(output), **timings)
+
+
 def script_apply_document(project: Project, page: Path, comparison: PageComparison, applied: AppliedTexts) -> dict[str, Any]:
     """The ``vidgen script --apply FILE --json`` document: :func:`script_comparison_document` with the
     project as it was, then the beats written and not written (``ok`` false when there is one of those)."""

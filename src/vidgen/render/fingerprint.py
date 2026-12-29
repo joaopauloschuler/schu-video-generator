@@ -176,11 +176,11 @@ def _reads_word_times(extension_source: str) -> bool:
     """Whether an extension may time something by the words of any beat (its source has one of the
     names of ``vidgen.api`` that give word times, the mouth shapes made from them (``beat_visemes``) or
     the alignment files')."""
-    return re.search(r"word_times|word_anchor|visemes|align\.json", extension_source) is not None
+    return re.search(r"word_times|film_timings|word_anchor|visemes|align\.json", extension_source) is not None
 
 
 #: The ways to the video's other scenes, planned timeline and voices, not the package ``vidgen.scenes``.
-_WHOLE_VIDEO = re.compile(r"(?<!vidgen)\.scenes\b|['\"]scenes['\"]|\.beats\(|video_chapters|video_?plan|\bvoices\b|voice_names|speaker_", re.IGNORECASE)
+_WHOLE_VIDEO = re.compile(r"(?<!vidgen)\.scenes\b|['\"]scenes['\"]|\.beats\(|video_chapters|film_timings|video_?plan|\bvoices\b|voice_names|speaker_", re.IGNORECASE)
 
 
 def _reads_whole_video(extension_source: str) -> bool:

@@ -1457,6 +1457,11 @@ starts at 0:00 — with a chapter titled `chapters.intro` (`intro=True` on that 
 first scene) before a later first chapter, or that chapter moved to 0:00 with `intro: false` —
 and `index` / `count` are positions in that list.
 
+**The film's times.** `film_timings(project, fps=None)` returns where every scene, beat, line and spoken word is, in
+seconds of the film (planned, at `fps`, default the final format's), as a dictionary: docs/CONFIG.md "The film's times".
+It needs no render, so a project's own script can place sounds by it:
+`film_timings(Project.load(folder))` with `from vidgen.project import Project`.
+
 **Narration text and word times** (what the `captions` overlay is built from, for an overlay or a
 scene that shows the narration its own way):
 - `beat_word_times(audio_dir, beat_id, text, start, end) -> [WordTime(text, start, end)]`: when

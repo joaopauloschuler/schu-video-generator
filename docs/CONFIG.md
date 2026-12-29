@@ -684,6 +684,37 @@ the export still uses that video. A change of the music, mix, chapters or title 
   rate. Silent unless `--with-audio` (the sound is then encoded as AAC, cut at the exact start).
   No chapters.
 
+## The film's times (`vidgen timings`)
+
+```
+vidgen timings [PROJECT] [--variant NAME] [--preview] [--output FILE] [--json]
+```
+
+Where every scene, beat and spoken word of the film will be, in seconds of the film, **before anything is rendered**: for
+a script of your own that makes sounds or data to the voice, or a page that needs the times of the whole film. It prints a
+table; `--output FILE` (`-o`) writes everything, words included, to a `.json` file. That file does not follow later edits:
+run the command again after a change of the narration or a pause.
+
+```json
+{"fps": 30, "duration": 40.633333, "scenes": [
+  {"id": "pizza", "type": "web", "start": 0.0, "duration": 4.633333, "beats": [
+    {"id": "no1", "text": "No.", "start": 0.766667, "end": 1.281, "speech": [0.796667, 1.266667], "estimated": false,
+     "words": [{"text": "No.", "start": 0.805967, "end": 1.180967}]}]}]}
+```
+
+- `start` and `end` of a beat are those of its MP3 as it is played, so after [`narration: {trim: true}`](#narration-narration) of the
+  trimmed line; with `pad_from: speech` a beat ends with its speech. `speech` is where the voice starts and ends, without the silence around it.
+- `estimated: true`: the beat has no audio yet, so its length is a guess from its words, and every later time moves once it is voiced.
+- Words are timed as for captions: by the voice's word timings, else estimated within the speech. When the next beat
+  [interrupts](#overlapping-lines-overlap-interrupt) a line, `end` and `speech` stop at the cut; its words are listed to the end of the line.
+- Beats start on whole frames, so another frame rate moves them a little: `--preview` gives the times of the preview render.
+- A scene whose animation overruns its narration, or an extension that times itself, can move the scenes after it; the
+  render then warns.
+- `--output` takes a name ending in `.json` and never replaces another file of the project.
+- An `audio_only: true` project has these times only with `pacing: {timing: video}`; else see `build/final/audio/timings.json` after a render.
+
+In Python: `vidgen.api.film_timings(project)` ([EXTENDING](EXTENDING.md)) returns the same dictionary.
+
 ## A moment of the film (`vidgen at`)
 
 ```
@@ -22093,7 +22124,7 @@ when the root has a `docs/gallery` folder (the schu-video-generator repository),
 
 ## JSON output (`--json`)
 
-`vidgen validate`, `vidgen list-scenes`, `vidgen list-themes`, `vidgen list-icons`, `vidgen render`, `vidgen schema`, `vidgen storyboard`, `vidgen lint`, `vidgen thumbnail`, `vidgen publish`, `vidgen export`, `vidgen at`, `vidgen subtitles`, `vidgen dub-track`, `vidgen slides`, `vidgen article`, `vidgen review`, `vidgen player`, `vidgen translate-template`, `vidgen readback`, `vidgen guide`, `vidgen gallery`, `vidgen plan`, `vidgen init`, `vidgen tts`, `vidgen narration`, `vidgen script`, `vidgen imagegen`, `vidgen character-sheet`, `vidgen direct`, `vidgen screenplay`, `vidgen story draft`, `vidgen shorts suggest`, `vidgen animatic`, `vidgen still` and `vidgen space-page` accept `--json` (every command but `vidgen mcp`, which speaks MCP): stdout then holds
+`vidgen validate`, `vidgen list-scenes`, `vidgen list-themes`, `vidgen list-icons`, `vidgen render`, `vidgen schema`, `vidgen storyboard`, `vidgen lint`, `vidgen thumbnail`, `vidgen publish`, `vidgen export`, `vidgen timings`, `vidgen at`, `vidgen subtitles`, `vidgen dub-track`, `vidgen slides`, `vidgen article`, `vidgen review`, `vidgen player`, `vidgen translate-template`, `vidgen readback`, `vidgen guide`, `vidgen gallery`, `vidgen plan`, `vidgen init`, `vidgen tts`, `vidgen narration`, `vidgen script`, `vidgen imagegen`, `vidgen character-sheet`, `vidgen direct`, `vidgen screenplay`, `vidgen story draft`, `vidgen shorts suggest`, `vidgen animatic`, `vidgen still` and `vidgen space-page` accept `--json` (every command but `vidgen mcp`, which speaks MCP): stdout then holds
 exactly one JSON document (ASCII-only, non-ASCII characters escaped), and everything else
 (progress, `warning:` lines, Manim output) goes to stderr. These shapes are meant for programs
 and AI agents driving vidgen. Without `--json` the human output is unchanged.
@@ -22621,6 +22652,19 @@ on a failed scene are as for `vidgen render --json`.
 | `max_mb`, `within_budget` | float \| null, bool \| null | the GIF's budget and whether it was met (`null` without `--max-mb`) |
 | `attempts` | list | with `--max-mb`: every GIF encode `{width, fps, bytes}` in order |
 | `elapsed` | float | wall time of the command |
+
+### `vidgen timings --json`
+
+| key | type | |
+|---|---|---|
+| `project`, `variant` | str, str \| null | |
+| `preview` | bool | timed at the preview's frame rate |
+| `file` | str \| null | the file written (`null` without `--output`); it holds only the three keys below |
+| `fps`, `duration` | int, float | the frame rate of the times, the film's length |
+| `scenes` | list | `{id, type, start, duration, beats}`; `beats` is empty for a silent scene |
+
+A beat is `{id, text, start, end, speech, estimated, words}`: `speech` is `[start, end]` of the voice, `estimated` true
+without audio, `words` a list of `{text, start, end}`. All times are [seconds of the film](#the-films-times-vidgen-timings).
 
 ### `vidgen at --json`
 

@@ -150,6 +150,7 @@ from vidgen.mathexpr import MATH_CONSTANTS, MATH_FUNCTIONS, MATH_NAMES, MathExpr
 from vidgen.number_marks import ENGLISH_MARKS, NumberMarks, active_number_marks, localized_formula, localized_number, marked_number  # noqa: E402
 from vidgen.terms import Term, active_terms, find_term, term_spans, using_terms  # noqa: E402
 from vidgen.videoplan import Chapter, video_chapters  # noqa: E402
+from vidgen.film_timings import film_timings  # noqa: E402
 from vidgen.carry import carry_move  # noqa: E402
 from vidgen.voices import speaker_color, speaker_label, speaker_prefix  # noqa: E402
 from vidgen.voice_effects import VOICE_EFFECTS, VoiceEffect, effect_filter, voice_effect  # noqa: E402
@@ -854,6 +855,7 @@ VIDGEN_NAMES: tuple[str, ...] = (
     "apply_cut",
     "Chapter",
     "video_chapters",
+    "film_timings",
     "carry_move",
     "hook",
     "HookContext",

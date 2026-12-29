@@ -60,6 +60,9 @@
 8. **`vidgen tts`**: voices only new or changed beats (needs `ELEVENLABS_API_KEY`; costs money).
    Pass the count the user agreed to as `--max-chars N`: a run that would bill more is refused.
    Beats inserted, reordered or in a renamed scene keep their recordings (copied, free).
+   A script of yours that places sounds or pictures by the voice reads `vidgen timings -o assets/film.json`: every scene,
+   beat, line (`speech`) and word in seconds of the film, before a render. Run it again when the narration changes; do not
+   measure the MP3s yourself.
 9. **`vidgen render`** (`--preview` first): now timed by the real audio. Beats change length,
    so run `vidgen storyboard` and `vidgen lint` again: `narration_speed` and `dead_air` now
    measure the real speech. `vidgen render --draft` is faster still (240p at about 8 fps, at the
