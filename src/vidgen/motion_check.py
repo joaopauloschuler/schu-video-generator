@@ -576,7 +576,8 @@ def measure(frames_by_file: Sequence[Iterator[Any]], th: Thresholds | None = Non
 @dataclass
 class Finding:
     """One fault: ``kind``, ``severity``, timeline frames ``frame`` to ``end`` (inclusive; past the
-    last frame when it goes on after a loop's join, counted on from there), the scene, a sentence and the value that tripped it; ``strip`` the contact strip once written."""
+    last frame when it goes on after a loop's join, counted on from there), the scene, a sentence and
+    the value that tripped it; ``strip`` the contact strip once written."""
 
     kind: str
     severity: Severity
@@ -1009,10 +1010,12 @@ def check_flashing(feats: Features, th: Thresholds, fps: float, loop: bool = Fal
         first_swing[i] = at[0]
         mask[at[0] : at[-1] + 1] = True
     out = []
-    for a, b in _stretches(mask, fps, th, 0):
-        if a >= n:
-            continue  # the start of the video again
-        inside = hot[(first_swing >= a) & (first_swing <= b)]
+    stretches = [(a, b) for a, b in _stretches(mask, fps, th, 0) if a < n]  # later: the start of the video again
+    if len(stretches) > 1 and stretches[-1][1] >= stretches[0][0] + n:  # it runs on into the start's own flashing: one finding
+        (_, start_end), *stretches = stretches
+        stretches[-1] = (stretches[-1][0], max(stretches[-1][1], start_end + n))
+    for a, b in stretches:
+        inside = hot[(first_swing >= a) & (first_swing <= b) | (first_swing + n >= a) & (first_swing + n <= b)]
         flashing = paired[inside] > limit
         most, area = float(reached[inside].max()) / 2, float(flashing.mean(axis=1).max())
         # a swing is marked at the last frame of the level it leaves: the picture changes one frame later
@@ -1039,7 +1042,7 @@ def check_loop_jump(feats: Features, cuts: Sequence[int], th: Thresholds, fps: f
         return []
     last = feats.count - 1
     return [Finding("loop_jump", "warning", last, last + 1, f"the loop jumps: the last and first pictures differ by {feats.join_mad:.3f}, "
-                    f"neighbouring frames there by about {usual:.3f}", feats.join_mad)]
+                    f"neighbouring frames there by about {usual:.3f}; make the end meet the start, or ignore this if the restart is meant as a cut", feats.join_mad)]
 
 
 def check_frozen(feats: Features, cuts: Sequence[int], th: Thresholds, fps: float) -> list[Finding]:

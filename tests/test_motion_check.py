@@ -328,6 +328,18 @@ def test_flashing_at_the_start_is_not_found_again_at_the_end_of_a_loop() -> None
     assert flashing(frames, loop=True) == flashing(frames) and len(flashing(frames)) == 1
 
 
+def test_flashing_that_runs_over_the_join_into_the_start_is_one_finding() -> None:
+    dark, half = flash_over(0, 5), np.repeat([[1.0, 0.0]], W // 2, axis=1)
+    frames = [*flash_over(1, 5, seconds=3), *dark, *flash_over(half, 5, seconds=0.4)]
+    n = len(frames)
+    (alone,) = flashing(frames)
+    (found,) = flashing(frames, loop=True)
+    assert (found.frame, found.end, found.value, found.box) == (150, n + alone.end, 5, (0, 0, 1, 1))
+    # a burst of its own in the middle stays apart
+    frames = [*flash_over(1, 5), *dark, *flash_over(1, 10), *dark, *flash_over(1, 5, seconds=0.4)]
+    assert [(f.frame, f.value) for f in flashing(frames, loop=True)] == [(120, 10), (240, 5)]
+
+
 def test_a_loop_shorter_than_a_second_flashes_as_often_as_it_repeats() -> None:
     frames = flash_over(1, 5, seconds=0.4)
     assert flashing(frames) == [] and most_flashing(frames, loop=True) == 5

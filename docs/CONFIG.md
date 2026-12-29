@@ -21777,7 +21777,7 @@ banding and nearly empty frames. It renders nothing.
 - **A video that repeats** (`--loop`): players start a Short, a GIF or a page's background again at once, so
   the last picture is followed by the first. The check then looks for flashing in the seconds that run over
   that join too, and for a jump there (`loop_jump`). A finding across the join has the time where it
-  starts and an `end_time` past the video's duration; its strip shows the last and the first frames. With `--source
+  starts and an `end_time` past the video's duration (flashing that runs on into flashing at the start is one finding); its strip shows the last and the first frames. With `--source
   scenes` the clips together are the loop, not each one.
 - **The score's events.** In a project whose `music:` plays a score file (a project piece or a
   score bed), every drum hit and note start of its drum and melodic tracks (not pads or chords) is
