@@ -10,6 +10,7 @@ then a ``ClipMobject`` covering that box, so what the page leaves transparent sh
 background.
 """
 
+from collections.abc import Mapping
 from pathlib import Path
 from typing import Any, Literal
 
@@ -42,7 +43,7 @@ class Web(NarratedScene):
     the page leaves transparent (a page without a background, the bare page of a script) shows
     the video's background (or its ``backdrop:``). A page built in fixed pixels needs no rewrite: ``design_width: 1280``
     lays it out in a window that wide and draws it at the video's size. Nothing is fetched from the internet. The page is on screen from the
-    first frame, beat 1 fades the title in, the scene fades out at the end. Drawn in headless
+    first frame, beat 1 fades the title in, the scene fades out at the end (``fade: false``: a hard cut). Drawn in headless
     Chromium (once: ``python -m playwright install chromium``).
 
     Action targets: ``view`` (the page), ``title`` (if any).
@@ -52,6 +53,11 @@ class Web(NarratedScene):
     takes_reveals = False   # its page draws every beat
     target_patterns = ("view", "title")
     drawn_in_browser = True
+
+    @classmethod
+    def outro_seconds(cls, params: Mapping[str, Any]) -> float:
+        """No fade-out with ``fade: false`` (a hard cut)."""
+        return 0.0 if params.get("fade") is False else float(cls.outro)
 
     @classmethod
     def target_names(cls, params: Any) -> list[str]:
@@ -87,6 +93,9 @@ class Web(NarratedScene):
 
         design_width: int | None = None
         """For a page built in fixed pixels: the window width it was designed for, in CSS pixels (1280). The page is laid out in a window that wide (as high as its region's shape gives) and drawn at the video's size at every quality, so nothing in it needs rewriting; ``window.devicePixelRatio`` is output pixels per CSS pixel."""
+
+        fade: bool = Field(default=True, strict=True)
+        """false: a hard cut, no 0.5 s fade-out at the end (scenes on bar lines cut straight into each other)."""
 
         @field_validator("design_width", mode="before")
         @classmethod

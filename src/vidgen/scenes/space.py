@@ -49,11 +49,6 @@ class Space(Web):
     target_patterns = ("view",)
 
     @classmethod
-    def outro_seconds(cls, params: Any) -> float:
-        """No fade-out with ``fade: false`` (scenes on bar lines cut straight into each other)."""
-        return 0.0 if params.get("fade") is False else float(cls.outro)
-
-    @classmethod
     def takes_backdrop(cls, params: Any) -> bool:
         """None: the sky fills the frame."""
         return False
@@ -104,7 +99,7 @@ class Space(Web):
         """Your code: a JavaScript module of the project whose setup(S) runs once after the scene is built and frame(t, S) every frame (S: every object by name)."""
         data: dict[str, Any] = {}
         """Values for your script, as ctx.data."""
-        fade: bool = True
+        fade: bool = Field(default=True, strict=True)
         """false: no 0.5 s fade-out at the end (scenes cut straight into each other on bar lines)."""
         world: WorldSpec | None = None
         """A surface scene: one world from orbit to the ground in the place's own frame (vidgen/space-descent): {planet, at: [lat, lon], sun: [elevation, azimuth] or {date, utc}, air, sea, land, clouds, globe, exposure, ev, quality}. Without it the scene is an orbital one (orbits, bodies, scale, light)."""
@@ -349,7 +344,7 @@ def page_source(params: Any, scene_id: str) -> str:
 def written_out(params: Any, scene_id: str, script: str, seconds: float | None) -> tuple[str, dict[str, Any]]:
     """A space scene as a ``web`` scene to go on in code (``vidgen space-page``): the page's source, headed as
     yours now, and the ``web`` scene's params (``script``, ``data`` with the scene's length, ``orbit_data``,
-    ``music_data``)."""
+    ``music_data``, ``fade: false``)."""
     source = page_source(params, scene_id)
     rest = source.split("\n", 2)[2]   # the first two lines say vidgen writes it
     head = (f"// Written out by `vidgen space-page` from the space scene \"{scene_id}\": the script of a web scene now,\n"
@@ -364,6 +359,8 @@ def written_out(params: Any, scene_id: str, script: str, seconds: float | None) 
         web["flight_data"] = params.flights.data(params.world).model_dump(mode="json", exclude_unset=True, by_alias=True)
     if params.music_data:
         web["music_data"] = params.music_data if params.music_data is True else params.music_data.model_dump(mode="json", exclude_unset=True)
+    if not params.fade:
+        web["fade"] = False
     return head + "\n" + rest, web
 
 

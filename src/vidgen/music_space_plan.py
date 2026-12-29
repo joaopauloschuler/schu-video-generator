@@ -2,7 +2,7 @@
 
 The music video plan (:mod:`vidgen.music_video_plan`: sections, roles, cuts on bar lines, a colour
 per scene, the tracks each scene follows) is kept as it is; each of its scenes becomes a ``space``
-scene instead of a ``web_cut`` scene with a starter page. The choices are rules, deterministic from
+scene instead of a ``web`` scene with a starter page. The choices are rules, deterministic from
 the score and ``--seed`` (the same score and seed, the same draft):
 
 - **the move from the scene's role**: quiet (intro, breakdown, outro) a slow arc round a world toward

@@ -1591,16 +1591,16 @@ a page can draw (`("depth",)`): call `make_web_clip` again with `draw_mode=` eac
 in `self.guide_passes`, and set `self.guide_passes_made` to those drawn, as the `web` type does.
 
 **A variant of the `web` type.** A scene type of your own may subclass the built-in class, for
-example to cut instead of fading out:
+example to fade out over 1.5 s instead of 0.5 s (a hard cut needs no type: `params: {fade: false}`):
 
 ```python
 from vidgen.api import scene
 from vidgen.scenes.web import Web
 
 
-@scene("web_cut")
-class WebCut(Web):
-    outro = 0.0
+@scene("web_slow_fade")
+class WebSlowFade(Web):
+    outro = 1.5
 ```
 
 Its scenes take the same params and are cached like `web` scenes: an edit to the script, or to a

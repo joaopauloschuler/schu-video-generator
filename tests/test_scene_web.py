@@ -818,6 +818,41 @@ def test_region_and_title_params() -> None:
         Web.Params(page="p.html", region="left")
 
 
+@pytest.mark.parametrize("name", ["web", "space"])
+def test_fade_takes_only_true_and_false(name: str) -> None:
+    """A lenient ``fade: 0`` would read as false and yet keep the fade-out (``outro_seconds`` reads the raw params)."""
+    from vidgen.scenes.space import Space
+    from vidgen.scenes.web import Web
+
+    cls, base = {"web": (Web, {"page": "p.html"}), "space": (Space, {"bodies": [{"name": "Saturn"}], "camera": {"move": "arc", "subject": "Saturn"}})}[name]
+    assert cls.Params.model_validate(base).fade is True and cls.outro_seconds(base) == 0.5
+    assert cls.Params.model_validate({**base, "fade": False}).fade is False and cls.outro_seconds({**base, "fade": False}) == 0.0
+    for value in (0, "false", "no"):
+        with pytest.raises(ValidationError, match="valid boolean"):
+            cls.Params.model_validate({**base, "fade": value})
+
+
+def test_a_web_scene_without_its_fade_is_planned_as_a_hard_cut(make_project: Any) -> None:
+    """A narrated scene is 0.5 s shorter, a silent one keeps its ``duration``, and a transition out
+    of the unfaded scene holds it for the silence it no longer has."""
+    from vidgen.videoplan import VideoPlan
+
+    def plan(fade: bool, transition: str = "cut") -> VideoPlan:
+        params = {"page": "p.html", **({} if fade else {"fade": False})}
+        scenes = [{"id": "told", "type": "web", "params": params, "beats": [{"text": "One two three four."}]},
+                  {"id": "silent", "type": "web", "params": params, "duration": 2, "transition": transition}]
+        config = {"title": "W", "format": {"width": 160, "height": 90, "fps": 10}, "scenes": scenes}
+        return VideoPlan(Project.load(make_project(config, folder=f"{fade}_{transition}")), 10)
+
+    faded, cut = plan(True), plan(False)
+    assert cut.scene_duration(0) == pytest.approx(faded.scene_duration(0) - 0.5)
+    assert cut.scene_duration(1) == faded.scene_duration(1) == 2.0
+    faded, cut = plan(True, "crossfade"), plan(False, "crossfade")
+    assert cut.transition(1).overlap == 5
+    assert cut.transition(1).hold > faded.transition(1).hold == 0
+    assert cut.scene("told").end - cut.scene("silent").start == pytest.approx(0.5)
+
+
 def test_the_page_box_is_on_whole_pixels() -> None:
     from manim import tempconfig
 

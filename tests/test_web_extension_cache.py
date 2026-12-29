@@ -73,6 +73,16 @@ def test_a_type_that_subclasses_web_is_a_web_type(make_project: Any) -> None:
         assert not is_web_type("title") and not is_web_type("3d") and not is_web_type("no_such_type")
 
 
+def test_a_subclass_keeps_its_own_outro_and_takes_fade(make_project: Any) -> None:
+    from vidgen.videoplan import scene_outro
+
+    project = film_project(make_project)
+    with extensions.project_session(project):
+        assert [scene_outro(spec) for spec in project.config.scenes] == [0.0, 0.0, 0.5]
+        web = project.scene("c_web")
+        assert scene_outro(web.model_copy(update={"params": {**web.params, "fade": False}})) == 0.0
+
+
 @pytest.mark.parametrize("scene_id", ["a_cut", "c_web"])
 def test_the_fingerprint_of_a_web_subclass_follows_its_script_and_loaded_files(make_project: Any, scene_id: str) -> None:
     from vidgen.render.fingerprint import drawn_inputs, fingerprint_digest, fingerprint_inputs, scene_fingerprint

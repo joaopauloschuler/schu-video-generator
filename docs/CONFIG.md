@@ -5771,16 +5771,15 @@ playing it, and proposes the scenes of a music video, each starting on a bar lin
 with `--force`) and validates it (problems are printed, exit 1):
 
 - `video.yaml`: 1280x720 at 30 fps, `transition: cut`, `music:` the score from its start (no fade
-  in, 1.5 s fade out, no ducking), a header with the form, and one `web_cut` scene per cut with
-  its `duration`, `params.script` (`extensions/<id>.js`), `music_data: {tracks: [...]}` (the
+  in, 1.5 s fade out, no ducking), a header with the form, and one `web` scene per cut with
+  its `duration`, `fade: false` (the scenes cut straight into each other on the bar line),
+  `script` (`extensions/<id>.js`), `music_data: {tracks: [...]}` (the
   tracks it follows) and `data:` its plan: `role`, `look`, `seed`, `energy`, `bar` (s), `start` /
   `end` (song seconds of its first and after its last bar), `until` (its end with the tail),
   `colours`, `grade` (three-finish's `temperature` and `saturation` for the role), `react`
   (`{pulse, ring, glint, glow}`), `drops` (song seconds), and `script` (the colour script: every
   scene's `{at, role, base, accent, deep}`, written once with a YAML anchor);
 - the score under `assets/music/` (unless it is in the folder already, then it is used there);
-- `extensions/web_cut.py`: the `web` scene without its 0.5 s fade-out, so the scenes cut straight
-  into each other on the bar line (`web` has no option for it; the example films do the same);
 - `extensions/<id>.js`: a starter page per scene, the look of its role, built on
   `vidgen/three-kit`, `vidgen/music-time` and `vidgen/three-finish`, reading everything from
   `ctx.data`: `intro` **drift** (a slow flight through a nebula and stars), `verse` **orbit** (a
@@ -5797,7 +5796,7 @@ duration a whole number of frames between bar lines), then `vidgen still DIR --s
 --size 640x360` and `vidgen render DIR --draft`.
 
 **A draft space film: `--style space`** (Step 376). The same plan (sections, cuts,
-colours, reactions), with a [`space`](#space) scene per cut instead of a `web_cut` scene and a
+colours, reactions), with a [`space`](#space) scene per cut instead of a `web` scene and a
 starter page: no code at all. Each choice is a rule, deterministic from the score and `--seed`
 (default 1): the scene's **role** picks the camera move (quiet: a slow arc round a world to its
 crescent, or in the first quiet scene a sunrise over its limb whose first light lands on the bar
@@ -5810,7 +5809,7 @@ with its look by energy (sparse, natural, rich with nebulae), the grade is the r
 throttle and lights. Every move runs over the scene's bars (`over: ['bar 9', 'bar 13']`), every
 scene has `fade: false`, the first an opening title and the last an end card. The draft is
 validated as it is written; `vidgen still DIR --scene ID --at 2 --size 640x360` before rendering.
-Without `--style`, the draft is the `web_cut` one, unchanged.
+Without `--style`, the draft is the `web` one.
 
 **`--style space-air`** (Step 392): the same plan as scenes in the air and beside
 giant ships, by role, deterministic from the score and `--seed`: quiet, a skim over the sea at
@@ -8941,7 +8940,7 @@ ending on an object) it keeps looking at it — until the next camera action.
 headless Chromium at the render's frame rate and shown full-frame (`region: bleed`) or in the
 body region under a title vidgen draws (`region: body`); overlays and captions are drawn over it.
 The page is on screen from the first frame (no fade in, as on `3d`), beat 1 fades the title in,
-and the scene fades out over its last 0.5 s. JavaScript in the project is trusted
+and the scene fades out over its last 0.5 s (unless `fade: false`). JavaScript in the project is trusted
 like the Python in `extensions/`. Needs Chromium as the [`3d`](#3d) scene does (same install
 command, same `vidgen validate` warning).
 
@@ -8956,6 +8955,7 @@ command, same `vidgen validate` warning).
 | `music_data` | bool \| mapping | `false` | the video's music for the page as `ctx.music` (Step 347, see "Music data" below): `true`, or `{bands: 16, tracks: [kick, hook], t0: 41.6}` (`bands` 1–64, log-spaced from 40 Hz to 12 kHz; `tracks`: only these score tracks' events, default all; `t0`: the song time at the scene's start, default worked out) |
 | `orbit_data` | mapping | — | bodies on their orbits for the page as `ctx.orbits` (Step 367, see "Orbit data" below), in the `orbit` scene's words: `{bodies: [{preset: earth}, {preset: mars}], span: '1 yr', date: '2026-11-17'}`; keys `central`, `bodies`, `span` / `orbits` / `speedup`, `date`, `dynamics`, `method`, `step`, `transfer`, `flyby`, `system`, `planes`, `path_samples` |
 | `flight_data` | mapping | — | flights through the air for the page as `ctx.flight` (Step 385, see "Flight data" below): `{ground: {land: alpine}, flights: [{name: Plane, start: {x: -6000, z: 2000, above_ground: 600, heading: 70, speed: 140}, legs: [{follow: {clearance: 300}, for: 12}, {turn: {by: 60, bank: 35}}]}]}`; keys `flights`, `ground`, `world`, `at`, `start`, `speedup`, `margin`, `path_samples` |
+| `fade` | bool | `true` | `false`: a hard cut: no 0.5 s fade-out, for scenes on bar lines that cut straight into each other; use with `transition: cut`, the default |
 
 Give exactly one of `page` and `script`.
 
@@ -9396,7 +9396,7 @@ first asked for on a later frame, and one asked for but missing). The clip is re
 scene not rendered again, while all of that is unchanged; an edit to any of those files, to the
 scene's `data:`, the theme or the narration renders that scene again (and only it). `vidgen render
 --force` draws the frames again too. The same holds for a scene of your own type that subclasses
-the `web` scene (`class WebCut(Web)` in `extensions/`; since Step 341: before it,
+the `web` scene (a class in `extensions/`; since Step 341: before it,
 an edit to such a scene's script was not noticed). `vidgen storyboard` renders a `web` scene like every scene
 (all of its frames at preview size; the clip is then reused by `vidgen render --preview` and
 `vidgen animatic`). The clip is large (a detailed WebGL page: about 26 MB per second of video at
@@ -10964,7 +10964,7 @@ constants written from memory; Neptune's rotation 16.11 h, the 2009 report's):
 **Going on in code: `vidgen space-page [PROJECT] --scene ID [--out FILE] [--force] [--json]`**
 writes the page this scene draws as a `web` scene's script (default `extensions/<id>.js`) and
 prints the `web` scene that replaces it (`script`, `data: {scene_seconds}`, `orbit_data`,
-`flight_data` for a surface scene's flights, `music_data`): the same picture (a still of each is
+`flight_data` for a surface scene's flights, `music_data`, `fade: false`): the same picture (a still of each is
 the same, pixel for pixel: checked for an orbital and a surface scene), now yours to edit.
 
 **Checks across sections (Step 392).** A surface scene refuses `orbits`, `scale`, `bodies`,
@@ -22492,7 +22492,7 @@ on a failed scene are as for `vidgen render --json`.
 |---|---|---|
 | `scene` | str | the space scene's id |
 | `page` | str | the script written |
-| `web_scene` | mapping | the `web` scene that replaces it: `{id, type: web, duration, params: {script, data, orbit_data, music_data}}` |
+| `web_scene` | mapping | the `web` scene that replaces it: `{id, type: web, duration, params: {script, data, orbit_data, flight_data, music_data, fade}}` |
 
 ### `vidgen animatic --json`
 

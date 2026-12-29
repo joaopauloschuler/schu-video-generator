@@ -1709,8 +1709,7 @@ def cmd_space_page(args: argparse.Namespace) -> CommandResult:
         raise VidgenError(f"--out {rel}: the script goes in the project folder (a path inside {project.root})")
     if target.exists() and not args.force:
         raise VidgenError(f"{rel} exists already (use --force to write over it)")
-    outro = Space.outro_seconds(spec.params)
-    seconds = spec.duration - outro if spec.duration else None
+    seconds = spec.duration - Space.outro_seconds(spec.params) if spec.duration else None
     source, web = written_out(params, spec.id, Path(rel).as_posix(), seconds)
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text(source, encoding="utf-8")
@@ -1719,7 +1718,7 @@ def cmd_space_page(args: argparse.Namespace) -> CommandResult:
     if args.json:
         return jsonout.space_page_document(spec.id, target, scene)
     print(f"wrote {target} ({len(source.splitlines())} lines): the page of space scene '{spec.id}', yours to edit")
-    print("put this web scene in its place in video.yaml (it draws the same picture" + (", with the web scene's 0.5 s fade-out" if outro == 0 else "") + "):")
+    print("put this web scene in its place in video.yaml (it draws the same picture):")
     print(text.rstrip())
     return 0
 
@@ -2686,7 +2685,7 @@ def _music_check(args: argparse.Namespace) -> CommandResult:
 def _music_plan(args: argparse.Namespace) -> CommandResult:
     """``vidgen music plan SCORE [--out DIR] [--force]``: a music video's scenes proposed from a
     score file (cuts on bar lines, a colour per section, the tracks each scene follows); with
-    ``--out`` a draft project of ``web_cut`` scenes with a starter page each."""
+    ``--out`` a draft project of ``web`` scenes with a starter page each."""
     from vidgen.music_pieces import music_source
     from vidgen.music_video_plan import plan_dict, plan_music_video, plan_text, write_music_video
 
@@ -2722,7 +2721,7 @@ def _music_plan(args: argparse.Namespace) -> CommandResult:
         else:
             print(f"draft it: vidgen music plan {args.project} --out my_video   (video.yaml, the score, a starter page per scene)")
         return 0
-    print(f"{'created' if draft.created else 'wrote'} {draft.config} ({len(plan.scenes)} {'space' if space else 'web_cut'} scenes)")
+    print(f"{'created' if draft.created else 'wrote'} {draft.config} ({len(plan.scenes)} {'space' if space else 'web'} scenes)")
     for rel in draft.files:
         print(f"  {rel}")
     for problem in problems:
@@ -3537,7 +3536,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--max-scene", type=float, default=16.0, metavar="SECONDS", help="plan: split a section longer than this on a phrase line (default: 16)")
     p.add_argument("--min-scene", type=float, default=5.0, metavar="SECONDS", help="plan: join a section shorter than this to the one before (default: 5)")
     p.add_argument("--style", choices=["web", "space", "space-air"], default="web",
-                   help="plan: web (default): web_cut scenes with a starter page each; space: space scenes written in YAML alone "
+                   help="plan: web (default): web scenes with a starter page each; space: space scenes written in YAML alone "
                    "(a world by the scene's colour, a camera move by its role, sunrise on a section start; --seed picks among the choices); "
                    "space-air: space scenes in the air and beside giant ships (a skim at sunset, a descent, a chase over a range, a hull pass, into a bay)")
     p.add_argument("--narration", metavar="FILE", help="check: the demo's voice (an audio file; default: a 20 s narration sample shipped with schu-video-generator)")

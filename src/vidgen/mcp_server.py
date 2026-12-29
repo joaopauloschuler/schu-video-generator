@@ -800,7 +800,7 @@ def build_server(root: Path) -> Any:
 
     @tool("A music video's storyboard from a score file (nothing synthesised): cuts on bar lines (a scene per section, "
           "long ones split on phrase lines, short ones joined), a colour per section, the moments (drops, breaths, risers) "
-          "and the tracks each scene should react to. out=DIR also writes a draft project there: video.yaml of web_cut "
+          "and the tracks each scene should react to. out=DIR also writes a draft project there: video.yaml of web "
           "scenes on those bars, the score, a starter page per scene on vidgen/three-kit and vidgen/music-time (validated).", writes)
     async def music_plan(
         ctx: Context,
@@ -811,7 +811,7 @@ def build_server(root: Path) -> Any:
         max_scene: Annotated[float, Field(gt=0, description="split a section longer than this many seconds on a phrase line")] = 16.0,
         min_scene: Annotated[float, Field(gt=0, description="join a section shorter than this many seconds to the one before")] = 5.0,
         style: Annotated[Literal["web", "space", "space-air"], Field(
-            description="the draft's scenes: web_cut scenes with starter pages (web), space scenes in YAML (space), or space scenes in the "
+            description="the draft's scenes: web scenes with starter pages (web), space scenes in YAML (space), or space scenes in the "
                         "air and beside giant ships (space-air: a skim at sunset, a descent, a chase over a range, a hull pass, into a bay)")] = "web",
         seed: Annotated[int | None, Field(ge=0, description="space and space-air: other choices of worlds, planes and hulls (default 1)")] = None,
     ) -> Any:

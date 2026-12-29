@@ -411,6 +411,10 @@ def test_space_page_writes_a_web_scene(make_project: Any, capsys: pytest.Capture
     assert main(["space-page", str(root), "--scene", "rings"]) == 1 and "exists already" in capsys.readouterr().err
     assert main(["space-page", str(root), "--scene", "ringz"]) == 1 and "did you mean 'rings'" in capsys.readouterr().err
     assert main(["space-page", str(root), "--scene", "card"]) == 1 and "is a text_card scene" in capsys.readouterr().err
+    cut = _project(make_project, [{"id": "rings", "type": "space", "duration": 8, "params": {**RINGS, "fade": False}}])
+    assert main(["space-page", str(cut), "--scene", "rings", "--force", "--json"]) == 0
+    params = json.loads(capsys.readouterr().out)["web_scene"]["params"]
+    assert params["fade"] is False and params["data"]["scene_seconds"] == 8.0
     orbit = _project(make_project, [{"id": "t", "type": "space", "duration": 6, "params": TRANSFER}], )
     assert main(["space-page", str(orbit), "--scene", "t", "--json"]) == 0
     doc = json.loads(capsys.readouterr().out)

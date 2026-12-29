@@ -101,7 +101,7 @@ own code with it. `vidgen render` tells you instead (below, "Render cost").
 |---|---|
 | `width`, `height` | the page's size in CSS pixels (the whole frame, or the body region with `region: body`): the frame's own pixels, or with `design_width` the design window's ("Porting a page built in fixed pixels" below) |
 | `aspect`, `orientation` | the video's shape: `"16:9"`, `"9:16"`, `"1:1"`…; `landscape`, `portrait`, `square` |
-| `fps`, `frames`, `duration` | frame rate, frames drawn, their length in seconds (the beats, the 0.5 s fade-out) |
+| `fps`, `frames`, `duration` | frame rate, frames drawn, their length in seconds (the beats, the 0.5 s fade-out unless `fade: false`) |
 | `canvas` | the bare page's canvas (`script:`), else `null` |
 | `theme` | `colors` (name → hex: `text`, `dim`, `primary`, `secondary`, `tertiary`, `accent`, `highlight`, `surface`…), `background`, `palette` (list), `fonts` (`heading`, `body`, `mono`… → family), `font_files` (the files in the project's `fonts/` folder: `[{family, weight, style, url}]`), `sizes` (`title`, `heading`, `body`, `caption`, `small` → CSS px for this frame) |
 | `data` | the scene's `data:` (`{}` without one) |
@@ -1125,9 +1125,8 @@ section over 16 s split on a phrase line where the material changes, one under 5
 one before), drops, breaths and silent bars, a colour per scene (cool at the start, warm at the
 peak) and the tracks each scene follows (low drums pulse the light, accents send rings, melodies
 leave glints, pads set the glow). `--out my_video` writes and validates a draft: `video.yaml`
-with the score as `music:`, a `web_cut` scene per cut (the `web` scene without its fade-out, in
-`extensions/web_cut.py`) whose `duration` is whole frames between two bar lines, `music_data`
-with its tracks, `data:` with its plan, and a starter page per scene (`extensions/<id>.js`, one
+with the score as `music:`, a `web` scene per cut (`fade: false`: a hard cut, no fade-out) whose
+`duration` is whole frames between two bar lines, `music_data` with its tracks, `data:` with its plan, and a starter page per scene (`extensions/<id>.js`, one
 look per role, on the kit above: `reactions(ctx.music, ctx.data.react)`, `colourScript`, `orbit`,
 `flyThrough`). Look at a still of each scene, then make the pages your own; keep each scene on
 bar lines when you join or split them. `--json` gives the plan as data. The plan reads notes,
@@ -1431,6 +1430,6 @@ scene is rendered (a scene rendered again later draws its frames again). See CON
   never replaces a preview. An unchanged scene is not drawn again: the frames are kept with every
   file the page loaded, and editing any of them (or its `data:`, the theme or the narration) draws
   that scene again.
-  This also holds for a scene of your own type that subclasses `Web` (for example a `web_cut`
-  without the fade-out).
+  This also holds for a scene of your own type that subclasses `Web` (for example one
+  with a longer fade-out).
 

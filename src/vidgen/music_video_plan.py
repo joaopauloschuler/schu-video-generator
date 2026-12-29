@@ -20,7 +20,7 @@ sound, how many notes and hits start, the chord. From them:
   set the glow.
 
 :func:`write_music_video` writes the plan as a draft project: ``video.yaml`` with ``music:`` on
-the score, a ``web_cut`` scene (the ``web`` scene without its fade-out) per cut with
+the score, a ``web`` scene per cut (``fade: false``: no fade-out) with
 ``music_data``, and a starter page per scene from ``data/web/starters/`` (one per look, built on
 ``vidgen/three-kit`` and ``vidgen/music-time``).
 """
@@ -99,18 +99,6 @@ DEFAULT_MIN_SECONDS = 5.0
 TAIL_SECONDS = 3.0
 PHRASE_BARS = 4
 DEFAULT_FPS = 30
-WEB_CUT = '''"""``web_cut``: the ``web`` scene without its 0.5 s fade-out, so the scenes cut straight into each
-other on the bar line while the music goes on (written by ``vidgen music plan``; docs/EXTENDING.md,
-"A variant of the ``web`` type"). Its scenes take the ``web`` params and are cached like ``web`` scenes."""
-
-from vidgen.api import scene
-from vidgen.scenes.web import Web
-
-
-@scene("web_cut")
-class WebCut(Web):
-    outro = 0.0
-'''
 
 
 @dataclass(frozen=True)
@@ -591,7 +579,7 @@ def _seed(text: str) -> int:
 
 
 def plan_yaml(plan: MusicPlan, source: str) -> str:
-    """The draft's ``video.yaml``: the score as ``music:``, a ``web_cut`` scene per cut with its
+    """The draft's ``video.yaml``: the score as ``music:``, a ``web`` scene per cut with its
     page, ``music_data`` and its ``data`` (role, colours, the colour script, reactions, moments)."""
     script = [{"at": round(c.start, 6), "role": c.role, **c.colours} for c in plan.scenes]
     lines = [
@@ -600,8 +588,8 @@ def plan_yaml(plan: MusicPlan, source: str) -> str:
         f"({plan.bar_seconds * plan.fps:.2f} frames at {plan.fps} fps). Form: "
         + " | ".join(f"{s.name} {s.bars}" for s in plan.sections) + f" = {plan.bars} bars.",
         "# Every scene starts on a bar line (its duration is whole frames between two bar lines), so",
-        "# ctx.music.t0 is its place in the song; web_cut (extensions/web_cut.py) is the web scene without its",
-        "# fade-out, so the scenes cut straight into each other. Each page is a starter from vidgen's kit",
+        "# ctx.music.t0 is its place in the song; fade: false leaves out the scene's fade-out,",
+        "# so the scenes cut straight into each other. Each page is a starter from vidgen's kit",
         "# (vidgen/three-kit, vidgen/music-time, vidgen/three-finish): edit it freely; data: carries its plan.",
         "# Look:   vidgen still . --scene " + plan.scenes[0].id + " --at 2 --size 640x360",
         "# Render: vidgen render . --draft   (then --preview, then the final render)",
@@ -621,9 +609,10 @@ def plan_yaml(plan: MusicPlan, source: str) -> str:
         lines += [
             f"  # {_bars_text(c.first_bar, c.bars)} ({c.start:.2f} s): {c.section}, {c.role}: {LOOK_WORDS[c.look]}; reacts to {react}",
             f"  - id: {c.id}",
-            "    type: web_cut",
+            "    type: web",
             f"    duration: {round(c.frames / plan.fps, 7)}",
             "    params:",
+            "      fade: false",
             f"      script: extensions/{c.id}.js",
             f"      music_data: {music}",
             "      data:",
@@ -682,14 +671,12 @@ def place_score(plan: MusicPlan, output: Path, *, force: bool = False) -> tuple[
 def write_music_video(plan: MusicPlan, output: Path, *, force: bool = False) -> DraftResult:
     """Write ``plan`` as a draft project in the folder ``output`` (created; an existing folder
     that is not empty only with ``force``): ``video.yaml``, the score under ``assets/music/``
-    (unless it is in the folder already), ``extensions/web_cut.py`` and a page per scene."""
+    (unless it is in the folder already) and a page per scene."""
     from vidgen.fileio import write_text_atomic
 
     source, files, created = place_score(plan, output, force=force)
     ext = output / "extensions"
     ext.mkdir(exist_ok=True)
-    write_text_atomic(ext / "web_cut.py", WEB_CUT)
-    files.append("extensions/web_cut.py")
     for c in plan.scenes:
         shutil.copyfile(starter_page(c.look), ext / f"{c.id}.js")
         files.append(f"extensions/{c.id}.js")
