@@ -208,13 +208,15 @@ gust = band_noise(0.6, 400, 2600) * np.hanning(round(0.6 * 48000))
 for scene in film["scenes"]:
     track.put(scene["start"], gust, gain=0.05, pan=-0.4)
     for beat in scene["beats"]:
-        track.put(beat["speech"][1], synthesize("pop"), gain=0.8)   # where the line ends
-track.save(project / "assets" / "soundtrack.wav")
+        track.put(beat["speech"][1], synthesize("pop"), db=-2)   # where the line ends
+track.save(project / "assets" / "soundtrack.wav", ceiling=-1)   # loud moments are turned down to -1 dBTP, not clipped
 ```
 
-Samples are numpy arrays at 48 kHz (mono, or two columns), `gain` is linear, `pan` goes from -1 to 1. `band_noise`
-has an RMS of 1, so give it a small gain, and another `seed` for another take. For a few built-in effects at
-beats, `sfx:` needs no script.
+Samples are numpy arrays at 48 kHz (mono, or two columns), `gain` is linear, `db` is in decibels, `pan` goes from -1 to 1
+and `pan=(-0.8, 0.8)` moves across. On a `loop=True` track `at=-0.5` is half a second before the end. `decode_audio(path)`
+reads a recording of yours for the track; a mono one is `(n, 1)`: take `[:, 0]` before multiplying by an envelope.
+`band_noise` has an RMS of 1, so give it a small gain, and another `seed` for another take. For a few built-in
+effects at beats, `sfx:` needs no script.
 
 **Speech made by a script** (two voices in one line, a voice model you direct yourself, a line paced again) becomes the
 beat's own recording, which `vidgen tts` leaves alone:

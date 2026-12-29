@@ -1463,9 +1463,13 @@ It needs no render, so a project's own script can place sounds by it:
 `film_timings(Project.load(folder))` with `from vidgen.project import Project`.
 
 **A soundtrack written by a script.** `SoundTrack(seconds, loop=False)` is a silent stereo track at 48 kHz.
-`.put(at, samples, gain=1.0, pan=0.0)` adds a numpy sound at a second, with a linear gain and the pan of `sfx:`;
-what runs over the end is cut, or wraps to the start with `loop=True`. `.samples` is the `(n, 2)` array, for
-an effect over the whole track, and `.save(path)` writes a 16-bit WAV file (it warns when the peaks clip).
+`.put(at, samples, gain=1.0, pan=0.0, db=0.0)` adds a numpy sound at a second, with a linear gain, `db` on top of it
+and the pan of `sfx:`; `pan=(from, to)` moves evenly over the whole sound. What runs over the end is cut, or wraps to
+the start with `loop=True`, where a negative `at` counts from the end. `.samples` is the `(n, 2)` array, for an effect
+over the whole track. `.save(path)` writes a 16-bit WAV file and warns when the peaks clip; `.save(path, ceiling=-1)`
+turns the loud moments down smoothly instead, so that the true peak stays at -1 dBTP (across the join of a loop too).
+`decode_audio(path)` reads an audio file for `put`: 48 kHz float32, `(n, 1)` for a mono file (take `[:, 0]` before
+you multiply it by an envelope), else `(n, 2)`.
 `band_noise(seconds, low, high, seed=1)` is noise between two frequencies (Hz) with an RMS of 1, the start of
 wind, steps and whooshes. Play the file with `music: {source: assets/soundtrack.wav, level: file}`; a whole
 script is in `vidgen guide audio`.

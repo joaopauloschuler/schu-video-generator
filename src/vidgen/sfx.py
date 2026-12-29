@@ -1364,16 +1364,17 @@ def repeated(sound: str, at: float, repeat: int, every: float, params: Mapping[s
     return out
 
 
-def stereo(samples: np.ndarray, gain_db: float = 0.0, pan: float = 0.0) -> np.ndarray:
+def stereo(samples: np.ndarray, gain_db: float = 0.0, pan: float | np.ndarray = 0.0) -> np.ndarray:
     """``(n, 2)`` float32: mono samples on both channels (pan 0: each at full level; equal-power
-    pan law, hard left/right +3 dB on one side), or a stereo file balanced by ``pan``."""
+    pan law, hard left/right +3 dB on one side), or a stereo file balanced by ``pan``. An array gives
+    each of the ``n`` samples its pan."""
     gain = 10 ** (gain_db / 20)
     angle = (pan + 1) * math.pi / 4
-    left, right = math.sqrt(2) * math.cos(angle), math.sqrt(2) * math.sin(angle)
+    left, right = math.sqrt(2) * np.cos(angle), math.sqrt(2) * np.sin(angle)
     x = samples.reshape(len(samples), -1)
     if x.shape[1] == 1:
-        return (x * np.array([left, right], dtype=np.float32) * gain).astype(np.float32)
-    balance = np.array([min(1.0, 1 - pan), min(1.0, 1 + pan)], dtype=np.float32)
+        return (x * np.stack([left, right], axis=-1).astype(np.float32) * gain).astype(np.float32)
+    balance = np.stack([np.minimum(1.0, 1 - pan), np.minimum(1.0, 1 + pan)], axis=-1).astype(np.float32)
     return (x[:, :2] * balance * gain).astype(np.float32)
 
 

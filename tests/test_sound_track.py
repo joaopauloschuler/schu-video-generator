@@ -9,7 +9,8 @@ import numpy as np
 import pytest
 
 from vidgen.errors import VidgenError
-from vidgen.sfx import RATE, read_wav, stereo
+from vidgen.loudness import peak_envelope
+from vidgen.sfx import RATE, read_wav, stereo, write_wav
 from vidgen.sound_track import SoundTrack, band_noise
 
 SECOND = RATE
@@ -36,6 +37,38 @@ def test_pan_beyond_the_sides_is_the_side() -> None:
     assert np.array_equal(track.samples[:5], stereo(np.ones(5), pan=1.0))
 
 
+def test_db_is_added_to_the_gain() -> None:
+    track = SoundTrack(0.1)
+    track.put(0, np.ones(5), gain=0.5, db=-20)
+    assert np.allclose(track.samples[:5], 0.05)
+
+
+@pytest.mark.parametrize("shape", [(500,), (500, 2)])
+@pytest.mark.parametrize("pan", [-1.0, -0.37, 0.0, 0.8, 1.7])
+def test_a_pan_that_moves_nowhere_is_the_fixed_pan(shape: tuple[int, ...], pan: float) -> None:
+    sound = np.random.default_rng(1).standard_normal(shape)
+    fixed, moving = SoundTrack(0.1), SoundTrack(0.1)
+    fixed.put(0, sound, pan=pan)
+    moving.put(0, sound, pan=(pan, pan))
+    assert np.array_equal(fixed.samples, moving.samples)
+
+
+def test_a_moving_pan_runs_over_the_whole_sound_also_where_it_wraps_or_is_cut() -> None:
+    whole, loop, cut = SoundTrack(1.0), SoundTrack(1.0, loop=True), SoundTrack(1.0)
+    whole.put(0, np.ones(101), pan=(-1, 1))
+    for track in (loop, cut):
+        track.put(1.0 - 60 / RATE, np.ones(101), pan=(-1, 1))
+    for i, pan in ((0, -1.0), (25, -0.5), (50, 0.0), (100, 1.0)):
+        assert np.allclose(whole.samples[i], stereo(np.ones(1), pan=pan)[0], atol=1e-6)
+    assert np.array_equal(np.concatenate([loop.samples[-60:], loop.samples[:41]]), whole.samples[:101])
+    assert np.array_equal(cut.samples[-60:], whole.samples[:60])
+
+
+def test_a_pan_of_three_places_is_refused() -> None:
+    with pytest.raises(VidgenError, match=r"pan is a number or \(from, to\)"):
+        SoundTrack(0.1).put(0, np.ones(5), pan=(0, 1, 0))  # type: ignore[arg-type]
+
+
 def test_what_runs_over_the_end_is_cut_or_wraps() -> None:
     sound = np.arange(1, 101) / 100
     cut, loop = SoundTrack(1.0), SoundTrack(1.0, loop=True)
@@ -59,9 +92,15 @@ def test_a_sound_longer_than_a_looped_track_wraps_more_than_once() -> None:
     assert np.allclose(track.samples[:, 0], np.r_[np.full(50, 2.0), np.full(50, 3.0)])
 
 
+def test_a_negative_time_counts_from_the_end_of_a_looping_track() -> None:
+    track = SoundTrack(1.0, loop=True)
+    track.put(-30 / RATE, np.ones(50))
+    assert np.array_equal(np.flatnonzero(track.samples[:, 0]), np.r_[np.arange(20), np.arange(RATE - 30, RATE)])
+
+
 def test_a_negative_time_and_an_empty_track_are_refused() -> None:
     with pytest.raises(VidgenError, match="before the track, at -0.1 s"):
-        SoundTrack(1.0, loop=True).put(-0.1, np.ones(10))
+        SoundTrack(1.0).put(-0.1, np.ones(10))
     with pytest.raises(VidgenError, match="more than 0 seconds"):
         SoundTrack(0)
 
@@ -99,6 +138,59 @@ def test_save_warns_only_of_a_peak_above_full_scale(tmp_path: Path, caplog: pyte
     quiet, loud = read_wav(tmp_path / "assets" / "quiet.wav"), read_wav(tmp_path / "loud.wav")
     assert quiet.shape == (round(0.1 * RATE), 2) and quiet[0, 0] == pytest.approx(0.9, abs=1e-3)
     assert loud.max() == pytest.approx(1.0, abs=1e-3)
+
+
+def true_peak_db(samples: np.ndarray) -> float:
+    return 20 * np.log10(peak_envelope(samples).max())
+
+
+@pytest.mark.parametrize("ceiling", [0.0, -1.0, -6.0])
+def test_a_ceiling_limits_the_true_peak_and_leaves_quiet_moments_and_the_track(ceiling: float, tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:
+    track = SoundTrack(1.0)
+    track.put(0, 0.1 * np.sin(np.arange(RATE) * 0.05))
+    track.put(0.5, np.hanning(4800) * np.sin(np.arange(4800) * np.pi / 2 + np.pi / 4), gain=3.0)   # peaks between samples
+    before = track.samples.copy()
+    track.save(tmp_path / "limited.wav", ceiling=ceiling)
+    saved = read_wav(tmp_path / "limited.wav")
+    assert true_peak_db(saved) == pytest.approx(ceiling, abs=0.02)
+    assert np.allclose(saved[: RATE // 4], before[: RATE // 4], atol=1e-4)
+    assert np.array_equal(track.samples, before) and not caplog.records
+
+
+def test_a_ceiling_that_nothing_reaches_changes_nothing(tmp_path: Path) -> None:
+    track = SoundTrack(0.5, loop=True)
+    track.put(0, 0.3 * band_noise(0.5, 100, 900), gain=0.3)
+    track.save(tmp_path / "plain.wav")
+    track.save(tmp_path / "limited.wav", ceiling=-1)
+    assert (tmp_path / "plain.wav").read_bytes() == (tmp_path / "limited.wav").read_bytes()
+
+
+@pytest.mark.parametrize("length", [100, RATE // 2])
+def test_a_looping_track_is_limited_across_its_join(length: int, tmp_path: Path) -> None:
+    turned, middle = SoundTrack(length / RATE, loop=True), SoundTrack(length / RATE, loop=True)
+    sound = 0.5 * np.cos(2 * np.pi * np.arange(length) / 50)
+    for track, at in ((turned, 0), (middle, length // 2)):   # the same loop, its loud moment at the join or in the middle
+        track.put(0, np.roll(sound, at))
+        track.put((at - 20) / RATE, 3 * np.hanning(40))
+        track.save(tmp_path / f"{at}.wav", ceiling=-1)
+    at_join, inside = read_wav(tmp_path / "0.wav"), read_wav(tmp_path / f"{length // 2}.wav")
+    assert np.allclose(np.roll(at_join, length // 2, axis=0), inside, atol=1e-4)
+
+
+@pytest.mark.parametrize("ceiling", [0.5, float("nan"), float("-inf")])
+def test_a_ceiling_above_full_scale_is_refused(ceiling: float, tmp_path: Path) -> None:
+    with pytest.raises(VidgenError, match="0 dBTP or lower"):
+        SoundTrack(0.1).save(tmp_path / "x.wav", ceiling=ceiling)
+    assert not (tmp_path / "x.wav").exists()
+
+
+def test_a_decoded_file_can_be_put_on_a_track(tmp_path: Path) -> None:
+    from vidgen.api import decode_audio
+
+    write_wav(tmp_path / "mono.wav", np.full(4800, 0.25))
+    track = SoundTrack(0.1)
+    track.put(0, decode_audio(tmp_path / "mono.wav"))
+    assert np.allclose(track.samples, 0.25, atol=1e-4)
 
 
 def test_band_noise_is_in_its_band_with_unit_rms_and_its_seed() -> None:

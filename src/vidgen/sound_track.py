@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import logging
+import math
 from pathlib import Path
 
 import numpy as np
@@ -25,17 +26,21 @@ class SoundTrack:
         self.samples = np.zeros((length, 2), dtype=np.float32)
         self.loop = loop
 
-    def put(self, at: float, samples: np.ndarray, gain: float = 1.0, pan: float = 0.0) -> None:
-        """Add 48 kHz ``samples`` (mono ``(n,)`` or stereo ``(n, 2)``) from second ``at``, times ``gain`` (linear, not
-        dB), panned from -1 (left) to 1 (right)."""
-        if at < 0:
-            raise VidgenError(f"SoundTrack.put: a sound cannot start before the track, at {at:g} s")
+    def put(self, at: float, samples: np.ndarray, gain: float = 1.0, pan: float | tuple[float, float] = 0.0, db: float = 0.0) -> None:
+        """Add 48 kHz ``samples`` (mono ``(n,)`` or stereo ``(n, 2)``) from second ``at`` (with ``loop=True`` a negative
+        one counts from the end), times ``gain`` (linear) and ``db`` louder, panned from -1 (left) to 1 (right);
+        ``pan=(from, to)`` moves evenly over the whole sound."""
+        if at < 0 and not self.loop:
+            raise VidgenError(f"SoundTrack.put: a sound cannot start before the track, at {at:g} s (SoundTrack(..., loop=True) counts from the end)")
         samples = np.asarray(samples)
         if samples.ndim not in (1, 2) or (samples.ndim == 2 and samples.shape[1] not in (1, 2)):
             raise VidgenError(f"SoundTrack.put: samples must have the shape (n,) or (n, 2), not {samples.shape}")
         if not len(samples):
             return
-        sound = stereo(samples, pan=min(1.0, max(-1.0, pan))) * gain
+        if np.shape(pan) not in ((), (2,)):
+            raise VidgenError(f"SoundTrack.put: pan is a number or (from, to), not {pan!r}")
+        sides = np.clip(pan, -1.0, 1.0)
+        sound = stereo(samples, pan=np.linspace(*sides, len(samples)) if sides.ndim else float(sides)) * (gain * 10 ** (db / 20))
         length = len(self.samples)
         start = round(at * RATE)
         if self.loop:
@@ -47,12 +52,27 @@ class SoundTrack:
                 break
             sound, start = sound[len(part) :], 0
 
-    def save(self, path: str | Path) -> None:
-        """Write the track as a 16-bit WAV file. A peak above full scale is clipped, with a warning that says so."""
+    def save(self, path: str | Path, ceiling: float | None = None) -> None:
+        """Write the track as a 16-bit WAV file. A peak above full scale is clipped, with a warning that says so;
+        with ``ceiling`` (a true peak in dBTP, such as -1) the loud moments are turned down smoothly to stay under it."""
+        if ceiling is not None:
+            write_wav(Path(path), self._limited(ceiling))
+            return
         peak = float(np.abs(self.samples).max())
         if peak > 1.0:
             log.warning("%s: the track peaks at %.2f and is clipped at 1.0; lower the gains by a factor of %.2f", path, peak, peak)
         write_wav(Path(path), self.samples)
+
+    def _limited(self, ceiling: float) -> np.ndarray:
+        """The samples with their true peaks under ``ceiling`` dBTP; a looping track's end and start are one passage."""
+        from vidgen.mix import LIMITER_WINDOW, limit
+
+        if not (math.isfinite(ceiling) and ceiling <= 0):
+            raise VidgenError(f"SoundTrack.save: ceiling is a true peak of 0 dBTP or lower, such as -1, not {ceiling:g}")
+        length = len(self.samples)
+        margin = 2 * LIMITER_WINDOW if self.loop else 0   # farther than a peak reaches
+        around = self.samples[np.arange(-margin, length + margin) % length] if margin else self.samples
+        return limit(around, 10 ** (ceiling / 20))[0][margin : margin + length]
 
 
 def band_noise(seconds: float, low: float, high: float, seed: int = 1) -> np.ndarray:

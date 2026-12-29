@@ -93,6 +93,8 @@ and chapter list stay: the sound's are `<output>_<variant>_audio.srt`, `.vtt` an
   `bm_fable` / `bm_george` older men); `emotion:` on a line where the reading should change.
 - A line that needs more direction than a voice offers can come from your own script: `vidgen.api.save_line` stores its
   samples and word times as the beat's recording ([EXTENDING.md](EXTENDING.md), "Speech made by a script").
+- Sounds and recordings that a script places by the second, with moving pans and a peak limiter: `vidgen.api.SoundTrack`
+  ([EXTENDING.md](EXTENDING.md), "A soundtrack written by a script").
 - `vidgen story draft --audio story.md` drafts the sections, speakers and emotions from prose.
 - Drama: place the characters with `pan: left` / `right` (`voices:`), keep the narrator centred
   and dry, and give each section a `room:` (`small_office`, `corridor`, `hall`, `outdoors`, `car`,
