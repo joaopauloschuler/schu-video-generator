@@ -320,7 +320,7 @@ def make_web_stills(
         opened = WebPage(args["root"], entry, scene_id=scene_id, size=(width, height), fps=fps, frames=frames, theme=args["theme"],
                          data=scene_data(params), beats=[dict(b) for b in args["beats"]], shape=args["shape"],
                          design_width=design_width_of(params), music=args.get("music"),
-                         orbits=args.get("orbits"), film=args.get("film"), end=args.get("end")).__enter__()
+                         orbits=args.get("orbits"), film=args.get("film"), end=args.get("end"), voice=args.get("voice")).__enter__()
         if result.pages == 0:
             result.load_seconds = time.monotonic() - started
         result.pages += 1

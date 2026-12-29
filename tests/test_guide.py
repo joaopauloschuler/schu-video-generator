@@ -273,7 +273,7 @@ def test_the_web_topics_code_runs_in_chromium(tmp_path: Path) -> None:
         pytest.skip("no Chromium")
     files = web_topic_files()
     assert set(files) == {"extensions/hello.html", "extensions/orbit.js", "extensions/cube.js", "extensions/studio.js", "extensions/finished.js",
-                          "extensions/space.js", "extensions/kit.js", "extensions/opening.js", "extensions/fragment.js"}
+                          "extensions/space.js", "extensions/kit.js", "extensions/opening.js", "extensions/fragment.js", "extensions/talk.js"}
     for rel, body in files.items():
         (tmp_path / rel).parent.mkdir(parents=True, exist_ok=True)
         (tmp_path / rel).write_text(body, encoding="utf-8")
@@ -293,6 +293,8 @@ def test_the_web_topics_code_runs_in_chromium(tmp_path: Path) -> None:
         args = {"size": (160, 90), "fps": 10, "frames": 10, "theme": theme, "beats": beats(scene)}
         if scene["params"].get("music_data"):
             args["music"] = _guide_music(tmp_path / "music" / Path(rel).stem, scene["params"]["music_data"])
+        if rel == "extensions/talk.js":
+            args["voice"] = {"fps": 10, "voices": ["default", "ana"], "beats": [{"id": "b0", "voice": "ana", "first": 0, "levels": [0.5] * 10}]}
         clip = make_web_clip(tmp_path, tmp_path / "web", Path(rel).stem, params, **args, layout_frames=[9])
         assert clip.stat().st_size > 0, rel
         reading = web_page_layouts(tmp_path, tmp_path / "web", Path(rel).stem, params, **args, at=[9])[9]

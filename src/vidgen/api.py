@@ -703,6 +703,7 @@ from vidgen.web.inputs import scene_page_inputs as web_page_inputs  # noqa: E402
 from vidgen.web.music import MusicDataSettings as WebMusicData, has_music as video_has_music, scene_music as web_scene_music  # noqa: E402
 from vidgen.web.orbits import scene_orbit_data as web_scene_orbits  # noqa: E402
 from vidgen.web.flights import scene_flight_data as web_scene_flights, with_flights as web_with_flights  # noqa: E402
+from vidgen.web.voice import scene_voice as web_scene_voice  # noqa: E402
 from vidgen.web.land import land_definition as web_land_definition, land_settings as web_land_settings  # noqa: E402
 from vidgen.web.space_names import air_names, camera_looks, constant_entries as web_space_entries, space_names, yaml_names as space_yaml_names  # noqa: E402
 from vidgen.story_places import PLACES as STORY_PLACES, StoryPlace, choose_place, light_cues, music_of, objects_named, weather_of  # noqa: E402
@@ -1075,6 +1076,7 @@ VIDGEN_NAMES: tuple[str, ...] = (
     "video_has_music",
     "web_scene_music",
     "web_scene_orbits",
+    "web_scene_voice",
     "web_scene_flights",
     "web_with_flights",
     "web_land_definition",

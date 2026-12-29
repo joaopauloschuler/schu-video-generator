@@ -9,7 +9,7 @@ one commit `Step N: <summary>`). When a step is finished, its items are removed 
 if only part is done, the item stays as `[~]` with a note on what is left. Work that downloads
 or calls a paid or remote service stays optional and is mocked in tests.
 
-**Next step number: 739** (the last completed step is 738). Each step raises this number in its commit.
+**Next step number: 740** (the last completed step is 739). Each step raises this number in its commit.
 
 ## Phase E — Outputs, extras, guidance
 
@@ -662,7 +662,8 @@ Quality (what an agent's video looks like)
 - [ ] Possible: `bar_chart` values flash scientific notation for a frame while the bars grow (values below 1)
 - [ ] `excerpt`: the title is off centre, or hidden in 9:16, beside a host or `side_picture`: `Excerpt.construct` calls `chart_title` without `area`
 - [ ] `vidgen timings -o` may replace files in `build/`: `output_guard` does not protect that folder
-- [ ] `docs/gallery/web/web.md` lacks the newer `web` params (`fade`, `flight_data`, `film_data`, `split`, and `voice_data` once it exists): regenerate it with `vidgen gallery`
+- [ ] `test_the_web_topics_code_runs_in_chromium` (`tests/test_guide.py`, slow) stops at the web topic's `vidgen/motion` import line, a `js` block that names no file
+- [ ] `docs/gallery/web/web.md` lacks the newer `web` params (`fade`, `flight_data`, `film_data`, `split`, `voice_data`): regenerate it with `vidgen gallery`
 
 Nice-to-have / performance
 - [ ] `film_data`: the film's times are computed again for every opted-in scene, so the fingerprints of a film with 60 such scenes take seconds: compute them once per project state

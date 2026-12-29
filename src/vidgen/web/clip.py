@@ -29,6 +29,7 @@ from vidgen.web.flights import helper_digest as flight_helper_digest
 from vidgen.web.orbits import helper_digest as orbit_helper_digest
 from vidgen.web.page import WebPage, engine_id, layout_digest
 from vidgen.web.split import JoinCheck, PartsState, is_split, part_path, part_ranges, remove_parts, run_parts, settled_picture
+from vidgen.web.voice import helper_digest as voice_helper_digest
 
 log = logging.getLogger("vidgen.web")
 #: Version of a clip's inputs (2: the theme, ``data``, beats and the files the page loaded; 3:
@@ -46,7 +47,8 @@ def clip_inputs(root: Path, entry: WebEntry, *, scene_id: str, size: tuple[int, 
                 theme: Mapping[str, Any] | None = None, data: Mapping[str, Any] | None = None,
                 beats: Sequence[Mapping[str, Any]] = (), shape: Mapping[str, Any] | None = None,
                 design_width: int | None = None, music: Mapping[str, Any] | None = None,
-                orbits: Mapping[str, Any] | None = None, film: Mapping[str, Any] | None = None) -> dict[str, Any]:
+                orbits: Mapping[str, Any] | None = None, film: Mapping[str, Any] | None = None,
+                voice: Mapping[str, Any] | None = None) -> dict[str, Any]:
     """What the clip is drawn from (stored in its record): the entry and its file's SHA-256,
     the size (the frames' pixels; the page's window too unless ``design_width`` gives its width
     in CSS pixels: then ``design_width`` is among the inputs, and left out otherwise so
@@ -57,7 +59,7 @@ def clip_inputs(root: Path, entry: WebEntry, *, scene_id: str, size: tuple[int, 
     inputs name its SHA-256 and the music helper's; without it they leave ``music`` out, so the
     keys of clips without music data stay as they were. ``orbits`` (``ctx.orbits``) the same way; when it
     carries flights (``orbits.flights``, ``ctx.flight``) the flight helper's SHA-256 too. ``film``
-    (``ctx.film``): its SHA-256, left out without it."""
+    (``ctx.film``): its SHA-256, left out without it. ``voice`` (``ctx.voice``): as ``music``."""
     path = entry_path(root, entry, scene_id)
     return {
         **({} if design_width is None else {"design_width": design_width}),
@@ -65,6 +67,7 @@ def clip_inputs(root: Path, entry: WebEntry, *, scene_id: str, size: tuple[int, 
         **({} if orbits is None else {"orbits": {"data": payload_digest(orbits), "helper": orbit_helper_digest(),
                                                   **({"flight_helper": flight_helper_digest()} if "flights" in orbits else {})}}),
         **({} if film is None else {"film": payload_digest(film)}),
+        **({} if voice is None else {"voice": {"data": payload_digest(voice), "helper": voice_helper_digest()}}),
         "version": CLIP_VERSION, "engine": engine_id(), "scene": scene_id, "kind": entry.kind, "path": entry.posix,
         "sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
         "width": size[0], "height": size[1], "fps": fps, "frames": frames,
@@ -83,13 +86,13 @@ def _clip_key(root: Path, scene_id: str, params: Any, *, size: tuple[int, int], 
               theme: Mapping[str, Any] | None, beats: Sequence[Mapping[str, Any]],
               shape: Mapping[str, Any] | None, music: Mapping[str, Any] | None = None,
               orbits: Mapping[str, Any] | None = None, film: Mapping[str, Any] | None = None,
-              draw_mode: str | None = None) -> tuple[WebEntry, dict[str, Any], dict[str, Any], str]:
+              draw_mode: str | None = None, voice: Mapping[str, Any] | None = None) -> tuple[WebEntry, dict[str, Any], dict[str, Any], str]:
     """The entry, ``data``, inputs (:func:`clip_inputs`, with ``draw_mode`` when one is given) and key of a scene's clip."""
     entry = entry_of(params)
     data = scene_data(params)
     shape = dict(shape) if shape is not None else page_shape(size)
     inputs = clip_inputs(root, entry, scene_id=scene_id, size=size, fps=fps, frames=frames, theme=theme, data=data, beats=beats,
-                         shape=shape, design_width=design_width_of(params), music=music, orbits=orbits, film=film)
+                         shape=shape, design_width=design_width_of(params), music=music, orbits=orbits, film=film, voice=voice)
     if draw_mode is not None:
         inputs["draw_mode"] = draw_mode
     key = hashlib.sha256(json.dumps(inputs, sort_keys=True, separators=(",", ":")).encode("utf-8")).hexdigest()
@@ -121,7 +124,7 @@ def make_web_clip(root: Path, folder: Path, scene_id: str, params: Any, *, size:
                   shape: Mapping[str, Any] | None = None, layout_frames: Iterable[int] = (),
                   music: Mapping[str, Any] | None = None, intermediate: str = "lossless", orbits: Mapping[str, Any] | None = None,
                   draw_mode: str | None = None, end: float | None = None, film: Mapping[str, Any] | None = None,
-                  browsers: int = 1) -> Path:
+                  browsers: int = 1, voice: Mapping[str, Any] | None = None) -> Path:
     """``folder/<scene_id>.mkv``: ``frames`` screenshots with alpha (RGBA, FFV1 ``bgra``) of the
     scene's page (``params``: its ``page`` or ``script``, a path in the project folder ``root``,
     its ``data`` and its ``design_width``) at ``fps`` and ``size`` (the frames' pixels: the page's
@@ -135,7 +138,7 @@ def make_web_clip(root: Path, folder: Path, scene_id: str, params: Any, *, size:
     it also reads the page's text at ``layout_frames`` (after their screenshots) into
     ``<scene_id>.layout.json`` (:func:`web_page_layouts` reads them back). ``music``:
     the scene's music data, ``ctx.music``; ``orbits`` its orbit data, ``ctx.orbits``;
-    ``film`` the film's planned times, ``ctx.film``.
+    ``film`` the film's planned times, ``ctx.film``; ``voice`` its lines' levels, ``ctx.voice``.
     ``end``: ``ctx.end``, not in the key because it follows from ``frames``. ``intermediate``: how the frames are kept
     (``compact``: H.264 4:4:4 with a lossless alpha stream, the record then says
     ``"intermediate": "compact"``); it is not in the key: a lossless clip is reused for either,
@@ -151,7 +154,7 @@ def make_web_clip(root: Path, folder: Path, scene_id: str, params: Any, *, size:
     (+ ``.json``), drawn with ``ctx.draw_mode`` (vidgen/three-finish packs the depth into the pixels:
     always lossless, no layout readings); a page that draws no depth frame is an error."""
     entry, data, inputs, key = _clip_key(root, scene_id, params, size=size, fps=fps, frames=frames, theme=theme, beats=beats, shape=shape,
-                                         music=music, orbits=orbits, film=film, draw_mode=draw_mode)
+                                         music=music, orbits=orbits, film=film, draw_mode=draw_mode, voice=voice)
     shape = inputs["shape"]
     name = scene_id if draw_mode is None else f"{scene_id}.{draw_mode}"
     if draw_mode is not None:
@@ -181,7 +184,7 @@ def make_web_clip(root: Path, folder: Path, scene_id: str, params: Any, *, size:
                        theme=dict(theme) if theme is not None else None, data=data, beats=[dict(b) for b in beats], shape=shape,
                        design_width=inputs.get("design_width"), music=dict(music) if music is not None else None,
                        orbits=dict(orbits) if orbits is not None else None, film=dict(film) if film is not None else None,
-                       draw_mode=draw_mode, end=end)
+                       draw_mode=draw_mode, end=end, voice=dict(voice) if voice is not None else None)
 
     def check_depth(page: WebPage) -> None:
         if draw_mode == "depth" and page.depth_frames() == 0:
@@ -257,14 +260,15 @@ def web_page_layouts(root: Path, folder: Path, scene_id: str, params: Any, *, si
                      theme: Mapping[str, Any] | None = None, beats: Sequence[Mapping[str, Any]] = (),
                      shape: Mapping[str, Any] | None = None, at: Iterable[int] = (),
                      music: Mapping[str, Any] | None = None, orbits: Mapping[str, Any] | None = None,
-                     end: float | None = None, film: Mapping[str, Any] | None = None) -> dict[int, dict[str, Any]]:
+                     end: float | None = None, film: Mapping[str, Any] | None = None,
+                     voice: Mapping[str, Any] | None = None) -> dict[int, dict[str, Any]]:
     """The page's text at frames ``at`` (frame -> the reading of ``data/web/layout.js``, page
     pixels), for the clip :func:`make_web_clip` makes from the same arguments: the readings kept
     beside the clip, else read now in one Chromium that steps the page frame by frame (no
     screenshots) to the last frame missing (with ``split: true`` straight to each missing frame),
     and kept for next time."""
     entry, data, inputs, key = _clip_key(root, scene_id, params, size=size, fps=fps, frames=frames, theme=theme, beats=beats, shape=shape,
-                                         music=music, orbits=orbits, film=film)
+                                         music=music, orbits=orbits, film=film, voice=voice)
     wanted = sorted({min(max(int(n), 0), frames - 1) for n in at})
     layouts = _stored_layouts(folder, scene_id, key)
     missing = [n for n in wanted if n not in layouts]
@@ -275,7 +279,7 @@ def web_page_layouts(root: Path, folder: Path, scene_id: str, params: Any, *, si
                      theme=dict(theme) if theme is not None else None, data=data, beats=[dict(b) for b in beats],
                      shape=inputs["shape"], design_width=inputs.get("design_width"),
                      music=dict(music) if music is not None else None, orbits=dict(orbits) if orbits is not None else None,
-                     film=dict(film) if film is not None else None, end=end) as page:
+                     film=dict(film) if film is not None else None, end=end, voice=dict(voice) if voice is not None else None) as page:
             for n in steps:
                 page.advance(n)
                 if n in missing:

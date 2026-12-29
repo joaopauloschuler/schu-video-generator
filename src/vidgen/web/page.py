@@ -368,7 +368,8 @@ class WebPage:
     helper; ``None``: no helper, no ``ctx.music``. ``orbits``: the scene's orbit data
     (:func:`vidgen.scenes.orbit_data.scene_orbit_data`), given as ``ctx.orbits`` by vidgen's orbit
     helper; ``None``: no helper, no ``ctx.orbits``. ``film``: the film's planned times, given as
-    ``ctx.film``; ``None``: no ``ctx.film``. ``draw_mode``: ``"depth"`` is given as
+    ``ctx.film``; ``None``: no ``ctx.film``. ``voice``: the scene's lines per frame
+    (:func:`vidgen.web.voice.scene_voice`), given as ``ctx.voice`` by vidgen's voice helper; ``None``: neither. ``draw_mode``: ``"depth"`` is given as
     ``ctx.draw_mode`` (vidgen/three-finish then draws the depth pass); ``None``: no ``ctx.draw_mode``. ``baked``: the cache of baked maps the
     page's ``vidgen/baked`` uses (``True``: :func:`~vidgen.web.baked.default_store`, which is off
     when ``VIDGEN_BAKED_CACHE_MB=0``; ``False``: none; or a store); :attr:`baked_log` lists
@@ -382,7 +383,7 @@ class WebPage:
                  beats: list[dict[str, Any]] | None = None, shape: dict[str, Any] | None = None,
                  design_width: int | None = None, music: dict[str, Any] | None = None, orbits: dict[str, Any] | None = None,
                  baked: BakedStore | bool = True, draw_mode: str | None = None, end: float | None = None,
-                 film: dict[str, Any] | None = None) -> None:
+                 film: dict[str, Any] | None = None, voice: dict[str, Any] | None = None) -> None:
         self.root, self.entry, self.scene_id = root, entry, scene_id
         self.draw_mode = draw_mode
         self.baked: BakedStore | None = (default_store() if baked else None) if isinstance(baked, bool) else baked
@@ -393,6 +394,7 @@ class WebPage:
         self.music = music
         self.orbits = orbits
         self.film = film
+        self.voice = voice
         self.size, self.fps, self.frames = size, fps, frames
         self.end = frames / fps if end is None else end
         self.design_width = design_width
@@ -656,6 +658,10 @@ class WebPage:
                 from vidgen.web.flights import helper_source as flight_helper
 
                 context.add_init_script(script=flight_helper())
+        if self.voice is not None:   # ctx.voice: only on pages of scenes with voice_data
+            from vidgen.web.voice import helper_source as voice_helper
+
+            context.add_init_script(script=voice_helper())
         context.route("**/*", self._serve)
         self._page = page = context.new_page()
         self._cdp = context.new_cdp_session(page)
@@ -674,6 +680,7 @@ class WebPage:
                 "beats": self.beats, **self.shape, **({} if self.music is None else {"music": self.music}),
                 **({} if self.orbits is None else {"orbits": self.orbits}),
                 **({} if self.film is None else {"film": self.film}),
+                **({} if self.voice is None else {"voice": self.voice}),
                 **({} if self.draw_mode is None else {"draw_mode": self.draw_mode})}
         errors = self._evaluate("info => window.__vidgen.start(info)", info, "at load", "load(ctx)", LOAD_TIMEOUT_S)
         self._raise_first(errors, "at load")

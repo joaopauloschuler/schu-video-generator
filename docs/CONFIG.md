@@ -9105,6 +9105,7 @@ command, same `vidgen validate` warning).
 | `orbit_data` | mapping | — | bodies on their orbits for the page as `ctx.orbits` (Step 367, see "Orbit data" below), in the `orbit` scene's words: `{bodies: [{preset: earth}, {preset: mars}], span: '1 yr', date: '2026-11-17'}`; keys `central`, `bodies`, `span` / `orbits` / `speedup`, `date`, `dynamics`, `method`, `step`, `transfer`, `flyby`, `system`, `planes`, `path_samples` |
 | `flight_data` | mapping | — | flights through the air for the page as `ctx.flight` (Step 385, see "Flight data" below): `{ground: {land: alpine}, flights: [{name: Plane, start: {x: -6000, z: 2000, above_ground: 600, heading: 70, speed: 140}, legs: [{follow: {clearance: 300}, for: 12}, {turn: {by: 60, bank: 35}}]}]}`; keys `flights`, `ground`, `world`, `at`, `start`, `speedup`, `margin`, `path_samples` |
 | `film_data` | bool | `false` | `true`: the film's planned times for the page as `ctx.film` (see "Film data" below), for one page that several scenes share |
+| `voice_data` | bool | `false` | `true`: how loud the scene's lines are per video frame, for the page as `ctx.voice` (see "Voice data" below): a mouth that moves with the voice |
 | `fade` | bool | `true` | `false`: a hard cut: no 0.5 s fade-out, for scenes on bar lines that cut straight into each other; use with `transition: cut`, the default |
 | `split` | bool | `false` | `true`: the page draws each frame from `t` alone, so up to `--jobs` browsers may draw the scene at the same time (see "Several browsers" below) |
 
@@ -9265,6 +9266,7 @@ vidgen follows), and the SVG time a page sets with `setCurrentTime` (vidgen sets
 | `orbits` | only with `orbit_data:`: the orbit helper (below) |
 | `flight` | only with `flight_data:`: the flight helper (below) |
 | `film` | only with `film_data: true`: the film's planned times (below) |
+| `voice` | only with `voice_data: true`: how loud the scene's lines are (below) |
 
 **Theme as CSS variables.** vidgen puts a `<style id="vidgen-theme">` first in the page's
 `<head>` (before the page's own styles, which therefore win) with these custom properties on
@@ -9659,6 +9661,20 @@ their speech and words, in [seconds of the film](#the-films-times-vidgen-timings
 (`--preview` moves them a little). `ctx.beats` and `ctx.word()` stay in seconds of the scene.
 A change to any beat's words or length, or to a scene's length, draws every scene with `film_data` again; scenes
 without it are not affected. A `space` scene does not take it.
+
+**Voice data: `voice_data`.** With `voice_data: true` the page's `ctx` has `voice`. Times are seconds from the
+scene's start; without `t` it is the frame being drawn.
+
+| Call | Gives |
+| --- | --- |
+| `ctx.voice.level(t)` | 0 to 1: the loudest line sounding at `t`, 0 in silence |
+| `ctx.voice.level(t, name)` | the same for one voice (`default` or a name of [`voices:`](#multiple-voices-voices), also one silent in this scene) or, when no voice has that name, one beat id of the scene; another name is an error that lists them |
+| `ctx.voice.talking(t)` | the ids of the beats sounding at `t`, from a line's first sound to its last, pauses inside it included |
+
+There is one level per video frame, at the frame rate being rendered. Each line is measured as it is played (with
+`narration.trim`, as cut) against its own loudest moment, so a whispered line reaches 1 as a shouted one does. An
+interrupted line stops where the next one cuts it; overlapping lines sound together. A beat without a recording opens once per
+syllable of its estimated words. A scene without narration gives 0. A `space` scene does not take it.
 
 **Orbit data: `orbit_data`** (Step 367). A three.js page that shows planets,
 moons or a spacecraft gets their motion from vidgen's orbit model instead of writing it in

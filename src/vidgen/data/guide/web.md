@@ -127,6 +127,7 @@ own code with it. `vidgen render` tells you instead (below, "Render cost").
 | `beats` | `[{id, index, start, end, text, words: [{text, start, end}]}]`, seconds from the scene's start (`[]` without narration) |
 | `word(beat, words, {nth, edge})` | when a word is said, in seconds from the scene's start ("Revealing on the narration" below) |
 | `scene`, `frame`, `region` | the scene id, the video frame's `{width, height}`, `bleed` or `body` |
+| `voice` | with `voice_data: true` only: how loud each line is ("A mouth that talks" below) |
 | `music` | with `music_data:` only: the video's music ("Pictures that follow the music" below) |
 | `orbits` | with `orbit_data:` only: planets, moons and spacecraft on their orbits ("Orbits on a page" below) |
 | `flight` | with `flight_data:` only: planes and space planes through the air ("Flight paths" below) |
@@ -162,6 +163,28 @@ does not have, stops the render with a message. In a translated video the beat s
 Words are timed like the captions (the voice's own timings once `vidgen tts` ran; before that,
 estimated from the word count, so the reveal moves a little when the voice arrives). A
 `vidgen-beat` event (`detail: {beat, index, previous, t}`) is also dispatched on each new beat.
+
+**A mouth that talks.** With `voice_data: true` the page knows how loud the voices are.
+`ctx.voice.level(t)` is 0 to 1 for the loudest line sounding at `t`; `ctx.voice.level(t, "ana")` is that of one
+voice of `voices:` (`default` is the base `voice:`) or of one beat id. Each line counts against its own loudest
+moment, so a whisper opens the mouth too:
+
+```js
+// params: {script: extensions/talk.js, voice_data: true}
+export function frame(t, ctx) {
+  const g = ctx.canvas.getContext("2d"), u = ctx.width / 100;
+  const open = ctx.voice.level(t, "ana");                  // 0: shut, 1: wide open
+  g.clearRect(0, 0, ctx.width, ctx.height);
+  g.fillStyle = ctx.theme.colors.primary;
+  g.beginPath();
+  g.ellipse(50 * u, 28 * u, (8 - 2 * open) * u, (0.5 + 5 * open) * u, 0, 0, 2 * Math.PI);
+  g.fill();
+}
+```
+
+`ctx.voice.talking(t)` lists the ids of the beats sounding, for a nod or a turned head. Use the level of `t` as
+it is: a value the page smooths from frame to frame breaks `split: true`. Before `vidgen tts` the mouth opens on
+the estimated words, so previews move.
 
 **One page for several scenes.** A page that draws the whole film (each scene shows its part) needs the
 film's time: give every scene that uses it `film_data: true` (`params: {script: extensions/film.js, film_data: true}`).

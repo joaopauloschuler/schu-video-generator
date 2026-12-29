@@ -14,6 +14,7 @@ import json
 from pathlib import Path
 from typing import Any
 
+import numpy as np
 import pytest
 
 from vidgen import extensions
@@ -171,6 +172,27 @@ def test_the_page_is_given_the_films_times_at_the_frame_rate_drawn(make_project:
         for i, sid in enumerate(("first", "second")):
             assert page_setup(project, preview, sid)[0]["film"] == {**timings, "scene_start": timings["scenes"][i]["start"]}
     assert timings["scenes"][1]["start"] > 0 and "film" not in page_setup(project, False, "alone")[0]
+
+
+def test_another_recording_makes_a_talking_page_stale(make_project: Any) -> None:
+    """Of the same length and with the same words: only the levels of ``ctx.voice`` differ."""
+    from vidgen.render.fingerprint import scene_fingerprint
+    from vidgen.sfx import RATE, write_wav
+    from vidgen.web.still import page_setup
+
+    project = shared_page_project(make_project)
+    (project.root / "extensions" / "film_page.py").write_text(FILM_PAGE.replace("film_data", "voice_data"), encoding="utf-8")
+    seen = []
+    for louder_half in (0, 1):
+        volume = np.repeat([0.4, 0.2] if louder_half == 0 else [0.2, 0.4], RATE // 2)
+        write_wav(project.audio_dir / "second_1.mp3", (volume * np.sin(np.arange(RATE) * 0.05)).astype(np.float32))
+        with extensions.project_session(project):
+            stale = scene_fingerprint(project, "second")
+        args = page_setup(project, False, "second")[0]
+        seen.append((stale, args.pop("voice"), args["beats"]))
+    (stale_1, voice_1, beats_1), (stale_2, voice_2, beats_2) = seen
+    assert stale_1 != stale_2 and voice_1 != voice_2 and beats_1 == beats_2
+    assert "voice" not in page_setup(project, False, "alone")[0]
 
 
 def _chromium_or_skip() -> None:

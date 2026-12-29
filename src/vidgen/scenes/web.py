@@ -94,6 +94,9 @@ class Web(NarratedScene):
         film_data: bool = False
         """true: the film's planned times for the page as ``ctx.film``: ``scene_start`` (this scene's place in the film, so ``ctx.film.scene_start + t`` is the film second), ``fps``, ``duration`` and ``scenes`` with their beats, speech and words, as ``vidgen timings --json`` gives them. A change to any beat's words or length then draws the scene again."""
 
+        voice_data: bool = Field(default=False, strict=True)
+        """true: how loud the scene's lines are, for the page as ``ctx.voice``: ``level(t)`` is 0 to 1, the loudest line sounding at second ``t`` of the scene (``level(t, "ana")``: of that voice or beat id), each line against its own loudest moment; ``talking(t)`` lists the ids of the beats sounding. For a mouth that moves with the voice; before ``vidgen tts`` it follows the estimated words."""
+
         design_width: int | None = None
         """For a page built in fixed pixels: the window width it was designed for, in CSS pixels (1280). The page is laid out in a window that wide (as high as its region's shape gives) and drawn at the video's size at every quality, so nothing in it needs rewriting; ``window.devicePixelRatio`` is output pixels per CSS pixel."""
 
@@ -194,7 +197,7 @@ class Web(NarratedScene):
         """What the page's frames are drawn from, as the arguments of ``make_web_clip``: the
         project folder, the clip's folder, the size of ``box`` in pixels (default: the box the
         scene gives its page, :meth:`_page_box`), the frame rate, how many frames, ``end`` (the second the scene ends, without the spare frames), the theme,
-        the beats, the video's shape and, with ``music_data:``, ``music``, with ``orbit_data:``, ``orbits`` (with ``flight_data:`` it carries ``flights``), with ``film_data:``, ``film``. ``vidgen still`` draws single frames from the same
+        the beats, the video's shape and, with ``music_data:``, ``music``, with ``orbit_data:``, ``orbits`` (with ``flight_data:`` it carries ``flights``), with ``film_data:``, ``film``, with ``voice_data:``, ``voice``. ``vidgen still`` draws single frames from the same
         arguments."""
         if box is None:
             box = self._page_box(self._title())
@@ -217,6 +220,8 @@ class Web(NarratedScene):
         if self.params.film_data:
             film = film_timings(self.project, int(config.frame_rate))
             extra["film"] = {**film, "scene_start": next(s["start"] for s in film["scenes"] if s["id"] == self.spec.id)}
+        if self.params.voice_data:
+            extra["voice"] = web_scene_voice(self, beats, int(config.frame_rate), frames)
         return {**extra,
             "root": web_served_root(self.project), "folder": self.project.render_dir(self.is_preview) / "web", "scene_id": self.spec.id,
             "params": web_served_params(self.project, self.params), "size": size, "fps": int(config.frame_rate), "frames": frames,
