@@ -35,6 +35,7 @@ another setting of one that exists a line in `PRESETS`, a new effect goes in `st
 | a report on a piece (level, tempo, clashes, loop) | `check_music_score` | `studio/check.py` |
 | notes composed from a mood (`music: {compose: ...}`) | `compose_piece` | `composer.py` |
 | a composed score as a MIDI file | `write_midi` | `score.py` |
+| a composed piece as an editable score file | `score_file_text` | `composed_score_file.py` |
 | the built-in beds, and one as a loop | `BUILTIN_BEDS`, `bed_loop` | `music.py` |
 | **Sound** (48 kHz arrays) | | |
 | a built-in sound effect; a new one is an entry | `synthesize`, `BUILTIN_SOUNDS` | `sfx.py` |

@@ -5396,12 +5396,24 @@ scenes:
 
 ### `vidgen music preview`
 
-`vidgen music preview [PROJECT] [--mood M] [--seed S] [--bars N] [--key K] [--tempo T] [--out DIR]`
+`vidgen music preview [PROJECT] [--mood M] [--seed S] [--bars N] [--key K] [--tempo T] [--out DIR] [--score FILE.yaml [--force]]`
 composes the project's first `compose:` cue (the options change it; another `--mood` starts from
 that mood's defaults), or `--mood M` outside a project, renders it and
 writes `DIR/<mood>-seed<S>.wav` (one pass plus the 3 s reverb tail, at −28 LUFS) and `.mid`
 (type 1, a track per part, section markers) for a notation program. It prints the key, tempo, parts, the chords of each
-phrase and the measured loudness and true peak. `--json`: see
+phrase and the measured loudness and true peak.
+
+`--score FILE.yaml` also writes the piece as a commented [score file](#score-files-vidgen-music-render) of about 100
+lines, to make it your own: a section per phrase (`a1_question`, `a1_answer`, `b1_question`...) with its chords as Roman
+numerals, a track per part with the mood's instrument, settings and level, the tune in note names and the other parts in
+chord degrees, so they follow a new key or progression (the tune does not: change its notes or give the track a
+`transpose`). A kit's hi-hat or shaker gets a track of its own, `hats` or `shaker`. It has the same notes, starting at the
+same times. Different from the composed piece: note lengths are rounded to the steps, the small chance changes of
+loudness are left out (what is regular in them is written as accents), and repeated notes and players get other small
+variations. `vidgen music check` says of it what it says of the composed WAV, often that the hi-hat or shaker is bright under
+a voice: lower that track or the `master` lowpass. An existing file is kept unless `--force`.
+
+`--json`: see
 [below](#vidgen-music---json); MCP tool `music_preview` (its `out` defaults to `build/mcp/music`
 under the server's root).
 
@@ -5472,8 +5484,8 @@ tracks:
 | `key`, `tempo` | required | a note and a mode (major, minor, dorian, phrygian, lydian, mixolydian; `Am` is A minor); 40–240 quarter notes per minute |
 | `time` | `4/4` | `n/2`, `n/4`, `n/8` |
 | `bars` / `sections` | one of them | `sections`: `{name, bars, key, progression, chord_bars}` (the last three override the score's for that section) |
-| `progression` | none | needed when a pitched track plays; a string or list of chords, repeated from each section's start; an item may be `{chord: Dm(add9), notes: [D3, A3, D4, F4], bass: D2}` (the voicing and bass written out) |
-| `chord_bars` | 1 | bars per chord, a whole number of beats |
+| `progression` | none | needed when a pitched track plays; a string or list of chords, repeated from each section's start; a chord lasts `chord_bars`, or the beats after its colon (`"I vi ii7:2 V:2"`: the last two share a bar of 4/4); an item may be `{chord: Dm(add9), notes: [D3, A3, D4, F4], bass: D2}` (the voicing and bass written out) |
+| `chord_bars` | 1 | bars per chord without beats of its own, a whole number of beats |
 | `seed`, `loop` | 1, `true` | |
 | `master` | `{lowpass: 4500, highpass: 32}` | the filter over the whole piece |
 | `tracks` | required | by name: see below |
@@ -5849,7 +5861,7 @@ on up to four cores): one to two seconds per swept track for a minute of music.
 #### Templates of the built-in beds (`vidgen music template`)
 
 Every built-in bed is also a score file to start from: `vidgen music template` lists them (key,
-tempo, time, bars, sections), and `vidgen music template BED [--out FILE.yaml] [--force]
+tempo, time, bars, sections; to start from a mood instead: [`vidgen music preview --score`](#vidgen-music-preview)), and `vidgen music template BED [--out FILE.yaml] [--force]
 [--json]` writes one (default `<bed>.yaml` in the current folder; an existing file is kept
 unless `--force`). Each is a close re-creation of its bed, not the bed itself — the same key,
 tempo, chords (voicings and bass written out), sections, parts and levels, measured close to the
@@ -22221,7 +22233,7 @@ back as a tool error with the same text): `guide`, `init`, `plan` (`input_path`,
 `markdown_text`), `validate`, `schema`, `list_scenes` (names and purposes; or one of `search`, `type`, `full`: true for
 the document of a plain `vidgen list-scenes --json`), `list_icons`, `list_themes`, `list_sfx`,
 `list_music`, `music_preview` (`vidgen music preview`: `mood`, `seed`, `bars`, `key`, `tempo`,
-`out`), `music_template` (`bed`, `out` default `assets/music/<bed>.yaml`, `force`; no `bed`: the
+`out`, `score`, `force`), `music_template` (`bed`, `out` default `assets/music/<bed>.yaml`, `force`; no `bed`: the
 list), `music_patches` (`name`: one instrument or effect with its settings; without it the instruments come without theirs), `music_render` (`score`: a path or a project piece's or bed's name, `out`
 default `build/mcp/music/<score>.mp3`, `force` to replace an `out` that is not its own WAV), `music_check` (`source` and `compare` given the same way,
 `narration`, `out` default `build/mcp/music`, `images`: returns the spectrogram as a picture), `music_plan`
@@ -22514,6 +22526,7 @@ difference between two palette colours).
 |---|---|---|
 | `action` | str | `preview` |
 | `wav`, `midi` | str | the files written |
+| `score` | str \| null | the score file written with `--score` |
 | `mood`, `family` | str | the mood and `explainer` / `cartoon` |
 | `seed`, `bars` | int | |
 | `key`, `meter` | str | e.g. `F major`, `3/4` |

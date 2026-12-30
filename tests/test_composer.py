@@ -359,6 +359,7 @@ def test_music_preview_writes_wav_and_mid(tmp_path: Path, monkeypatch: pytest.Mo
     text = capsys.readouterr().out
     assert calls == [compose("tense", seed=9, bars=8, instruments={"melody": "oboe"})]
     assert (out / "tense-seed9.wav").is_file() and (out / "tense-seed9.mid").stat().st_size > 100
+    assert "wrote: " + str(out / "tense-seed9.mid") in text and "yaml" not in text
     assert "mood: tense (cartoon), seed 9: D minor, 104 BPM, 4/4, 8 bars" in text and "melody oboe" in text
     assert "bars   1-4   A question" in text
     assert main(["music", "preview", str(project.root), "--mood", "calm", "--out", str(out)]) == 0  # another mood: its defaults

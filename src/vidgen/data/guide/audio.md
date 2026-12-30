@@ -342,7 +342,8 @@ win). `vidgen list-music` describes each mood and instrument in words.
   before a short last line (≤ 8 words), whose closing chord then lands as the line ends.
   `music_pause: false` turns either off.
 - **Stings** (`sting: reveal | comic | sad`) are played by the music's own instruments, in its key.
-- `vidgen music preview --mood M` writes a piece as a WAV to listen to and a `.mid` for a notation program (MCP `music_preview`).
+- `vidgen music preview --mood M` writes a piece as a WAV to listen to and a `.mid` for a notation program (MCP `music_preview`);
+  `--score assets/music/my_theme.yaml` also writes it as a score file to change (see **Making music**).
   Drafts and animatics play it too; storyboards have no sound.
 
 ```yaml
@@ -364,7 +365,10 @@ plays like a bed: `music: NAME`, `{source: NAME, volume: -2}`, in a cue list wit
 again only when the file changes). You cannot hear it, so work from measurements:
 1. **Start from a template**, not from nothing: `vidgen music template momentum --out
    assets/music/my_theme.yaml` (for documentaries keep `momentum` the first suggestion; `vidgen
-   music template` lists all 17). Give it a `title:` and a `description:` (list-music shows them).
+   music template` lists all 17). Or start from a mood: `vidgen music preview --mood playful --key D
+   --seed 3 --score assets/music/my_theme.yaml` writes the composed piece as a score file: a section per
+   phrase with its chords as Roman numerals, a track per part, the tune in note names, the rest in chord
+   degrees. Give it a `title:` and a `description:` (list-music shows them).
    A template writes its chords out (`{chord, notes, bass}` in the bed's key): to change the key,
    replace the whole `progression:` with Roman numerals (`"i v VImaj7 iv9"`) in the same step.
 2. **Change one thing at a time** — the key and chords, the sections, one track's steps, an

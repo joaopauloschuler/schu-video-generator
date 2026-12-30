@@ -728,7 +728,8 @@ def build_server(root: Path) -> Any:
         return answer(await call(ctx, args_of(["list-music"], [str(where(project))] if project else [])))
 
     @tool("Compose a piece of music in a mood (the project's first compose: cue, changed by the options, or mood "
-          "alone) and write it as a WAV to listen to and as a MIDI file; returns its key, tempo, parts, chords per "
+          "alone) and write it as a WAV to listen to and as a MIDI file, and with score=FILE.yaml as an editable score file "
+          "to make a piece of your own from; returns its key, tempo, parts, chords per "
           "phrase and loudness.", writes)
     async def music_preview(
         ctx: Context,
@@ -739,8 +740,11 @@ def build_server(root: Path) -> Any:
         key: Annotated[str | None, Field(description="e.g. E, 'Eb major', 'F# minor' (default: the mood's)")] = None,
         tempo: Annotated[float | None, Field(ge=40, le=200, description="quarter notes per minute (default: the mood's)")] = None,
         out: Annotated[str, Field(description="folder for <mood>-seed<N>.wav and .mid, relative to the root")] = str(WORK_DIR / "music"),
+        score: Annotated[str | None, Field(description="also write the piece as this score file, relative to the root (e.g. assets/music/my_theme.yaml)")] = None,
+        force: Annotated[bool, Field(description="overwrite the score file if it exists")] = False,
     ) -> Any:
-        options = {"mood": mood, "seed": seed, "bars": bars, "key": key, "tempo": tempo, "out": str(where(out, "out"))}
+        options = {"mood": mood, "seed": seed, "bars": bars, "key": key, "tempo": tempo, "out": str(where(out, "out")),
+                   "score": str(where(score, "score")) if score else None, "force": force}
         positionals = ["preview", *([str(where(project))] if project else [])]
         return answer(await call(ctx, args_of(["music"], positionals, options), heavy=True))
 

@@ -2456,7 +2456,7 @@ def cmd_list_music(args: argparse.Namespace) -> CommandResult:
 def cmd_music(args: argparse.Namespace) -> CommandResult:
     """``preview``: compose a piece (the project's first ``compose:`` cue, changed by the options)
     and write it as ``<mood>-seed<N>.wav`` (one pass and the reverb's tail) and
-    as ``.mid``;
+    as ``.mid``, with ``--score`` also as an editable score file;
     ``page``: write the Listen page."""
     import math
 
@@ -2488,6 +2488,7 @@ def cmd_music(args: argparse.Namespace) -> CommandResult:
     if "mood" not in settings:
         raise VidgenError(f"music preview: give --mood NAME (moods: {', '.join(composer.MOODS)}) or a project with music: {{compose: ...}}")
     piece = composer.compose_piece(**settings)
+    score = _score_file_path(args.score, "music preview", "--score", args.force) if args.score else None
     audio = synth.render_score(piece.score)
     out = Path(args.out or ".").resolve()
     stem = f"{piece.mood.name}-seed{piece.seed}"
@@ -2495,10 +2496,15 @@ def cmd_music(args: argparse.Namespace) -> CommandResult:
     mid = out / f"{stem}.mid"
     write_wav(wav, audio)
     write_midi(piece.score, mid)
+    if score is not None:
+        from vidgen.composed_score_file import score_file_text
+        from vidgen.fileio import write_text_atomic
+
+        write_text_atomic(score, score_file_text(piece))
     peak = float(loudness.peak_envelope(audio.astype("float64")).max())
     if args.json:
         lufs = loudness.integrated_loudness(audio)
-        return jsonout.music_preview_document(piece, wav, mid, len(audio) / RATE, lufs, 20 * math.log10(max(peak, 1e-9)))
+        return jsonout.music_preview_document(piece, wav, mid, len(audio) / RATE, lufs, 20 * math.log10(max(peak, 1e-9)), score)
     print(f"mood: {piece.mood.name} ({piece.mood.family}), seed {piece.seed}: {piece.key.name}, {piece.tempo:g} BPM, {piece.mood.meter}/4, "
           f"{piece.bars} bars = {piece.seconds:.1f} s (loops; the WAV adds {synth.TAIL_SECONDS:g} s of tail)")
     print("parts: " + ", ".join(f"{v.role} {v.instrument.name} ({v.volume:+g} dB)" for v in piece.voices))
@@ -2507,7 +2513,28 @@ def cmd_music(args: argparse.Namespace) -> CommandResult:
     print(f"loudness: {loudness.integrated_loudness(audio):.1f} LUFS integrated, true peak {20 * math.log10(max(peak, 1e-9)):.1f} dBTP, {len(audio) / RATE:.1f} s")
     print(f"wrote: {wav}")
     print(f"wrote: {mid}")
+    if score is not None:
+        print(f"wrote: {score}")
+        _print_score_hints(Path(args.score))
     return 0
+
+
+def _score_file_path(name: str, command: str, option: str, force: bool) -> Path:
+    """The new score file ``option`` of ``command`` names, checked before the work: a .yaml that is not there yet, or ``force``."""
+    path = Path(name)
+    if path.suffix.lower() not in (".yaml", ".yml"):
+        raise VidgenError(f"{command}: {option} must be a .yaml file, got {path}")
+    if path.exists() and not force:
+        raise VidgenError(f"{command}: {path} exists; give another {option} or --force to overwrite it")
+    return path
+
+
+def _print_score_hints(path: Path) -> None:
+    """What to do with a score file just written to start a piece from."""
+    copy = path.with_name(f"{path.stem}_v1{path.suffix}")
+    print(f"next: give it a title, keep a copy ({copy.name}), change one thing at a time and check it: "
+          f"vidgen music check {path} --compare {copy}")
+    print(f"to listen: vidgen music render {path} --out {path.with_suffix('.wav')}")
 
 
 def _section_instruments(track: dict[str, Any]) -> str:
@@ -2618,14 +2645,11 @@ def _music_template(args: argparse.Namespace) -> CommandResult:
         for t in catalog:
             print(f"  {t['name']:<13} {t['key']:<10} {t['tempo']:>4g} BPM  {t['time']}  {t['bars']:>3} bars = {t['seconds']:5.1f} s  "
                   f"sections: {', '.join(t['sections'])}")
+        print("or start from a mood: vidgen music preview --mood playful --score my_theme.yaml (moods: vidgen list-music)")
         return 0
     bed = args.project
     template_path(bed)  # an unknown bed: the error with did-you-mean
-    out = Path(args.out) if args.out else Path(f"{bed}.yaml")
-    if out.suffix.lower() not in (".yaml", ".yml"):
-        raise VidgenError(f"music template: --out must be a .yaml file, got {out}")
-    if out.exists() and not args.force:
-        raise VidgenError(f"music template: {out} exists; give another --out or --force to overwrite it")
+    out = _score_file_path(args.out or f"{bed}.yaml", "music template", "--out", args.force)
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(music_template_text(bed), encoding="utf-8")
     facts = next(t for t in catalog if t["name"] == bed)
@@ -2634,10 +2658,7 @@ def _music_template(args: argparse.Namespace) -> CommandResult:
     print(f"{facts['title']}: {facts['key']}, {facts['tempo']:g} BPM, {facts['time']}, {facts['bars']} bars = {facts['seconds']:.2f} s")
     print(f"tracks: {', '.join(facts['tracks'])}")
     print(f"wrote: {out}")
-    copy = out.with_name(f"{out.stem}_v1{out.suffix}")
-    print(f"next: give it a title, keep a copy ({copy.name}), change one thing at a time and check it: "
-          f"vidgen music check {out} --compare {copy}")
-    print(f"to listen: vidgen music render {out} --out {out.with_suffix('.wav')}")
+    _print_score_hints(out)
     return 0
 
 
@@ -3530,13 +3551,13 @@ def build_parser() -> argparse.ArgumentParser:
 
     p = sub.add_parser(
         "music",
-        help="music tools: preview writes a composed piece in a mood as WAV and .mid; render plays a score file; "
+        help="music tools: preview writes a composed piece in a mood as WAV and .mid, and as an editable score file; render plays a score file; "
         "check says how a score or audio file will sit under narration; plan proposes a music video's scenes from a score; "
         "patches describes the score files' instruments and effects; template writes a built-in bed as a score file; page writes the Listen page",
     )
     p.add_argument(
         "action", choices=["preview", "render", "check", "plan", "patches", "template", "page"],
-        help="preview: compose the project's compose: music (or --mood) and write it; render: play a score file (YAML) to a WAV or MP3; "
+        help="preview: compose the project's compose: music (or --mood) and write it (--score FILE.yaml: also as a score file to make your own); render: play a score file (YAML) to a WAV or MP3; "
         "check: a report in words (loudness, peaks, tempo, loop seam, voice range, bass, highs, sections, key) with advice, "
         "a spectrogram PNG and a demo MP3 under narration; "
         "plan: a music video's scenes from a score file (cuts on bar lines, a colour per section, the tracks each scene follows), "
@@ -3562,6 +3583,7 @@ def build_parser() -> argparse.ArgumentParser:
         "template: the .yaml to write (default: <bed>.yaml here); page: the page's folder (default: docs/music); "
         "plan: the folder of the draft project to write (default: only print the plan)",
     )
+    p.add_argument("--score", metavar="FILE.yaml", help="preview: also write the piece as an editable score file, a section per phrase and a track per part, to start a piece of your own from")
     p.add_argument("--max-scene", type=float, default=16.0, metavar="SECONDS", help="plan: split a section longer than this on a phrase line (default: 16)")
     p.add_argument("--min-scene", type=float, default=5.0, metavar="SECONDS", help="plan: join a section shorter than this to the one before (default: 5)")
     p.add_argument("--style", choices=["web", "space", "space-air"], default="web",
@@ -3571,7 +3593,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--narration", metavar="FILE", help="check: the demo's voice (an audio file; default: a 20 s narration sample shipped with schu-video-generator)")
     p.add_argument("--compare", metavar="OTHER", help="check: a second score or audio file (or a piece's or bed's name): a side-by-side table and a two-row spectrogram")
     p.add_argument("--force", action="store_true", help="render: replace the file even if it is not vidgen's own unchanged WAV (an existing .mp3 always needs --force); "
-                   "template: overwrite the --out file if it exists; plan: write the draft into a folder that is not empty")
+                   "template, preview: overwrite the --out / --score file if it exists; plan: write the draft into a folder that is not empty")
     p.add_argument("--no-composed", dest="composed", action="store_false", help="page: leave out the composed moods' clips")
     p.set_defaults(func=cmd_music)
 

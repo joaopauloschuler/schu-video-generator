@@ -974,9 +974,10 @@ def list_music_document(
 
 
 def music_preview_document(
-    piece: Any, wav: Path, mid: Path, seconds: float, lufs: float, true_peak: float, warnings: Iterable[Mapping[str, Any]] = ()
+    piece: Any, wav: Path, mid: Path, seconds: float, lufs: float, true_peak: float, score: Path | None = None,
+    warnings: Iterable[Mapping[str, Any]] = (),
 ) -> dict[str, Any]:
-    """The ``vidgen music preview --json`` document: the files written and what the piece is
+    """The ``vidgen music preview --json`` document: the files written (``score``: the score file, if one was asked for) and what the piece is
     (``piece`` a ``vidgen.composer.Piece``; ``seconds`` the WAV's length with its tail)."""
     import math
 
@@ -987,6 +988,7 @@ def music_preview_document(
         action="preview",
         wav=_path(wav),
         midi=_path(mid),
+        score=_path(score) if score is not None else None,
         mood=piece.mood.name,
         family=piece.mood.family,
         seed=piece.seed,

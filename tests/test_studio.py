@@ -175,6 +175,24 @@ def test_every_problem_is_reported_with_a_suggestion() -> None:
     assert text.count("'Q7' is not a chord") == 1  # reported once, not per section
 
 
+def test_chords_with_beats_of_their_own() -> None:
+    from vidgen.studio_app.song import analyse_progression
+
+    data = _score(progression="i VI:2 VII/3:2 V", chord_bars=2)
+    score = parse_music_score(data)
+    beats = [round(c.length / score.beat, 6) for s in score.sections for c in s.chords]
+    written = [8, 2, 2, 8]
+    expected: list[float] = []
+    for section in score.sections:
+        left, k = 4 * section.bars, 0
+        while left:
+            expected.append(min(written[k % 4], left))
+            left, k = left - expected[-1], k + 1
+    assert beats == expected
+    facts = analyse_progression(["i", "VI:2"], score.key)   # the studio page: the beats stay when the chords are edited
+    assert facts is not None and facts["text"] == "i VI:2" and [c["numeral"] for c in facts["chords"]] == ["i", "VI"]
+
+
 @pytest.mark.parametrize(
     ("change", "message"),
     [
@@ -184,6 +202,7 @@ def test_every_problem_is_reported_with_a_suggestion() -> None:
         ({"sections": [{"name": "a", "bars": 4}, {"name": "a", "bars": 4}]}, "section 'a' is already used"),
         ({"progression": None}, "progression: missing: tracks pad, bass play notes"),
         ({"chord_bars": 0.3}, "not a whole number of beats"),
+        ({"progression": "i V7:0"}, "progression[1]"),
         ({"tracks": {}}, "at least one track"),
         ({"tracks": {"k": {"instrument": "kick"}}}, "no steps for section 'a'"),
         ({"tracks": {"k": {"instrument": "kick", "steps": "x", "settings": {"decy": 0.1}}}}, "did you mean 'decay'"),

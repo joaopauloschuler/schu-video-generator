@@ -47,6 +47,7 @@ MAX_SECONDS = 600.0
 DEFAULT_LOWPASS, DEFAULT_HIGHPASS = 4500.0, 32.0
 _NAME = re.compile(r"^[a-z][a-z0-9_]*\Z")  # \Z: a name with a newline at its end is not one (it names files)
 _TIME = re.compile(r"^(\d{1,2})/(2|4|8)$")
+_CHORD_BEATS = re.compile(r"(?P<chord>.+):(?P<beats>[1-9]\d{0,2})")
 
 
 @dataclass(frozen=True)
@@ -329,11 +330,17 @@ def _sections(r: _Reader, top: dict[str, Any], key: Key, bar: int, time: tuple[i
     return sections
 
 
+def chord_beats(text: str) -> tuple[str, int | None]:
+    """A chord of a progression as ``(chord, beats)``: ``V7:2`` lasts 2 beats, ``V7`` as long as ``chord_bars`` says (``None``)."""
+    match = _CHORD_BEATS.fullmatch(text.strip())
+    return (match["chord"], int(match["beats"])) if match else (text, None)
+
+
 def _progression(
     r: _Reader, item: dict[str, Any], top: dict[str, Any], where: str, key: Key, bars: int, start: int, bar: int, time: tuple[int, int]
 ) -> list[ChordSlot]:
     """The section's chords: its own ``progression`` or the score's, each lasting ``chord_bars``
-    bars, repeated from the section's start to fill it."""
+    bars or its own beats (:func:`chord_beats`), repeated from the section's start to fill it."""
     own = "progression" in item
     raw = item["progression"] if own else top.get("progression")
     loc = f"{where}.progression" if own else "progression"
@@ -352,7 +359,8 @@ def _progression(
     if not isinstance(items, list) or not items:
         r.add(loc, "expected chords, e.g. \"i VI III VII\" or [Am, F, C, G] (Roman numerals of the key or chord names)")
         return []
-    parsed: list[tuple[Chord, tuple[int, ...] | None, int | None]] = []
+    parsed: list[tuple[Chord, tuple[int, ...] | None, int | None, int]] = []
+    length = round(chord_bars * bar)
     for k, entry in enumerate(items):
         here = f"{loc}[{k}]"
         notes = bass = None
@@ -366,18 +374,18 @@ def _progression(
             if "bass" in spec:
                 bass = r.attempt(f"{here}.bass", read_note, spec["bass"])
             entry = spec["chord"]
-        chord = r.attempt(here, parse_chord, str(entry), key, here)
+        symbol, own_beats = chord_beats(str(entry))
+        chord = r.attempt(here, parse_chord, symbol, key, here)
         if chord is not None:
-            parsed.append((chord, notes, bass))
+            parsed.append((chord, notes, bass, length if own_beats is None else own_beats * bar // time[0]))
     if len(parsed) != len(items):
         return []
-    length = round(chord_bars * bar)
-    end = start + bars * bar
-    slots = []
-    for k in range(math.ceil(bars * bar / length)):
-        chord, notes, bass = parsed[k % len(parsed)]
-        at = start + k * length
+    at, end = start, start + bars * bar
+    slots: list[ChordSlot] = []
+    while at < end:
+        chord, notes, bass, length = parsed[len(slots) % len(parsed)]
         slots.append(ChordSlot(chord, key, at, min(length, end - at), notes, bass))
+        at += length
     return slots
 
 

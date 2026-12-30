@@ -73,6 +73,7 @@ def analyse_progression(raw: Any, key: Any) -> dict[str, Any] | None:
     name}]}`` — ``text`` the numerals to edit (the string itself when written as one),
     ``written`` ``"text"``, ``"names"`` or ``"voicings"`` (``{chord, notes}`` items, which typing
     replaces); ``None`` when there is none or it does not read."""
+    from vidgen.studio.score_file import chord_beats
     from vidgen.studio.theory import parse_chord
 
     items = _progression_items(raw)
@@ -80,16 +81,17 @@ def analyse_progression(raw: Any, key: Any) -> dict[str, Any] | None:
         return None
     chords = []
     try:
-        for symbol in items:
+        for item in items:
+            symbol, beats = chord_beats(item)
             chord = parse_chord(symbol, key)
-            chords.append({"symbol": symbol, "numeral": roman_numeral(chord, key), "name": chord.name})
+            chords.append({"symbol": symbol, "numeral": roman_numeral(chord, key), "name": chord.name, **({"beats": beats} if beats else {})})
     except VidgenError:
         return None
     if isinstance(raw, str):
         written, text = "text", raw
     else:
         written = "voicings" if any(isinstance(item, Mapping) for item in raw) else "names"
-        text = " ".join(c["numeral"] for c in chords)
+        text = " ".join(c["numeral"] + (f":{c['beats']}" if "beats" in c else "") for c in chords)
     return {"text": text, "written": written, "chords": chords}
 
 
