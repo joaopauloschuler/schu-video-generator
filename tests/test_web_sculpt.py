@@ -333,6 +333,15 @@ for (const f of [
         None, None, None]                                              # undefined is the default
 
 
+def test_options_may_be_inherited_and_any_value_can_be_shown(tmp_path: Path) -> None:
+    out = run_in_node(tmp_path, """import {optionsOf, shown} from 'vidgen/checks';
+class Stage { constructor() { this.self = this; } }
+out.push(optionsOf("m", Object.create({a: 5}), {a: 1, b: 2}), err(() => optionsOf("m", Object.create({c: 5}), {a: 1})));
+out.push(shown(new Stage()), shown([new Stage()]), shown(Symbol("x")), shown([NaN, undefined, "a", null]));
+""")
+    assert out == [{"a": 5, "b": 2}, 'm: unknown option "c"; known: a', "a Stage", "a list", "a Symbol", '[NaN,undefined,"a",null]']
+
+
 @pytest.mark.slow
 @pytest.mark.render
 def test_a_page_draws_a_sculpted_shape(needs_chromium: None, tmp_path: Path) -> None:
