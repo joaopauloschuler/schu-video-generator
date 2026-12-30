@@ -16,6 +16,14 @@
   <script type="importmap">
   {
     "imports": {
+      "./yard-app.mjs": "./yard-app.mjs?v=754",
+      "./yard-ui.mjs": "./yard-ui.mjs?v=754",
+      "./yard-hud.mjs": "./yard-hud.mjs?v=754",
+      "./yard-dashboard.mjs": "./yard-dashboard.mjs?v=754",
+      "./yard-glide.mjs": "./yard-glide.mjs?v=754",
+      "./yard-engineering.mjs": "./yard-engineering.mjs?v=754",
+      "./yard-systems.mjs": "./yard-systems.mjs?v=754",
+      "./yard-thermal.mjs": "./yard-thermal.mjs?v=754",
       "three": "../../src/vidgen/data/three/three.module.js",
       "three/addons/": "../../src/vidgen/data/three/addons/",
       "vidgen/baked": "../../src/vidgen/data/web/modules/baked.js",
@@ -569,6 +577,18 @@
       <dt>Save to library</dt><dd>Ctrl S</dd>
     </dl>
   </dialog>
-  <script type="module" src="yard-app.mjs"></script>
+  <script type="module">
+    try {
+      await import('./yard-app.mjs');
+    } catch (error) {
+      console.error(error);
+      const loading = document.getElementById('loading');
+      const message = error?.message || String(error);
+      loading.hidden = false;
+      loading.textContent = /Error creating WebGL context/.test(message)
+        ? 'The assembly bay needs WebGL 2. Enable hardware acceleration and reload the page.'
+        : 'Could not open the assembly bay. Reload without cache (Ctrl+Shift+R or ⌘⇧R). ' + message;
+    }
+  </script>
 </body>
 </html>
