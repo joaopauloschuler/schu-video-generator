@@ -723,13 +723,13 @@ def build_server(root: Path) -> Any:
 
     @tool("Background music: the built-in beds and the project's assets/music files, and composed music's moods "
           "(music: {compose: MOOD}; explainers: calm, focused, curious, upbeat; cartoons: playful, sleepy, tense, "
-          "triumphant) and instrument names, each described in words, with whether symusic is installed.", read_only)
+          "triumphant) and instrument names, each described in words.", read_only)
     async def list_music(ctx: Context, project: OptionalProject = None) -> Any:
         return answer(await call(ctx, args_of(["list-music"], [str(where(project))] if project else [])))
 
     @tool("Compose a piece of music in a mood (the project's first compose: cue, changed by the options, or mood "
-          "alone) and write it as a WAV and a MIDI file to listen to; returns its key, tempo, parts, chords per "
-          "phrase and loudness. Downloads the SoundFont (32 MB) on first use.", writes)
+          "alone) and write it as a WAV to listen to (and as a MIDI file when symusic is installed); returns its key, tempo, parts, chords per "
+          "phrase and loudness.", writes)
     async def music_preview(
         ctx: Context,
         project: OptionalProject = None,

@@ -477,6 +477,8 @@ INSTRUMENTS: dict[str, Instrument] = {
                         brightness=(0.5, 0.0, 1.0, "0 dark and soft (felt, far away), 0.5 natural, 1 bright and hard (the level stays)"),
                         decay=(1.0, 0.2, 3.0, "how long the hits ring, times their natural time (0.5 dry and tight)"),
                         width=(1.0, 0.0, 1.0, "how far the hits are spread from left to right (0: all in the middle)"),
+                        kick=(0.0, -24.0, 12.0, "level of the kick in dB against its usual place in the kit (-6: a lighter beat)"),
+                        cymbals=(0.0, -24.0, 12.0, "level of the hi-hats and cymbals in dB against their usual place (6: a clear pulse of the hat)"),
                         touch=(1.0, *_TOUCH[1:])), kit_sound, "drums"), respond=_kit_respond, hits=HIT_NAMES),
         _drum("kick", "a soft electronic kick: a sine gliding from `high` to `low` Hz, a faint click", 0.75,
               _settings(high=(92.0, 60.0, 160.0, "start pitch in Hz"), low=(47.0, 35.0, 70.0, "end pitch in Hz"),
@@ -828,8 +830,8 @@ PRESETS: dict[str, Instrument] = {
 }
 INSTRUMENTS.update(PRESETS)
 
-#: General MIDI programs, counted from 0, and the instrument that plays each, or comes nearest to it: only for the error
-#: that names it (:func:`find_instrument`).
+#: General MIDI programs, counted from 0, and the instrument that plays each, or comes nearest to it: for the error
+#: that names it (:func:`find_instrument`) and for MIDI files (:func:`midi_program`).
 GENERAL_MIDI: dict[int, str] = {
     0: "grand_piano", 1: "grand_piano", 2: "electric_piano", 3: "grand_piano", 4: "electric_piano", 5: "electric_piano", 6: "harpsichord", 8: "celesta", 9: "glockenspiel", 10: "music_box", 11: "vibraphone", 12: "marimba", 13: "xylophone", 16: "organ", 17: "organ", 18: "organ", 19: "organ",
     20: "reed_organ", 21: "accordion", 22: "accordion", 23: "accordion",
@@ -841,6 +843,18 @@ GENERAL_MIDI: dict[int, str] = {
     72: "piccolo", 73: "flute", 74: "recorder", 75: "pan_flute", 76: "pan_flute", 77: "pan_flute", 78: "whistle", 79: "ocarina",
     89: "pad", 108: "kalimba", 114: "steel_drums", 115: "woodblock",
 }
+#: The programs for a MIDI file where :data:`GENERAL_MIDI` has several, or none: a drum kit's is its kit number.
+_OWN_PROGRAM = {"electric_piano": 4, "clean_guitar": 27, "alto_sax": 65, "piano": 0, "kit": 0, "jazz_kit": 32, "brush_kit": 40, "orchestral_kit": 48}
+
+
+def midi_program(name: str) -> int:
+    """The General MIDI program (a drum kit's: its number) for the instrument ``name`` in a MIDI file: its own, else that of
+    a preset of it, else that of the first of its family."""
+    if name in _OWN_PROGRAM:
+        return _OWN_PROGRAM[name]
+    group = INSTRUMENTS[name].group
+    alike = (lambda n: n == name, lambda n: INSTRUMENTS[n].preset_of == name, lambda n: INSTRUMENTS[n].group == group, lambda n: True)
+    return next(number for is_like in alike for number, n in GENERAL_MIDI.items() if is_like(n))
 
 
 #: Other names that people and scripts use, by the instrument to suggest for them (several: the likeliest first; a hit of

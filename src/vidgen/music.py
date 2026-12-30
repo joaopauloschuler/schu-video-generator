@@ -1575,15 +1575,9 @@ def composed_score(cue: MusicCue) -> Score:
     return compose(settings.mood, settings.key, settings.tempo, settings.instrument_settings(), settings.seed, settings.bars)
 
 
-def fallback_bed(cue: MusicCue) -> str | None:
-    """The built-in bed a ``compose:`` cue plays instead when the ``music`` extra is missing (or
-    another symusic version is installed); ``None`` when composed music can play."""
-    from vidgen.composer import MOODS
-    from vidgen.synth import SYMUSIC_VERSION, symusic_version
-
-    if cue.compose is None or symusic_version() == SYMUSIC_VERSION:
-        return None
-    return MOODS[cue.compose.mood].bed
+def fallback_bed(cue: MusicCue) -> None:
+    """``None``: composed music always plays. Only :mod:`vidgen.render.only` still asks, and a change there makes every
+    scene render again; this goes when ``soundfont:`` leaves the config, which does so anyway."""
 
 
 @lru_cache(maxsize=4)
@@ -1605,31 +1599,24 @@ def file_audio(path: Path) -> tuple[np.ndarray, float]:
 class Source:
     """The samples of a music cue's source as the cue plays them: from ``start`` seconds on, looped
     (a file with a cross-faded seam, a bed or composed music seamlessly) or ending, at
-    :data:`MUSIC_LEVEL` (``level: file``: at the file's own level). Composed music is rendered with the SoundFont ``soundfont`` (the
-    project's ``soundfont:`` setting, relative to ``root``) and its render kept in ``cache_dir``;
-    without the ``music`` extra its mood's bed plays instead (a warning says so). ``fitted``: the
-    score composed for the cue's span (:mod:`vidgen.musicfit`), played once from its start."""
+    :data:`MUSIC_LEVEL` (``level: file``: at the file's own level). A render of composed music or a
+    score file is kept in ``cache_dir``. ``fitted``: the score composed for the cue's span (:mod:`vidgen.musicfit`), played
+    once from its start. ``soundfont`` is not used."""
 
     def __init__(self, cue: MusicCue, root: Path, soundfont: str | None = None, cache_dir: Path | None = None, fitted: Score | None = None) -> None:
         problem = level_problem(cue, root)
         if problem is not None:
             raise VidgenError(f"music: {problem}")
         kind = source_kind(cue, root)
-        bed = cue.source if kind == "bed" else fallback_bed(cue)
         #: What plays, as the mix summary names it: its kind and its source.
         self.kind, self.label = kind, cue.label
-        if bed is not None:
-            if kind == "composed":
-                from vidgen.synth import symusic_status
-
-                log.warning("music: compose (mood %s) needs symusic (%s); playing the built-in bed '%s' instead", cue.compose.mood, symusic_status(), bed,  # type: ignore[union-attr]
-                            extra={"machine": True})
-                self.kind, self.label = "bed", f"{cue.label} (bed {bed}: no symusic)"
-            data = bed_loop(bed)
+        if kind == "bed":
+            assert cue.source is not None
+            data = bed_loop(cue.source)
             self.seamless = True
             self.data = data
             start = cue.start
-            if cue.section is not None and kind == "bed":  # a score bed's section
+            if cue.section is not None:  # a score bed's section
                 from vidgen.music_pieces import section_start
 
                 start += section_start(cue, root)
@@ -1638,7 +1625,7 @@ class Source:
             self.length = len(data)
             return
         if kind == "composed":
-            self._composed(cue, root, soundfont, cache_dir, fitted)
+            self._composed(cue, cache_dir, fitted)
             return
         if kind == "score":
             self._piece(cue, root, cache_dir)
@@ -1665,15 +1652,14 @@ class Source:
             self.head = body
         self.length = len(self.data)
 
-    def _composed(self, cue: MusicCue, root: Path, soundfont: str | None, cache_dir: Path | None, fitted: Score | None) -> None:
+    def _composed(self, cue: MusicCue, cache_dir: Path | None, fitted: Score | None) -> None:
         """Composed music: the piece plus its reverb tail; looped, the tail is added onto the
         piece's start (the piece ends turning back to its beginning), so it repeats without a
         seam, and ``start`` wraps around the piece. A ``fitted`` piece plays once, from its start."""
-        from vidgen import soundfont as soundfonts
         from vidgen.synth import render_score
 
         score = fitted if fitted is not None else composed_score(cue)
-        audio = render_score(score, soundfonts.resolve(soundfont, root), cache_dir)  # at the music level
+        audio = render_score(score, cache_dir)  # at the music level
         piece = min(len(audio), round(score.length_seconds * RATE))
         first = 0 if fitted is not None else round(cue.start * RATE) % piece
         self.seamless = False
@@ -1804,29 +1790,6 @@ def config_problems(config: VideoConfig, root: Path | None) -> list[tuple[str, s
     return found + theme_problems(config, root)
 
 
-def music_warnings(config: VideoConfig) -> list[str]:
-    """``vidgen validate`` warnings about composed music: without the
-    ``music`` extra the moods' beds play instead (named, with the install command); with it, the
-    default SoundFont not downloaded yet (the first render downloads it)."""
-    from vidgen import soundfont
-    from vidgen.synth import symusic_status
-
-    cues = [c for c in config.music_cues if c.compose is not None]
-    if not cues:
-        return []
-    beds = [(cue.label, fallback_bed(cue)) for cue in cues]
-    if any(bed is not None for _, bed in beds):
-        plays = ", ".join(f"{label} plays the bed '{bed}'" for label, bed in beds if bed is not None)
-        scene_moods = " (scenes' compose settings are not played)" if any(_compose_keys(s.music) for s in config.scenes) else ""
-        return [f"music: composed music needs symusic ({symusic_status()}); until then {plays}{scene_moods}"]
-    if config.soundfont is None and not soundfont.default_path().is_file():
-        return [
-            f"music: composed music plays with the {soundfont.NAME} SoundFont, not downloaded yet: run `vidgen soundfont "
-            f"fetch` ({soundfont.SIZE_BYTES / 1e6:.1f} MB, once) or the first render downloads it; offline, set soundfont: PATH"
-        ]
-    return []
-
-
 def music_summary(config: VideoConfig, root: Path | None = None) -> list[dict[str, Any]]:
     """What each music cue plays, for ``vidgen validate``: ``{source, kind, plays, fitted, from,
     to, scenes}`` (``plays``: ``composed``, ``bed <name>``, ``score`` or ``file``; ``fitted``:
@@ -1838,17 +1801,16 @@ def music_summary(config: VideoConfig, root: Path | None = None) -> list[dict[st
     ids = [s.id for s in config.scenes]
     for cue in config.music_cues:
         kind = source_kind(cue, root)
-        bed = cue.source if kind == "bed" else fallback_bed(cue)
         first, last = cue_scene_range(cue, ids)
         changes = {}
-        if is_fitted(cue) and bed is None:
+        if is_fitted(cue):
             changes = {s.id: _compose_keys(s.music) for s in config.scenes[first : last + 1] if _compose_keys(s.music)}
         out.append(
             {
                 "source": cue.label,
                 "kind": kind,
-                "plays": f"bed {bed}" if bed is not None else kind,
-                "fitted": is_fitted(cue) and bed is None,
+                "plays": f"bed {cue.source}" if kind == "bed" else kind,
+                "fitted": is_fitted(cue),
                 "from": cue.from_,
                 "to": cue.to,
                 "scenes": changes,
@@ -1867,9 +1829,7 @@ def music_summary_line(entry: dict[str, Any]) -> str:
     """One :func:`music_summary` entry as ``vidgen validate`` prints it."""
     text = entry["source"]
     if entry["kind"] == "composed":
-        text += ", composed for the video" if entry["fitted"] else (", looped" if entry["plays"] == "composed" else "")
-        if entry["plays"] != "composed":
-            text += f" -> {entry['plays']} (no symusic)"
+        text += ", composed for the video" if entry["fitted"] else ", looped"
     elif entry["kind"] == "score":
         text += ", a project piece (score file, rendered at the join)"
     span = f" ({entry['from'] or 'start'} to {entry['to'] or 'end'})" if entry["from"] or entry["to"] else ""

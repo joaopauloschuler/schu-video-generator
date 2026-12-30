@@ -19,6 +19,7 @@ import json
 import logging
 import os
 import tempfile
+from collections.abc import Callable
 from functools import lru_cache
 from pathlib import Path, PurePosixPath
 from typing import TYPE_CHECKING, Any
@@ -267,11 +268,9 @@ def _write_atomic(path: Path, write: Any) -> None:
         tmp.unlink(missing_ok=True)
 
 
-@lru_cache(maxsize=4)
-def _rendered(path: Path, key: str, cache_dir: Path | None) -> np.ndarray:
-    from vidgen.studio import load_music_score, render_music_score
-
-    cached = None if cache_dir is None else cache_dir / f"piece-{key}.npy"
+def kept_audio(cached: Path | None, render: Callable[[], np.ndarray]) -> np.ndarray:
+    """``render()`` (float32 stereo ``(n, 2)``), kept in the ``.npy`` file ``cached`` and read from there the next time;
+    read-only."""
     if cached is not None and cached.is_file():
         try:
             data = np.load(cached, allow_pickle=False)
@@ -280,13 +279,25 @@ def _rendered(path: Path, key: str, cache_dir: Path | None) -> np.ndarray:
                 return data
         except (OSError, ValueError):
             pass  # a damaged cache file: render again
-    notes: list[str] = []
-    data = render_music_score(load_music_score(path), notes)
-    for note in notes:
-        log.warning("music: %s: %s", path.name, note)
+    data = render()
+    data.setflags(write=False)
     if cached is not None:
         _write_atomic(cached, lambda tmp: np.save(tmp, data, allow_pickle=False))
     return data
+
+
+@lru_cache(maxsize=4)
+def _rendered(path: Path, key: str, cache_dir: Path | None) -> np.ndarray:
+    from vidgen.studio import load_music_score, render_music_score
+
+    def render() -> np.ndarray:
+        notes: list[str] = []
+        data = render_music_score(load_music_score(path), notes)
+        for note in notes:
+            log.warning("music: %s: %s", path.name, note)
+        return data
+
+    return kept_audio(None if cache_dir is None else cache_dir / f"piece-{key}.npy", render)
 
 
 def piece_audio(path: Path, cache_dir: Path | None = None) -> tuple[np.ndarray, MusicScore]:

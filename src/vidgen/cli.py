@@ -533,7 +533,7 @@ def validate_warnings(project: Project) -> list[str]:
     character that lacks the parts they need, front views asked of SVG characters,
     a host speaking only in its own voice without one, lines that overlap a
     line of their own voice, dubbed voices that lose their kind or merge and
-    composed music without the ``music`` extra or the SoundFont, a cut that leaves out the scene of
+    a cut that leaves out the scene of
     the thumbnail, a Short that is not vertical or longer than its ``max_seconds``, a planned length outside
     ``length:`` or an MP3 it cannot be planned with, ``3d`` scenes without Playwright or its Chromium,
     ``.woff2`` files in the project's ``fonts/`` folder, which vidgen does not read,
@@ -549,7 +549,6 @@ def validate_warnings(project: Project) -> list[str]:
     from vidgen.fonts import font_warnings
     from vidgen.imagegen import imagegen_warnings
     from vidgen.inline_marks import mark_warnings
-    from vidgen.music import music_warnings
     from vidgen.music_pieces import piece_warnings
     from vidgen.narration_text import narration_text_warnings
     from vidgen.overlap import overlap_warnings, start_problems
@@ -595,7 +594,6 @@ def validate_warnings(project: Project) -> list[str]:
         + start_problems(project)[1]
         + word_anchor_warnings(project)
         + dub_warnings(project)
-        + music_warnings(project.config)
         + piece_warnings(project.config, project.root)
         + cut_warnings(project)
         + shorts_warnings(project)
@@ -2399,7 +2397,7 @@ def cmd_list_music(args: argparse.Namespace) -> CommandResult:
     root = None
     if args.project != "." or any((Path.cwd() / name).is_file() for name in CONFIG_NAMES):
         root = find_config_file(args.project).resolve().parent
-    from vidgen import composer, synth
+    from vidgen import composer
 
     preview_dir = Path(args.render_dir).resolve() if args.render_dir else None
     entries = music.music_entries(root, preview_dir, analyse=args.json)   # the text list needs no synthesis
@@ -2433,26 +2431,27 @@ def cmd_list_music(args: argparse.Namespace) -> CommandResult:
     if preview_dir is not None:
         print(f"previews: {preview_dir} (one loop of each bed as WAV)")
     print()
-    print(f"composed music (music: {{compose: {{mood: NAME, key, tempo, instruments, seed, bars}}}}; symusic: {synth.symusic_status()};")
-    print("without symusic the bed named below plays; `vidgen music preview --mood NAME` writes a WAV and a .mid):")
+    print("composed music (music: {compose: {mood: NAME, key, tempo, instruments, seed, bars}};")
+    print("`vidgen music preview --mood NAME` writes a WAV):")
     for m in composer.mood_entries():
-        print(f"{m['name']}  {m['family']}  {m['key']}, {m['tempo']:g} BPM, {m['meter']}, {m['bars']} bars ({m['loop_seconds']:.0f} s loop)  [bed: {m['fallback_bed']}]")
+        print(f"{m['name']}  {m['family']}  {m['key']}, {m['tempo']:g} BPM, {m['meter']}, {m['bars']} bars ({m['loop_seconds']:.0f} s loop)")
         print(f"    description: {m['description']}")
         print(f"    use: {m['use']}")
     print("instruments (instruments: {melody|chords|pad|bass|drums: NAME | none | {instrument, volume, pan, reverb}}):")
     for i in composer.instrument_entries():
         where = "drum kit" if i["drums"] else f"{i['low']}-{i['high']}"
-        print(f"    {i['name']} (GM {i['program']}, {where}): {i['description']}")
+        print(f"    {i['name']} ({where}): {i['description']}")
     return 0
 
 
 def cmd_music(args: argparse.Namespace) -> CommandResult:
     """``preview``: compose a piece (the project's first ``compose:`` cue, changed by the options)
-    and write it as ``<mood>-seed<N>.wav`` (one pass and the reverb's tail) and ``.mid``;
+    and write it as ``<mood>-seed<N>.wav`` (one pass and the reverb's tail), with symusic also
+    as ``.mid``;
     ``page``: write the Listen page."""
     import math
 
-    from vidgen import composer, loudness, soundfont, synth
+    from vidgen import composer, loudness, synth
     from vidgen.score import write_midi
     from vidgen.sfx import RATE, write_wav
 
@@ -2469,10 +2468,8 @@ def cmd_music(args: argparse.Namespace) -> CommandResult:
     if args.action == "plan":
         return _music_plan(args)
     settings: dict[str, Any] = {}
-    setting, root = None, Path.cwd()
     if args.project != "." or any((Path.cwd() / name).is_file() for name in CONFIG_NAMES):
         project = Project.load(args.project)
-        setting, root = project.config.soundfont, project.root
         found = next((c.compose for c in project.config.music_cues if c.compose is not None), None)
         if found is not None and args.mood in (None, found.mood):
             settings = {"mood": found.mood, "key": found.key, "tempo": found.tempo, "instruments": found.instrument_settings(), "seed": found.seed, "bars": found.bars}
@@ -2482,13 +2479,14 @@ def cmd_music(args: argparse.Namespace) -> CommandResult:
     if "mood" not in settings:
         raise VidgenError(f"music preview: give --mood NAME (moods: {', '.join(composer.MOODS)}) or a project with music: {{compose: ...}}")
     piece = composer.compose_piece(**settings)
-    synth.require_symusic()
-    audio = synth.render_score(piece.score, soundfont.resolve(setting, root))
+    audio = synth.render_score(piece.score)
     out = Path(args.out or ".").resolve()
     stem = f"{piece.mood.name}-seed{piece.seed}"
-    wav, mid = out / f"{stem}.wav", out / f"{stem}.mid"
+    wav = out / f"{stem}.wav"
+    mid = out / f"{stem}.mid" if synth.symusic_version() == synth.SYMUSIC_VERSION else None
     write_wav(wav, audio)
-    write_midi(piece.score, mid)
+    if mid is not None:
+        write_midi(piece.score, mid)
     peak = float(loudness.peak_envelope(audio.astype("float64")).max())
     if args.json:
         lufs = loudness.integrated_loudness(audio)
@@ -2500,7 +2498,7 @@ def cmd_music(args: argparse.Namespace) -> CommandResult:
         print(f"    bars {4 * k + 1:>3}-{4 * k + 4:<3} {phrase:<11} " + " | ".join(" ".join(c) for c in piece.chords[4 * k : 4 * k + 4]))
     print(f"loudness: {loudness.integrated_loudness(audio):.1f} LUFS integrated, true peak {20 * math.log10(max(peak, 1e-9)):.1f} dBTP, {len(audio) / RATE:.1f} s")
     print(f"wrote: {wav}")
-    print(f"wrote: {mid}")
+    print(f"wrote: {mid}" if mid is not None else f"no .mid file: symusic is {synth.symusic_status()}")
     return 0
 
 
@@ -2797,7 +2795,7 @@ def cmd_soundfont(args: argparse.Namespace) -> int:
         setting, root = project.config.soundfont, project.root
     if args.action == "fetch":
         if setting:
-            print(f"note: this project plays composed music with soundfont: {setting}; fetching the default one anyway")
+            print(f"note: this project names soundfont: {setting}; fetching the default one anyway")
         present = soundfont.default_path().is_file() and not args.force
         if not present:
             print(f"downloading {soundfont.NAME} ({soundfont.SIZE_BYTES / 1e6:.1f} MB) from {soundfont.URL}", flush=True)
@@ -2807,7 +2805,7 @@ def cmd_soundfont(args: argparse.Namespace) -> int:
     found = soundfont.info(setting, root)
     print(f"soundfont: {found.path} ({'soundfont: in video.yaml' if found.origin == 'project' else soundfont.NAME + ', the default'})")
     if not found.exists:
-        what = "file not found" if found.origin == "project" else "not downloaded yet: `vidgen soundfont fetch` (or the first composed render) downloads it"
+        what = "file not found" if found.origin == "project" else "not downloaded yet: `vidgen soundfont fetch` downloads it"
         print(f"    {what}")
     else:
         assert found.size_bytes is not None
@@ -3615,7 +3613,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--clean", action="store_true", help="remove old renders and exports of the studio's sessions (versions, notes and checks are kept) and exit")
     p.set_defaults(func=cmd_studio)
 
-    p = sub.add_parser("soundfont", help="the SoundFont composed music is played with: fetch downloads GeneralUser GS into vidgen's cache, info shows it")
+    p = sub.add_parser("soundfont", help="a bank of recorded instruments for other programs: fetch downloads the GeneralUser GS SoundFont into vidgen's cache, info shows it")
     p.add_argument("action", choices=["fetch", "info"], help="fetch: download it (once; checked against its SHA-256); info: path, size, hash, licence")
     project_arg(p)
     p.add_argument("--force", action="store_true", help="fetch: download it again even if the cached file is there")

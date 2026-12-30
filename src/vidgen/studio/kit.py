@@ -194,6 +194,8 @@ _KINDS: dict[str, dict[str, Hit]] = {
 HIT_NAMES = tuple(_ACOUSTIC)
 KIT_KINDS = tuple(_KINDS)
 _BY_KEY = {key: name for name, hit in _ACOUSTIC.items() for key in hit.keys}
+#: The settings that move some hits up or down in the kit (dB), and those hits.
+_LEVELS = {"kick": ("kick",), "cymbals": ("hat", "pedal_hat", "open_hat", "crash", "splash", "ride", "ride_bell")}
 #: How many ways a hit is played: no two in a row are the same samples.
 _TAKES = 6
 #: Seconds in which a closing hat stops an open one.
@@ -286,4 +288,5 @@ def kit_sound(s: Mapping[str, float], name: str, take: int = 0, stop: int | None
     if stop is not None and stop < len(sound):
         size = min(stop + int(_STOP * RATE), len(sound))
         sound = sound[:size] * (1 - raised_cosine(size, size - stop, stop))[:, None]
-    return sound * np.array(pan_gains(_ACOUSTIC[name].pan * s["width"]))
+    db = sum(s[setting] for setting, hits in _LEVELS.items() if name in hits)
+    return sound * (np.array(pan_gains(_ACOUSTIC[name].pan * s["width"])) * 10 ** (db / 20))

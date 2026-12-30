@@ -63,8 +63,8 @@ Videos made with schu-video-generator are listed in the gallery's [Videos on You
 - **17 synthesised music beds**: seamless loops from a calm pad to uplifting trance, mixed at
   −28 LUFS, the same music every time; `music: momentum` is all it takes. Three of them,
   `tidewater`, `skyline` and `time_of_flight`, are written in schu-video-generator's own score format.
-- **Music composed for your video** in 8 moods, played with real instruments (the GeneralUser GS
-  SoundFont). It follows the video: a mood per scene, scene changes on bar
+- **Music composed for your video** in 8 moods, played by the built-in synthesizer's
+  instruments. It follows the video: a mood per scene, scene changes on bar
   lines, swells on reveals, a closing cadence.
 - **Mixed like a finished video**: music cues per range of scenes, ducked under the narration only,
   the whole mix normalised to −16 LUFS with a true-peak limiter.
@@ -242,16 +242,10 @@ ffmpeg.) **Manim**: 0.19 or newer (tested with 0.19, 0.21 and 0.22).
    (`kokoro-v1_0.pth`, 327 MB, plus ~0.5 MB per voice) into `%USERPROFILE%\.cache\huggingface\hub`
    (set `HF_HOME` to move it). If `vidgen tts` says espeak-ng cannot be loaded, reinstall
    schu-video-generator. Japanese voices are not available.
-8. Optional, for composed music played with real instruments: the GeneralUser GS 2.0.3 SoundFont
-   (32.3 MB, free for commercial use) is downloaded on first use into
-   `%LOCALAPPDATA%\vidgen\soundfonts`; `vidgen soundfont fetch` downloads it now, and
-   `soundfont: PATH` in `video.yaml` uses your own `.sf2` / `.sf3` instead.
-   Suggested credit (not required): "Music rendered with the GeneralUser GS SoundFont
-   by S. Christian Collins (https://www.schristiancollins.com/generaluser)."
-9. Optional, only for `3d` and `web` scenes: the headless Chromium browser,
+8. Optional, only for `3d` and `web` scenes: the headless Chromium browser,
    `py -m playwright install chromium` (~150 MB, once).
-10. Optional, for `vidgen readback` with local speech to text: the first run downloads the Whisper
-    model from the Hugging Face Hub (~500 MB for `small`).
+9. Optional, for `vidgen readback` with local speech to text: the first run downloads the Whisper
+   model from the Hugging Face Hub (~500 MB for `small`).
 
 If PowerShell refuses to run `Activate.ps1`, run
 `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` once. To check a new release on Windows
@@ -287,17 +281,13 @@ export OPENROUTER_API_KEY=your_key            # imagegen.provider: openrouter an
 # 6. Optional: free local narration with Kokoro (voice.provider: kokoro); Python 3.10-3.12 only
 sudo apt install espeak-ng                    # only if vidgen tts says espeak-ng cannot be loaded
 
-# 7. Optional: composed music; the GeneralUser GS SoundFont (32.3 MB) goes to ~/.cache/vidgen
-vidgen soundfont fetch                        # or let the first composed render download it
-
-# 8. Optional: 3d and web scenes (headless Chromium through Playwright)
+# 7. Optional: 3d and web scenes (headless Chromium through Playwright)
 python -m playwright install chromium         # add --with-deps if Chromium's system libraries are missing
 ```
 
 Other distributions need the same pieces: Python 3.10–3.13 with venv, ffmpeg, and the Cairo and Pango development packages (Fedora:
 `sudo dnf install python3-devel ffmpeg-free cairo-devel pango-devel pkgconf-pkg-config gcc`). Each new
 terminal needs `source .venv/bin/activate` again before running `vidgen`.
-(macOS keeps the SoundFont in `~/Library/Caches/vidgen`).
 
 **Kokoro on Linux.** The `kokoro` package declares Python 3.10–3.12 (on 3.13 it is left out: use
 `python3.12 -m venv .venv`). PyPI's Linux PyTorch brings the CUDA libraries along, so the plain
@@ -362,8 +352,8 @@ narration.
 | `vidgen music plan SCORE.yaml\|NAME [--out DIR] [--force] [--max-scene S] [--min-scene S] [--style web\|space\|space-air] [--seed N] [--json]` | proposes a music video's scenes from a score file without playing it: a role per section (intro, verse, build, drop, climax, breakdown, outro), cuts on bar lines (long sections split on a phrase line where the material changes), drops, breaths and silent bars, a colour per scene and the tracks each scene follows (drums pulse the light, melodies leave glints, pads set the glow); `--out` writes and validates a draft project of `web` scenes with a starter page each, or with `--style space` of `space` scenes written in YAML alone (a world by the scene's colour, a camera move by its role, sunrise on a section start), with `--style space-air` scenes in the air and beside giant ships ([CONFIG](docs/CONFIG.md#a-music-video-from-a-score-vidgen-music-plan)) |
 | `vidgen music template [BED] [--out FILE.yaml] [--force] [--json]` | lists the built-in beds' score-file templates, or writes one: a close, commented re-creation of the bed to start a piece from ([CONFIG](docs/CONFIG.md#templates-of-the-built-in-beds-vidgen-music-template)) |
 | `vidgen studio [PROJECT] [--port N] [--no-browser] [--clean]` | a local music workstation in the browser (127.0.0.1 only): edit a built-in bed as a score, listen, check, A/B versions, variations, listening notes answered by an agent over MCP, export or save to `assets/music/`; `--clean` removes old renders ([CONFIG](docs/CONFIG.md#music-studio-vidgen-studio)) |
-| `vidgen music page [--out DIR] [--no-composed] [--json]` | writes the Listen page (default `docs/music`, [this repository's](docs/music/README.md)): a 15 s MP3 and a spectrogram of every bed, clips of all the sound effects and ambience beds, and two composed moods when symusic and the SoundFont are there |
-| `vidgen soundfont fetch\|info [PROJECT] [--force]` | the SoundFont composed music is played with: `fetch` downloads GeneralUser GS 2.0.3 into vidgen's cache (SHA-256 checked; `--force` again), `info` shows its path, size, hash, licence and the suggested credit (or the project's `soundfont:` file) |
+| `vidgen music page [--out DIR] [--no-composed] [--json]` | writes the Listen page (default `docs/music`, [this repository's](docs/music/README.md)): a 15 s MP3 and a spectrogram of every bed, clips of all the sound effects and ambience beds, and two composed moods |
+| `vidgen soundfont fetch\|info [PROJECT] [--force]` | a bank of recorded instruments for other programs (composed music does not need it): `fetch` downloads GeneralUser GS 2.0.3 into vidgen's cache (SHA-256 checked; `--force` again), `info` shows its path, size, hash, licence and the suggested credit (or the project's `soundfont:` file) |
 | `vidgen font fetch FAMILY [PROJECT] [--weight N ...] [--italic] [--force] [--json]` | puts a font of Google Fonts and its licence in the project's `fonts/` folder, for the whole video and its web pages: the regular and bold files, or the weights asked for ([CONFIG](docs/CONFIG.md#fonts)) |
 | `vidgen cache [info\|clear]` | vidgen's cache folder: `info` (the default) shows the baked maps of web pages (worlds' surfaces, skies, the ground's height maps; kept so a later page opens faster with the same pixels), their size and limit (`VIDGEN_BAKED_CACHE_MB`, `0` off) and the other folders in it; `clear` removes the baked maps and the ground heights kept for flights |
 | `vidgen schema [PROJECT] [--scene TYPE \| --all] [--json]` | JSON Schema of `video.yaml` (params checked per scene type, the project's extension types included), for editors and AI agents |
@@ -764,8 +754,7 @@ my_video/
   domain), sound effects and music beds may be used in your videos, including commercially. No
   attribution is required in a video (the OFL and ISC notices apply to redistributing the files
   themselves; Natural Earth asks for none, though "Made with Natural Earth" is appreciated).
-  So may composed music played with the default GeneralUser GS SoundFont (no attribution
-  required; suggested credit in step 12 of the Windows install). Details:
+  So may composed music. Details:
   [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
 ## Working on schu-video-generator

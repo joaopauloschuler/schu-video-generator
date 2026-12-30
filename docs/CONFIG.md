@@ -63,7 +63,7 @@ project folder. Contents: [top level](#top-level), [scenes and beats](#scenes-an
 | `overlays` | `[]` | lower thirds, a watermark, ... drawn over the scenes, see [overlays](#overlays) |
 | `sfx` | `{auto: false, gain: 0}` | sound effects of the whole video: automatic sounds for built-in animations, overall level; see [sound effects](#sound-effects-sfx) |
 | `music` | none | background music: a bed name (`calm`, `pulse`, `bright`, `cartoon`, `lullaby`, `discovery`, `breakthrough`, `enigma`, `momentum`, `lab`, `ascent`, `horizon`, `beacon`, `neon`, `tidewater`, `skyline`, `time_of_flight`), a project piece or a file, a cue `{source, volume, ...}`, or a list of cues with `from` / `to` scenes; see [background music](#background-music-music) |
-| `soundfont` | none (GeneralUser GS 2.0.3, downloaded once) | the SoundFont (`.sf2` / `.sf3`, relative to the project) composed music is played with; see [SoundFont](#soundfont-soundfont-vidgen-soundfont) |
+| `soundfont` | none | a SoundFont (`.sf2` / `.sf3`, relative to the project); it changes no sound: composed music plays with the Synthesizer; see [SoundFont](#soundfont-soundfont-vidgen-soundfont) |
 | `audio` | `{normalize: auto, target_lufs: -16, true_peak: -1.5}` | loudness of the final mix; see [loudness](#loudness-of-the-final-mix-audio) |
 | `transition` | none (cuts) | the default transition between scenes: `cut`, `crossfade`, `fade_color`, `push`, `wipe` or `{type, duration, color, direction, soft}`; see [transitions](#transitions-transition) |
 | `chapters` | `{metadata: true, youtube: true, intro: Intro}` | what the render writes about the chapters: MP4 chapter entries, the YouTube list `<output>_chapters.txt`, the chapter at 0:00; see [chapters in the outputs](#chapters-in-the-outputs-chapters-metadata) |
@@ -5278,15 +5278,9 @@ The [`lyrics`](#lyrics) overlay shows a song's words as they are sung, from an `
 
 ### Composed music (`compose`)
 
-Music written as notes for the video and played with real instruments (a SoundFont), in a mood:
-an original piece every time (never a known tune), the same piece for the same settings. It
-needs symusic (it comes with a plain install) and a
-[SoundFont](#soundfont-soundfont-vidgen-soundfont); without symusic, `vidgen validate` and
-`vidgen render` warn and the built-in bed named for the mood below plays (scenes' compose settings
-are then ignored), so a project still renders. `vidgen validate` also warns while the default
-SoundFont is not downloaded yet (the first render downloads it) and prints a `music:` line per cue
-(`compose: playful, composed for the video; scenes storm: mood`, or `compose: playful -> bed
-cartoon (no symusic)`).
+Music written as notes for the video and played by the [Synthesizer](#score-files-vidgen-music-render), in a mood:
+an original piece every time (never a known tune), the same piece for the same settings. `vidgen validate` prints a
+`music:` line per cue (`compose: playful, composed for the video; scenes storm: mood`).
 
 ```yaml
 music: {compose: playful}              # a mood with its defaults
@@ -5303,7 +5297,7 @@ music:
     instruments:
       melody: flute                    # a friendly instrument name (vidgen list-music)
       pad: none                        # leave a part out
-      drums: soft_drums                # add a part the mood has not
+      drums: brush_kit                 # add a part the mood has not
       bass: {volume: -2}               # {instrument, volume, pan, reverb}
   volume: -2                           # the cue's keys as for any source
 ```
@@ -5317,27 +5311,23 @@ music:
 | `seed` | `1` | an integer ≥ 0: the same settings and seed always give the same notes |
 | `bars` | none: the piece [follows the video](#music-that-follows-the-video) | 4 to 128, a multiple of 4: a piece of that length that loops (`vidgen music preview` without `--bars` uses the mood's 16; `playful` 24) |
 
-| mood | for | key, tempo | sounds like (defaults) | without the extra |
-|---|---|---|---|---|
-| `calm` | explainers | D major, 72, 4/4 | a slow legato piano tune over flowing harp arpeggios, a soft string pad and held cello roots; no drums | `calm` |
-| `focused` | explainers | A minor, 96, 4/4 | a sparse vibraphone tune, nylon-guitar arpeggios, a warm synth pad, electric bass in eighths, soft brushed drums | `pulse` |
-| `curious` | explainers | F major, 108, 4/4 | a staccato flute tune, harp chords on the off-beats, upright bass root–fifth, a cabasa shaker and claves; a raised fourth (II) and ♭VII for colour | `bright` |
-| `upbeat` | explainers | G major, 116, 4/4 | a syncopated marimba tune, strummed steel guitar, a quiet string pad, a syncopated electric bass, a pop drum beat | `bright` |
-| `playful` | cartoons | C major, 132, 4/4 | a hopping staccato clarinet tune, marimba chords on the off-beats, a tuba oom-pah, woodblocks answering each other | `cartoon` |
-| `sleepy` | cartoons | F major, 66, 3/4 | a celesta lullaby over harp arpeggios, a soft string pad, plucked bass on each bar's first beat; no drums | `lullaby` |
-| `tense` | cartoons | D minor, 104, 4/4 | a low, sparse clarinet over a staccato piano ostinato, tremolo strings, bowed double bass, a heartbeat bass drum and rising snare | `pulse` |
-| `triumphant` | cartoons | B♭ major, 112, 4/4 | a trumpet fanfare, brass chords on 1 and 3, a string pad, a tuba, a march on orchestral drums with cymbals at new sections | `bright` |
+| mood | for | key, tempo | sounds like (defaults) |
+|---|---|---|---|
+| `calm` | explainers | D major, 72, 4/4 | a slow legato piano tune over flowing harp arpeggios, a soft string pad and held cello roots; no drums |
+| `focused` | explainers | A minor, 96, 4/4 | a sparse vibraphone tune, nylon-guitar arpeggios, a warm synth pad, electric bass in eighths, soft brushed drums |
+| `curious` | explainers | F major, 108, 4/4 | a staccato flute tune, harp chords on the off-beats, upright bass root–fifth, a cabasa shaker and claves; a raised fourth (II) and ♭VII for colour |
+| `upbeat` | explainers | G major, 116, 4/4 | a syncopated marimba tune, strummed steel guitar, a quiet string pad, a syncopated electric bass, a pop drum beat |
+| `playful` | cartoons | C major, 132, 4/4 | a hopping staccato clarinet tune, marimba chords on the off-beats, a tuba oom-pah, woodblocks answering each other |
+| `sleepy` | cartoons | F major, 66, 3/4 | a celesta lullaby over harp arpeggios, a soft string pad, plucked bass on each bar's first beat; no drums |
+| `tense` | cartoons | D minor, 104, 4/4 | a low, sparse clarinet over a staccato piano ostinato, tremolo strings, bowed double bass, a heartbeat bass drum and rising snare |
+| `triumphant` | cartoons | B♭ major, 112, 4/4 | a trumpet fanfare, brass chords on 1 and 3, a string pad, a tuba, a march on orchestral drums with cymbals at new sections |
 
 `vidgen list-music` describes each mood precisely in words (instruments and ranges, patterns,
-chord progressions) and lists the instrument names: `piano`, `electric_piano`, `harpsichord`,
-`celesta`, `glockenspiel`, `music_box`, `vibraphone`, `marimba`, `accordion`, `guitar`,
-`steel_guitar`, `clean_guitar`, `bass`, `electric_bass`, `synth_bass`, `violin`, `viola`, `cello`,
-`contrabass`, `tremolo_strings`, `harp`, `strings`, `slow_strings`, `choir`, `trumpet`,
-`trombone`, `tuba`, `muted_trumpet`, `horn`, `brass`, `alto_sax`, `oboe`, `bassoon`, `clarinet`,
-`piccolo`, `flute`, `recorder`, `pan_flute`, `ocarina`, `warm_pad`, `kalimba`, `steel_drums`, and
-the drum kits `drums`, `room_drums`, `jazz_drums`, `soft_drums` (brushes), `orchestral_drums`.
-(Pizzicato strings and the xylophone are not offered: with GeneralUser GS, symusic 0.5.9 plays
-them as a 5 ms click.)
+chord progressions) and lists the instrument names with their ranges: every instrument of the Synthesizer that plays
+notes, and its drum kits `kit`, `jazz_kit`, `brush_kit` and `orchestral_kit` for `drums`. Each part plays with settings
+that suit its pattern (a shorter piano ring under a fast tune, a lighter kick in a march). Names of earlier versions
+still work: `piano` (`grand_piano`), `guitar`, `bass`, `violin`, `viola`, `cello`, `brass`, `warm_pad`, `drums`,
+`room_drums`, `jazz_drums`, `soft_drums`, `orchestral_drums`.
 
 **How a piece is made** (`vidgen/composer.py`). It is a series of 4-bar phrases in the form
 A A B A (longer pieces repeat it with a C contrast): a *question* phrase ends on the dominant
@@ -5346,8 +5336,7 @@ bar, so the piece loops without a seam (the reverb's tail is added onto its star
 takes one of the mood's progressions; the melody has a motif (rhythm cells and a shape) that comes
 back varied, chord tones on the strong beats, steps of the chord's scale between them, and never
 the same bar twice in a row. Chords, pad, bass and drums follow the mood's patterns; a drum fill
-ends each phrase. `vidgen music preview` writes a piece as WAV and MIDI to listen to or open in
-any notation program.
+ends each phrase. `vidgen music preview` writes a piece to listen to.
 
 ### Music that follows the video
 
@@ -5397,7 +5386,7 @@ scenes:
 - **The ending.** The last bar is the tonic chord held (the melody on the tonic, one last kick and
   cymbal), the bar before it holds V and slows down (each beat 6 % longer than the one before),
   and the last bar's beats last 1.3 beats. The cue's `fade_out` never starts before that chord.
-- **Stings.** A beat's `sting:` under composed music (and with the extra) is played by the
+- **Stings.** A beat's `sting:` under composed music is played by the
   music's own instruments, in its key and tempo (the scene's settings): `reveal` a pickup on the
   dominant then the tonic chord held with a cymbal, `comic` two tom hits and a cymbal with the
   bass and a short tonic chord, `sad` the melody falling three semitones onto the tonic. Each is
@@ -5410,9 +5399,9 @@ scenes:
 
 `vidgen music preview [PROJECT] [--mood M] [--seed S] [--bars N] [--key K] [--tempo T] [--out DIR]`
 composes the project's first `compose:` cue (the options change it; another `--mood` starts from
-that mood's defaults), or `--mood M` outside a project, renders it with the project's SoundFont and
-writes `DIR/<mood>-seed<S>.wav` (one pass plus the 3 s reverb tail, at −28 LUFS) and `.mid`
-(type 1, a track per part, section markers). It prints the key, tempo, parts, the chords of each
+that mood's defaults), or `--mood M` outside a project, renders it and
+writes `DIR/<mood>-seed<S>.wav` (one pass plus the 3 s reverb tail, at −28 LUFS) and, when symusic is installed, `.mid`
+(type 1, a track per part, section markers) for a notation program. It prints the key, tempo, parts, the chords of each
 phrase and the measured loudness and true peak. `--json`: see
 [below](#vidgen-music---json); MCP tool `music_preview` (its `out` defaults to `build/mcp/music`
 under the server's root).
@@ -5428,10 +5417,9 @@ brightest) and a spectrogram PNG of the clip (32 px per second, 120 px high, 40 
 scale); a "made with the score format" section with links to the score-file docs and a row for
 each author-made piece that became a bed (`time_of_flight`: how it was made, the example with its
 log, a link to the bed's clip — no second copy); clips that together play the built-in
-sound effects (96 kbps mono) and one of the ambience beds in turn (the page names the few that no clip plays); and, when symusic
-and the SoundFont are there (the page never downloads it), the first 15 s of the `curious` and
+sound effects (96 kbps mono) and one of the ambience beds in turn (the page names the few that no clip plays); and the first 15 s of the `curious` and
 `playful` moods. Every clip is made by schu-video-generator itself, so the page can be made again: the same
-schu-video-generator, FFmpeg (with libmp3lame), Pillow and symusic give byte-identical files. Takes about two
+schu-video-generator, FFmpeg (with libmp3lame) and Pillow give byte-identical files. Takes about two
 minutes (the beds take most of it). JSON: see [below](#vidgen-music---json).
 
 ### Score files (`vidgen music render`)
@@ -6300,21 +6288,17 @@ lists the project's [pieces](#project-pieces-score-files-in-a-video) (score file
 length, chords, sections, title, description) and `assets/music` files (length, measured loudness); `--render-dir` writes one
 loop of every bed as `DIR/<name>.wav`. Then the moods of [composed music](#composed-music-compose)
 (key, tempo, meter, length, each part's instrument and pattern, the melody's range and style, the
-chord progressions, the bed played without the extra) and every instrument name (General MIDI
-program, range, what it sounds like). JSON: see [below](#vidgen-list-music---json).
+chord progressions) and every instrument name (range, what it sounds like). JSON: see [below](#vidgen-list-music---json).
 
 ### SoundFont (`soundfont`, `vidgen soundfont`)
 
-Composed music (music written as notes and played with real instruments,
-[`compose:`](#composed-music-compose)) needs symusic and a SoundFont, a bank of
-recorded instruments:
+Composed music and score files play with the built-in Synthesizer and need neither: schu-video-generator can still
+download and check a SoundFont, a bank of recorded instruments, for other programs.
 
 - **symusic** 0.5.9 comes with a plain install (MIT, ~3 MB of wheels for Windows, macOS and
-  Linux; the exact version because 0.6.0 cannot render with a SoundFont). If it is missing,
-  `vidgen validate` and `vidgen render` warn and each `compose:` cue plays its mood's built-in
-  bed instead; `vidgen music preview` stops with an error saying to reinstall.
+  Linux). Only the `.mid` file of [`vidgen music preview`](#vidgen-music-preview) needs it.
 - **The SoundFont**: by default **GeneralUser GS 2.0.3** (32.3 MB, General MIDI instruments and
-  drum kits). schu-video-generator does not ship it: the first composed render (or `vidgen soundfont fetch`)
+  drum kits). schu-video-generator does not ship it: `vidgen soundfont fetch`
   downloads it from
   `https://raw.githubusercontent.com/mrbumpy409/GeneralUser-GS/main/GeneralUser-GS.sf2` into
   vidgen's cache folder, `soundfonts/GeneralUser-GS.sf2` under: `VIDGEN_CACHE_DIR` if set, else
@@ -6323,8 +6307,8 @@ recorded instruments:
   bytes, sha256 `9575028c7a1f589f5770fccc8cff2734566af40cd26ed836944e9a5152688cfe`) and only then
   moved into place; after that no network is needed. A file that does not match (the upstream
   file changed, or the cached copy was altered) is an error, never used.
-- **Your own SoundFont**: `soundfont: PATH` uses any SF2 or SF3 file instead (relative to the
-  project, or absolute), and nothing is downloaded. `vidgen validate` reports a missing file or one
+- **Your own SoundFont**: `soundfont: PATH` names any SF2 or SF3 file (relative to the
+  project, or absolute); it changes no sound. `vidgen validate` reports a missing file or one
   that is not a SoundFont. If the download fails (offline) or no longer matches, download a
   SoundFont yourself (GeneralUser GS: <https://www.schristiancollins.com/generaluser>) and set
   this key.
@@ -22439,7 +22423,7 @@ and the other variants are still checked (the human output does the same since S
 | `audio` | list | one per audio folder (the base config's, plus each variant with its own, see [variant audio](#narration-audio-elevenlabs)): `{variant, dir, ok, own, stale, missing, orphaned, beats}`; `ok`/`own`/`stale`/`missing` are counts, `orphaned` the paths of MP3s no beat uses, `beats` lists `{scene, beat, state, text_changed}` in video order with `state` `ok`, `own` ([your recording](#your-own-recordings-vidgen-narration-import); `text_changed`: of an older text), `stale` or `missing` |
 | `images` | list | the [generated pictures](#generated-images-imagegen-vidgen-imagegen) of the base config, plus each variant whose pictures differ (none without `generate:` params): `{variant, generated, missing, pictures}`, `pictures` listing each distinct request once as `{key, scenes, path, exists, prompt}` |
 | `pronunciation_defaults` | object \| null | beat id → the [built-in pronunciation](#built-in-pronunciation-lists) entries that change its spoken text (only such beats; `{}` when none) |
-| `music` | list | the base config's music cues: `{source, kind, plays, fitted, from, to, scenes}` — `source` the bed, project piece, file or `compose: <mood>`; `kind` `bed`, `score` (a project piece), `file` or `composed`; `plays` what will play (`composed`, `score`, `file`, or `bed <name>`: a bed, or a composed cue's bed without symusic); `fitted` composed for the video's timings; `scenes` scene id → the compose settings it changes (`["mood"]`...) |
+| `music` | list | the base config's music cues: `{source, kind, plays, fitted, from, to, scenes}` — `source` the bed, project piece, file or `compose: <mood>`; `kind` `bed`, `score` (a project piece), `file` or `composed`; `plays` what will play (`composed`, `score`, `file`, or `bed <name>`); `fitted` composed for the video's timings; `scenes` scene id → the compose settings it changes (`["mood"]`...) |
 
 `warnings` include the theme contrast warnings (`theme contrast: ...`, prefixed `[variant] `
 for a variant's own; they do not make `ok` false). When there are problems, `error` is
@@ -22558,9 +22542,9 @@ difference between two palette colours).
 | `count` | int | number of entries |
 | `music` | list | `{name, origin, description, use, tempo, key, chords, loop_seconds, duration, channels, loudness, preview}`: built-in beds (`origin` `builtin`; `description` what it sounds like, `use`, `tempo` BPM or `null` without a beat, `key`, `chords` in loop order, `loop_seconds`), the project's pieces (`origin` `score`, `name` what `source` takes, also `path`, `title`, `time`, `bars`, `loop`, `sections`, `problems` (the score file's `where: what` lines; empty when it reads); `loop_seconds` for a loop, `duration` for a one-pass piece; `loudness` −28, as played), then the project's files (`origin` `project`, `name` the path to use as `source`, `duration` s); `loudness` measured (LUFS); `preview` the WAV written with `--render-dir`, else `null` |
 | `previews` | str \| null | the `--render-dir` folder |
-| `moods` | list | composed music's moods: `{name, family, description, use, key, tempo, meter, bars, loop_seconds, instruments, fallback_bed}` (`family` `explainer` or `cartoon`; `instruments` part → instrument name; `fallback_bed` the bed played without the extra) |
-| `instruments` | list | `{name, program, drums, low, high, description}`: General MIDI program (a drum kit's number when `drums`), range as note names (`null` for drum kits) |
-| `symusic` | str | the installed symusic version, or how to install the extra |
+| `moods` | list | composed music's moods: `{name, family, description, use, key, tempo, meter, bars, loop_seconds, instruments}` (`family` `explainer` or `cartoon`; `instruments` part → instrument name) |
+| `instruments` | list | `{name, drums, low, high, description}`: `drums` for a drum kit, range as note names (`null` for drum kits) |
+| `symusic` | str | the installed symusic version (for MIDI files), or how to install it |
 
 ### `vidgen music --json`
 
@@ -22569,7 +22553,7 @@ difference between two palette colours).
 | key | type | |
 |---|---|---|
 | `action` | str | `preview` |
-| `wav`, `midi` | str | the files written |
+| `wav`, `midi` | str | the files written (`midi` `null` without symusic) |
 | `mood`, `family` | str | the mood and `explainer` / `cartoon` |
 | `seed`, `bars` | int | |
 | `key`, `meter` | str | e.g. `F major`, `3/4` |
@@ -22649,7 +22633,7 @@ difference between two palette colours).
 | `clips`, `spectrograms` | list | the MP3s and PNGs written (`media/`) |
 | `bytes` | int | the page and its media together |
 | `composed` | bool | whether the composed moods' clips were made |
-| `composed_note` | str \| null | why not (no symusic, no SoundFont, `--no-composed`) |
+| `composed_note` | str \| null | why not (`--no-composed`) |
 
 ### `vidgen schema --json`
 

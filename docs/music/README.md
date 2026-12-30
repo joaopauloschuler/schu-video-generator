@@ -4,7 +4,7 @@
 
 Every sound on this page was made by schu-video-generator from code. The music beds, sound effects and
 ambience are synthesised (no recordings, no samples); composed music is written note by note
-and played with the instruments of the GeneralUser GS SoundFont. Use them in your videos, also
+and played by the instruments of the built-in Synthesizer. Use them in your videos, also
 commercially; no attribution needed. GitHub cannot play audio inside a page: a **▶ listen**
 link opens the MP3 in GitHub's player (or downloads it).
 
@@ -102,7 +102,7 @@ Not in the clip: `crowd`; `vidgen.api.ambience_bed` gives its samples.
 ## Composed music
 
 `music: {compose: {mood: curious}}` writes original music for the
-video and plays it with real instruments: every scene change on a bar line, a mood per
+video and plays it with the built-in instruments: every scene change on a bar line, a mood per
 scene, swells on reveals and a closing cadence. Eight moods:
 
 | mood | for | key, tempo |
@@ -120,5 +120,5 @@ The first 15 s of a piece in two moods (default settings, `vidgen music preview 
 
 | mood | parts | spectrogram | clip |
 |---|---|---|---|
-| `curious` | melody: flute, chords: harp, bass: bass, drums: drums | <img src="media/composed-curious.png" width="300" alt="Spectrogram: curious"> | [▶ listen (15 s)](media/composed-curious.mp3) |
-| `playful` | melody: clarinet, chords: marimba, bass: tuba, drums: drums | <img src="media/composed-playful.png" width="300" alt="Spectrogram: playful"> | [▶ listen (15 s)](media/composed-playful.mp3) |
+| `curious` | melody: flute, chords: harp, bass: upright_bass, drums: kit | <img src="media/composed-curious.png" width="300" alt="Spectrogram: curious"> | [▶ listen (15 s)](media/composed-curious.mp3) |
+| `playful` | melody: clarinet, chords: marimba, bass: tuba, drums: kit | <img src="media/composed-playful.png" width="300" alt="Spectrogram: playful"> | [▶ listen (15 s)](media/composed-playful.mp3) |

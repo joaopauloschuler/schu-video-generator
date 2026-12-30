@@ -7,7 +7,7 @@ from __future__ import annotations
 import logging
 import math
 from collections import Counter
-from collections.abc import Iterable, Mapping
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import replace
 from numbers import Real
 from pathlib import Path
@@ -79,9 +79,7 @@ class SoundTrack:
         pitch's place, ``(at, length, "hat", 80)`` (or its General MIDI drum key, 42). Notes may overlap and come in any order.
         ``db`` is the whole part's loudness while it plays, in LUFS (its silences do not count). ``pan``, ``reverb``
         (``0.2``, or ``{"mix": 0.2, "size": 2.5}``) and ``settings`` are those of a score file's track."""
-        from vidgen.loudness import integrated_loudness
         from vidgen.studio.instruments import find_instrument
-        from vidgen.studio.render import render_placed_notes
 
         try:
             found = find_instrument(instrument)
@@ -99,23 +97,31 @@ class SoundTrack:
                                     f"the last at {max(late):g} s")
                 placed = [replace(note, length=min(note.length, size - note.start + RATE)) for note in placed if note.start < size]
             if placed:
-                self._parts[found.name] += 1
-                start, sound = render_placed_notes(found, placed, settings, pan, reverb, f"{found.name}{self._parts[found.name]}", warnings)
+                warnings += self.play_placed(found, placed, db, pan, reverb, settings)
         except VidgenError as error:
             raise VidgenError(f"SoundTrack.play: {error}") from None
         for warning in warnings:
             log.warning("SoundTrack.play: %s: %s", found.name, warning)
-        if not placed:
-            return
+
+    def play_placed(self, instrument: Instrument, placed: Sequence[PlacedNote], db: float, pan: float = 0.0, reverb: Any = None,
+                    settings: Mapping[str, Any] | None = None) -> list[str]:
+        """:meth:`play` for notes that are checked already, one or more; returns the warnings about them."""
+        from vidgen.loudness import integrated_loudness
+        from vidgen.studio.render import render_placed_notes
+
+        warnings: list[str] = []
+        self._parts[instrument.name] += 1
+        start, sound = render_placed_notes(instrument, placed, settings, pan, reverb, f"{instrument.name}{self._parts[instrument.name]}", warnings)
         if not self.loop:
             start, sound = max(start, 0), sound[max(-start, 0) : max(len(self.samples) - start, 0)]
         peak = float(np.abs(sound).max()) if len(sound) else 0.0
         if peak == 0:
-            return   # it all lies outside the track
+            return warnings   # it all lies outside the track
         sound = sound / peak   # so that no part is too quiet to be measured
         # with silence around it: a loudness is measured in windows of 400 ms, and a hit is shorter
         level = integrated_loudness(np.pad(sound, ((round(0.4 * RATE),) * 2, (0, 0))))
         _circular_add(self.samples, start, sound * 10 ** ((db - level) / 20))
+        return warnings
 
     def _note(self, note: tuple[Any, ...], k: int, instrument: Instrument) -> PlacedNote:
         """Note ``k`` of :meth:`play`, checked."""

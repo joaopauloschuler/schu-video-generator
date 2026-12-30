@@ -673,7 +673,5 @@ a timing table (step, wall time, GPU time).
 - The built-in fonts (SIL OFL), Lucide icons (ISC), Natural Earth map data, sound effects and
   music beds may be used in your videos, including commercially, with no attribution required
   in the video (Natural Earth asks for none; the OFL and ISC notices concern redistributing the
-  files themselves). So may composed music played with the default GeneralUser GS SoundFont (no
-  attribution required; a credit in the description is welcome: `vidgen soundfont info` prints
-  one); with your own `soundfont:` its licence applies.
+  files themselves). So may composed music.
 

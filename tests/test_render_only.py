@@ -18,7 +18,6 @@ from test_render import store_warnings
 from test_render_steps import Workers, workers  # noqa: F401 - a fixture
 from vidgen import extensions
 from vidgen.cli import main
-from vidgen.config import MusicCue
 from vidgen.errors import VidgenError
 from vidgen.next_command import render_command
 from vidgen.project import Project
@@ -165,8 +164,7 @@ def test_cues_play_over_the_scenes_shown(tmp_path: Path) -> None:
     assert [(cue.source, cue.from_, cue.to, cue.volume) for cue in shown] == [("calm", None, "b", 0.0), ("lab", "d", None, -3.0)]
 
 
-def test_music_composed_for_the_film_is_left_out(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture) -> None:
-    monkeypatch.setattr(only, "fallback_bed", lambda cue: None)   # as with the music extra
+def test_music_composed_for_the_film_is_left_out(tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:
     project = _project(tmp_path, [_scene(sid) for sid in "abc"], music=[{"compose": "calm", "to": "b"}, {"compose": {"mood": "calm", "bars": 8}, "from": "c"}])
     with caplog.at_level(logging.WARNING):
         excerpt = only.excerpt_project(project, ["b", "c"])
@@ -174,8 +172,6 @@ def test_music_composed_for_the_film_is_left_out(tmp_path: Path, monkeypatch: py
     assert caplog.messages == ["music: composed for the whole film, left out of this excerpt"]
     caplog.clear()
     assert len(only.excerpt_project(project, ["a", "b"]).config.music_cues) == 1 and not caplog.messages   # all of its scenes are shown
-    monkeypatch.setattr(only, "fallback_bed", lambda cue: "calm")
-    assert isinstance(only.excerpt_project(project, ["b"]).config.music_cues[0], MusicCue)
 
 
 def test_each_scene_has_the_theme_it_has_in_the_film(tmp_path: Path) -> None:

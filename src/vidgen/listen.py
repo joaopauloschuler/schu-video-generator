@@ -5,8 +5,8 @@ Every clip on it is made by schu-video-generator itself: a 15 s MP3 and a spectr
 (:data:`SCORE_PIECES`, Steps 189 and 192: how they were made, linking the bed's clip), rows of the
 built-in sound effects
 (:data:`vidgen.sfx.BUILTIN_SOUNDS`) and of the ambience beds, and composed music
-in two moods when the ``music`` extra and the SoundFont are there. Deterministic: the same schu-video-generator,
-ffmpeg (libmp3lame), Pillow and symusic give the same files, so regenerating changes nothing.
+in two moods. Deterministic: the same schu-video-generator,
+ffmpeg (libmp3lame) and Pillow give the same files, so regenerating changes nothing.
 """
 
 from __future__ import annotations
@@ -248,26 +248,13 @@ def ambience_clip() -> np.ndarray:
     return _gained(out, AMBIENCE_GAIN_DB)
 
 
-def composed_available() -> str:
-    """``""`` when composed clips can be made here (symusic and the cached default SoundFont,
-    never downloaded by this page), else why not."""
-    from vidgen import soundfont, synth
-    from vidgen.errors import REINSTALL
-
-    if synth.symusic_version() is None:
-        return f"symusic is not installed ({REINSTALL})"
-    if not soundfont.default_path().is_file():
-        return "the SoundFont is not downloaded (`vidgen soundfont fetch`)"
-    return ""
-
-
 def composed_clip(mood: str) -> tuple[np.ndarray, composer.Piece]:
     """``(n, 2)``: the first :data:`CLIP_SECONDS` of the mood's piece (default settings), faded,
-    raised; and the piece. Needs :func:`composed_available`."""
-    from vidgen import soundfont, synth
+    raised; and the piece."""
+    from vidgen import synth
 
     piece = composer.compose_piece(mood)
-    audio = synth.render_score(piece.score, soundfont.resolve(None, Path.cwd(), download=False))
+    audio = synth.render_score(piece.score)
     return _gained(faded(audio[: round(CLIP_SECONDS * RATE)], FADE_IN_SECONDS / 4, FADE_OUT_SECONDS), MUSIC_GAIN_DB), piece
 
 
@@ -447,7 +434,7 @@ def page_text(composed_pieces: Sequence[composer.Piece], composed_note: str) -> 
         "",
         "Every sound on this page was made by schu-video-generator from code. The music beds, sound effects and",
         "ambience are synthesised (no recordings, no samples); composed music is written note by note",
-        "and played with the instruments of the GeneralUser GS SoundFont. Use them in your videos, also",
+        "and played by the instruments of the built-in Synthesizer. Use them in your videos, also",
         "commercially; no attribution needed. GitHub cannot play audio inside a page: a **▶ listen**",
         "link opens the MP3 in GitHub's player (or downloads it).",
         "",
@@ -504,7 +491,7 @@ def page_text(composed_pieces: Sequence[composer.Piece], composed_note: str) -> 
         "## Composed music",
         "",
         "`music: {compose: {mood: curious}}` writes original music for the",
-        "video and plays it with real instruments: every scene change on a bar line, a mood per",
+        "video and plays it with the built-in instruments: every scene change on a bar line, a mood per",
         "scene, swells on reveals and a closing cadence. Eight moods:",
         "",
         "| mood | for | key, tempo |",
@@ -532,14 +519,14 @@ def page_text(composed_pieces: Sequence[composer.Piece], composed_note: str) -> 
 
 def make_listen_page(output: Path, composed: bool = True) -> ListenResult:
     """Write the Listen page and its clips and spectrograms into ``output`` (``media/`` beside the
-    page). ``composed``: also the composed moods' clips when :func:`composed_available`."""
+    page). ``composed``: also the composed moods' clips."""
     output.mkdir(parents=True, exist_ok=True)
     result = ListenResult(output=output, page=output / PAGE_NAME)
     clips: list[tuple[str, np.ndarray]] = [("bed-" + name, bed_clip(name)) for name in music.BUILTIN_BEDS]
     clips += [(row.name, sound_row_clip(row)) for row in SOUND_ROWS]
     clips.append(("ambience", ambience_clip()))
     pieces: list[composer.Piece] = []
-    result.composed_note = composed_available() if composed else "composed clips were turned off"
+    result.composed_note = "" if composed else "composed clips were turned off"
     if not result.composed_note:
         for mood in COMPOSED_MOODS:
             audio, piece = composed_clip(mood)

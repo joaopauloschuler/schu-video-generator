@@ -112,10 +112,10 @@ another setting of one that exists a line in `PRESETS`, a new effect goes in `st
 |---|---|---|---|
 | ease in and out | `smoothstep` | `cartoon/motion.py` | `smoothstep` in `plotcore/live.py`, `smoothstep` in `world/moves.py` |
 | a move through keys on a page | `track` | `data/web/modules/motion.js` | `keyframes` in `data/web/modules/music-time.js` (older films import it) |
-| play notes | `render_music_score` | `studio/render.py` | `render_score` in `synth.py` (only plays `compose:` music; add nothing to it) |
+| play notes | `render_music_score` | `studio/render.py` | `render_score` in `synth.py` (hands `compose:` music's parts to the same instruments) |
 | read a key or a chord | `parse_key`, `parse_chord` | `studio/theory.py` | `parse_key` in `composer.py`, `parse_chord` in `composer.py` (they call the first, and add what only `compose:` music needs: major or minor keys, each tone's scale degree) |
 | filter round a loop | `_circular_filtered` | `sfx.py` | `_circular` in `ambience.py` (also sets the RMS to 1) |
-| gains of the equal-power pan law | `pan_gains` | `sfx.py` | `pan_gains` in `staging.py`, `pan_gains` in `synth.py` |
+| gains of the equal-power pan law | `pan_gains` | `sfx.py` | `pan_gains` in `staging.py` |
 | add a sound round a loop | `_circular_add` | `music.py` | `_placed` in `ambience.py` |
 | "did you mean" in an error | `did_you_mean` | `plotcore/data.py` | `did_you_mean` in `cellworld/model.py`, `did_you_mean` in `videogen/__init__.py` (other wording) |
 | a file's SHA-256 | `file_sha256` | `soundfont.py` | `sha256_file` in `colab_transfer.py` |

@@ -321,8 +321,8 @@ scenes:
     beats: [{text: "A calm bed sits under the voice."}]
 ```
 
-**Composed music** (`music: {compose: MOOD}`) is written as notes for this video and played with
-real instruments: an original piece in a mood, the same piece for the same settings. Prefer it to
+**Composed music** (`music: {compose: MOOD}`) is written as notes for this video and played by
+the Synthesizer's instruments: an original piece in a mood, the same piece for the same settings. Prefer it to
 a bed when the music should follow the video. Moods for explainers: `calm` (piano and harp, no
 drums: serious topics, long narration), `focused` (vibraphone, guitar, brushes: tech, data,
 walkthroughs), `curious` (staccato flute, harp: science, "how does it work"), `upbeat` (marimba,
@@ -342,13 +342,8 @@ win). `vidgen list-music` describes each mood and instrument in words.
   before a short last line (≤ 8 words), whose closing chord then lands as the line ends.
   `music_pause: false` turns either off.
 - **Stings** (`sting: reveal | comic | sad`) are played by the music's own instruments, in its key.
-- **Without symusic.** symusic comes with a plain install; the first
-  render downloads the SoundFont (32 MB, once; `vidgen soundfont fetch` does it now). Without
-  symusic `vidgen validate` warns and the mood's built-in bed plays instead (`calm` → calm,
-  `focused` / `tense` → pulse, `curious` / `upbeat` / `triumphant` → bright, `playful` → cartoon,
-  `sleepy` → lullaby), so the video still renders. `vidgen music preview --mood M` writes a piece
-  as WAV and MIDI to listen to (MCP `music_preview`). Drafts and animatics play it too; storyboards
-  have no sound.
+- `vidgen music preview --mood M` writes a piece as a WAV to listen to (MCP `music_preview`).
+  Drafts and animatics play it too; storyboards have no sound.
 
 ```yaml
 music: {compose: playful, volume: -2}

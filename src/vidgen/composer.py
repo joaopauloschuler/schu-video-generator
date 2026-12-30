@@ -23,8 +23,9 @@ from typing import Any
 
 from vidgen.errors import VidgenError
 from vidgen.score import Note, Part, Score, Section, key_signature
-from vidgen.studio import theory
-from vidgen.studio.theory import Key, note_name, pitch_class
+from vidgen.studio import instruments as studio, theory
+from vidgen.studio.instruments import NICKNAMES, Instrument, find_instrument
+from vidgen.studio.theory import Key, note_name, note_number, pitch_class
 
 #: The parts a composed piece can have, in score order.
 ROLES: tuple[str, ...] = ("melody", "chords", "pad", "bass", "drums")
@@ -45,78 +46,56 @@ DEFAULT_SEED = 1
 # ----- instruments ---------------------------------------------------------------------------------
 
 
-@dataclass(frozen=True)
-class Instrument:
-    """A General MIDI instrument by a friendly name: ``program`` (a drum kit's number when
-    ``drums``), the range it plays well (MIDI keys) and what it sounds like."""
-
-    name: str
-    program: int
-    low: int
-    high: int
-    words: str
-    drums: bool = False
-
-
-def _kit(name: str, program: int, words: str) -> Instrument:
-    return Instrument(name, program, 0, 127, words, drums=True)
-
-
-#: Friendly instrument names (``instruments: {melody: flute}``) → General MIDI. Not offered:
-#: pizzicato strings (45) and xylophone (13), which symusic 0.5.9 plays as a 5 ms click with
-#: GeneralUser GS 2.0.3, and bright piano (1), which sounds the same as the piano there.
-INSTRUMENTS: dict[str, Instrument] = {
-    i.name: i
-    for i in (
-        Instrument("piano", 0, 21, 108, "acoustic grand piano: warm and clear, each note fading slowly"),
-        Instrument("electric_piano", 4, 28, 103, "electric piano: mellow, bell-like, smooth sustain"),
-        Instrument("harpsichord", 6, 29, 89, "harpsichord: plucked, thin, old-fashioned, no loud or soft"),
-        Instrument("celesta", 8, 60, 108, "celesta: small soft bells, sparkly and magical"),
-        Instrument("glockenspiel", 9, 72, 108, "glockenspiel: bright metal bars, high and ringing"),
-        Instrument("music_box", 10, 60, 96, "music box: tiny plucked metal tines, delicate"),
-        Instrument("vibraphone", 11, 53, 89, "vibraphone: soft mallets on metal bars, a warm ring with a slow shimmer"),
-        Instrument("marimba", 12, 45, 96, "marimba: soft mallets on wooden bars, round and short"),
-        Instrument("accordion", 21, 53, 89, "accordion: reedy, folk-like, held notes"),
-        Instrument("guitar", 24, 40, 83, "nylon-string acoustic guitar: soft, warm, plucked"),
-        Instrument("steel_guitar", 25, 40, 83, "steel-string acoustic guitar: brighter, for strumming"),
-        Instrument("clean_guitar", 27, 40, 86, "clean electric guitar: smooth and light"),
-        Instrument("bass", 32, 28, 60, "plucked upright bass: round, woody low notes"),
-        Instrument("electric_bass", 33, 28, 62, "electric bass played with the fingers: firm, smooth low notes"),
-        Instrument("synth_bass", 38, 24, 62, "synthesizer bass: electronic and punchy"),
-        Instrument("violin", 40, 55, 100, "solo violin: singing, expressive"),
-        Instrument("viola", 41, 48, 88, "solo viola: darker and warmer than a violin"),
-        Instrument("cello", 42, 36, 76, "solo cello: warm, deep, singing"),
-        Instrument("contrabass", 43, 28, 60, "bowed double bass: dark, low, held"),
-        Instrument("tremolo_strings", 44, 28, 100, "strings in tremolo: a nervous, shimmering hush (suspense)"),
-        Instrument("harp", 46, 24, 103, "concert harp: plucked, glassy, flowing"),
-        Instrument("strings", 48, 28, 100, "string section: full, smooth, held"),
-        Instrument("slow_strings", 49, 28, 100, "slow string section: very soft attack, gentle swells"),
-        Instrument("choir", 52, 48, 84, "choir singing 'aah': soft wordless voices"),
-        Instrument("trumpet", 56, 52, 84, "trumpet: bright, heroic brass"),
-        Instrument("trombone", 57, 40, 72, "trombone: broad, round brass, can be comic"),
-        Instrument("tuba", 58, 28, 58, "tuba: big, low, round brass (oom-pah)"),
-        Instrument("muted_trumpet", 59, 52, 82, "muted trumpet: nasal, soft and sly"),
-        Instrument("horn", 60, 41, 77, "French horn: warm, noble, soft-edged brass"),
-        Instrument("brass", 61, 40, 84, "brass section: bold chords"),
-        Instrument("alto_sax", 65, 49, 81, "alto saxophone: smooth, jazzy"),
-        Instrument("oboe", 68, 58, 91, "oboe: reedy, plaintive, pastoral"),
-        Instrument("bassoon", 70, 34, 75, "bassoon: low reedy woodwind, often comic"),
-        Instrument("clarinet", 71, 50, 91, "clarinet: smooth, woody and agile; playful or gentle"),
-        Instrument("piccolo", 72, 74, 108, "piccolo: very high, bright, chirpy"),
-        Instrument("flute", 73, 60, 96, "flute: airy, light, gentle"),
-        Instrument("recorder", 74, 60, 93, "recorder: simple, pure, childlike"),
-        Instrument("pan_flute", 75, 60, 96, "pan flute: breathy and airy"),
-        Instrument("ocarina", 79, 60, 91, "ocarina: round, pure, whistle-like"),
-        Instrument("warm_pad", 89, 36, 96, "warm synthesizer pad: soft, wide, held background"),
-        Instrument("kalimba", 108, 60, 91, "kalimba (thumb piano): soft plucked metal tines"),
-        Instrument("steel_drums", 114, 52, 88, "steel drums: bright, sunny, Caribbean"),
-        _kit("drums", 0, "standard drum kit: kick, snare, hi-hat, cymbals, woodblocks, shakers"),
-        _kit("room_drums", 8, "room drum kit: a slightly more natural, roomy standard kit"),
-        _kit("jazz_drums", 32, "jazz drum kit: lighter, softer kick and snare"),
-        _kit("soft_drums", 40, "brush kit: brushes on the snare, soft and gentle"),
-        _kit("orchestral_drums", 48, "orchestral percussion: concert bass drum, snare drum, cymbals"),
-    )
+#: Instrument names from before the Synthesizer played composed music, kept for the projects that have them; the other
+#: old names are its own. ``piano`` always meant a grand here; in a score file it is a simple synth note.
+OLD_NAMES: dict[str, str] = {
+    "piano": "grand_piano",
+    **{old: NICKNAMES[old][0] for old in ("guitar", "bass", "violin", "viola", "cello", "brass", "warm_pad",
+                                          "drums", "room_drums", "jazz_drums", "soft_drums", "orchestral_drums")},
 }
+#: The instruments a part can have, by name: the Synthesizer's (:data:`vidgen.studio.instruments.INSTRUMENTS`) that play
+#: notes, its drum kits, and :data:`OLD_NAMES`.
+INSTRUMENTS: dict[str, Instrument] = {
+    **{name: i for name, i in studio.INSTRUMENTS.items() if i.kind != "drum" or i.hits},
+    **{old: studio.INSTRUMENTS[name] for old, name in OLD_NAMES.items()},
+}
+#: How a composed part plays an instrument where the instrument's own settings do not suit it: the instruments, the
+#: role or the pattern (:data:`CHORD_PATTERNS`, :data:`BASS_PATTERNS`, :data:`DRUM_PATTERNS`) it plays, and the settings.
+_PLAYING: tuple[tuple[str, str, dict[str, float | str]], ...] = (
+    ("grand_piano", "melody", {"ring": 0.6}),
+    ("grand_piano", "arpeggio broken pad", {"ring": 1.2}),
+    ("grand_piano", "ostinato", {"brightness": 0.7}),
+    ("electric_piano", "chords pad", {"ring": 0.6}),
+    ("vibraphone", "chords pad", {"ring": 0.4}),
+    ("harp nylon_guitar", "oompah", {"ring": 0.6}),
+    ("steel_guitar", "strum", {"brightness": 0.75}),
+    ("electric_bass", "bass", {"tone": 1000.0}),
+    ("contrabass", "bass", {"brightness": 0.3}),
+    ("clarinet", "melody", {"brightness": 0.3}),
+    ("trumpet", "melody", {"brightness": 0.8}),
+    ("pad", "chords pad", {"tone": 4000.0, "air": 0.5}),
+    ("solo_violin solo_viola solo_cello contrabass", "sustain", {"attack": 0.15}),
+    ("tuba trombone", "root_fifth walking pulse pop", {"attack": 0.03}),
+    ("alto_sax oboe bassoon clarinet piccolo flute recorder pan_flute ocarina", "staccato", {"attack": 0.03}),
+    ("choir", "melody chords pad bass", {"vowel": "aah"}),
+    ("kit jazz_kit brush_kit orchestral_kit", "light", {"kick": -4.0, "cymbals": 6.0}),
+    ("kit jazz_kit brush_kit orchestral_kit", "pop", {"cymbals": 3.0}),
+    ("kit jazz_kit brush_kit orchestral_kit", "shaker", {"brightness": 0.35}),
+    ("kit jazz_kit brush_kit orchestral_kit", "march", {"kick": -5.0}),
+)
+
+
+def playing(instrument: Instrument, *words: str) -> dict[str, float | str]:
+    """The settings of ``instrument`` for a part that ``words`` describe: its role, its pattern, ``staccato``."""
+    return {k: v for names, when, settings in _PLAYING if instrument.name in names.split() and set(words) & set(when.split()) for k, v in settings.items()}
+
+
+def instrument_range(instrument: Instrument) -> tuple[int, int]:
+    """The lowest and highest key ``instrument`` is meant for; five octaves around its own when it has no written range."""
+    if instrument.range is not None:
+        return note_number(instrument.range[0]), note_number(instrument.range[1])
+    low = 12 * (instrument.octave or 3)
+    return low, low + 60
 
 
 # ----- keys and chords ------------------------------------------------------------------------------
@@ -248,7 +227,6 @@ class Mood:
     bass: str
     drums: str
     roles: Mapping[str, RoleDefault]
-    bed: str
     bass_low: int = 36
     chords_low: int = 55
 
@@ -359,8 +337,8 @@ MOODS: dict[str, Mood] = {
             melody_range=(69, 86), melody_words="a slow, singing tune in half and quarter notes, legato",
             cells=("2 2", "3 1", "1 1 2", "2 1 1", "1.5 .5 2"), half="3 r1", full="4", turn="2 r1 1",
             articulation=0.95, chords="arpeggio", bass="sustain", drums="brushes",
-            roles=_roles(melody=("piano", 0, 0.1, 0.3), chords=("harp", -4, -0.35, 0.3), pad=("slow_strings", -9, 0.3, 0.4), bass=("cello", -5, 0.0, 0.2)),
-            bed="calm", bass_low=38,
+            roles=_roles(melody=("grand_piano", 0, 0.1, 0.3), chords=("harp", -4, -0.35, 0.3), pad=("slow_strings", -9, 0.3, 0.4), bass=("solo_cello", -5, 0.0, 0.2)),
+            bass_low=38,
         ),
         Mood(
             "focused", "explainer", "focused and forward-moving, steady but not dramatic",
@@ -371,9 +349,9 @@ MOODS: dict[str, Mood] = {
             melody_range=(64, 81), melody_words="a sparse tune of quarter and half notes with a few eighths",
             cells=("1 1 2", "2 1 1", "1 .5 .5 2", "1.5 .5 1 1", "r1 1 1 1"), half="3 r1", full="3 r1", turn="2 r1 1",
             articulation=0.85, chords="arpeggio", bass="pulse", drums="light",
-            roles=_roles(melody=("vibraphone", 0, 0.15, 0.3), chords=("guitar", -4, -0.3, 0.2), pad=("warm_pad", -10, 0.25, 0.35),
-                         bass=("electric_bass", -5, 0.0, 0.1), drums=("soft_drums", -10, 0.0, 0.12)),
-            bed="pulse", bass_low=33,
+            roles=_roles(melody=("vibraphone", 0, 0.15, 0.3), chords=("nylon_guitar", -4, -0.3, 0.2), pad=("pad", -10, 0.25, 0.35),
+                         bass=("electric_bass", -5, 0.0, 0.1), drums=("brush_kit", -10, 0.0, 0.12)),
+            bass_low=33,
         ),
         Mood(
             "curious", "explainer", "curious and light, a little quirky, asking questions",
@@ -384,8 +362,7 @@ MOODS: dict[str, Mood] = {
             melody_range=(65, 84), melody_words="short, detached (staccato) notes in eighths and quarters with little rests",
             cells=(".5 .5 1 r1 1", "1 .5 .5 1 1", ".5 .5 .5 .5 2", "1 r.5 .5 2", "1 1 .5 .5 1"), half="2 r2", full="2 r2", turn="1 r1 .5 .5 1",
             articulation=0.6, chords="oompah", bass="root_fifth", drums="shaker",
-            roles=_roles(melody=("flute", 0, 0.15, 0.25), chords=("harp", -5, -0.3, 0.2), bass=("bass", -5, 0.0, 0.1), drums=("drums", -11, 0.0, 0.1)),
-            bed="bright",
+            roles=_roles(melody=("flute", 0, 0.15, 0.25), chords=("harp", -5, -0.3, 0.2), bass=("upright_bass", -5, 0.0, 0.1), drums=("kit", -11, 0.0, 0.1)),
         ),
         Mood(
             "upbeat", "explainer", "upbeat, optimistic and friendly",
@@ -397,8 +374,7 @@ MOODS: dict[str, Mood] = {
             cells=("1 .5 .5 1 1", ".5 .5 1 .5 .5 1", "1.5 .5 1.5 .5", "1 1 .5 .5 1", ".5 1 .5 2"), half="3 r1", full="2 r2", turn="2 r.5 .5 .5 .5",
             articulation=0.8, chords="strum", bass="pop", drums="pop",
             roles=_roles(melody=("marimba", 0, 0.1, 0.25), chords=("steel_guitar", -4, -0.35, 0.18), pad=("strings", -11, 0.3, 0.3),
-                         bass=("electric_bass", -4, 0.0, 0.08), drums=("drums", -6, 0.0, 0.1)),
-            bed="bright",
+                         bass=("electric_bass", -4, 0.0, 0.08), drums=("kit", -6, 0.0, 0.1)),
         ),
         Mood(
             "playful", "cartoon", "playful, bouncy and mischievous",
@@ -409,8 +385,8 @@ MOODS: dict[str, Mood] = {
             melody_range=(69, 88), melody_words="hopping staccato eighths and quarters with rests, little runs",
             cells=(".5 .5 .5 .5 1 1", "1 .5 .5 1 r1", ".5 .5 1 .5 .5 1", "1 1 .5 .5 r1", ".75 .25 .75 .25 2"), half="2 r2", full="1 r1 1 r1", turn="1 r1 .5 .5 .5 .5",
             articulation=0.55, chords="oompah", bass="root_fifth", drums="toybox",
-            roles=_roles(melody=("clarinet", 0, 0.2, 0.2), chords=("marimba", -5, -0.3, 0.2), bass=("tuba", -4, 0.0, 0.12), drums=("drums", -8, 0.0, 0.1)),
-            bed="cartoon", bass_low=34,
+            roles=_roles(melody=("clarinet", 0, 0.2, 0.2), chords=("marimba", -5, -0.3, 0.2), bass=("tuba", -4, 0.0, 0.12), drums=("kit", -8, 0.0, 0.1)),
+            bass_low=34,
         ),
         Mood(
             "sleepy", "cartoon", "sleepy, tender and dreamy, a waltz-time lullaby",
@@ -421,8 +397,7 @@ MOODS: dict[str, Mood] = {
             melody_range=(72, 86), melody_words="a gentle tune in quarter, dotted and half notes",
             cells=("2 1", "3", "1 1 1", "1.5 .5 1", "1 2"), half="3", full="3", turn="2 .5 .5",
             articulation=1.0, chords="arpeggio", bass="half", drums="brushes",
-            roles=_roles(melody=("celesta", 0, 0.15, 0.4), chords=("harp", -4, -0.3, 0.35), pad=("slow_strings", -9, 0.25, 0.45), bass=("bass", -7, 0.0, 0.2)),
-            bed="lullaby",
+            roles=_roles(melody=("celesta", 0, 0.15, 0.4), chords=("harp", -4, -0.3, 0.35), pad=("slow_strings", -9, 0.25, 0.45), bass=("upright_bass", -7, 0.0, 0.2)),
         ),
         Mood(
             "tense", "cartoon", "tense and suspenseful, sneaking and waiting",
@@ -433,9 +408,9 @@ MOODS: dict[str, Mood] = {
             melody_range=(62, 77), melody_words="a low, sparse tune of long notes and short sighs",
             cells=("2 2", "3 1", "1 1 2", "r1 3", "1.5 .5 2"), half="3 r1", full="3 r1", turn="2 r1 1",
             articulation=0.9, chords="ostinato", bass="half", drums="heartbeat",
-            roles=_roles(melody=("clarinet", 0, 0.15, 0.3), chords=("piano", -3, -0.25, 0.2), pad=("tremolo_strings", -8, 0.3, 0.35),
-                         bass=("contrabass", -5, 0.0, 0.15), drums=("orchestral_drums", -7, 0.0, 0.2)),
-            bed="pulse", bass_low=33, chords_low=48,
+            roles=_roles(melody=("clarinet", 0, 0.15, 0.3), chords=("grand_piano", -3, -0.25, 0.2), pad=("tremolo_strings", -8, 0.3, 0.35),
+                         bass=("contrabass", -5, 0.0, 0.15), drums=("orchestral_kit", -7, 0.0, 0.2)),
+            bass_low=33, chords_low=48,
         ),
         Mood(
             "triumphant", "cartoon", "triumphant and heroic, a bright fanfare",
@@ -446,9 +421,9 @@ MOODS: dict[str, Mood] = {
             melody_range=(65, 84), melody_words="a fanfare of dotted rhythms and held notes",
             cells=("1.5 .5 2", "1 .5 .5 1 1", ".75 .25 .75 .25 2", "1 1 2", "2 1.5 .5"), half="3 r1", full="3 r1", turn="2 r1 .5 .5",
             articulation=0.85, chords="block", bass="root_fifth", drums="march",
-            roles=_roles(melody=("trumpet", 0, 0.1, 0.3), chords=("brass", -4, -0.3, 0.3), pad=("strings", -8, 0.3, 0.35),
-                         bass=("tuba", -5, 0.0, 0.15), drums=("orchestral_drums", -6, 0.0, 0.25)),
-            bed="bright", bass_low=34,
+            roles=_roles(melody=("trumpet", 0, 0.1, 0.3), chords=("brass_section", -4, -0.3, 0.3), pad=("strings", -8, 0.3, 0.35),
+                         bass=("tuba", -5, 0.0, 0.15), drums=("orchestral_kit", -6, 0.0, 0.25)),
+            bass_low=34,
         ),
     )
 }
@@ -466,6 +441,13 @@ class Voice:
     volume: float
     pan: float
     reverb: float
+
+    def part(self, notes: Sequence[Note], mood: Mood) -> Part:
+        """The voice's part of a score in ``mood``: ``notes``, played as its pattern asks (:func:`playing`)."""
+        pattern = {"chords": mood.chords, "bass": mood.bass, "drums": mood.drums}.get(self.role, self.role)
+        touch = "staccato" if self.role == "melody" and mood.articulation < 0.7 else ""
+        settings = tuple(playing(self.instrument, self.role, pattern, touch).items())
+        return Part(self.role, tuple(notes), self.instrument.name, settings, self.volume, self.pan, self.reverb)
 
 
 def unknown_name(kind: str, name: str, known: Sequence[str]) -> str:
@@ -501,14 +483,18 @@ def resolve_voices(mood: Mood, instruments: Mapping[str, Any] | None = None) -> 
             continue
         name, extra = _instrument_choice(role, value)
         base = voices.get(role)
-        if name is not None and name not in INSTRUMENTS:
-            raise VidgenError(f"instruments.{role}: {unknown_name('instrument', name, list(INSTRUMENTS))} (vidgen list-music)")
         if name is None and base is None:
             raise VidgenError(f"instruments.{role}: mood '{mood.name}' has no {role} by default; name an instrument")
-        instrument = INSTRUMENTS[name] if name is not None else base.instrument  # type: ignore[union-attr]
-        if instrument.drums != (role == "drums"):
-            hint = "a drum kit (drums, soft_drums, ...)" if role == "drums" else "an instrument, not a drum kit"
-            raise VidgenError(f"instruments.{role}: {instrument.name} does not fit; {role} needs {hint}")
+        if name is None:
+            instrument = base.instrument  # type: ignore[union-attr]
+        else:
+            try:
+                instrument = INSTRUMENTS.get(name) or find_instrument(name)
+            except VidgenError as error:
+                raise VidgenError(f"instruments.{role}: {error}") from None
+        if (instrument.kind == "drum") != (role == "drums") or instrument.kind == "drum" and not instrument.hits:
+            hint = "a drum kit (kit, brush_kit, ...)" if role == "drums" else "an instrument that plays notes, not a drum"
+            raise VidgenError(f"instruments.{role}: {name} does not fit; {role} needs {hint}")
         if base is None:
             volume, pan, reverb = _ROLE_DEFAULTS[role]
             base = Voice(role, instrument, volume, pan, reverb)
@@ -839,11 +825,13 @@ def _fill(slots: list[_Slot], key: Key, low: int, high: int) -> None:
 
 def fit_range(low: int, high: int, instrument: Instrument) -> tuple[int, int]:
     """``low``-``high`` moved by octaves to lie best in the instrument's range, then clipped to it."""
+    lowest, highest = instrument_range(instrument)
+
     def overlap(shift: int) -> int:
-        return min(high + shift, instrument.high) - max(low + shift, instrument.low)
+        return min(high + shift, highest) - max(low + shift, lowest)
 
     shift = max(range(-36, 37, 12), key=lambda s: (overlap(s), -abs(s)))
-    return max(low + shift, instrument.low), min(high + shift, instrument.high)
+    return max(low + shift, lowest), min(high + shift, highest)
 
 
 def _voicing(chord: Chord, low: int, previous: tuple[int, ...] | None) -> tuple[int, ...]:
@@ -1085,13 +1073,11 @@ def compose_piece(
             notes = _drums(plan, DRUM_PATTERNS[found.drums], part_rng, meter)
         length = count * meter
         notes = [n if n.end <= length else Note(n.start, length - n.start, n.pitch, n.velocity) for n in notes if n.start < length]
-        parts.append(
-            Part(voice.role, tuple(notes), program=voice.instrument.program, drums=voice.instrument.drums, volume=voice.volume, pan=voice.pan, reverb=voice.reverb)
-        )
+        parts.append(voice.part(notes, found))
     sections = tuple(Section(f"{b.letter}{b.occurrence + 1} {b.role}", b.start) for b in plan if b.position == 0 or b.index == 0)
     score = Score(
         tempo=float(tempo or found.tempo), parts=tuple(parts), time_signature=(meter, 4), key=the_key.name,
-        sections=sections, length=float(count * meter), balance=True,
+        sections=sections, length=float(count * meter),
     )
     chords = tuple(tuple(s.chord.name for s in b.spans) for b in plan)
     phrases = tuple(f"{b.letter} {b.role}" for b in plan if b.position == 0)
@@ -1161,7 +1147,7 @@ def describe(mood: Mood) -> str:
 
 def mood_entries() -> list[dict[str, Any]]:
     """Every mood described for ``vidgen list-music``: ``{name, family, description, use, key,
-    tempo, meter, bars, loop_seconds, instruments, fallback_bed}``."""
+    tempo, meter, bars, loop_seconds, instruments}``."""
     return [
         {
             "name": mood.name,
@@ -1174,23 +1160,17 @@ def mood_entries() -> list[dict[str, Any]]:
             "bars": mood.bars,
             "loop_seconds": round(mood.bars * mood.meter * 60 / mood.tempo, 3),
             "instruments": {v.role: v.instrument.name for v in resolve_voices(mood)},
-            "fallback_bed": mood.bed,
         }
         for mood in MOODS.values()
     ]
 
 
 def instrument_entries() -> list[dict[str, Any]]:
-    """Every instrument name for ``vidgen list-music``: ``{name, program, drums, low, high,
-    description}`` (``low`` / ``high`` note names; ``None`` for drum kits)."""
-    return [
-        {
-            "name": i.name,
-            "program": i.program,
-            "drums": i.drums,
-            "low": None if i.drums else note_name(i.low),
-            "high": None if i.drums else note_name(i.high),
-            "description": i.words,
-        }
-        for i in INSTRUMENTS.values()
-    ]
+    """Every instrument name for ``vidgen list-music``: ``{name, drums, low, high, description}``
+    (``low`` / ``high`` note names; ``None`` for drum kits); :data:`OLD_NAMES` are left out."""
+    out = []
+    for name, i in INSTRUMENTS.items():
+        if name not in OLD_NAMES:
+            low, high = (None, None) if i.hits else map(note_name, instrument_range(i))
+            out.append({"name": name, "drums": bool(i.hits), "low": low, "high": high, "description": i.words})
+    return out

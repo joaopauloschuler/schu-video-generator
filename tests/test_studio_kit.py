@@ -84,6 +84,12 @@ def test_settings_change_what_they_say() -> None:
     assert loudness(left[:, :1]) > loudness(left[:, 1:]) + 1
 
 
+def test_the_kick_and_the_cymbals_have_a_level_of_their_own() -> None:
+    lighter = {**SETTINGS, "kick": -6, "cymbals": 6}
+    for name, gain in (("kick", 10 ** (-6 / 20)), ("hat", 10 ** (6 / 20)), ("crash", 10 ** (6 / 20)), ("snare", 1.0)):
+        assert np.allclose(kit_sound(lighter, name), gain * kit_sound(SETTINGS, name)), name
+
+
 def test_a_closed_hat_stops_the_open_one_also_round_a_loop() -> None:
     def rest(steps: str, **options: object) -> float:
         stem = render_track_stem(score(steps, **options), "drums")   # type: ignore[arg-type]

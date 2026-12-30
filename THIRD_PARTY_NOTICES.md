@@ -155,14 +155,14 @@ their own licences. Notably:
   conditions on the audio you generate with it. schu-video-generator's bundled list of its voice names and grades
   (`vidgen/data/kokoro/voices.json`) is facts read from the model's repository on the date it names.
 
-- **symusic** (composed music; https://github.com/Yikai-Liao/symusic),
+- **symusic** (MIDI files of composed music; https://github.com/Yikai-Liao/symusic),
   version 0.5.9: **MIT License**, © 2023 the symusic authors. Its SoundFont renderer is
   **Prestosynth** (https://github.com/lzqlzzq/prestosynth), compiled into symusic: **MIT
   License**, © 2024 the Prestosynth authors. symusic's wheels also bundle two command-line
   programs from the abcMIDI package, `abc2midi` and `midi2abc` (in `symusic/bin/`; their licence
   was not verified and is believed to be the GPL); schu-video-generator never runs them, and redistributing a
   bundled application that includes symusic's wheels should check their terms.
-- **GeneralUser GS 2.0.3** (the SoundFont composed music is played with by default), by
+- **GeneralUser GS 2.0.3** (a SoundFont `vidgen soundfont fetch` downloads), by
   S. Christian Collins (https://www.schristiancollins.com/generaluser), **GeneralUser GS License
   v2.0**: it may
   be used "without restriction for your own music creation, private or commercial", the samples
