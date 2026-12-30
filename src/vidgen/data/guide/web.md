@@ -1035,6 +1035,57 @@ shipped with vidgen …`. To use one anyway, copy that file from three.js 0.186.
 `three`, `examples/jsm/…`) into the project and import it by a relative path
 (`import {X} from "./lib/X.js"`); its `import … from "three"` keeps working.
 
+**Soft shapes joined into one skin: `vidgen/sculpt`.** For an animal, a figure, a fruit or a lump of clay, do not
+push spheres into each other (every seam shows): describe the shape and let `sculpt` make one mesh of it.
+
+```js
+// extensions/sculpted.js
+import * as THREE from "three";
+import {ball, rod, join, cut, mirror, sculpt} from "vidgen/sculpt";
+let renderer, scene, camera, body;
+export function load(ctx) {
+  renderer = new THREE.WebGLRenderer({canvas: ctx.canvas, antialias: true, alpha: true});
+  renderer.setSize(ctx.width, ctx.height, false);
+  scene = new THREE.Scene();
+  camera = new THREE.PerspectiveCamera(30, ctx.width / ctx.height, 0.1, 50);
+  camera.position.set(0, 1, 5);
+  camera.lookAt(0, 0.8, 0);
+  const trunk = join(0.15, ball([0, 0.6, 0], [0.5, 0.6, 0.4]), ball([0, 1.35, 0], 0.32));
+  const limbs = mirror(join(0.1, rod([0.35, 0.9, 0], [0.8, 0.6, 0.2], 0.12, 0.08), ball([0.3, 0.05, 0.1], [0.16, 0.12, 0.24])));
+  const shape = cut(0.05, join(0.12, trunk, limbs), ball([0, 1.28, 0.36], [0.12, 0.05, 0.1]));   // a mouth, cut out
+  const geometry = sculpt(shape, {box: [[-1, -0.2, -0.6], [1, 1.8, 0.6]], cell: 0.03});           // once, in load
+  const material = new THREE.MeshStandardMaterial({color: "#999", roughness: 0.8});
+  material.onBeforeCompile = (s) => {                      // your material, darker where the shape folds
+    s.vertexShader = s.vertexShader.replace("void main() {", "attribute float shade; varying float vShade;\nvoid main() { vShade = shade;");
+    s.fragmentShader = s.fragmentShader.replace("void main() {", "varying float vShade;\nvoid main() {")
+      .replace("#include <color_fragment>", "#include <color_fragment>\ndiffuseColor.rgb *= vShade;");
+  };
+  body = new THREE.Mesh(geometry, material);
+  const sun = new THREE.DirectionalLight(0xffffff, 2);
+  sun.position.set(2, 3, 4);
+  scene.add(body, sun, new THREE.HemisphereLight(0xffffff, 0x666666, 1.5));
+}
+export function frame(t) {
+  body.rotation.y = 0.5 * Math.sin(t);
+  renderer.render(scene, camera);
+}
+```
+
+- **Shapes**: `ball(center, radii)` (one radius or three), `rod(from, to, r0, r1)` (round ends), `block(center, half, round)`
+  (half its sizes, the radius of its edges), `ring(center, radius, thick)` (lies flat). Each is a function `(x, y, z)` → distance to
+  the surface, negative inside.
+- **Combining**: `join(soft, ...shapes)`, `cut(soft, shape, away)`, `both(soft, a, b)` (the overlap), `mirror(shape)` (the half at
+  x > 0 on both sides: draw an arm at x > 0), `place(shape, {at, turn})` (turned about the origin, then moved; `turn` in radians).
+  `soft` is how wide they melt into each other; 0 is a sharp edge, which looks ragged at the size of a cell: prefer twice `cell`.
+- **`sculpt(shape, {box, cell})`**: the shape must stay inside `box`; `cell` at most half the thinnest part, or that part gets
+  gaps. Options: `color: (x, y, z, normal) => [r, g, b]` (linear, for `vertexColors: true`), `attributes: {hair: (x, y, z) => number}`,
+  `folds`: how far `shade` looks for something in the way (default an eighth of the longest side of the box; 0: `shade` is 1 everywhere).
+  The geometry has `position`, `normal`, `shade` (1 open, 0 hidden) and `rest`, a copy of `position` that a texture can use after you bend the mesh.
+- **Your own bumps**: `(x, y, z) => body(x, y, z) + 0.02 * Math.sin(40 * x)` is a shape too. `sculpt` leaves out the blocks of the box that are
+  far from the surface; if a loose piece of a very uneven function is missing, add `skip: false` (about three times slower).
+- **Time**: ten parts at 7,000 vertices take 0.1 s, at 40,000 0.4 s, at 80,000 1 s; half the `cell` is four times the vertices. Build it in
+  `load`, never in `frame`; move, turn and scale the mesh there. An arm that swings is a mesh of its own.
+
 **Finishing three.js scenes: `vidgen/three-finish`.** A look like a film's — depth of field, motion
 blur, bloom on the highlights, a tone curve, a colour grade, vignette, grain, smoothed edges —
 comes ready-made with vidgen, as a module you import by name. It draws your scene into linear

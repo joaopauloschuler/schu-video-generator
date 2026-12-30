@@ -9496,6 +9496,26 @@ has it in its cache key.
 | `joint(root, target, upper, lower, side=1)` → `{mid, end}` | a limb of two parts, `upper` and `lower` long, from `root` towards `target` (lists of 2 or 3 numbers, as are the results): `mid` is the elbow or knee, `end` the point reached. Too far: straight towards the target; too near (closer than the lengths' difference): folded; on the root: along +x. `side` with 2 numbers (y down): 1 puts `mid` to the right of the line from root to target as you look along it, -1 to the left. With 3 numbers `side` is required: the direction `[x, y, z]` `mid` points towards (along the limb: a fixed direction across it, and `mid` flips over as the limb swings through `side`). A length of 0 or less, points of unequal size or a number that is not finite is an `Error` |
 | `clamp(x, a=0, b=1)`, `mix(a, b, u)`, `rng(seed)`, `hash(i, k=0)` | those of `vidgen/music-time` (below) |
 
+**Soft shapes in one skin: `vidgen/sculpt`.** Imported by name (`data/web/modules/sculpt.js`; it imports `three`). No config
+key; only a page that imports it has it in its cache key. Example and advice: `vidgen guide web`.
+
+| name | what it is |
+|---|---|
+| `ball(center, radii)` | a ball, or an egg with `[rx, ry, rz]` |
+| `rod(from, to, r0, r1=r0)` | a rod with round ends, radius `r0` at `from` and `r1` at `to`, straight between |
+| `block(center, half, round=0)` | a box: half its sizes, the radius of its edges (at most the smallest half) |
+| `ring(center, radius, thick)` | a ring round the y axis: `radius` to the middle of the roll, `thick` the roll's radius |
+| `join(soft, …shapes)`, `cut(soft, shape, away)`, `both(soft, a, b)` | all in one, one without the other, only the overlap; `soft` is the difference in distance below which two surfaces melt (0: a sharp edge) |
+| `mirror(shape)` | the half at x > 0, on both sides of x = 0 |
+| `place(shape, {at, turn})` | turned about the origin (`turn`: radians about x, y, z, as an `Object3D`'s rotation), then moved to `at` |
+| `sculpt(shape, {box, cell, color, attributes, folds, skip=true})` → `BufferGeometry` | `box` is `[[x, y, z], [x, y, z]]`, low corner first; `cell` the size of a grid cell. Indexed, closed (every edge between two triangles), faces outward, the same arrays for the same input. Attributes `position`, `normal`, `rest` (a copy of `position`), `shade` (0 hidden to 1 open), `color` if `color(x, y, z, normal)` → `[r, g, b]` is given, and one number per vertex for each of `attributes: {name: (x, y, z) => number}`. `folds` is the reach of `shade` (default: the box's longest side / 8; 0: all 1, no work). `skip: false` measures the whole grid |
+
+A shape is any function `(x, y, z)` → distance, negative inside. Blocks of 4³ cells that the surface cannot reach are not measured: for the
+shapes above that is exact; for a function of your own it is an estimate from its values at the blocks' middles, and the surface is
+followed into every block it enters, so its mesh is closed and only a separate piece can be missed. Errors (`vidgen/sculpt: …`): the shape
+reaches a side of the box (named), nothing inside the box, more than 20 million cells (with a `cell` that fits), a distance, colour or attribute that is not a
+number, and arguments that do not fit.
+
 **Building blocks for music videos: `vidgen/music-time` and `vidgen/three-kit`** (Step 358). Two more of vidgen's own ES modules (MIT; `data/web/modules/music-time.js` and
 `three-kit.js`, served as `/__vidgen__/modules/<file>`), imported by name like
 `vidgen/three-finish`. `vidgen/music-time` is plain JavaScript (no three.js, no DOM);
