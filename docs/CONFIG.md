@@ -5325,7 +5325,7 @@ music:
 `vidgen list-music` describes each mood precisely in words (instruments and ranges, patterns,
 chord progressions) and lists the instrument names with their ranges: every instrument of the Synthesizer that plays
 notes, and its drum kits `kit`, `jazz_kit`, `brush_kit` and `orchestral_kit` for `drums`. Each part plays with settings
-that suit its pattern (a shorter piano ring under a fast tune, a lighter kick in a march). Names of earlier versions
+that suit its pattern (a shorter piano ring under a fast tune, a clearer hi-hat in a pop beat). Names of earlier versions
 still work: `piano` (`grand_piano`), `guitar`, `bass`, `violin`, `viola`, `cello`, `brass`, `warm_pad`, `drums`,
 `room_drums`, `jazz_drums`, `soft_drums`, `orchestral_drums`.
 

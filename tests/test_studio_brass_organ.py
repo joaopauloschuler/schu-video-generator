@@ -208,7 +208,7 @@ def test_a_note_depends_on_its_seed_pitch_and_settings_only(name: str) -> None:
     assert make is not None
     short = make(A3, 4800, s, "x")
     assert make(A3, 4800, dict(s), "x") is short and not short.flags.writeable  # a short note is made once
-    assert make(A3, 3 * RATE, s, "x") is not make(A3, 3 * RATE, s, "x")
+    assert make(A3, 3 * RATE, s, "x") is make(A3, 3 * RATE, s, "x")  # and the last long one
 
 
 # ----- in a score ----------------------------------------------------------------------------------

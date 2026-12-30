@@ -21,8 +21,9 @@ HIGHEST_PARTIAL = 16000.0
 _SAMPLES_PER_CYCLE = 128
 
 
-#: Notes up to this many samples are remembered (the last 48: under 70 MB of stereo notes).
-_REMEMBERED_SAMPLES = 2 * RATE
+#: Notes up to this many samples are remembered (the last 48: under 70 MB of stereo notes); of longer ones, up to the second
+#: number, only the last (16 MB).
+_REMEMBERED_SAMPLES, _LAST_SAMPLES = 2 * RATE, 20 * RATE
 
 #: The further notes of a slurred phrase: per note its start in samples from
 #: the phrase's start, its pitch in semitones above the first note and its glide in samples; a
@@ -38,19 +39,20 @@ NoteMaker = Callable[..., np.ndarray]
 
 def remembered(make: NoteMaker) -> NoteMaker:
     """``make`` (``(Hz, samples, settings, seed) -> note``; one that can slur also takes a
-    :data:`Phrase`) remembering its last short notes: an ostinato repeats a few notes hundreds
-    of times. The notes it returns are read-only."""
+    :data:`Phrase`) remembering its last short notes, for an ostinato repeats a few notes hundreds
+    of times, and its last long one. The notes it remembers are read-only."""
 
-    @lru_cache(maxsize=48)
-    def kept(freq: float, n: int, settings: tuple[tuple[str, float], ...], seed: str, phrase: Phrase) -> np.ndarray:
+    def made(freq: float, n: int, settings: tuple[tuple[str, float], ...], seed: str, phrase: Phrase) -> np.ndarray:
         note = make(freq, n, dict(settings), seed, phrase) if phrase else make(freq, n, dict(settings), seed)
         note.setflags(write=False)
         return note
 
+    short, last = lru_cache(maxsize=48)(made), lru_cache(maxsize=1)(made)
+
     def note(freq: float, n: int, s: Mapping[str, float], seed: str, phrase: Phrase = ()) -> np.ndarray:
-        if n > _REMEMBERED_SAMPLES:
+        if n > _LAST_SAMPLES:
             return make(freq, n, s, seed, phrase) if phrase else make(freq, n, s, seed)
-        return kept(freq, n, tuple(sorted(s.items())), seed, phrase)
+        return (short if n <= _REMEMBERED_SAMPLES else last)(freq, n, tuple(sorted(s.items())), seed, phrase)
 
     return note
 

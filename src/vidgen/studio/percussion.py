@@ -106,13 +106,11 @@ def _contact(head: Head, mallet: float) -> float:
     return low * (high / low) ** float(np.clip(mallet, 0.0, 1.0))
 
 
-def _dying(n: int, seconds: float, first: int | None = None) -> np.ndarray:
-    """A decay by 60 dB in ``seconds``, faded to nothing over its last tenth (``n`` samples), or its ``first`` samples."""
-    made = n if first is None else first
-    fall = np.exp(-math.log(1000.0) * np.arange(made) / (seconds * RATE))
+def _dying(n: int, seconds: float) -> np.ndarray:
+    """A decay by 60 dB in ``seconds``, faded to nothing over the last tenth of its ``n`` samples."""
+    fall = np.exp(-math.log(1000.0) * np.arange(n) / (seconds * RATE))
     tail = max(n // 10, 1)
-    if made > n - tail:
-        fall[n - tail :] *= np.linspace(1.0, 0.0, tail)[: made - n + tail]
+    fall[n - tail :] *= np.linspace(1.0, 0.0, tail)
     return fall
 
 

@@ -424,8 +424,8 @@ music: {source: bright, volume: -2}   # calm, cinematic scenes
   sounds thin.
 - `volume: -2` sits well under the voice, and schu-video-generator ducks the bed by 12 dB while the voice
   speaks. Every bed loops without a seam, so it fits a video of any length.
-- Prefer the beds to composed music (`music: {compose: <mood>}`): on narrated Shorts the beds
-  sounded clearly better. Beds need no SoundFont and no music credit.
+- Composed music (`music: {compose: <mood>}`) follows the video's scenes and ends with it; a bed repeats. Listen to
+  one before you choose it: `vidgen music preview --mood <mood>`. Neither needs a music credit.
 - The final mix is normalised to **−16 LUFS** integrated with a **true peak ≤ −1 dBTP** (schu-video-generator's
   defaults: `audio: {target_lufs: -16, true_peak: -1.5}`). The example Short with `pulse`:
   −16.0 LUFS, true peak −1.9 dBTP. `vidgen render` prints these numbers.

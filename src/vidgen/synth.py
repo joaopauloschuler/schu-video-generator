@@ -30,7 +30,7 @@ TAIL_SECONDS = 3.0
 _FADE_SECONDS = 1.0
 #: The room all parts play in; a part's ``reverb`` is its ``mix``.
 _ROOM = {"size": 1.6, "tone": 5000.0, "predelay": 0.012}
-#: Integrated loudness (LUFS) of a part at volume 0, before the whole is set to the music level.
+#: Integrated loudness (LUFS) of the part with the highest volume, before the whole is set to the music level.
 _PART_LEVEL = -28.0
 
 
@@ -57,11 +57,10 @@ def require_symusic() -> Any:
     missing or another version than :data:`SYMUSIC_VERSION` is installed."""
     version = symusic_version()
     if version is None:
-        raise VidgenError(f"composed music needs symusic: {incomplete_install(f'symusic {SYMUSIC_VERSION}')}")
+        raise VidgenError(f"a MIDI file needs symusic: {incomplete_install(f'symusic {SYMUSIC_VERSION}')}")
     if version != SYMUSIC_VERSION:
         raise VidgenError(
-            f"composed music needs symusic {SYMUSIC_VERSION}, and {version} is installed "
-            f"(0.6.0 cannot render with a SoundFont): {REINSTALL}"
+            f"a MIDI file needs symusic {SYMUSIC_VERSION}, and {version} is installed: {REINSTALL}"
         )
     import symusic
 
@@ -97,10 +96,11 @@ def _mixed(score: Score) -> np.ndarray:
     from vidgen.studio.instruments import find_instrument
 
     track = SoundTrack(score.length_seconds + TAIL_SECONDS)
+    loudest = max(part.volume for part in score.parts if part.notes)
     for part in score.parts:
         if part.notes:
             reverb = {"mix": part.reverb, **_ROOM} if part.reverb else None
-            track.play_placed(find_instrument(part.instrument), _placed(score, part), _PART_LEVEL + part.volume, part.pan, reverb, dict(part.settings))
+            track.play_placed(find_instrument(part.instrument), _placed(score, part), _PART_LEVEL + part.volume - loudest, part.pan, reverb, dict(part.settings))
     if not track.samples.any():
         raise VidgenError("score: the rendered music is silent (are its notes too low or too high to be heard?)")
     fade = round(_FADE_SECONDS * RATE)

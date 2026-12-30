@@ -1123,7 +1123,7 @@ remaining rendering tests. No test needs network or keys.
   measured loudness and `vidgen list-music` describes the beds in words ([reference](docs/CONFIG.md#background-music-music)).
   `music: {compose: {mood: calm}}` composes original music in one of eight
   moods (calm, focused, curious, upbeat for explainers; playful, sleepy, tense, triumphant for
-  cartoons), played with real instruments ([reference](docs/CONFIG.md#composed-music-compose)):
+  cartoons), played by the built-in synthesizer's instruments ([reference](docs/CONFIG.md#composed-music-compose)):
   composed for the video's timings, every scene change on a bar line, a mood per scene
   (`music: {mood: tense}`), swells on reveals, a pause before a punchline and a closing cadence
   ([follows the video](docs/CONFIG.md#music-that-follows-the-video)).

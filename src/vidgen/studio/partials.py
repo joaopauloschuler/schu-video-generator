@@ -17,7 +17,7 @@ import numpy as np
 
 from vidgen.sfx import RATE, loudness
 from vidgen.studio.additive import HIGHEST_PARTIAL, harmonic_count, raised_cosine, seeded
-from vidgen.studio.percussion import _DAMP, _cut, _dying, noise_bands
+from vidgen.studio.percussion import _DAMP, _cut, noise_bands
 
 #: Partials fade out over this many Hz under :data:`~vidgen.studio.additive.HIGHEST_PARTIAL`, so a line that climbs loses them one by one, not with a step.
 _FADE_HZ = 3000.0
@@ -96,14 +96,18 @@ def _harmonics(points: Sequence[Part], freq: float, stiffness: float) -> list[Pa
 
 
 def _ringing(hz: float, seconds: float, longest: float = math.inf) -> np.ndarray:
-    """``sin(2 pi hz t)`` falling by 60 dB in ``seconds``, that long (or its first ``longest`` seconds). A block of the wave
-    turned and shrunk once per block: a few multiplications a sample."""
+    """``sin(2 pi hz t)`` falling by 60 dB in ``seconds`` and fading out over their last tenth, that long (or its first
+    ``longest`` seconds). A block of the wave turned and shrunk once per block: a few multiplications a sample."""
     whole = max(int(seconds * RATE), 1)
     n = int(min(whole, longest * RATE))
-    step = complex(0.0, 2 * math.pi * hz / RATE)
+    step = complex(-math.log(1000.0) / (seconds * RATE), 2 * math.pi * hz / RATE)
     wave = np.exp(step * np.arange(_BLOCK))
     turn = np.exp(step * _BLOCK * np.arange(-(-n // _BLOCK)))[:, None]
-    return (turn.real * wave.imag + turn.imag * wave.real).ravel()[:n] * _dying(whole, seconds, n)
+    tone = (turn.real * wave.imag + turn.imag * wave.real).ravel()[:n]
+    tail = max(whole // 10, 1)
+    if n > whole - tail:
+        tone[whole - tail :] *= np.linspace(1.0, 0.0, tail)[: n - whole + tail]
+    return tone
 
 
 def table_note(freq: float, partials: Sequence[Part], noise: Sequence[Part], rise: float, bloom: float, rng: np.random.Generator, tilt: float = 0.0, decay: float = 1.0,

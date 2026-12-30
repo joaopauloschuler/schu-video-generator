@@ -209,6 +209,19 @@ def test_a_score_nobody_would_hear_is_an_error(monkeypatch: pytest.MonkeyPatch) 
         synth.render_score(_score())
 
 
+def test_parts_turned_down_together_play_as_loud(monkeypatch: pytest.MonkeyPatch) -> None:
+    levels: list[float] = []
+
+    def play(self: SoundTrack, instrument: Any, placed: Any, db: float, *args: Any) -> list[str]:
+        levels.append(db)
+        self.samples[:RATE] = 0.1 * _tone(1.0, 440.0)
+        return []
+
+    monkeypatch.setattr(SoundTrack, "play_placed", play)
+    synth.render_score(Score(tempo=120, parts=[Part(name, [Note(0, 1, 60)], volume=db) for name, db in (("a", -60), ("b", -54))]))
+    assert levels == [-34.0, -28.0]   # a volume is a part's place among the others: none sinks below what can be measured
+
+
 def test_render_key_follows_the_score_and_the_renderer(monkeypatch: pytest.MonkeyPatch) -> None:
     key = synth.render_key(_score())
     assert key == synth.render_key(_score()) != synth.render_key(_score(tempo=100))
