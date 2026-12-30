@@ -27,19 +27,23 @@ export function contraPerformance({
   // Only hot, dense air can exceed nominal rating.
   const supply = kw => ambientKW + Math.min(Math.max(0,intakeKW - ambientKW),Math.max(0,recoveredKW + externalKW + kw));
   const availableKW = supply(reserveKW);
-  // Work in supported mass so hover and relief stay precise even in very weak fields.
-  let request = field;
-  if (field === 'hover') {
-    const fraction = gravity > 0 ? (gravity - centripetalMS2 - .8 * climbMS) / gravity : 0;
-    request = availableKW ? massKg * fraction / (availableKW * SUPPORTED_KG_PER_KW) : 0;
-  }
-  const level = Math.min(1,Math.max(0,request));
   // Keep the target steady as the reserve empties so a partial setting
   // cannot cycle between charging and discharging.
   const targetKW = supply(reserveRatingKW);
-  const heatDrawKW = Math.min(availableKW,(field==='hover' ? availableKW : targetKW) * level);
+  let level, requestedKW;
+  if (field === 'hover') {
+    // Work in supported mass so hover stays precise even in very weak fields.
+    const fraction = gravity > 0 ? (gravity - centripetalMS2 - .8 * climbMS) / gravity : 0;
+    requestedKW = Math.max(0,massKg * fraction / SUPPORTED_KG_PER_KW);
+    level = availableKW ? Math.min(1,requestedKW / availableKW) : 0;
+  } else {
+    level = Math.min(1,Math.max(0,field));
+    requestedKW = targetKW * level;
+  }
+  const heatDrawKW = Math.min(availableKW,requestedKW);
   return {
     intakeKW, temperatureK, densityKgM3, ambientKW, availableKW, targetKW, level, heatDrawKW,
+    reserveDemandKW: Math.max(0,Math.min(targetKW,requestedKW)-supply(0)),
     externalDrawKW: Math.max(Math.min(heatDrawKW,recoveredKW),heatDrawKW - ambientKW),
     outputKW: heatDrawKW * .4, wasteKW: 0,
     ...fieldLift(heatDrawKW,massKg,gravity),

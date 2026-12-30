@@ -14,10 +14,33 @@ const craft = add(rocket,'contra',[-1,0,0],{stage:1});
 const bank = add(craft,'thermalBattery',[1,0,0]);
 const id = (bp,type) => bp.parts.find(p=>p.type===type).id;
 
-test('four devices and a thermal battery cool a hot launchpad burn before drawing air',()=>{
+test('a cold pad burn charges at full Field without diverting any device power or lift',()=>{
+  const f = createFlight(bank,{site:'pad',gravity:9.81});
+  const bare = createFlight(craft,{site:'pad',gravity:9.81});
+  const bypass = restoreFlight(f);
+  const controls = {throttle:1,field:1};
+  stepFlight(f,controls);
+  stepFlight(bare,controls);
+  stepFlight(bypass,{...controls,bypassRecovery:true});
+  const {recovery:r,thermalBattery:b,contra,heatKW} = f.readings;
+  near(r.engineDrawKW,11.2);
+  near(r.engineDrawKW,bare.readings.recovery.engineRecoveredKW);
+  near(contra.outputKW,bare.readings.contra.outputKW);
+  near(contra.liftN,bare.readings.contra.liftN);
+  near(r.engineDrawKW+b.chargeKW,r.engineKW);
+  near(r.engineStoredKW,2.52);
+  near(b.storedKWh,r.engineStoredKW*STEP/3600);
+  near(r.hullDrawKW+b.dischargeKW,0);
+  near(heatKW,1+.28);
+  near(bare.readings.heatKW,heatKW+r.engineStoredKW);
+  near(bypass.readings.heatKW,15);
+  near(bypass.readings.thermalBattery.storedKWh,0);
+});
+
+for (const site of ['pad','985 m']) test('four devices cool the hull and charge at full Field · '+site,()=>{
   let bp = bank;
   for (const at of [[0,1,0],[0,-1,0],[0,0,-1]]) bp = add(bp,'contra',at);
-  const f = createFlight(bp,{site:'pad'});
+  const f = createFlight(bp,site==='pad' ? {site} : {environment:'air',position:[0,985,0]});
   f.field = 1;
   f.heat = 1.2;
   const bypass = restoreFlight(f);
@@ -25,14 +48,18 @@ test('four devices and a thermal battery cool a hot launchpad burn before drawin
   stepFlight(f,{throttle:1});
   stepFlight(bypass,{throttle:1,bypassRecovery:true});
   const {contra,recovery:r,heatKW,coolingKW,thrustN} = f.readings;
-  assert.ok(thrustN>0 && contra.ambientKW>599);
+  assert.ok(thrustN>0 && (site==='pad' ? contra.ambientKW>599 : contra.ambientKW<599));
   near(contra.wasteKW,0);
-  near(r.engineRecoveredKW,14*.8);
+  near(r.engineDrawKW,14*.8);
+  near(r.engineStoredKW,14*.2*.9);
+  near(r.engineRecoveredKW,r.engineDrawKW+r.engineStoredKW);
   near(r.drawKW+r.storedKW,r.engineRecoveredKW);
   near(r.hullDrawKW,600-r.drawKW);
   near(contra.externalDrawKW,r.drawKW+r.hullDrawKW);
   near(heatKW,1+14-r.engineRecoveredKW);
   near(preview.heatKW,heatKW);
+  near(preview.burn.thermalBattery.chargeKW,14*.2);
+  near(preview.burn.recovery.engineStoredKW,r.engineStoredKW);
   near(preview.burn.recovery.hullDrawKW,r.hullDrawKW);
   near(preview.coolingKW,coolingKW);
   near(coolingKW,r.hullDrawKW);
@@ -40,7 +67,12 @@ test('four devices and a thermal battery cool a hot launchpad burn before drawin
   near(bypass.readings.thrustN,thrustN);
   near(bypass.readings.heatKW,15);
   near(bypass.readings.coolingKW,0);
+  near(bypass.readings.thermalBattery.chargeKW,0);
   assert.ok(f.heat<1.2 && bypass.heat>1.2);
+  for (let i=1;i<2/STEP;i++) stepFlight(f,{throttle:1});
+  near(f.thermalKWh[id(bp,'thermalBattery')],2.52*2/3600);
+  near(f.readings.thermalBattery.storedKWh,2.52*2/3600);
+  assert.ok(f.heat<1);
 });
 
 test('only remaining field draw can cool the hull, including on a damaged ship in vacuum',()=>{
@@ -52,12 +84,70 @@ test('only remaining field draw can cool the hull, including on a damaged ship i
   near(r.drawKW,14*.8);
   near(r.hullDrawKW,150*.5*.5-r.drawKW);
   near(contra.outputKW,.4*(r.drawKW+r.hullDrawKW));
-  near(liftN+b.chargeKW+b.dischargeKW,0);
+  near(liftN+b.dischargeKW,0);
+  near(b.chargeKW,14*.2);
   stepFlight(f,{field:0});
   near(f.readings.recovery.hullDrawKW+f.readings.coolingKW,0);
   f.health[id(bank,'contra')] = 0;
   stepFlight(f,{field:1});
   near(f.readings.recovery.hullDrawKW+f.readings.coolingKW,0);
+});
+
+test('the engine exchanger obeys cell rate, remaining capacity and damaged collector limits',()=>{
+  const f = createFlight(bank,{holdHeat:true});
+  const cell = id(bank,'thermalBattery');
+  f.health[cell] = .01;
+  stepFlight(f,{throttle:1,field:1});
+  near(f.readings.thermalBattery.chargeKW,1.5);
+  near(f.readings.recovery.engineStoredKW,1.5*.9);
+  near(f.readings.heatKW,1+2.8-1.5*.9);
+  f.thermalKWh[cell] = .12-.3*STEP/3600;
+  stepFlight(f,{throttle:1});
+  near(f.thermalKWh[cell],.12);
+  near(f.readings.recovery.engineStoredKW,.3);
+  stepFlight(f,{throttle:1});
+  near(f.readings.thermalBattery.chargeKW,0);
+  near(f.readings.recovery.engineRecoveredKW,11.2);
+  f.thermalKWh[cell] = 0;
+  f.health[id(bank,'contra')] = .02;
+  stepFlight(f,{throttle:1});
+  near(f.readings.recovery.engineDrawKW,3);
+  near(f.readings.thermalBattery.chargeKW,3*.2/.8);
+  near(f.readings.heatKW,1+14-3-3*.2/.8*.9);
+});
+
+test('Field off banks engine heat once, including the portion outside direct conversion',()=>{
+  const f = createFlight(bank,{field:0});
+  stepFlight(f,{throttle:1});
+  const {recovery:r,thermalBattery:b,contra,heatKW} = f.readings;
+  near(r.engineDrawKW+contra.heatDrawKW+b.dischargeKW,0);
+  near(b.chargeKW,14);
+  near(r.engineStoredKW,14*.9);
+  near(heatKW+r.engineStoredKW,15);
+});
+
+test('only Hold charge banks engine heat during a persistent Field or hover shortfall',()=>{
+  for (const field of [1,.5,'hover']) {
+    const f = createFlight(bank,{field});
+    const burn = {throttle:1};
+    stepFlight(f,{...burn,holdHeat:true});
+    const stored = f.readings.thermalBattery.storedKWh;
+    const directKW = field===.5 ? 5.6 : 11.2;
+    near(stored,(14-directKW)*.9*STEP/3600);
+    near(f.readings.recovery.engineDrawKW,directKW);
+    stepFlight(f,{...burn,holdHeat:false});
+    const {recovery:r,thermalBattery:b,contra} = f.readings;
+    near(b.dischargeKW,stored*3600/STEP);
+    near(b.chargeKW+b.storedKWh,0);
+    near(contra.heatDrawKW,r.engineDrawKW+r.hullDrawKW+b.dischargeKW);
+    for (let i=0;i<5;i++) {
+      stepFlight(f,burn);
+      const {thermalBattery,contra,recovery} = f.readings;
+      assert.ok(contra.reserveDemandKW>0);
+      near(thermalBattery.chargeKW+thermalBattery.dischargeKW+thermalBattery.storedKWh,0);
+      near(recovery.engineRecoveredKW,11.2);
+    }
+  }
 });
 
 test('long vacuum steps convert no more than the heat initially stored in the hull',()=>{
@@ -164,10 +254,14 @@ test('drag and engine waste share healthy collectors ahead of air, with losses l
   near(r.engineKW,14);
   near(r.drawKW,contra.intakeKW*.25);
   near(contra.externalDrawKW,contra.heatDrawKW);
-  near(b.chargeKW+r.drawKW,150*.25);
+  const engineShare = 14/(14+drag);
+  const exchangerKW = contra.intakeKW*engineShare*.2/.8;
+  near(b.chargeKW+r.drawKW-exchangerKW,150*.25);
   near(r.storedKW,b.chargeKW*.9);
   near(b.storedKWh,r.storedKW*STEP/3600);
-  near(r.engineRecoveredKW/14,r.reentryRecoveredKW/drag);
+  near(r.engineDrawKW,r.drawKW*engineShare);
+  near(r.engineStoredKW,(b.chargeKW-exchangerKW)*engineShare*.9+exchangerKW*.9);
+  near((r.engineRecoveredKW-exchangerKW*.9)/14,r.reentryRecoveredKW/drag);
   near(r.engineRecoveredKW+r.reentryRecoveredKW,r.drawKW+r.storedKW);
   near(heatKW,1+14+drag-r.drawKW-r.storedKW);
   near(bypass.readings.heatKW,1+14+drag);
