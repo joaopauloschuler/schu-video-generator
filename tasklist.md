@@ -9,7 +9,7 @@ one commit `Step N: <summary>`). When a step is finished, its items are removed 
 if only part is done, the item stays as `[~]` with a note on what is left. Work that downloads
 or calls a paid or remote service stays optional and is mocked in tests.
 
-**Next step number: 752** (the last completed step is 751). Each step raises this number in its commit.
+**Next step number: 753** (the last completed step is 752). Each step raises this number in its commit.
 
 ## Phase E — Outputs, extras, guidance
 
@@ -170,7 +170,6 @@ or calls a paid or remote service stays optional and is mocked in tests.
 
 ### Step 650 — A theme font that is not installed
 - [ ] A font list (`Comic Neue, sans-serif`) with one name found gets no warning, and installing its first font on the system later does not render the scenes again (a file in `fonts/` does)
-- [ ] A font in `fonts/` named with its weight (`Lato Black` instead of `Lato`) draws in built-in scenes, but not in `web` pages or the designed thumbnail
 
 ### Step 339 — `design_width`: a `web` page built in fixed pixels needs no rewrite
 - [ ] Not verified: `web_clipped` / `text_overlap` on a real `design_width` page; scales outside 0.125–2.77; Windows and macOS. Found, not fixed: `examples/web`'s `cycle.html` at 160x90 gives one of two pictures for some frames from run to run (also before this step)

@@ -1554,7 +1554,8 @@ installation: write the family name the font gives itself (`font: "Space Grotesk
 fontTools, registers the files for its own text (titles, captions, every built-in scene; a
 `.woff` through a `.ttf` copy it writes to `build/fonts/`), draws the designed thumbnail with them
 and declares them to [`web`](#web) pages with one `@font-face` per file. Keep the font's licence
-file beside it. A changed, added or removed font file renders every scene again. vidgen does not
+file beside it. A theme may also name a file by its family with its weight (`font: "Lato Black"` for
+the file that is `Lato` 900). A changed, added or removed font file renders every scene again. vidgen does not
 read `.woff2` files (that needs a package a plain install does not bring): `vidgen validate`
 warns `fonts/x.woff2: vidgen does not read .woff2 font files; …`, and such a file is used only by
 a `web` page whose own `@font-face` names it. A file in `fonts/` that is not a font stops the
@@ -9304,8 +9305,9 @@ var(--vidgen-font-heading)` draws the same letters as a `title` scene. It also d
 font file in the project's `fonts/` folder (`.ttf`, `.otf`, `.woff`; [Fonts](#fonts)) with one
 `@font-face` per file (the family, weight and style read from the file; a variable font's weight
 range), so `font-family: "Space Grotesk"` works in a page with no rule of its own;
-`ctx.theme.font_files` lists them (`[{family, weight, style, url}]`). Any other theme family is
-looked up among the fonts installed on the machine.
+`ctx.theme.font_files` lists them (`[{family, weight, style, url}]`). Any other family is
+looked up among the fonts installed on the machine, and the render warns once when a page asks for
+one, or for a weight its font files do not have.
 
 **Transparent background.** What the page leaves transparent shows the video's background (the
 theme's `background`, or the [`backdrop:`](#a-picture-behind-any-scene-backdrop)): a `page:` without a background of its own, and the bare page of a

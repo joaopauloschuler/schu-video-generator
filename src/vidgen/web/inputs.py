@@ -16,7 +16,7 @@ from dataclasses import replace
 from typing import Any
 from urllib.parse import quote
 
-from vidgen.fonts import BUILTIN_ROLES, BUNDLED_FAMILIES, ProjectFont
+from vidgen.fonts import BUILTIN_ROLES, BUNDLED_FAMILIES, ProjectFont, named_with_weight
 from vidgen.scales import frame_orientation
 from vidgen.web.libs import LIB_FOLDER, NOT_SHIPPED, WEB_LIBS
 from vidgen.web.loaded import ADDONS_FOLDER, MODULES_FOLDER, PARTS_FOLDER, VIDGEN_MODULES, VIDGEN_PREFIX
@@ -90,10 +90,15 @@ def page_theme(theme: Any, px_per_point: float, project_fonts: Sequence[ProjectF
     height over 72 times its height in Manim units, so a size draws text as tall as vidgen's)
     and ``font_files`` (the project's own fonts, :func:`vidgen.fonts.project_fonts`: per file
     its ``family``, ``weight`` (``"400"``; a variable font's range ``"300 700"``), ``style`` and
-    ``url``, as declared to the page in an ``@font-face``)."""
+    ``url``, as declared to the page in an ``@font-face``; a file the theme names with its weight,
+    ``Lato Black``, is there under that name too, for every weight)."""
     roles = sorted({*BUILTIN_ROLES, *theme.fonts})
     fonts = {role: theme.font_for(role) for role in roles}
     fonts.update({"sans": theme.font, "serif": theme.font_serif, "mono": theme.font_mono})
+
+    def font_file(font: ProjectFont, family: str, weight: str) -> dict[str, str]:
+        return {"family": family, "weight": weight, "style": "italic" if font.italic else "normal", "url": "/" + quote(font.rel)}
+
     return {
         "preset": theme.preset,
         "background": theme.background,
@@ -102,9 +107,8 @@ def page_theme(theme: Any, px_per_point: float, project_fonts: Sequence[ProjectF
         "fonts": fonts,
         "sizes": {name: round(float(value) * px_per_point, 3) for name, value in theme.sizes.items()},
         "font_files": [
-            {"family": font.family, "weight": " ".join(str(w) for w in dict.fromkeys(font.weight)),
-             "style": "italic" if font.italic else "normal", "url": "/" + quote(font.rel)}
-            for font in project_fonts
+            *(font_file(font, font.family, " ".join(str(w) for w in dict.fromkeys(font.weight))) for font in project_fonts),
+            *(font_file(font, font.style_family, "1 1000") for font in named_with_weight(fonts.values(), project_fonts)),
         ],
     }
 

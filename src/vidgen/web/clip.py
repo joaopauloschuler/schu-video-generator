@@ -21,6 +21,7 @@ from vidgen.browser.frames_clip import (
 )
 from vidgen.errors import VidgenError
 from vidgen.fileio import write_text_atomic
+from vidgen.web.asked_fonts import AskedFonts
 from vidgen.web.entry import WebEntry, entry_of, entry_path
 from vidgen.web.inputs import design_width_of, page_shape
 from vidgen.web.loaded import current_loaded, read_record, record_path
@@ -198,12 +199,14 @@ def make_web_clip(root: Path, folder: Path, scene_id: str, params: Any, *, size:
     wanted = {n for n in layout_frames if 0 <= n < frames}
     layouts: dict[int, dict[str, Any]] = {}
 
+    fonts_said = AskedFonts()
+
     def open_page() -> WebPage:
         return WebPage(root, entry, scene_id=scene_id, size=size, fps=fps, frames=frames,
                        theme=dict(theme) if theme is not None else None, data=data, beats=[dict(b) for b in beats], shape=shape,
                        design_width=inputs.get("design_width"), music=dict(music) if music is not None else None,
                        orbits=dict(orbits) if orbits is not None else None, film=dict(film) if film is not None else None,
-                       draw_mode=draw_mode, end=end, voice=dict(voice) if voice is not None else None)
+                       draw_mode=draw_mode, end=end, voice=dict(voice) if voice is not None else None, asked_fonts=fonts_said)
 
     def check_depth(page: WebPage) -> None:
         if draw_mode == "depth" and page.depth_frames() == 0:

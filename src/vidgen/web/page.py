@@ -40,6 +40,8 @@ import numpy as np
 from vidgen.browser import chromium
 from vidgen.browser.chromium import Chromium, first_line, playwright_version, png_pixels
 from vidgen.errors import VidgenError
+from vidgen.web import asked_fonts
+from vidgen.web.asked_fonts import AskedFonts, family_key
 from vidgen.web.baked import BakedStore, bake_key, default_store, part_file, part_sizes, write_part
 from vidgen.web.entry import WebEntry
 from vidgen.web.inputs import css_height, declared_families, page_head, page_shape, page_viewport, with_head
@@ -253,10 +255,6 @@ def google_font_message(scene_id: str, family: str | None, declared: bool) -> st
             f"({FONT_RECIPE}).")
 
 
-def _family_key(family: str) -> str:
-    return re.sub(r"[\s+_-]", "", family).lower()
-
-
 def error_location(error: dict[str, Any]) -> str | None:
     """``extensions/gears.js line 12`` for a page error (from its file and line, else from the
     first project file in its stack), or ``None`` when neither names one."""
@@ -370,7 +368,9 @@ class WebPage:
     helper; ``None``: no helper, no ``ctx.orbits``. ``film``: the film's planned times, given as
     ``ctx.film``; ``None``: no ``ctx.film``. ``voice``: the scene's lines per frame
     (:func:`vidgen.web.voice.scene_voice`), given as ``ctx.voice`` by vidgen's voice helper; ``None``: neither. ``draw_mode``: ``"depth"`` is given as
-    ``ctx.draw_mode`` (vidgen/three-finish then draws the depth pass); ``None``: no ``ctx.draw_mode``. ``baked``: the cache of baked maps the
+    ``ctx.draw_mode`` (vidgen/three-finish then draws the depth pass); ``None``: no ``ctx.draw_mode``. ``asked_fonts``: what
+    was already said about fonts the page asks for and does not get (:mod:`vidgen.web.asked_fonts`), shared by the
+    pages of one scene; a page without a ``theme`` and a depth pass are not looked at. ``baked``: the cache of baked maps the
     page's ``vidgen/baked`` uses (``True``: :func:`~vidgen.web.baked.default_store`, which is off
     when ``VIDGEN_BAKED_CACHE_MB=0``; ``False``: none; or a store); :attr:`baked_log` lists
     ``("hit" | "damaged" | "stored" | "baked", name, bytes)`` per bake (``baked``: not kept).
@@ -383,7 +383,8 @@ class WebPage:
                  beats: list[dict[str, Any]] | None = None, shape: dict[str, Any] | None = None,
                  design_width: int | None = None, music: dict[str, Any] | None = None, orbits: dict[str, Any] | None = None,
                  baked: BakedStore | bool = True, draw_mode: str | None = None, end: float | None = None,
-                 film: dict[str, Any] | None = None, voice: dict[str, Any] | None = None) -> None:
+                 film: dict[str, Any] | None = None, voice: dict[str, Any] | None = None,
+                 asked_fonts: AskedFonts | None = None) -> None:
         self.root, self.entry, self.scene_id = root, entry, scene_id
         self.draw_mode = draw_mode
         self.baked: BakedStore | None = (default_store() if baked else None) if isinstance(baked, bool) else baked
@@ -403,6 +404,10 @@ class WebPage:
         self.shape = dict(shape) if shape is not None else page_shape(size)
         self.refused: list[str] = []
         self._google_fonts: set[str] = set()
+        self._asked_fonts = (asked_fonts or AskedFonts()) if theme is not None and draw_mode is None else None
+        self._default_families: dict[str, str] = {}
+        self._fonts_read_at: int | None = None
+        self._last_shot: int | None = None
         self.missing: list[str] = []
         self.unshipped: list[str] = []
         self.unshipped_libs: list[str] = []
@@ -590,9 +595,9 @@ class WebPage:
     def _warn_google_fonts(self, families: list[str]) -> None:
         """One warning per family asked of Google Fonts (a style sheet's ``Space Grotesk`` and a
         font file's ``spacegrotesk`` are one family)."""
-        declared = {_family_key(family) for family in declared_families(self.theme)} if self.theme is not None else set()
+        declared = {family_key(family) for family in declared_families(self.theme)} if self.theme is not None else set()
         for family in families or [None]:
-            key = _family_key(family or "")
+            key = family_key(family or "")
             if key not in self._google_fonts:
                 self._google_fonts.add(key)
                 self._warn(google_font_message(self.scene_id, family, key in declared))
@@ -646,6 +651,8 @@ class WebPage:
         context = browser.new_context(viewport={"width": width, "height": height}, device_scale_factor=self._device_scale,
                                       timezone_id=TIMEZONE, locale=LOCALE)
         context.add_init_script(script=init_script(self.scene_id))
+        if self._asked_fonts is not None:
+            context.add_init_script(script=asked_fonts.helper_source())
         if self.music is not None:   # ctx.music: only on pages of scenes with music_data
             from vidgen.web.music import helper_source
 
@@ -666,6 +673,8 @@ class WebPage:
         self._page = page = context.new_page()
         self._cdp = context.new_cdp_session(page)
         self._cdp.send("Emulation.setDefaultBackgroundColorOverride", {"color": TRANSPARENT})
+        if self._asked_fonts is not None:
+            self._default_families = page.evaluate(asked_fonts.DEFAULT_FAMILIES_SCRIPT)
         is_script = self.entry.kind == "script"
         try:
             page.goto(self._url(), wait_until="load", timeout=READY_TIMEOUT_MS)
@@ -748,7 +757,9 @@ class WebPage:
         api = chromium.sync_api()
         try:
             with self._limit.running(FRAME_TIMEOUT_S):
+                self._page.evaluate(asked_fonts.PAUSE_SCRIPT, True)
                 reading = dict(self._page.evaluate(layout_reader(), t))
+                self._page.evaluate(asked_fonts.PAUSE_SCRIPT, False)
         except api.Error as exc:
             if self._limit.expired:
                 raise self._overrun(f"layout(t={t:.3f})", FRAME_TIMEOUT_S) from None
@@ -792,7 +803,25 @@ class WebPage:
                 raise VidgenError(f"scene '{self.scene_id}': no screenshot of {self.entry.posix} at t={t:.3f}: it did not come "
                                   f"within {READY_TIMEOUT_MS / 1000:g} s; vidgen stopped the page") from None
             raise VidgenError(f"scene '{self.scene_id}': no screenshot of {self.entry.posix} at t={t:.3f}: {first_line(exc)}") from None
+        self._warn_asked_fonts(n)
         return base64.b64decode(shot["data"])
+
+    def _warn_asked_fonts(self, n: int) -> None:
+        """Compare the fonts the page asks for with those it has: after its first screenshot, one that does not
+        follow the frame before (the second of a frame too), about one a second and the last frame's. Never an error."""
+        follows, self._last_shot = self._last_shot == n - 1, n
+        is_due = not follows or self._fonts_read_at is None or n - self._fonts_read_at >= self.fps or n == self.frames - 1
+        if self._asked_fonts is None or self.theme is None or not is_due or n == self._fonts_read_at:
+            return
+        self._fonts_read_at = n
+        try:
+            reading = self._page.evaluate(asked_fonts.READ_SCRIPT, self._default_families)
+        except chromium.sync_api().Error as exc:
+            log.debug("scene '%s': the page's fonts were not read: %s", self.scene_id, first_line(exc))
+            return
+        if reading is not None:
+            for warning in self._asked_fonts.warnings(reading, self.theme, self.root, self._google_fonts):
+                self._warn(f"scene '{self.scene_id}': {warning}")
 
     def pixels(self, png: bytes) -> np.ndarray:
         """The RGBA pixels (H x W x 4, straight alpha) of a screenshot of this page, ``size`` big."""

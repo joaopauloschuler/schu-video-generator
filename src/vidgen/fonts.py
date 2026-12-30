@@ -204,17 +204,25 @@ def project_fonts(root: Path) -> list[ProjectFont]:
     """The project's font files with what each says about itself (:class:`ProjectFont`). A file
     fontTools cannot read is a :class:`VidgenError` naming it; a ``.woff2`` file is not read
     (:func:`font_warnings` says so in ``vidgen validate``)."""
-    fonts = []
-    for path in project_font_files(root):
-        rel = path.relative_to(root).as_posix()
-        try:
-            stat = path.stat()
-            family, weight, italic, style_family = _read_names(path, stat.st_size, stat.st_mtime_ns)
-        except Exception as exc:  # noqa: BLE001 - fontTools raises many types for a broken file
-            raise VidgenError(f"{rel}: not a font file vidgen can read ({type(exc).__name__}: {exc}). "
-                              "Replace it with the font's .ttf, .otf or .woff file, or remove it.") from exc
-        fonts.append(ProjectFont(path, rel, family, weight, italic, style_family))
-    return fonts
+    return [read_project_font(path, path.relative_to(root).as_posix()) for path in project_font_files(root)]
+
+
+def read_project_font(path: Path, rel: str) -> ProjectFont:
+    """What the font file at ``path`` says about itself; ``rel``: its path from the project folder."""
+    try:
+        stat = path.stat()
+        family, weight, italic, style_family = _read_names(path, stat.st_size, stat.st_mtime_ns)
+    except Exception as exc:  # noqa: BLE001 - fontTools raises many types for a broken file
+        raise VidgenError(f"{rel}: not a font file vidgen can read ({type(exc).__name__}: {exc}). "
+                          "Replace it with the font's .ttf, .otf or .woff file, or remove it.") from exc
+    return ProjectFont(path, rel, family, weight, italic, style_family)
+
+
+def named_with_weight(names: Iterable[str], fonts: Iterable[ProjectFont]) -> list[ProjectFont]:
+    """Those of ``fonts`` that one of ``names`` means by its family with its weight (``Lato Black``), a name no font has as its family."""
+    fonts = list(fonts)
+    wanted = {name.casefold() for name in names} - {font.family.casefold() for font in fonts}
+    return [font for font in fonts if font.style_family.casefold() in wanted]
 
 
 def _sfnt_copy(font: ProjectFont, folder: Path) -> Path:
@@ -325,9 +333,10 @@ def missing_font_message(family: str, root: Path) -> str:
 def font_file(family: str, *, bold: bool = False, italic: bool = False) -> Path | None:
     """A ``.ttf`` / ``.otf`` file of ``family`` in that style, e.g. for Pillow: the registered
     project font (:func:`register_project_fonts`) nearest in style and weight, else the bundled
-    file (:func:`bundled_font_file`), else ``None``."""
+    file (:func:`bundled_font_file`), else ``None``. ``family`` may name the weight too (``Lato Black``)."""
     wanted = 700 if bold else 400
-    mine = [font for font in _project_fonts if font.family == family and font.path in _project_registered]
+    registered = [font for font in _project_fonts if font.path in _project_registered]
+    mine = [font for font in registered if font.family == family] or named_with_weight([family], registered)
     if not mine:
         return bundled_font_file(family, bold=bold, italic=italic)
     best = min(mine, key=lambda f: (f.italic != italic, 0 if f.weight[0] <= wanted <= f.weight[1] else min(abs(w - wanted) for w in f.weight)))

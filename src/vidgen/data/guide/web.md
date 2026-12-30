@@ -1369,6 +1369,24 @@ only by a page whose own `@font-face` names it (`src: url("../fonts/x.woff2")`).
 captions, a page's CSS and theme variable, the designed thumbnail; static `.ttf`, `.woff` and a
 variable `.ttf`); not tried on Windows or macOS.
 
+**A font or weight the page does not get.** While vidgen draws a page it compares the fonts the
+page asks for (canvas text, and visible elements about once a second) with those the page has,
+and warns once per family or weight:
+
+- `the page asks for Inter 900, but the heaviest Inter there is 700: vidgen font fetch "Inter"
+  --weight 900, or ask for 700`. vidgen ships regular and bold only; without the file, 800 and 900
+  look like 700.
+- `the page asks for "Rubik", which is not in the project's fonts/ …`: fetch it, also when it is
+  installed on your computer: another computer draws another font.
+- `the page asks for "Lato Black", but this project has it as "Lato" 900`: write
+  `font: 900 48px Lato`. A theme may name it either way (`theme: {font: "Lato Black"}`), and a page
+  can then use that name too.
+
+vidgen loads every declared font before it calls `load(ctx)`, so `document.fonts.load(…)` is not
+needed. A canvas filled at the top level of a script, before `load`, is too early: draw its text in
+`load` or `frame`. Iframes and workers are not looked at, and a clip that is reused gives the
+warnings of when it was drawn.
+
 **Looking at single frames: `vidgen still`.** To see what the page shows at one moment, do not
 render the scene: `vidgen still . --scene gears --at 2.5` writes that frame as a PNG
 (`exports/stills/gears_0002.500s.png`) in a few seconds. It is the picture the render draws for
@@ -1446,6 +1464,7 @@ the text (here the video's background, since the canvas is transparent).
 | `scene 'x': the page imports 'gsap', which is not shipped with vidgen. GSAP's licence …` | `import … from "gsap"`: copy GSAP into the project and load it from there (table above) |
 | `warning: scene 'x': refused https://… (a web scene cannot reach the internet; …)` | a CDN script or API: copy the file into the project |
 | `warning: scene 'x': the page asks Google Fonts for "…", but the internet is off during a render …` | a `<link>` to Google Fonts: run `vidgen font fetch "…"` and remove the link ("Using another font" above) |
+| `warning: scene 'x': the page asks for Inter 900, but the heaviest Inter there is 700 …`, or `… asks for "…", which is not in the project's fonts/ …` | run the `vidgen font fetch` command it names, or ask for a weight or family there is ("A font or weight the page does not get" above) |
 | `fonts/x.ttf: not a font file …` | a damaged or mislabelled file in `fonts/`: replace or remove it |
 | `scene 'x': frame(t=0.500) in extensions/x.js did not return within 10 s: a loop that never ends or a promise that never settles …` | an endless loop, or waiting for something that never comes (a timer in `load`: time stands still there). The first frame may take 30 s (shaders are compiled then) |
 | `scene 'x': extensions/x.html did not become ready within 30 s …` | the page's load event never came (a module that never finishes) |
