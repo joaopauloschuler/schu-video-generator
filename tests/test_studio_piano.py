@@ -31,7 +31,8 @@ def test_it_is_in_tune_and_even_over_its_range_without_clicks(name: str) -> None
         a, b = (int(hertz(pitch + d) * (1 << 19) / RATE) for d in (-0.4, 0.4))
         if pitch > 30:  # below, the harmonics are the pitch
             assert abs(1200 * math.log2((a + int(np.argmax(spectrum[a : b + 1]))) * RATE / (1 << 19) / hertz(pitch))) < 6
-        levels.append(loudness(np.stack([x, x], axis=1)))
+        thinner = 0.25 * max(pitch - 84, 0) if name == "grand_piano" else 0  # as a grand's highest strings are
+        levels.append(loudness(np.stack([x, x], axis=1)) + thinner)
     assert max(levels) - min(levels) < 1.5
 
 

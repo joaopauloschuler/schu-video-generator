@@ -842,6 +842,31 @@ GENERAL_MIDI: dict[int, str] = {
 }
 
 
+#: Other names that people and scripts use, by the instrument to suggest for them (several: the likeliest first; a hit of
+#: the kit: that hit). Only for the error of :func:`find_instrument`, which finds a plural too: none of them is a name in a score.
+NICKNAMES: dict[str, tuple[str, ...]] = {
+    nickname: tuple(meant.split()) for meant, nicknames in {
+        "kit": "drum drums drum_kit drumkit drum_set percussion beat swing room_drums standard_kit",
+        "jazz_kit": "jazz_drums", "brush_kit": "soft_drums brush brushes", "orchestral_kit": "orchestral_drums", "shaker": "shake",
+        "kit hat": "hihat hi_hat", "claves": "castanet", "frame_drum": "conga bongo djembe tabla bodhran", "timpani": "tympani timp kettledrum kettle_drum",
+        "bass_drum": "big_drum gran_cassa", "tam_tam": "gong tamtam",
+        "grand_piano": "grand acoustic_piano upright_piano pianoforte keyboard keys", "electric_piano": "rhodes wurlitzer epiano e_piano dx7",
+        "harpsichord": "cembalo clavichord clavinet zither dulcimer", "organ": "church_organ pipe_organ hammond", "reed_organ": "harmonium melodica",
+        "accordion": "bandoneon concertina squeezebox accordeon harmonica", "celesta": "celeste",
+        "upright_bass electric_bass": "bass", "upright_bass": "double_bass acoustic_bass string_bass jazz_bass", "electric_bass": "bass_guitar slap_bass fretless_bass finger_bass",
+        "sub": "sub_bass", "nylon_guitar": "classical_guitar spanish_guitar uke ukulele lute", "steel_guitar": "acoustic_guitar folk_guitar western_guitar banjo mandolin",
+        "clean_guitar": "electric_guitar jazz_guitar", "harp": "lyre koto", "pizzicato_strings": "pizz pizzicati",
+        "vibraphone": "vibes vibe vibraharp", "glockenspiel": "glock triangle", "glockenspiel bell": "bells chime handbell hand_bell church_bell tubular_bell sleigh_bell", "xylophone": "xylo",
+        "kalimba": "thumb_piano mbira", "steel_drums": "steelpan steel_pan", "woodblock": "block wood",
+        "solo_violin violins": "violin", "solo_violin": "fiddle", "solo_viola violas": "viola", "solo_cello cellos": "cello violoncello celli", "strings": "orchestra string_section string_orchestra string_ensemble",
+        "trumpet": "cornet flugelhorn bugle", "horn": "french_horn", "tuba": "euphonium sousaphone", "brass_section low_brass": "brass", "brass_section": "synth_brass",
+        "alto_sax": "sax saxes saxophone alto_saxophone tenor_sax tenor_saxophone soprano_sax baritone_sax", "bassoon": "fagott contrabassoon low_reed", "clarinet": "bass_clarinet",
+        "clarinet reed_organ": "reed", "oboe": "english_horn cor_anglais", "pan_flute": "panpipe pan_pipe panflute", "piccolo recorder": "tin_whistle penny_whistle fife",
+        "choir": "voice vocal singer aah ooh soprano tenor", "soft_lead": "lead theremin synth_lead", "pad": "warm_pad warm synth_pad drone", "pad soft_lead": "synth synthesizer",
+    }.items() for nickname in nicknames.split()
+}
+
+
 def find_instrument(name: object) -> Instrument:
     """The instrument called ``name``; a :class:`VidgenError` that gives the nearest names, or
     the name for a General MIDI number."""
@@ -854,10 +879,12 @@ def find_instrument(name: object) -> Instrument:
         raise VidgenError(f"instruments have names, not General MIDI numbers: {name} is '{known}'" if known else
                           f"instruments have names, not General MIDI numbers, and {name} has no instrument of its own here{names}")
     word = str(name).lower().replace(" ", "_").replace("-", "_")
-    if word in HIT_NAMES or word in ("drums", "drum_kit", "drumkit"):
-        what = f"'{word}' is a hit of the drum kit: instrument kit plays it by name" if word in HIT_NAMES else "the drum kit is called kit"
-        raise VidgenError(f"unknown instrument '{name}'; {what}{names}")
-    near = [n for n in INSTRUMENTS if len(word) > 2 and word in n] or difflib.get_close_matches(word, list(INSTRUMENTS), n=1, cutoff=0.6)
+    single = word.removesuffix("s")
+    meant = NICKNAMES.get(word) or NICKNAMES.get(single) or ((single,) if single in INSTRUMENTS else ())
+    hit = meant[0] if meant and meant[0] not in INSTRUMENTS else word
+    if hit in HIT_NAMES:
+        raise VidgenError(f"unknown instrument '{name}'; '{hit}' is a hit of the drum kit: instrument kit plays it by name{names}")
+    near = list(meant) or [n for n in INSTRUMENTS if len(word) > 2 and (word in n or single in n)] or difflib.get_close_matches(word, list(INSTRUMENTS), n=1, cutoff=0.7)
     quoted = [f"'{n}'" for n in near]
     hint = f"; did you mean {', '.join(quoted[:-1]) + ' or ' if quoted[1:] else ''}{quoted[-1]}?" if quoted else ""
     raise VidgenError(f"unknown instrument '{name}'{hint}{names}")

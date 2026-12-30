@@ -78,6 +78,8 @@ PIANO_KINDS = tuple(PIANOS)
 _DAMPER = {"grand": 0.25, "electric": 0.12}
 #: A grand's strings above this pitch (MIDI, F#6) have no damper: they ring for this many seconds at least.
 _UNDAMPED, _FREE = 90.5, 1.5
+#: A grand's short, highest strings are quieter: from this pitch (C6) on by so many dB per semitone.
+_THIN, _QUIETER = 84, 0.25
 #: dB per octave above the note between `brightness` 0 and 1 (0.5: as measured).
 _TILT = 10.0
 #: How many times longer the hammer stays on the string for each half of `brightness` it is softer.
@@ -88,7 +90,9 @@ def piano_note(freq: float, n: int, s: Mapping[str, float], seed: str) -> np.nda
     """The note ``freq`` Hz for ``n`` samples (its held steps and ``ring`` seconds; the damper falls so that it is silent
     then), mono; a grand's highest notes are longer than that."""
     kind, freq, brightness = PIANO_KINDS[int(s["kind"])], round(freq, 4), round(s["brightness"], 3)
-    if kind == "grand" and 69 + 12 * math.log2(freq / 440) > _UNDAMPED:
-        n = max(n, int(_FREE * RATE))
-    return rung_note(PIANOS[kind], freq, n, f"piano:{kind}:{round(freq, 3)}:{seed}", _TILT * (brightness - 0.5), _SOFTER ** (1 - 2 * brightness), s["decay"],
+    pitch, level = 69 + 12 * math.log2(freq / 440), 0.0
+    if kind == "grand":
+        n = max(n, int(_FREE * RATE)) if pitch > _UNDAMPED else n
+        level = -_QUIETER * max(pitch - _THIN, 0.0)
+    return 10 ** (level / 20) * rung_note(PIANOS[kind], freq, n, f"piano:{kind}:{round(freq, 3)}:{seed}", _TILT * (brightness - 0.5), _SOFTER ** (1 - 2 * brightness), s["decay"],
                      _DAMPER[kind])

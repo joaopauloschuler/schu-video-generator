@@ -13,7 +13,7 @@ another setting of one that exists a line in `PRESETS`, a new effect goes in `st
 | **Music** (stereo, 48 kHz) | | |
 | read a score: a file, or a mapping | `load_music_score`, `parse_music_score` | `studio/score_file.py` |
 | play a score | `render_music_score` | `studio/render.py` |
-| the instruments; names for one with other defaults; one by its name, or an error with the nearest | `INSTRUMENTS`, `Instrument`, `PRESETS`, `find_instrument` | `studio/instruments.py` |
+| the instruments; names for one with other defaults; one by its name, or an error with the nearest; everyday names (vibes, sax, drums), for that error only | `INSTRUMENTS`, `Instrument`, `PRESETS`, `find_instrument`, `NICKNAMES` | `studio/instruments.py` |
 | play notes at chosen seconds on an instrument, in a script | `SoundTrack.play` | `sound_track.py` |
 | the same as samples (what `SoundTrack.play` calls) | `render_placed_notes`, `PlacedNote` | `studio/render.py` |
 | a MIDI velocity or a mark as dB | `note_dynamic` | `studio/patterns.py` |

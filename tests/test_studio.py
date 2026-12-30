@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import json
 import math
+import re
 import shutil
 from pathlib import Path
 from typing import Any
@@ -15,10 +16,13 @@ import pytest
 import yaml
 
 from vidgen import cli, loudness, music
+from vidgen.composer import INSTRUMENTS as COMPOSED
 from vidgen.errors import VidgenError
 from vidgen.sfx import RATE, decode_audio, is_own_render, read_wav, wav_bytes, write_wav
 from vidgen.studio import INSTRUMENTS, load_music_score, parse_music_score, render_music_score, score_outline
 from vidgen.studio.patterns import ACCENT_GAIN, SOFT_GAIN, accent_steps, parse_accent, parse_steps
+from vidgen.studio.instruments import NICKNAMES, find_instrument
+from vidgen.studio.kit import HIT_NAMES
 from vidgen.studio.theory import close_voicing, degree_interval, led_voicing, note_name, note_number, parse_chord, parse_key
 
 DEMO = Path(__file__).parent / "data" / "studio" / "tidewater.yaml"
@@ -656,3 +660,16 @@ def test_a_line_from_the_trombones_to_the_trumpets_brightens_step_by_step() -> N
 def test_a_general_midi_number_is_answered_with_the_instruments_name() -> None:
     with pytest.raises(VidgenError, match="tracks.t.instrument: instruments have names, not General MIDI numbers: 58 is 'tuba'"):
         parse_music_score(_score(tracks={"t": {"instrument": 58, "steps": "C3"}}))
+
+
+def test_everyday_and_older_names_are_suggestions_that_lead_somewhere() -> None:
+    assert not set(NICKNAMES) & set(INSTRUMENTS)
+    assert {name for meant in NICKNAMES.values() for name in meant} <= {*INSTRUMENTS, *HIT_NAMES}
+    for name, meant in {"vibes": "'vibraphone'", "saxophone": "'alto_sax'", "cello": "'solo_cello' or 'cellos'", "French horn": "'horn'", "harps": "'harp'",
+                        "electric_guitar": "'clean_guitar'", "drums": "'kit'", "guitars": "'nylon_guitar', 'steel_guitar' or 'clean_guitar'"}.items():
+        with pytest.raises(VidgenError, match=re.escape(f"unknown instrument '{name}'; did you mean {meant}?")):
+            find_instrument(name)
+    with pytest.raises(VidgenError, match="'shaker' is a hit of the drum kit"):
+        find_instrument("shake")
+    for name in COMPOSED:  # every instrument of `music: {compose: ...}` is one of the Synthesizer's, by the same or another name
+        assert name in INSTRUMENTS or name in NICKNAMES or name == "guitar", name

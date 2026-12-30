@@ -293,7 +293,7 @@ def test_play_wraps_on_a_loop_and_is_cut_otherwise() -> None:
 
 @pytest.mark.parametrize(("name", "notes", "options", "message"), [
     ("tubba", [], {}, "unknown instrument 'tubba'; did you mean 'tuba'"),
-    ("cello", [], {}, "did you mean 'cellos' or 'solo_cello'"),
+    ("cello", [], {}, "did you mean 'solo_cello' or 'cellos'"),
     (58, [], {}, "General MIDI numbers: 58 is 'tuba'"),
     ("tuba", [(0, 1, "H2")], {}, r"notes\[0\]: 'H2' is not a note"),
     ("tuba", [(0, 1, 43.5)], {}, r"notes\[0\]: 43.5 is not a note: a MIDI number is a whole number from 0 to 127"),
