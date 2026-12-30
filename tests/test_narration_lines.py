@@ -126,7 +126,7 @@ def test_only_these_modules_read_the_recordings() -> None:
     package = Path(narration_lines.__file__).parent
     readers = {path.relative_to(package).as_posix() for path in package.rglob("*.py") if re.search(r"(project|variant|base)\.audio_dir", path.read_text(encoding="utf-8"))}
     assert {name for name in readers if not name.startswith("tts/")} == {
-        "narration_lines.py", "narration_import.py", "readback.py", "jsonout.py", "publish.py",
+        "narration_lines.py", "narration_import.py", "narration_save.py", "readback.py", "jsonout.py", "publish.py",
         "mix.py", "shorts_suggest.py", "slides.py", "render/pipeline.py", "render/size_limit.py", "scenes/cutaways.py",   # whether there is audio, or its folder in a message
         "render/fingerprint.py", "web/music.py",   # whether it changed
     }

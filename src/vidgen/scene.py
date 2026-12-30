@@ -952,7 +952,7 @@ class NarratedScene(MovingCameraScene):
         d = self.beat_duration(b)
         window = self.beat_window(b)
         path = self.beat_audio(b)
-        if b.id == self.beats[0].id:
+        if b.id == self.beats[0].id and self.beats_lead > 0:
             self.wait_seconds(self.beats_lead - float(self.renderer.time))
         if path is not None and self.audio_enabled:
             cfg = self.project.config

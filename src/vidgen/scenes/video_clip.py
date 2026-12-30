@@ -251,9 +251,11 @@ class VideoClip(Screenshot):
         path = self.project.asset(p.path)
         window = self._window()
         info = probe_clip(path)
-        starts = [0.0, *self.beat_starts()[1:]]   # the first part plays from the scene's start, also before a first beat's start:
         try:
-            timing = paced_timing(p, info, starts, self.spec.cut_places) if p.paced else self._timing(info, window)
+            if p.paced:   # the first part plays from the scene's start, also before a first beat's start:
+                timing = paced_timing(p, info, [0.0, *self.beat_starts()[1:]], self.spec.cut_places)
+            else:
+                timing = self._timing(info, window)
             redact = clip_redaction(p, info, clip_timing(p, info, window))
         except VidgenError as exc:
             raise VidgenError(f"scene '{self.spec.id}': {exc}") from None
