@@ -354,6 +354,11 @@ def _blown_respond(s: Mapping[str, float], db: float, brighter: float = 0.03, mo
     return _moved(s, brightness=float(np.clip(s["brightness"] + brighter * db, 0.0, most)))
 
 
+def _trumpet_respond(s: Mapping[str, float], db: float) -> Mapping[str, float]:
+    """A trumpet's mute hides most of the change."""
+    return _blown_respond(s, db, 0.03 * (1 - 0.8 * s["mute"]))
+
+
 def _plucked_respond(s: Mapping[str, float], db: float) -> Mapping[str, float]:
     """Plucked harder, a string is a little brighter; a harpsichord's is not."""
     return s if int(s["kind"]) == HARPSICHORD else _blown_respond(s, db, 0.012, 1.0)
@@ -396,7 +401,7 @@ def _blown_settings(attack: float, brightness: float, vibrato: float, ring: floa
     )
 
 
-_MUTE = (0.0, 0.0, 1.0, "a straight mute: 0 open, 1 muted (thin, nasal, a little quieter)")
+_MUTE = (0.0, 0.0, 1.0, "a mute in the bell: 0 open, 1 muted (thin, nasal, far away; the level stays)")
 _PLAYERS = "players in unison: 1 a solo (mono), more a section spread from left to right"
 _SECTION_DETUNE = "cents the players of a section are apart"
 
@@ -559,7 +564,7 @@ INSTRUMENTS: dict[str, Instrument] = {
                          glide=(0.05, 0.01, 1.0, _GLIDE)), _lead_note, "leads"), slurs=_always),
         _orchestral("trumpet", "a solo trumpet: bright and singing; the tone opens as each note speaks, vibrato comes in on held notes", 0.1, 4, "E3", "C6",
                     _blown_settings(0.05, 0.6, 9.0, 0.12, mute=_MUTE, players=(1.0, 1.0, 6.0, _PLAYERS), detune=(6.0, 0.0, 25.0, _SECTION_DETUNE)),
-                    trumpet_note, "brass", _blown_respond, _always),
+                    trumpet_note, "brass", _trumpet_respond, _always),
         _orchestral("horn", "a horn (French horn): round, warm and distant, darker than the trumpet; `players: 4` is the film-score horn section", 0.113, 3,
                     "B1", "F5",
                     _blown_settings(0.09, 0.4, 0.0, 0.18, mute=_MUTE, players=(1.0, 1.0, 8.0, _PLAYERS), detune=(6.0, 0.0, 25.0, _SECTION_DETUNE)),
@@ -573,7 +578,7 @@ INSTRUMENTS: dict[str, Instrument] = {
                     "with the range and settings that suit it; the tone brightens as it is blown harder", 0.115, 4, "A#1", "C8",
                     {**_settings(kind=(0.0, 0.0, float(len(WOODWIND_KINDS) - 1), "clarinet: hollow and woody low, clear high; oboe: reedy, nasal; bassoon: a low, dry reed; alto_sax: "
                                        "full and jazzy; flute: airy; piccolo: a small, piercing flute; recorder: plain and pure; pan_flute: breathy pipes; ocarina: "
-                                       "round, nearly a sine; whistle: a person whistling", WOODWIND_KINDS)),
+                                       "round, nearly a sine; whistle: a person whistling; accordion, reed_organ: reeds blown by bellows", WOODWIND_KINDS)),
                      **_blown_settings(0.07, 0.5, 0.0, 0.1, players=(1.0, 1.0, 6.0, _PLAYERS), detune=(6.0, 0.0, 25.0, _SECTION_DETUNE)),
                      **_settings(touch=(1.0, *_TOUCH[1:]))},
                     woodwind_note, "woodwinds", partial(_blown_respond, brighter=0.012, most=1.0), _always), takes=4),
@@ -766,6 +771,7 @@ PRESETS: dict[str, Instrument] = {
         _preset("electric_bass", "synth_bass", "an electric bass played with the fingers: firm and smooth", 2, ("E1", "G4"), decay=1.0),
         _preset("trombone", "low_brass", "a solo trombone: broad and round, singing or comic", 3, ("E2", "B4"), players=1.0, brightness=0.7),
         _preset("tuba", "low_brass", "a solo tuba: big, low and round (oom-pah)", 2, ("E1", "F4"), players=1.0, brightness=0.2),
+        _preset("muted_trumpet", "trumpet", "a trumpet with a mute: thin, nasal and sly; night jazz, comic wah lines, distance", mute=1.0),
         _preset("brass_section", "trumpet", "a brass section over its whole range: trombones below, trumpets above A3, both around it; bold chords and stabs", 3, ("E1", "C6"),
                 by_pitch=(("E1", "low_brass"), ("A#3", "trumpet")), shared=6.0, players=4.0, brightness=0.75),
         _preset("clarinet", "woodwind", "a clarinet: smooth, woody and agile; playful staccato or a gentle line", 4, ("D3", "G6"), kind="clarinet"),
@@ -781,6 +787,10 @@ PRESETS: dict[str, Instrument] = {
         _preset("ocarina", "woodwind", "an ocarina: round and pure, a small clay whistle", 5, ("C4", "G6"), kind="ocarina", attack=0.03, ring=0.06),
         _preset("whistle", "woodwind", "a person whistling a tune: nearly a sine, sliding up into its notes, with vibrato", 5, ("C4", "C7"), kind="whistle", attack=0.12,
                 vibrato=14.0, glide=0.09),
+        _preset("accordion", "woodwind", "an accordion: two reeds a little apart for each note, a lively shimmer (street café, folk, sea shanties); tune and chords", 4,
+                ("F2", "B6"), "organ", kind="accordion", attack=0.05, ring=0.06, players=2.0, detune=5.0),
+        _preset("reed_organ", "woodwind", "a reed organ (harmonium): plain, nasal and homely; held chords, a hymn, a drone", 3, ("C2", "C7"), "organ", kind="reed_organ",
+                attack=0.05, ring=0.07),
         _preset("strings", "violins", "a string orchestra over its whole range: each note by the double basses, cellos, violas (from E3) or violins (from C4); "
                 "chords and lines anywhere", 3, _STRINGS_RANGE, by_pitch=_ORCHESTRA),
         _preset("slow_strings", "violins", "the string orchestra with a slow bow: every note swells in and fades, for soft held chords", 3, _STRINGS_RANGE,
@@ -820,11 +830,12 @@ INSTRUMENTS.update(PRESETS)
 #: General MIDI programs, counted from 0, and the instrument that plays each, or comes nearest to it: only for the error
 #: that names it (:func:`find_instrument`).
 GENERAL_MIDI: dict[int, str] = {
-    0: "grand_piano", 1: "grand_piano", 2: "electric_piano", 3: "grand_piano", 4: "electric_piano", 5: "electric_piano", 6: "harpsichord", 8: "celesta", 9: "glockenspiel", 10: "music_box", 11: "vibraphone", 12: "marimba", 13: "xylophone", 16: "organ", 19: "organ",
+    0: "grand_piano", 1: "grand_piano", 2: "electric_piano", 3: "grand_piano", 4: "electric_piano", 5: "electric_piano", 6: "harpsichord", 8: "celesta", 9: "glockenspiel", 10: "music_box", 11: "vibraphone", 12: "marimba", 13: "xylophone", 16: "organ", 17: "organ", 18: "organ", 19: "organ",
+    20: "reed_organ", 21: "accordion", 22: "accordion", 23: "accordion",
     24: "nylon_guitar", 25: "steel_guitar", 26: "clean_guitar", 27: "clean_guitar", 28: "clean_guitar",
     32: "upright_bass", 33: "electric_bass", 38: "synth_bass", 40: "solo_violin", 41: "solo_viola",
     42: "solo_cello", 43: "contrabass", 44: "tremolo_strings", 45: "pizzicato_strings", 46: "harp", 47: "timpani", 48: "strings", 49: "slow_strings", 52: "choir",
-    56: "trumpet", 57: "trombone", 58: "tuba", 60: "horn", 61: "brass_section",
+    56: "trumpet", 57: "trombone", 58: "tuba", 59: "muted_trumpet", 60: "horn", 61: "brass_section",
     64: "alto_sax", 65: "alto_sax", 66: "alto_sax", 67: "alto_sax", 68: "oboe", 69: "oboe", 70: "bassoon", 71: "clarinet",
     72: "piccolo", 73: "flute", 74: "recorder", 75: "pan_flute", 76: "pan_flute", 77: "pan_flute", 78: "whistle", 79: "ocarina",
     89: "pad", 108: "kalimba", 114: "steel_drums", 115: "woodblock",

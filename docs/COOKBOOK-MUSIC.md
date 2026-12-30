@@ -879,6 +879,7 @@ a setting. ★: a dynamic mark changes the tone as well as the level; ◡: can s
 | brass | `low_brass` ★◡ | note | E1–F4 | `attack` (long: a swell), `brightness`, `tuba`, `players` | low chords, the swell into a hit |
 | woodwinds | `clarinet` ★◡, `oboe` ★◡, `bassoon` ★◡, `alto_sax` ★◡ (`woodwind` by `kind`) | note | D3–G6, A#3–G6, A#1–D#5, C#3–A5 | `attack`, `brightness`, `vibrato`, `breath` | a playful or gentle tune; longing; comic low notes; jazz |
 | woodwinds | `flute` ★◡, `piccolo` ★◡, `recorder` ★◡, `pan_flute` ★◡, `ocarina` ★◡, `whistle` ★◡ (`woodwind` by `kind`) | note | C4–C7, D5–C8, C4–C7, C4–C7, C4–G6, C4–C7 | `breath`, `attack`, `vibrato`, `glide` | an airy melody; chirps on top; a child's tune; wind and mountains; a small round voice; a carefree stroll |
+| organ | `accordion` ★◡, `reed_organ` ★◡ (`woodwind` by `kind`) | note | F2–B6, C2–C7 | `detune`, `players`, `brightness`, `attack` | a street café, folk, the sea; a harmonium's chords, a drone |
 | organ | `organ` | note | C1–C7 | `registration` (`cathedral`, `principal`, `flute`, `reed`, `drawbar`, `full`), `drawbars`, `tone` | chorales, held chords, a pedal |
 | strings | `violins` ★◡ | note | G3–C7 | `stroke` (`sustain`, `spiccato`, `tremolo`, `pizzicato`), `players` (1: solo), `attack`, `brightness`, `vibrato` | the melody, high held chords, tremolo beds |
 | strings | `violas` ★◡ | note | C3–E6 | as the violins | inner parts, a middle ostinato |
@@ -900,7 +901,7 @@ a setting. ★: a dynamic mark changes the tone as well as the level; ◡: can s
 | choir | `choir` ★◡ | note | E2–C6 | `vowel` (`ooh`, `aah`, `eeh`, `mm`, `oh`, `ee`), `syllable` (`la`, `na`, `ma`, `da`, `mm-ah`, `ah-oh` ...), `voices`, `singers`, `soloist`, `whisper`, `morph`, `attack` | held vowels, a pad of voices; syllables, a soloist, a whispered texture (no words) |
 | pads | `pad`, `supersaw`, `saw_pad`, `glass` | pad | octave 3 (`glass` 5) | `tone`, `attack`, `release`, `detune`, `air`, `sub` | chords (`play: chords`), the bed under everything |
 
-Presets, names for one of these with other defaults: `upright_bass`, `electric_bass`, `trombone`, `tuba`, `brass_section`,
+Presets, names for one of these with other defaults: `upright_bass`, `electric_bass`, `trombone`, `tuba`, `muted_trumpet`, `brass_section`,
 `strings`, `slow_strings`, `tremolo_strings`, `solo_violin`, `solo_viola`, `solo_cello`, `contrabass`
 ([CONFIG](CONFIG.md#score-files-vidgen-music-render)).
 

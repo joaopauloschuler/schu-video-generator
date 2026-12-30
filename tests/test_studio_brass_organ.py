@@ -137,8 +137,11 @@ def test_a_section_is_stereo_a_solo_mono_and_a_tuba_sounds_an_octave_under() -> 
     muted = _note("trumpet", A4, mute=1.0, breath=0.0)
     freqs, power = _spectrum(muted, 0.4, 0.8)
     _, open_power = _spectrum(_note("trumpet", A4, breath=0.0), 0.4, 0.8)
-    low = freqs < 700
-    assert power[low].sum() / power.sum() < 0.3 * open_power[low].sum() / open_power.sum()
+    middle, buzz = (freqs > 700) & (freqs < 2500), freqs > 5000
+    share, open_share = (lambda band: power[band].sum() / power.sum()), (lambda band: open_power[band].sum() / open_power.sum())
+    assert share(middle) < 0.3 * open_share(middle) and share(buzz) > 3 * open_share(buzz)
+    horn, muted_horn = (_spectrum(_note("horn", A4, mute=mute, breath=0.0), 0.4, 0.8)[1] for mute in (0.0, 1.0))
+    assert muted_horn[freqs > 700].sum() / muted_horn.sum() > 4 * horn[freqs > 700].sum() / horn.sum()  # a straight mute: thinner lows, a nasal peak
 
 
 # ----- organ ---------------------------------------------------------------------------------------

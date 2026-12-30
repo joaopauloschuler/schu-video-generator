@@ -393,12 +393,12 @@ again only when the file changes). You cannot hear it, so work from measurements
    `time_of_flight`).
    **Orchestral colours**: `trumpet`, `horn`, `low_brass` and `organ` are synthesised
    instruments like the others (no samples); `low_brass` is a trombone section, and its `tuba`
-   setting adds a tuba underneath. `tuba`, `trombone` and `brass_section` are ready-made. Hold notes with `-`, as in `"A4 - - - . ."`. On brass two
+   setting adds a tuba underneath. `tuba`, `trombone`, `muted_trumpet` and `brass_section` are ready-made. Hold notes with `-`, as in `"A4 - - - . ."`. On brass two
    settings shape the note: `brightness`, from 0 (soft and dark) to 1 (blaring), and `attack`
    in seconds: 0.02 is tongued, 0.3 soft, 1 to 4 a swell that opens; `players: 4` makes a
    section. **Woodwinds**: `clarinet`, `oboe`, `bassoon`, `alto_sax`, `flute`, `piccolo`, `recorder`, `pan_flute`, `ocarina`, `whistle` take the
    same settings, and `breath`: 0 none, 2 airy. Short notes and `attack: 0.03` make a clarinet or bassoon comic, slurs
-   `(A4 - C5 -)` and `attack: 0.15` make it sing. The organ takes `registration: cathedral | principal | flute | reed | drawbar | full`
+   `(A4 - C5 -)` and `attack: 0.15` make it sing. `accordion` and the harmonium-like `reed_organ` play tunes and chords. The organ takes `registration: cathedral | principal | flute | reed | drawbar | full`
    or your own `drawbars: "00 8400 000"` (in quotes) and wants a long `reverb`. Under a voice
    keep brass soft, with `brightness` up to 0.4, and prefer the horn. Recipes:
    `docs/COOKBOOK-MUSIC.md`, section 8.

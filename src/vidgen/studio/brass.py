@@ -16,7 +16,7 @@ from typing import ClassVar
 
 import numpy as np
 
-from vidgen.studio.additive import Phrase, harmonic_count, remembered
+from vidgen.studio.additive import Phrase, harmonic_count, loudness, remembered
 from vidgen.studio.winds import Air, Tube, wind_note
 
 #: Played softly, harmonic ``h`` is weaker by ``h ** -(_SOFT_TILT * (1 - brightness))``.
@@ -28,24 +28,34 @@ class Body(Tube):
     """One brass instrument's tube: ``cutoff`` (Hz, where the bell stops reflecting: the top of
     the spectrum's hump), ``formants`` (``(Hz, dB, width in octaves)`` resonances), the roll-off
     above the cutoff in powers of the frequency when played softly (``soft``) and at full
-    brightness (``loud``), ``scoop`` (cents the attack starts flat)."""
+    brightness (``loud``), ``scoop`` (cents the attack starts flat), ``mute`` (what a mute in the bell does: ``(Hz, dB)`` points
+    of a curve; empty: a straight mute)."""
 
     cutoff: float
     formants: tuple[tuple[float, float, float], ...]
     soft: float
     loud: float
     scoop: float
+    mute: tuple[tuple[float, float], ...] = ()
     seed: ClassVar[str] = "brass"
 
     def spectrum(self, freq: float, brightness: float, s: Mapping[str, float]) -> np.ndarray:
         return spectrum(self, freq, brightness, s.get("mute", 0.0))
+
+    def size(self, amplitudes: np.ndarray, freq: float, s: Mapping[str, float]) -> float:
+        if self.mute and s.get("mute", 0.0) > 0:  # nearly all of it is where the ear is keen, more so in low notes
+            return loudness(amplitudes, freq)
+        return super().size(amplitudes, freq, s)
 
     def air(self, freq: float) -> tuple[Air, ...]:
         return (Air(2 * self.cutoff, 0.9, 9000.0, 0.012, 0.5, 2.0, 0.05),)
 
 
 #: A B-flat trumpet, a horn in F, a tenor trombone and a tuba.
-TRUMPET = Body(1250.0, ((1300.0, 4.0, 0.35), (2600.0, 3.0, 0.3)), 4.2, 1.5, 28.0)
+#: The trumpet's mute (fitted to recorded muted trumpets) takes away the middle and lets a thin buzz through.
+TRUMPET = Body(1250.0, ((1300.0, 4.0, 0.35), (2600.0, 3.0, 0.3)), 4.2, 1.5, 28.0,
+               ((150, -1), (220, -6), (330, -12), (500, -20), (750, -25), (1100, -32), (1600, -29), (2300, -22), (3300, -13), (4800, -6), (7000, 0),
+                (10000, -6), (14000, -5)))
 HORN = Body(480.0, ((360.0, 3.0, 0.45), (780.0, 2.0, 0.4), (2100.0, -3.0, 0.5)), 4.6, 1.7, 36.0)
 TROMBONE = Body(620.0, ((540.0, 3.0, 0.4), (1400.0, 2.5, 0.4)), 4.2, 1.4, 22.0)
 TUBA = Body(300.0, ((230.0, 3.0, 0.5), (480.0, 1.5, 0.4)), 4.6, 2.0, 18.0)
@@ -56,7 +66,7 @@ def spectrum(body: Body, freq: float, brightness: float, mute: float = 0.0) -> n
     ``brightness`` 0 (pianissimo: the lips move like a sine, so each harmonic is weaker than the
     one before, and little passes the cutoff) to 1 (fortissimo: every harmonic up to the cutoff
     as strong as the tube lets it be, and a slow roll-off above; over 1 brassier still).
-    ``mute`` 0 to 1: a straight mute (the lows thinned, a nasal peak near 2 kHz)."""
+    ``mute`` 0 to 1: the tube's own mute, or a straight one (the lows thinned, a nasal peak near 2 kHz)."""
     b = float(brightness)
     number = np.arange(1, harmonic_count(freq * 1.03) + 1, dtype=float)
     freqs = freq * number
@@ -66,7 +76,9 @@ def spectrum(body: Body, freq: float, brightness: float, mute: float = 0.0) -> n
     db = np.zeros_like(freqs)
     for center, level, width in body.formants:
         db += level * np.exp(-0.5 * (np.log2(freqs / center) / width) ** 2)
-    if mute > 0:
+    if mute > 0 and body.mute:
+        db += mute * np.interp(np.log2(freqs), np.log2([hz for hz, _ in body.mute]), [level for _, level in body.mute])
+    elif mute > 0:
         db += mute * (-10 * np.log10(1 + (1500.0 / freqs) ** 3) + 7 * np.exp(-0.5 * (np.log2(freqs / 2200.0) / 0.35) ** 2) - 3)
     # nothing near the Nyquist frequency: the last harmonics fade out over the top 2 kHz
     fade = np.clip((16000.0 - freqs) / 2000.0, 0.0, 1.0)

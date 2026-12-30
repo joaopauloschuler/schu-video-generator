@@ -84,7 +84,7 @@ class Tube:
         """The amplitudes of the harmonics of ``freq`` Hz at ``brightness`` (0 soft to 1 loud, or more)."""
         raise NotImplementedError
 
-    def size(self, amplitudes: np.ndarray, freq: float) -> float:
+    def size(self, amplitudes: np.ndarray, freq: float, s: Mapping[str, float]) -> float:
         """How loud a spectrum is: notes are set to the same value of it. Here its RMS."""
         return math.sqrt(0.5 * float(np.sum(amplitudes**2)))
 
@@ -144,14 +144,14 @@ def _player(tube: Tube, freq: float, n: int, held: int, s: Mapping[str, float], 
         spectra = np.stack([tube.spectrum(freq, b, s) for b in levels])
         tone = read_tables(wavetables(spectra), phase_cycles(freq * 2 ** (cents / 1200), n, start), row)
         steady = (1 - share) * spectra[k] + share * spectra[k + 1]
-        return tone * level / tube.size(steady, freq)
+        return tone * level / tube.size(steady, freq, s)
     phase = phase_cycles(freq * 2 ** (cents / 1200 + phrase_pitch(n, phrase, offset) / 12), n, start)
 
     def voiced(semitones: float, first: int, last: int) -> np.ndarray:
         hz = freq * 2 ** (semitones / 12)
         spectra = np.stack([tube.spectrum(hz, b, s) for b in levels])
         steady = (1 - share) * spectra[k] + share * spectra[k + 1]
-        return read_tables(wavetables(spectra), phase[first:last], row[first:last]) / tube.size(steady, hz)
+        return read_tables(wavetables(spectra), phase[first:last], row[first:last]) / tube.size(steady, hz, s)
 
     return phrase_tone(n, phrase, offset, voiced) * level
 

@@ -1,5 +1,6 @@
 """Woodwinds of score files and scripts, one instrument in kinds: clarinet, oboe, bassoon, alto saxophone, flute,
-piccolo, recorder, pan flute, ocarina and a human whistle. Each kind is data (:class:`Wood`) for the player of blown
+piccolo, recorder, pan flute, ocarina and a human whistle; and two boxes of reeds blown by bellows, the accordion and the
+reed organ (harmonium). Each kind is data (:class:`Wood`) for the player of blown
 instruments (:mod:`vidgen.studio.winds`), which the brass share: how strong each harmonic is at some keys of its range,
 its breath, how it speaks and what its vibrato does. The harmonics were fitted to recorded notes at the table's keys,
 as near as possible to two free General MIDI sets at once (GeneralUser GS and FluidR3); no sample of them is in here.
@@ -7,7 +8,7 @@ as near as possible to two free General MIDI sets at once (GeneralUser GS and Fl
 What names a kind: a clarinet's tube is closed at one end, so its low notes have hardly any second and fourth
 harmonic, and they come in above its break; the strong harmonics of oboe, bassoon and saxophone lie at the same
 frequencies whatever the note; a flute, and even more an ocarina or a whistle, is nearly a sine with air around it,
-and its vibrato is made by the breath, so the level swings with the pitch. Between two keys of a table every harmonic
+and its vibrato is made by the breath, so the level swings with the pitch; a bellows reed keeps its pitch and speaks at once. Between two keys of a table every harmonic
 is interpolated, so a line has no step where the registers change."""
 
 from __future__ import annotations
@@ -65,7 +66,7 @@ class Wood(Tube):
         room = np.clip((HIGHEST_PARTIAL - freq * number) / _FADE_HZ, 0.0, 1.0)
         return 10 ** ((db + self.tilt * (brightness - 0.5) * np.log2(number)) / 20) * room
 
-    def size(self, amplitudes: np.ndarray, freq: float) -> float:
+    def size(self, amplitudes: np.ndarray, freq: float, s: Mapping[str, float]) -> float:
         return loudness(amplitudes, freq)
 
     def air(self, freq: float) -> tuple[Air, ...]:
@@ -207,6 +208,35 @@ WOODWINDS: dict[str, Wood] = {
         ),
         airs=(Air(1.0, 0.35, 8000.0, 0.003, 1.0, 0.5, 0.1, tuned=True), Air(4000.0, 0.8, 9000.0, 0.0015, 1.0, 1.0, 0.1),),
         tilt=4.0, scoop=45.0, pulse=0.02,
+    ),
+    "accordion": Wood(
+        keys=(41, 50, 59, 68, 77, 86, 95),
+        harmonics=(
+            (-4.2, -3, 0, -5.3, -8.7, -5.9, -9.6, -10.4, -13.6, -22, -16.8, -22, -29, -34),
+            (-5, -4, 0, -6.4, -9, -5.7, -10.5, -10.7, -15.5, -23, -17.6, -24, -30, -35),
+            (-4.6, -1.9, 0, -7.7, -7.4, -3.5, -10.1, -8.3, -17.2, -22, -18.5, -24, -30, -34),
+            (0, -0.5, -0.1, -7.9, -10.4, -4.8, -11.4, -11.2, -15.8, -21, -23, -30, -33, -38),
+            (0, -4.4, -4.3, -10.8, -15.2, -10.7, -18, -21, -22, -31, -31, -39),
+            (0, -9.9, -4.4, -11.9, -15.8, -12.7, -25, -25, -27, -37),
+            (0, -9.8, -1.6, -13.7, -20, -17.2, -26),
+        ),
+        airs=(Air(2000.0, 1.0, 8000.0, 0.002, 1.0, 2.0, 0.03),),
+        tilt=8.0, scoop=3.0, pulse=0.0, wander=0.3, accent=0.05,
+    ),
+    "reed_organ": Wood(
+        keys=(36, 44, 52, 60, 68, 76, 84, 92),
+        harmonics=(
+            (-5.7, 0, -2.3, -12.1, -8.6, -4.7, -16.8, -12, -16.1, -30, -23, -37, -34, -48),
+            (-5.6, 0, -1.9, -12.6, -8.3, -4.8, -16.9, -12.5, -16.4, -32, -26, -39, -37, -49),
+            (-5, 0, -2, -12.7, -7.7, -5.7, -18, -14.9, -19.1, -35, -29, -41, -37, -49),
+            (-4, 0, -3.9, -12.2, -9.1, -11.3, -23, -22, -25, -38, -34, -45, -43, -51),
+            (0, -1.3, -3, -14.7, -15.8, -14.7, -25, -25, -27, -37, -34, -44, -42, -48),
+            (0, -3, -9.3, -21, -21, -21, -31, -29, -30, -39, -34, -44),
+            (0, -3.5, -15.4, -26, -23, -24, -33, -31, -31, -36),
+            (0, -3.5, -13.7, -26, -25, -25, -34, -30),
+        ),
+        airs=(Air(2000.0, 1.0, 8000.0, 0.002, 1.0, 2.0, 0.03),),
+        tilt=8.0, scoop=3.0, pulse=0.0, wander=0.3, accent=0.05,
     ),
 }
 WOODWIND_KINDS = tuple(WOODWINDS)

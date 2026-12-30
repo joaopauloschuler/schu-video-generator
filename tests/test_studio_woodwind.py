@@ -67,7 +67,7 @@ def test_no_step_in_the_tone_from_one_note_to_the_next(name: str) -> None:
     before = None
     for pitch in range(low, high + 1):
         shape = wood.spectrum(hz(pitch), 0.5, {})
-        shape = np.pad(shape / wood.size(shape, hz(pitch)), (0, 300))[:300]
+        shape = np.pad(shape / wood.size(shape, hz(pitch), {}), (0, 300))[:300]
         if before is not None:
             assert np.abs(shape - before).max() < 0.35 * before.max()
         before = shape
