@@ -458,6 +458,22 @@ test('Engineering and paused Systems separate engine heat from device draw, net 
   assert.equal(get('engineHeat').textContent,'0.001 kW');
 });
 
+test('Engineering and Systems ignore exhaust roundoff but keep tiny bypassed gas flows',t=>{
+  const get = hudElements(t);
+  const jet = add(add(newBlueprint(),'kerosene',[0,0,1]),'turbine',[0,0,2]);
+  const f = createFlight(add(jet,'contra',[1,0,0]),{site:'orbit',position:[0,92000,0],velocity:[0,0,0]});
+  f.field = 1;
+  showReport(inspectFlight(f),'engineering');
+  assert.doesNotMatch(get('metrics').textContent,/lost in exhaust/);
+  const show = createHud({flight:f,throttle:1,controls:{},input:{},options:{}});
+  stepFlight(f,{throttle:1});
+  show();
+  assert.equal(get('engineExhaust').textContent,'0 kW');
+  stepFlight(f,{throttle:1e-16,bypassRecovery:true});
+  show();
+  assert.match(get('engineExhaust').textContent,/e-17 kW$/);
+});
+
 test('Systems distinguishes gross heat from net charge, small reserves and total cooling',t=>{
   const get = hudElements(t);
   const f = createFlight(bank);

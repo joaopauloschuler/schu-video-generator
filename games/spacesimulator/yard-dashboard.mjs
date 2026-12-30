@@ -1,7 +1,7 @@
 import { CATALOG, stats } from './yard-blueprint.mjs';
 import { contraPerformance } from './yard-contra.mjs';
 import { fullThrustStability, loadPercent } from './yard-stability.mjs';
-import { el, force, heatPower, kW, momentum, node, number, reading, torque } from './yard-ui.mjs';
+import { el, exhaustReadingKW, force, heatPower, kW, momentum, node, number, reading, torque } from './yard-ui.mjs';
 
 const kg = n => number(n,1)+' kg';
 const vector = v => v.map(n => number(n,2)).join('  ')+' m';
@@ -50,7 +50,8 @@ function collector({contra:c,solar,thermalReactor:reactor,thermalBattery:battery
   if (recovery?.equipmentKW) panel.append(node('small','Idle equipment · '+heatPower(recovery.equipmentDrawKW)+' to device'+
     (battery ? ' · '+heatPower(recovery.equipmentStoredKW)+' stored (net)' : '')));
   if (burn) {
-    const {engineKW,engineDrawKW,engineChargeKW,engineStoredKW,engineExhaustKW,equipmentRecoveredKW} = burn.recovery;
+    const {engineKW,engineDrawKW,engineChargeKW,engineStoredKW,equipmentRecoveredKW} = burn.recovery;
+    const engineExhaustKW = exhaustReadingKW(burn);
     panel.append(node('b','Full throttle · '+heatPower(engineKW)+' engine heat'),
       node('small',heatPower(engineDrawKW)+' to device'+
         (battery ? ' · '+heatPower(engineChargeKW)+' to battery ('+heatPower(engineStoredKW)+' net)' : '')+

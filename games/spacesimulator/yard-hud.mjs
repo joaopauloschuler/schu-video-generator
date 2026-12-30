@@ -8,7 +8,7 @@ import { fieldLift } from './yard-contra.mjs';
 import { flightStability, loadPercent } from './yard-stability.mjs';
 import { REACH, evaDistance, inspectFlight, worldDirection } from './yard-flight.mjs';
 import { TRIP_HEAT, RESTART_HEAT, STORAGE_EFFICIENCY, batteryEnduranceS } from './yard-thermal.mjs';
-import { el, force, heatPower, kW, momentum, node, number, reading, torque } from './yard-ui.mjs';
+import { el, exhaustReadingKW, force, heatPower, kW, momentum, node, number, reading, torque } from './yard-ui.mjs';
 
 const percent = x => Math.round(100*x)+'%';
 const metres = n => Math.abs(n)>=10000 ? number(n/1000,1)+' km' : number(n,1)+' m';
@@ -161,7 +161,7 @@ function recoveryControls(f,report,locked) {
   panel.hidden = el('recoveryReadout').hidden = !report.contra;
   if (panel.hidden) return;
   const r = report.heatReadings;
-  const {engineKW,engineRecoveredKW,engineDrawKW,engineStoredKW,engineGasKW,engineExhaustKW,reentryRecoveredKW,
+  const {engineKW,engineRecoveredKW,engineDrawKW,engineStoredKW,engineGasKW,reentryRecoveredKW,
     equipmentRecoveredKW,equipmentDrawKW,equipmentStoredKW,hullDrawKW} = report.recovery;
   const summary = [
     engineKW && 'Engine recovered '+heatPower(engineRecoveredKW)+' of '+heatPower(engineKW),
@@ -179,7 +179,7 @@ function recoveryControls(f,report,locked) {
   el('recoveryStoredLabel').hidden = el('recoveryStored').hidden = !report.thermalBattery;
   write('recoveryStored',heatPower(engineStoredKW));
   el('engineExhaustLabel').hidden = el('engineExhaust').hidden = !engineGasKW;
-  write('engineExhaust',heatPower(engineExhaustKW));
+  write('engineExhaust',heatPower(exhaustReadingKW(report)));
   write('reentryRecovered',heatPower(reentryRecoveredKW));
   write('equipmentDraw',heatPower(equipmentDrawKW));
   el('equipmentStoredLabel').hidden = el('equipmentStored').hidden = !report.thermalBattery;
