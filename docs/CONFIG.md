@@ -1558,14 +1558,29 @@ file beside it. A changed, added or removed font file renders every scene again.
 read `.woff2` files (that needs a package a plain install does not bring): `vidgen validate`
 warns `fonts/x.woff2: vidgen does not read .woff2 font files; …`, and such a file is used only by
 a `web` page whose own `@font-face` names it. A file in `fonts/` that is not a font stops the
-command: `fonts/x.ttf: not a font file vidgen can read (…)`. How to get a font's files:
-`vidgen guide web`, "Using another font". Checked on Linux; not tried on Windows or macOS (the
-files are registered the same way as the bundled ones).
+command: `fonts/x.ttf: not a font file vidgen can read (…)`.
+
+**A font of Google Fonts (`vidgen font fetch`).** `vidgen font fetch FAMILY [PROJECT]` downloads a
+family and its licence from the google/fonts repository on GitHub into `fonts/`:
+
+```bash
+vidgen font fetch "Titan One"
+vidgen font fetch Inter --weight 900
+```
+
+It takes the upright files of weights 400 and 700, or the nearest there are. `--weight N`
+(repeatable) takes exactly those weights instead, and names the weights there are when the family
+lacks one; `--italic` adds the italic files. A variable font is one file for every weight. The
+licence must be the SIL Open Font License, the Apache License or the Ubuntu Font Licence; it is saved
+as `fonts/<family>-OFL.txt`, `-LICENSE.txt` or `-UFL.txt`. The command checks every file before it
+writes any. A file already there with the same bytes stays; a different one under the same name is
+an error unless `--force` replaces it. A family that vidgen also ships (`Inter`) is then drawn from
+the project's files in `web` pages. `--json`: [`vidgen font --json`](#vidgen-font---json).
 
 **A theme font that is not installed.** `vidgen validate`, `render`, `storyboard` and `lint` warn
 once per family that is neither bundled, installed nor in `fonts/`: `theme font "Comic Neue" is not
-installed (did you mean "…"?), so its text is drawn in a fallback font; …`. `sans`, `serif`,
-`monospace` and `system-ui` are always accepted, and a list (`Lato, sans-serif`) when one of its
+installed (did you mean "…"?), so its text is drawn in a fallback font; …`, naming
+`vidgen font fetch`. `sans`, `serif`, `monospace` and `system-ui` are always accepted, and a list (`Lato, sans-serif`) when one of its
 names is. Once the font is in `fonts/` or installed, the next command renders the scenes again with
 it. A scene's own font param is not checked.
 
@@ -9203,10 +9218,11 @@ links to styles, pictures, fonts and modules work (`<link rel="stylesheet" href=
 `import {cog} from "./cog.js"`). A request for anything outside it (the internet) is refused and
 logged as a warning naming the URL; a file the page asks for that is not there is answered "not
 found" with a warning. The render goes on in both cases. A request to Google Fonts
-(`fonts.googleapis.com`, `fonts.gstatic.com`) gets its own warning, once per family: `scene 'x':
+(`fonts.googleapis.com`, `fonts.gstatic.com`) gets its own warning, once per family: ``scene 'x':
 the page asks Google Fonts for "Space Grotesk", but the internet is off during a render, so that
-text is drawn in a fallback font. Put the font's .ttf, .otf or .woff file in the project's fonts/
-folder and remove the link to Google Fonts (see "Using another font" in `vidgen guide web`).`
+text is drawn in a fallback font. Run `vidgen font fetch "Space Grotesk"`, which puts the font in the
+project's fonts/ folder, and remove the link to Google
+Fonts (see "Using another font" in `vidgen guide web`).``
 When vidgen already declares that family to the page (a bundled font of the theme, or a file in
 `fonts/`), the warning only says to remove the link.
 
@@ -22266,7 +22282,7 @@ when the root has a `docs/gallery` folder (the schu-video-generator repository),
 
 ## JSON output (`--json`)
 
-`vidgen validate`, `vidgen list-scenes`, `vidgen list-themes`, `vidgen list-icons`, `vidgen render`, `vidgen schema`, `vidgen storyboard`, `vidgen lint`, `vidgen thumbnail`, `vidgen publish`, `vidgen export`, `vidgen timings`, `vidgen at`, `vidgen subtitles`, `vidgen dub-track`, `vidgen slides`, `vidgen article`, `vidgen review`, `vidgen player`, `vidgen translate-template`, `vidgen readback`, `vidgen guide`, `vidgen gallery`, `vidgen plan`, `vidgen init`, `vidgen tts`, `vidgen narration`, `vidgen script`, `vidgen imagegen`, `vidgen character-sheet`, `vidgen direct`, `vidgen screenplay`, `vidgen story draft`, `vidgen shorts suggest`, `vidgen animatic`, `vidgen still` and `vidgen space-page` accept `--json` (every command but `vidgen mcp`, which speaks MCP): stdout then holds
+`vidgen validate`, `vidgen list-scenes`, `vidgen list-themes`, `vidgen list-icons`, `vidgen render`, `vidgen schema`, `vidgen storyboard`, `vidgen lint`, `vidgen thumbnail`, `vidgen publish`, `vidgen export`, `vidgen timings`, `vidgen at`, `vidgen subtitles`, `vidgen dub-track`, `vidgen slides`, `vidgen article`, `vidgen review`, `vidgen player`, `vidgen translate-template`, `vidgen readback`, `vidgen guide`, `vidgen gallery`, `vidgen plan`, `vidgen init`, `vidgen font`, `vidgen tts`, `vidgen narration`, `vidgen script`, `vidgen imagegen`, `vidgen character-sheet`, `vidgen direct`, `vidgen screenplay`, `vidgen story draft`, `vidgen shorts suggest`, `vidgen animatic`, `vidgen still` and `vidgen space-page` accept `--json` (every command but `vidgen mcp`, which speaks MCP): stdout then holds
 exactly one JSON document (ASCII-only, non-ASCII characters escaped), and everything else
 (progress, `warning:` lines, Manim output) goes to stderr. These shapes are meant for programs
 and AI agents driving vidgen. Without `--json` the human output is unchanged.
@@ -22281,7 +22297,7 @@ it. Times are seconds (floats), paths are absolute strings, absent values are `n
 |---|---|---|
 | `version` | int | schema version of the document (1) |
 | `vidgen` | str | vidgen package version |
-| `command` | str \| null | `validate`, `list-scenes`, `list-themes`, `list-icons`, `render`, `schema`, `storyboard`, `lint`, `thumbnail`, `publish`, `export`, `at`, `subtitles`, `slides`, `article`, `review`, `player`, `translate-template`, `readback`, `guide`, `gallery`, `plan`, `init`, `tts`, `narration`, `script`, `imagegen`, `character-sheet`, `direct` (`null` if the command line could not be parsed) |
+| `command` | str \| null | `validate`, `list-scenes`, `list-themes`, `list-icons`, `render`, `schema`, `storyboard`, `lint`, `thumbnail`, `publish`, `export`, `at`, `subtitles`, `slides`, `article`, `review`, `player`, `translate-template`, `readback`, `guide`, `gallery`, `plan`, `init`, `font`, `tts`, `narration`, `script`, `imagegen`, `character-sheet`, `direct` (`null` if the command line could not be parsed) |
 | `ok` | bool | `true` on success; the exit code is 0 exactly when `ok` is true |
 | `warnings` | list | `{scene, message}`: vidgen warnings of the run (`scene` is `null`, or the scene the warning is about, also when its render is reused) |
 | `error` | object | only when `ok` is false: `{kind, message, problems, details}` |
@@ -23069,6 +23085,19 @@ The [draft](#drafting-from-an-outline-vidgen-plan) written by `vidgen plan`. `ok
 |---|---|---|
 | `project`, `config_file` | str | the new project folder and its `video.yaml` |
 | `example` | str | the template it was made from (`--example`) |
+
+### `vidgen font --json`
+
+What [`vidgen font fetch`](#fonts) put in the project's `fonts/` folder.
+
+| key | type | |
+|---|---|---|
+| `project` | str | the project folder |
+| `family` | str | the family's name, as the config and a page write it |
+| `licence` | str | `SIL Open Font License`, `Apache License 2.0` or `Ubuntu Font Licence` |
+| `source` | str | the URL of the family's `METADATA.pb` in google/fonts |
+| `changed` | bool | whether a file is new or replaced, so that every scene renders again |
+| `files` | list | `{path, state, kind, weight, italic}` per file: `state` is `written`, `replaced` or `already_there`; `kind` is `font` or `licence`; `weight` is `[lightest, heaviest]` (equal for a static font); `weight` and `italic` are `null` for the licence |
 
 ### `vidgen tts --json`
 

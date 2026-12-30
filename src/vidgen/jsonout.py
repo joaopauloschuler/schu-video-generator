@@ -29,6 +29,7 @@ if TYPE_CHECKING:
     from vidgen.dub_track import DubTrackResult
     from vidgen.export import ExportResult
     from vidgen.film_at import FilmLook
+    from vidgen.font_fetch import FontFetch
     from vidgen.gallery import GalleryResult
     from vidgen.guide import GuideTopic
     from vidgen.icons import IconInfo
@@ -386,6 +387,21 @@ def cast_document(
 def init_document(target: Path, example: str, warnings: Iterable[Mapping[str, Any]] = ()) -> dict[str, Any]:
     """The ``vidgen init --json`` document: the new project's folder, config file and template."""
     return envelope("init", True, warnings, project=_path(target), config_file=_path(target / "video.yaml"), example=example)
+
+
+def font_document(root: Path, fetched: FontFetch, warnings: Iterable[Mapping[str, Any]] = ()) -> dict[str, Any]:
+    """The ``vidgen font fetch --json`` document: the family, its licence and each file in ``fonts/``."""
+    return envelope(
+        "font", True, warnings,
+        project=_path(root), family=fetched.family, licence=fetched.licence.name, source=fetched.source, changed=fetched.is_changed,
+        files=[
+            {
+                "path": _path(file.path), "state": file.state, "kind": "font" if file.font else "licence",
+                "weight": list(file.font.weight) if file.font else None, "italic": file.font.italic if file.font else None,
+            }
+            for file in fetched.files
+        ],
+    )
 
 
 def tts_document(

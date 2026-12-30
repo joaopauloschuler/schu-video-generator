@@ -216,6 +216,7 @@ def test_a_family_named_with_its_weight_is_not_missing(tmp_path: Path, monkeypat
 def test_a_missing_font_message_suggests_a_near_name(tmp_path: Path, installed: Any) -> None:
     assert fonts.missing_font_message("comic new", tmp_path) == (
         'theme font "comic new" is not installed (did you mean "Comic Neue"?), so its text is drawn in a fallback font; '
+        '`vidgen font fetch "comic new"` gets a font of Google Fonts; or '
         "put its .ttf, .otf or .woff file in the project's fonts/ folder, or install it")
     assert "did you mean" not in fonts.missing_font_message("Space Grotesk", tmp_path)
 
@@ -359,11 +360,12 @@ def test_google_fonts_urls_name_their_families() -> None:
     assert google_font_families("https://cdn.example/fonts.googleapis.com/x.css?family=Lora") is None
     message = google_font_message("hero", "Space Grotesk", False)
     assert message == ("scene 'hero': the page asks Google Fonts for \"Space Grotesk\", but the internet is off during a render, so that "
-                       "text is drawn in a fallback font. Put the font's .ttf, .otf or .woff file in the project's fonts/ folder and "
+                       "text is drawn in a fallback font. Run `vidgen font fetch \"Space Grotesk\"`, which puts the font in the project's fonts/ folder, and "
                        f"remove the link to Google Fonts ({FONT_RECIPE}).")
     assert "vidgen guide web" in FONT_RECIPE and "Using another font" in FONT_RECIPE
     assert "already gives the page this family: remove the link" in google_font_message("hero", "Inter", True)
-    assert "asks Google Fonts for a font," in google_font_message("hero", None, False)
+    unnamed = google_font_message("hero", None, False)
+    assert "asks Google Fonts for a font," in unnamed and '`vidgen font fetch "NAME"`' in unnamed
 
 
 class _Route:

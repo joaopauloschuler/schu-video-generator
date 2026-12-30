@@ -364,6 +364,7 @@ narration.
 | `vidgen studio [PROJECT] [--port N] [--no-browser] [--clean]` | a local music workstation in the browser (127.0.0.1 only): edit a built-in bed as a score, listen, check, A/B versions, variations, listening notes answered by an agent over MCP, export or save to `assets/music/`; `--clean` removes old renders ([CONFIG](docs/CONFIG.md#music-studio-vidgen-studio)) |
 | `vidgen music page [--out DIR] [--no-composed] [--json]` | writes the Listen page (default `docs/music`, [this repository's](docs/music/README.md)): a 15 s MP3 and a spectrogram of every bed, clips of all the sound effects and ambience beds, and two composed moods when symusic and the SoundFont are there |
 | `vidgen soundfont fetch\|info [PROJECT] [--force]` | the SoundFont composed music is played with: `fetch` downloads GeneralUser GS 2.0.3 into vidgen's cache (SHA-256 checked; `--force` again), `info` shows its path, size, hash, licence and the suggested credit (or the project's `soundfont:` file) |
+| `vidgen font fetch FAMILY [PROJECT] [--weight N ...] [--italic] [--force] [--json]` | puts a font of Google Fonts and its licence in the project's `fonts/` folder, for the whole video and its web pages: the regular and bold files, or the weights asked for ([CONFIG](docs/CONFIG.md#fonts)) |
 | `vidgen cache [info\|clear]` | vidgen's cache folder: `info` (the default) shows the baked maps of web pages (worlds' surfaces, skies, the ground's height maps; kept so a later page opens faster with the same pixels), their size and limit (`VIDGEN_BAKED_CACHE_MB`, `0` off) and the other folders in it; `clear` removes the baked maps and the ground heights kept for flights |
 | `vidgen schema [PROJECT] [--scene TYPE \| --all] [--json]` | JSON Schema of `video.yaml` (params checked per scene type, the project's extension types included), for editors and AI agents |
 | `vidgen tts [PROJECT] [--dry-run] [--force] [--beat ID ...] [--voice NAME ...] [--variant NAME \| --all-languages] [--json]` | generate missing/stale narration into `audio/` (ElevenLabs, `ELEVENLABS_API_KEY`; or OpenRouter with `voice.provider: openrouter`, `OPENROUTER_API_KEY`); `--dry-run` needs no key (shows each beat's voice and characters per voice; OpenRouter: provider, model, voice and an estimated cost with its basis); `--force` keeps a copy of each take it replaces in `audio/.rejected/` |
@@ -1175,7 +1176,8 @@ remaining rendering tests. No test needs network or keys.
 - `ffmpeg X.Y is too old` (after an ffmpeg error) — install ffmpeg 4.4 or newer (`ffmpeg
   -version` shows which one is first on PATH).
 - Text in a fallback font — a font named in the theme (other than the bundled Inter, Source
-  Serif 4 and JetBrains Mono NL) is not installed (for all users, on Windows).
+  Serif 4 and JetBrains Mono NL) is not installed (for all users, on Windows): `vidgen font fetch
+  "NAME"` puts a font of Google Fonts in the project.
 - `cannot write ...mp4 ... is it open in another program` — close the video player showing the
   previous render; the new video was kept as `<name>.partial.mp4`.
 - Windows paths longer than 260 characters can fail inside Manim: keep projects in a short

@@ -32,8 +32,9 @@ it draws the eye from the text. Keep `shade` at 0.8 or more and blur a busy pict
 small `dim` text is the first to get hard to read, and lint can miss it, so look at the
 storyboard.
 
-**Another font.** Put the font's `.ttf`, `.otf` or `.woff` file (and its licence) in the project's
-`fonts/` folder and name its family: `theme: {font: "Space Grotesk"}` (or one role: `fonts:
+**Another font.** `vidgen font fetch "Space Grotesk"` puts a font of Google Fonts and its licence in
+the project's `fonts/` folder (copy any other font's `.ttf`, `.otf` or `.woff` file there); then name
+its family: `theme: {font: "Space Grotesk"}` (or one role: `fonts:
 {heading: "Space Grotesk"}`). Every scene, the captions and `web` pages then use it; the steps
 are under "Using another font" in `vidgen guide web`. When `vidgen validate` warns `theme font "…"
 is not installed`, the family name is misspelt or its file is not there yet.

@@ -1343,33 +1343,23 @@ relatively (`<script src="lib/x.js">`, `import {x} from "./lib/x.js"`); a font g
 table above need nothing.
 
 **Using another font.** A page that links Google Fonts draws its text in a fallback font, with one
-warning per family: `scene 'x': the page asks Google Fonts for "Space Grotesk", but the internet is
-off during a render, so that text is drawn in a fallback font. Put the font's .ttf, .otf or .woff
-file in the project's fonts/ folder and remove the link to Google Fonts (…)`. The font has to be a
-file in the project before the render:
+warning per family: ``scene 'x': the page asks Google Fonts for "Space Grotesk", but the internet is
+off during a render, so that text is drawn in a fallback font. Run `vidgen font fetch "Space
+Grotesk"`, which puts the font in the project's fonts/ folder, and remove the link to Google Fonts
+(…).`` The font has to be a file in the project before the render:
 
-1. **Get the font's files and its licence**, once, with a browser or a download tool. Two ways,
-   both tried with Space Grotesk (SIL Open Font License) on 2026-11-12:
-   - the font's own release: `SpaceGrotesk-2.0.0.zip` from the releases of
-     `github.com/floriankarsten/space-grotesk` holds `ttf/static/SpaceGrotesk-Regular.ttf`,
-     `-Bold.ttf`…, a variable `ttf/SpaceGrotesk[wght].ttf` and `OFL.txt`. (Google Fonts gives a
-     zip from its page in a browser; its address `fonts.google.com/download?family=…` answered a
-     download tool with a web page, not the zip.)
-   - the npm package `@fontsource/<name>`: the file
-     `registry.npmjs.org/@fontsource/space-grotesk/-/space-grotesk-5.3.0.tgz` (check it against the
-     `dist.integrity` the registry gives for that version) holds
-     `package/files/space-grotesk-latin-400-normal.woff`, `…-700-normal.woff`… and
-     `package/LICENSE`. Take the `.woff` files, not the `.woff2` ones.
-2. **Copy them into the project's `fonts/` folder** (sub-folders are fine): the regular and the
-   bold file, the italic one if you use it, and the licence file beside them. A variable font is
-   one file for every weight.
-3. **Name the family**, as the font names itself (`Space Grotesk`): for the whole video
+1. **Fetch it**, once, in the project folder: `vidgen font fetch "Space Grotesk"` downloads the
+   regular and the bold file and the licence from Google Fonts into `fonts/` and prints the family's
+   name. `--weight 900` (repeatable) asks for other weights, `--italic` for the italic files too; a
+   variable font is one file for every weight. A font that Google Fonts does not have: copy its
+   `.ttf`, `.otf` or `.woff` files and its licence into `fonts/` yourself (sub-folders are fine).
+2. **Name the family**, as the font names itself (`Space Grotesk`): for the whole video
    `theme: {font: "Space Grotesk"}` or one role `theme: {fonts: {heading: "Space Grotesk"}}`
    (titles, captions and every built-in scene; in a page `var(--vidgen-font-body)` /
    `-heading`); or only in a page, `font-family: "Space Grotesk", sans-serif`. vidgen has already
    declared an `@font-face` per file, with the family, weight and style it read from the file:
    write none yourself.
-4. **Remove the link** to Google Fonts (`<link href="https://fonts.googleapis.com/…">` or an
+3. **Remove the link** to Google Fonts (`<link href="https://fonts.googleapis.com/…">` or an
    `@import` of it).
 
 Formats: `.ttf` and `.otf`; `.woff` too (for its own text vidgen writes a `.ttf` copy in
@@ -1455,7 +1445,7 @@ the text (here the video's background, since the canvas is transparent).
 | `scene 'x': the page imports the three.js add-on '…', which is not shipped with vidgen …` | an add-on vidgen does not ship (list above): copy the file into the project |
 | `scene 'x': the page imports 'gsap', which is not shipped with vidgen. GSAP's licence …` | `import … from "gsap"`: copy GSAP into the project and load it from there (table above) |
 | `warning: scene 'x': refused https://… (a web scene cannot reach the internet; …)` | a CDN script or API: copy the file into the project |
-| `warning: scene 'x': the page asks Google Fonts for "…", but the internet is off during a render …` | a `<link>` to Google Fonts: put the font's file in `fonts/` and remove the link ("Using another font" above) |
+| `warning: scene 'x': the page asks Google Fonts for "…", but the internet is off during a render …` | a `<link>` to Google Fonts: run `vidgen font fetch "…"` and remove the link ("Using another font" above) |
 | `fonts/x.ttf: not a font file …` | a damaged or mislabelled file in `fonts/`: replace or remove it |
 | `scene 'x': frame(t=0.500) in extensions/x.js did not return within 10 s: a loop that never ends or a promise that never settles …` | an endless loop, or waiting for something that never comes (a timer in `load`: time stands still there). The first frame may take 30 s (shaders are compiled then) |
 | `scene 'x': extensions/x.html did not become ready within 30 s …` | the page's load event never came (a module that never finishes) |

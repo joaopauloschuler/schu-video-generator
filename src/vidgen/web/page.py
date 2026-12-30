@@ -249,7 +249,7 @@ def google_font_message(scene_id: str, family: str | None, declared: bool) -> st
         return (f"scene '{scene_id}': {asked}, but the internet is off during a render. vidgen already gives the page this "
                 "family: remove the link to Google Fonts.")
     return (f"scene '{scene_id}': {asked}, but the internet is off during a render, so that text is drawn in a fallback font. "
-            "Put the font's .ttf, .otf or .woff file in the project's fonts/ folder and remove the link to Google Fonts "
+            f'Run `vidgen font fetch "{family or "NAME"}"`, which puts the font in the project\'s fonts/ folder, and remove the link to Google Fonts '
             f"({FONT_RECIPE}).")
 
 

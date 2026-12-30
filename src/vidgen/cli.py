@@ -45,7 +45,7 @@ JSON_COMMANDS: tuple[str, ...] = (
     "validate", "list-scenes", "list-themes", "list-icons", "list-sfx", "list-music", "list-pronunciation", "render", "schema", "storyboard", "lint",
     "thumbnail", "export", "subtitles", "dub-track", "translate-template", "slides", "article", "review", "player", "readback", "guide", "gallery", "plan",
     "init", "tts", "imagegen", "character-sheet", "direct", "screenplay", "cast", "animatic", "music", "story", "shorts", "audio",
-    "generate", "motion", "at", "parts", "space-page", "publish", "narration", "script", "timings",
+    "generate", "motion", "at", "parts", "space-page", "publish", "narration", "script", "timings", "font",
 )
 
 #: What a command function returns: an exit code, or (with ``--json``) the JSON document.
@@ -2820,6 +2820,24 @@ def cmd_soundfont(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_font(args: argparse.Namespace) -> CommandResult:
+    """``fetch``: download a font of Google Fonts and its licence into the project's ``fonts/`` folder."""
+    from vidgen.font_fetch import fetch_font
+
+    root = find_config_file(args.project).parent
+    fetched = fetch_font(args.family, root, args.weight, args.italic, args.force)
+    if args.json:
+        return jsonout.font_document(root, fetched)
+    print(f"font: {fetched.family} ({fetched.licence.name}), from {fetched.source}")
+    for file in fetched.files:
+        print(f"    {file.state.replace('_', ' ')}: {file.path}")
+    print(f'use it: `theme: {{font: "{fetched.family}"}}` in {find_config_file(args.project).name} for the whole video, or in a page '
+          f'`font-family: "{fetched.family}"`' + (f' (with a weight: `font: {args.weight[0]} 80px "{fetched.family}"`)' if args.weight else ""))
+    if fetched.is_changed:
+        print(f"note: a new file in {fetched.files[0].path.parent.name}/ renders every scene again")
+    return 0
+
+
 def cmd_cache(args: argparse.Namespace) -> int:
     """``info``: what vidgen's cache folder holds, the baked maps of web pages first; ``clear``: remove the baked maps (pages bake them again when they need them) and the
     ground heights flights read (fetched again from a page when needed)."""
@@ -3600,6 +3618,16 @@ def build_parser() -> argparse.ArgumentParser:
     project_arg(p)
     p.add_argument("--force", action="store_true", help="fetch: download it again even if the cached file is there")
     p.set_defaults(func=cmd_soundfont)
+
+    p = sub.add_parser("font", help="fetch puts a font of Google Fonts and its licence in the project's fonts/ folder, for the whole video and its web pages")
+    p.add_argument("action", choices=["fetch"], help="fetch: download the font's files (OFL, Apache or Ubuntu licence)")
+    p.add_argument("family", metavar="FAMILY", help='the family\'s name at fonts.google.com, in quotes when it has spaces: "Titan One"')
+    project_arg(p)
+    p.add_argument("--weight", type=int, action="append", default=[], metavar="N",
+                   help="a weight the font must have, e.g. 900 (repeatable; default: 400 and 700, or the nearest there is; a variable font is one file for all)")
+    p.add_argument("--italic", action="store_true", help="the italic files too")
+    p.add_argument("--force", action="store_true", help="replace files of the same name in fonts/ that differ")
+    p.set_defaults(func=cmd_font)
 
     p = sub.add_parser("cache", help="vidgen's cache folder: info shows what it holds (the baked maps of web pages, with their limit), clear removes the baked maps and the ground heights of flights")
     p.add_argument("action", nargs="?", choices=["info", "clear"], default="info",
