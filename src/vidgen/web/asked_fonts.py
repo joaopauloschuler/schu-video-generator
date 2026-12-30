@@ -17,6 +17,7 @@ from urllib.parse import unquote
 
 from vidgen import fonts
 from vidgen.errors import VidgenError
+from vidgen.web.inputs import declared_families
 
 HELPER_FILE = Path(__file__).resolve().parent.parent / "data" / "web" / "fonts-asked.js"
 #: Family names that stand for a font of the computer (casefolded), besides ``ui-...``.
@@ -116,15 +117,19 @@ def chosen_face(asked: AskedFont, faces: Collection[PageFace]) -> PageFace | Non
     return max(own, key=lambda face: face.heaviest, default=None)
 
 
-def weight_warning(asked: AskedFont, faces: Collection[PageFace]) -> str | None:
-    """The warning for a weight that is drawn clearly lighter (or that Chromium smears bold), for a family among ``faces``."""
+def weight_warning(asked: AskedFont, faces: Collection[PageFace], is_own: bool = False) -> str | None:
+    """The warning for a weight that is drawn clearly lighter (or that Chromium smears bold), for a family among ``faces``.
+    ``is_own``: only the page declares the family (its ``@font-face`` or ``new FontFace``), under a name of its choice."""
     face = chosen_face(asked, faces) if asked.weight >= 600 else None
     if face is None or not (face.heaviest < 600 or (asked.weight >= 800 and face.heaviest <= 700)):
         return None
     style = "italic " if asked.italic and face.italic else ""
+    if is_own:
+        return (f"the page asks for {style}{asked.family} {asked.weight}, but the heaviest {style}{asked.family} the page declares is "
+                f"{face.heaviest}: ask for {face.heaviest}, or declare the weight its font file has (without one it is 400)")
     option = " --italic" if asked.italic else ""
     return (f"the page asks for {style}{asked.family} {asked.weight}, but the heaviest {style}{asked.family} there is {face.heaviest}: "
-            f'vidgen font fetch "{asked.family}" --weight {asked.weight}{option}, or ask for {face.heaviest}')
+            f'ask for {face.heaviest}, or, if Google Fonts has a heavier one, vidgen font fetch "{asked.family}" --weight {asked.weight}{option}')
 
 
 def family_warning(family: str, project_fonts: Sequence[fonts.ProjectFont], installed: Collection[str]) -> str:
@@ -141,7 +146,8 @@ def family_warning(family: str, project_fonts: Sequence[fonts.ProjectFont], inst
         effect = " (it is installed on this computer, so another computer draws another font)"
     else:
         effect = ", so its text is drawn in a fallback font"
-    return f'the page asks for "{family}", which is not in the project\'s {fonts.PROJECT_FONTS_FOLDER}/{effect}: vidgen font fetch "{family}"'
+    return (f'the page asks for "{family}", which is not in the project\'s {fonts.PROJECT_FONTS_FOLDER}/{effect}: '
+            f'vidgen font fetch "{family}" if Google Fonts has it, else ask for a font the project has')
 
 
 def _theme_font_files(theme: Mapping[str, Any], root: Path) -> list[fonts.ProjectFont]:
@@ -176,12 +182,13 @@ class AskedFonts:
         A weight that changes from frame to frame is told once per hundred."""
         faces = [page_face(*face) for face in reading["faces"]]
         declared = {face.family.casefold() for face in faces}
+        given = {name.casefold() for name in declared_families(theme)}
         told = {family_key(name) for name in (*told_families, *theme.get("missing_fonts", ()))}   # `vidgen render` names the theme's itself
         asked = {canvas_font(font) for font in reading["canvas"]} | {element_font(*font) for font in reading["elements"]}
         found = []
         for font in sorted((font for font in asked if font is not None), key=lambda font: (font.family, font.weight, font.italic)):
             if font.family.casefold() in declared:
-                warning = weight_warning(font, faces)
+                warning = weight_warning(font, faces, is_own=font.family.casefold() not in given)
                 if warning is not None and self._is_new(font.family, font.weight // 100, font.italic):
                     found.append(warning)
             elif family_key(font.family) not in told and self._is_new(font.family):

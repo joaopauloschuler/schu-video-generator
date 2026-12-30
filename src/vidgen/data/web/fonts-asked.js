@@ -25,12 +25,25 @@ for (const kind of [window.CanvasRenderingContext2D, window.OffscreenCanvasRende
     ...property,
     set(value) {
       Reflect.apply(set, this, [value]);
-      note(this, value, get);
+      try {
+        note(this, value, get);
+      } catch {
+        // a page that changed a built-in the record uses: its canvas fonts are not looked at
+      }
     },
   });
 }
 
 const CONTROLS = 'button, input, select, textarea';
+
+// The weight `element` asks for. A <b> or <strong> in bold text computes to 900 (`bolder`), which nobody
+// wrote: it counts as the weight around it.
+function askedWeight(element, weight) {
+  const bold = weight === '900' && element.closest('b, strong');
+  if (!bold || !bold.parentElement || getComputedStyle(bold).fontWeight !== '900') return weight;
+  const around = getComputedStyle(bold.parentElement).fontWeight;
+  return Number(around) >= 600 ? around : weight;
+}
 
 // [font-family, font-weight, font-style] of every element that shows text of its own, each once.
 // `defaults`: the families Chromium gives text and form controls that name none.
@@ -50,7 +63,7 @@ function elementFonts(defaults) {
       looked.add(element);
       if (!element.checkVisibility({ opacityProperty: true, visibilityProperty: true })) continue;
       const style = getComputedStyle(element);
-      const font = [style.fontFamily, style.fontWeight, style.fontStyle];
+      const font = [style.fontFamily, askedWeight(element, style.fontWeight), style.fontStyle];
       if (font[0] === (element.closest(CONTROLS) ? defaults.control : defaults.text)) continue;
       found.set(font.join('|'), font);
     }

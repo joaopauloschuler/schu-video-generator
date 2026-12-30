@@ -816,12 +816,12 @@ class WebPage:
         self._fonts_read_at = n
         try:
             reading = self._page.evaluate(asked_fonts.READ_SCRIPT, self._default_families)
-        except chromium.sync_api().Error as exc:
-            log.debug("scene '%s': the page's fonts were not read: %s", self.scene_id, first_line(exc))
+            found = [] if reading is None else self._asked_fonts.warnings(reading, self.theme, self.root, self._google_fonts)
+        except Exception as exc:  # noqa: BLE001 - a page that changed what the helper uses: only these warnings are lost
+            log.debug("scene '%s': the page's fonts were not compared: %s", self.scene_id, first_line(exc))
             return
-        if reading is not None:
-            for warning in self._asked_fonts.warnings(reading, self.theme, self.root, self._google_fonts):
-                self._warn(f"scene '{self.scene_id}': {warning}")
+        for warning in found:
+            self._warn(f"scene '{self.scene_id}': {warning}")
 
     def pixels(self, png: bytes) -> np.ndarray:
         """The RGBA pixels (H x W x 4, straight alpha) of a screenshot of this page, ``size`` big."""

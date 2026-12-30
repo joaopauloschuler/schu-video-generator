@@ -87,13 +87,15 @@ def test_the_words_of_the_warnings(tmp_path: Path, installed: None) -> None:
     theme = theme_of(tmp_path)
     said = AskedFonts()
     assert said.warnings(reading, theme, tmp_path) == [
-        'the page asks for Inter 900, but the heaviest Inter there is 700: vidgen font fetch "Inter" --weight 900, or ask for 700',
+        'the page asks for Inter 900, but the heaviest Inter there is 700: '
+        'ask for 700, or, if Google Fonts has a heavier one, vidgen font fetch "Inter" --weight 900',
         'the page asks for "JetBrains Mono NL", which vidgen gives a page only when the theme names it: '
         'add it to the theme, for example theme: {fonts: {page: "JetBrains Mono NL"}}',
         'the page asks for "Lato Black", but this project has it as "Lato" 900: use that family and font-weight',
-        'the page asks for "Nowhere", which is not in the project\'s fonts/, so its text is drawn in a fallback font: vidgen font fetch "Nowhere"',
+        'the page asks for "Nowhere", which is not in the project\'s fonts/, so its text is drawn in a fallback font: '
+        'vidgen font fetch "Nowhere" if Google Fonts has it, else ask for a font the project has',
         'the page asks for "Rubik", which is not in the project\'s fonts/ (it is installed on this computer, so another computer draws '
-        'another font): vidgen font fetch "Rubik"',
+        'another font): vidgen font fetch "Rubik" if Google Fonts has it, else ask for a font the project has',
     ]
     assert said.warnings(reading, theme, tmp_path) == []
     # a weight that moves is told once per hundred; an italic one is another file to fetch
@@ -101,9 +103,16 @@ def test_the_words_of_the_warnings(tmp_path: Path, installed: None) -> None:
     assert len(said.warnings(moving, theme, tmp_path)) == 2
 
 
+def test_a_family_only_the_page_declares_is_not_one_to_fetch(tmp_path: Path) -> None:
+    reading = {"canvas": ["900 * Marker"], "elements": [], "faces": [["Marker", "normal", "normal"]]}
+    assert AskedFonts().warnings(reading, theme_of(tmp_path), tmp_path) == [
+        "the page asks for Marker 900, but the heaviest Marker the page declares is 400: "
+        "ask for 400, or declare the weight its font file has (without one it is 400)"]
+
+
 def test_a_family_named_by_another_warning_is_not_named_again(tmp_path: Path, installed: None) -> None:
     reading = {"canvas": ['* "Space Grotesk"', "* Nowhere"], "elements": [], "faces": []}
-    assert AskedFonts().warnings(reading, {"missing_fonts": ["nowhere"]}, tmp_path, {"spacegrotesk"}) == []
+    assert AskedFonts().warnings(reading, {"fonts": {}, "missing_fonts": ["nowhere"]}, tmp_path, {"spacegrotesk"}) == []
 
 
 # ----- a theme font named with its weight --------------------------------------------------------
@@ -125,10 +134,56 @@ def test_a_theme_font_named_with_its_weight(tmp_path: Path, monkeypatch: pytest.
 
 # ----- in Chromium -------------------------------------------------------------------------------
 
+SETTER_CHECK = """() => {
+  const log = [];
+  const attempt = (work) => { try { log.push(String(work())); } catch (error) { log.push(`${error.name}: ${error.message}`); } };
+  const property = Object.getOwnPropertyDescriptor(CanvasRenderingContext2D.prototype, 'font');
+  log.push([property.enumerable, property.configurable, typeof property.get, typeof property.set].join());
+  for (const c of [document.createElement('canvas').getContext('2d'), new OffscreenCanvas(8, 8).getContext('2d')]) {
+    let read = 0;
+    const values = ['italic 900 12.5px "A, B"', 'no font', '', null, undefined, 7, 'inherit', '2em X', {toString() { read += 1; return `${10 + read}px O`; }},
+                    Symbol('s'), {toString() { throw new Error('mine'); }}];
+    for (const value of values) attempt(() => { c.font = value; return c.font; });
+    c.font = '20px S'; c.save(); c.font = '30px T'; c.restore();
+    log.push(c.font, read, Object.keys(c).length);
+    for (let i = 0; i < 5000; i += 1) c.font = `${10 + i / 7}px Moving`;
+    log.push(c.font, c.measureText('Ag').width);
+  }
+  attempt(() => { CanvasRenderingContext2D.prototype.font = '1px X'; });
+  class Mine extends CanvasRenderingContext2D { set font(value) { super.font = `bold ${value}`; } get font() { return super.font; } }
+  const mine = Object.setPrototypeOf(document.createElement('canvas').getContext('2d'), Mine.prototype);
+  attempt(() => { mine.font = '9px M'; return mine.font; });
+  Object.defineProperty(CanvasRenderingContext2D.prototype, 'font', {...property, set(value) { property.set.call(this, value.replace('Old', 'New')); }});
+  const wrapped = document.createElement('canvas').getContext('2d');
+  attempt(() => { wrapped.font = '9px Old'; return wrapped.font; });
+  Set.prototype.has = () => { throw new Error('changed'); };
+  attempt(() => { wrapped.font = '8px Late'; return wrapped.font; });
+  return log;
+}"""
+
+
+@pytest.mark.slow
+@pytest.mark.render
+def test_the_watched_canvas_font_behaves_as_chromiums_own() -> None:
+    pytest.importorskip("playwright.sync_api")
+    if chromium.missing_dependency() is not None:
+        pytest.skip("Chromium for Playwright is not available")
+    with chromium.Chromium("a test") as started:
+        def answers(script: str) -> list[Any]:
+            page = started.browser.new_page()
+            page.add_init_script(script=script)
+            page.goto("data:text/html,<p>A</p>")
+            return page.evaluate(SETTER_CHECK)
+
+        plain = answers("")
+        assert plain[1] == 'italic 900 12.5px "A, B"' and plain[-1] == "8px Late"
+        assert answers(asked_fonts.helper_source()) == plain
+        assert answers("delete window.OffscreenCanvasRenderingContext2D;" + asked_fonts.helper_source()) == plain
+
 PAGE = f"""<!doctype html><style>
   body {{ margin: 0; background: white; }} p {{ margin: 0; font: 900 12px Inter; }} .theme {{ font-family: "{FAMILY} Black"; }}
 </style><p>A</p><p class="theme">A</p><div>unstyled</div><button>unstyled</button>
-<p style="font-family: Hidden; display: none">A</p><p style="font-family: Clear; opacity: 0">A</p><p style="font-family: Empty"> </p>
+<p style="font-weight: 700">A<b>A<span>A</span></b></p><p style="font-family: Hidden; display: none">A</p><p style="font-family: Clear; opacity: 0">A</p><p style="font-family: Empty"> </p>
 <canvas width="64" height="36"></canvas><script>
   const c = document.querySelector("canvas").getContext("2d");
   const o = new OffscreenCanvas(8, 8).getContext("2d");

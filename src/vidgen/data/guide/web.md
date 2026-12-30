@@ -1373,11 +1373,15 @@ variable `.ttf`); not tried on Windows or macOS.
 page asks for (canvas text, and visible elements about once a second) with those the page has,
 and warns once per family or weight:
 
-- `the page asks for Inter 900, but the heaviest Inter there is 700: vidgen font fetch "Inter"
-  --weight 900, or ask for 700`. vidgen ships regular and bold only; without the file, 800 and 900
-  look like 700.
+- `the page asks for Inter 900, but the heaviest Inter there is 700: ask for 700, or, if Google
+  Fonts has a heavier one, vidgen font fetch "Inter" --weight 900`. vidgen ships regular and bold only;
+  without the file, 800 and 900 look like 700. Many display fonts have one weight (`Titan One`: 400), and
+  a heavier one is then only smeared: ask for 400. A `<b>` in bold text counts as bold, not as the 900
+  CSS makes of it. A family only the page declares (`@font-face`, `new FontFace`) has the weight written
+  there, 400 without one: write the weight of the file.
 - `the page asks for "Rubik", which is not in the project's fonts/ …`: fetch it, also when it is
-  installed on your computer: another computer draws another font.
+  installed on your computer: another computer draws another font. Fonts of an operating system
+  (`Arial Black`, `Georgia`) are not on Google Fonts: ask for another.
 - `the page asks for "Lato Black", but this project has it as "Lato" 900`: write
   `font: 900 48px Lato`. A theme may name it either way (`theme: {font: "Lato Black"}`), and a page
   can then use that name too.
@@ -1464,7 +1468,7 @@ the text (here the video's background, since the canvas is transparent).
 | `scene 'x': the page imports 'gsap', which is not shipped with vidgen. GSAP's licence …` | `import … from "gsap"`: copy GSAP into the project and load it from there (table above) |
 | `warning: scene 'x': refused https://… (a web scene cannot reach the internet; …)` | a CDN script or API: copy the file into the project |
 | `warning: scene 'x': the page asks Google Fonts for "…", but the internet is off during a render …` | a `<link>` to Google Fonts: run `vidgen font fetch "…"` and remove the link ("Using another font" above) |
-| `warning: scene 'x': the page asks for Inter 900, but the heaviest Inter there is 700 …`, or `… asks for "…", which is not in the project's fonts/ …` | run the `vidgen font fetch` command it names, or ask for a weight or family there is ("A font or weight the page does not get" above) |
+| `warning: scene 'x': the page asks for Inter 900, but the heaviest Inter there is 700 …`, or `… asks for "…", which is not in the project's fonts/ …` | ask for a weight or family there is, or run the `vidgen font fetch` command it names ("A font or weight the page does not get" above) |
 | `fonts/x.ttf: not a font file …` | a damaged or mislabelled file in `fonts/`: replace or remove it |
 | `scene 'x': frame(t=0.500) in extensions/x.js did not return within 10 s: a loop that never ends or a promise that never settles …` | an endless loop, or waiting for something that never comes (a timer in `load`: time stands still there). The first frame may take 30 s (shaders are compiled then) |
 | `scene 'x': extensions/x.html did not become ready within 30 s …` | the page's load event never came (a module that never finishes) |
