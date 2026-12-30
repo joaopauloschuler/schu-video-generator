@@ -13,7 +13,7 @@ from test_project_fonts import FAMILY, make_font
 from vidgen import fonts
 from vidgen.browser import chromium
 from vidgen.web import asked_fonts, clip
-from vidgen.web.asked_fonts import AskedFont, AskedFonts, PageFace, canvas_font, chosen_face, element_font, first_family, page_face, weight_warning
+from vidgen.web.asked_fonts import AskedFont, AskedFonts, PageFace, canvas_font, chosen_face, element_font, family_warning, first_family, page_face, weight_warning
 from vidgen.web.entry import WebEntry
 from vidgen.web.page import WebPage
 
@@ -130,6 +130,18 @@ def test_a_theme_font_named_with_its_weight(tmp_path: Path, monkeypatch: pytest.
     fonts.register_project_fonts(tmp_path, tmp_path / "build")
     assert fonts.font_file(f"{FAMILY} Black") == fonts.font_file(f"{FAMILY} Black", bold=True) == black
     assert fonts.font_file(FAMILY) == regular and fonts.font_file(f"{FAMILY} Thin") is None
+
+
+def test_a_variable_fonts_default_style_keeps_its_weight_on_a_page(tmp_path: Path) -> None:
+    from vidgen.web.inputs import theme_css
+
+    make_font(tmp_path / "fonts" / "v.ttf", weight=300, style="Light", wght=(300, 700))
+    own = {"family": FAMILY, "weight": "300 700", "style": "normal", "url": "/fonts/v.ttf"}
+    assert theme_of(tmp_path, font=FAMILY)["font_files"] == [own]
+    theme = theme_of(tmp_path, font=f"{FAMILY} Light")
+    assert theme["font_files"] == [own, {**own, "family": f"{FAMILY} Light", "weight": "1 1000", "variation": '"wght" 300'}]
+    assert "font-weight: 1 1000; font-style: normal; font-variation-settings: \"wght\" 300; }" in theme_css(theme)
+    assert f'this project has it as "{FAMILY}" 300: use' in family_warning(f"{FAMILY} Light", fonts.project_fonts(tmp_path), [])
 
 
 # ----- in Chromium -------------------------------------------------------------------------------

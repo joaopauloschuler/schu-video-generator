@@ -137,7 +137,7 @@ def family_warning(family: str, project_fonts: Sequence[fonts.ProjectFont], inst
     name = family.casefold()
     named = next((font for font in project_fonts if font.style_family.casefold() == name), None)
     if named is not None:
-        weight = " to ".join(str(w) for w in dict.fromkeys(named.weight))
+        weight = named.default_weight or named.weight[0]
         return f'the page asks for "{family}", but this project has it as "{named.family}" {weight}: use that family and font-weight'
     if any(entry.family.casefold() == name for entry in fonts.BUNDLED_FAMILIES):
         return (f'the page asks for "{family}", which vidgen gives a page only when the theme names it: '

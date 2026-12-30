@@ -128,7 +128,7 @@ def frame_size(width: int, height: int) -> tuple[float, float]:
 
 
 #: Raise it when vidgen draws the same text differently: cached drawings are then not reused.
-TEXT_DRAWING = 2
+TEXT_DRAWING = 3
 
 
 def _text_cache_dir(texts: Path, scene_id: str, root: Path, missing: list[str]) -> Path:

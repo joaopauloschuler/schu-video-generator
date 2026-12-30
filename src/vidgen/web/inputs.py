@@ -91,7 +91,8 @@ def page_theme(theme: Any, px_per_point: float, project_fonts: Sequence[ProjectF
     and ``font_files`` (the project's own fonts, :func:`vidgen.fonts.project_fonts`: per file
     its ``family``, ``weight`` (``"400"``; a variable font's range ``"300 700"``), ``style`` and
     ``url``, as declared to the page in an ``@font-face``; a file the theme names with its weight,
-    ``Lato Black``, is there under that name too, for every weight)."""
+    ``Lato Black``, is there under that name too, for every weight; a variable font's default
+    style, ``Figtree Light``, with ``variation``, the settings that hold it at that weight)."""
     roles = sorted({*BUILTIN_ROLES, *theme.fonts})
     fonts = {role: theme.font_for(role) for role in roles}
     fonts.update({"sans": theme.font, "serif": theme.font_serif, "mono": theme.font_mono})
@@ -108,7 +109,8 @@ def page_theme(theme: Any, px_per_point: float, project_fonts: Sequence[ProjectF
         "sizes": {name: round(float(value) * px_per_point, 3) for name, value in theme.sizes.items()},
         "font_files": [
             *(font_file(font, font.family, " ".join(str(w) for w in dict.fromkeys(font.weight))) for font in project_fonts),
-            *(font_file(font, font.style_family, "1 1000") for font in named_with_weight(fonts.values(), project_fonts)),
+            *(font_file(font, font.style_family, "1 1000") | ({"variation": f'"wght" {font.default_weight}'} if font.default_weight is not None else {})
+              for font in named_with_weight(fonts.values(), project_fonts)),
         ],
     }
 
@@ -185,7 +187,8 @@ def project_font_faces(font_files: Sequence[Mapping[str, str]]) -> list[str]:
     """One ``@font-face`` rule per font file of the project (``ctx.theme.font_files``), so a
     page's ``font-family: "<family>"`` finds it with no rule of its own."""
     return [f'@font-face {{ font-family: {json.dumps(font["family"])}; src: url("{font["url"]}"); '
-            f'font-weight: {font["weight"]}; font-style: {font["style"]}; }}' for font in font_files]
+            f'font-weight: {font["weight"]}; font-style: {font["style"]};'
+            + (f' font-variation-settings: {font["variation"]};' if "variation" in font else "") + " }" for font in font_files]
 
 
 def declared_families(theme: Mapping[str, Any]) -> set[str]:

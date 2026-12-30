@@ -30,10 +30,11 @@ import os
 import shutil
 import subprocess
 import sys
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
+from typing import Any
 
 from vidgen.errors import VidgenError
 
@@ -97,6 +98,8 @@ GENERIC_FAMILIES: frozenset[str] = frozenset({"sans", "sans-serif", "serif", "mo
 
 _registered: list[Path] | None = None
 _project_registered: dict[Path, Path] = {}
+#: Per variable font whose default style has a name of its own, the static file of that style.
+_project_default_styles: dict[Path, Path] = {}
 _project_fonts: list[ProjectFont] = []
 
 
@@ -106,7 +109,8 @@ class ProjectFont:
     ``fonts/Name-Bold.ttf``), and the family, weight and style read from the file. ``weight`` is
     ``(lightest, heaviest)``: equal for a static font, the ``wght`` range of a variable one.
     ``style_family`` is the family with a weight Pango also finds the file under (``Lato Black``;
-    the same as ``family`` for a regular or bold file)."""
+    the same as ``family`` for a regular or bold file); in a variable font it is the name of its default style
+    (``Figtree Light``), whose weight is ``default_weight`` (``None`` for a static font)."""
 
     path: Path
     rel: str
@@ -114,6 +118,7 @@ class ProjectFont:
     weight: tuple[int, int]
     italic: bool
     style_family: str
+    default_weight: int | None = None
 
 
 def bundled_font_files() -> list[Path]:
@@ -170,8 +175,8 @@ def project_font_files(root: Path) -> list[Path]:
 
 
 @lru_cache(maxsize=256)
-def _read_names(path: Path, size: int, mtime_ns: int) -> tuple[str, tuple[int, int], bool, str]:
-    """Family, weight range, italic and family with weight (name 1) of the font file at ``path`` (``size`` and ``mtime_ns``
+def _read_names(path: Path, size: int, mtime_ns: int) -> tuple[str, tuple[int, int], bool, str, int | None]:
+    """Family, weight range, italic, family with weight (name 1) and default weight (of a variable font) of the font file at ``path`` (``size`` and ``mtime_ns``
     only key the cache). The family is the typographic one (name 16, else name 1), so the
     Medium and the Bold file of one family carry the same name."""
     from fontTools.ttLib import TTFont
@@ -181,11 +186,12 @@ def _read_names(path: Path, size: int, mtime_ns: int) -> tuple[str, tuple[int, i
         family = names.getDebugName(16) or names.getDebugName(1)
         if not family:
             raise ValueError("it has no family name")
-        weight = (int(os2.usWeightClass), int(os2.usWeightClass))
-        if "fvar" in font:
-            weight = next(((int(a.minValue), int(a.maxValue)) for a in font["fvar"].axes if a.axisTag == "wght"), weight)
+        weight, default = (int(os2.usWeightClass), int(os2.usWeightClass)), None
+        axis = next((a for a in font["fvar"].axes if a.axisTag == "wght"), None) if "fvar" in font else None
+        if axis is not None:
+            weight, default = (int(axis.minValue), int(axis.maxValue)), int(axis.defaultValue)
         italic = bool(os2.fsSelection & 0x201)  # bit 0 italic, bit 9 oblique
-    return str(family), weight, italic, str(names.getDebugName(1) or family)
+    return str(family), weight, italic, str(names.getDebugName(1) or family), default
 
 
 def font_warnings(root: Path) -> list[str]:
@@ -211,11 +217,11 @@ def read_project_font(path: Path, rel: str) -> ProjectFont:
     """What the font file at ``path`` says about itself; ``rel``: its path from the project folder."""
     try:
         stat = path.stat()
-        family, weight, italic, style_family = _read_names(path, stat.st_size, stat.st_mtime_ns)
+        family, weight, italic, style_family, default_weight = _read_names(path, stat.st_size, stat.st_mtime_ns)
     except Exception as exc:  # noqa: BLE001 - fontTools raises many types for a broken file
         raise VidgenError(f"{rel}: not a font file vidgen can read ({type(exc).__name__}: {exc}). "
                           "Replace it with the font's .ttf, .otf or .woff file, or remove it.") from exc
-    return ProjectFont(path, rel, family, weight, italic, style_family)
+    return ProjectFont(path, rel, family, weight, italic, style_family, default_weight)
 
 
 def named_with_weight(names: Iterable[str], fonts: Iterable[ProjectFont]) -> list[ProjectFont]:
@@ -225,9 +231,9 @@ def named_with_weight(names: Iterable[str], fonts: Iterable[ProjectFont]) -> lis
     return [font for font in fonts if font.style_family.casefold() in wanted]
 
 
-def _sfnt_copy(font: ProjectFont, folder: Path) -> Path:
-    """``font`` (a ``.woff``) as a plain ``.ttf`` / ``.otf`` in ``folder``, written once per
-    content: Pango on Windows and Pillow do not read WOFF."""
+def _sfnt_copy(font: ProjectFont, folder: Path, name: str = "", change: Callable[[Any], None] | None = None) -> Path:
+    """``font`` as a plain ``.ttf`` / ``.otf`` in ``folder``, written once per content (Pango on
+    Windows and Pillow do not read WOFF), after ``change`` of the opened font; ``name`` tells the changed copies apart."""
     import hashlib
 
     from fontTools.ttLib import TTFont
@@ -235,20 +241,41 @@ def _sfnt_copy(font: ProjectFont, folder: Path) -> Path:
     data = font.path.read_bytes()
     with TTFont(font.path) as source:
         suffix = ".otf" if source.sfntVersion == "OTTO" else ".ttf"
-        target = folder / f"{font.path.stem}-{hashlib.sha256(data).hexdigest()[:12]}{suffix}"
+        target = folder / f"{font.path.stem}-{hashlib.sha256(data).hexdigest()[:12]}{name}{suffix}"
         if not target.is_file():
             folder.mkdir(parents=True, exist_ok=True)
             partial = target.with_name(f"{target.name}.{os.getpid()}.part")
             source.flavor = None
+            if change is not None:
+                change(source)
             source.save(partial)
             os.replace(partial, target)
     return target
 
 
+def _split_default_style(font: ProjectFont, folder: Path) -> tuple[Path, Path]:
+    """A variable ``font`` as two files: itself under its family name only, and its default style as a static font.
+
+    The names of the file say ``Figtree`` and ``Figtree Light``, and Pango finds *every* weight under both, so
+    text in ``Figtree Light`` would be drawn at the weight asked for (400), not in Light."""
+    def only_family(source: Any) -> None:
+        for record in source["name"].names:
+            if record.nameID == 1:
+                record.string = font.family
+
+    def default_style(source: Any) -> None:
+        from fontTools.varLib.instancer import instantiateVariableFont
+
+        instantiateVariableFont(source, {axis.axisTag: axis.defaultValue for axis in source["fvar"].axes}, inplace=True)
+
+    return _sfnt_copy(font, folder, "-family", only_family), _sfnt_copy(font, folder, "-default", default_style)
+
+
 def register_project_fonts(root: Path, build_dir: Path) -> list[ProjectFont]:
     """Make the fonts in the ``fonts/`` folder of the project at ``root`` available to Pango in
     this process (and to :func:`font_file`); returns them. A ``.woff`` is registered through a
-    ``.ttf`` / ``.otf`` copy that this function writes to ``build_dir / "fonts"``. Like
+    ``.ttf`` / ``.otf`` copy that this function writes to ``build_dir / "fonts"``, a variable font
+    whose default style has its own name as two (:func:`_split_default_style`). Like
     :func:`register_bundled_fonts`: call before the first text is laid out; a file Pango
     refuses is a warning."""
     global _project_fonts
@@ -263,7 +290,15 @@ def register_project_fonts(root: Path, build_dir: Path) -> list[ProjectFont]:
 
     for font in new:
         try:
-            usable = _sfnt_copy(font, build_dir / PROJECT_FONTS_FOLDER) if font.path.suffix.lower() == ".woff" else font.path
+            folder = build_dir / PROJECT_FONTS_FOLDER
+            usable = _sfnt_copy(font, folder) if font.path.suffix.lower() == ".woff" else font.path
+            if font.default_weight is not None and font.style_family.casefold() != font.family.casefold():
+                try:
+                    family_file, default_style = _split_default_style(font, folder)
+                    if manimpango.register_font(str(default_style)):
+                        usable, _project_default_styles[font.path] = family_file, default_style
+                except Exception as exc:  # noqa: BLE001 - a table fontTools cannot rewrite: the file as it is still draws the family
+                    log.warning('%s: text in "%s" is drawn at the weight asked for, not at %s: %s', font.rel, font.style_family, font.default_weight, exc)
             ok = bool(manimpango.register_font(str(usable)))
         except Exception as exc:  # noqa: BLE001 - a platform font API error must not stop a render
             log.warning("could not register the project's font %s: %s", font.rel, exc)
@@ -336,11 +371,13 @@ def font_file(family: str, *, bold: bool = False, italic: bool = False) -> Path 
     file (:func:`bundled_font_file`), else ``None``. ``family`` may name the weight too (``Lato Black``)."""
     wanted = 700 if bold else 400
     registered = [font for font in _project_fonts if font.path in _project_registered]
-    mine = [font for font in registered if font.family == family] or named_with_weight([family], registered)
+    named = named_with_weight([family], registered)
+    mine = [font for font in registered if font.family == family] or named
     if not mine:
         return bundled_font_file(family, bold=bold, italic=italic)
     best = min(mine, key=lambda f: (f.italic != italic, 0 if f.weight[0] <= wanted <= f.weight[1] else min(abs(w - wanted) for w in f.weight)))
-    return _project_registered[best.path]
+    default_style = _project_default_styles.get(best.path) if named else None
+    return default_style or _project_registered[best.path]
 
 
 def _forget_font_lists() -> None:

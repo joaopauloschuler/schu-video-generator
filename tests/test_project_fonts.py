@@ -28,9 +28,11 @@ def make_font(path: Path, family: str = FAMILY, *, weight: int = 400, italic: bo
               wght: tuple[int, int] | None = None) -> Path:
     """Write a tiny valid font at ``path`` (``.notdef`` and a box for "A"; a ``.woff`` suffix
     writes WOFF). ``style``: a typographic style such as ``Medium`` (the legacy family name is
-    then ``<family> <style>``, as in real static files); ``wght``: a variable font's weight range."""
+    then ``<family> <style>``, as in real static files); ``wght``: a variable font's weight range (its default is
+    ``weight``), whose "A" is 1 em wider at the heaviest end."""
     from fontTools.fontBuilder import FontBuilder
     from fontTools.pens.ttGlyphPen import TTGlyphPen
+    from fontTools.ttLib.tables.TupleVariation import TupleVariation
 
     pen = TTGlyphPen(None)
     for point in ((100, 0), (100, 700), (900, 700), (900, 0)):
@@ -50,6 +52,8 @@ def make_font(path: Path, family: str = FAMILY, *, weight: int = 400, italic: bo
     builder.setupPost()
     if wght is not None:
         builder.setupFvar([("wght", wght[0], weight, wght[1], "Weight")], [])
+        moved = [(0, 0)] * 5 + [(1000, 0), (0, 0), (0, 0)]   # the four points, then left, right (the advance), top and bottom
+        builder.setupGvar({"A": [TupleVariation({"wght": (0, 1, 1)}, moved)]})
     if path.suffix == ".woff":
         builder.font.flavor = "woff"
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -122,6 +126,41 @@ def test_fonts_are_registered_and_a_woff_through_a_copy(tmp_path: Path) -> None:
     stamp = copies[0].stat().st_mtime_ns
     fonts.register_project_fonts(tmp_path, build)
     assert copies[0].stat().st_mtime_ns == stamp and len(list((build / "fonts").iterdir())) == 1
+
+
+def test_a_variable_fonts_default_style_is_drawn_at_its_own_weight(tmp_path: Path) -> None:
+    """Pango finds every weight of the file under ``X Light`` too: text in it was drawn at 400."""
+    from manim import Text
+    from PIL import ImageFont
+
+    family = "Vidgen Test Moving"
+    make_font(tmp_path / "fonts" / "moving.ttf", family, weight=300, style="Light", wght=(300, 700))
+    make_font(tmp_path / "fonts" / "still.ttf", "Vidgen Test Still", weight=300, style="Light")
+    [moving, still] = fonts.register_project_fonts(tmp_path, tmp_path / "build")
+    assert (moving.style_family, moving.default_weight, still.default_weight) == (f"{family} Light", 300, None)
+
+    def width(name: str, weight: str = "NORMAL") -> float:
+        return float(Text("AA", font=name, weight=weight, font_size=48).width)
+
+    light = width("Vidgen Test Still Light")
+    assert width(f"{family} Light") == width(family, "LIGHT") == pytest.approx(light)
+    assert light * 1.05 < width(family) < width(family, "BOLD")            # the family still has every weight
+    for name, advance in ((f"{family} Light", 2), (family, 2)):            # Pillow opens a variable font at its default
+        assert ImageFont.truetype(str(fonts.font_file(name)), 100).getlength("A") == pytest.approx(100 * advance)
+    from fontTools.ttLib import TTFont
+
+    assert ["fvar" in TTFont(fonts.font_file(name)) for name in (f"{family} Light", family)] == [False, True]
+
+
+def test_a_variable_font_that_cannot_be_split_still_draws_its_family(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture) -> None:
+    def refuse(*args: Any, **kwargs: Any) -> None:
+        raise NotImplementedError("a table")
+
+    monkeypatch.setattr("fontTools.varLib.instancer.instantiateVariableFont", refuse)
+    path = make_font(tmp_path / "fonts" / "whole.ttf", "Vidgen Test Whole", weight=300, style="Light", wght=(300, 700))
+    fonts.register_project_fonts(tmp_path, tmp_path / "build")
+    assert fonts.font_file("Vidgen Test Whole") == fonts.font_file("Vidgen Test Whole Light") == path
+    assert 'fonts/whole.ttf: text in "Vidgen Test Whole Light" is drawn at the weight asked for, not at 300: a table' in caplog.text
 
 
 def test_activating_a_project_registers_its_fonts(make_project: Any) -> None:
@@ -396,6 +435,24 @@ def test_one_warning_per_family_asked_of_google_fonts(tmp_path: Path, caplog: py
     assert 'asks Google Fonts for "Space Grotesk", but the internet is off during a render, so that text' in messages[0]
     assert f'asks Google Fonts for "{FAMILY}"' in messages[1] and "already gives the page this family" in messages[1]
     assert messages[2].startswith("scene 'hero': refused https://cdn.example/lib.js")
+
+
+@pytest.mark.slow
+@pytest.mark.render
+def test_a_page_draws_a_variable_fonts_default_style_at_its_weight(needs_chromium: None, tmp_path: Path) -> None:
+    from vidgen.config import ThemeConfig
+    from vidgen.theme import Theme
+    from vidgen.web.inputs import page_theme
+
+    make_font(tmp_path / "fonts" / "moving.ttf", weight=300, style="Light", wght=(300, 700))
+    (tmp_path / "p.html").write_text("<style>span { font-size: 10px }</style>" + "".join(
+        f'<span style=\'font-family: "{family}"; font-weight: {weight}\'>AAAA</span>'
+        for family in (f"{FAMILY} Light", FAMILY) for weight in (300, 400, 700)), encoding="utf-8")
+    theme = page_theme(Theme(ThemeConfig(font=f"{FAMILY} Light")), 1, fonts.project_fonts(tmp_path))
+    with WebPage(tmp_path, WebEntry("page", "p.html"), scene_id="w", size=(320, 90), fps=5, frames=1, theme=theme) as page:
+        page.frame(0)
+        widths = page._page.evaluate("[...document.querySelectorAll('span')].map(e => e.getBoundingClientRect().width)")
+    assert widths == [80, 80, 80, 80, 90, 120]
 
 
 @pytest.mark.slow
