@@ -128,7 +128,7 @@ from vidgen.pronunciation import Pronunciation, Spoken  # noqa: E402
 from vidgen.config import PanMove, SfxParams, StingCue, StingSetting  # noqa: E402
 from vidgen.sfx import SfxEvent, SoundLibrary, sound_library, synthesize  # noqa: E402
 from vidgen.sound_pieces import add_room, band_pass, sine_tone, strike_envelope, swell_envelope  # noqa: E402
-from vidgen.sound_track import SoundTrack, band_noise, decode_audio  # noqa: E402
+from vidgen.sound_track import SoundTrack, ambience_bed, band_noise, decode_audio  # noqa: E402
 from vidgen.narration_save import save_line  # noqa: E402
 from vidgen.subtitles import write_subtitles  # noqa: E402
 from vidgen.studio import (  # noqa: E402
@@ -1025,6 +1025,7 @@ VIDGEN_NAMES: tuple[str, ...] = (
     "sound_library",
     "SoundTrack",
     "save_line",
+    "ambience_bed",
     "band_noise",
     "band_pass",
     "strike_envelope",

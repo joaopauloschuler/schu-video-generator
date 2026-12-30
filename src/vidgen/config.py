@@ -324,14 +324,14 @@ class PanMove(_Strict):
 RoomName = Literal["none", "small_office", "corridor", "hall", "outdoors", "car", "phone"]
 #: The ambience beds a scene, a section or a beat may name (:data:`vidgen.ambience.AMBIENCE_BEDS`;
 #: a test keeps the two equal).
-AmbienceBedName = Literal["rain", "fire", "birdsong", "city", "room_tone", "crickets", "hum", "alarm"]
+AmbienceBedName = Literal["rain", "fire", "birdsong", "city", "room_tone", "crickets", "hum", "alarm", "crowd"]
 
 
 class AmbienceConfig(_Strict):
     """A scene's ``ambience:`` as a mapping."""
 
     beds: list[AmbienceBedName] | dict[AmbienceBedName, Annotated[float, Field(ge=-30, le=12)]] = Field(min_length=1)
-    """The beds: rain, fire, birdsong, city, room_tone, crickets, hum (a lab, a ship), alarm; or bed -> level change in dB ({hum: 0, rain: -10}: rain heard through the walls)."""
+    """The beds: rain, fire, birdsong, city, room_tone, crickets, hum (a lab, a ship), alarm, crowd (many people far off); or bed -> level change in dB ({hum: 0, rain: -10}: rain heard through the walls)."""
     gain: float = Field(default=0.0, ge=-30, le=12)
     """Level change of all the beds in dB (0: their own level, well under the voices)."""
     width: float | None = Field(default=None, ge=0, le=2)
@@ -4306,7 +4306,7 @@ class SceneConfig(_Strict):
     room: RoomSetting | None = None
     """The room this scene's voices sound in: small_office, corridor, hall, outdoors, car, phone, none, or {use, amount, narrator}; default audio.room."""
     ambience: AmbienceSetting | None = None
-    """Sound beds under this scene: rain, fire, birdsong, city, room_tone, crickets, hum, alarm, a list, or {beds, gain, width}; they cross-fade into the next scene's (audio.ambience_crossfade); false or none: no bed (a stage's own foley beds still play)."""
+    """Sound beds under this scene: rain, fire, birdsong, city, room_tone, crickets, hum, alarm, crowd, a list, or {beds, gain, width}; they cross-fade into the next scene's (audio.ambience_crossfade); false or none: no bed (a stage's own foley beds still play)."""
     music: bool | SceneMusic = Field(default=True, json_schema_extra=_mood_name_schema)
     """Background music during this scene: false for none (it fades out before the scene and back in after it; a theme stops), or {volume: dB} to change its level here; under composed music also {mood, key, tempo, instruments, seed} from this scene's first bar; a theme's name (music: tension) or {theme, variation, volume}: that theme plays from here on (score:)."""
     transition: TransitionSetting | None = None

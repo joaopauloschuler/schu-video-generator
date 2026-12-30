@@ -9,7 +9,7 @@ one commit `Step N: <summary>`). When a step is finished, its items are removed 
 if only part is done, the item stays as `[~]` with a note on what is left. Work that downloads
 or calls a paid or remote service stays optional and is mocked in tests.
 
-**Next step number: 757** (the last completed step is 756). Each step raises this number in its commit.
+**Next step number: 758** (the last completed step is 757). Each step raises this number in its commit.
 
 ## Phase E — Outputs, extras, guidance
 
@@ -374,6 +374,8 @@ errors, an accuracy lint, docs, a gallery section, an example and a review.
 - [ ] Isometric interactions: characters sitting, opening chests, small puzzles, as story tools
 
 ### Music and sound
+
+- [ ] The clips and spectrograms `sfx-cartoon` and `ambience` in `docs/music/media/` end before the slide whistles, the referee's whistle and the `crowd` bed that their page lists: run `vidgen music page` and commit the media. Nobody has listened to these four sounds
 - [ ] Score pieces that follow the video's timings (like composed music), with builds and lifts
   landing on chosen scenes automatically
 - [ ] A sound-effects designer in the studio (the same editing loop, for effects)

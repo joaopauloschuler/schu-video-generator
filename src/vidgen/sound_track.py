@@ -1,6 +1,6 @@
 """A stereo track that a project's own script fills with sounds at chosen seconds and saves as a WAV file
 (``music: {source: assets/soundtrack.wav, level: file}`` plays it): :class:`SoundTrack`,
-:func:`decode_audio` and :func:`band_noise`."""
+:func:`decode_audio`, :func:`band_noise` and :func:`ambience_bed`."""
 
 from __future__ import annotations
 
@@ -11,6 +11,7 @@ from pathlib import Path
 import numpy as np
 
 from vidgen import sfx
+from vidgen.ambience import AMBIENCE_BEDS, BEDS, LoopSource
 from vidgen.errors import VidgenError
 from vidgen.sfx import RATE, _highpass, _lowpass, stereo, write_wav
 
@@ -106,4 +107,15 @@ def band_noise(seconds: float, low: float, high: float, seed: int = 1) -> np.nda
     return noise / np.sqrt(np.mean(noise**2))
 
 
-__all__ = ["SoundTrack", "band_noise", "decode_audio"]
+def ambience_bed(name: str, seconds: float) -> np.ndarray:
+    """``seconds`` of an ambience bed (:data:`~vidgen.ambience.AMBIENCE_BEDS`: ``"rain"``, ``"crowd"``, ...) from the start
+    of its seamless loop, repeated as often as needed: ``(n, 2)`` float32 at 48 kHz, at the bed's own (quiet) level,
+    without fades."""
+    if name not in BEDS:
+        from vidgen.plotcore.data import did_you_mean
+
+        raise VidgenError(f"ambience_bed: unknown bed {name!r}{did_you_mean(str(name), AMBIENCE_BEDS)} (beds: {', '.join(AMBIENCE_BEDS)})")
+    return LoopSource(BEDS[name].loop()).read(0, _sample_count("ambience_bed", seconds))
+
+
+__all__ = ["SoundTrack", "ambience_bed", "band_noise", "decode_audio"]

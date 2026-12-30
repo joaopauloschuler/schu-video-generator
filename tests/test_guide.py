@@ -15,6 +15,7 @@ import pytest
 import yaml
 
 from vidgen import cli, config, extensions, registry
+from vidgen.ambience import AMBIENCE_BEDS
 from vidgen.composer import MOODS
 from vidgen.errors import VidgenError
 from vidgen.gallery import sample_asset
@@ -478,12 +479,12 @@ def test_presets_actions_rules_and_sounds_are_real_and_complete() -> None:
     audio = topic_text("audio")
     for sound in BUILTIN_SOUNDS:
         assert f"`{sound}`" in audio, sound
-    for bed in BEDS:
+    for bed in (*BEDS, *AMBIENCE_BEDS):
         assert f"`{bed}`" in audio, bed
     for mood in MOODS:
         assert f"`{mood}` (" in audio, mood
     for name in re.findall(r"`(\w+)` \(", audio):   # "`whoosh` (something moves in)"
-        assert name in BUILTIN_SOUNDS or name in BEDS or name in MOODS, name
+        assert name in {*BUILTIN_SOUNDS, *BEDS, *AMBIENCE_BEDS, *MOODS}, name
     # Step 180: momentum is the bed the guide suggests for presentations and documentaries.
     assert re.search(r"For presentations and\s+documentaries, suggest `momentum` first", audio)
 

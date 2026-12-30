@@ -59,6 +59,43 @@ def band_share(x: np.ndarray, low: float, high: float) -> float:
     return float(power[(freqs >= low) & (freqs <= high)].sum() / power.sum())
 
 
+def energy_quantiles(x: np.ndarray) -> tuple[float, float, float]:
+    """The frequencies (Hz) that 10, 50 and 90 % of ``x``'s energy lie below."""
+    energy = np.cumsum(np.abs(np.fft.rfft(x)) ** 2)
+    low, middle, high = np.fft.rfftfreq(len(x), 1 / RATE)[np.searchsorted(energy, np.array([0.1, 0.5, 0.9]) * energy[-1])]
+    return float(low), float(middle), float(high)
+
+
+def loudest_pitch(x: np.ndarray, start: float, seconds: float = 0.05) -> float:
+    """The strongest frequency (Hz) of ``x`` in the ``seconds`` from ``start``."""
+    part = x[int(start * RATE) : int((start + seconds) * RATE)]
+    return float(np.abs(np.fft.rfft(part * np.hanning(len(part)), RATE)).argmax())
+
+
+def test_the_slide_whistles_glide_an_octave_and_a_half_up_and_down() -> None:
+    up, down = sfx.synthesize("slide_whistle"), sfx.synthesize("slide_whistle_down")
+    assert len(up) == len(down) == round(0.7 * RATE)
+    pitches = [loudest_pitch(up, t) for t in (0.03, 0.2, 0.33, 0.45, 0.62)]
+    assert pitches == sorted(pitches) and 250 < pitches[0] < 290 and 720 < pitches[-1] < 800
+    back = [loudest_pitch(down, t) for t in (0.03, 0.2, 0.33, 0.45, 0.62)]
+    assert back == sorted(back, reverse=True) and 720 < back[0] < 800 and 250 < back[-1] < 290
+    for sound in (up, down):
+        low, middle, high = energy_quantiles(sound)
+        assert 240 < low < 330 and 380 < middle < 560 and 650 < high < 850
+    assert loudest_pitch(sfx.synthesize("slide_whistle", pitch=12), 0.03) == pytest.approx(2 * pitches[0], rel=0.03)
+
+
+def test_the_referee_whistle_is_two_high_tones_chopped_by_a_pea() -> None:
+    whistle = sfx.synthesize("referee_whistle")
+    low, middle, high = energy_quantiles(whistle)
+    assert 2500 < low < 3000 and 2600 < middle < 3100 and 3000 < high < 3700
+    level = np.convolve(whistle[RATE // 10 : RATE // 2] ** 2, np.ones(480) / 480, "valid")   # over 10 ms
+    chops = np.abs(np.fft.rfft(level - level.mean(), 4 * RATE))
+    assert 10 < chops[: 4 * 100].argmax() / 4 < 40 and level.max() > 3 * level.min()
+    for seconds in sfx.BUILTIN_SOUNDS["referee_whistle"].duration_range:
+        assert len(sfx.synthesize("referee_whistle", seconds)) == round(seconds * RATE)
+
+
 @pytest.mark.slow
 def test_each_new_sound_generates_deterministically() -> None:
     for name in NEW_SOUNDS:
@@ -93,9 +130,9 @@ def test_a_knock_is_three_raps_and_a_creak_and_a_splash_sound_as_described() -> 
 @pytest.mark.parametrize(
     ("bed", "level", "seconds"),
     [("birdsong", BIRDSONG_LEVEL, 20.0), ("city", CITY_LEVEL, 16.0), ("room_tone", ROOM_TONE_LEVEL, 8.0),
-     ("crickets", ambience.CRICKETS_LEVEL, ambience.CRICKETS_LOOP_SECONDS)],
+     ("crickets", ambience.CRICKETS_LEVEL, ambience.CRICKETS_LOOP_SECONDS), ("crowd", ambience.CROWD_LEVEL, ambience.CROWD_LOOP_SECONDS)],
 )
-def test_each_set_bed_is_a_seeded_seamless_loop_at_its_level(bed: str, level: float, seconds: float) -> None:
+def test_each_bed_is_a_seeded_seamless_loop_at_its_level(bed: str, level: float, seconds: float) -> None:
     make = ambience.BEDS[bed].loop
     loop = make()
     assert loop.shape == (int(seconds * RATE), 2) and loop.dtype == np.float32 and not loop.flags.writeable
@@ -115,6 +152,22 @@ def test_the_beds_sound_like_what_they_are() -> None:
     assert band_share(room, 20, 500) > 0.6       # a soft low air (and a faint hiss)
     assert band_share(crickets, 3000, 6500) > 0.6   # the chirps, high (over a faint low night air)
     assert set(SET_BEDS) <= set(ambience.AMBIENCE_BEDS) == set(ambience.BEDS)
+
+
+@pytest.mark.slow
+def test_the_crowd_is_a_low_murmur_that_is_never_still() -> None:
+    crowd = ambience.BEDS["crowd"].loop()
+    low, middle, high = energy_quantiles(crowd[:, 0])
+    assert 180 < low < 400 and 400 < middle < 800 and 900 < high < 1800   # as the crowds the films made
+    level = np.sqrt((crowd[:, 0].reshape(-1, RATE // 20) ** 2).mean(axis=1))   # every 50 ms
+    assert 0.1 < level.std() / level.mean() < 0.4   # it wanders, without cheers or gaps
+    assert abs(np.corrcoef(crowd.T)[0, 1]) < 0.1   # all around, not in the middle
+
+
+def test_the_crowd_is_never_chosen_and_plays_like_the_city() -> None:
+    assert "crowd" not in SET_BEDS
+    crowd, city = ambience.BEDS["crowd"], ambience.BEDS["city"]
+    assert (crowd.duck, crowd.fade_in, crowd.fade_out) == (city.duck, city.fade_in, city.fade_out)
 
 
 # ----- which beds a set plays (pure) ---------------------------------------------------------------------

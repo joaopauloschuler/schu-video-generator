@@ -805,6 +805,36 @@ def _slam(s: Synth) -> np.ndarray:
     return 1.1 * impact + 0.55 * _normalized(clang) + (0.2 + 0.25 * s.intensity) * rattle
 
 
+def _slide_whistle(s: Synth, rising: bool = True) -> np.ndarray:
+    # a slide whistle: a nearly pure tone gliding an octave and a fifth (262 to 784 Hz), slow at both
+    # ends, with a 7 Hz wobble of the hand, two weak overtones and a little breath
+    low, high = 262.0 * s.ratio, 784.0 * s.ratio
+    start, end = (low, high) if rising else (high, low)
+    glide = s.u**2 * (3 - 2 * s.u)
+    phase = _tone(start * (end / start) ** glide * (1 + 0.012 * np.sin(2 * np.pi * 7 * s.t)), s.n)
+    tone = np.sin(phase) + (0.08 + 0.16 * s.intensity) * np.sin(2 * phase) + (0.03 + 0.08 * s.intensity) * np.sin(3 * phase)
+    breath = _normalized(_filtered(s.rng.standard_normal(s.n), lambda f: _band(f, 3000 * s.ratio, 0.6)))
+    return (tone + 0.12 * breath) * _fades(s.n, min(0.03, s.duration / 6), min(0.06, s.duration / 4))
+
+
+def _slide_whistle_down(s: Synth) -> np.ndarray:
+    return _slide_whistle(s, rising=False)
+
+
+def _referee_whistle(s: Synth) -> np.ndarray:
+    # a referee's pea whistle: two close, piercing tones (~2780 and ~3120 Hz) that the pea chops 34
+    # times a second (loudness and a little pitch), a burst of breath; the pitch jumps up and sags at the end
+    t = s.t
+    pea = np.sin(2 * np.pi * 34 * t)
+    bend = 1 + 0.035 * np.clip(t / 0.05, 0, 1) - 0.04 * np.clip((t - s.duration + 0.07) / 0.07, 0, 1)
+    phase = _tone(bend * (1 + 0.012 * pea) * s.ratio, s.n)
+    tone = np.sin(2780 * phase) + 0.8 * np.sin(3120 * phase) + 0.12 * np.sin(5560 * phase)
+    breath = _filtered(s.rng.standard_normal(s.n), lambda f: _highpass(f, 2200 * s.ratio) * _lowpass(f, 9000 * s.ratio))
+    breath /= max(float(np.std(breath)), 1e-9)
+    chop = 0.55 + 0.45 * np.tanh(4 * pea) * np.clip(t / 0.03, 0, 1)
+    return (tone + (0.1 + 0.2 * s.intensity) * breath) * chop * _fades(s.n, 0.006, min(0.03, s.duration / 4))
+
+
 @dataclass(frozen=True)
 class BuiltinSound:
     """A built-in sound: its generator, default ``duration`` and allowed range (s), and a precise
@@ -1087,6 +1117,23 @@ BUILTIN_SOUNDS: dict[str, BuiltinSound] = {
             "A steel shutter slamming down: a heavy low impact (~75 Hz falling), a metallic clang ringing "
             "~0.3 s and a short rattle of slats.",
             "shutters or a metal door slamming (a stage's shutters action plays it: foley), a heavy impact",
+        ),
+        BuiltinSound(
+            "slide_whistle", _slide_whistle, 0.7, (0.2, 3.0),
+            "A slide whistle going up, 'fweeep': one smooth, nearly pure tone gliding an octave and a fifth "
+            "(262 to 784 Hz) with a slight 7 Hz wobble and a little breath.",
+            "something or someone shooting up, an eyebrow or a hat rising, for laughs",
+        ),
+        BuiltinSound(
+            "slide_whistle_down", _slide_whistle_down, 0.7, (0.2, 3.0),
+            "The reverse of slide_whistle, 'fweeeoo': the same smooth whistle gliding down from 784 to 262 Hz.",
+            "a comic fall, something dropping, sagging or losing heart (a thud or a splash where it lands)",
+        ),
+        BuiltinSound(
+            "referee_whistle", _referee_whistle, 0.6, (0.15, 3.0),
+            "A referee's pea whistle, 'frrreeet': two close, piercing tones (~2.8 and ~3.1 kHz) that a rattling "
+            "pea chops 34 times a second, with a burst of breath; it starts and stops sharply.",
+            "a referee or a coach, a foul, kick-off or time up, 'stop right there' (0.2 s: a short peep; 1.5 s: full time)",
         ),
     )
 }

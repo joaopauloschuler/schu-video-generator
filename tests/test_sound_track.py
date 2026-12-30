@@ -8,10 +8,11 @@ from pathlib import Path
 import numpy as np
 import pytest
 
+from vidgen import ambience
 from vidgen.errors import VidgenError
 from vidgen.loudness import peak_envelope
 from vidgen.sfx import RATE, read_wav, stereo, write_wav
-from vidgen.sound_track import SoundTrack, band_noise
+from vidgen.sound_track import SoundTrack, ambience_bed, band_noise
 
 SECOND = RATE
 
@@ -210,3 +211,19 @@ def test_band_noise_is_in_its_band_with_unit_rms_and_its_seed() -> None:
 def test_band_noise_refuses_an_empty_band_or_length(seconds: float, low: float, high: float) -> None:
     with pytest.raises(VidgenError, match="band_noise"):
         band_noise(seconds, low, high)
+
+
+def test_an_ambience_bed_is_its_loop_repeated_at_its_own_level() -> None:
+    loop = ambience.BEDS["room_tone"].loop()
+    bed = ambience_bed("room_tone", ambience.ROOM_TONE_LOOP_SECONDS + 1.5)
+    assert bed.dtype == np.float32 and bed.shape == (len(loop) + round(1.5 * RATE), 2)
+    assert np.array_equal(bed[: len(loop)], loop) and np.array_equal(bed[len(loop) :], loop[: round(1.5 * RATE)])
+    bed *= 0.5   # a script's own copy
+    assert not np.array_equal(bed[: len(loop)], loop)
+
+
+def test_an_ambience_bed_refuses_an_unknown_name_and_no_length() -> None:
+    with pytest.raises(VidgenError, match="unknown bed 'crowds'; did you mean 'crowd'"):
+        ambience_bed("crowds", 1)
+    with pytest.raises(VidgenError, match="ambience_bed: the length"):
+        ambience_bed("rain", 0)

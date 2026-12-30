@@ -79,7 +79,7 @@
 - **Sound design** (audio dramas; opt-in, videos too): `ambience: rain` (or a list, or `{beds:
   {room_tone: 4, rain: -14}, gain, width}`) on a scene or section plays beds under it that
   cross-fade at the change (`audio.ambience_crossfade: 3`); beds: rain, fire, birdsong, city,
-  room_tone, crickets, hum, alarm. A beat's `ambience: {stop: rain, at: "@stopped", fade: 2.5}`
+  room_tone, crickets, hum, alarm, crowd. A beat's `ambience: {stop: rain, at: "@stopped", fade: 2.5}`
   (or `start:`) changes them on a word. Cues on words: `actions: [{sfx: step_wood, at:
   "@crossed", repeat: 7, every: 0.48, pan: {from: far_left, to: far_right}}]`; `room: phone` (or
   `true`, or `audio.sfx_room: true` for all) puts a cue in a room like a voice.

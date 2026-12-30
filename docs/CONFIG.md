@@ -4796,6 +4796,9 @@ writes them as WAV files to listen to):
 | `hum` | 3 s (0.5–15) | a soft electronic hum: a 110 Hz tone with harmonics and a slowly beating second voice, a faint ~3.5 kHz whine, fading in and out | a machine or a screen powering up (a [hologram display](#hologram-displays-hologram_display) switching on) |
 | `drone` | 6 s (1.5–20) | a crystalline singing drone: a high glassy chord (C6 G6 C7 E7 G7) shimmering, each note swelling in turn, over a deep rumble; slow fades | awe, an otherworldly place, a doorway to another world |
 | `slam` | 0.8 s (0.3–2) | a steel shutter slamming down: a heavy low impact (~75 Hz falling), a metallic clang ringing ~0.3 s and a short rattle of slats | [shutters](#alarms-and-shutters-alarm-shutters) closing, a metal door, a heavy impact |
+| `slide_whistle` | 0.7 s (0.2–3) | a slide whistle going up, "fweeep": one smooth, nearly pure tone gliding 262 → 784 Hz (an octave and a fifth) with a slight wobble and a little breath | something shooting up, an eyebrow or a hat rising, for laughs |
+| `slide_whistle_down` | 0.7 s (0.2–3) | the reverse, "fweeeoo": the same whistle gliding 784 → 262 Hz | a comic fall, something dropping or losing heart |
+| `referee_whistle` | 0.6 s (0.15–3) | a referee's pea whistle, "frrreeet": two close, piercing tones (~2.8 and ~3.1 kHz) chopped 34 times a second by the pea, with a burst of breath | a referee or a coach, a foul, time up (0.2 s: a short peep; 1.5 s: full time) |
 
 | key | default | |
 |---|---|---|
@@ -6510,9 +6513,9 @@ sections:
 ```
 
 - **`ambience`** of a scene, section or pause section: beds under it — `rain`, `fire`,
-  `birdsong`, `city`, `room_tone`, `crickets`, `hum` (a lab, a ship), `alarm` (the
-  [stage beds](#ambience-and-door-sounds-ambience-knock), at their own quiet levels and ducking
-  under the voices); a list; or `{beds, gain, width}` (`beds` a list or `{bed: dB}`; `gain` dB for
+  `birdsong`, `city`, `room_tone`, `crickets`, `hum` (a lab, a ship), `alarm`, `crowd` (many people
+  far off): the [stage beds](#ambience-and-door-sounds-ambience-knock) and more, at their own quiet levels and ducking
+  under the voices; a list; or `{beds, gain, width}` (`beds` a list or `{bed: dB}`; `gain` dB for
   all; `width` 0–2, default `audio.ambience_width`); `false`: none. At a scene change the beds
   that change fade out and the next scene's fade in over **`audio.ambience_crossfade`** (`2` s;
   0–20) centred on the change; a bed at the same level and width plays on without a dip. The
@@ -19663,6 +19666,11 @@ seeded, seamless loops, no recordings):
 An **`alarm`** bed (the two-tone siren of the `alarm` sound, an alternating ~960 / ~780 Hz,
 −31 LUFS, ducking 7 dB under the voice, 0.15 s in, 0.6 s out) plays by itself while a stage's
 [alarm](#alarms-and-shutters-alarm-shutters) runs; it is not a set bed.
+
+A **`crowd`** bed is many people far off, a stadium or a full hall before the show: a murmur between
+~250 and ~1200 Hz that is never still, without words, cheers or a chant (a 16 s loop, −35 LUFS, ducking
+5 dB). It is not a set bed either: it plays where a scene's or a beat's
+[`ambience:`](#sound-design-ambience-cues-scene_sounds) names it.
 
 The levels are integrated loudness before ducking (the music: −28, the rain: −32); each bed fades
 in over 2 s from the scene's start and out over 1.5 s ending at its end, and the same bed in the

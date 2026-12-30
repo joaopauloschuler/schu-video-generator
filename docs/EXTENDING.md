@@ -1470,6 +1470,8 @@ over the whole track. `.save(path)` writes a 16-bit WAV file and warns when the 
 turns the loud moments down smoothly instead, so that the true peak stays at -1 dBTP (across the join of a loop too).
 `decode_audio(path)` reads an audio file for `put`: float32 at 48 kHz, `(n,)` for a mono file, else `(n, 2)`
 (multiply that by `envelope[:, None]`).
+`ambience_bed(name, seconds)` is a bed of `ambience:` (`"rain"`, `"crowd"`, ...) as `(n, 2)` float32 samples, repeated without
+a click as long as you ask, at its own quiet level (−31 to −46 LUFS) and without fades.
 `band_noise(seconds, low, high, seed=1)` is noise between two frequencies (Hz) with an RMS of 1, the start of
 wind, steps and whooshes. The pieces to shape it with, all numpy at 48 kHz (a sound is `(n,)` or `(n, 2)`):
 

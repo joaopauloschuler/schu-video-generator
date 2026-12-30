@@ -180,6 +180,27 @@ scenes:
           - {sfx: thud, at: 0.2}
 ```
 
+Names that do not say what they are for:
+
+| You want | Sound |
+|---|---|
+| a referee, a coach, "stop!" | `referee_whistle` (`params: {duration: 0.2}`: a short peep) |
+| a comic fall / something shoots up | `slide_whistle_down` / `slide_whistle` |
+| a door: opens, someone at it, unlocked, slammed | `creak`, `knock`, `unlock`, `slam` |
+| a joke lands / a plan fails | `sting_comic` / `sting_sad` |
+| a jump, a bounce | `boing` |
+| right / wrong answer | `success` / `error` |
+| a clock, a counter | `tick` |
+| money, a point scored | `coin` |
+| magic / another world | `twinkle` / `drone` |
+| sparks, a short circuit | `crackle` |
+| a robot | `beep` |
+
+**A place you can hear, without a file.** `ambience: rain` on any scene plays a quiet, endless bed under it, lower
+under the voice; `ambience: [rain, city]` plays two. The beds: `rain`, `fire`, `birdsong`, `city` (traffic), `room_tone`,
+`crickets`, `hum` (a lab, a ship), `alarm`, `crowd`: many people far off (a stadium, a full hall), without words or cheers.
+Louder, in dB: `ambience: {beds: {crowd: 6}}`. Changes on a word: `vidgen guide outputs`.
+
 **Music** (`vidgen list-music`): `calm` (serious, long narration), `pulse` (tech, data,
 walkthroughs), `bright` (launches, upbeat social), `cartoon` (playful pizzicato: cartoons,
 comic scenes), `lullaby` (music box: bedtime stories, soft endings). It is ducked under the
@@ -215,6 +236,7 @@ track.save(project / "assets" / "soundtrack.wav", ceiling=-1)   # loud moments a
 Samples are numpy arrays at 48 kHz (mono, or two columns), `gain` is linear, `db` is in decibels, `pan` goes from -1 to 1
 and `pan=(-0.8, 0.8)` moves across. On a `loop=True` track `at=-0.5` is half a second before the end. `decode_audio(path)`
 reads a recording of yours for the track; a mono one is `(n,)`, a stereo one `(n, 2)` (times `envelope[:, None]`).
+`ambience_bed("crowd", 12.5)` is 12.5 s of a bed of `ambience:`, in stereo, at its own quiet level and without fades.
 `band_noise` has an RMS of 1, so give it a small gain, and another `seed` for another take. `band_pass`, `strike_envelope`,
 `swell_envelope`, `sine_tone` and `add_room` build knocks, bells and whooshes: `docs/COOKBOOK-AUDIO.md`. For a few built-in
 effects at beats, `sfx:` needs no script.

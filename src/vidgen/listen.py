@@ -141,11 +141,12 @@ SOUND_ROWS: tuple[SoundRow, ...] = (
         ((0.3, "knock", 0.0, None), (1.5, "unlock", 0.0, None), (2.1, "creak", 0.0, None), (3.6, "phone", 0.0, None), (5.2, "bell", 0.0, None)),
     ),
     SoundRow(
-        "sfx-cartoon", "Cartoon foley and voice sounds", 8.2,
+        "sfx-cartoon", "Cartoon foley and voice sounds", 10.7,
         (
             (0.3, "boing", 0.0, None), (1.2, "coin", 0.0, None), (1.6, "coin", 2.0, None), (2.0, "coin", 4.0, None),
             (2.7, "twinkle", 0.0, None), (3.9, "splash", 0.0, None), (5.0, "beep", 0.0, None), (5.9, "gasp", 0.0, None),
-            (6.7, "sigh", 0.0, None),
+            (6.7, "sigh", 0.0, None), (7.8, "slide_whistle", 0.0, None), (8.7, "slide_whistle_down", 0.0, None),
+            (9.7, "referee_whistle", 0.0, None),
         ),
     ),
     SoundRow(
@@ -480,7 +481,7 @@ def page_text(composed_pieces: Sequence[composer.Piece], composed_note: str) -> 
         "## Ambience beds",
         "",
         f"{len(ambience.AMBIENCE_BEDS)} beds, played under cartoon scenes while the rain falls, a fire burns, or a set calls for them",
-        "(birds by day, crickets at night, a city street, a room's tone). The clip plays each for",
+        "(birds by day, crickets at night, a city street, a room's tone), or where a scene's `ambience:` names them. The clip plays each for",
         f"{AMBIENCE_PART_SECONDS:g} s, in this order: {', '.join(f'`{b}`' for b in ambience.AMBIENCE_BEDS)}.",
         "",
         f"{_spectrogram_img('ambience', 'the six ambience beds in turn', 480)}",
