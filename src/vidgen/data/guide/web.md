@@ -223,6 +223,36 @@ export function frame(t, ctx) {
 it is: a value the page smooths from frame to frame breaks `split: true`. Before `vidgen tts` the mouth opens on
 the estimated words, so previews move.
 
+**A figure drawn your own way.** Keep its poses in one `track` (an object of numbers and points) and let
+`joint(root, target, upper, lower, side)` bend each arm and leg: from the shoulder and the place for the hand
+it gives `mid`, the elbow, and `end`, the hand. Both parts keep their length; a target too far away gives a straight
+limb, and `end` stops short of it.
+
+```js
+// extensions/figure.js
+import {track, joint, hump} from "vidgen/motion";
+const pose = track([[0, {shoulder: [40, 24], hand: [44, 50]}], [0.4, {shoulder: [40, 22], hand: [62, 14]}], [0.8, {shoulder: [40, 24], hand: [58, 34]}]]);
+const blinks = [0.3, 0.7];
+export function frame(t, ctx) {
+  const g = ctx.canvas.getContext("2d"), u = ctx.width / 100, {shoulder, hand} = pose(t);
+  const {mid, end} = joint(shoulder, hand, 15, 14, 1);     // the elbow to the right, seen from the shoulder to the hand
+  const shut = Math.max(...blinks.map((b) => hump(b, b + 0.15, t)));   // 0: eye open, 1: shut
+  g.setTransform(u, 0, 0, u, 0, 0);                        // 100 units across the page
+  g.clearRect(0, 0, 100, 100);
+  g.strokeStyle = g.fillStyle = "#888";
+  g.lineWidth = 3;
+  g.lineCap = g.lineJoin = "round";
+  g.beginPath();
+  for (const point of [shoulder, mid, end]) g.lineTo(...point);
+  g.stroke();
+  g.fillRect(shoulder[0], shoulder[1] - 12, 2, 0.3 + 2 * (1 - shut));
+}
+```
+
+On a page `side` is 1 or -1 (-1: the elbow to the left of that line). In three.js give points as `[x, y, z]`
+(`v.toArray()`) and `side` as the direction the elbow or knee points towards, such as `[0, 0, 1]` for a knee
+that bends forward, to +z. The mouth is `ctx.voice.level(t)`, as above.
+
 **One page for several scenes.** A page that draws the whole film (each scene shows its part) needs the
 film's time: give every scene that uses it `film_data: true` (`params: {script: extensions/film.js, film_data: true}`).
 

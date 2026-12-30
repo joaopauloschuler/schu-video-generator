@@ -273,7 +273,8 @@ def test_the_web_topics_code_runs_in_chromium(tmp_path: Path) -> None:
         pytest.skip("no Chromium")
     files = web_topic_files()
     assert set(files) == {"extensions/hello.html", "extensions/easing.js", "extensions/orbit.js", "extensions/cube.js", "extensions/studio.js", "extensions/finished.js",
-                          "extensions/space.js", "extensions/kit.js", "extensions/opening.js", "extensions/fragment.js", "extensions/talk.js", "extensions/bell.js"}
+                          "extensions/space.js", "extensions/kit.js", "extensions/opening.js", "extensions/fragment.js", "extensions/talk.js", "extensions/bell.js",
+                          "extensions/figure.js"}
     [cues] = [body for lang, body in FENCE.findall(topic_text("web")) if lang == "json"]
     files["extensions/cues.json"] = cues
     for rel, body in files.items():

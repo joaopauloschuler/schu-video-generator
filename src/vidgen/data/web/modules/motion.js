@@ -94,3 +94,33 @@ export function curve(points) {
     return clamp(y, Math.min(ys[i], ys[i + 1]), Math.max(ys[i], ys[i + 1]));
   };
 }
+
+const dot = (a, b) => a.reduce((sum, v, i) => sum + v * b[i], 0);
+/** The unit vector across the unit vector `way` that points most towards `pole`; a fixed one when `pole` lies along `way`. */
+function across(way, pole) {
+  const along = dot(way, pole), rest = pole.map((v, i) => v - along * way[i]), size = Math.hypot(...rest);
+  if (size > 1e-6 * Math.hypot(...pole)) return rest.map((v) => v / size);
+  return across(way, Math.abs(way[2]) < 0.9 ? [0, 0, 1] : [0, 1, 0]);
+}
+/** A limb of two parts, `upper` and `lower` long, from `root` towards `target` (lists of 2 or 3 numbers):
+ * {mid, end}, the elbow or knee and the point reached. Too far: straight; too near: folded.
+ * `side`, on a page (y down): 1 puts mid to the right of the line from root to target as you look
+ * along it, -1 to the left; in space: the direction [x, y, z] that mid points towards. */
+export function joint(root, target, upper, lower, side = 1) {
+  const fail = (what) => new Error(`vidgen/motion: joint(${[root, target, upper, lower, side].map((v) => JSON.stringify(v)).join(", ")}): ${what}`);
+  const isPoint = (p) => Array.isArray(p) && (p.length === 2 || p.length === 3) && p.every(Number.isFinite);
+  if (!isPoint(root) || !isPoint(target) || root.length !== target.length) throw fail("give root and target as two lists of 2 or of 3 numbers");
+  if (![upper, lower].every((v) => Number.isFinite(v) && v > 0)) throw fail("upper and lower must be lengths above 0");
+  const flat = root.length === 2;
+  if (flat && side !== 1 && side !== -1) throw fail("side must be 1 or -1");
+  if (!flat && !(isPoint(side) && side.length === 3)) throw fail("in space, side must be the direction [x, y, z] the joint points towards");
+  const line = target.map((v, i) => v - root[i]), distance = Math.hypot(...line), longest = upper + lower, shortest = Math.abs(upper - lower);
+  const way = distance > 1e-12 * longest ? line.map((v) => v / distance) : flat ? [1, 0] : [1, 0, 0];   // on the root: along x
+  // The same numbers bend the other way in solve_two_bone (cartoon/limbs.py): its ELBOW_BEND counts y upwards.
+  const out = flat ? [-side * way[1], side * way[0]] : across(way, side);
+  const reach = clamp(distance, shortest, longest);
+  const along = reach > 0 ? clamp(((upper - lower) * longest / reach + reach) / 2, -upper, upper) : 0;
+  const off = Math.sqrt((upper - along) * (upper + along));
+  return {mid: root.map((v, i) => v + along * way[i] + off * out[i]),
+    end: reach === distance ? [...target] : root.map((v, i) => v + reach * way[i])};
+}
