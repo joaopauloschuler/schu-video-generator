@@ -86,14 +86,16 @@ test('Retry and multiple seat changes between samples keep both sides of each ju
 });
 
 test('other games can seek by simulation time with only movement data, across yaw wrap and cuts',()=>{
-  const pose={mode:'glider',x:0,y:0,z:0,vx:0,vy:0,vz:0,yaw:Math.PI-.1,pitch:0};
+  const pose={mode:'orbiter',x:0,y:400000,z:-2000,vx:0,vy:0,vz:-7800,yaw:Math.PI-.1,pitch:0};
   const tape=journeyRecorder('flight',()=>pose);
-  Object.assign(pose,{yaw:-Math.PI+.1,x:20});
+  Object.assign(pose,{yaw:-Math.PI+.1,x:20,z:-2780});
   tape.step(.1);
   tape.cut(()=>pose.x=100);
   const data=JSON.parse(JSON.stringify(tape.snapshot()));
   const trip=journey(data,'flight');
   assert.equal(trip.at(.05).x,10);
+  assert.equal(trip.at(.05).z,-2390);
+  assert.equal(trip.at(.05).vz,-7800);
   assert.ok(Math.abs(trip.at(.05).yaw-Math.PI)<1e-8);
   assert.equal(trip.at(.1).x,100);
   data.frames.splice(1,1);
@@ -123,7 +125,7 @@ test('invalid or unbounded recordings fail before sampling',()=>{
     {...data,frames:Array(2049).fill(data.frames[0])}]) assert.throws(()=>journey(bad),/vidgen\/journey/);
   const [start,drive,sub]=data.frames;
   for (const bad of [{time:-1},{time:121},{time:NaN},{time:0},{cut:1},{x:Infinity},{pitch:null},{yaw:1e30},
-    {vy:'2'},{mode:'sub'},{journal:[]},{steer:2},{greeting:6},{travel:1e20},{parked:sub.parked}]) {
+    {x:1001},{vz:-1001},{vy:'2'},{mode:'sub'},{journal:[]},{steer:2},{greeting:6},{travel:1e20},{parked:sub.parked}]) {
     assert.throws(()=>journey({...data,frames:[start,{...drive,...bad}]}),/frame 1/);
   }
   for (const bad of [{cut:false},{time:.05},{parked:null},{parked:{...sub.parked,x:NaN}},

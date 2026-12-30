@@ -1,6 +1,7 @@
 // vidgen/journey · A game supplies poses in metres (+Y up, forward −Z), radians
 // and simulation seconds. A web scene calls journey(data).at(seconds) in any order.
 const VERSION = 1, MAX_SECONDS = 120, MAX_FRAMES = 2048;
+const LAKE_LIMIT = 1000;
 const motion = ["x", "y", "z", "vx", "vy", "vz", "pitch"];
 const lakeMotion = [...motion, "speed", "steer", "travel"];
 const identifier = value => typeof value === "string" && /^[a-z][a-z0-9-]{0,47}$/.test(value);
@@ -17,8 +18,8 @@ function fields(value, keys, name) {
     Object.keys(value).length === keys.length && keys.every(key => Object.hasOwn(value, key)), name);
 }
 
-function location(p, name) {
-  check(["x", "y", "z"].every(key => within(p[key], -1000, 1000)) &&
+function location(p, name, limit = LAKE_LIMIT) {
+  check(["x", "y", "z"].every(key => within(p[key], -limit, limit)) &&
     within(p.yaw, -1e9, 1e9), name);
 }
 
@@ -52,6 +53,7 @@ export function journey(data, scene = "glass-lake") {
   check(data.version === VERSION, "version");
   check(identifier(scene) && data.scene === scene, "scene");
   const lake = scene === "glass-lake";
+  const limit = lake ? LAKE_LIMIT : Number.MAX_SAFE_INTEGER;
   const continuous = lake ? lakeMotion : motion;
   const keys = ["time", "cut", "mode", "yaw", ...continuous];
   if (lake) keys.push("parked", "month", "frozen", "greeting", "dive");
@@ -59,9 +61,9 @@ export function journey(data, scene = "glass-lake") {
   const frames = Object.freeze(Array.from(data.frames, (p, i) => {
     const name = "frame " + i, prev = data.frames[i - 1];
     fields(p, keys, name);
-    location(p, name);
+    location(p, name, limit);
     check(identifier(p.mode) && typeof p.cut === "boolean" && within(p.pitch, -Math.PI, Math.PI) &&
-      ["vx", "vy", "vz"].every(key => within(p[key], -1000, 1000)), name + " motion");
+      ["vx", "vy", "vz"].every(key => within(p[key], -limit, limit)), name + " motion");
     check(within(p.time, 0, MAX_SECONDS) && (i ? p.time >= prev.time : p.time === 0), name + " time");
     check(!i || p.cut || (p.time > prev.time && p.mode === prev.mode), name + " cut");
     return lake ? lakePose(p, name) : Object.freeze({...p});
