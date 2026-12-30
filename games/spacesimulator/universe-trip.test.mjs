@@ -170,6 +170,31 @@ test('manual acceleration starts the sprint, braking in the box finishes it and 
   assert.equal(c.best,time);
 });
 
+test('after an overshoot the driver can reverse into the box and hold the opposite brake to park',()=>{
+  const c=roverPose(plan,'racer');
+  c.z=STOPS.lake.z-2.5;
+  c.speed=5;
+  c.sprint.seconds=8;
+  const tick=forward=>stepRover(c,field,plan,{forward,right:0},STEP);
+  const cue=()=>sprintCue(c,false,field.air(c.x,field.height(c.x,c.z),c.z));
+  for (let i=0;i<1/STEP;i++) tick(-1);
+  assert.equal(c.speed,0);
+  assert.equal(c.sprint.finished,false);
+  assert.match(cue(),/Release S/);
+  tick(0);
+  assert.match(cue(),/Reverse/);
+  for (let i=0;i<1/STEP && !cue().startsWith('Stop here');i++) tick(-1);
+  assert.ok(c.speed<0);
+  assert.match(cue(),/Stop here · W/);
+  for (let i=0;i<2/STEP;i++) tick(1);
+  assert.ok(c.sprint.finished && canDive(c));
+  assert.equal(c.speed,0);
+  tick(0);
+  tick(1);
+  assert.ok(c.speed>0);
+  assert.equal(c.sprint,null);
+});
+
 test('a launch short of the finish cannot resume the sprint on shore',()=>{
   const c=roverPose(plan,'racer');
   c.z=STOPS.lake.z+13;

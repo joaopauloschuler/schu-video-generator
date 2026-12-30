@@ -100,9 +100,14 @@ function traction(ice,air) {
 export function sprintCue(c,ice,air) {
   const {x,z,halfWidth,halfLength}=SPRINT_BOX;
   if (!c.sprint.seconds) return 'W / ↑ to start';
-  if (c.z<z-halfLength) return 'Past finish · Reverse';
+  if (c.z<z-halfLength) {
+    if (c.speed>0) return 'Brake · S / ↓';
+    return c.braking<0?'Release S to reverse':'Reverse · S / ↓';
+  }
   if (Math.abs(c.x-x)>halfWidth) return c.x<x?'Steer right →':'← Steer left';
   const distance=c.z-z;
+  if (c.speed<0) return distance<=halfLength?'Stop here · W / ↑':'Drive · W / ↑';
+  if (c.braking>0) return 'Release W to drive';
   if (c.braking && c.speed>0) return 'Hold brake · S / ↓';
   if (distance<=halfLength) return 'Stop here · S / ↓';
   const stop=c.speed**2/(2*handling.racer.brake*traction(ice,air));
@@ -123,7 +128,7 @@ export function stepRover(c,field,plan,input,dt) {
   race.seconds+=dt;
   const {x,z,halfWidth,halfLength}=SPRINT_BOX;
   if (Math.abs(c.z-z)>halfLength || Math.abs(c.x-x)>halfWidth ||
-      Math.hypot(c.speed,c.slip)>=.4 || input.forward>0) return;
+      Math.hypot(c.speed,c.slip)>=.4 || (input.forward && !c.braking)) return;
   halt(c);
   race.finished=true;
   c.best=Math.min(c.best??Infinity,race.seconds);
@@ -150,8 +155,8 @@ function drive(c,field,plan,input,dt) {
   const air=field.air(c.x,field.height(c.x,c.z),c.z);
   const grip=traction(ice,air),profile=handling[c.vehicleId];
   const target=c.route[0];
-  // Keep the brake engaged until release so a long press won't reverse through the finish.
-  c.braking=c.vehicleId==='racer' && forward<0 && (c.speed>0 || !!c.braking);
+  // Remember which direction is braking until release, even when backing into the box.
+  c.braking=c.vehicleId==='racer' && (forward*c.speed<0 || c.braking===forward)?forward:0;
   let desired=c.braking?0:forward*(forward>0?profile.speed:11);
   if (guided) {
     const d=range(c,target);
