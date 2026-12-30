@@ -701,10 +701,10 @@ def _film_digest(project: Project) -> str | None:
     """The digest of the film's planned times at the video's frame rate, ``None`` when the project has none
     (``audio_only`` timed by its speech: it draws no page)."""
     from vidgen.film_timings import film_timings
-    from vidgen.web.music import payload_digest
+    from vidgen.web.helper_files import json_digest
 
     try:
-        return payload_digest(film_timings(project, project.config.format.fps))
+        return json_digest(film_timings(project, project.config.format.fps))
     except VidgenError:
         return None
 

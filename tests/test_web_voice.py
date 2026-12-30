@@ -19,8 +19,8 @@ from vidgen.scenes.web import Web
 from vidgen.sfx import RATE, write_wav
 from vidgen.web import clip as web_clip
 from vidgen.web.entry import WebEntry
+from vidgen.web.helper_files import HELPER_FILES
 from vidgen.web.still import Moment, make_web_stills, page_setup
-from vidgen.web.voice import HELPER_FILE
 
 from conftest import minimal_config, run_in_node
 from test_web_still import _clip_frames, _png
@@ -162,7 +162,7 @@ def test_the_page_helper(tmp_path: Path) -> None:
 import fs from 'fs';
 globalThis.window = globalThis; globalThis.top = globalThis; let V = null;
 globalThis.__vidgen = {{start(info) {{ V = info.voice; }}}};
-(0, eval)(fs.readFileSync({json.dumps(str(HELPER_FILE))}, 'utf8'));
+(0, eval)(fs.readFileSync({json.dumps(str(HELPER_FILES["voice"]))}, 'utf8'));
 __vidgen.start({{}}); const none = V === undefined; __vidgen.start({{voice: data}});
 performance.now = () => 500;
 out.push(none, [0.2, 0.3, 0.4, 0.5, 0.6, -1, 99].map((t) => V.level(t)), V.level(4 / 10, 'ana'), V.level(0.5, 'b2'),

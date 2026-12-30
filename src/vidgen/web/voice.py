@@ -3,7 +3,6 @@ video frame, and when it is heard. ``data/web/voice.js`` turns the data into ``c
 
 from __future__ import annotations
 
-import hashlib
 import math
 from collections.abc import Mapping, Sequence
 from pathlib import Path
@@ -13,7 +12,6 @@ import numpy as np
 
 from vidgen.errors import VidgenError
 
-HELPER_FILE = Path(__file__).resolve().parent.parent / "data" / "web" / "voice.js"
 #: Seconds of sound a level is measured over: two periods of a deep voice, so that its waves do not shake the level.
 LEVEL_WINDOW = 0.04
 #: Seconds between the moments a line's level 1 is looked for among, the same at every frame rate.
@@ -24,15 +22,6 @@ FULL_PERCENTILE = 90
 PAUSE_SHARE = 0.05
 #: A recording that never gets louder than this (RMS, 1 is full scale) is silence.
 SILENT_RMS = 1e-4
-
-
-def helper_source() -> str:
-    """The page's voice helper (``data/web/voice.js``)."""
-    return HELPER_FILE.read_text(encoding="utf-8")
-
-
-def helper_digest() -> str:
-    return hashlib.sha256(HELPER_FILE.read_bytes()).hexdigest()
 
 
 def _rms_at(samples: np.ndarray, rate: int, seconds: np.ndarray) -> np.ndarray:
@@ -116,4 +105,4 @@ def scene_voice(scene: Any, beats: Sequence[Mapping[str, Any]], fps: int, frames
     return {"fps": fps, "voices": voice_names(project.config), "beats": lines}
 
 
-__all__ = ["HELPER_FILE", "helper_digest", "helper_source", "scene_voice"]
+__all__ = ["scene_voice"]

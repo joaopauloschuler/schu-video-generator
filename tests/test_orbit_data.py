@@ -248,8 +248,7 @@ def test_the_data_is_deterministic() -> None:
 def test_only_scenes_with_orbit_data_get_orbits_in_their_clip_key(make_project: Any) -> None:
     from vidgen.web.clip import clip_inputs
     from vidgen.web.entry import entry_of
-    from vidgen.web.music import payload_digest
-    from vidgen.web.orbits import helper_digest
+    from vidgen.web.helper_files import helper_digest, json_digest
 
     project = _project(make_project, {"bodies": PLANETS[:1], "span": "30 d"})
     entry = entry_of({"script": "x.js"})
@@ -257,7 +256,7 @@ def test_only_scenes_with_orbit_data_get_orbits_in_their_clip_key(make_project: 
     assert "orbits" not in plain
     data = od.make_orbit_data(od.OrbitData.model_validate({"bodies": PLANETS[:1], "span": "30 d"}), 10, 22, 20)
     with_orbits = clip_inputs(project.root, entry, scene_id="sky", size=(160, 90), fps=10, frames=20, orbits=data)
-    assert with_orbits["orbits"] == {"data": payload_digest(data), "helper": helper_digest()}
+    assert with_orbits["orbits"] == {"data": json_digest(data), "helper": helper_digest("orbits")}
     assert {k: v for k, v in with_orbits.items() if k not in ("orbits", "scene")} == {k: v for k, v in plain.items() if k != "scene"}
 
 

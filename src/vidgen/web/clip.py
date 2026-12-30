@@ -23,14 +23,11 @@ from vidgen.errors import VidgenError
 from vidgen.fileio import write_text_atomic
 from vidgen.web.asked_fonts import AskedFonts
 from vidgen.web.entry import WebEntry, entry_of, entry_path
+from vidgen.web.helper_files import helper_digest, json_digest
 from vidgen.web.inputs import design_width_of, page_shape
 from vidgen.web.loaded import current_loaded, read_record, record_path
-from vidgen.web.music import helper_digest, payload_digest
-from vidgen.web.flights import helper_digest as flight_helper_digest
-from vidgen.web.orbits import helper_digest as orbit_helper_digest
 from vidgen.web.page import WebPage, engine_id, layout_digest
 from vidgen.web.split import JoinCheck, PartsState, is_split, part_path, part_ranges, remove_parts, run_parts, settled_picture
-from vidgen.web.voice import helper_digest as voice_helper_digest
 
 log = logging.getLogger("vidgen.web")
 #: Version of a clip's inputs (2: the theme, ``data``, beats and the files the page loaded; 3:
@@ -64,11 +61,11 @@ def clip_inputs(root: Path, entry: WebEntry, *, scene_id: str, size: tuple[int, 
     path = entry_path(root, entry, scene_id)
     return {
         **({} if design_width is None else {"design_width": design_width}),
-        **({} if music is None else {"music": {"data": payload_digest(music), "helper": helper_digest()}}),
-        **({} if orbits is None else {"orbits": {"data": payload_digest(orbits), "helper": orbit_helper_digest(),
-                                                  **({"flight_helper": flight_helper_digest()} if "flights" in orbits else {})}}),
-        **({} if film is None else {"film": payload_digest(film)}),
-        **({} if voice is None else {"voice": {"data": payload_digest(voice), "helper": voice_helper_digest()}}),
+        **({} if music is None else {"music": {"data": json_digest(music), "helper": helper_digest("music")}}),
+        **({} if orbits is None else {"orbits": {"data": json_digest(orbits), "helper": helper_digest("orbits"),
+                                                  **({"flight_helper": helper_digest("flights")} if "flights" in orbits else {})}}),
+        **({} if film is None else {"film": json_digest(film)}),
+        **({} if voice is None else {"voice": {"data": json_digest(voice), "helper": helper_digest("voice")}}),
         "version": CLIP_VERSION, "engine": engine_id(), "scene": scene_id, "kind": entry.kind, "path": entry.posix,
         "sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
         "width": size[0], "height": size[1], "fps": fps, "frames": frames,
@@ -87,17 +84,29 @@ def _clip_key(root: Path, scene_id: str, params: Any, *, size: tuple[int, int], 
               theme: Mapping[str, Any] | None, beats: Sequence[Mapping[str, Any]],
               shape: Mapping[str, Any] | None, music: Mapping[str, Any] | None = None,
               orbits: Mapping[str, Any] | None = None, film: Mapping[str, Any] | None = None,
-              draw_mode: str | None = None, voice: Mapping[str, Any] | None = None) -> tuple[WebEntry, dict[str, Any], dict[str, Any], str]:
-    """The entry, ``data``, inputs (:func:`clip_inputs`, with ``draw_mode`` when one is given) and key of a scene's clip."""
+              draw_mode: str | None = None, voice: Mapping[str, Any] | None = None) -> tuple[WebEntry, dict[str, Any], str]:
+    """The entry, inputs (:func:`clip_inputs`, with ``draw_mode`` when one is given) and key of a scene's clip."""
     entry = entry_of(params)
-    data = scene_data(params)
-    shape = dict(shape) if shape is not None else page_shape(size)
-    inputs = clip_inputs(root, entry, scene_id=scene_id, size=size, fps=fps, frames=frames, theme=theme, data=data, beats=beats,
+    inputs = clip_inputs(root, entry, scene_id=scene_id, size=size, fps=fps, frames=frames, theme=theme, data=scene_data(params), beats=beats,
                          shape=shape, design_width=design_width_of(params), music=music, orbits=orbits, film=film, voice=voice)
     if draw_mode is not None:
         inputs["draw_mode"] = draw_mode
-    key = hashlib.sha256(json.dumps(inputs, sort_keys=True, separators=(",", ":")).encode("utf-8")).hexdigest()
-    return entry, data, inputs, key
+    return entry, inputs, json_digest(inputs)
+
+
+def scene_page(root: Path, scene_id: str, params: Any, *, size: tuple[int, int], fps: int, frames: int, theme: Mapping[str, Any] | None,
+               beats: Sequence[Mapping[str, Any]], shape: Mapping[str, Any] | None, music: Mapping[str, Any] | None = None,
+               orbits: Mapping[str, Any] | None = None, film: Mapping[str, Any] | None = None, voice: Mapping[str, Any] | None = None,
+               end: float | None = None, draw_mode: str | None = None, asked_fonts: AskedFonts | None = None) -> WebPage:
+    """The page of a scene as its clip, its stills and its layout readings open it (with ``with``): :func:`make_web_clip`'s
+    arguments, and ``asked_fonts``, shared by the pages of one command."""
+
+    def own(given: Mapping[str, Any] | None) -> dict[str, Any] | None:
+        return None if given is None else dict(given)
+
+    return WebPage(root, entry_of(params), scene_id=scene_id, size=size, fps=fps, frames=frames, theme=own(theme), data=scene_data(params),
+                   beats=[dict(b) for b in beats], shape=own(shape), design_width=design_width_of(params), music=own(music),
+                   orbits=own(orbits), film=own(film), voice=own(voice), end=end, draw_mode=draw_mode, asked_fonts=asked_fonts)
 
 
 def layout_record_path(folder: Path, scene_id: str) -> Path:
@@ -158,9 +167,9 @@ def make_web_clip(root: Path, folder: Path, scene_id: str, params: Any, *, size:
     ``draw_mode`` ``"depth"``: the scene's depth pass instead, ``folder/<scene_id>.depth.mkv``
     (+ ``.json``), drawn with ``ctx.draw_mode`` (vidgen/three-finish packs the depth into the pixels:
     always lossless, no layout readings); a page that draws no depth frame is an error."""
-    entry, data, inputs, key = _clip_key(root, scene_id, params, size=size, fps=fps, frames=frames, theme=theme, beats=beats, shape=shape,
-                                         music=music, orbits=orbits, film=film, draw_mode=draw_mode, voice=voice)
-    shape = inputs["shape"]
+    given: dict[str, Any] = dict(size=size, fps=fps, frames=frames, theme=theme, beats=beats, shape=shape, music=music, orbits=orbits,
+                                 film=film, voice=voice, draw_mode=draw_mode)
+    entry, inputs, key = _clip_key(root, scene_id, params, **given)
     name = scene_id if draw_mode is None else f"{scene_id}.{draw_mode}"
     if draw_mode is not None:
         intermediate, layout_frames = "lossless", ()
@@ -201,13 +210,6 @@ def make_web_clip(root: Path, folder: Path, scene_id: str, params: Any, *, size:
 
     fonts_said = AskedFonts()
 
-    def open_page() -> WebPage:
-        return WebPage(root, entry, scene_id=scene_id, size=size, fps=fps, frames=frames,
-                       theme=dict(theme) if theme is not None else None, data=data, beats=[dict(b) for b in beats], shape=shape,
-                       design_width=inputs.get("design_width"), music=dict(music) if music is not None else None,
-                       orbits=dict(orbits) if orbits is not None else None, film=dict(film) if film is not None else None,
-                       draw_mode=draw_mode, end=end, voice=dict(voice) if voice is not None else None, asked_fonts=fonts_said)
-
     def check_depth(page: WebPage) -> None:
         if draw_mode == "depth" and page.depth_frames() == 0:
             raise VidgenError(f"scene '{scene_id}': guide: depth needs the page to draw through vidgen/three-finish "
@@ -222,7 +224,7 @@ def make_web_clip(root: Path, folder: Path, scene_id: str, params: Any, *, size:
     def draw_part(k: int, state: PartsState) -> None:
         """Draw the frames ``parts[k]`` into ``part_clips[k]`` with a browser of its own."""
         part, opened = parts[k], time.monotonic()
-        with open_page() as page:
+        with scene_page(root, scene_id, params, **given, end=end, asked_fonts=fonts_said) as page:
             pages[k] = page
             if k == 0:
                 shared.append(FrameProgress(frames, ready_seconds=time.monotonic() - opened, browsers=len(parts)))
@@ -289,19 +291,16 @@ def web_page_layouts(root: Path, folder: Path, scene_id: str, params: Any, *, si
     beside the clip, else read now in one Chromium that steps the page frame by frame (no
     screenshots) to the last frame missing (with ``split: true`` straight to each missing frame),
     and kept for next time."""
-    entry, data, inputs, key = _clip_key(root, scene_id, params, size=size, fps=fps, frames=frames, theme=theme, beats=beats, shape=shape,
-                                         music=music, orbits=orbits, film=film, voice=voice)
+    given: dict[str, Any] = dict(size=size, fps=fps, frames=frames, theme=theme, beats=beats, shape=shape, music=music, orbits=orbits,
+                                 film=film, voice=voice)
+    _, _, key = _clip_key(root, scene_id, params, **given)
     wanted = sorted({min(max(int(n), 0), frames - 1) for n in at})
     layouts = _stored_layouts(folder, scene_id, key)
     missing = [n for n in wanted if n not in layouts]
     if missing:
         steps = missing if is_split(params) else range(missing[-1] + 1)
         log.info("%s: reading the page's text at %d frame(s), stepping %d frames", scene_id, len(missing), len(steps))
-        with WebPage(root, entry, scene_id=scene_id, size=size, fps=fps, frames=frames,
-                     theme=dict(theme) if theme is not None else None, data=data, beats=[dict(b) for b in beats],
-                     shape=inputs["shape"], design_width=inputs.get("design_width"),
-                     music=dict(music) if music is not None else None, orbits=dict(orbits) if orbits is not None else None,
-                     film=dict(film) if film is not None else None, end=end, voice=dict(voice) if voice is not None else None) as page:
+        with scene_page(root, scene_id, params, **given, end=end) as page:
             for n in steps:
                 page.advance(n)
                 if n in missing:

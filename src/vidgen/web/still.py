@@ -30,7 +30,6 @@ from vidgen.output_guard import refuse_replacing_used_file
 from vidgen.project import Project
 from vidgen.web.asked_fonts import AskedFonts
 from vidgen.web.entry import entry_of, entry_path, is_web_type
-from vidgen.web.inputs import design_width_of
 from vidgen.web.page import WebPage
 
 log = logging.getLogger("vidgen.web")
@@ -177,13 +176,9 @@ def page_setup(project: Project, preview: bool, scene_id: str, data: Mapping[str
 
 def still_page(args: Mapping[str, Any], asked_fonts: AskedFonts | None = None) -> WebPage:
     """The page of :func:`page_setup`'s ``args``, to open with ``with``. ``asked_fonts``: shared by the pages of one command."""
-    from vidgen.web.clip import scene_data
+    from vidgen.web.clip import scene_page
 
-    params = args["params"]
-    return WebPage(args["root"], entry_of(params), scene_id=args["scene_id"], size=args["size"], fps=args["fps"], frames=args["frames"],
-                   theme=args["theme"], data=scene_data(params), beats=[dict(b) for b in args["beats"]], shape=args["shape"],
-                   design_width=design_width_of(params), music=args.get("music"),
-                   orbits=args.get("orbits"), film=args.get("film"), end=args.get("end"), voice=args.get("voice"), asked_fonts=asked_fonts)
+    return scene_page(**{name: value for name, value in args.items() if name != "folder"}, asked_fonts=asked_fonts)
 
 
 def frame_numbers(moments: Sequence[Moment], count: int | None, *, fps: int, frames: int, scene_id: str) -> list[int]:

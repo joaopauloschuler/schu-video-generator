@@ -90,6 +90,8 @@ another setting of one that exists a line in `PRESETS`, a new effect goes in `st
 | all page modules (space, title cards, camera looks, ...); a new one is an entry | `VIDGEN_MODULES` | `web/loaded.py` |
 | draw a page: a clip | `make_web_clip` | `web/clip.py` |
 | draw a page: one frame | `WebPage` | `web/page.py` |
+| open a scene's page with all that it is given; a new `ctx` value goes there and into the clip's key | `scene_page`, `clip_inputs` | `web/clip.py` |
+| the scripts behind `ctx.music`, `ctx.orbits`, ...; digests for the keys of what is kept | `HELPER_FILES`, `helper_source`, `helper_digest`, `json_digest`, `source_digest` | `web/helper_files.py` |
 | **Fonts, files, downloads** | | |
 | a font's file; the project's fonts; is a family there | `font_file`, `project_fonts`, `missing_families` | `fonts.py` |
 | a font of Google Fonts into the project | `fetch_font` | `font_fetch.py` |

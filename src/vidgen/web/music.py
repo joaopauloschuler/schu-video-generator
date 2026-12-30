@@ -40,6 +40,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 from vidgen.errors import VidgenError
 from vidgen.fileio import write_text_atomic
 from vidgen.film_timings import planned_timings
+from vidgen.web.helper_files import json_digest
 
 log = logging.getLogger("vidgen.web")
 
@@ -65,9 +66,8 @@ DEFAULT_BANDS, MAX_BANDS = 16, 64
 #: Seconds of analysis a page gets before its scene's start and after its end, and the seconds
 #: after its end that a looping score's events reach at least.
 PAGE_MARGIN_SECONDS = 5.0
-#: Where the data is kept (under the project's build folder) and the helper the page gets.
+#: Where the data is kept, under the project's build folder.
 CACHE_FOLDER = "music"
-HELPER_FILE = Path(__file__).resolve().parent.parent / "data" / "web" / "music.js"
 
 
 class MusicDataSettings(BaseModel):
@@ -316,7 +316,7 @@ def music_data_key(project: Any, fps: int, bands: int = DEFAULT_BANDS) -> str:
     """The cache key (SHA-256 hex) of what the whole video's music is made
     from, at ``fps`` with ``bands`` bands."""
     inputs = {**music_inputs(project, fps), "bands": bands}
-    return hashlib.sha256(json.dumps(inputs, sort_keys=True, separators=(",", ":")).encode("utf-8")).hexdigest()
+    return json_digest(inputs)
 
 
 def _cue_entry(project: Any, placement: Any) -> dict[str, Any]:
@@ -557,20 +557,6 @@ def scene_music(project: Any, scene_id: str, fps: int, settings: MusicDataSettin
             "source": source, "score": score}
 
 
-def payload_digest(music: Mapping[str, Any]) -> str:
-    """The SHA-256 of a scene's music data (for its clip's key)."""
-    return hashlib.sha256(json.dumps(music, sort_keys=True, separators=(",", ":")).encode("utf-8")).hexdigest()
-
-
-def helper_source() -> str:
-    """The page's music helper (``data/web/music.js``)."""
-    return HELPER_FILE.read_text(encoding="utf-8")
-
-
-def helper_digest() -> str:
-    return hashlib.sha256(HELPER_FILE.read_bytes()).hexdigest()
-
-
 def prepare_music_data(project: Any, preview: bool, scene_ids: Sequence[str]) -> None:
     """Make the music data of the ``web`` scenes among ``scene_ids`` that use it, before their
     workers start (so two workers never render the music at once); nothing for other scenes."""
@@ -592,5 +578,5 @@ def _settings_or_none(params: Any) -> MusicDataSettings | None:
 
 
 __all__ = ["DEFAULT_BANDS", "MAX_BANDS", "MUSIC_DATA_VERSION", "MusicDataSettings", "MusicScale", "PlacedMusic", "band_edges", "has_music",
-           "helper_digest", "helper_source", "measure", "music_data_key", "music_inputs", "music_scale", "music_settings", "payload_digest",
+           "measure", "music_data_key", "music_inputs", "music_scale", "music_settings",
            "planned_timings", "prepare_music_data", "quantised", "released", "scaled", "scene_music", "scene_music_data", "scene_music_settings"]

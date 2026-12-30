@@ -44,6 +44,7 @@ from vidgen.web import asked_fonts
 from vidgen.web.asked_fonts import AskedFonts, family_key
 from vidgen.web.baked import BakedStore, bake_key, default_store, part_file, part_sizes, write_part
 from vidgen.web.entry import WebEntry
+from vidgen.web.helper_files import helper_source
 from vidgen.web.inputs import css_height, declared_families, page_head, page_shape, page_viewport, with_head
 from vidgen.web.libs import unshipped_lib_message
 from vidgen.web.loaded import THREE_VERSION, VIDGEN_PREFIX, served_file, unshipped_addon, unshipped_lib
@@ -653,22 +654,10 @@ class WebPage:
         context.add_init_script(script=init_script(self.scene_id))
         if self._asked_fonts is not None:
             context.add_init_script(script=asked_fonts.helper_source())
-        if self.music is not None:   # ctx.music: only on pages of scenes with music_data
-            from vidgen.web.music import helper_source
-
-            context.add_init_script(script=helper_source())
-        if self.orbits is not None:   # ctx.orbits: only on pages of scenes with orbit_data
-            from vidgen.web.orbits import helper_source as orbit_helper
-
-            context.add_init_script(script=orbit_helper())
-            if "flights" in self.orbits:   # ctx.flight: the flights travel in the orbit payload
-                from vidgen.web.flights import helper_source as flight_helper
-
-                context.add_init_script(script=flight_helper())
-        if self.voice is not None:   # ctx.voice: only on pages of scenes with voice_data
-            from vidgen.web.voice import helper_source as voice_helper
-
-            context.add_init_script(script=voice_helper())
+        flights = (self.orbits or {}).get("flights")   # they travel in the orbit payload
+        for name, data in (("music", self.music), ("orbits", self.orbits), ("flights", flights), ("voice", self.voice)):
+            if data is not None:   # only on the pages of scenes that ask for it
+                context.add_init_script(script=helper_source(name))
         context.route("**/*", self._serve)
         self._page = page = context.new_page()
         self._cdp = context.new_cdp_session(page)

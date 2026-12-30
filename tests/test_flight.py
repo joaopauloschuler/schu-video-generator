@@ -412,15 +412,14 @@ def test_the_cache_and_its_key(make_project: Any, monkeypatch: pytest.MonkeyPatc
 def test_only_scenes_with_flights_get_the_flight_helper_in_their_clip_key(make_project: Any) -> None:
     from vidgen.web.clip import clip_inputs
     from vidgen.web.entry import entry_of
-    from vidgen.web.music import payload_digest
-    from vidgen.web.orbits import helper_digest
+    from vidgen.web.helper_files import helper_digest, json_digest
 
     project = _project(make_project, SETTINGS)
     entry = entry_of({"script": "x.js"})
     flights = fd.make_flight_data(fd.FlightData.model_validate(SETTINGS), 10, 22, 20)
     payload = wf.with_flights(None, flights)
     inputs = clip_inputs(project.root, entry, scene_id="fly", size=(160, 90), fps=10, frames=20, orbits=payload)
-    assert inputs["orbits"] == {"data": payload_digest(payload), "helper": helper_digest(), "flight_helper": wf.helper_digest()}
+    assert inputs["orbits"] == {"data": json_digest(payload), "helper": helper_digest("orbits"), "flight_helper": helper_digest("flights")}
     plain = clip_inputs(project.root, entry, scene_id="fly", size=(160, 90), fps=10, frames=20, orbits={"bodies": []})
     assert "flight_helper" not in plain["orbits"]
 
