@@ -5,7 +5,8 @@ A `web` scene is a page you write. vidgen opens it in headless Chromium, takes a
 frame and shows it like any other scene: under the captions and overlays, with transitions,
 narration and lint. JavaScript in your project runs as written, as the Python in `extensions/`
 does. A whole example to copy from: `examples/web` (a CSS page revealed on beats, a canvas drawing,
-a three.js planet; 16:9 and 9:16). Every param and detail: `docs/CONFIG.md`, section `web`.
+a three.js planet; 16:9 and 9:16). To start a vertical film that one script draws, with two voices, a list
+of times and a sound script: `vidgen init my_film --example web-short`. Every param and detail: `docs/CONFIG.md`, section `web`.
 
 **When to use it.** A built-in scene type is still the first choice when one fits (`vidgen guide
 scenes`): it is laid out, revealed, timed and linted for you, and it is much faster to render.

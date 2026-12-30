@@ -1,0 +1,30 @@
+# A vertical film drawn by one page, extensions/film.js. Guide: `vidgen guide web`, `vidgen guide audio`
+# 1. Look at it with estimated voices: `vidgen still --scene film --at 1,6.8`, `vidgen render --draft`
+# 2. Speak the lines: `vidgen tts` (Kokoro: free, on this computer)
+# 3. Make the sounds: `python assets/make_sound.py` (again after every change of a line or a time),
+#    take the `# ` off the music line below, then `vidgen render`
+title: __TITLE__
+
+format: {width: 1080, height: 1920, fps: 30}
+preview: {width: 540, height: 960, fps: 30}
+
+voice: {provider: kokoro}
+voices:
+  asker: {voice: af_heart}
+  teller: {voice: am_michael}
+narration: {trim: true}       # no silence around the lines, so a `start:` is when the voice starts
+
+# music: {source: assets/soundtrack.wav, level: file, duck: false}   # as loud as the script makes it, also under the voices
+audio: {target_lufs: -14}     # as loud as other short videos; the default is -16
+
+scenes:
+  - id: film
+    type: web
+    duration: 14              # the whole film, in seconds
+    # split: several browsers draw the film at once, with `vidgen render --jobs auto`
+    params: {script: extensions/film.js, split: true, fade: false, voice_data: true}
+    beats:                    # moments that are not speech: extensions/cues.json
+      - {id: ask, voice: asker, text: "What is that grey box in the middle?"}
+      - {id: answer, voice: teller, text: "Only a box. It never does anything."}
+      - {id: jumped, voice: asker, text: "It jumped! I saw it jump!", start: 7.4}
+      - {id: last, voice: teller, text: "Then draw something that sits still."}

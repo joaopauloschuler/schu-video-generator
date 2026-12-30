@@ -344,7 +344,7 @@ narration.
 
 | command | |
 |---|---|
-| `vidgen init DIR [--example minimal] [--json]` | create a new project (DIR must not exist or be empty) |
+| `vidgen init DIR [--example minimal\|web-short] [--json]` | create a new project (DIR must not exist or be empty); `web-short`: a vertical film drawn by one `web` page, with two voices and a sound script |
 | `vidgen mcp [--root DIR]` | the MCP server (stdio) giving an AI agent's client these commands as tools, inside DIR only (also `vidgen-mcp`) |
 | `vidgen plan INPUT [--output DIR\|FILE] [--title TEXT] [--format 16:9\|9:16] [--preset NAME] [--language TAG] [--force] [--json]` | a draft project from a Markdown outline, a plain-text script or a PowerPoint deck (`.pptx`, its speaker notes as narration), deterministic, no AI: scenes chosen from its headings and cues, narration cut into beats, on-screen texts compressed, a `# plan:` reason and `# TODO:`s per scene; prints scenes, estimated length and TODO count, and validates the draft |
 | `vidgen guide [TOPIC] [--list] [--json]` | the author guide for AI agents: the short entry page ([AGENTS.md](AGENTS.md)), one topic (`workflow`, `pacing`, `social`, `scenes`, `design`, `actions`, `overlays`, `audio`, `examples`, `outputs`, `troubleshooting`, ...) or the list |

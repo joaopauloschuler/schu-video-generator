@@ -362,7 +362,7 @@ def build_server(root: Path) -> Any:
     async def init(
         ctx: Context,
         dir: Annotated[str, Field(description="folder to create (must not exist or be empty), relative to the root")],
-        example: Annotated[str, Field(description="template name")] = "minimal",
+        example: Annotated[str, Field(description="template: minimal, or web-short (a vertical film drawn by one web page)")] = "minimal",
     ) -> Any:
         return answer(await call(ctx, args_of(["init"], [str(where(dir, "dir"))], {"example": example})))
 

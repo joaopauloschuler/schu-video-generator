@@ -21,7 +21,7 @@ from vidgen.theme import Theme
 
 ROOT = Path(__file__).resolve().parents[1]
 EXAMPLES = sorted(p for p in (ROOT / "examples").iterdir() if (p / "video.yaml").is_file())
-TEMPLATE = ROOT / "src" / "vidgen" / "templates" / "minimal" / "video.yaml"
+TEMPLATES = sorted((ROOT / "src" / "vidgen" / "templates").glob("*/video.yaml"))
 Validator = jsonschema.Draft202012Validator
 
 
@@ -67,9 +67,10 @@ def test_examples_validate_against_their_schema(example: Path, capsys: pytest.Ca
         assert errors(doc, deep_merge(data, override)) == [], name
 
 
+@pytest.mark.parametrize("template", TEMPLATES, ids=lambda p: p.parent.name)
 @pytest.mark.slow
-def test_template_validates_against_builtin_schema(builtin_schema: dict[str, Any]) -> None:
-    data = yaml.safe_load(TEMPLATE.read_text(encoding="utf-8").replace("__TITLE__", '"T"'))
+def test_template_validates_against_builtin_schema(template: Path, builtin_schema: dict[str, Any]) -> None:
+    data = yaml.safe_load(template.read_text(encoding="utf-8").replace("__TITLE__", '"T"'))
     assert errors(builtin_schema, data) == []
 
 

@@ -76,7 +76,8 @@ def scaffold_project(target: Path, example: str = "minimal") -> None:
     """Copy the ``example`` template into ``target`` (created if needed): its files with dot files
     restored, ``assets/`` and ``extensions/``, the title derived from the folder name."""
     template = TEMPLATES_DIR / example
-    shutil.copytree(template, target, dirs_exist_ok=True)
+    # pip compiles a template's Python files where it installs them
+    shutil.copytree(template, target, dirs_exist_ok=True, ignore=shutil.ignore_patterns("__pycache__"))
     # Dot files are not packaged in the wheel, so the template stores them without the dot.
     for name in TEMPLATE_DOTFILES:
         if (target / name).is_file():
@@ -3450,7 +3451,7 @@ def build_parser() -> argparse.ArgumentParser:
     p = sub.add_parser("init", help="scaffold a new project")
     p.add_argument("dir", help="directory to create (must not exist or be empty)")
     examples = sorted(d.name for d in TEMPLATES_DIR.iterdir() if d.is_dir())
-    p.add_argument("--example", choices=examples, default="minimal", help="template (default: minimal)")
+    p.add_argument("--example", choices=examples, default="minimal", help="template (default: minimal); web-short: a vertical film drawn by one web page")
     p.set_defaults(func=cmd_init)
 
     p = sub.add_parser("plan", help="draft a project from a Markdown outline, a plain-text script or a PowerPoint deck (scenes, beats, TODOs; no AI)")

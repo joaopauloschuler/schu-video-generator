@@ -23086,7 +23086,7 @@ The [draft](#drafting-from-an-outline-vidgen-plan) written by `vidgen plan`. `ok
 | key | type | |
 |---|---|---|
 | `project`, `config_file` | str | the new project folder and its `video.yaml` |
-| `example` | str | the template it was made from (`--example`) |
+| `example` | str | the template it was made from (`--example`): `minimal`, or `web-short` (a vertical film drawn by one [`web`](#web) page) |
 
 ### `vidgen font --json`
 
