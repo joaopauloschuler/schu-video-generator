@@ -243,7 +243,7 @@ and `pan=(-0.8, 0.8)` moves across. On a `loop=True` track `at=-0.5` is half a s
 reads a recording of yours for the track; a mono one is `(n,)`, a stereo one `(n, 2)` (times `envelope[:, None]`).
 
 **Notes in a script**: `track.play(instrument, notes, db=-20, pan=0, reverb=0.2, settings={"attack": 0.3})` plays any instrument of
-score files (`vidgen music patches`: `tuba`, `strings`, `upright_bass`, `piano`, `solo_cello`, `clarinet`, `flute`, `marimba`, `celesta`, ...). A note is `(at, length, pitch)` in
+score files (`vidgen music patches`: `tuba`, `strings`, `upright_bass`, `piano`, `solo_cello`, `clarinet`, `flute`, `marimba`, `harp`, `nylon_guitar`, ...). A note is `(at, length, pitch)` in
 seconds, with a name (`"G2"`) or a MIDI number, and, if you like, how hard it is played: 1 to 127 (80 is normal) or a
 mark (`"p"`, `"ff"`). A drum's hit is `(at, length)`; on a drum kit (`kit`,
 `jazz_kit`, `brush_kit`, `orchestral_kit`) it has a name: `(at, 0.1, "snare", 80)`. `db` is how loud the whole part is while it plays, in LUFS, so give each part
@@ -419,6 +419,9 @@ again only when the file changes). You cannot hear it, so work from measurements
    `"kick . hat? . snare+hat . hat? open_hat"` (`+` together, `!` accented, `?` soft; the names are in `vidgen music
    patches`). `jazz_kit`, `brush_kit` and `orchestral_kit` are its other kinds. `duck: drums` on a pad follows the kick of
    the kit on track `drums`.
+   **Guitars and harp**: `nylon_guitar`, `steel_guitar`, `clean_guitar`, `harp` and `harpsichord` play notes and chords.
+   `strum: 0.03` rolls a chord from its lowest string up (`-0.02`: an up-stroke), `ring` is how long the strings sound over
+   the next notes, `damp: 0.6` the palm on the strings, `brightness` thumb to pick. `pizzicato_strings` is the plucked orchestra.
    **Struck bars**: `marimba`, `vibraphone`, `xylophone`, `glockenspiel`, `celesta`, `kalimba` and `steel_drums` play notes and
    chords. `mallet` sets the brightness (0 soft to 1 hard), `ring: 0.1` stops each note, `tremolo` and `tremolo_speed` are the
    vibraphone's motor.

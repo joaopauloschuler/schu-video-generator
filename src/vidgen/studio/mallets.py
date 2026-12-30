@@ -11,14 +11,12 @@ from __future__ import annotations
 
 import math
 from collections.abc import Mapping
-from functools import lru_cache
 
 import numpy as np
 
-from vidgen.sfx import RATE, loudness
+from vidgen.sfx import RATE
 from vidgen.studio.additive import seeded
-from vidgen.studio.partials import NoteTable, table_note
-from vidgen.studio.percussion import _cut
+from vidgen.studio.partials import NoteTable, rung_note
 
 #: The kinds by name, in catalogue order.
 MALLETS: dict[str, NoteTable] = {
@@ -161,21 +159,6 @@ MALLET_KINDS = tuple(MALLETS)
 _TILT = 14.0
 #: How many times longer a mallet stays on the bar for each half of `mallet` it is softer.
 _SOFTER = 3.0
-#: dB the parts of the sound, and dB the whole, differ from stroke to stroke at most.
-_SPREAD, _UNEVEN = 1.3, 0.5
-#: Every note's loudness (LUFS), whatever its pitch and mallet.
-_LOUDNESS = -12.0
-
-
-@lru_cache(maxsize=96)
-def _struck(kind: str, freq: float, mallet: float, decay: float, seed: str) -> np.ndarray:
-    """One stroke on the bar tuned to ``freq`` Hz, ringing out: mono, read-only."""
-    rng = seeded("mallets", kind, round(freq, 3), seed)
-    partials, noise, rise, bloom = MALLETS[kind].at(69 + 12 * math.log2(freq / 440))
-    sound = table_note(freq, partials, noise, rise * _SOFTER ** (1 - 2 * mallet), bloom, rng, _TILT * (mallet - 0.5), decay, _SPREAD)
-    sound *= 10 ** ((_LOUDNESS + rng.uniform(-_UNEVEN, _UNEVEN) - loudness(sound[:RATE])) / 20)
-    sound.setflags(write=False)
-    return sound
 
 
 def _motor(n: int, depth: float, speed: float, start: float) -> np.ndarray:
@@ -187,7 +170,8 @@ def _motor(n: int, depth: float, speed: float, start: float) -> np.ndarray:
 
 def mallets_note(freq: float, n: int, s: Mapping[str, float], seed: str) -> np.ndarray:
     """The note ``freq`` Hz for ``n`` samples (its held steps and ``ring`` seconds, then damped by the hand or the pedal), mono."""
-    note = _cut(_struck(MALLET_KINDS[int(s["kind"])], round(freq, 4), round(s["mallet"], 3), s["decay"], seed), n)
+    kind, freq, mallet = MALLET_KINDS[int(s["kind"])], round(freq, 4), round(s["mallet"], 3)
+    note = rung_note(MALLETS[kind], freq, n, f"mallets:{kind}:{round(freq, 3)}:{seed}", _TILT * (mallet - 0.5), _SOFTER ** (1 - 2 * mallet), s["decay"])
     if s["tremolo"]:
         note *= _motor(n, s["tremolo"], s["tremolo_speed"], seeded("motor", seed).uniform(-0.1, 0.1))
     return note

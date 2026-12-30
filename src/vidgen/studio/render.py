@@ -14,7 +14,7 @@ import bisect
 import math
 import zlib
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from functools import partial
 from itertools import cycle
 from typing import Any
@@ -407,17 +407,25 @@ def _play_events(canvas_for: CanvasFor, score: MusicScore, track: Track, placed:
             scale = level * event.gain / math.sqrt(len(pitches))
             seed = (f"studio:{score.seed}:{track.name}",) if instrument.seeded else ()
             phrase = _phrase(section, part, event, voicer, pitches[0], settings, instrument)
+            late = _strummed(pitches, settings)
             for p in pitches:
                 if instrument.takes > 1:
                     seed = (f"studio:{score.seed}:{track.name}:{turn_of(instrument, p)}",)
                 if plain:
-                    canvas.add(event.start, instrument.make(_hz(p), n, settings, *seed) * scale, pan)
+                    canvas.add(event.start + late[p], instrument.make(_hz(p), n, settings, *seed) * scale, pan)
                     continue
 
                 def note(played: Mapping[str, float]) -> np.ndarray:
                     return instrument.make(_hz(p), n, played, *seed, phrase=phrase) if phrase else instrument.make(_hz(p), n, played, *seed)
 
-                canvas.add(event.start, _expressive(instrument, settings, event, n, note) * scale, pan)
+                canvas.add(event.start + late[p], _expressive(instrument, settings, event, n, note) * scale, pan)
+
+
+def _strummed(pitches: Iterable[int], settings: Mapping[str, float]) -> dict[int, int]:
+    """How many samples after the chord's start each of its ``pitches`` sounds: the ``strum`` setting's seconds from string to
+    string, from the lowest up or, under 0, from the highest down (none for an instrument without it)."""
+    strum = settings.get("strum", 0.0)
+    return {p: round(abs(strum) * RATE * k) for k, p in enumerate(sorted(set(pitches), reverse=strum < 0))}
 
 
 def _turns(count: int) -> Callable[[Instrument, int], int]:
@@ -774,6 +782,12 @@ def render_placed_notes(
     score, track = placed_track(name or instrument.name, instrument, max(n.start + n.length for n in notes) - first, settings or {}, pan, reverb)
     section = score.sections[0]
     part = track.parts[section.name]
+    if part.settings.get("strum"):  # the notes of a chord are those with one start
+        chords: dict[int, list[int]] = {}
+        for note in notes:
+            chords.setdefault(note.start, []).append(note.pitch)
+        late = {start: _strummed(pitches, part.settings) for start, pitches in chords.items()}
+        notes = [replace(note, start=note.start + late[note.start][note.pitch]) for note in notes]
     events = [
         _Event(n.start - first, n.length, Step("note", n.pitch) if isinstance(n.pitch, int) else Step("hit", drum=n.pitch or ""), 1.0, 0, n.length, [(0, n.db, n.db)])
         # equal notes one after the other, so an instrument that remembers its last notes makes each once; in time where they take turns
