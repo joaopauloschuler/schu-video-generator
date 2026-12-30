@@ -7,6 +7,7 @@ Step 650: a theme font that is not installed is a warning, and installing it mak
 from __future__ import annotations
 
 import logging
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
 
@@ -142,9 +143,13 @@ def test_a_variable_fonts_default_style_is_drawn_at_its_own_weight(tmp_path: Pat
     def width(name: str, weight: str = "NORMAL") -> float:
         return float(Text("AA", font=name, weight=weight, font_size=48).width)
 
-    light = width("Vidgen Test Still Light")
-    assert width(f"{family} Light") == width(family, "LIGHT") == pytest.approx(light)
-    assert light * 1.05 < width(family) < width(family, "BOLD")            # the family still has every weight
+    asked = [("Vidgen Test Still Light",), (f"{family} Light",), (family, "LIGHT"), (family,), (family, "BOLD")]
+    # In a new thread, which has a font map of its own: Pango reads the registered files once per map, and an
+    # earlier test's text has already made this thread's. A command registers its one project's fonts before any text.
+    with ThreadPoolExecutor(1) as fresh:
+        light, default_style, family_light, regular, bold = fresh.submit(lambda: [width(*args) for args in asked]).result()
+    assert default_style == family_light == pytest.approx(light)
+    assert light * 1.05 < regular < bold                                   # the family still has every weight
     for name, advance in ((f"{family} Light", 2), (family, 2)):            # Pillow opens a variable font at its default
         assert ImageFont.truetype(str(fonts.font_file(name)), 100).getlength("A") == pytest.approx(100 * advance)
     from fontTools.ttLib import TTFont
