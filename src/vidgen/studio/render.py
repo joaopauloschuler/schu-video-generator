@@ -13,8 +13,9 @@ from __future__ import annotations
 import bisect
 import math
 import zlib
-from collections.abc import Callable, Iterable, Iterator, Mapping
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
+from typing import Any
 
 import numpy as np
 
@@ -24,7 +25,7 @@ from vidgen.studio import effects as fx
 from vidgen.studio.additive import Phrase
 from vidgen.studio.instruments import AIRY_HARMONICS, AIRY_WIDTH_CENTS, INSTRUMENTS, Instrument
 from vidgen.studio.patterns import ACCENT_GAIN, Pattern, Step, accent_steps
-from vidgen.studio.score_file import ChordSlot, MusicScore, Section, Track, TrackPart
+from vidgen.studio.score_file import ChordSlot, MusicScore, Section, Track, TrackPart, placed_track
 from vidgen.studio.theory import degree_interval, led_voicing, note_name, note_number
 
 #: Seconds a one-shot keeps after its last bar for the notes' tails (cut where it falls silent).
@@ -215,14 +216,20 @@ class _Skipped:
     def warnings(self) -> list[str]:
         out = []
         for (track, section), notes in self.notes.items():
-            low, high = min(notes), max(notes)
-            which = note_name(low) if low == high else f"{note_name(low)} to {note_name(high)}"
-            out.append(
-                f"tracks.{track}: {len(notes)} note{'s' if len(notes) != 1 else ''} in section '{section}' left out ({which}, "
-                f"{_hz(low):.0f}{'' if low == high else f'-{_hz(high):.0f}'} Hz; schu-video-generator plays {LOWEST_HZ:.0f} Hz to {HIGHEST_HZ / 1000:.0f} kHz): "
-                "change the track's octave or transpose"
-            )
+            out.append(f"tracks.{track}: {_counted(notes)} in section '{section}' left out {self.why(notes)}: change the track's octave or transpose")
         return out
+
+    @staticmethod
+    def why(notes: Sequence[int]) -> str:
+        """Which notes were left out and what is played, in parentheses."""
+        low, high = min(notes), max(notes)
+        which = note_name(low) if low == high else f"{note_name(low)} to {note_name(high)}"
+        return (f"({which}, {_hz(low):.0f}{'' if low == high else f'-{_hz(high):.0f}'} Hz; schu-video-generator plays {LOWEST_HZ:.0f} Hz to "
+                f"{HIGHEST_HZ / 1000:.0f} kHz)")
+
+
+def _counted(notes: Sequence[object]) -> str:
+    return f"{len(notes)} note{'s' if len(notes) != 1 else ''}"
 
 
 def range_warnings(score: MusicScore) -> list[str]:
@@ -247,17 +254,22 @@ def range_warnings(score: MusicScore) -> list[str]:
                         if instrument.range is not None and not low <= pitch <= high:  # no written range: the 20 Hz-12 kHz limit alone
                             outside.setdefault((instrument.name, pitch < low), []).append((pitch, section.name))
         for (name, below), notes in outside.items():
-            pitch, where = min(notes) if below else max(notes)
+            _, where = min(notes) if below else max(notes)
             sections = list(dict.fromkeys(s for _, s in notes))
-            written = INSTRUMENTS[name].range
-            assert written is not None  # only instruments with a written range are collected
             out.append(
-                f"tracks.{track.name}: {len(notes)} note{'s' if len(notes) != 1 else ''} {'below' if below else 'above'} the written range of {name} "
-                f"({written[0]} to {written[1]}): the {'lowest' if below else 'highest'} is {note_name(pitch)} in section '{where}'"
+                f"tracks.{track.name}: {_outside_words(name, below, [p for p, _ in notes])} in section '{where}'"
                 f"{'' if len(sections) == 1 else f' ({len(sections)} sections)'}; they are played, but the instrument is not made for them: "
                 "change the notes, the octave, or the instrument"
             )
     return out
+
+
+def _outside_words(name: str, below: bool, pitches: Sequence[int]) -> str:
+    """``2 notes below the written range of tuba (E1 to F4): the lowest is C1``."""
+    written = INSTRUMENTS[name].range
+    assert written is not None  # only instruments with a written range are asked about
+    return (f"{_counted(pitches)} {'below' if below else 'above'} the written range of {name} ({written[0]} to {written[1]}): "
+            f"the {'lowest' if below else 'highest'} is {note_name(min(pitches) if below else max(pitches))}")
 
 
 CanvasFor = Callable[[str], _Canvas]
@@ -340,11 +352,17 @@ def _stretched(curve: np.ndarray, size: int) -> np.ndarray:
 
 
 def _render_hits(canvas_for: CanvasFor, score: MusicScore, track: Track, skipped: _Skipped) -> None:
-    """A drum or note track: each event synthesised alone and added at its time. An event
-    without marks is played as before Step 346; one with marks through :func:`_expressive`."""
+    """A drum or note track: its steps' notes, played."""
+    _play_events(canvas_for, score, track, _track_events(score, track), skipped)
+
+
+def _play_events(canvas_for: CanvasFor, score: MusicScore, track: Track, placed: Iterable[tuple[Section, TrackPart, list[_Event]]], skipped: _Skipped) -> None:
+    """The notes and hits of ``placed`` (per section, with the track's part there): each event
+    synthesised alone and added at its time. An event without marks is played as before Step 346;
+    one with marks through :func:`_expressive`."""
     voicer = _Voicer()
     drums: dict[tuple[object, ...], np.ndarray] = {}
-    for section, part, events in _track_events(score, track):
+    for section, part, events in placed:
         instrument = track.instrument_of(part)
         canvas = canvas_for(section.name)
         level = instrument.level * _db(part.volume_db)
@@ -681,6 +699,63 @@ def _render_bus(score: MusicScore, track: Track, tracks: Mapping[str, Track], sk
     bus *= gain[:, None]
     width = _piece_curve(score, track, lambda p: p.width, 1.0)
     return fx.widen(bus, shape.stretch(width)) if width is not None else bus
+
+
+# ----- notes at free times ----------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class PlacedNote:
+    """A note or hit that no step pattern holds: ``start`` and ``length`` in samples, its ``pitch`` (a MIDI number; ``None``: a
+    drum's hit) and its dynamic in ``db`` (0: an unmarked note)."""
+
+    start: int
+    length: int
+    pitch: int | None = None
+    db: float = 0.0
+
+
+def render_placed_notes(
+    instrument: Instrument, notes: Sequence[PlacedNote], settings: Mapping[str, Any] | None = None, pan: float = 0.0, reverb: Any = None,
+    name: str = "", warnings: list[str] | None = None,
+) -> tuple[int, np.ndarray]:
+    """``notes`` as a score file's track of ``instrument`` plays them (its ``settings``, ``pan`` and ``reverb``, with
+    the same checks; ``name``: the track's, which seeds the players), without a master filter or level: ``(the first
+    sample, (n, 2) samples)`` from the first sound to the end of the last tail. ``warnings`` gets the notes left out
+    and those outside the instrument's written range."""
+    first = min(n.start for n in notes)
+    score, track = placed_track(name or instrument.name, instrument, max(n.start + n.length for n in notes) - first, settings or {}, pan, reverb)
+    section = score.sections[0]
+    part = track.parts[section.name]
+    events = [
+        _Event(n.start - first, n.length, Step("hit") if n.pitch is None else Step("note", n.pitch), 1.0, 0, n.length, [(0, n.db, n.db)])
+        # equal notes one after the other, so an instrument that remembers its last notes makes each once
+        for n in sorted(notes, key=lambda n: (n.pitch or 0, n.length, n.db, n.start))
+    ]
+    canvas, skipped = _Canvas(score), _Skipped()
+    _play_events(lambda _: canvas, score, track, [(section, part, events)], skipped)
+    sound = canvas.data
+    if part.reverb is not None:
+        sound = fx.reverb(sound, part.reverb, False, f"studio:{score.seed}:{track.name}:reverb0", fast=True)
+    if warnings is not None:
+        warnings.extend(_placed_warnings(instrument, notes, [p for left in skipped.notes.values() for p in left]))
+    heard = np.flatnonzero(np.abs(sound).max(axis=1) > 1e-6 * np.abs(sound).max())
+    a, b = (int(heard[0]), int(heard[-1]) + 1) if len(heard) else (canvas.before, canvas.before)
+    return first - canvas.before + a, sound[a:b]
+
+
+def _placed_warnings(instrument: Instrument, notes: Sequence[PlacedNote], left_out: Sequence[int]) -> list[str]:
+    out = [f"{_counted(left_out)} left out {_Skipped.why(left_out)}"] if left_out else []
+    if instrument.range is None:
+        return out
+    low, high = (note_number(n) for n in instrument.range)
+    for below in (True, False):
+        outside = [n for n in notes if n.pitch is not None and (n.pitch < low if below else n.pitch > high)]
+        if outside:
+            far = (min if below else max)(outside, key=lambda n: n.pitch or 0)
+            out.append(f"{_outside_words(instrument.name, below, [n.pitch or 0 for n in outside])} at {far.start / RATE:.2f} s; they are played, but the "
+                       "instrument is not made for them: change the notes or the instrument")
+    return out
 
 
 # ----- the piece -------------------------------------------------------------------------------

@@ -1468,6 +1468,12 @@ and the pan of `sfx:`; `pan=(from, to)` moves evenly over the whole sound. What 
 the start with `loop=True`, where a negative `at` counts from the end. `.samples` is the `(n, 2)` array, for an effect
 over the whole track. `.save(path)` writes a 16-bit WAV file and warns when the peaks clip; `.save(path, ceiling=-1)`
 turns the loud moments down smoothly instead, so that the true peak stays at -1 dBTP (across the join of a loop too).
+`.play(instrument, notes, db=-20, pan=0.0, reverb=None, settings=None)` plays notes on an instrument of score files
+(`vidgen music patches`), made, panned and put in a room as a score file's track is. `notes` holds `(at, length, pitch)` or
+`(at, length, pitch, loudness)`: seconds of the track; `"G2"` or a MIDI number; 1 to 127 (80 is an unmarked note) or a
+dynamic mark (`"pp"` to `"fff"`). A drum's hit is `(at, length)` or `(at, length, None, loudness)`. The part is set to `db` LUFS,
+measured while it plays; `reverb` is `0.2` or `{"mix": 0.2, "size": 2.5}`. The same calls give the same samples, and two parts
+for one instrument are two players. A note outside the instrument's range is played, with a warning.
 `decode_audio(path)` reads an audio file for `put`: float32 at 48 kHz, `(n,)` for a mono file, else `(n, 2)`
 (multiply that by `envelope[:, None]`).
 `ambience_bed(name, seconds)` is a bed of `ambience:` (`"rain"`, `"crowd"`, ...) as `(n, 2)` float32 samples, repeated without

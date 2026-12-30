@@ -13,6 +13,7 @@ import math
 import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
+from numbers import Real
 from pathlib import Path
 from typing import Any
 
@@ -22,7 +23,7 @@ from vidgen.errors import VidgenError
 from vidgen.fileio import read_user_text
 from vidgen.sfx import RATE
 from vidgen.studio.effects import EFFECTS, Curve, Duck, Echo, Gate, Reverb, is_off, parse_curve, parse_duck, parse_echo, parse_gate, parse_reverb
-from vidgen.studio.instruments import INSTRUMENTS, Instrument, Setting
+from vidgen.studio.instruments import INSTRUMENTS, Instrument, Setting, find_instrument
 from vidgen.studio.patterns import DYNAMICS, Pattern, accent_steps, parse_accent, parse_steps
 from vidgen.studio.theory import Chord, Key, note_number, parse_chord, parse_key
 from vidgen.yamlload import DuplicateKeyError, load_yaml
@@ -363,7 +364,7 @@ def _progression(
             if "notes" in spec:
                 notes = _note_list(r, spec["notes"], f"{here}.notes")
             if "bass" in spec:
-                bass = r.attempt(f"{here}.bass", _note, spec["bass"])
+                bass = r.attempt(f"{here}.bass", read_note, spec["bass"])
             entry = spec["chord"]
         chord = r.attempt(here, parse_chord, str(entry), key, here)
         if chord is not None:
@@ -380,9 +381,10 @@ def _progression(
     return slots
 
 
-def _note(value: Any) -> int:
-    if isinstance(value, int) and not isinstance(value, bool) and 0 <= value <= 127:
-        return value
+def read_note(value: Any) -> int:
+    """A note written as a MIDI number (0 to 127) or a name with its octave (``D3``), as a MIDI number."""
+    if isinstance(value, Real) and not isinstance(value, bool) and 0 <= value <= 127 and float(value).is_integer():
+        return int(value)
     return note_number(str(value))
 
 
@@ -390,7 +392,7 @@ def _note_list(r: _Reader, value: Any, where: str) -> tuple[int, ...] | None:
     if not isinstance(value, list) or not value:
         r.add(where, "expected a list of notes, e.g. [D3, A3, D4, F4]")
         return None
-    notes = [r.attempt(f"{where}[{k}]", _note, v) for k, v in enumerate(value)]
+    notes = [r.attempt(f"{where}[{k}]", read_note, v) for k, v in enumerate(value)]
     return None if None in notes else tuple(sorted(notes))  # type: ignore[arg-type]
 
 
@@ -442,9 +444,8 @@ def _track(r: _Reader, name: str, spec: dict[str, Any], where: str, sections: li
     if "instrument" not in spec:
         r.add(where, f"missing instrument (instruments: {', '.join(INSTRUMENTS)})")
         return None
-    instrument = INSTRUMENTS.get(str(spec["instrument"]))
+    instrument = r.attempt(f"{where}.instrument", find_instrument, spec["instrument"])
     if instrument is None:
-        r.add(f"{where}.instrument", f"unknown instrument '{spec['instrument']}'{_close(str(spec['instrument']), list(INSTRUMENTS))} (instruments: {', '.join(INSTRUMENTS)})")
         return None
     play = spec.get("play")
     if play is not None and play != "chords":
@@ -516,10 +517,8 @@ def _section_instrument(r: _Reader, changes: dict[str, Any], where: str, instrum
     track's sort, so its steps can be played (``None`` after a problem)."""
     if "instrument" not in changes:
         return instrument
-    name = str(changes["instrument"])
-    other = INSTRUMENTS.get(name)
+    other = r.attempt(f"{where}.instrument", find_instrument, changes["instrument"])
     if other is None:
-        r.add(f"{where}.instrument", f"unknown instrument '{name}'{_close(name, list(INSTRUMENTS))} (instruments: {', '.join(INSTRUMENTS)})")
         return None
     if (other.kind == "drum") != (instrument.kind == "drum"):
         sort = "has no pitch" if other.kind == "drum" else "plays notes"
@@ -677,6 +676,25 @@ def _part(r: _Reader, spec: dict[str, Any], where: str, instrument: Instrument, 
     if len(r.problems) > count:
         return None
     return TrackPart(steps, accent, octave, transpose, volume, pan, settings, spread, volume_curve, **effects, instrument=instrument if changed else None)
+
+
+#: A bar of :func:`placed_track`'s score, seconds: what the pads' ``swell`` counts in.
+_PLACED_BAR = 2.0
+
+
+def placed_track(name: str, instrument: Instrument, samples: int, settings: Mapping[str, Any], pan: float, reverb: Any) -> tuple[MusicScore, Track]:
+    """A one-shot score of at least ``samples`` samples whose one track, ``name``, has no steps:
+    its notes are placed freely (:func:`vidgen.studio.render.render_placed_notes`). The settings
+    are checked as a score file's track's."""
+    r = _Reader()
+    part = _part(r, {"settings": settings, "pan": pan, "reverb": reverb}, instrument.name, instrument, None)
+    if part is None:
+        raise VidgenError("; ".join(r.problems))
+    bar = round(_PLACED_BAR * RATE)
+    key = parse_key("C major")
+    section = Section("main", 0, max(math.ceil(samples / bar), 1), key, ())
+    track = Track(name, instrument, False, {section.name: part})
+    return MusicScore("", "", key, 120.0, (4, 4), 1, False, bar // 4, bar, (section,), (track,), DEFAULT_LOWPASS, DEFAULT_HIGHPASS, name), track
 
 
 def _effects(r: _Reader, spec: dict[str, Any], where: str, base: TrackPart | None) -> dict[str, Any]:

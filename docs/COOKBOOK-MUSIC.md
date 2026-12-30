@@ -891,6 +891,10 @@ a setting. ★: a dynamic mark changes the tone as well as the level; ◡: can s
 | choir | `choir` ★◡ | note | E2–C6 | `vowel` (`ooh`, `aah`, `eeh`, `mm`, `oh`, `ee`), `syllable` (`la`, `na`, `ma`, `da`, `mm-ah`, `ah-oh` ...), `voices`, `singers`, `soloist`, `whisper`, `morph`, `attack` | held vowels, a pad of voices; syllables, a soloist, a whispered texture (no words) |
 | pads | `pad`, `supersaw`, `saw_pad`, `glass` | pad | octave 3 (`glass` 5) | `tone`, `attack`, `release`, `detune`, `air`, `sub` | chords (`play: chords`), the bed under everything |
 
+Presets, names for one of these with other defaults: `upright_bass`, `electric_bass`, `trombone`, `tuba`, `brass_section`,
+`strings`, `slow_strings`, `tremolo_strings`, `solo_violin`, `solo_viola`, `solo_cello`, `contrabass`
+([CONFIG](CONFIG.md#score-files-vidgen-music-render)).
+
 Not in the table: `touch` (on every ★ instrument, 0 by default: how much the old accents `X`,
 `o` change the tone) and `glide`, `vibrato_speed`, `vibrato_delay` (on every ◡ instrument).
 The choir's written range is the whole choir's; a part for one kind of voice (`voices:

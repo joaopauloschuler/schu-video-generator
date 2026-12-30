@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import re
 from pathlib import Path
 
 import numpy as np
@@ -10,9 +11,11 @@ import pytest
 
 from vidgen import ambience
 from vidgen.errors import VidgenError
-from vidgen.loudness import peak_envelope
-from vidgen.sfx import RATE, read_wav, stereo, write_wav
+from vidgen.loudness import integrated_loudness, peak_envelope
+from vidgen.sfx import RATE, loudness, read_wav, stereo, write_wav
 from vidgen.sound_track import SoundTrack, ambience_bed, band_noise
+from vidgen.studio.render import render_track_stem
+from vidgen.studio.score_file import parse_music_score
 
 SECOND = RATE
 
@@ -227,3 +230,99 @@ def test_an_ambience_bed_refuses_an_unknown_name_and_no_length() -> None:
         ambience_bed("crowds", 1)
     with pytest.raises(VidgenError, match="ambience_bed: the length"):
         ambience_bed("rain", 0)
+
+
+def played(*notes: tuple, name: str = "piano", seconds: float = 2.0, loop: bool = False, **options: object) -> np.ndarray:
+    track = SoundTrack(seconds, loop=loop)
+    track.play(name, notes, **options)
+    return track.samples
+
+
+@pytest.mark.parametrize(("name", "steps", "loudness", "settings"), [
+    ("tuba", "[f] G2 - C3 .", "f", {"attack": 0.1}), ("pluck", "G4 - C5 .", 80, {}), ("snare_drum", "[p] x . x .", 49, {}), ("pad", "G3 - C4 .", 80, {}),
+])
+def test_play_sounds_as_a_score_files_track_does(name: str, steps: str, loudness: object, settings: dict) -> None:
+    """The same notes on a score's grid: the same samples but for the part's level."""
+    reverb = {"mix": 0.3, "size": 0.8}
+    score = parse_music_score({"key": "C", "tempo": 120, "bars": 1, "loop": False, "progression": "I", "tracks": {
+        f"{name}1": {"instrument": name, "steps": steps, "pan": 0.4, "reverb": reverb, "settings": settings}}})
+    stem = render_track_stem(score, f"{name}1").piece[: 2 * RATE]
+    pitches = (None, None) if name == "snare_drum" else tuple(re.findall(r"[A-G]\d", steps))
+    ours = played((0, 0.5 if name == "snare_drum" else 1, pitches[0], loudness), (1, 0.5, pitches[1], loudness), name=name, pan=0.4, reverb=reverb, settings=settings)
+    gain = float(np.vdot(stem, ours) / np.vdot(stem, stem))
+    assert gain > 0 and np.abs(ours - gain * stem).max() < 1e-3 * np.abs(ours).max()
+
+
+def test_play_sets_the_part_to_its_loudness_whatever_the_notes() -> None:
+    few = played((0.5, 0.3, "C4"), name="tuba", seconds=20, db=-23)
+    many = played(*((0.1 * k, 0.3, 48 + k % 12, 40) for k in range(150)), name="tuba", seconds=20, db=-23, pan=-0.8, reverb=0.3)
+    assert integrated_loudness(few) == pytest.approx(-23, abs=0.5) and integrated_loudness(many) == pytest.approx(-23, abs=0.2)
+    click = played((0.1, 0.05, "C6"), name="woodblock", seconds=0.3, db=-23)   # shorter than a loudness block
+    assert integrated_loudness(np.pad(click, ((RATE, RATE), (0, 0)))) == pytest.approx(-23, abs=0.5)
+
+
+def test_play_keeps_loud_and_soft_and_changes_the_tone_with_them() -> None:
+    x = played((0.1, 0.8, "C4", "p"), (2.1, 0.8, "C4", "f"), name="tuba", seconds=4)
+    soft, loud = x[: 2 * RATE], x[2 * RATE :]
+    assert loudness(loud) - loudness(soft) == pytest.approx(14, abs=1.5)
+
+    def highs(sound: np.ndarray) -> float:
+        power = np.abs(np.fft.rfft(sound.mean(axis=1))) ** 2
+        return float(power[1200:].sum() / power.sum())   # 0.5 Hz a bin
+
+    assert highs(loud) > 1.5 * highs(soft)
+
+
+def test_play_is_repeatable_in_any_order_and_a_second_part_has_other_players() -> None:
+    notes = [(0.0, 0.5, "G3"), (0.2, 0.5, 67, 100), (0.2, 0.5, "B3"), (0.9, 0.5, "G3")]
+    once = played(*notes, name="violas")
+    assert np.allclose(once, played(*reversed(notes), name="violas"), atol=1e-6)
+    twice = SoundTrack(2.0)
+    for _ in range(2):
+        twice.play("violas", notes)
+    assert not np.allclose(twice.samples, 2 * once, atol=1e-3)
+
+
+def test_play_wraps_on_a_loop_and_is_cut_otherwise() -> None:
+    line = [(1.8, 0.1, "C5")]
+    loop, cut = played(*line, loop=True), played(*line)
+    assert np.abs(loop[: RATE // 2]).max() > 0.05 * np.abs(loop).max() and not np.any(cut[: RATE // 2])
+    assert np.allclose(played((-0.2, 0.1, "C5"), loop=True), loop, atol=1e-6)
+    assert not np.any(played((5, 1, "C5"))) and not np.any(played())
+
+
+@pytest.mark.parametrize(("name", "notes", "options", "message"), [
+    ("tubba", [], {}, "unknown instrument 'tubba'; did you mean 'tuba'"),
+    ("cello", [], {}, "did you mean 'cellos' or 'solo_cello'"),
+    (58, [], {}, "General MIDI numbers: 58 is 'tuba'"),
+    ("tuba", [(0, 1, "H2")], {}, r"notes\[0\]: 'H2' is not a note"),
+    ("tuba", [(0, 1, "G2"), (0, 1)], {}, r"notes\[1\]: a note is \(at, length, pitch\)"),
+    ("tuba", [(0, 1, "G2", 0)], {}, r"from 1 to 127 \(80: normal\) or a mark \(ppp"),
+    ("tuba", [(0, 0, "G2")], {}, "more than 0 seconds"),
+    ("tuba", [(-1, 1, "G2")], {}, "cannot start before the track"),
+    ("kick", [(0, 1, "G2")], {}, "for a drum, not"),
+    ("tuba", [(0, 1, "G2")], {"settings": {"atack": 1}}, "tuba.settings.atack: unknown key; did you mean 'attack'"),
+    ("tuba", [(0, 1, "G2")], {"pan": 3}, "tuba.pan: 3 is out of range"),
+    ("tuba", [(0, 1, "G2")], {"db": None}, "db is the part's loudness"),
+])
+def test_play_says_what_is_wrong(name: object, notes: list, options: dict, message: str) -> None:
+    with pytest.raises(VidgenError, match="^SoundTrack.play: .*" + message):
+        SoundTrack(2.0).play(name, notes, **options)
+
+
+def test_play_warns_of_notes_outside_the_range_and_plays_them(caplog: pytest.LogCaptureFixture) -> None:
+    with caplog.at_level(logging.WARNING, "vidgen.sound_track"):
+        assert np.any(played((0.5, 0.2, "C1"), (1, 0.2, "G2"), name="tuba"))
+        played((0, 0.2, "G9"), (1, 0.2, "C5"), name="bell")
+    assert "1 note below the written range of tuba (E1 to F4): the lowest is C1 at 0.50 s" in caplog.text
+    assert "bell: 1 note left out (G9, 12544 Hz" in caplog.text
+
+
+def test_play_makes_equal_notes_once(monkeypatch: pytest.MonkeyPatch) -> None:
+    """However long the list, and however many different notes lie between two equal ones."""
+    from vidgen.studio import strings
+
+    made = []
+    monkeypatch.setattr(strings, "string_note", lambda body, freq, n, *rest: made.append(freq) or np.zeros(n))
+    played(*((0.01 * k, 0.1, 40 + k % 60) for k in range(600)), name="cellos", seconds=7)
+    assert len(made) == 60

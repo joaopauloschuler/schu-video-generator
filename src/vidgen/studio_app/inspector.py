@@ -105,13 +105,13 @@ def change_instrument(data: Mapping[str, Any], score: Any, track: str, name: str
     transpose and pitched steps (a default pattern instead); a pad's ``play: chords`` becomes steps
     on an instrument that cannot hold chords. Returns the ops, a label and notes on what changes."""
     from vidgen.studio import INSTRUMENTS
+    from vidgen.studio.instruments import find_instrument
 
     spec = _track_spec(data, track, "change instrument")
-    new = INSTRUMENTS.get(name)
-    if new is None:
-        close = difflib.get_close_matches(name, list(INSTRUMENTS), n=1, cutoff=0.6)
-        hint = f"; did you mean '{close[0]}'?" if close else ""
-        raise VidgenError(f"change instrument: unknown instrument '{name}'{hint} (instruments: {', '.join(INSTRUMENTS)})")
+    try:
+        new = find_instrument(name)
+    except VidgenError as error:
+        raise VidgenError(f"change instrument: {error}") from None
     old = INSTRUMENTS.get(str(spec.get("instrument")))
     if old is None or old.name == new.name:
         return [], "", []

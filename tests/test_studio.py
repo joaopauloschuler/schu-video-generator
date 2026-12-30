@@ -612,3 +612,34 @@ def test_effects_demo_lifts_and_loops() -> None:
     x = render_music_score(score).astype(np.float64)
     levels = {s.name: loudness.integrated_loudness(x[score.section_start(s) : score.section_start(s) + s.bars * score.bar]) for s in score.sections}
     assert max(levels["intro"], levels["build"], levels["outro"]) + 2 < levels["lift"] and _seamless(x)
+
+
+def test_a_preset_is_its_instrument_with_other_defaults() -> None:
+    from vidgen.studio.instruments import GENERAL_MIDI, PRESETS
+
+    assert set(PRESETS) >= {"tuba", "trombone", "brass_section", "solo_cello", "contrabass", "upright_bass", "electric_bass", "strings", "tremolo_strings", "slow_strings"}
+    assert set(GENERAL_MIDI.values()) <= set(INSTRUMENTS)
+
+    def audio(name: str, settings: dict[str, Any]) -> np.ndarray:
+        return render_music_score(parse_music_score(
+            {"key": "C", "tempo": 120, "bars": 1, "progression": "I", "tracks": {"t": {"instrument": name, "steps": "G2 . C3 .", "settings": settings}}}))
+
+    assert np.array_equal(audio("tuba", {}), audio("low_brass", {"players": 1, "brightness": 0.2}))
+    assert np.array_equal(audio("tuba", {"brightness": 0.6}), audio("low_brass", {"players": 1, "brightness": 0.6}))
+
+
+@pytest.mark.parametrize("name", ["strings", "brass_section"])
+def test_a_section_for_every_pitch_is_as_loud_over_its_whole_range(name: str) -> None:
+    from vidgen.sfx import loudness
+    from vidgen.studio.render import PlacedNote, render_placed_notes
+
+    instrument = INSTRUMENTS[name]
+    low, high = (note_number(n) for n in instrument.range)
+    around = {"strings": (35, 36, 51, 52, 59, 60), "brass_section": (57, 58)}[name]   # where one section takes over from the next
+    levels = [loudness(render_placed_notes(instrument, [PlacedNote(0, RATE // 2, p)])[1]) for p in (low, *around, high)]
+    assert max(levels) - min(levels) < 2.5
+
+
+def test_a_general_midi_number_is_answered_with_the_instruments_name() -> None:
+    with pytest.raises(VidgenError, match="tracks.t.instrument: instruments have names, not General MIDI numbers: 58 is 'tuba'"):
+        parse_music_score(_score(tracks={"t": {"instrument": 58, "steps": "C3"}}))

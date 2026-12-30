@@ -83,7 +83,7 @@ Videos made with schu-video-generator are listed in the gallery's [Videos on You
   `music_check` ([reference](docs/CONFIG.md#project-pieces-score-files-in-a-video)).
 - **An orchestra for score files**: brass (`trumpet`, `horn`, `low_brass`), a drawbar `organ`,
   bowed strings (`violins`, `violas`, `cellos`, `double_basses`: sustained, spiccato, tremolo,
-  pizzicato), orchestral percussion (`timpani`, `toms`, `taiko`, `bass_drum`, `frame_drum`,
+  pizzicato), ready-made names for them (`tuba`, `strings`, `solo_cello`, `upright_bass`...), orchestral percussion (`timpani`, `toms`, `taiko`, `bass_drum`, `frame_drum`,
   `snare_drum`, `cymbal`, `tam_tam`) and a `choir` on vowels and syllables (`la`, `na`, `mm-ah`...)
   with a soloist and a whisper, beside the synth drums, basses, plucks, leads and pads; all synthesised, no samples ([every instrument in one
   table](docs/COOKBOOK-MUSIC.md#13-every-instrument-at-a-glance)).

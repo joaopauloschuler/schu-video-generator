@@ -5532,6 +5532,19 @@ does):
 | choir | `choir` (E2–C6; vowels and syllables, no words): vowel (`ooh`, `aah`, `eeh`, `mm`, `oh`, `ee`), voices (`mixed`, `men`, `women`, `basses`, `tenors`, `altos`, `sopranos`), singers (8; 1–16), attack, brightness (0 soft to 1 full voice), vibrato (cents), vibrato_speed (5.5 Hz), vibrato_delay (0.3 s), breath, detune, morph (the vowel a held note turns into), ring, glide (slurs), touch, syllable (`vowel`, `la` … `dee`, `mm-ah`, `ah-oh`, `oo-ah` …), turn (0.5), soloist (`false`/`true`), whisper (0–1) |
 | pads | `pad`, `supersaw`, `saw_pad` (softer synthwave saws), `glass` (a high, wide shimmer): tone, air, swell (bars over which the airy layer swells in and out, from the piece's start; 0 steady), sub (on the written bass, else the chord's bass in octave 2; centred), sub_width (0 centred, the default; 1 its own phases on each side: wider, thinner in mono, as scores rendered before Step 186 and the `skyline` bed), attack, release, detune (cents of spread), fade (seconds between chords for `play: chords`) |
 
+Presets are names for one of these with other defaults; each takes all the settings of its instrument:
+
+| preset | is | plays |
+|---|---|---|
+| `upright_bass` | `double_basses`, plucked, 1 player | E1–G4 |
+| `electric_bass` | `synth_bass`, ringing longer | E1–G4 |
+| `trombone`, `tuba` | `low_brass`, 1 player (the tuba darker) | E2–B4, E1–F4 |
+| `brass_section` | `trumpet`, 4 players; trombones up to A3 | E1–C6 |
+| `strings`, `slow_strings`, `tremolo_strings` | `violins`; each note by double basses, cellos (from C2), violas (from E3) or violins (from C4) | C1–C7 |
+| `solo_violin`, `solo_viola`, `solo_cello`, `contrabass` | `violins`, `violas`, `cellos`, `double_basses`, 1 player | as those |
+
+A script plays the same instruments at any second: [`SoundTrack.play`](EXTENDING.md).
+
 **Brass and organ** (Step 343; no samples: additive synthesis). Each sustains for as long as its
 steps hold it (`"A4 - - - . ."`), plays chords (`*`, `C4+E4+G4`) and sounds the same every time a
 track plays the same note. Their levels match the other instruments', so start at `volume: 0`.
@@ -22559,7 +22572,7 @@ difference between two palette colours).
 | key | type | |
 |---|---|---|
 | `action` | str | `patches` |
-| `instruments` | list | `{name, group, kind, plays, words, level, octave, settings}`; `settings` maps a name to `{default, low, high, words}` |
+| `instruments` | list | `{name, group, kind, plays, words, level, octave, settings}` (and `preset_of` for a preset: its instrument); `settings` maps a name to `{default, low, high, words}` |
 | `effects` | list | `{name, words, example, fields}`; `fields` maps a name to `{default, low, high, words}` (`low` / `high` null for words such as `to`, `steps`, `pingpong`) |
 
 `vidgen music check --json` ([Checking a piece](#checking-a-piece-vidgen-music-check)):

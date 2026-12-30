@@ -232,12 +232,22 @@ for scene in film["scenes"]:
     track.put(scene["start"], gust, gain=0.05, pan=-0.4)
     for beat in scene["beats"]:
         track.put(beat["speech"][1], synthesize("pop"), db=-2)   # where the line ends
+start = film["scenes"][0]["start"]
+tune = [(0, 0.4, "G2", 90), (0.5, 0.4, "D2"), (1.0, 0.4, "G2", 90), (1.5, 0.2, "B2"), (1.75, 0.2, "A2"), (2.0, 0.8, "G2", 100)]
+track.play("tuba", [(start + at, *note) for at, *note in tune], db=-24, pan=0.1)
 track.save(project / "assets" / "soundtrack.wav", ceiling=-1)   # loud moments are turned down to -1 dBTP, not clipped
 ```
 
 Samples are numpy arrays at 48 kHz (mono, or two columns), `gain` is linear, `db` is in decibels, `pan` goes from -1 to 1
 and `pan=(-0.8, 0.8)` moves across. On a `loop=True` track `at=-0.5` is half a second before the end. `decode_audio(path)`
 reads a recording of yours for the track; a mono one is `(n,)`, a stereo one `(n, 2)` (times `envelope[:, None]`).
+
+**Notes in a script**: `track.play(instrument, notes, db=-20, pan=0, reverb=0.2, settings={"attack": 0.3})` plays any instrument of
+score files (`vidgen music patches`: `tuba`, `strings`, `upright_bass`, `piano`, `solo_cello`, ...). A note is `(at, length, pitch)` in
+seconds, with a name (`"G2"`) or a MIDI number, and, if you like, how hard it is played: 1 to 127 (80 is normal) or a
+mark (`"p"`, `"ff"`). A drum's hit is `(at, length)`. `db` is how loud the whole part is while it plays, in LUFS, so give each part
+its notes in one call. For music in bars and chords, write a score file.
+
 `ambience_bed("crowd", 12.5)` is 12.5 s of a bed of `ambience:`, in stereo, at its own quiet level and without fades.
 `band_noise` has an RMS of 1, so give it a small gain, and another `seed` for another take. `band_pass`, `strike_envelope`,
 `swell_envelope`, `sine_tone` and `add_room` build knocks, bells and whooshes: `docs/COOKBOOK-AUDIO.md`. For a few built-in
@@ -381,7 +391,7 @@ again only when the file changes). You cannot hear it, so work from measurements
    `time_of_flight`).
    **Orchestral colours**: `trumpet`, `horn`, `low_brass` and `organ` are synthesised
    instruments like the others (no samples); `low_brass` is a trombone section, and its `tuba`
-   setting adds a tuba underneath. Hold notes with `-`, as in `"A4 - - - . ."`. On brass two
+   setting adds a tuba underneath. `tuba`, `trombone` and `brass_section` are ready-made. Hold notes with `-`, as in `"A4 - - - . ."`. On brass two
    settings shape the note: `brightness`, from 0 (soft and dark) to 1 (blaring), and `attack`
    in seconds: 0.02 is tongued, 0.3 soft, 1 to 4 a swell that opens; `players: 4` makes a
    section. The organ takes `registration: cathedral | principal | flute | reed | drawbar | full`
@@ -389,7 +399,8 @@ again only when the file changes). You cannot hear it, so work from measurements
    keep brass soft, with `brightness` up to 0.4, and prefer the horn. Recipes:
    `docs/COOKBOOK-MUSIC.md`, section 8.
    **Bowed strings**: `violins`, `violas`, `cellos` and `double_basses` are sections (`players: 1`
-   makes a solo instrument). The setting `stroke` picks how they play. `stroke: sustain` bows
+   makes a solo instrument, as `solo_violin`, `solo_viola`, `solo_cello` and `contrabass` are). `strings`, `slow_strings` and
+   `tremolo_strings` play their whole range, each note by the section it suits. The setting `stroke` picks how they play. `stroke: sustain` bows
    a note while its steps hold it; write a phrase without rests and the notes join.
    `stroke: spiccato` plays one short stroke per note: use it for ostinatos in sixteenths, every
    stroke is the same and equally loud (do not play a `pad` note by note for that, its level

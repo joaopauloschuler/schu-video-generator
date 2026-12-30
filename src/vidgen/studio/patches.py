@@ -34,7 +34,8 @@ def _setting(s: Setting) -> dict[str, Any]:
 def patch_catalog() -> dict[str, Any]:
     """Every instrument (name, family, kind, description, level, default octave, settings;
     ``range`` when it has a written one; ``dynamics: true`` when a dynamic mark changes its tone
-    as well as its level, ``slurs: true`` when it can slur) and every effect
+    as well as its level, ``slurs: true`` when it can slur, ``preset_of``: the
+    instrument a preset is, with other defaults) and every effect
     (description, example, fields), as data."""
     return {
         "instruments": [
@@ -50,6 +51,7 @@ def patch_catalog() -> dict[str, Any]:
                 **({"range": list(i.range)} if i.range else {}),
                 **({"dynamics": True} if i.respond is not None else {}),
                 **({"slurs": True} if i.slurs is not None else {}),
+                **({"preset_of": i.preset_of} if i.preset_of else {}),
             }
             for group in GROUPS
             for i in INSTRUMENTS.values()
@@ -81,7 +83,13 @@ def patch_text() -> str:
         made_for = f"; made for {i['range'][0]} to {i['range'][1]}" if "range" in i else ""
         marks = "; ".join(w for w, key in (("dynamics change its tone", "dynamics"), ("slurs", "slurs")) if key in i)
         lines.append(f"  {i['name']} ({i['kind']}{octave}{made_for}{'; ' + marks if marks else ''}): {i['words']}")
-        for name, s in i["settings"].items():
+        settings = i["settings"]
+        if "preset_of" in i:
+            base = INSTRUMENTS[i["preset_of"]].settings
+            changed = [f"{k} {s['choices'][s['default']] if 'choices' in s else s['default']}" for k, s in settings.items() if s["default"] != base[k].default]
+            lines.append(f"      a preset: takes the settings of {i['preset_of']}{', by default ' + ', '.join(changed) if changed else ''}")
+            settings = {}
+        for name, s in settings.items():
             if "choices" in s:
                 lines.append(f"      {name:<8} {s['choices'][s['default']]:>7}  ({', '.join(s['choices'])}; or its number from 0)  {s['words']}")
             else:

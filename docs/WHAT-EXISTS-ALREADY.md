@@ -5,14 +5,18 @@ For agents developing vidgen: look here before you write a function
 Paths are under `src/vidgen/`, or under `tests/`. A step that adds, renames or removes one of these updates the page.
 
 **Music is made by the Synthesizer (`vidgen.studio`, on the building blocks of `music.py` and `sfx.py`). Extend it;
-never write a second one.** A new instrument is an entry in `INSTRUMENTS`, a new effect goes in `studio/effects.py`.
+never write a second one.** A new instrument is an entry in `INSTRUMENTS`,
+another setting of one that exists a line in `PRESETS`, a new effect goes in `studio/effects.py`.
 
 | Need | Use | In |
 |---|---|---|
 | **Music** (stereo, 48 kHz) | | |
 | read a score: a file, or a mapping | `load_music_score`, `parse_music_score` | `studio/score_file.py` |
 | play a score | `render_music_score` | `studio/render.py` |
-| the instruments | `INSTRUMENTS`, `Instrument` | `studio/instruments.py` |
+| the instruments; names for one with other defaults; one by its name, or an error with the nearest | `INSTRUMENTS`, `Instrument`, `PRESETS`, `find_instrument` | `studio/instruments.py` |
+| play notes at chosen seconds on an instrument, in a script | `SoundTrack.play` | `sound_track.py` |
+| the same as samples (what `SoundTrack.play` calls) | `render_placed_notes`, `PlacedNote` | `studio/render.py` |
+| a MIDI velocity or a mark as dB | `note_dynamic` | `studio/patterns.py` |
 | a tone from its harmonics, noise in a band, a seeded generator | `wavetables`, `read_tables`, `band_noise`, `seeded` | `studio/additive.py` |
 | effects of a track: reverb, echo, a filter that moves, stereo width | `reverb`, `echo`, `swept_filter`, `widen` | `studio/effects.py` |
 | a score's notes with their times, without playing it | `score_events` | `studio/events.py` |

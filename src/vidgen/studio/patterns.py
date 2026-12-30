@@ -22,6 +22,10 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, replace
+from numbers import Real
+from typing import Any
+
+import numpy as np
 
 from vidgen.errors import VidgenError
 from vidgen.studio.theory import note_number
@@ -37,6 +41,20 @@ SFZ_DB = 7.0
 #: The range of a dynamic written as a number of dB.
 DYNAMIC_RANGE = (-40.0, 12.0)
 _LEVEL_TEXT = r"ppp|pp|p|mp|mf|fff|ff|f|[+-]\d+(?:\.\d+)?"
+#: MIDI velocities and the dynamic in dB they stand for: the usual velocity of each mark.
+_VELOCITIES = ((0, -40.0), *zip((16, 33, 49, 64, 80, 96, 112, 127), DYNAMICS.values()))
+
+
+def note_dynamic(loudness: Any) -> float:
+    """How loud a note is, in dB against an unmarked one: a mark (``"p"``, ``"ff"``) or a MIDI velocity from 1 to 127 (80
+    is ``mf``, an unmarked note); a :class:`VidgenError` for anything else."""
+    if isinstance(loudness, str) and loudness in DYNAMICS:
+        return DYNAMICS[loudness]
+    if isinstance(loudness, Real) and not isinstance(loudness, bool) and 1 <= loudness <= 127:
+        return float(np.interp(float(loudness), *zip(*_VELOCITIES)))
+    raise VidgenError(f"a note's loudness is a number from 1 to 127 (80: normal) or a mark ({', '.join(DYNAMICS)}), not {loudness!r}")
+
+
 _DYNAMIC = re.compile(rf"(?P<level>{_LEVEL_TEXT})?(?P<hairpin>[<>])?")
 _FORTE_PIANO = re.compile(r"(?P<loud>fff|ff|f|mf)(?P<soft>ppp|pp|p|mp)")
 _SETTING_ITEM = re.compile(r"[a-z][a-z0-9_]*(?:-[a-z0-9_]+)*(=[^\s=\[\]]+)?")

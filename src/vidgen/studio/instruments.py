@@ -4,6 +4,7 @@ default, a range and a sentence saying what they change (``vidgen music patches`
 
 from __future__ import annotations
 
+import difflib
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field, replace
 from functools import lru_cache
@@ -11,6 +12,7 @@ from typing import Any
 
 import numpy as np
 
+from vidgen.errors import VidgenError
 from vidgen.music import (
     _AIRY,
     _SAW,
@@ -23,6 +25,7 @@ from vidgen.music import (
     _fm_pluck,
     _gated_snare,
     _hat,
+    _hz,
     _kick,
     _music_box,
     _partials,
@@ -54,6 +57,7 @@ from vidgen.studio.percussion import (
     toms_note,
 )
 from vidgen.studio.strings import STROKES, basses_note, cellos_note, violas_note, violins_note
+from vidgen.studio.theory import note_number
 
 #: Instrument kinds: ``drum`` (no pitch: hits), ``note`` (one sound per note, a chord is its
 #: notes together), ``pad`` (sustained chords, cross-faded; can also play held notes).
@@ -108,6 +112,8 @@ class Instrument:
     #: note: ``(settings) -> bool``, whether it can slur with these settings; its ``make`` then
     #: takes ``phrase=`` (:data:`vidgen.studio.additive.Phrase`). ``None``: it cannot slur.
     slurs: Callable[[Mapping[str, float]], bool] | None = None
+    #: A preset (:data:`PRESETS`): the instrument it is, with other defaults. ``""``: not a preset.
+    preset_of: str = ""
 
 
 _DECAY = "seconds for the sound to fall to about a third"
@@ -624,6 +630,95 @@ INSTRUMENTS: dict[str, Instrument] = {
         _pad("glass", "a glassy shimmer: chords as near-sines spread wide, high and quiet", 0.06, 5, (1.0, 0.25, 0.08), _pad_settings(4200.0, 0.0, 45.0, 0.8)),
     )
 }
+
+
+# ----- presets ------------------------------------------------------------------------------------
+
+
+def _preset(name: str, of: str, words: str, octave: int | None = None, range: tuple[str, str] | None = None, group: str = "",
+            by_pitch: tuple[tuple[str, str], ...] = (), **settings: float | str) -> Instrument:
+    """The instrument ``of`` under another name, with other defaults for some of its settings (a
+    named value by its name). ``octave``, ``range``, ``group``: its own where they differ.
+    ``by_pitch``: ``(lowest note, instrument)`` pairs from low to high, each note played by the
+    last one that reaches down to it (all with the settings of ``of``)."""
+    base = INSTRUMENTS[of]
+    defaults = {k: float(base.settings[k].choices.index(v) if isinstance(v, str) else v) for k, v in settings.items()}
+    return replace(
+        base, name=name, words=words, preset_of=of, group=group or base.group, range=range or base.range,
+        octave=base.octave if octave is None else octave, make=_by_pitch(by_pitch, base.level) if by_pitch else base.make,
+        settings={k: replace(s, default=defaults[k]) if k in defaults else s for k, s in base.settings.items()},
+    )
+
+
+def _by_pitch(players: tuple[tuple[str, str], ...], level: float) -> Callable[..., np.ndarray]:
+    """A ``make`` that hands each note to one of several instruments (:func:`_preset`'s ``by_pitch``), at the instrument's
+    own level (``level``: the preset's)."""
+    makers = [(_hz(note_number(lowest) - 0.5), INSTRUMENTS[name].make, INSTRUMENTS[name].level / level) for lowest, name in players]
+
+    def make(freq: float, *args: Any, **phrase: Any) -> np.ndarray:
+        _, play, gain = ([m for m in makers if freq >= m[0]] or makers[:1])[-1]
+        note = play(freq, *args, **phrase)
+        return note if gain == 1 else note * gain
+
+    return make
+
+
+_ORCHESTRA = (("C1", "double_basses"), ("C2", "cellos"), ("E3", "violas"), ("C4", "violins"))
+_STRINGS_RANGE = ("C1", "C7")
+
+#: Names for an instrument of the library with other defaults: data, no sound code. A preset is an
+#: entry of :data:`INSTRUMENTS` like the others and takes every setting of its instrument.
+#: A singular name is one player, a plural or ``section`` several.
+PRESETS: dict[str, Instrument] = {
+    i.name: i
+    for i in (
+        _preset("upright_bass", "double_basses", "a plucked upright bass (jazz, a walking line, oom-pah): round and woody", 2, ("E1", "G4"), "basses",
+                stroke="pizzicato", players=1.0),
+        _preset("electric_bass", "synth_bass", "an electric bass played with the fingers: firm and smooth", 2, ("E1", "G4"), decay=1.0),
+        _preset("trombone", "low_brass", "a solo trombone: broad and round, singing or comic", 3, ("E2", "B4"), players=1.0, brightness=0.7),
+        _preset("tuba", "low_brass", "a solo tuba: big, low and round (oom-pah)", 2, ("E1", "F4"), players=1.0, brightness=0.2),
+        _preset("brass_section", "trumpet", "a brass section over its whole range: trombones up to A3, trumpets above; bold chords and stabs", 3, ("E1", "C6"),
+                by_pitch=(("E1", "low_brass"), ("A#3", "trumpet")), players=4.0, brightness=0.75),
+        _preset("strings", "violins", "a string orchestra over its whole range: each note by the double basses, cellos, violas (from E3) or violins (from C4); "
+                "chords and lines anywhere", 3, _STRINGS_RANGE, by_pitch=_ORCHESTRA),
+        _preset("slow_strings", "violins", "the string orchestra with a slow bow: every note swells in and fades, for soft held chords", 3, _STRINGS_RANGE,
+                by_pitch=_ORCHESTRA, attack=0.4, ring=0.8, accent=0.0),
+        _preset("tremolo_strings", "violins", "the string orchestra in tremolo: a nervous, shimmering hush (suspense)", 3, _STRINGS_RANGE,
+                by_pitch=_ORCHESTRA, stroke="tremolo"),
+        _preset("solo_violin", "violins", "a solo violin: singing, expressive", players=1.0, brightness=0.7, vibrato=18.0),
+        _preset("solo_viola", "violas", "a solo viola: darker and warmer than the violin", players=1.0, vibrato=18.0),
+        _preset("solo_cello", "cellos", "a solo cello: warm, deep and singing", players=1.0, vibrato=18.0),
+        _preset("contrabass", "double_basses", "a solo double bass, bowed: dark, low, held (`upright_bass` is the plucked one)", players=1.0),
+    )
+}
+INSTRUMENTS.update(PRESETS)
+
+#: General MIDI programs, counted from 0, and the instrument that plays each: only for the error
+#: that names it (:func:`find_instrument`).
+GENERAL_MIDI: dict[int, str] = {
+    0: "piano", 10: "music_box", 16: "organ", 19: "organ", 32: "upright_bass", 33: "electric_bass", 38: "synth_bass", 40: "solo_violin", 41: "solo_viola",
+    42: "solo_cello", 43: "contrabass", 44: "tremolo_strings", 45: "pizzicato", 47: "timpani", 48: "strings", 49: "slow_strings", 52: "choir",
+    56: "trumpet", 57: "trombone", 58: "tuba", 60: "horn", 61: "brass_section", 89: "pad", 115: "woodblock",
+}
+
+
+def find_instrument(name: object) -> Instrument:
+    """The instrument called ``name``; a :class:`VidgenError` that gives the nearest names, or
+    the name for a General MIDI number."""
+    found = INSTRUMENTS.get(name) if isinstance(name, str) else None
+    if found is not None:
+        return found
+    names = f" (instruments: {', '.join(INSTRUMENTS)})"
+    if str(name).isdecimal():
+        known = GENERAL_MIDI.get(int(str(name)))
+        raise VidgenError(f"instruments have names, not General MIDI numbers: {name} is '{known}'" if known else
+                          f"instruments have names, not General MIDI numbers, and {name} has no instrument of its own here{names}")
+    word = str(name).lower().replace(" ", "_").replace("-", "_")
+    near = [n for n in INSTRUMENTS if len(word) > 2 and word in n] or difflib.get_close_matches(word, list(INSTRUMENTS), n=1, cutoff=0.6)
+    quoted = [f"'{n}'" for n in near]
+    hint = f"; did you mean {', '.join(quoted[:-1]) + ' or ' if quoted[1:] else ''}{quoted[-1]}?" if quoted else ""
+    raise VidgenError(f"unknown instrument '{name}'{hint}{names}")
+
 
 #: The airy layer of the pads (an octave up, wider).
 AIRY_HARMONICS, AIRY_WIDTH_CENTS = _AIRY, 30.0
