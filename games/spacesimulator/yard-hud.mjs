@@ -6,7 +6,7 @@ import { CATALOG, PITCH, isSailplane } from './yard-blueprint.mjs';
 import { fieldLift } from './yard-contra.mjs';
 import { flightStability, loadPercent } from './yard-stability.mjs';
 import { REACH, evaDistance, inspectFlight, worldDirection } from './yard-flight.mjs';
-import { TRIP_HEAT, RESTART_HEAT, STORAGE_EFFICIENCY, RECOVERY_FRACTION } from './yard-thermal.mjs';
+import { TRIP_HEAT, RESTART_HEAT, STORAGE_EFFICIENCY } from './yard-thermal.mjs';
 import { el, force, kW, momentum, node, number, reading, torque } from './yard-ui.mjs';
 
 const percent = x => Math.round(100*x)+'%';
@@ -59,21 +59,28 @@ function measure(f,approach,altitude) {
   el('flightHeat').className = f.heat>=1 ? 'error' : f.heat>.8 ? 'warn' : '';
 }
 
-// Inspection assumes idle engines. Show metered flows while recovery is
-// active, but let a changed control or exhausted reserve take effect at once.
+// Inspection assumes idle engines. Keep current ratings, inventory and safety
+// latches, but show the last step's flows until the pilot changes the routing.
 export function flightReport(f) {
   const report = inspectFlight(f), r = f.readings;
-  if (!r?.recovery || f.bypassRecovery!==r.bypassRecovery || f.holdHeat!==r.holdHeat ||
+  if (!r?.recovery || r.heatInvalid || !report.contra ||
+      f.bypassRecovery!==r.bypassRecovery || f.holdHeat!==r.holdHeat || f.field!==r.field ||
       f.sun?.mode!==r.solarMode || report.solar?.irradianceWm2!==r.solar?.irradianceWm2 ||
-      report.contra?.intakeKW!==r.contra.intakeKW || f.field!==r.field ||
-      report.thermalReactor?.status!==r.thermalReactor?.status ||
+      (report.thermalReactor?.status!=='tripped' && report.thermalReactor?.status!==r.thermalReactor?.status) ||
       report.thermalReactor?.level!==r.thermalReactor?.level) return report;
   report.heatReadings = r;
-  if (!(r.recovery.drawKW || r.recovery.storedKW) ||
-      (r.thermalBattery?.dischargeKW && !report.thermalBattery?.outputLimitKW)) return report;
-  const contra = f.environment==='air' ? r.contra :
-    { ...r.contra, ...fieldLift(r.contra.heatDrawKW,report.massKg,report.gravity) };
-  return { ...report,contra,outputKW:r.outputKW,thermalBattery:r.thermalBattery,thermalReactor:r.thermalReactor };
+  report.recovery = r.recovery;
+  report.outputKW = r.outputKW;
+  report.contra = { ...r.contra, intakeKW:report.contra.intakeKW,
+    ...(f.environment!=='air' && fieldLift(r.contra.heatDrawKW,report.massKg,report.gravity)) };
+  if (r.thermalBattery) {
+    const { chargeKW,dischargeKW,enduranceS } = r.thermalBattery;
+    Object.assign(report.thermalBattery,{chargeKW,dischargeKW,enduranceS});
+  }
+  if (r.thermalReactor && report.thermalReactor.status===r.thermalReactor.status) {
+    report.thermalReactor = { ...r.thermalReactor, capacityKW:report.thermalReactor.capacityKW };
+  }
+  return report;
 }
 
 function stability({flight:f,controls,input},report) {
@@ -127,7 +134,6 @@ function readings(f,report) {
       ['Heat intake',kW(c.heatDrawKW)],
       ['Intake rating',kW(c.intakeKW)],
       ['Generation',kW(c.outputKW)],
-      ['Roller heat',kW(c.wasteKW)],
       ['Local gravity',reading(report.gravity,2)+' m/s²'],
       ['Antigravity',force(c.liftN)],
     ] : []),
@@ -150,44 +156,54 @@ function readings(f,report) {
 
 function recoveryControls(f,report,locked) {
   const panel = el('recoveryControls');
-  const available = report.contra && !f.ion && (report.burn || f.environment==='air' || f.readings?.recovery?.engineKW);
-  panel.hidden = el('recoveryReadout').hidden = !available;
-  if (!available) return;
-  const r = report.heatReadings, data = r?.recovery ?? report.recovery;
-  const {engineRecoveredKW,reentryRecoveredKW,drawKW,storedKW} = data;
-  const summary = f.bypassRecovery ? 'Recovery bypassed' : 'Recovered '+number(engineRecoveredKW,1)+
-    ' kW engine · '+number(reentryRecoveredKW,1)+' kW reentry';
-  write('recoveryReadout',summary+' · Hull '+(r ? kW(r.heatKW) : '—'));
+  panel.hidden = el('recoveryReadout').hidden = !report.contra || !!f.ion;
+  if (panel.hidden) return;
+  const r = report.heatReadings;
+  const {engineRecoveredKW,engineDrawKW,engineStoredKW,reentryRecoveredKW,hullDrawKW} = report.recovery;
+  const summary = [
+    engineRecoveredKW && 'Engine '+kW(engineRecoveredKW),
+    reentryRecoveredKW && 'Reentry '+kW(reentryRecoveredKW),
+    hullDrawKW && 'Hull draw '+kW(hullDrawKW),
+  ].filter(Boolean);
+  el('recoveryReadout').hidden = !f.bypassRecovery && !summary.length;
+  write('recoveryReadout',f.bypassRecovery ? 'Recovery bypassed' : summary.join(' · '));
   if (el('flightSystems').hidden) return;
   panel.inert = locked || !!f.eva;
   write('engineRecovered',kW(engineRecoveredKW,2));
   write('reentryRecovered',kW(reentryRecoveredKW,2));
-  write('recoveryDraw',kW(drawKW,2));
-  write('recoveryStored',kW(storedKW,2));
+  write('recoveryDraw',kW(engineDrawKW,2));
+  el('recoveryStoredLabel').hidden = el('recoveryStored').hidden = !report.thermalBattery;
+  write('recoveryStored',kW(engineStoredKW,2));
   write('hullHeat',r ? kW(r.heatKW,2) : '—');
+  write('hullDraw',kW(hullDrawKW,2));
   write('hullCooling',r ? kW(r.coolingKW,2) : '—');
   el('bypassRecovery').setAttribute('aria-pressed',f.bypassRecovery);
   write('bypassRecovery',f.bypassRecovery ? 'Resume recovery' : 'Bypass recovery');
   write('recoveryHint',!report.contra.intakeKW ? 'Offline · Repair the device.' :
-    f.bypassRecovery ? 'All engine and reentry heat reaches the hull.' :
-    'Recovers up to '+percent(RECOVERY_FRACTION)+' of engine and reentry heat. Hull heat includes all sources before cooling.');
+    f.bypassRecovery ? 'Resume recovery to collect heat and cool the hull.' :
+    !f.field ? 'Raise Field to draw heat from the hull.' :
+    'Total cooling includes hull draw and radiators.');
 }
 
-function batteryControls(f,battery,locked) {
+function batteryControls(f,{thermalBattery:battery,contra},locked) {
   const panel = el('thermalBatteryControls');
   panel.hidden = !battery;
   if (!battery) return;
   panel.inert = locked || !!f.eva;
   const { capacityKWh,storedKWh,chargeKW,dischargeKW,enduranceS } = battery;
-  write('thermalStored',number(storedKWh,3)+' / '+number(capacityKWh,2)+' kWh');
+  const stored = storedKWh && storedKWh<.1 ? reading(storedKWh*1000,3)+' Wh' : reading(storedKWh,3);
+  write('thermalStored',stored+' / '+reading(capacityKWh,2)+' kWh');
   write('thermalInput',kW(chargeKW,2));
+  write('thermalNet',kW(chargeKW*STORAGE_EFFICIENCY,2));
   write('thermalOutput',kW(dischargeKW,2));
-  write('thermalEndurance',enduranceS===null ? '—' : number(enduranceS,1)+' s');
+  el('thermalEnduranceLabel').hidden = el('thermalEndurance').hidden = enduranceS===null;
+  if (enduranceS!==null) write('thermalEndurance',reading(enduranceS,1)+' s');
   el('thermalHold').setAttribute('aria-pressed',f.holdHeat);
   el('thermalHold').disabled = !capacityKWh;
   write('thermalHold',f.holdHeat ? 'Allow discharge' : 'Hold charge');
   write('thermalHint',!capacityKWh ? 'Offline · Repair battery' :
     f.holdHeat ? 'Holding charge. Surplus heat can still enter.' :
+    !storedKWh && contra?.reserveDemandKW ? 'Field needs more heat. Choose Hold charge to build a reserve.' :
     dischargeKW ? 'Time left assumes the current draw.' :
     chargeKW ? 'Storing '+percent(STORAGE_EFFICIENCY)+' of incoming heat.' :
     storedKWh ? 'Ready to cover a shortage.' : 'Lower Field to store surplus heat.');
@@ -403,7 +419,7 @@ export function createHud(s) {
         el('flightGravity').value = f.gravity ?? '';
         write('gravityReadout',reading(report.gravity,2)+' m/s² · '+force(report.contra.liftN)+' lift');
       }
-      batteryControls(f,report.thermalBattery,locked);
+      batteryControls(f,report,locked);
       reactorControls(f,report.thermalReactor,locked);
       solarControls(f,report.solar,locked);
       el('flightPriority').value = f.priority;
@@ -411,7 +427,9 @@ export function createHud(s) {
       readings(f,report);
     }
     const state = f.result==='Crashed' ? 'Crashed · Touch down gently on level gear' :
-      f.result || (s.paused && !locked ? 'Paused' : f.heat>1 ? 'Overheating · Reduce thrust' :
+      f.result || (s.paused && !locked ? 'Paused' :
+      f.heat>1 && report.heatReadings?.coolingKW>report.heatReadings?.heatKW ? 'Overheated · Cooling' :
+      f.heat>1 ? 'Overheating · Reduce thrust' :
       f.readings?.loadRatio>1 ? 'Joint overload · Reduce thrust' :
       report.thermalReactor?.status==='tripped' ? 'Reactor tripped · Check Systems' :
       report.thermalReactor?.unusedKW>.05 && f.heat>.65 && f.readings?.heatKW>f.readings?.coolingKW ?

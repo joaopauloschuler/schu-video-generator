@@ -262,11 +262,12 @@
             <h3>Heat recovery</h3>
             <dl id="recoveryReadings">
               <dt>Engine recovered</dt><dd id="engineRecovered"></dd>
+              <dt>Engine → device</dt><dd id="recoveryDraw"></dd>
+              <dt id="recoveryStoredLabel">Engine → battery</dt><dd id="recoveryStored"></dd>
               <dt>Reentry recovered</dt><dd id="reentryRecovered"></dd>
-              <dt>To device</dt><dd id="recoveryDraw"></dd>
-              <dt>Stored heat</dt><dd id="recoveryStored"></dd>
               <dt>Heat to hull</dt><dd id="hullHeat"></dd>
-              <dt>Cooling</dt><dd id="hullCooling"></dd>
+              <dt>Hull draw</dt><dd id="hullDraw"></dd>
+              <dt>Total cooling</dt><dd id="hullCooling"></dd>
             </dl>
             <button id="bypassRecovery" aria-pressed="false">Bypass recovery</button>
             <p id="recoveryHint"></p>
@@ -274,10 +275,11 @@
           <section id="thermalBatteryControls" hidden>
             <h3>Thermal Battery</h3>
             <dl id="thermalReadings">
-              <dt>Stored heat</dt><dd id="thermalStored"></dd>
-              <dt>Heat in</dt><dd id="thermalInput"></dd>
+              <dt>Reserve</dt><dd id="thermalStored"></dd>
+              <dt>Gross input</dt><dd id="thermalInput"></dd>
+              <dt>Net charge</dt><dd id="thermalNet"></dd>
               <dt>To device</dt><dd id="thermalOutput"></dd>
-              <dt>Time left</dt><dd id="thermalEndurance"></dd>
+              <dt id="thermalEnduranceLabel">Time left</dt><dd id="thermalEndurance"></dd>
             </dl>
             <button id="thermalHold" aria-pressed="false">Hold charge</button>
             <p id="thermalHint"></p>
@@ -506,8 +508,8 @@
     <p>Try Cirrus on the runway. Its fictional Contraentropic Devices harvest heat from the air. Adjust Field with [ and ] or choose Hover (G) to steady your altitude. Above 100% of weight the field lifts you. Thin air limits intake. In vacuum, add solar thermal panels or a Nuclear Thermal Reactor. In Systems, track the Sun or adjust reactor output. Unused reactor heat warms the hull.</p>
     <p>Test in orbit starts at 200 km with the field and engines off. Choose the initial speed in Assembly. Open Flight path to see your projected coast. Lower the orbit with Brake (B) or a retrograde burn. Steering, thrust or entering the atmosphere returns coast speed to 1×.</p>
     <p>In an Orbit test flight, choose Systems → Test gravity to compare lift from the same heat. Lift opposes gravity and scales with it. In zero gravity the device still generates electricity.</p>
-    <p>The device can recover up to 80% of main engine and reentry heat. Ion drives and RCS are excluded. In Systems, choose Bypass recovery to compare the heat reaching the hull.</p>
-    <p>A Thermal Battery stores surplus sunlight, reactor heat and recovered heat. Even with Field off, you can store reentry heat during a glide. In Systems, choose Hold charge to save heat for an eclipse.</p>
+    <p>Raise Field to use recovered heat and cool a hot hull, even in vacuum. Each device adds intake capacity. Systems → Bypass recovery stops collection and hull draw. Choose Resume recovery to restore both.</p>
+    <p>Up to 80% of engine heat can feed the device directly. A Thermal Battery can catch the rest and stores 90% of its input. If Field or Hover keeps the reserve empty, choose Hold charge. Choose Allow discharge to use it again.</p>
     <p>Tap a block or open Systems to inspect damage and change power priority. In an orbital test, simulate an impact, then choose EVA. Move with WASD and R/F. Get within 2.4 m of the block to repair. Board near the hatch or hold Reel in (T).</p>
   </dialog>
 

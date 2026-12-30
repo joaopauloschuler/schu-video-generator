@@ -2,9 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Vector3 } from '../../src/vidgen/data/three/three.core.js';
 import { edit, newBlueprint, starter } from './yard-blueprint.mjs';
-import { analyze, createFlight, inspectFlight, restoreFlight, stage, STEP, stepFlight } from './yard-flight.mjs';
+import { analyze, createFlight, impact, inspectFlight, restoreFlight, stage, STEP, stepFlight } from './yard-flight.mjs';
 import { vehicle } from './yard-engineering.mjs';
-import { flightReport } from './yard-hud.mjs';
+import { createHud, flightReport } from './yard-hud.mjs';
 import { runSystems, stress } from './yard-systems.mjs';
 
 const near = (a,b) => assert.ok(Math.abs(a-b)<1e-8,a+' != '+b);
@@ -213,6 +213,88 @@ test('a vacuum burn cools the engine and generates power without subsidizing its
   near(f.readings.recovery.engineKW,0);
   near(f.readings.contra.outputKW,.4*f.readings.recovery.hullDrawKW);
   assert.ok(f.readings.recovery.hullDrawKW<.01);
+});
+
+test('a hot burn keeps measured flows when joint stress damages the device mid-step',()=>{
+  // Spin around the engine axis to load the outboard collector.
+  const f = createFlight(bank,{omega:[0,0,45]});
+  f.heat = 1.2;
+  stepFlight(f,{throttle:1});
+  const device = id(bank,'contra');
+  const r = f.readings, report = flightReport(f);
+  assert.ok(f.health[device]<1 && f.health[device]>0 && r.thrustN>0);
+  near(report.contra.intakeKW,150*f.health[device]);
+  assert.equal(report.heatReadings,r);
+  near(report.recovery.engineDrawKW,11.2);
+  near(report.recovery.engineStoredKW,2.52);
+  near(report.thermalBattery.chargeKW,2.8);
+  near(report.contra.heatDrawKW,150);
+  near(report.outputKW,r.outputKW);
+  near(report.heatReadings.heatKW,1.28);
+  near(report.heatReadings.coolingKW,150-11.2);
+  impact(f,device,20);
+  assert.equal(flightReport(f).heatReadings,undefined);
+  near(flightReport(f).contra.heatDrawKW,0);
+  stage(f);
+  assert.equal(flightReport(f).recovery,undefined);
+});
+
+test('a reactor trip and an exhausted reserve keep the last metered transfer',()=>{
+  const f = createFlight(add(craft,'thermalReactor',[1,0,0]),{field:.1});
+  f.heat = .899999;
+  stepFlight(f,{throttle:1});
+  const trip = flightReport(f);
+  assert.equal(f.readings.thermalReactor.status,'running');
+  assert.equal(trip.thermalReactor.status,'tripped');
+  near(trip.thermalReactor.heatKW,0);
+  near(trip.heatReadings.recovery.engineDrawKW,11.2);
+  const g = createFlight(bank);
+  g.thermalKWh[id(bank,'thermalBattery')] = 5*STEP/3600;
+  stepFlight(g,{throttle:1});
+  const empty = flightReport(g);
+  near(empty.thermalBattery.storedKWh,0);
+  near(empty.thermalBattery.outputLimitKW,0);
+  near(empty.thermalBattery.dischargeKW,5);
+  near(empty.contra.heatDrawKW,16.2);
+  stepFlight(g,{throttle:1});
+  near(flightReport(g).thermalBattery.dischargeKW,0);
+});
+
+test('Systems distinguishes gross heat from net charge, small reserves and total cooling',t=>{
+  const nodes = {};
+  const element = () => ({style:{},parentElement:{},classList:{contains(){},toggle(){}},
+    setAttribute(){},getAttribute(){},querySelectorAll(){return [];},replaceChildren(){}});
+  const get = id => nodes[id] ??= element();
+  globalThis.document = {getElementById:get,createElement:element};
+  globalThis.Option = class {};
+  t.after(()=>{delete globalThis.document; delete globalThis.Option;});
+  const f = createFlight(bank);
+  const update = createHud({flight:f,throttle:1,controls:{},input:{},options:{}});
+  stepFlight(f,{throttle:1});
+  update();
+  assert.match(get('thermalHint').textContent,/Hold charge/);
+  f.heat = 1.2;
+  for (let i=0;i<.25/STEP;i++) stepFlight(f,{throttle:1,holdHeat:true});
+  update();
+  assert.equal(get('recoveryDraw').textContent,'11.2 kW');
+  assert.equal(get('recoveryStored').textContent,'2.52 kW');
+  assert.equal(get('thermalInput').textContent,'2.8 kW');
+  assert.equal(get('thermalNet').textContent,'2.52 kW');
+  assert.equal(get('thermalStored').textContent,'0.175 Wh / 12 kWh');
+  assert.equal(get('hullHeat').textContent,f.readings.heatKW.toFixed(2)+' kW');
+  assert.equal(get('hullDraw').textContent,get('hullCooling').textContent);
+  assert.equal(get('flightState').textContent,'Overheated · Cooling');
+  const coast = createFlight(add(newBlueprint(),'contra',[1,0,0]));
+  coast.heat = .5;
+  stepFlight(coast);
+  const show = createHud({flight:coast,throttle:0,controls:{},input:{},options:{}});
+  show();
+  assert.equal(get('recoveryControls').hidden,false);
+  assert.equal(get('hullDraw').textContent,'75 kW');
+  coast.bypassRecovery = true;
+  show();
+  assert.equal(get('hullDraw').textContent,'0 kW');
+  assert.equal(get('bypassRecovery').textContent,'Resume recovery');
 });
 
 test('paused instruments retain measured heat across gravity changes and clear it on rerouting',()=>{

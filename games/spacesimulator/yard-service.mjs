@@ -72,6 +72,9 @@ export function damage(f, id, amount) {
   const h = f.health[id];
   if (amount <= 0 || !h) return;
   f.health[id] = Math.max(0, h - amount);
+  // Stress publishes fresh readings at the end of the step. An impact
+  // between steps must also invalidate the previous heat measurements.
+  if (f.readings?.recovery) f.readings.heatInvalid = true;
   const block = stats(findPart(f, id));
   if (block.thermalKWh) f.thermalKWh[id] = Math.min(f.thermalKWh[id],block.thermalKWh*f.health[id]);
   if (block.batteryKWh || block.wheelCapacityNms) {
@@ -164,6 +167,7 @@ export function repair(f, id) {
   if (f.health[id] === 1) throw new Error('This block is healthy.');
   const replaced = !f.health[id];
   f.health[id] = 1;
+  if (f.readings?.recovery) f.readings.heatInvalid = true;
   return replaced ? 'Replaced' : 'Repaired';
 }
 

@@ -47,8 +47,11 @@ function collector(c,solar,reactor,battery,burn) {
     panel.append(node('b',force(c.liftN)+' lift · '+reading(c.relief*100)+'% of weight','ready'),
       node('small',medium+' · '+kW(c.heatDrawKW)+' intake → '+kW(c.outputKW)+' electric'));
   } else if (c && !burn) panel.append(node('small','Try the runway, solar thermal panels or a Nuclear Thermal Reactor.'));
-  if (burn) panel.append(node('small','Full burn · '+kW(burn.recovery.engineRecoveredKW)+' engine heat recovered · '+
-    kW(burn.outputKW)+' total electric'));
+  if (burn) {
+    const {engineDrawKW,engineStoredKW} = burn.recovery;
+    panel.append(node('small','Full burn · '+kW(engineDrawKW,2)+' engine heat to device'+
+      (battery ? ' · '+kW(engineStoredKW,2)+' stored' : '')+' · '+kW(burn.outputKW)+' total electric'));
+  }
   return panel;
 }
 
@@ -133,10 +136,10 @@ export function showPart(part, root) {
   if (s.gyroNm) el('partInfo').append(node('small','Turns all three axes without propellant. Mount near the mass centre for faster turns. Draws Systems power continuously.'));
   if (s.solarM2) el('partInfo').append(node('small','Matte black panels supply heat only. Pair with a Contraentropic Device. Deploy, fix or stow in Systems.'));
   if (s.thermalKW) el('partInfo').append(node('small','Feeds a Contraentropic Device even in eclipse. Fit radiators and reduce output in Systems when heat goes unused.'));
-  if (s.thermalKWh) el('partInfo').append(node('small','Starts empty. Lower Field to store spare solar, reactor or recovered heat.'));
+  if (s.thermalKWh) el('partInfo').append(node('small','Starts empty. Lower Field or choose Hold charge to save heat. Stores 90% of input.'));
   if (s.intakeKW) {
     const c = contraPerformance({ intakeKW:s.intakeKW, temperatureK:288.15, densityKgM3:1.225 });
-    el('partInfo').append(node('small','Fictional Searl rollers recover engine and reentry heat for electricity and lift against gravity. Panels and thermal reactors can also supply heat in vacuum.'),
+    el('partInfo').append(node('small','Raise Field to convert recovered heat into electricity and lift. Spare intake cools a hot hull, even in vacuum.'),
       node('small','At sea level · '+kW(c.heatDrawKW)+' heat → '+kW(c.outputKW)+' electric + '+force(c.liftN)+' lift','ready'));
   }
 }
