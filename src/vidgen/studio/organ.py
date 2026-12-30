@@ -17,7 +17,7 @@ from typing import Any
 import numpy as np
 
 from vidgen.errors import VidgenError
-from vidgen.sfx import RATE
+from vidgen.sfx import RATE, pan_gains
 from vidgen.studio.additive import HIGHEST_PARTIAL, band_noise, harmonic_count, phase_cycles, raised_cosine, read_tables, remembered, seeded, wavetables
 
 #: The nine drawbars from left to right, and each rank's pitch as a multiple of the 8' rank's.
@@ -36,12 +36,6 @@ _CHORUS_CENTS = 3.0
 #: How far from the middle a pipe stands (0 middle, 1 hard left or right), and with ``chorus: 1``
 #: (its second pipe then stands as far on the other side: the beating moves between the sides).
 _PIPE_PAN, _CHORUS_PAN = 0.2, 0.65
-
-
-def _pan_gains(pan: float) -> np.ndarray:
-    """Left and right gains of a pipe at ``pan`` (-1 to 1), constant power, 1 each in the middle."""
-    angle = (pan + 1) * math.pi / 4
-    return math.sqrt(2) * np.array([math.cos(angle), math.sin(angle)])
 
 
 def _pipe_harmonics(pipe: str, freq: float, tone: float) -> np.ndarray:
@@ -178,9 +172,9 @@ def organ_note(freq: float, n: int, s: Mapping[str, float], seed: str) -> np.nda
             pipe = read_tables(table, phase_cycles(pipe_freq, n, start)) * level
             if chiff > 0 and pipe_freq * over < 12000.0:
                 pipe += np.sin(2 * np.pi * phase_cycles(pipe_freq * over * 1.004, n, rng.uniform())) * chiff_level
-            out += pipe[:, None] * (share * _pan_gains(pan))
+            out += pipe[:, None] * (share * np.array(pan_gains(pan)))
         at = np.rint(rank * np.arange(1, len(harmonics) + 1) / grid).astype(np.intp)
-        partials[:, at] += gain * harmonics * _pan_gains(side)[:, None]
+        partials[:, at] += gain * harmonics * np.array(pan_gains(side))[:, None]
     power = 0.5 * (1 + s["chorus"] ** 2) * float(np.mean(np.sum(partials**2, axis=1)))
     # equal power would leave low notes quieter to the ear: 1 dB more per octave under middle C
     out *= (_MIDDLE_C / freq) ** (1 / 6) / math.sqrt(max(2 * power, 1e-12))

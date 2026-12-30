@@ -26,12 +26,13 @@ never write a second one.** A new instrument is an entry in `INSTRUMENTS`, a new
 | a built-in sound effect; a new one is an entry | `synthesize`, `BUILTIN_SOUNDS` | `sfx.py` |
 | read a sound file, write a WAV | `decode_audio`, `write_wav` | `sfx.py` |
 | a filter without delay: a gain per frequency | `_filtered`, `_lowpass`, `_highpass`, `_band` | `sfx.py` |
+| the same filter round a loop, no seam | `_circular_filtered` | `sfx.py` |
 | cut lows and highs of a stereo loop, no seam | `_tone_filter` | `music.py` |
 | a filter where nothing may sound before its cause (knocks) | `band_pass` | `sound_pieces.py` |
-| envelopes, a tone, a room for one sound | `strike_envelope`, `swell_envelope`, `sine_tone`, `add_room` | `sound_pieces.py` |
+| envelopes, a tone, a room for one sound (`reverb` of the Synthesizer) | `strike_envelope`, `swell_envelope`, `sine_tone`, `add_room` | `sound_pieces.py` |
 | a room, a phone or a pan for a voice | `stage_voice`, `VoiceStaging` | `staging.py` |
 | pan music (linear law), round the loop | `_add_panned` | `music.py` |
-| pan a mono sound, or balance a stereo one (equal-power law) | `stereo` | `sfx.py` |
+| pan a mono sound, or balance a stereo one (equal-power law); only the two gains | `stereo`, `pan_gains` | `sfx.py` |
 | sounds at chosen seconds; seamless noise; an ambience bed | `SoundTrack`, `band_noise`, `ambience_bed` | `sound_track.py` |
 | the seamless ambience loops (rain, crowd, ...); a new one is an entry | `BEDS` | `ambience.py` |
 | fades at the ends of a sound | `faded` | `sfx.py` |
@@ -97,6 +98,8 @@ never write a second one.** A new instrument is an entry in `INSTRUMENTS`, a new
 | a move through keys on a page | `track` | `data/web/modules/motion.js` | `keyframes` in `data/web/modules/music-time.js` (older films import it) |
 | play notes | `render_music_score` | `studio/render.py` | `render_score` in `synth.py` (only plays `compose:` music; add nothing to it) |
 | note names, keys, chords | `note_name`, `parse_key`, `parse_chord` | `studio/theory.py` | `note_name` in `composer.py`, `parse_chord` in `composer.py`, `tonic_pitch_class` in `score.py` |
+| filter round a loop | `_circular_filtered` | `sfx.py` | `_circular` in `ambience.py` (also sets the RMS to 1) |
+| gains of the equal-power pan law | `pan_gains` | `sfx.py` | `pan_gains` in `staging.py`, `pan_gains` in `synth.py` |
 | add a sound round a loop | `_circular_add` | `music.py` | `_placed` in `ambience.py` |
 | "did you mean" in an error | `did_you_mean` | `plotcore/data.py` | `did_you_mean` in `cellworld/model.py`, `did_you_mean` in `videogen/__init__.py` (other wording) |
 | a file's SHA-256 | `file_sha256` | `soundfont.py` | `sha256_file` in `colab_transfer.py` |

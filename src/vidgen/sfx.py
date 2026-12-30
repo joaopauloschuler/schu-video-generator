@@ -94,6 +94,13 @@ def _filtered(x: np.ndarray, gain: Callable[[np.ndarray], np.ndarray]) -> np.nda
     return np.fft.irfft(spectrum * gain(freqs), size)[:n]
 
 
+def _circular_filtered(x: np.ndarray, gain: Callable[[np.ndarray], np.ndarray]) -> np.ndarray:
+    """:func:`_filtered` around a circle, for a loop: the end and the start of ``x`` (``(n,)`` or ``(n, 2)``) are
+    filtered as neighbours, so it repeats without a seam."""
+    response = gain(np.fft.rfftfreq(len(x), 1 / RATE)).reshape(-1, *[1] * (x.ndim - 1))
+    return np.fft.irfft(np.fft.rfft(x, axis=0) * response, len(x), axis=0)
+
+
 def _band(freqs: np.ndarray, center: np.ndarray | float, width: float) -> np.ndarray:
     """A band-pass bump: Gaussian in octaves around ``center`` with ``width`` octaves (σ)."""
     octaves = np.log2(np.maximum(freqs, 1.0) / center)
@@ -730,7 +737,7 @@ def siren(n: int, ratio: float = 1.0, brightness: float = 0.5, *, circular: bool
     gate = np.clip(into / edge, 0.0, 1.0) * np.clip((1.0 - into) / edge, 0.0, 1.0)
     raw = tone * (0.25 + 0.75 * gate)
     if circular:
-        return np.fft.irfft(np.fft.rfft(raw) * _lowpass(np.fft.rfftfreq(n, 1 / RATE), 4500 * ratio, 2), n)
+        return _circular_filtered(raw, lambda f: _lowpass(f, 4500 * ratio, 2))
     return _filtered(raw, lambda f: _lowpass(f, 4500 * ratio, 2))
 
 
@@ -1411,16 +1418,20 @@ def repeated(sound: str, at: float, repeat: int, every: float, params: Mapping[s
     return out
 
 
-def stereo(samples: np.ndarray, gain_db: float = 0.0, pan: float | np.ndarray = 0.0) -> np.ndarray:
-    """``(n, 2)`` float32: mono samples on both channels (pan 0: each at full level; equal-power
-    pan law, hard left/right +3 dB on one side), or a stereo file balanced by ``pan``. An array gives
-    each of the ``n`` samples its pan."""
-    gain = 10 ** (gain_db / 20)
+def pan_gains(pan: float | np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """Left and right gains of the equal-power pan law, for sound effects, voices and an instrument's own players:
+    1 and 1 at ``pan`` 0, 0 and √2 (+3 dB) at 1. Tracks of music use the linear law (:func:`vidgen.music._add_panned`)."""
     angle = (pan + 1) * math.pi / 4
-    left, right = math.sqrt(2) * np.cos(angle), math.sqrt(2) * np.sin(angle)
+    return math.sqrt(2) * np.cos(angle), math.sqrt(2) * np.sin(angle)
+
+
+def stereo(samples: np.ndarray, gain_db: float = 0.0, pan: float | np.ndarray = 0.0) -> np.ndarray:
+    """``(n, 2)`` float32: mono samples on both channels (panned by :func:`pan_gains`), or a stereo
+    file balanced by ``pan``. An array gives each of the ``n`` samples its pan."""
+    gain = 10 ** (gain_db / 20)
     x = samples.reshape(len(samples), -1)
     if x.shape[1] == 1:
-        return (x * np.stack([left, right], axis=-1).astype(np.float32) * gain).astype(np.float32)
+        return (x * np.stack(pan_gains(pan), axis=-1).astype(np.float32) * gain).astype(np.float32)
     balance = np.stack([np.minimum(1.0, 1 - pan), np.minimum(1.0, 1 + pan)], axis=-1).astype(np.float32)
     return (x[:, :2] * balance * gain).astype(np.float32)
 

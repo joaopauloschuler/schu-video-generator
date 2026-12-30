@@ -14,6 +14,7 @@ from typing import TYPE_CHECKING, Any
 import numpy as np
 
 from vidgen.errors import VidgenError
+from vidgen.sound_track import _checked_sound
 
 if TYPE_CHECKING:
     from vidgen.project import Project
@@ -65,9 +66,7 @@ def save_line(
 
 def _checked_samples(where: str, samples: np.ndarray) -> np.ndarray:
     """``samples`` as an ``(n, channels)`` array; warns when they clip."""
-    sound = np.asarray(samples)
-    if sound.ndim not in (1, 2) or (sound.ndim == 2 and sound.shape[1] not in (1, 2)):
-        raise VidgenError(f"{where}: samples must have the shape (n,) or (n, 2), not {sound.shape}")
+    sound = _checked_sound(where, samples)
     if not len(sound):
         raise VidgenError(f"{where}: samples is empty")
     if not np.issubdtype(sound.dtype, np.floating):

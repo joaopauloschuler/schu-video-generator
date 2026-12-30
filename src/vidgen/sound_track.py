@@ -13,7 +13,8 @@ import numpy as np
 from vidgen import sfx
 from vidgen.ambience import AMBIENCE_BEDS, BEDS, LoopSource
 from vidgen.errors import VidgenError
-from vidgen.sfx import RATE, _highpass, _lowpass, stereo, write_wav
+from vidgen.music import _circular_add
+from vidgen.sfx import RATE, _circular_filtered, _highpass, _lowpass, stereo, write_wav
 
 log = logging.getLogger("vidgen.sound_track")
 
@@ -54,16 +55,10 @@ class SoundTrack:
             raise VidgenError(f"SoundTrack.put: pan is a number or (from, to), not {pan!r}")
         sides = np.clip(pan, -1.0, 1.0)
         sound = stereo(samples, pan=np.linspace(*sides, len(samples)) if sides.ndim else float(sides)) * (gain * 10 ** (db / 20))
-        length = len(self.samples)
         start = round(at * RATE)
-        if self.loop:
-            start %= length
-        while start < length and len(sound):
-            part = sound[: length - start]
-            self.samples[start : start + len(part)] += part
-            if not self.loop:
-                break
-            sound, start = sound[len(part) :], 0
+        if not self.loop:
+            sound = sound[: max(len(self.samples) - start, 0)]
+        _circular_add(self.samples, start, sound)
 
     def save(self, path: str | Path, ceiling: float | None = None) -> None:
         """Write the track as a 16-bit WAV file. A peak above full scale is clipped, with a warning that says so;
@@ -101,9 +96,8 @@ def band_noise(seconds: float, low: float, high: float, seed: int = 1) -> np.nda
     if not 0 <= low < high:
         raise VidgenError(f"band_noise: low must be 0 or more and below high, not {low:g} to {high:g} Hz")
     length = _sample_count("band_noise", seconds, least=2)
-    freqs = np.fft.rfftfreq(length, 1 / RATE)
-    white = np.fft.rfft(np.random.default_rng(seed).standard_normal(length))
-    noise = np.fft.irfft(white * _highpass(freqs, low) * _lowpass(freqs, high), length)
+    white = np.random.default_rng(seed).standard_normal(length)
+    noise = _circular_filtered(white, lambda f: _highpass(f, low) * _lowpass(f, high))
     return noise / np.sqrt(np.mean(noise**2))
 
 

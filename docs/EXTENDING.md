@@ -1483,7 +1483,7 @@ wind, steps and whooshes. The pieces to shape it with, all numpy at 48 kHz (a so
   sides straight.
 - `sine_tone(frequency, seconds)`: a sine of one frequency or of a curve spread over the sound (`[400, 90]` slides down).
 - `add_room(samples, seconds, wet)`: the sound in a room that rings for `seconds`, `wet` as loud as the sound itself; the
-  result is `seconds` longer.
+  result is `seconds` longer. It is the `reverb` of score files; a mono sound stays mono.
 
 One strike and one swell made of them are in [COOKBOOK-AUDIO](COOKBOOK-AUDIO.md#6-sounds-of-your-own). Play the file with `music: {source: assets/soundtrack.wav, level: file}`; a whole
 script is in `vidgen guide audio`.

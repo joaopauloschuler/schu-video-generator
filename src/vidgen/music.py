@@ -34,7 +34,7 @@ import numpy as np
 
 from vidgen.errors import VidgenError
 from vidgen.loudness import integrated_loudness
-from vidgen.sfx import RATE, _band, _bump, _filtered, _highpass, _lowpass, _sweep, _tone, decode_audio, write_wav
+from vidgen.sfx import RATE, _band, _bump, _circular_filtered, _filtered, _highpass, _lowpass, _sweep, _tone, decode_audio, write_wav
 
 if TYPE_CHECKING:
     from vidgen.config import MusicCue, VideoConfig
@@ -308,9 +308,7 @@ def _circular_smooth(x: np.ndarray, width: int) -> np.ndarray:
 def _tone_filter(x: np.ndarray, lowpass: float, highpass: float = 32.0) -> np.ndarray:
     """The whole stereo loop through a circular (FFT over the loop) high-pass and gentle
     low-pass: the loop's end and start are filtered as neighbours, so the seam stays clean."""
-    freqs = np.fft.rfftfreq(len(x), 1 / RATE)
-    gain = _highpass(freqs, highpass, 2) * _lowpass(freqs, lowpass, 2)
-    return np.fft.irfft(np.fft.rfft(x, axis=0) * gain[:, None], len(x), axis=0)
+    return _circular_filtered(x, lambda f: _highpass(f, highpass, 2) * _lowpass(f, lowpass, 2))
 
 
 # ----- the beds ------------------------------------------------------------------------------------
@@ -1030,13 +1028,11 @@ def _static(total: int, lo: float, hi: float, seed: int, wander: float = 1.5) ->
     """Soft stereo radio static ``(total, 2)``: noise band-limited to ``lo``-``hi`` Hz (circular
     filter), its level wandering slowly (smoothed noise over ``wander`` s); RMS ~1."""
     rng = np.random.default_rng(seed)
-    freqs = np.fft.rfftfreq(total, 1 / RATE)
-    gain = _highpass(freqs, lo, 2) * _lowpass(freqs, hi, 3)
     out = np.zeros((total, 2))
     level = _circular_smooth(rng.standard_normal(total), int(wander * RATE))
     level = 0.6 + 0.4 * level / np.abs(level).max()
     for c in range(2):
-        x = np.fft.irfft(np.fft.rfft(rng.standard_normal(total)) * gain, total)
+        x = _circular_filtered(rng.standard_normal(total), lambda f: _highpass(f, lo, 2) * _lowpass(f, hi, 3))
         out[:, c] = x / np.sqrt(np.mean(x**2)) * level
     return out
 

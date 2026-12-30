@@ -79,7 +79,7 @@ def test_add_room_rings_after_the_sound_and_dies_away() -> None:
     rung = add_room(click, 0.5, 0.2)
     assert rung.shape == (480 + RATE // 2,)
     tail = rung - np.pad(click, (0, RATE // 2))
-    assert np.sum(tail**2) == pytest.approx(0.2**2)   # wet is the room's level beside the sound's own
+    assert 10 * np.log10(np.sum(tail**2)) == pytest.approx(20 * np.log10(0.2), abs=0.5)   # wet is the room's level beside the sound's own
     level = [10 * np.log10(np.mean(tail[int(a * RATE) : int(a * RATE) + 2400] ** 2)) for a in (0.05, 0.35)]
     assert level[1] - level[0] == pytest.approx(-36, abs=3)   # 60 dB in half a second
     assert np.array_equal(rung, add_room(click, 0.5, 0.2)) and np.array_equal(add_room(click, 0.5, 0)[:480], click)

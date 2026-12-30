@@ -424,8 +424,8 @@ def echo(x: np.ndarray, e: Echo, beat: int, wrap: bool) -> np.ndarray:
 
 
 def reverb(x: np.ndarray, rv: Reverb, wrap: bool, seed: str, fast: bool = False) -> np.ndarray:
-    """``x`` plus a reverb tail: each side convolved with its own decaying noise (unit energy,
-    so the tail's level is ``mix`` of the sound's), low-passed at ``tone`` and high-passed at
+    """``x`` (``(n, 2)``, or ``(n, 1)``: mono) plus a reverb tail: each side convolved with its own
+    decaying noise (unit energy, so the tail's level is ``mix`` of the sound's), low-passed at ``tone`` and high-passed at
     120 Hz (no boom); circular around a loop, else the tail is cut at the buffer's end
     (``fast``: see :class:`CircularFFT`)."""
     n = max(int(rv.size * RATE), 1)
@@ -440,7 +440,7 @@ def reverb(x: np.ndarray, rv: Reverb, wrap: bool, seed: str, fast: bool = False)
     shape = _lowpass(freqs, rv.tone, 2) * _highpass(freqs, 120.0, 2)
     rng = np.random.default_rng(zlib.crc32(seed.encode("utf-8")))
     out = x.copy()
-    for c in range(2):
+    for c in range(x.shape[1]):
         tail = rng.standard_normal(n) * envelope
         tail /= math.sqrt(float(np.sum(tail**2)))
         response = np.zeros(total)

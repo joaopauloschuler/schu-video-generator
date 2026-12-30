@@ -10,12 +10,12 @@ import numpy as np
 from vidgen.errors import VidgenError
 from vidgen.sfx import RATE, _filtered, _tone
 from vidgen.sound_track import _checked_sound, _sample_count
-from vidgen.synth import convolve
+from vidgen.studio.effects import Reverb, reverb
 
 #: Seconds over which a strike's end goes to 0, so that it stops without a click.
 _STRIKE_FADE = 0.01
-#: The range (Hz) of a room's reverberation: walls swallow the rest.
-_ROOM_BAND = (200.0, 5000.0)
+#: The low-pass (Hz) of a room's reverberation, and the gain that makes up for what it takes from white noise.
+_ROOM_TONE, _ROOM_GAIN = 5000.0, 2.2
 
 
 def band_pass(samples: np.ndarray, low: float | None = None, high: float | None = None) -> np.ndarray:
@@ -87,11 +87,8 @@ def add_room(samples: np.ndarray, seconds: float, wet: float) -> np.ndarray:
         raise VidgenError(f"add_room: wet must be 0 or more, not {wet:g}")
     columns = np.atleast_2d(sound.T).T
     dry = np.concatenate([columns, np.zeros((count, columns.shape[1]))])
-    decay = np.exp(-math.log(1000) * np.arange(count) / count)
-    noise = np.random.default_rng(3).standard_normal((dry.shape[1], count)).T
-    impulse = band_pass(noise * decay[:, None], *_ROOM_BAND)
-    impulse /= np.sqrt(np.sum(impulse**2, axis=0))
-    return (dry + wet * convolve(dry, impulse)).reshape(-1, *sound.shape[1:])
+    room = Reverb(size=max(seconds, 0.001), mix=_ROOM_GAIN * wet, tone=_ROOM_TONE, predelay=0.0)
+    return reverb(dry, room, wrap=False, seed="add_room", fast=True).reshape(-1, *sound.shape[1:])
 
 
 __all__ = ["add_room", "band_pass", "sine_tone", "strike_envelope", "swell_envelope"]
