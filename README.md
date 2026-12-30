@@ -84,7 +84,7 @@ Videos made with schu-video-generator are listed in the gallery's [Videos on You
 - **An orchestra for score files**: brass (`trumpet`, `horn`, `low_brass`), woodwinds (`clarinet`, `oboe`, `bassoon`, `alto_sax`, `flute`, `piccolo`, `recorder`, `pan_flute`, `ocarina`, `whistle`), a drawbar `organ`,
   bowed strings (`violins`, `violas`, `cellos`, `double_basses`: sustained, spiccato, tremolo,
   pizzicato), ready-made names for them (`tuba`, `strings`, `solo_cello`, `upright_bass`...), orchestral percussion (`timpani`, `toms`, `taiko`, `bass_drum`, `frame_drum`,
-  `snare_drum`, `cymbal`, `tam_tam`), a drum kit played by the names of its hits (`kit`, `jazz_kit`, `brush_kit`), guitars, harp, harpsichord and plucked strings (`nylon_guitar`, `steel_guitar`, `clean_guitar`, `harp`, `harpsichord`, `pizzicato_strings`), struck bars (`marimba`, `vibraphone`, `xylophone`, `glockenspiel`, `celesta`, `kalimba`, `steel_drums`) and a `choir` on vowels and syllables (`la`, `na`, `mm-ah`...)
+  `snare_drum`, `cymbal`, `tam_tam`), a drum kit played by the names of its hits (`kit`, `jazz_kit`, `brush_kit`), pianos (`grand_piano`, `electric_piano`), guitars, harp, harpsichord and plucked strings (`nylon_guitar`, `steel_guitar`, `clean_guitar`, `harp`, `harpsichord`, `pizzicato_strings`), struck bars (`marimba`, `vibraphone`, `xylophone`, `glockenspiel`, `celesta`, `kalimba`, `steel_drums`) and a `choir` on vowels and syllables (`la`, `na`, `mm-ah`...)
   with a soloist and a whisper, beside the synth drums, basses, plucks, leads and pads; all synthesised, no samples ([every instrument in one
   table](docs/COOKBOOK-MUSIC.md#13-every-instrument-at-a-glance)).
 - **Expressive notes**: dynamics (`[pp]` to `[fff]`), hairpins inside a held note or over a phrase,

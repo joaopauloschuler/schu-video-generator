@@ -871,7 +871,8 @@ a setting. ★: a dynamic mark changes the tone as well as the level; ◡: can s
 | plucks and keys | `pizzicato` | note | octave 4 | `decay`, `tone` | a light plucked line (`pizzicato_strings` is the orchestral one) |
 | plucks and keys | `music_box`, `bell` | note | octave 5 | `decay`, `ring` | lullabies, a bell melody in a lift |
 | plucks and keys | `woodblock` | note | octave 5 | `tone` | a pitched tock, cartoons |
-| plucks and keys | `piano` | note | octave 4 | `decay`, `ring` | soft chords and melodies |
+| plucks and keys | `grand_piano` ★, `electric_piano` ★ (its `kind`) | note | A0–C8, E1–E7 | `ring` (the pedal), `brightness`, `decay` | a real piano: tune, chords and bass; soul, jazz, late evenings |
+| plucks and keys | `piano` | note | octave 4 | `decay`, `ring` | a simple, soft piano-like note for quiet beds |
 | leads | `soft_lead` ◡ | note | octave 5 | `attack`, `vibrato`, `vibrato_speed`, `glide`, `tone` | a mellow synth melody |
 | brass | `trumpet` ★◡ | note | E3–C6 | `attack`, `brightness`, `vibrato`, `mute`, `players` | a solo line, fanfares |
 | brass | `horn` ★◡ | note | B1–F5 | `players: 4`, `attack`, `brightness` | warm held notes, the horn line of film scores |
@@ -903,7 +904,7 @@ Presets, names for one of these with other defaults: `upright_bass`, `electric_b
 `strings`, `slow_strings`, `tremolo_strings`, `solo_violin`, `solo_viola`, `solo_cello`, `contrabass`
 ([CONFIG](CONFIG.md#score-files-vidgen-music-render)).
 
-Not in the table: `touch` (on every ★ instrument, 0 by default, 1 on the kits, `mallets`, `plucked` and woodwinds: how much the old accents `X`,
+Not in the table: `touch` (on every ★ instrument, 0 by default, 1 on the kits, `mallets`, pianos, `plucked` and woodwinds: how much the old accents `X`,
 `o` change the tone) and `glide`, `vibrato_speed`, `vibrato_delay` (on every ◡ instrument).
 The choir's written range is the whole choir's; a part for one kind of voice (`voices:
 sopranos`) is reported only outside E2–C6, so keep it in that voice's own range yourself

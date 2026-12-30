@@ -58,6 +58,7 @@ from vidgen.studio.percussion import (
     timpani_note,
     toms_note,
 )
+from vidgen.studio.piano import PIANO_KINDS, piano_note
 from vidgen.studio.plucked import HARPSICHORD, PLUCKED_KINDS, plucked_note
 from vidgen.studio.strings import STROKES, basses_note, cellos_note, violas_note, violins_note
 from vidgen.studio.theory import note_number
@@ -358,6 +359,11 @@ def _plucked_respond(s: Mapping[str, float], db: float) -> Mapping[str, float]:
     return s if int(s["kind"]) == HARPSICHORD else _blown_respond(s, db, 0.012, 1.0)
 
 
+def _piano_respond(s: Mapping[str, float], db: float) -> Mapping[str, float]:
+    """Struck harder, a grand is a little brighter and an electric piano's tines bark."""
+    return _blown_respond(s, db, 0.015 if PIANO_KINDS[int(s["kind"])] == "grand" else 0.03, 1.0)
+
+
 def _string_respond(s: Mapping[str, float], db: float) -> Mapping[str, float]:
     """More bow: brighter, and a harder bite at the start of the stroke."""
     return _moved(s, brightness=float(np.clip(s["brightness"] + 0.016 * db, 0.0, 1.0)), accent=float(np.clip(s["accent"] + 0.07 * db, 0.0, 2.0)))
@@ -519,8 +525,18 @@ INSTRUMENTS: dict[str, Instrument] = {
                _settings(tone=(3000.0, 800.0, 6000.0, _TONE)), _woodblock_note, "plucks and keys"),
         _voice("bell", "a soft glockenspiel-like bell", 0.22, 5,
                _settings(decay=(0.5, 0.1, 3.0, _DECAY), tone=(3000.0, 1000.0, 6000.0, _TONE), ring=(1.6, 0.0, 6.0, _RING)), _bell_note, "plucks and keys"),
-        _voice("piano", "a soft piano-like note with slightly stretched harmonics", 0.26, 4,
+        _voice("piano", "a soft, simple piano-like synth note with slightly stretched harmonics, for a gentle bed; for a real piano take `grand_piano`", 0.26, 4,
                _settings(decay=(0.7, 0.1, 3.0, _DECAY), tone=(2400.0, 800.0, 6000.0, _TONE), ring=(2.2, 0.0, 6.0, _RING)), _piano_note, "plucks and keys"),
+        replace(_orchestral("grand_piano", "a concert grand: melody, chords and bass together, clear and warm; each note stops when its key is let go unless `ring` holds the "
+                            "pedal; `kind: electric` (or `electric_piano`) is the electric one", 0.42, 4, "A0", "C8",
+                            _settings(
+                                kind=(0.0, 0.0, float(len(PIANO_KINDS) - 1), "grand: a concert grand; electric: an electric piano, round and bell-like (soul, jazz, night)", PIANO_KINDS),
+                                brightness=(0.5, 0.0, 1.0, "how hard the hammer is: 0.2 felt (intimate, veiled), 0.5 natural, 0.8 bright (the level stays)"),
+                                decay=(1.0, 0.2, 3.0, "how long the strings ring, times their natural time (low strings ring longer)"),
+                                ring=(0.25, 0.05, 8.0, "seconds a note sounds on after its held steps: 0.25 the damper falls as the key is let go, 1-4 the pedal is down (lower it "
+                                      "where chords change fast)"),
+                                touch=(1.0, *_TOUCH[1:]),
+                            ), piano_note, "plucks and keys", _piano_respond), takes=4),
         replace(_orchestral("plucked", "plucked strings: `kind` picks " + ", ".join(k.replace("_", " ") for k in PLUCKED_KINDS) + ", each also an instrument by its own name with "
                             "the range and settings that suit it; `strum` rolls the notes of a chord", 0.42, 4, "C1", "G7",
                             _settings(
@@ -775,6 +791,8 @@ PRESETS: dict[str, Instrument] = {
         _preset("solo_viola", "violas", "a solo viola: darker and warmer than the violin", players=1.0, vibrato=18.0),
         _preset("solo_cello", "cellos", "a solo cello: warm, deep and singing", players=1.0, vibrato=18.0),
         _preset("contrabass", "double_basses", "a solo double bass, bowed: dark, low, held (`upright_bass` is the plucked one)", players=1.0),
+        _preset("electric_piano", "grand_piano", "an electric piano (Rhodes-like): mellow and bell-like, barking when loud; soul, jazz, late evenings", 4, ("E1", "E7"),
+                kind="electric", ring=0.12),
         _preset("nylon_guitar", "plucked", "a classical guitar with nylon strings: soft, warm, intimate; picked patterns, slow chords with `strum`", 3, ("E2", "B5"),
                 kind="nylon_guitar", ring=1.5),
         _preset("steel_guitar", "plucked", "an acoustic guitar with steel strings: clear and silvery (folk, country, the open road)", 3, ("E2", "D6"), kind="steel_guitar",
@@ -802,7 +820,7 @@ INSTRUMENTS.update(PRESETS)
 #: General MIDI programs, counted from 0, and the instrument that plays each, or comes nearest to it: only for the error
 #: that names it (:func:`find_instrument`).
 GENERAL_MIDI: dict[int, str] = {
-    0: "piano", 6: "harpsichord", 8: "celesta", 9: "glockenspiel", 10: "music_box", 11: "vibraphone", 12: "marimba", 13: "xylophone", 16: "organ", 19: "organ",
+    0: "grand_piano", 1: "grand_piano", 2: "electric_piano", 3: "grand_piano", 4: "electric_piano", 5: "electric_piano", 6: "harpsichord", 8: "celesta", 9: "glockenspiel", 10: "music_box", 11: "vibraphone", 12: "marimba", 13: "xylophone", 16: "organ", 19: "organ",
     24: "nylon_guitar", 25: "steel_guitar", 26: "clean_guitar", 27: "clean_guitar", 28: "clean_guitar",
     32: "upright_bass", 33: "electric_bass", 38: "synth_bass", 40: "solo_violin", 41: "solo_viola",
     42: "solo_cello", 43: "contrabass", 44: "tremolo_strings", 45: "pizzicato_strings", 46: "harp", 47: "timpani", 48: "strings", 49: "slow_strings", 52: "choir",

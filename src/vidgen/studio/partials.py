@@ -2,7 +2,7 @@
 stroke, given at some keys of the instrument and interpolated between them.
 
 The table is data (:class:`NoteTable`); :func:`table_note` plays it. The struck bars
-(:mod:`vidgen.studio.mallets`) and the plucked strings (:mod:`vidgen.studio.plucked`) are such tables; any sound that is
+(:mod:`vidgen.studio.mallets`), the plucked strings (:mod:`vidgen.studio.plucked`) and the pianos (:mod:`vidgen.studio.piano`) are such tables; any sound that is
 struck or plucked and then left to ring can be one, played by :func:`rung_note`.
 Two rows of the same ratio, a short and a long one, make a partial that dies in two stages (a piano's)."""
 
@@ -17,7 +17,7 @@ import numpy as np
 
 from vidgen.sfx import RATE, loudness
 from vidgen.studio.additive import HIGHEST_PARTIAL, harmonic_count, raised_cosine, seeded
-from vidgen.studio.percussion import _cut, _dying, noise_bands
+from vidgen.studio.percussion import _DAMP, _cut, _dying, noise_bands
 
 #: Partials fade out over this many Hz under :data:`~vidgen.studio.additive.HIGHEST_PARTIAL`, so a line that climbs loses them one by one, not with a step.
 _FADE_HZ = 3000.0
@@ -130,11 +130,13 @@ def table_note(freq: float, partials: Sequence[Part], noise: Sequence[Part], ris
     return out * raised_cosine(len(out), max(int(rise * RATE), 1))
 
 
-def rung_note(table: NoteTable, freq: float, n: int, seed: str, tilt: float = 0.0, softer: float = 1.0, decay: float = 1.0) -> np.ndarray:
+def rung_note(table: NoteTable, freq: float, n: int, seed: str, tilt: float = 0.0, softer: float = 1.0, decay: float = 1.0,
+              damp: float = _DAMP) -> np.ndarray:
     """One stroke of an instrument made of ``table`` at ``freq`` Hz, ringing for ``n`` samples and then damped: mono, every
     pitch as loud. ``tilt``, ``decay``: as :func:`table_note`; ``softer``: how many times longer than usual the stroke takes;
-    ``seed``: the instrument, the note and which stroke (each differs a little from the others)."""
-    return _cut(_rung(table, freq, 2.0 ** max(math.floor(math.log2(n / RATE)) + 1, 0), seed, tilt, softer, decay), n)
+    ``seed``: the instrument, the note and which stroke (each differs a little from the others); ``damp``: the last seconds of
+    ``n``, over which it is damped."""
+    return _cut(_rung(table, freq, 2.0 ** max(math.floor(math.log2(n / RATE)) + 1, 0), seed, tilt, softer, decay), n, damp)
 
 
 @lru_cache(maxsize=96)

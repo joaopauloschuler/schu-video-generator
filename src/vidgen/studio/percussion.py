@@ -196,13 +196,13 @@ def struck(name: str, freq: float, mallet: float, decay: float, drop: float, edg
     return out
 
 
-def _cut(hit: np.ndarray, n: int) -> np.ndarray:
-    """``hit`` for ``n`` samples: padded with silence, or cut and damped over the last 70 ms."""
+def _cut(hit: np.ndarray, n: int, damp: float = _DAMP) -> np.ndarray:
+    """``hit`` for ``n`` samples: padded with silence, or cut and damped over the last ``damp`` seconds."""
     out = np.zeros((n,) + hit.shape[1:])
     size = min(n, len(hit))
     out[:size] = hit[:size]
     if n < len(hit):
-        fade = min(int(_DAMP * RATE), n)
+        fade = min(int(damp * RATE), n)
         out[n - fade :] *= (1 - raised_cosine(fade, fade)).reshape((fade,) + (1,) * (hit.ndim - 1))
     return out
 
