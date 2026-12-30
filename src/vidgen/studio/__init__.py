@@ -2,8 +2,8 @@
 chords, tracks of step patterns with effects — rendered with schu-video-generator's own synthesizer.
 
 Self-contained: it uses only :mod:`vidgen.music`'s building blocks, :mod:`vidgen.sfx`,
-:mod:`vidgen.loudness` and :mod:`vidgen.errors`, never video, scene or render code, so it can
-become a package of its own.
+:mod:`vidgen.loudness`, :mod:`vidgen.errors` and the readers of the user's files (:mod:`vidgen.fileio`,
+:mod:`vidgen.yamlload`), never the video's config, scene or render code, so it can become a package of its own.
 """
 
 from __future__ import annotations

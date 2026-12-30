@@ -293,13 +293,13 @@ def test_demo_renders_with_its_lift() -> None:
 def test_every_instrument_plays() -> None:
     tracks = {}
     for name, inst in INSTRUMENTS.items():
-        tracks[name] = {"instrument": name, "play": "chords"} if inst.kind == "pad" else {"instrument": name, "steps": "x.x." if inst.kind == "drum" else "1 3 5 *"}
+        steps = " ".join(inst.hits) if inst.hits else "x.x." if inst.kind == "drum" else "1 3 5 *"
+        tracks[name] = {"instrument": name, "play": "chords"} if inst.kind == "pad" else {"instrument": name, "steps": steps}
     score = parse_music_score({"key": "D minor", "tempo": 110, "bars": 1, "progression": "i", "tracks": tracks})
     audio = render_music_score(score)
     assert np.isfinite(audio).all() and np.abs(audio).max() > 0
 
 
-@pytest.mark.slow
 def test_studio_imports_no_video_code() -> None:
     import subprocess
     import sys
@@ -312,11 +312,9 @@ def test_studio_imports_no_video_code() -> None:
     )
     loaded = subprocess.run([sys.executable, "-c", code], check=True, capture_output=True, text=True).stdout.split()
     assert "manim" not in loaded and "vidgen.studio.check" in loaded and "vidgen.studio.templates" in loaded
-    # an allow-list (Step 191): the building blocks it imports (music, sfx, loudness, errors) and
-    # what those import (music reads cue settings from config; config its language rules and, since
-    # Step 209, the DOI / ISBN / URL checks of vidgen.references, which imports only the standard library)
-    allowed = {"vidgen", "vidgen.music", "vidgen.sfx", "vidgen.loudness", "vidgen.errors", "vidgen.config", "vidgen.languages",
-               "vidgen.references", "vidgen.textnorm", "vidgen.voicesounds", "vidgen.word_anchors"}
+    # the sound building blocks, and the two readers of the user's files that a score file needs:
+    # fileio and yamlload import only the standard library, PyYAML and vidgen.errors
+    allowed = {"vidgen", "vidgen.music", "vidgen.sfx", "vidgen.loudness", "vidgen.errors", "vidgen.fileio", "vidgen.yamlload"}
     assert sorted(m for m in loaded if m.startswith("vidgen") and not m.startswith("vidgen.studio") and m not in allowed) == []
 
 

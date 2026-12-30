@@ -39,7 +39,6 @@ from typing import TYPE_CHECKING, Any
 
 import numpy as np
 
-from vidgen.config import SOUND_NAME_PATTERN
 from vidgen.errors import VidgenError
 
 if TYPE_CHECKING:
@@ -64,8 +63,6 @@ PITCH_RANGE = (-24.0, 24.0)
 PROJECT_SFX_DIR = Path("assets") / "sfx"
 #: Suffixes of project sounds, in the order a name's file is picked when several exist.
 SFX_SUFFIXES = (".wav", ".flac", ".ogg", ".mp3")
-#: A sound name: letters, digits, ``_`` and ``-``.
-SOUND_NAME = re.compile(SOUND_NAME_PATTERN)
 #: With ``sfx: {auto: true}``: ``(sound, gain dB, params)`` played when a built-in beat action
 #: of that name starts animating (not in beats that have their own ``sfx`` actions).
 AUTO_ACTION_SFX: dict[str, tuple[str, float, dict[str, float]]] = {
@@ -1182,12 +1179,14 @@ def project_sounds(root: Path | None) -> dict[str, Path]:
     folder = None if root is None else root / PROJECT_SFX_DIR
     if folder is None or not folder.is_dir():
         return {}
+    from vidgen.config import SOUND_NAME_PATTERN  # here: the Synthesizer imports this module without the video's config
+
     found: dict[str, Path] = {}
     for suffix in SFX_SUFFIXES:
         for path in sorted(folder.iterdir()):
             if path.suffix.lower() != suffix or not path.is_file():
                 continue
-            if not SOUND_NAME.match(path.stem):
+            if not re.match(SOUND_NAME_PATTERN, path.stem):
                 log.warning("%s: not a valid sound name (letters, digits, _ and -); skipped", path.name)
                 continue
             found.setdefault(path.stem, path)
