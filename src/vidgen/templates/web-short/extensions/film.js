@@ -6,7 +6,7 @@ const top = track([[cues.jump, 45], [(cues.jump + cues.land) / 2, 30, "out"], [c
 
 export function frame(t, ctx) {
   const g = ctx.canvas.getContext("2d"), w = ctx.width / 100, h = ctx.height / 100;  // 1 % of the page: right at every size
-  const open = ctx.voice.level(t);          // 0 to 1, how loud the voices are; the times of the lines are in ctx.beats
+  const open = ctx.voice.level(t);          // 0 to 1, how loud the voices are (one of them: level(t, "teller")); the times of the lines are in ctx.beats
   g.clearRect(0, 0, ctx.width, ctx.height);
   g.fillStyle = "#888";
   g.fillRect(35 * w, top(t) * h, 30 * w, 8 * h);
