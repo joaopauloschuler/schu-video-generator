@@ -22,25 +22,25 @@ function run(f,dt) {
   return { ...ship.report, ...systems };
 }
 
-test('only surplus solar heat charges, hold reserves it, and the device takes just the deficit', () => {
+test('surplus solar and equipment heat charge, hold reserves it, and the device takes just the deficit', () => {
   const f = createFlight(craft,{ field:0,holdHeat:true });
   const snapshot = JSON.stringify(f);
   const r = inspectFlight(f);
-  near(r.thermalBattery.chargeKW,r.solar.heatKW);
+  near(r.thermalBattery.chargeKW,r.solar.heatKW+.8);
   near(charge(f),0);
   assert.equal(JSON.stringify(f),snapshot);
   stepFlight(f);
-  near(charge(f),r.solar.heatKW*.9*STEP/3600);
+  near(charge(f),r.thermalBattery.chargeKW*.9*STEP/3600);
   run(f,10);
   const stored = charge(f);
   stepFlight(f,{field:1,sun:{eclipse:true}});
-  near(f.readings.contra.heatDrawKW,f.readings.recovery.hullDrawKW);
+  near(f.readings.contra.heatDrawKW,.8+f.readings.recovery.hullDrawKW);
   near(charge(f),stored);
   stepFlight(f,{holdHeat:false,field:.4,sun:{eclipse:false}});
   const { contra,thermalBattery:b,solar,recovery } = f.readings;
   near(contra.heatDrawKW,.4*contra.intakeKW);
   near(solar.drawKW,solar.heatKW);
-  near(b.dischargeKW,contra.heatDrawKW-solar.drawKW-recovery.hullDrawKW);
+  near(b.dischargeKW,contra.heatDrawKW-solar.drawKW-recovery.hullDrawKW-recovery.drawKW);
   near(b.chargeKW,0);
   near(charge(f),stored-b.dischargeKW*STEP/3600);
   near(b.enduranceS,charge(f)*3600/b.dischargeKW);
@@ -48,7 +48,24 @@ test('only surplus solar heat charges, hold reserves it, and the device takes ju
   assert.ok(charge(f)>b.storedKWh);
 });
 
-test('automatic hover uses the reserve only for lift missing from the air and sunlight', () => {
+test('solar storage losses reach the hull once while rejected sunlight stays outside', () => {
+  const f = createFlight(craft,{field:0});
+  f.health[craft.parts.at(-1).id] = .05;
+  const preview = inspectFlight(f);
+  stepFlight(f);
+  const {solar,thermalBattery:b,recovery:r,heatKW} = f.readings;
+  near(b.chargeKW,7.5);
+  near(solar.chargeLossKW,(7.5-.8)*.1);
+  near(solar.heatKW,solar.storedKW+solar.chargeLossKW+solar.unusedKW);
+  assert.ok(solar.unusedKW>0);
+  near(heatKW,1-r.equipmentStoredKW+solar.chargeLossKW);
+  near(heatKW,preview.heatKW);
+  near(f.heat,heatKW*STEP/(.5*preview.dryMassKg));
+  stepFlight(f,{field:1,sun:{eclipse:true}});
+  near(f.readings.recovery.hullDrawKW,150*heatKW*STEP/(.5*preview.dryMassKg));
+});
+
+test('automatic hover uses the reserve only for lift missing from air, sunlight and equipment', () => {
   const f = createFlight(craft,{environment:'air',field:0,position:[0,30000,0]});
   run(f,5);
   const stored = charge(f);
@@ -56,7 +73,7 @@ test('automatic hover uses the reserve only for lift missing from the air and su
   const { contra,thermalBattery,solar } = f.readings;
   near(contra.relief,1);
   assert.ok(contra.ambientKW>0 && solar.drawKW>0 && thermalBattery.dischargeKW>0);
-  near(contra.heatDrawKW,contra.ambientKW+solar.drawKW+thermalBattery.dischargeKW);
+  near(contra.heatDrawKW,contra.ambientKW+solar.drawKW+.8+thermalBattery.dischargeKW);
   near(charge(f),stored-thermalBattery.dischargeKW*STEP/3600);
   f.position[1]=1;
   stepFlight(f);
@@ -96,12 +113,13 @@ test('a long step spends the last joule once and neither air nor hull heat charg
   assert.equal(charge(f),0);
   assert.equal(run(f,2).outputKW,0);
   assert.throws(()=>run(f,-1),/duration/);
-  const hot = createFlight(battery(add(add(core,'reactor',[0,1,0]),'solar',[0,0,1])),
+  const hot = createFlight(battery(add(core,'solar',[0,0,1])),
     {environment:'air',position:[0,1,0],field:.5});
   hot.heat=.75;
   stepFlight(hot);
   assert.equal(hot.readings.contra.wasteKW,0);
-  assert.ok(hot.readings.recovery.hullDrawKW>0 && hot.readings.heatKW>150);
+  near(hot.readings.recovery.hullDrawKW,75-.8);
+  near(hot.readings.heatKW,.2);
   near(charge(hot),0);
 });
 
@@ -114,7 +132,8 @@ test('a destroyed or empty battery cannot contribute its transfer rating to anot
   near(inspectFlight(f).thermalBattery.dischargeKW,150*.25*f.health[id]);
   impact(f,id,20);
   stepFlight(f);
-  near(f.readings.contra.liftN,0);
+  near(f.readings.thermalBattery.dischargeKW,0);
+  near(f.readings.contra.heatDrawKW,.8);
   near(charge(f),0);
 });
 
@@ -122,13 +141,13 @@ test('solar and reactor heat supply the device first, then charge the battery wi
   const f = createFlight(add(craft,'thermalReactor',[0,0,1]));
   stepFlight(f);
   const {thermalBattery:b,solar,thermalReactor:t,contra,heatKW} = f.readings;
-  near(contra.heatDrawKW,solar.drawKW+t.drawKW);
+  near(contra.heatDrawKW,.8+solar.drawKW+t.drawKW);
   near(t.storedKW,.9*(t.heatKW-t.drawKW));
-  near(heatKW,stats(f.blueprint.parts[0]).heatKW+t.unusedKW);
+  near(heatKW,stats(f.blueprint.parts[0]).heatKW-.8+t.unusedKW);
   near(b.storedKWh,t.storedKW*STEP/3600);
   near(b.dischargeKW,0);
   stepFlight(f,{field:0,thermalReactor:{level:.4}});
-  near(f.readings.thermalBattery.chargeKW,60+solar.heatKW);
+  near(f.readings.thermalBattery.chargeKW,60+solar.heatKW+.8);
   near(f.readings.solar.storedKW,.9*solar.heatKW);
   near(f.readings.thermalReactor.unusedKW,6);
 });
@@ -144,7 +163,7 @@ test('stored heat lifts through the centre of mass in eclipse, follows local gra
     assert.deepEqual(f.omega,[0,0,0]);
     if (environment==='air') {
       near(r.gravity,G/4);
-      near(f.readings.liftN,245*150/16);
+      near(f.readings.liftN,245*(150/4+.8)/4);
       near(f.velocity[1],STEP*(f.readings.liftN/r.massKg-G/4));
     } else {
       const dv = STEP*f.readings.liftN/r.massKg;

@@ -157,14 +157,16 @@ function readings(f,report) {
 
 function recoveryControls(f,report,locked) {
   const panel = el('recoveryControls');
-  panel.hidden = el('recoveryReadout').hidden = !report.contra || !!f.ion;
+  panel.hidden = el('recoveryReadout').hidden = !report.contra;
   if (panel.hidden) return;
   const r = report.heatReadings;
-  const {engineRecoveredKW,engineDrawKW,engineStoredKW,reentryRecoveredKW,hullDrawKW} = report.recovery;
+  const {engineRecoveredKW,engineDrawKW,engineStoredKW,reentryRecoveredKW,
+    equipmentRecoveredKW,equipmentDrawKW,equipmentStoredKW,hullDrawKW} = report.recovery;
   const summary = [
     engineRecoveredKW && 'Engine '+kW(engineRecoveredKW),
     reentryRecoveredKW && 'Reentry '+kW(reentryRecoveredKW),
-    hullDrawKW && 'Hull draw '+kW(hullDrawKW),
+    equipmentRecoveredKW && 'Equipment '+kW(equipmentRecoveredKW),
+    hullDrawKW && 'Hull '+kW(hullDrawKW),
   ].filter(Boolean);
   el('recoveryReadout').hidden = !f.bypassRecovery && !summary.length;
   write('recoveryReadout',f.bypassRecovery ? 'Recovery bypassed' : summary.join(' · '));
@@ -175,6 +177,9 @@ function recoveryControls(f,report,locked) {
   write('recoveryDraw',kW(engineDrawKW,2));
   el('recoveryStoredLabel').hidden = el('recoveryStored').hidden = !report.thermalBattery;
   write('recoveryStored',kW(engineStoredKW,2));
+  write('equipmentDraw',kW(equipmentDrawKW,2));
+  el('equipmentStoredLabel').hidden = el('equipmentStored').hidden = !report.thermalBattery;
+  write('equipmentStored',kW(equipmentStoredKW,2));
   write('hullHeat',r ? kW(r.heatKW,2) : '—');
   write('hullDraw',kW(hullDrawKW,2));
   write('hullCooling',r ? kW(r.coolingKW,2) : '—');
@@ -182,8 +187,8 @@ function recoveryControls(f,report,locked) {
   write('bypassRecovery',f.bypassRecovery ? 'Resume recovery' : 'Bypass recovery');
   write('recoveryHint',!report.contra.intakeKW ? 'Offline · Repair the device.' :
     f.bypassRecovery ? 'Resume recovery to collect heat and cool the hull.' :
-    !f.field ? 'Raise Field to draw heat from the hull.' :
-    'Total cooling includes hull draw and radiators.');
+    !f.field && !f.ion ? 'Raise Field to draw heat from the hull.' :
+    'Equipment includes RCS, fission and powered blocks. Cooling includes hull draw and radiators.');
 }
 
 function batteryControls(f,{thermalBattery:battery,contra},locked) {

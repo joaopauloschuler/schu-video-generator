@@ -37,7 +37,7 @@ test('vertical burns use one systems step, retain the grid origin and survive a 
   close(fuel(copy.flight),fuel(f));
 });
 
-test('loaned Cirrus crosses the basin and hovers on vent heat alone',()=>{
+test('loaned Cirrus crosses the basin and hovers over the vent without thrust',()=>{
   const v=createVoyage(),c=launchPose(true),ascent=flight(c);
   const initial=fuel(v.flight);
   c.field=1;
@@ -63,7 +63,8 @@ test('loaned Cirrus crosses the basin and hovers on vent heat alone',()=>{
   assert.ok(c.vy>0 && c.readings.contra.relief>1);
   Object.assign(c,{y:ORBIT});
   stepAscent(v.flight,ascent);
-  assert.equal(c.readings.contra.heatDrawKW,0);
+  close(c.readings.contra.ambientKW,0);
+  close(c.readings.contra.heatDrawKW,c.readings.recovery.equipmentDrawKW);
 });
 
 test('loaned Cirrus cuts thrust at orbital insertion and can start down again',()=>{

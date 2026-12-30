@@ -5,7 +5,6 @@ import { contraPerformance } from './yard-contra.mjs';
 export const TRIP_HEAT = .9, RESTART_HEAT = .5;
 export const STORAGE_EFFICIENCY = .9;
 export const RECOVERY_FRACTION = .8;
-export const conventionalEngine = b => b.thrustN > 0 && b.part.type!=='ion';
 export const hullCapacityKJ = report => Math.max(50,report.dryMassKg * .5);
 export const batteryEnduranceS = ({storedKWh,dischargeKW}) => dischargeKW ? storedKWh*3600/dischargeKW : null;
 
@@ -68,32 +67,37 @@ function storageLimits(cells,state,dt) {
 }
 
 /** Preview one heat budget without spending any flight inventory. */
-export function allocateHeat(report,thermal,state,dt=STEP,engineKW=0,reentryKW=0) {
+export function allocateHeat(report,thermal,state,dt=STEP,engineKW=0,reentryKW=0,equipmentKW=thermal.passiveKW ?? 0) {
   const { solar,thermalReactor } = report;
   const { intake,cells,generationKW } = thermal;
   const bank = cells && storageLimits(cells,state,dt);
   const wasteKW = engineKW + reentryKW;
-  // Field only regulates conversion, so a gliding ship can still bank reentry heat.
-  const recovered = intake && {
-    heatKW:state.bypassRecovery ? 0 : Math.min(intake.intakeKW,RECOVERY_FRACTION*wasteKW),
-    storedKW:0,
-  };
+  // Main engines and reentry share first claim on the collectors. Field
+  // regulates conversion, so surplus can still charge a bank with Field off.
+  let spareKW = state.bypassRecovery ? 0 : intake?.intakeKW ?? 0;
+  function collect(kw) {
+    const heatKW = Math.min(spareKW,RECOVERY_FRACTION*kw);
+    spareKW -= heatKW;
+    return { heatKW,storedKW:0 };
+  }
+  const recovered = intake && collect(wasteKW);
+  const equipment = intake && collect(equipmentKW);
   // Taper transfer towards a cold hull. Draw only stored heat from the
   // start of the interval so new waste cannot be recovered twice.
-  const heat = state.bypassRecovery ? 0 : state.heat ?? 0;
+  const heat = state.heat ?? 0;
   const hull = intake && {
-    heatKW:Math.min(intake.intakeKW-recovered.heatKW,heat*intake.intakeKW,heat*hullCapacityKJ(report)/dt),
+    heatKW:Math.min(spareKW,heat*intake.intakeKW,heat*hullCapacityKJ(report)/dt),
   };
   if (intake) {
     report.contra = contraPerformance({
-      ...intake, recoveredKW:recovered.heatKW + hull.heatKW,
+      ...intake, recoveredKW:recovered.heatKW + equipment.heatKW + hull.heatKW,
       externalKW:(solar?.heatKW ?? 0) + (thermalReactor?.heatKW ?? 0),
       reserveKW:bank?.outputLimitKW, reserveRatingKW:bank?.ratingKW,
     });
     report.outputKW = generationKW + report.contra.outputKW;
   }
   let remaining = report.contra?.externalDrawKW ?? 0;
-  for (const source of [recovered,hull,solar,thermalReactor]) {
+  for (const source of [recovered,equipment,hull,solar,thermalReactor]) {
     if (!source) continue;
     source.drawKW = Math.min(remaining,source.heatKW);
     source.unusedKW = source.heatKW - source.drawKW;
@@ -105,7 +109,7 @@ export function allocateHeat(report,thermal,state,dt=STEP,engineKW=0,reentryKW=0
   const exchanger = bank && recovered && {
     unusedKW:recovered.heatKW * engineShare / RECOVERY_FRACTION * (1-RECOVERY_FRACTION),
   };
-  if (bank) chargeBattery(report,bank,[recovered,exchanger,thermalReactor,solar]);
+  if (bank) chargeBattery(report,bank,[recovered,exchanger,equipment,thermalReactor,solar]);
   if (recovered) {
     const exchangerStoredKW = exchanger?.storedKW ?? 0;
     const engineDrawKW = recovered.drawKW * engineShare;
@@ -113,7 +117,10 @@ export function allocateHeat(report,thermal,state,dt=STEP,engineKW=0,reentryKW=0
     report.recovery = {
       engineKW, reentryKW, engineDrawKW, engineStoredKW, engineRecoveredKW:engineDrawKW+engineStoredKW,
       reentryRecoveredKW:wasteKW ? (recovered.drawKW+recovered.storedKW)*reentryKW/wasteKW : 0,
-      drawKW:recovered.drawKW, storedKW:recovered.storedKW+exchangerStoredKW, hullDrawKW:hull.drawKW,
+      equipmentKW, equipmentDrawKW:equipment.drawKW, equipmentStoredKW:equipment.storedKW,
+      equipmentRecoveredKW:equipment.drawKW+equipment.storedKW,
+      drawKW:recovered.drawKW+equipment.drawKW, storedKW:recovered.storedKW+exchangerStoredKW+equipment.storedKW,
+      hullDrawKW:hull.drawKW,
     };
   }
   thermal.dt = dt;
@@ -128,12 +135,15 @@ function chargeBattery(report,bank,sources) {
   bank.dischargeKW = Math.min(bank.outputLimitKW,demandKW);
   bank.enduranceS = batteryEnduranceS(bank);
   bank.chargeKW = 0;
-  // Capture heat that would warm the hull first. The panels reject their own losses.
+  // Capture heat that would warm the hull first. Panels reject only uncollected sunlight.
   for (const source of sources) {
     if (!source) continue;
     const input = demandKW ? 0 : Math.min(source.unusedKW,bank.inputLimitKW-bank.chargeKW);
     source.storedKW = input * STORAGE_EFFICIENCY;
-    source.unusedKW -= source.storedKW;
+    if (source===report.solar) {
+      source.chargeLossKW = input - source.storedKW;
+      source.unusedKW -= input;
+    } else source.unusedKW -= source.storedKW;
     bank.chargeKW += input;
   }
   report.thermalBattery = bank;

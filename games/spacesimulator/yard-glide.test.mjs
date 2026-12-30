@@ -21,7 +21,9 @@ for (const key of ['albatross','dragonfly','condor','blackSwan']) {
     assert.equal(f.field,0);
     const report = inspectFlight(f);
     assert.equal(report.outputKW + report.contra.liftN,0);
-    assert.deepEqual([...report.errors,...report.warnings],[]);
+    const warnings = key==='blackSwan' ? ['Solar charging warms the hull. Stow panels if heat rises.'] : [];
+    assert.deepEqual(report.errors,[]);
+    assert.deepEqual(report.warnings,warnings);
     assert.ok(f.batteryKWh < report.batteryKWh);
     stepFlight(f,{field:1});
     assert.ok(f.position[1] > depth && f.velocity[1] > 0);
@@ -41,7 +43,7 @@ for (const key of ['albatross','dragonfly','condor','blackSwan']) {
     assert.equal(contra.outputKW + contra.liftN + thrustN + rcsN,0);
     assert.deepEqual(f.fuelKg,{});
     assert.ok(liftN>0 && dragN>0 && liftN/dragN>18);
-    assert.deepEqual(inspectFlight(f).warnings,[]);
+    assert.deepEqual(inspectFlight(f).warnings,warnings);
     const copy = restoreFlight(JSON.parse(JSON.stringify(f)));
     for (const flight of [f,copy]) fly(flight,1);
     assert.deepEqual(copy,f);
@@ -87,7 +89,8 @@ test('Black Swan stores spare heat, discharges in eclipse and loses lift with co
   fly(copy,.5,{sun:{eclipse:false,mode:'stowed'}});
   assert.equal(copy.readings.solar.projectedM2,0);
   assert.equal(copy.readings.thermalBattery.storedKWh,0);
-  assert.ok(copy.velocity[1]<0 && copy.readings.contra.relief<.001);
+  assert.ok(copy.velocity[1]<0 && copy.readings.contra.relief<.01);
+  assert.ok(Math.abs(copy.readings.contra.heatDrawKW-.25*.8)<1e-8);
   stepFlight(copy,{sun:{mode:'fixed'}});
   const fixed = copy.readings.solar.heatKW;
   assert.ok(fixed>0);

@@ -1,6 +1,6 @@
 import { Vector3 } from '../../src/vidgen/data/three/three.core.js';
 import { damage } from './yard-service.mjs';
-import { allocateHeat, conventionalEngine, hullCapacityKJ, transferHeat, tripReactor } from './yard-thermal.mjs';
+import { allocateHeat, hullCapacityKJ, transferHeat, tripReactor } from './yard-thermal.mjs';
 
 export const PRIORITIES = ['balanced', 'drive', 'cooling', 'systems'];
 const clamp = value => Math.max(0, Math.min(1, value));
@@ -10,7 +10,7 @@ const reentryToHullKW = (report,air) => (air?.heatKW ?? 0) - (report.recovery?.r
 // proportionally or protect the chosen bus before sharing the balance.
 function distribute(f, ship, demand, dt) {
   const { batteryKWh, outputKW } = ship.report;
-  const capacity = outputKW + Math.min(4 * batteryKWh, f.batteryKWh * 3600 / dt);
+  const capacity = outputKW + Math.min(4 * batteryKWh, (f.batteryKWh ?? batteryKWh) * 3600 / dt);
   let available = capacity;
   const allocation = {};
   function supply(keys) {
@@ -21,7 +21,7 @@ function distribute(f, ship, demand, dt) {
   }
   supply(['control']);
   supply(['rcs']);
-  if (f.priority !== 'balanced') supply([f.priority]);
+  if (f.priority && f.priority !== 'balanced') supply([f.priority]);
   supply(['drive','cooling','systems'].filter(key => key !== f.priority));
   const powerKW = capacity - available;
   return { allocation, powerKW };
@@ -35,57 +35,45 @@ function drawFuel(ship, fuelKg, consumed) {
   }
 }
 
-/** RCS commands specify direction and duty. Braking uses the shortest opposing burn. */
-export function runSystems(f, ship, controls, direction, velocity, dt, air) {
-  const { drives, report, demand, control, usable, thermal } = ship;
+/** Plan delivered power, drive duty and heat on a disposable vehicle without spending inventory. */
+export function planSystems(f, ship, throttle, rcs, dt, air) {
+  const { drives, report, usable, thermal } = ship;
   if (!Number.isFinite(dt) || dt<=0) throw new Error('Invalid systems duration.');
   if (thermal && thermal.dt!==dt) allocateHeat(report,thermal,f,dt);
-  if (controls.brake && report.rcsN) {
-    direction.copy(velocity).multiplyScalar(-report.massKg / (dt * report.rcsN)).clampLength(0, 1);
-  }
-  const throttle = controls.brake || !control ? 0 : clamp(controls.throttle ?? 0);
-  const rcs = control ? direction.length() : 0;
+  const demand = { ...ship.demand, drive:0, rcs:0 };
   const requested = {};
   for (const { b,flow } of drives) {
     requested[b.fuel] = (requested[b.fuel] ?? 0) + flow * dt * (b.rcsN ? rcs : throttle);
   }
-  demand.rcs = 0;
-  demand.drive = 0;
   for (const body of drives) {
     const { b,h } = body;
     const fraction = requested[b.fuel] ? Math.min(1, usable[b.fuel] / requested[b.fuel]) : 1;
     body.duty = fraction * (b.rcsN ? rcs : throttle);
     demand[body.bus] += b.powerKW * h * body.duty;
   }
-  // Lock the power split before the burn. Engine heat cannot start its own drive.
+  // Only independent sources can start a load. Credit its waste after the power split.
   const { allocation, powerKW } = distribute(f, ship, demand, dt);
-  const consumed = {};
-  direction.normalize();
-  let thrustN = 0, rcsN = 0, engineKW = 0;
-  for (const body of drives) {
-    const { b, bus, flow, force, rated } = body;
-    body.duty *= allocation[bus] * allocation.control;
-    const value = rated * body.duty;
-    force.addScaledVector(b.rcsN ? direction : b.forward, value);
-    if (b.rcsN) rcsN += value;
-    else thrustN += value;
-    if (conventionalEngine(b)) engineKW += b.heatKW * body.h * body.duty;
-    consumed[b.fuel] = (consumed[b.fuel] ?? 0) + body.duty * flow * dt;
-  }
-  drawFuel(ship, f.fuelKg, consumed);
-  const reentryKW = air?.heatKW ?? 0;
-  if (thermal?.intake && (engineKW || reentryKW)) allocateHeat(report,thermal,f,dt,engineKW,reentryKW);
-  if (thermal?.cells) transferHeat(f,ship,dt);
-  f.batteryKWh = Math.max(0, Math.min(report.batteryKWh, f.batteryKWh + (report.outputKW - powerKW) * dt / 3600));
-  const recovered = engineKW && report.recovery ? report.recovery.engineRecoveredKW/engineKW : 0;
-  let heatKW = 0, coolingKW = 0, peak = 0, hotId = null;
-  for (const { b,h,bus,duty } of ship.bodies) {
+  for (const body of drives) body.duty *= allocation[body.bus] * allocation.control;
+  let engineKW = 0, equipmentKW = 0, coolingKW = 0;
+  for (const body of ship.bodies) {
+    const { b,h,bus,duty } = body;
     const level = b.thrustN || b.rcsN ? duty ?? 0 : b.powerKW ? allocation[bus] : 1;
+    body.wasteKW = b.heatKW * h * level;
+    if (b.thrustN) engineKW += body.wasteKW;
+    else equipmentKW += body.wasteKW;
+    coolingKW += b.coolingKW * h * level;
+  }
+  const reentryKW = air?.heatKW ?? 0;
+  if (thermal?.intake) allocateHeat(report,thermal,f,dt,engineKW,reentryKW,equipmentKW);
+  const r = report.recovery;
+  const engineFraction = r && engineKW ? r.engineRecoveredKW/engineKW : 0;
+  const equipmentFraction = r && equipmentKW ? r.equipmentRecoveredKW/equipmentKW : 0;
+  let heatKW = report.solar?.chargeLossKW ?? 0, peak = 0, hotId = null;
+  for (const { b,h,wasteKW } of ship.bodies) {
     const surplus = b.thermalKW && report.thermalReactor.capacityKW
       ? report.thermalReactor.unusedKW * b.thermalKW * h / report.thermalReactor.capacityKW : 0;
-    const waste = b.heatKW * h * level * (conventionalEngine(b) ? 1-recovered : 1) + surplus;
+    const waste = wasteKW * (1-(b.thrustN ? engineFraction : equipmentFraction)) + surplus;
     heatKW += waste;
-    coolingKW += b.coolingKW * h * level;
     if (waste > peak) { peak = waste; hotId = b.id; }
   }
   const hullDrawKW = report.recovery?.hullDrawKW ?? 0;
@@ -94,7 +82,33 @@ export function runSystems(f, ship, controls, direction, velocity, dt, air) {
     const availableKW = f.heat*hullCapacityKJ(report)/dt + heatKW + reentryToHullKW(report,air);
     coolingKW = Math.min(coolingKW+hullDrawKW,availableKW);
   }
-  return { powerKW, allocation, heatKW, coolingKW, hotId, thrustN, rcsN };
+  return { powerKW, allocation, heatKW, coolingKW, hotId };
+}
+
+/** RCS commands specify direction and duty. Braking uses the shortest opposing burn. */
+export function runSystems(f, ship, controls, direction, velocity, dt, air) {
+  const { drives, report, control, thermal } = ship;
+  if (controls.brake && report.rcsN) {
+    direction.copy(velocity).multiplyScalar(-report.massKg / (dt * report.rcsN)).clampLength(0, 1);
+  }
+  const throttle = controls.brake || !control ? 0 : clamp(controls.throttle ?? 0);
+  const rcs = control ? direction.length() : 0;
+  const plan = planSystems(f,ship,throttle,rcs,dt,air);
+  const consumed = {};
+  direction.normalize();
+  let thrustN = 0, rcsN = 0;
+  for (const body of drives) {
+    const { b, flow, force, rated } = body;
+    const value = rated * body.duty;
+    force.addScaledVector(b.rcsN ? direction : b.forward, value);
+    if (b.rcsN) rcsN += value;
+    else thrustN += value;
+    consumed[b.fuel] = (consumed[b.fuel] ?? 0) + body.duty * flow * dt;
+  }
+  drawFuel(ship, f.fuelKg, consumed);
+  if (thermal?.cells) transferHeat(f,ship,dt);
+  f.batteryKWh = Math.max(0, Math.min(report.batteryKWh, f.batteryKWh + (report.outputKW - plan.powerKW) * dt / 3600));
+  return { ...plan, thrustN, rcsN };
 }
 
 /** Per-panel lift and parasitic drag using relative wind in the ship frame. */

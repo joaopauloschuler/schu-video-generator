@@ -28,7 +28,7 @@ test('a faint solar input lifts through the mass centre against orbital gravity 
   const bp = edit(device(newBlueprint(),[1,0,0]),{op:'add',type:'solarThermal',at:[0,1,0]});
   const f = createFlight(bp,{gravity:1e-12,sun:{distanceAU:100},quaternion:[1,0,0,0]});
   const {massKg,solar} = inspectFlight(f);
-  const dv = STEP*245*solar.heatKW*f.gravity/(G*massKg);
+  const dv = STEP*245*(solar.heatKW+.8)*f.gravity/(G*massKg);
   stepFlight(f,{assist:false});
   EARTH_DIRECTION.toArray().forEach((g,i) => near(f.velocity[i]/dv,-g));
   assert.deepEqual(f.omega,[0,0,0]);
@@ -37,7 +37,7 @@ test('a faint solar input lifts through the mass centre against orbital gravity 
   f.gravity = 0;
   stepFlight(f);
   assert.deepEqual(f.velocity,velocity);
-  near(f.readings.contra.outputKW,.4*(solar.heatKW+f.readings.recovery.hullDrawKW));
+  near(f.readings.contra.outputKW,.4*(solar.heatKW+.8+f.readings.recovery.hullDrawKW));
   assert.equal(f.readings.contra.relief,0);
   assert.equal(f.readings.liftN,0);
 });
@@ -80,7 +80,7 @@ test('a single collector can lift a stationary inverted capsule and charge a fla
   assert.ok(coast.batteryKWh>0 && coast.heat<.99);
   assert.equal(coast.readings.allocation.control,1);
   assert.ok(coast.readings.liftN>0);
-  near(coast.readings.recovery.hullDrawKW,coast.readings.contra.heatDrawKW);
+  near(coast.readings.recovery.hullDrawKW+.8,coast.readings.contra.heatDrawKW);
 });
 
 test('scaled collectors respond individually to damage and staging', () => {
@@ -136,7 +136,7 @@ test('Cirrus rises, holds altitude, coasts with field off and retains independen
   const orbit = createFlight(bp,{mode:'engineering'});
   stepFlight(orbit,{throttle:1});
   assert.ok(orbit.readings.thrustN>0);
-  near(orbit.readings.contra.heatDrawKW,.8*stats({type:'chemical'}).heatKW);
+  near(orbit.readings.contra.heatDrawKW,.8*(stats({type:'chemical'}).heatKW+2+.4));
   stepFlight(orbit,{throttle:1,bypassRecovery:true});
   assert.ok(orbit.readings.thrustN>0);
   assert.equal(orbit.readings.contra.heatDrawKW,0);

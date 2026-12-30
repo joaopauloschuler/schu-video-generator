@@ -22,7 +22,14 @@ for (const [key,count] of Object.entries(designs)) {
     const r = inspectFlight(f);
     assert.equal(r.thrustN + r.rcsN + r.fuelKg, 0);
     assert.equal(r.com[0], 0);
-    assert.ok(r.canLaunch && r.cost < r.budget && r.powerKW < r.outputKW && r.heatKW < r.coolingKW);
+    assert.ok(r.canLaunch && r.cost < r.budget && r.powerKW < r.outputKW);
+    if (key==='blackSwan') {
+      assert.ok(r.heatKW > r.coolingKW && r.heatKW-r.solar.chargeLossKW < r.coolingKW);
+      f.thermalKWh[bp.parts.find(p=>p.type==='swanKeel').id] = r.thermalBattery.capacityKWh;
+      const full = inspectFlight(f);
+      assert.ok(full.heatKW < full.coolingKW);
+      assert.deepEqual(full.warnings,[]);
+    } else assert.ok(r.heatKW < r.coolingKW);
     assert.ok(r.contra.relief > 1.35 && r.liftM2 > 0);
     assert.equal(restoreFlight(JSON.parse(JSON.stringify(f))).field, 1);
     f.health[collectors[0].id] = 0;

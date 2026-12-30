@@ -38,7 +38,7 @@ test('off-centre device in eclipse lifts an asymmetric payload through the mass 
   const r = inspectFlight(f);
   assert.ok(r.heatKW<r.coolingKW && r.contra.liftN>0 && r.com[0]>2);
   near(r.solar.heatKW,0);
-  near(r.thermalReactor.drawKW,rating);
+  near(r.thermalReactor.drawKW,rating-.8);
   near(r.outputKW,.4*rating);
   f.batteryKWh=0;
   stepFlight(f,{assist:false});
@@ -49,7 +49,7 @@ test('off-centre device in eclipse lifts an asymmetric payload through the mass 
   assert.deepEqual(f.quaternion,[1,0,0,0]);
   const deep = createFlight(add(ship,'dock',[0,0,-1]),{mode:'engineering',gravity:0});
   stepFlight(deep,{thermalReactor:{level:.25}});
-  near(deep.readings.contra.outputKW,.4*.25*rating);
+  near(deep.readings.contra.outputKW,.4*(.25*rating+.8));
   near(deep.readings.liftN,0);
 });
 
@@ -58,7 +58,7 @@ test('at high altitude reactor heat stays constant while lift follows local grav
   const options = {environment:'air',position:[0,6371000,0]};
   const report = analyze(bp,options);
   near(report.gravity,G/4);
-  near(report.thermalReactor.drawKW,rating);
+  near(report.thermalReactor.drawKW,rating-.8);
   const f = createFlight(bp,options);
   stepFlight(f);
   near(f.readings.liftN,rating*245/4);
@@ -74,16 +74,16 @@ test('air, solar and reactor heat share healthy intake in order, without recycli
   const { solar,contra:c,thermalReactor:t,heatKW } = inspectFlight(f);
   assert.ok(c.ambientKW>0 && solar.drawKW>0 && t.drawKW>0 && t.unusedKW>0);
   near(c.heatDrawKW,c.intakeKW);
-  near(c.heatDrawKW,c.ambientKW+solar.drawKW+t.drawKW);
+  near(c.heatDrawKW,.8+c.ambientKW+solar.drawKW+t.drawKW);
   near(solar.drawKW,solar.heatKW);
   near(t.drawKW+t.unusedKW,rating);
   stepFlight(f);
   near(f.readings.heatKW,heatKW);
-  near(heatKW,stats(core.parts[0]).heatKW+t.unusedKW);
+  near(heatKW,stats(core.parts[0]).heatKW-.8+t.unusedKW);
   stepFlight(f,{field:.1});
   near(f.readings.thermalReactor.unusedKW,rating);
   near(f.readings.solar.unusedKW,solar.heatKW);
-  near(f.readings.contra.externalDrawKW,f.readings.recovery.hullDrawKW);
+  near(f.readings.contra.externalDrawKW,f.readings.recovery.hullDrawKW+.8);
   impact(f,core.parts[1].id,20);
   stepFlight(f,{field:1});
   near(f.readings.contra.outputKW,0);
@@ -96,14 +96,14 @@ test('emergency shutdown immediately cuts heat, leaves solar available and block
   command(f,'scram');
   assert.equal(f.thermalReactor.status,'scram');
   near(f.readings.thermalReactor.heatKW,0);
-  near(f.readings.contra.heatDrawKW,f.readings.solar.heatKW+f.readings.recovery.hullDrawKW);
+  near(f.readings.contra.heatDrawKW,f.readings.solar.heatKW+f.readings.recovery.hullDrawKW+.8);
   stepFlight(f,{thermalReactor:{level:.3},sun:{eclipse:true}});
   command(f,'restart');
-  near(f.readings.contra.heatDrawKW,f.readings.recovery.hullDrawKW);
+  near(f.readings.contra.heatDrawKW,f.readings.recovery.hullDrawKW+.8);
   near(f.readings.thermalReactor.heatKW,0);
   f.heat=RESTART_HEAT;
   command(f,'restart');
-  near(f.readings.contra.heatDrawKW,.3*rating+f.readings.recovery.hullDrawKW);
+  near(f.readings.contra.heatDrawKW,.3*rating+f.readings.recovery.hullDrawKW+.8);
 });
 
 test('surplus trips the reactor, survives save and cools on a radiator before manual restart', () => {
@@ -119,7 +119,7 @@ test('surplus trips the reactor, survives save and cools on a radiator before ma
   stepFlight(copy,{field:1});
   assert.ok(copy.heat<RESTART_HEAT);
   near(copy.readings.thermalReactor.heatKW,0);
-  near(copy.readings.contra.outputKW,.4*copy.readings.recovery.hullDrawKW);
+  near(copy.readings.contra.outputKW,.4*(copy.readings.recovery.hullDrawKW+.8));
   command(copy,'restart');
   near(copy.readings.contra.outputKW,.4*rating);
   for (const thermalReactor of [null,{},undefined,{level:2,status:'running'},{level:1,status:'hot'}]) {
@@ -147,7 +147,7 @@ test('area, health, staging and refits control available reactor capacity withou
   stepFlight(f);
   assert.equal(f.thermalReactor,undefined);
   assert.equal(f.readings.thermalReactor,undefined);
-  near(f.readings.contra.outputKW,.4*f.readings.recovery.hullDrawKW);
+  near(f.readings.contra.outputKW,.4*(f.readings.recovery.hullDrawKW+.8));
 });
 
 test('a welded reactor bank retains shutdown and shares the remaining intake after a restart', () => {
@@ -164,6 +164,7 @@ test('a welded reactor bank retains shutdown and shares the remaining intake aft
   const { thermalReactor,contra } = copy.readings;
   near(thermalReactor.capacityKW,2*rating);
   near(thermalReactor.heatKW,1.5*rating);
-  near(thermalReactor.drawKW+copy.readings.recovery.hullDrawKW,contra.intakeKW);
+  near(copy.readings.recovery.equipmentDrawKW,2*.8);
+  near(thermalReactor.drawKW+copy.readings.recovery.hullDrawKW+2*.8,contra.intakeKW);
   near(thermalReactor.unusedKW,thermalReactor.heatKW-thermalReactor.drawKW);
 });

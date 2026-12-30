@@ -24,7 +24,10 @@ test('editable Ion Swan and imported copies start in sunlit hover without changi
   const r = inspectFlight(f);
   assert.deepEqual(f.position,[0,200000,0]);
   assert.equal(r.contra.ambientKW,0);
-  assert.ok(r.solar.drawKW>0 && r.thermalReactor.drawKW>0);
+  assert.ok(r.solar.drawKW>0 && r.thermalReactor.storedKW>0);
+  close(r.recovery.equipmentDrawKW,.8*(155*.5+.25));
+  close(r.contra.heatDrawKW,r.recovery.equipmentDrawKW+r.solar.drawKW);
+  close(r.thermalReactor.drawKW,0);
   close(r.contra.liftN,r.massKg*ION_MU/ION_RADIUS**2);
   close(r.massKg,2537.796875);
   stepIonFlight(f,0,day);
@@ -206,8 +209,13 @@ test('long steps use the actual thermal budget and stop at resource boundaries',
   const f = createIonFlight(bp);
   stepIonFlight(f,0,720);
   close(f.readings.thermalReactor.storedKW,2*3600/720);
-  const fuel = f.fuelKg[tank.id];
   f.thermalReactor.status = 'stopped';
+  stepIonFlight(f,1,720);
+  assert.equal(f.result,null);
+  close(f.readings.recovery.engineDrawKW,24*.8);
+  close(f.readings.thermalReactor.heatKW,0);
+  const fuel = f.fuelKg[tank.id];
+  f.bypassRecovery = true;
   stepIonFlight(f,1,720);
   assert.match(f.result,/lift/);
   close(f.fuelKg[tank.id],fuel);

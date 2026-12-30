@@ -4,7 +4,8 @@ import { wingProfile } from './yard-wings.mjs';
 import { contraPerformance, G } from './yard-contra.mjs';
 import { EARTH_RADIUS, earthDensity, earthGravity, massCentre } from './yard-earth.mjs';
 import { EARTH_RADIUS_RATIO, solarHeat } from './yard-solar.mjs';
-import { allocateHeat, conventionalEngine, reactorHeat } from './yard-thermal.mjs';
+import { planSystems } from './yard-systems.mjs';
+import { allocateHeat, reactorHeat } from './yard-thermal.mjs';
 
 export const BUDGET = 65000;
 export { G, EARTH_RADIUS };
@@ -73,7 +74,7 @@ export function vehicle(bp, state, ambient) {
   };
   const demand = { control: 0, cooling: 0, systems: 0, drive: 0, rcs: 0 };
   const usable = {}, tanks = {}, drives = [], engines = [];
-  let control = 0, intakeKW, thermalKW, cells, solar = false;
+  let control = 0, passiveKW = 0, intakeKW, thermalKW, cells, solar = false;
   const bodies = blocks.map(b => {
     const h = health?.[b.id] ?? 1;
     const kg = fuel?.[b.id] ?? b.fuelKg;
@@ -106,7 +107,10 @@ export function vehicle(bp, state, ambient) {
     if (b.thermalKWh) (cells ??= []).push({ b,h });
     if (b.intakeKW) intakeKW = (intakeKW ?? 0) + b.intakeKW * h;
     const bus = b.control ? 'control' : b.coolingKW ? 'cooling' : 'systems';
-    if (!b.thrustN && !b.rcsN) demand[bus] += b.powerKW * h;
+    if (!b.thrustN && !b.rcsN) {
+      demand[bus] += b.powerKW * h;
+      if (!b.powerKW) passiveKW += b.heatKW * h;
+    }
     return { b, h, bus, mass, jointMass: mass, arm, wing, force: new Vector3() };
   });
   report.commandNm = control * 18000;
@@ -136,7 +140,7 @@ export function vehicle(bp, state, ambient) {
     gravity: report.gravity, densityKgM3: density,
     temperatureK: air ? Math.max(216.65,288.15 - .0065 * altitude) : 0, ...ambient,
   };
-  const thermal = { intake, cells, generationKW:report.outputKW };
+  const thermal = { intake, cells, passiveKW, generationKW:report.outputKW };
   if (intake || cells || solar || report.thermalReactor) allocateHeat(report,thermal,state);
   for (const load of state.loads ?? []) addInertia(inertia, new Vector3(...load.at).sub(com), load.massKg);
   for (const body of bodies) {
@@ -252,8 +256,8 @@ function endurance({ drives, usable, report }) {
   return { burnS, deltaV };
 }
 
-function checks(bp, ship, report, options) {
-  const { contra, batteryKWh, powerKW, coolingKW, heatKW, cost, thrustN, rcsN, budget, loadRatio } = report;
+function checks(bp, ship, report, options, contra) {
+  const { batteryKWh, powerKW, coolingKW, heatKW, cost, thrustN, rcsN, budget, loadRatio } = report;
   const sailplane = options.environment === 'air' && isSailplane(bp);
   // Check launch capability at the runway, leaving live generation and lift untouched.
   const full = (sailplane || options.grounded) && contra ? contraPerformance({
@@ -261,11 +265,11 @@ function checks(bp, ship, report, options) {
   }) : options.site && contra ? contraPerformance({
     intakeKW:contra.intakeKW, massKg:report.massKg, gravity:report.gravity, externalKW:contra.availableKW,
   }) : contra;
-  const outputKW = report.outputKW + ((full?.outputKW ?? 0) - (contra?.outputKW ?? 0));
+  const outputKW = (report.startKW ?? report.outputKW) + ((full?.outputKW ?? 0) - (contra?.outputKW ?? 0));
   const { bodies, demand, engines, usable } = ship;
   const issues = [], warnings = [];
   if ((report.solar || report.thermalReactor || report.thermalBattery) && !contra?.intakeKW) warnings.push('Fit a Contraentropic Device to convert heat.');
-  const canRecover = contra?.intakeKW && !options.bypassRecovery && (report.burn || options.environment==='air');
+  const canRecover = contra?.intakeKW && !options.bypassRecovery && (report.burn || report.recovery.equipmentKW || rcsN || options.environment==='air');
   if (report.thermalBattery && !report.thermalBattery.storedKWh && !report.solar && !report.thermalReactor && !canRecover) {
     warnings.push('Fit solar thermal panels or a thermal reactor to charge the Thermal Battery.');
   }
@@ -286,7 +290,11 @@ function checks(bp, ship, report, options) {
   if (ship.engines.some(({ b }) => b.airOnly) && !ship.density) warnings.push('Air turbines are offline in orbit.');
   if (powerKW > outputKW + 4 * batteryKWh) issues.push('Add power or batteries to reach full thrust.');
   else if (powerKW > (report.burn?.outputKW ?? outputKW)) warnings.push('Full thrust drains the battery.');
-  if (heatKW > coolingKW) warnings.push('Add cooling or shorten burns to avoid overheating.');
+  if (heatKW > coolingKW) {
+    const chargeLossKW = (report.burn ?? report).solar?.chargeLossKW ?? 0;
+    warnings.push(heatKW-chargeLossKW <= coolingKW ? 'Solar charging warms the hull. Stow panels if heat rises.' :
+      'Add cooling or shorten burns to avoid overheating.');
+  }
   if (new Vector3(...report.torqueNm).length() > 1) warnings.push('Offset thrust turns the ship. Balance engines around the centre of mass.');
   if (!rcsN && !sailplane) warnings.push('Fit RCS for translation and braking.');
   if (options.environment === 'air' && !report.liftM2) {
@@ -327,29 +335,33 @@ export function analyze(blueprint, options = {}) {
   const { bodies, report, drives, inertia, demand, com } = ship;
   if (report.liftM2) wingEstimate(ship);
   const centre = new Vector3();
-  let grossThrustN = 0, heatKW = 0, engineKW = 0;
+  let grossThrustN = 0, heatKW = 0;
   for (const { b,h } of bodies) if (!b.thrustN && !b.rcsN) heatKW += b.heatKW * h;
   for (const { b,h,rated,force } of drives) {
     if (b.rcsN) continue;
     grossThrustN += rated;
     centre.addScaledVector(b.at, rated);
     heatKW += b.heatKW * h;
-    if (conventionalEngine(b)) engineKW += b.heatKW * h;
     force.addScaledVector(b.forward, rated);
   }
-  // Keep ideal full-burn recovery separate from idle power and launch checks.
-  if (engineKW && report.contra) {
-    report.burn = {
-      dryMassKg:report.dryMassKg,
-      solar:report.solar && { ...report.solar },
-      thermalReactor:report.thermalReactor && { ...report.thermalReactor },
-    };
-    allocateHeat(report.burn,ship.thermal,options,ship.thermal.dt,engineKW);
-    heatKW -= report.burn.recovery.engineRecoveredKW;
-  }
-  const { recovery,thermalReactor } = report.burn ?? report;
-  heatKW += thermalReactor?.unusedKW ?? 0;
-  report.coolingKW += recovery?.hullDrawKW ?? 0;
+  // Launch checks use independent power. The idle and full-throttle
+  // previews each start from that same supply and spend no inventory.
+  const startContra = report.contra;
+  if (startContra) {
+    report.startKW = report.outputKW;
+    const dt = ship.thermal.dt;
+    let burn;
+    if (grossThrustN) {
+      report.burn = {
+        dryMassKg:report.dryMassKg, batteryKWh:report.batteryKWh, outputKW:report.startKW,
+        solar:report.solar && { ...report.solar },
+        thermalReactor:report.thermalReactor && { ...report.thermalReactor },
+      };
+      burn = planSystems(options,{...ship,report:report.burn},ship.control ? 1 : 0,0,dt);
+    }
+    const idle = planSystems(options,ship,0,0,dt);
+    ({heatKW,coolingKW:report.coolingKW} = burn ?? idle);
+  } else heatKW += (report.thermalReactor?.unusedKW ?? 0) + (report.solar?.chargeLossKW ?? 0);
   const { force, torque, loadRatio, weakId } = resolveForces(ship);
   const thrustN = force.length(), acceleration = thrustN / report.massKg;
   // From rest, angular acceleration is I⁻¹τ. Ignore cancellation noise below
@@ -363,5 +375,5 @@ export function analyze(blueprint, options = {}) {
     acceleration, twr: acceleration / G, heatKW, budget, loadRatio, weakId,
     powerKW: demand.control + demand.cooling + demand.systems + demand.drive,
   });
-  return Object.assign(report, checks(bp, ship, report, options));
+  return Object.assign(report, checks(bp, ship, report, options, startContra));
 }

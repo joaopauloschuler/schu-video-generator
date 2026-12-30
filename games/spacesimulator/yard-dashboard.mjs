@@ -36,7 +36,7 @@ function stability(report) {
   return panel;
 }
 
-function collector(c,solar,reactor,battery,burn) {
+function collector({contra:c,solar,thermalReactor:reactor,thermalBattery:battery,burn,recovery}) {
   const panel = node('div','','collector');
   panel.append(node('h3',c ? 'Contraentropic Device' : 'Heat sources'));
   if (solar) panel.append(node('small',number(solar.areaM2,1)+' m² · '+kW(solar.heatKW)+' solar heat at 1 AU'));
@@ -47,10 +47,13 @@ function collector(c,solar,reactor,battery,burn) {
     panel.append(node('b',force(c.liftN)+' lift · '+reading(c.relief*100)+'% of weight','ready'),
       node('small',medium+' · '+kW(c.heatDrawKW)+' intake → '+kW(c.outputKW)+' electric'));
   } else if (c && !burn) panel.append(node('small','Try the runway, solar thermal panels or a Nuclear Thermal Reactor.'));
+  if (recovery?.equipmentKW) panel.append(node('small','Idle equipment · '+kW(recovery.equipmentDrawKW,2)+' to device'+
+    (battery ? ' · '+kW(recovery.equipmentStoredKW,2)+' stored' : '')));
   if (burn) {
-    const {engineDrawKW,engineStoredKW} = burn.recovery;
-    panel.append(node('small','Full burn · '+kW(engineDrawKW,2)+' engine heat to device'+
-      (battery ? ' · '+kW(engineStoredKW,2)+' stored' : '')+' · '+kW(burn.outputKW)+' total electric'));
+    const {engineDrawKW,engineStoredKW,equipmentRecoveredKW} = burn.recovery;
+    panel.append(node('small','Full throttle · '+kW(engineDrawKW,2)+' engine heat to device'+
+      (battery ? ' · '+kW(engineStoredKW,2)+' stored' : '')+' · '+kW(equipmentRecoveredKW,2)+' equipment recovered · '+
+      kW(burn.outputKW)+' total electric'));
   }
   return panel;
 }
@@ -65,6 +68,7 @@ export function showReport(r, mode, preview = false) {
   ready.className = tone;
   document.querySelector('button[data-sheet="stats"]').dataset.tone = tone;
 
+  const startKW = r.startKW ?? r.outputKW;
   const pair = (a,b) => number(a,1)+' / '+kW(b);
   const ratio = (a,b) => b ? a/b : a ? 1 : 0;
   const metrics = node('div','','values');
@@ -88,9 +92,9 @@ export function showReport(r, mode, preview = false) {
       Math.abs(r.wing.lateral)>.005 && number(Math.abs(r.wing.lateral),2)+' m '+(r.wing.lateral>0 ? 'right' : 'left'),
     ].filter(Boolean).join(' · '),null,Math.abs(r.wing.lateral)>.15)] : []),
     ...(r.contra || r.solar || r.thermalReactor || r.thermalBattery ?
-      [collector(r.contra,r.solar,r.thermalReactor,r.thermalBattery,r.burn)] : []),
+      [collector(r)] : []),
     gauge('Cost',number(cost)+(limited ? ' / '+number(budget) : ' / ∞')+' cr',limited ? cost/budget : null,limited && cost>budget),
-    gauge(r.burn ? 'Start power' : 'Power',pair(r.powerKW,r.outputKW),ratio(r.powerKW,r.outputKW),r.powerKW>r.outputKW),
+    gauge(r.contra ? 'Start power' : 'Power',pair(r.powerKW,startKW),ratio(r.powerKW,startKW),r.powerKW>startKW),
     gauge('Heat',pair(r.heatKW,r.coolingKW),ratio(r.heatKW,r.coolingKW),r.heatKW>r.coolingKW),
     gauge('Joint load',number(100*loadRatio,1)+'%',loadRatio,loadRatio>1),
     gauge('Propellant',kg(r.fuelKg),r.fuelKg/r.massKg),
@@ -139,7 +143,7 @@ export function showPart(part, root) {
   if (s.thermalKWh) el('partInfo').append(node('small','Starts empty. Lower Field or choose Hold charge to save heat. Stores 90% of input.'));
   if (s.intakeKW) {
     const c = contraPerformance({ intakeKW:s.intakeKW, temperatureK:288.15, densityKgM3:1.225 });
-    el('partInfo').append(node('small','Raise Field to convert recovered heat into electricity and lift. Spare intake cools a hot hull, even in vacuum.'),
+    el('partInfo').append(node('small','Raise Field to convert heat from any engine, reentry, RCS, fission or powered equipment. Spare intake cools the hull, even in vacuum.'),
       node('small','At sea level · '+kW(c.heatDrawKW)+' heat → '+kW(c.outputKW)+' electric + '+force(c.liftN)+' lift','ready'));
   }
 }
