@@ -58,8 +58,10 @@ function cityHUD(app,visit,controls) {
       app.save();
     } else if (view==='sea' || view==='shore') {
       app.clear();
-      if (view==='sea') cancelSprint(visit.pose);
-      visit.pose=view==='sea'?sea.enter():visit.pose.shore;
+      visit.jump(()=>{
+        if (view==='sea') cancelSprint(visit.pose);
+        visit.pose=view==='sea'?sea.enter():visit.pose.shore;
+      });
       app.save();
       view=visit.pose.view;
       focus.value='';
@@ -226,6 +228,10 @@ function cityHUD(app,visit,controls) {
 export function installCities(app) {
   const visit={
     leave:()=>app.glassLake ? location.assign('index.html#missions') : app.setMode(app.v.player.seated?'flight':'aboard'),
+    jump(change) {
+      if (visit.recorder) visit.recorder.cut(change);
+      else change();
+    },
     board() { visit.setView('flight'); },
     get view() { return view; },
   };
@@ -292,7 +298,7 @@ export function installCities(app) {
       if (visit.elapsed>=DUSK_LENGTH) ui.setLight('night');
     },
     draw(width,height) {
-      if (dirty) rebuild();
+      if (dirty) visit.jump(rebuild);
       ui.update();
       const mode=visit.pose.view;
       if (flight && vehicle!==mode) releaseFlight();

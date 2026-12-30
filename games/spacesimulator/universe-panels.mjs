@@ -215,18 +215,17 @@ export function installPanels(app) {
   if (app.glassLake) {
     document.title='Glass Lake · Universe';
     el('stations').setAttribute('aria-label','Current trip');
-    el('stations').append(node('strong','Glass Lake'));
     el('voyage').textContent='Restart trip';
     el('resume').textContent='Resume trip';
     panel('voyage','Restart Glass Lake?',body=>{
-      body.append(node('p','Return to the north gate and clear this trip’s times, journal and greeting. Your regular Universe voyage stays separate.'),
+      body.append(node('p','Return to the north gate and clear this trip’s times, journal, greeting and replay. Your regular Universe voyage stays separate.'),
         button('Cancel',close),button('Restart trip',()=>app.replace()));
     });
     panel('help','Glass Lake · Mars',body=>{
       body.append(node('p','Choose Race car while stopped at the north gate. Hold W (↑) to start. Steer with A/D. At the brake cue, release W and hold S (↓) to park between the flags. Retry keeps your best time.'),
         node('p','Drive either vehicle or tap Guide for an untimed trip. At the lake, choose Dive (B) or Get out (E) and walk to the shore.'),
         node('p','Follow the lights or steer with WASD and drag to dive. Match the lit pearls and send a greeting. Shore (B) brings you back. On foot, Board (E) within 5 m of your vehicle.'),
-        node('p','This trip saves separately on this device. Missions (Esc) returns to the board.'),
+        node('p','Replay records the last two minutes automatically. Download trip.json before you leave or reload. The trip saves separately. Missions (Esc) returns to the board.'),
         Object.assign(node('a','Open regular Universe','link'),{href:'universe.html'}));
     });
     return;

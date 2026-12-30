@@ -134,6 +134,12 @@ export function stepRover(c,field,plan,input,dt) {
   c.best=Math.min(c.best??Infinity,race.seconds);
 }
 
+/** World velocity in m/s, including sideways motion on ice. */
+export function roverVelocity({yaw,speed,slip}) {
+  const cos=Math.cos(yaw),sin=Math.sin(yaw);
+  return {vx:cos*slip-sin*speed,vz:-sin*slip-cos*speed};
+}
+
 function drive(c,field,plan,input,dt) {
   let {forward,right}=input;
   if (forward||right) {
@@ -182,8 +188,8 @@ function drive(c,field,plan,input,dt) {
   c.speed+=clamp(desired-c.speed,-accel,accel);
   c.slip=(c.slip-yawRate*c.speed*dt)*Math.exp(-dt*(ice?2:18*grip));
   if (!c.speed && !c.slip) return;
-  const dx=dt*(Math.cos(c.yaw)*c.slip-Math.sin(c.yaw)*c.speed);
-  const dz=-dt*(Math.sin(c.yaw)*c.slip+Math.cos(c.yaw)*c.speed);
+  const {vx,vz}=roverVelocity(c);
+  const dx=dt*vx,dz=dt*vz;
   const x=c.x+dx,z=c.z+dz;
   const wall=barrier(x,z,field,plan,1.55);
   if (wall) return halt(c,wall);

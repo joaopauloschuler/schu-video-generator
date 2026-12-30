@@ -19,6 +19,10 @@ north gate, keep the rover or choose **Race car** while stopped.
 - **Dive.** Stop by the lake and choose **Dive** (**B**) or **Get out** (**E**) and
   walk to the shore. Follow the lights to the lamp court. Choose **Shore** (**B**) to
   return. On foot, use **Board** (**E**) within 5 m of your parked vehicle.
+- **Record a trip.** Glass Lake automatically records up to the last two minutes of
+  play. Choose **Replay → Download trip.json** for a vidgen film. **New recording**
+  clears the recording and starts at your current position. Download before leaving,
+  reloading or restarting. Your trip save holds your position separately.
 
 Reopen **Glass Lake** to resume, even underwater. **Restart trip** takes you back to the
 north gate and clears this trip’s times, journal and greeting. **Missions** (**Esc**) returns to

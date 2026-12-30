@@ -62,6 +62,7 @@ export function seaControls(app,visit,hud,tools,foot,hint,setView) {
     delete c.watch;
     const result=sendLight(c,pulses);
     if (result==='greet' && app.act('greeting',{dive:c,pulses})) c.litAt=c.seconds;
+    visit.recorder?.sample();
     update();
   }
   for (let i=1;i<=5;i++) {

@@ -49,6 +49,7 @@ FONT_SUFFIXES: tuple[str, ...] = (".ttf", ".otf")
 MODULES_FOLDER = "modules"
 #: vidgen's own modules a page may import, by import name -> file in :data:`MODULES_FOLDER`
 #: (``vidgen/motion``: easing and other small functions pages move things with;
+#: ``vidgen/journey``: record and sample trips in simulation seconds;
 #: ``vidgen/three-finish``: finishing for three.js scenes; ``vidgen/music-time``
 #: and ``vidgen/three-kit``: building blocks for music videos; ``vidgen/title-cards``:
 #: an opening title and an end card for films; ``vidgen/space-scale``: astronomical
@@ -76,6 +77,7 @@ MODULES_FOLDER = "modules"
 #: the camera operator's options; ``vidgen/sculpt``: soft shapes joined into one three.js mesh, a roll bent in every frame;
 #: ``vidgen/checks``: the option checks and messages the other modules share).
 VIDGEN_MODULES: dict[str, str] = {"vidgen/motion": "motion.js",
+                                  "vidgen/journey": "journey.js",
                                   "vidgen/three-finish": "three-finish.js", "vidgen/music-time": "music-time.js", "vidgen/three-kit": "three-kit.js",
                                   "vidgen/title-cards": "title-cards.js", "vidgen/space-scale": "space-scale.js", "vidgen/parts": "parts.js",
                                   "vidgen/space-sky": "space-sky.js", "vidgen/space-sky-stars": "space-sky-stars.js",

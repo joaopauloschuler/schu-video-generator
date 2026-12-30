@@ -12,6 +12,7 @@ import { installCities } from './universe-cities.mjs';
 import { installContact } from './universe-contact.mjs';
 import { installArchive } from './universe-archive.mjs';
 import { installJournal } from './universe-journal-panel.mjs';
+import { installTripReplay } from './universe-replay.mjs';
 import { installClouds } from './universe-clouds.mjs';
 import { installAboard } from './universe-aboard.mjs';
 
@@ -186,6 +187,7 @@ try {
   if (app.glassLake) {
     installJournal(app);
     app.setMode('surface');
+    installTripReplay(app);
   } else {
     installContact(app);
     installArchive(app);

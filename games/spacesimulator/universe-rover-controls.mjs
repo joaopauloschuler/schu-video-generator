@@ -45,21 +45,18 @@ export function roverControls(app,visit,hud,tools,foot,hint,setView) {
   },null,'Drive to the selected destination');
   guide.className='primary';
   guide.id='roverGuide';
-  const seat=button('',()=>{
+  function move(action) {
     if (app.blocked) return;
-    switchSeat(visit.pose,visit.view.field,visit.plan);
+    visit.jump(action);
     app.clear();
     app.save();
     update();
-  });
+  }
+  const seat=button('',()=>move(()=>switchSeat(visit.pose,visit.view.field,visit.plan)));
   seat.id='roverExit';
   row.append(guide,seat);
   function resetDrive(action) {
-    if (app.blocked || !app.glassLake) return;
-    action(visit.pose,visit.plan);
-    app.clear();
-    app.save();
-    update();
+    if (app.glassLake) move(()=>action(visit.pose,visit.plan));
   }
   const vehicle=button('',()=>resetDrive(changeVehicle));
   vehicle.id='tripVehicle';

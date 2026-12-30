@@ -299,7 +299,7 @@ svg {
   #where time { font-size:12px }
   #world { margin-bottom:2px }
   #console { margin:auto; max-height:94dvh; padding:0 15px 15px }
-  #mast .mark span { display:none }
+  #mast .mark span, #stations [data-panel=replay] strong { display:none }
   #mast #stations:has(> :nth-child(2)) ~ .tools { gap:6px }
   #mast:has(#stations > :nth-child(2)) .mark span { display:inline }
   #alerts { top:auto; bottom:41% }
