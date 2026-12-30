@@ -191,12 +191,14 @@ function gridOf(lo, hi, cell) {
   return {n, at: n.map((cells, a) => Float64Array.from({length: cells + 1}, (_, i) => (lo[a] * (cells - i) + hi[a] * i) / cells))};
 }
 
+/** `shape`, stopping at the first distance that is not a number. */
+const measured = (shape) => (x, y, z) => { const d = shape(x, y, z); return Number.isFinite(d) ? d : fail(`sculpt: the shape gives ${d} at [${[x, y, z].map((v) => +v.toFixed(4))}]`); };
+
 /** The shape's distance at every sample of the blocks that the surface may pass (`near`), NaN in the others. */
 function sample(shape, {n, at}, skip) {
   const [nx, ny, nz] = n, sx = nx + 1, sy = ny + 1, D = new Float32Array(sx * sy * (nz + 1)).fill(NaN);
-  const blocks = n.map((c) => ceil(c / BLOCK)), [bx, by, bz] = blocks, near = new Uint8Array(bx * by * bz), middle = new Float64Array(near.length);
+  const blocks = n.map((c) => ceil(c / BLOCK)), [bx, by, bz] = blocks, near = new Uint8Array(bx * by * bz), middle = new Float64Array(near.length), measure = measured(shape);
   const id = (i, j, k) => i + bx * (j + by * k), from = (b) => b * BLOCK, to = (b, axis) => min(n[axis], (b + 1) * BLOCK);
-  const measure = (x, y, z) => { const d = shape(x, y, z); return Number.isFinite(d) ? d : fail(`sculpt: the shape gives ${d} at [${[x, y, z].map((v) => +v.toFixed(4))}]`); };
   const mid = at.map((places, axis) => Float64Array.from({length: blocks[axis]}, (_, b) => (places[from(b)] + places[to(b, axis)]) / 2));
   const half = length(...at.map((places) => (places[min(BLOCK, places.length - 1)] - places[0]) / 2)) * (1 + 1e-6), isKnown = holders.has(shape);
   const all = [];
@@ -328,21 +330,21 @@ export function sculpt(shape, {box, cell, color, attributes = {}, folds, skip = 
   const {position, quads} = net(grid, samples), count = position.length / 3;
   if (!count) fail(`sculpt: nothing inside the box: the shape lies outside it or is thinner than cell (${cell})`);
 
-  const normal = new Float32Array(3 * count), shade = new Float32Array(count).fill(1), isKnown = holders.has(shape), e = cell / 2, g = [0, 1, 0];
+  const normal = new Float32Array(3 * count), shade = new Float32Array(count).fill(1), isKnown = holders.has(shape), e = cell / 2, g = [0, 1, 0], measure = measured(shape);
   const own = Object.entries(attributes).map(([name, f]) => ({name, f, values: new Float32Array(count)})), colors = color && new Float32Array(3 * count);
   for (let v = 0; v < count; v++) {
     let x = position[3 * v], y = position[3 * v + 1], z = position[3 * v + 2], slope = 1;
     for (let round = 0; round < 2; round++) {    // onto the surface, along the gradient
-      const a = shape(x + e, y, z) - shape(x - e, y, z), b = shape(x, y + e, z) - shape(x, y - e, z), c = shape(x, y, z + e) - shape(x, y, z - e), l = length(a, b, c);
+      const a = measure(x + e, y, z) - measure(x - e, y, z), b = measure(x, y + e, z) - measure(x, y - e, z), c = measure(x, y, z + e) - measure(x, y, z - e), l = length(a, b, c);
       if (l > 1e-9 * cell) { g[0] = a / l; g[1] = b / l; g[2] = c / l; if (!isKnown) slope = l / cell; }
-      const d = max(-cell, min(cell, shape(x, y, z) / slope));
+      const d = max(-cell, min(cell, measure(x, y, z) / slope));
       x -= g[0] * d; y -= g[1] * d; z -= g[2] * d;
     }
     position[3 * v] = x; position[3 * v + 1] = y; position[3 * v + 2] = z;
     normal.set(g, 3 * v);
     if (reach) {
       let hidden = 0;
-      for (const [share, weight] of SHADE) { const h = share * reach; hidden += weight * min(1, max(0, 1 - shape(x + g[0] * h, y + g[1] * h, z + g[2] * h) / slope / h)); }
+      for (const [share, weight] of SHADE) { const h = share * reach; hidden += weight * min(1, max(0, 1 - measure(x + g[0] * h, y + g[1] * h, z + g[2] * h) / slope / h)); }
       shade[v] = 1 - hidden;
     }
     if (color) { const c = color(x, y, z, [...g]); if (!isPoint(c)) fail("sculpt: color must return [r, g, b]"); colors.set(c, 3 * v); }

@@ -188,18 +188,20 @@ out.push([A.color.getX(i) - A.normal.getX(i), A.color.getY(i) - A.position.getY(
 
 def test_errors_say_what_to_change(tmp_path: Path) -> None:
     [*messages] = _run_in_node(tmp_path, """
-const s = ball([0, 0, 0], 1);
+const s = ball([0, 0, 0], 1), {abs} = Math;
 for (const f of [
   () => sculpt(ball([0, 0.5, 0], 1), {box, cell: 0.1}), () => sculpt(ball([0, 0.5, -0.5], 1), {box, cell: 0.1}), () => sculpt(ball([9, 0, 0], 1), {box, cell: 0.1}),
   () => sculpt(s, {box, cell: 0.005}), () => sculpt(s, {box: [box[1], box[0]], cell: 0.1}), () => sculpt(s, {box}), () => sculpt((x) => NaN, {box, cell: 0.1}), () => sculpt(s, {box, cell: 0.2, folds: -1}),
   () => sculpt(s, {box, cell: 0.2, color: () => 1}), () => sculpt(s, {box, cell: 0.2, attributes: {uv: () => 1}}), () => sculpt(s, {box, cell: 0.2, attributes: {hair: () => undefined}}),
   () => join(s, s), () => cut(0.1, s), () => ball([0, 0], 1), () => ball([0, 0, 0], [1, 0, 1]), () => rod([0, 0, 0], [1, 0, 0]), () => block([0, 0, 0], [1, 1, 0.2], 0.3), () => ring([0, 0, 0], 1), () => place(s, {turn: 1}),
+  () => sculpt((x, y, z) => (abs(s(x, y, z)) < 1e-6 ? NaN : s(x, y, z)), {box, cell: 0.21}), () => sculpt((x, y, z) => (x > 1.35 ? undefined : s(x, y, z)), {box, cell: 0.2, folds: 1}),
 ]) out.push(err(f));
 out.push(err(() => sculpt(s, {box, cell: Number(/cell: ([0-9.]+)/.exec(out[3])[1]) * 1.5, skip: true, folds: 0})));
 """)
     parts = ["reaches the box's +y side; make box larger", "reaches the box's +y, -z sides", "nothing inside the box", "141 million cells of 0.005, more than 20 million: use cell: 0.0096",
              "the low corner first", "cell must be a number above 0", "the shape gives NaN at [", "folds must be a length", "color must return [r, g, b]", "the name uv is taken", "hair must return a number",
-             "join: the first argument is soft", "cut: every shape must be a function", "ball: center must be [x, y, z]", "ball: each of the radii", "rod: r0 must be", "smallest half size (0.2)", "ring: thick", "place: turn must be"]
+             "join: the first argument is soft", "cut: every shape must be a function", "ball: center must be [x, y, z]", "ball: each of the radii", "rod: r0 must be", "smallest half size (0.2)", "ring: thick", "place: turn must be",
+             "the shape gives NaN at [", "the shape gives undefined at [1."]         # only on the surface; only where shade looks
     for message, part in zip(messages, parts, strict=False):
         assert message is not None and message.startswith("vidgen/sculpt: ") and part in message, (part, message)
     assert len(messages) == len(parts) + 1 and messages[-1] is None     # the cell the message names is accepted

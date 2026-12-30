@@ -1072,7 +1072,8 @@ export function frame(t) {
 ```
 
 - **Shapes**: `ball(center, radii)` (one radius or three), `rod(from, to, r0, r1)` (round ends), `block(center, half, round)`
-  (half its sizes, the radius of its edges), `ring(center, radius, thick)` (lies flat). Each is a function `(x, y, z)` → distance to
+  (half its sizes, the radius of its edges), `ring(center, radius, thick)` (lies flat; `vidgen/motion`
+  has a `ring` too: with both, `import {ring as hoop}`). Each is a function `(x, y, z)` → distance to
   the surface, negative inside.
 - **Combining**: `join(soft, ...shapes)`, `cut(soft, shape, away)`, `both(soft, a, b)` (the overlap), `mirror(shape)` (the half at
   x > 0 on both sides: draw an arm at x > 0), `place(shape, {at, turn})` (turned about the origin, then moved; `turn` in radians).
