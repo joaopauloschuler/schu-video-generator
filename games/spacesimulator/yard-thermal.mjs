@@ -74,8 +74,10 @@ export function allocateHeat(report,thermal,state,dt=STEP,{
   const { intake,cells,generationKW } = thermal;
   const bank = cells && storageLimits(cells,state,dt);
   // Engine walls and intercepted reentry heat share first claim on the collectors.
-  const wasteKW = engineWallKW + RECOVERY_FRACTION*reentryKW;
+  const interceptedKW = RECOVERY_FRACTION*reentryKW;
+  const wasteKW = engineWallKW + interceptedKW;
   const engineShare = wasteKW ? engineWallKW/wasteKW : 0;
+  const reentryShare = wasteKW ? interceptedKW/wasteKW : 0;
   const capacityKW = state.bypassRecovery ? 0 : intake?.intakeKW ?? 0;
   let spareKW = capacityKW;
   function collect(kw) {
@@ -93,8 +95,11 @@ export function allocateHeat(report,thermal,state,dt=STEP,{
   // independent exchanger can use the rest even at full Field.
   const gas = intake && { heatKW:capacityKW ? engineGasKW : 0, storedKW:0, chargeLossKW:0 };
   if (intake) {
+    // Use the exact rating when full. Summing the shares can leave a false reserve demand.
+    const recoveredKW = gas.heatKW>=spareKW ? capacityKW :
+      recovered.heatKW + equipment.heatKW + hull.heatKW + gas.heatKW;
     report.contra = contraPerformance({
-      ...intake, recoveredKW:recovered.heatKW + equipment.heatKW + hull.heatKW + Math.min(gas.heatKW,spareKW),
+      ...intake, recoveredKW,
       externalKW:(solar?.heatKW ?? 0) + (thermalReactor?.heatKW ?? 0),
       reserveKW:bank?.outputLimitKW, reserveRatingKW:bank?.ratingKW,
     });
@@ -124,7 +129,7 @@ export function allocateHeat(report,thermal,state,dt=STEP,{
       engineRecoveredKW:engineDrawKW+engineStoredKW, gasChargeLossKW:gas.chargeLossKW,
       engineExhaustKW:capacityKW ? gas.unusedKW : engineGasKW,
       engineHullKW:engineWallKW-engineWallRecoveredKW+gas.chargeLossKW,
-      reentryKW, reentryRecoveredKW:(recovered.drawKW+recovered.storedKW)*(1-engineShare),
+      reentryKW, reentryRecoveredKW:(recovered.drawKW+recovered.storedKW)*reentryShare,
       equipmentKW, equipmentDrawKW:equipment.drawKW, equipmentStoredKW:equipment.storedKW,
       equipmentRecoveredKW:equipment.drawKW+equipment.storedKW,
       drawKW:recovered.drawKW+equipment.drawKW+gas.drawKW,

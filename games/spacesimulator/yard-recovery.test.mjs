@@ -210,6 +210,20 @@ test('roundoff from filling a damaged collector with hull heat cannot block engi
   near(b.storedKWh,b.chargeKW*.9*STEP/3600);
 });
 
+test('hot gas filling a damaged collector cannot cause a false discharge in preview or flight',()=>{
+  const f = createFlight(bank,{field:1});
+  f.health[id(bank,'contra')] = .08;
+  f.health[id(bank,'chemical')] = .08;
+  f.heat = .08;
+  const preview = inspectFlight(f).burn;
+  stepFlight(f,{throttle:1});
+  for (const {contra,thermalBattery} of [preview,f.readings]) {
+    assert.equal(contra.reserveDemandKW,0);
+    assert.equal(contra.heatDrawKW,12);
+    near(thermalBattery.chargeKW,150);
+  }
+});
+
 test('the engine exchanger obeys cell rate, remaining capacity and damaged collector limits',()=>{
   const f = createFlight(bank,{holdHeat:true});
   const cell = id(bank,'thermalBattery');
@@ -556,6 +570,14 @@ test('drag and engine waste share healthy collectors ahead of air, with losses l
   near(bypass.readings.thermalBattery.chargeKW,0);
   assert.ok(f.heat<bypass.heat);
   near(f.readings.dragN,bypass.readings.dragN);
+});
+
+test('a slow burn only recovers the intercepted fraction of tiny drag heat',()=>{
+  const f = createFlight(bank,{environment:'air',position:[0,1200,0],velocity:[0,0,-.001],field:1});
+  stepFlight(f,{throttle:1});
+  const {reentryKW,reentryRecoveredKW} = f.readings.recovery;
+  assert.ok(reentryKW>0 && reentryKW<1e-14);
+  near(reentryRecoveredKW/reentryKW,.8);
 });
 
 test('Black Swan can bank actual drag heat while gliding, until the reserve fills',()=>{
