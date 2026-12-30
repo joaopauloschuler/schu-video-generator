@@ -39,6 +39,7 @@ from pydantic import (
 from vidgen.errors import Problem, VidgenError
 from vidgen.languages import LANGUAGE_TAG_PATTERN, normalize_language
 from vidgen.references import cite_index, normal_doi, normal_isbn, normal_pmid, normal_url
+from vidgen.shorthands import ShorthandModel, one_or_list_schema
 from vidgen.text_units import estimated_words, text_columns, timing_units
 from vidgen.validation import format_location, found_errors
 from vidgen.voicesounds import VoiceSound, take_out_sounds
@@ -2678,13 +2679,6 @@ ShotKind = Literal["wide", "two_shot", "medium", "over_shoulder", "closeup"]
 SHOT_NAMES: dict[str, tuple[int, int]] = {"wide": (0, 0), "two_shot": (0, 2), "medium": (1, 3), "over_shoulder": (1, 2), "closeup": (1, 3)}
 
 
-def _name_or_names_schema(schema: dict[str, Any]) -> None:
-    """JSON Schema of a list of names that may also be written as one name (``of: kit``), which a
-    model's ``before`` validator turns into a list."""
-    names = {key: schema.pop(key) for key in ("type", "items") if key in schema}
-    schema["anyOf"] = [names["items"], names]
-
-
 class ShotConfig(_Strict):
     """A beat's camera framing on a stage (``shot:``): ``closeup kit`` or ``{kind, of, move,
     run_time}``. It cuts to the framing as the beat starts (eases with ``move: true``) and holds
@@ -2692,7 +2686,7 @@ class ShotConfig(_Strict):
 
     kind: ShotKind
     """wide (everyone, no zoom), two_shot (two characters, whole), medium (one from the hips up), over_shoulder (one seen past another, who stands cut by the frame's edge) or closeup (head and shoulders)."""
-    of: list[Identifier] = Field(default_factory=list, json_schema_extra=_name_or_names_schema)
+    of: list[Identifier] = Field(default_factory=list, json_schema_extra=one_or_list_schema)
     """The characters it frames: none for wide; two_shot two (default: the speaker and the one nearest it); medium and closeup one, or two or three framed together (all their faces, with room above the highest head); over_shoulder the one seen, then the near one (default: the one it looks at, else the nearest)."""
     move: bool = False
     """true: the camera eases to the framing (and back after the beat) instead of cutting."""
@@ -3665,9 +3659,11 @@ class ReferenceConfig(_SourceIds):
         return self
 
 
-class FigureCreditConfig(_SourceIds):
+class FigureCreditConfig(_SourceIds, ShorthandModel):
     """Who made a real image the scene shows (a micrograph, a structure): ``{text, license,
     doi | pmid | isbn | url}`` or the text alone."""
+
+    also_accepts = (str,)
 
     text: str = Field(min_length=1, max_length=160)
     """The credit as shown (Micrograph: J. Smith, Example Institute)."""

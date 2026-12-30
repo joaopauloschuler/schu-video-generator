@@ -127,6 +127,8 @@ class SunPlace(SceneParams):
     """``world.sun``: where the sun stands at the place: ``[elevation, azimuth]`` (degrees; azimuth from
     north through east), ``{elevation, azimuth}``, or ``{date, utc}`` (the Earth's Sun on that day)."""
 
+    also_accepts = (list,)
+
     header_synonyms = False
     elevation: float | None = Field(default=None, ge=-90, le=90)
     """Degrees over the horizon (negative: under it, twilight). ``height`` is the same."""
@@ -172,6 +174,8 @@ class SunPlace(SceneParams):
 
 class SeaSpec(Open):
     """``world.sea``: the sea of vidgen/space-sea. Also its other options (``filter``, ``shoal``, ``waves``) and a state's numbers (``wind``, ``height``, ``swell``...)."""
+
+    also_accepts = (str,)
 
     state: str | dict[str, Any] = "breeze"
     """calm, breeze, swell, rough or storm (or a state of your own: {wind, height, length, swell...})."""
@@ -221,6 +225,8 @@ def _state_numbers(name: str) -> dict[str, Any]:
 
 class LandSpec(Open):
     """``world.land``: the ground of vidgen/space-land. Also its recipe's parts (``mountains``, ``craters``, ``dunes``, ``canyons``, ``volcanoes``, ``materials``...)."""
+
+    also_accepts = (str,)
 
     preset: str | None = None
     """alpine, mars, canyon, dunes, snow, volcanic or airless (a world and a place of its own; world.planet / world.at change them)."""
@@ -278,6 +284,8 @@ class LightningSpec(Open):
 
 class CloudSpec(Open):
     """``world.clouds``: cloud decks of vidgen/space-clouds. Also its other options (``wind``, ``direction``, ``floor``)."""
+
+    also_accepts = (str,)
 
     sky: str | None = None
     """fair, overcast, layers, towers or storm (ready-made decks, towers and lightning)."""
@@ -457,6 +465,8 @@ class FlightsSpec(SceneParams):
     """``flights:`` of a surface scene: the flights of ``flight_data:`` (Step 385) — a list of {name, start,
     legs} — or {flights: [...], start, speedup, margin, path_samples}. The ground is the scene's own (its
     land, else its sea, else the world's sphere) and the frame is the world's place."""
+
+    also_accepts = (list,)
 
     header_synonyms = False
     flights: list[flight.Flight] = Field(min_length=1)
@@ -669,6 +679,8 @@ class FlashSpec(SceneParams):
     """A flash on a cut (``flash:``; vidgen/space-camera's flashCut through three-finish): the light rises over
     ``rise`` seconds before ``at`` to ``amount`` and falls over ``fall`` after it. Give the same ``at`` (a bar
     line) to the scene before the cut and the scene after it: the light is one curve across the cut."""
+
+    also_accepts = (float, str)
 
     model_config = ConfigDict(extra="forbid", use_attribute_docstrings=True)
     header_synonyms = False

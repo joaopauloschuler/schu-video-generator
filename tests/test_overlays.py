@@ -16,7 +16,7 @@ import yaml
 from manim import Camera, Square, VGroup, tempconfig
 from PIL import Image
 
-from conftest import minimal_config, write_files
+from conftest import minimal_config, write_files, yaml_as_json
 from test_json_output import documented, run_json
 from vidgen import extensions, registry, schema
 from vidgen.activity import MotionTrack
@@ -338,8 +338,7 @@ def test_schema_checks_overlay_types_and_options(make_project) -> None:
         with pytest.raises(jsonschema.ValidationError):
             jsonschema.validate({**raw, "overlays": [bad]}, doc)
     for example in ("minimal", "gallery"):
-        config = yaml.safe_load((ROOT / "examples" / example / "video.yaml").read_text(encoding="utf-8"))
-        jsonschema.validate(config, doc)
+        jsonschema.validate(yaml_as_json(ROOT / "examples" / example / "video.yaml"), doc)
 
 
 def test_config_md_documents_every_builtin_overlay_option() -> None:

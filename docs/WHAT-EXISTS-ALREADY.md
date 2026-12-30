@@ -100,11 +100,13 @@ another setting of one that exists a line in `PRESETS`, a new effect goes in `st
 | download a file; call a paid API with retries | `stream_get`, `post_with_retries` | `httpapi.py` |
 | replace a file whole; read a user's text | `write_bytes_atomic`, `write_text_atomic`, `read_user_text` | `fileio.py` |
 | read YAML or JSON; a repeated key is an error | `load_yaml`, `load_json` | `yamlload.py` |
+| params written shorter (one item for a list, a name for a mapping), in the JSON Schema too | `one_or_list_schema`, `ShorthandModel` | `shorthands.py` |
 | a CSV text as columns of numbers with units | `read_table` | `plotcore/data.py` |
 | vidgen's cache folder for downloads | `cache_dir` | `fileio.py` |
 | run ffmpeg | `find_ffmpeg`, `run_ffmpeg` | `render/ffmpeg.py` |
 | **Test helpers** | | |
 | a config, a project folder, files, a small clip | `minimal_config`, `make_project`, `write_files`, `write_clip` | `tests/conftest.py` |
+| a YAML file as JSON values, for a JSON Schema check | `yaml_as_json` | `tests/conftest.py` |
 | run JavaScript that imports page modules or three.js in Node: `run_in_node(tmp_path, script, data)` returns its list `out`; NaN and Infinity in it fail the test | `run_in_node` | `tests/conftest.py` |
 | a recorded line with known word times, on request with mouth shapes | `record_line` | `tests/conftest.py` |
 | skip a test without Chromium: a fixture, named first in the test's arguments | `needs_chromium` | `tests/conftest.py` |

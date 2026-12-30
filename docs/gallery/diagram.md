@@ -46,17 +46,17 @@ From the author guide (`vidgen guide scenes`):
 |---|---|---|---|
 | `nodes` | `list[str \| DiagramNode]` | required | The nodes: an id string, or {id, label?, shape?, icon?, color?} (1-30; up to ~12 read well). |
 | `nodes.id` | `str` | required | Name used by edges, steps and targets (letters, digits, spaces, _ . -). |
-| `nodes.label` | `str` |  | Text in the node (default: the id; wrapped to fit). |
+| `nodes.label` | `str` |  | Text in the node (default: the id; wrapped to fit); $formula$, `code` and **bold** are drawn. |
 | `nodes.shape` | `'box' \| 'round' \| 'pill' \| 'circle' \| 'diamond' \| 'cylinder' \| None` |  | box, round, pill, circle, diamond or cylinder (default: the scene's shape). |
 | `nodes.icon` | `icon \| None` |  | Optional icon with the label: above it in left-to-right layouts, circles and diamonds, else beside it. |
 | `nodes.color` | `color \| None` |  | Outline, tint and icon colour (default: the scene's node_color). |
 | `edges` | `list[str \| DiagramEdge]` |  | The edges: 'a -> b', 'a -> b: label', 'a --> b' (dashed), chains 'a -> b -> c', or {from, to, label?, style?, color?}. |
 | `edges.from` | `str` | required | Node id the edge starts at. |
 | `edges.to` | `str` | required | Node id the arrow points to. |
-| `edges.label` | `str` |  | Optional text on the edge, near its start. |
+| `edges.label` | `str` |  | Optional text on the edge, near its start; $formula$, `code` and **bold** are drawn. |
 | `edges.style` | `'solid' \| 'dashed'` | `'solid'` | solid or dashed line. |
 | `edges.color` | `color \| None` |  | Line colour (default: the scene's edge_color). |
-| `heading` | `str` |  | Optional heading above the diagram. (also: title) |
+| `heading` | `str` |  | Optional heading above the diagram; $formula$, `code` and **bold** are drawn. (also: title) |
 | `direction` | `'auto' \| 'LR' \| 'TB'` | `'auto'` | LR: layers left to right; TB: top to bottom; auto: LR in landscape and square frames, TB in portrait (the other one if it keeps text much larger). |
 | `routing` | `'curved' \| 'straight' \| 'orthogonal'` | `'curved'` | Edge lines: curved (smooth S-curves), straight (polylines) or orthogonal (right angles). |
 | `reveal` | `'nodes' \| 'layers' \| 'all'` | `'nodes'` | nodes: one node per step in layout order (edges into it first); layers: one layer per step; all: everything in one step. |

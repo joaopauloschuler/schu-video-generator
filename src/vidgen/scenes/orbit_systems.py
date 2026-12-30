@@ -26,6 +26,8 @@ class OrbitSystem(SceneParams):
     """A many-body system: ``{preset}`` or a restricted pair ``{primary, secondary, mu, separation}``
     or the figure-eight ``{preset: figure_eight, mass, scale}``."""
 
+    also_accepts = (str,)
+
     preset: str | None = None
     """earth_moon, sun_earth (the Sun with the Earth–Moon barycentre), sun_jupiter (restricted three-body pairs) or figure_eight (three equal masses)."""
     primary: str | None = None
@@ -49,6 +51,8 @@ class OrbitSystem(SceneParams):
 
 class OrbitResonance(SceneParams):
     """A mean-motion resonance: ``{bodies: [Io, Europa, Ganymede], conjunctions: true}``."""
+
+    also_accepts = (list,)
 
     bodies: list[str] = Field(min_length=2, max_length=3)
     """Two or three bodies around the same body, inner first: their period ratios (and the Laplace angle of a 1:2:4 chain) in the panel."""

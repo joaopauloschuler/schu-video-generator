@@ -85,6 +85,11 @@ def minimal_config(**overrides: Any) -> dict[str, Any]:
     return data
 
 
+def yaml_as_json(path: Path) -> Any:
+    """The YAML file ``path`` as an editor hands it to a JSON Schema: JSON values only (a date is text)."""
+    return json.loads(json.dumps(yaml.safe_load(path.read_text(encoding="utf-8")), default=str))
+
+
 @pytest.fixture
 def make_project(tmp_path: Path) -> Callable[..., Path]:
     """Write a project folder with the given raw config; returns its directory."""

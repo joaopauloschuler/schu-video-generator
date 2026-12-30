@@ -44,8 +44,17 @@ From the author guide (`vidgen guide scenes`):
 | `ken_burns.end_scale` | `float` | `1.15` | Zoom at the end of the scene (1-4). |
 | `ken_burns.start_focus` | `tuple[float, float]` | `(0.5, 0.5)` | [x, y] in 0-1 (0,0 = top left) centered at the start. |
 | `ken_burns.end_focus` | `tuple[float, float]` | `(0.5, 0.5)` | [x, y] in 0-1 (0,0 = top left) centered at the end. |
+| `redact` | `list[list \| Redaction]` |  | Areas to hide in the picture's pixels, whatever is drawn from it: [x, y, w, h], or {area, style: solid \| pixelate} (not with generate or an .svg). |
+| `redact.area` | `list[float]` | required | [x, y, w, h] from the picture's top-left corner, in the scene's units (fractions 0-1, or pixels with units: px). |
+| `redact.style` | `'solid' \| 'pixelate'` | `'solid'` | solid (opaque black) or pixelate (at most 12 blocks along the longer side; blocks can still be guessed from: use solid for secrets). |
+| `units` | `'fraction' \| 'px'` | `'fraction'` | Redact areas in fractions of the image (0-1) or in its pixels. |
 | `caption_color` | `color` | `'text'` | Caption color. |
 | `caption_size` | `size` | `'caption'` | Caption text size. |
+| `labels` | `list[ImageLabel]` |  | Names of parts of the picture (up to 10), {text, at: [x, y], side?}, one per step after the picture; with fit: contain and no ken_burns. |
+| `labels.text` | `str` | required | The name (a few words; long ones wrap). |
+| `labels.at` | `tuple[float, float]` | required | [x, y] of the part in 0-1 of the picture as shown (0,0 = top left). |
+| `labels.side` | `'left' \| 'right' \| None` |  | Column it stands in; default: the nearer one, both kept about equally long. Not used in a vertical frame, where labels stand above and below. |
+| `label_size` | `size` | `'caption'` | Label text size (all labels are reduced together when space is short). |
 | `draw` | `bool` | `False` | Vector pictures (.svg path or generate format: svg): trace the outlines, then fill them (instead of a fade). |
 | `recolor` | `'none' \| 'theme'` | `'none'` | Vector pictures: none keeps their colours; theme maps each to the nearest theme colour (greys by lightness, others by hue). |
 | `simplify` | `bool \| float` | `False` | Vector pictures: drop shapes smaller than this percentage of the picture's area (true = 0.05) so busy SVGs draw faster. |

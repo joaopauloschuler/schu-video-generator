@@ -350,7 +350,8 @@ Params can nest: use another `SceneParams` class as a field type (also in lists)
 are checked inside nested models too, and `vidgen list-scenes` prints the nested fields. A nested
 model that also takes a shorthand (the built-in `bullets` items are a string or `{text, icon}`:
 a `model_validator(mode="before")` turns the string into `{text: ...}`) sets `also_accepts =
-(str,)` on the class, so `list-scenes` shows `list[str | BulletItem]`. NaN and infinity are
+(str,)` on the class, so `list-scenes` shows `list[str | BulletItem]`
+and `vidgen schema` accepts both. NaN and infinity are
 errors in every number; a model that needs them sets `model_config = {"allow_inf_nan": True}`
 (for its own fields; nested models set their own).
 

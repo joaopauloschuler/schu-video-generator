@@ -37,7 +37,7 @@ From the author guide (`vidgen guide scenes`):
 | param | type | default | notes |
 |---|---|---|---|
 | `title` | `str` |  | Heading above the map. (also: heading) |
-| `view` | `str \| list[float]` | `'auto'` | What the map shows: auto (fits the countries, pins and arcs; the world when there are none), world, europe, africa, asia, middle_east, north_america, south_america, oceania, or [lon_min, lat_min, lon_max, lat_max] (lon_max < lon_min crosses the date line). |
+| `view` | `str \| list[float]` | `'auto'` | What the map shows: auto (fits the countries, pins, arcs and the route; the world when there are none), world, europe, africa, asia, middle_east, north_america, south_america, oceania, or [lon_min, lat_min, lon_max, lat_max] (lon_max < lon_min crosses the date line). |
 | `countries` | `list[str \| MapCountry]` |  | Countries highlighted with the map in beat 1. |
 | `countries.country` | `str` | required | Name or ISO 3166 code (alpha-2 or alpha-3): Germany, DE, DEU; aliases such as USA, UK, Holland work. |
 | `countries.color` | `color \| None` |  | Fill colour; default: the scene's highlight_color. |
@@ -69,7 +69,11 @@ From the author guide (`vidgen guide scenes`):
 | `steps.arcs.to` | `str \| list[float]` | required | Where it ends (the arrowhead): a pin's label, a country or [lon, lat]. |
 | `steps.arcs.label` | `str` |  | Text at the top of the arc. |
 | `steps.arcs.color` | `color \| None` |  | Arc colour; default: the scene's arc_color. |
-| `steps.focus` | `bool \| float` | `False` | Move the camera in on this step's countries, pins and arcs (labels stay readable); a number is the magnification (more than 1, up to 4), true: as close as fits, up to focus_scale. |
+| `steps.focus` | `bool \| float` | `False` | Move the camera in on this step's countries, pins, arcs and leg of the route (labels stay readable); a number is the magnification (more than 1, up to 4), true: as close as fits, up to focus_scale. |
+| `route` | `list \| MapRoute \| None` |  | A journey through several places as one smooth line: {through, icon, color}, or only the list of places (a pin's label or a country is a stop, [lon, lat] bends the line); leg i (stop to stop) is drawn with step i. |
+| `route.through` | `list[str \| list[float]]` | required | The places in order: a name (a pin's label, else a country) is a stop, [lon, lat] only bends the line. The first and the last are stops. |
+| `route.icon` | `icon \| None` |  | An icon that travels at the line's end (e.g. ship; see `vidgen list-icons`). |
+| `route.color` | `color \| None` |  | Colour of the line and the icon; default: the scene's arc_color. |
 | `values` | `dict[str, float]` |  | Choropleth: a value per country ({Germany: 83, FR: 68}); countries are coloured by a colour scale with a legend. |
 | `labels` | `bool` | `True` | Write the name of each highlighted country (a country's label overrides it). |
 | `highlight_color` | `'palette' \| color` | `'accent'` | Fill of highlighted countries, or 'palette' (one theme palette colour per country); on a choropleth, the outline colour. |

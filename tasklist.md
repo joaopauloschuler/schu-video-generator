@@ -9,7 +9,7 @@ one commit `Step N: <summary>`). When a step is finished, its items are removed 
 if only part is done, the item stays as `[~]` with a note on what is left. Work that downloads
 or calls a paid or remote service stays optional and is mocked in tests.
 
-**Next step number: 783** (the last completed step is 782). Each step raises this number in its commit.
+**Next step number: 784** (the last completed step is 783). Each step raises this number in its commit.
 
 ## Phase E — Outputs, extras, guidance
 
@@ -445,7 +445,6 @@ Bugs / correctness
 - [ ] `vidgen readback` (and lint's `readback`) counts a spelling variant as a misheard word: the text says "gray", faster-whisper writes "grey", and the beat is flagged. Treat US and UK spellings (gray/grey, color/colour) as the same word when comparing
 - [ ] `vidgen validate` prints `theme contrast: palette[0..4] ... too low` for a project with only `web` scenes, which never draw the palette: check the palette only when a scene uses it
 - [ ] `tests/test_tts.py::test_changed_voice_is_voiced_and_timings_move_along` fails when `ELEVENLABS_API_KEY` is not set, although its provider is a fake: set a dummy key with `monkeypatch`
-- [ ] `tests/test_schema.py::test_examples_validate_against_their_schema` (slow) fails for `outbound` and `gallery`: the `space` scene accepts one `camera` move written as a mapping, but the JSON schema allows only a list
 - [ ] A bad action target gives `storyboard --json` an empty `problems` list, with the place only in the message: `plan_actions` (`actions.py`) raises without `problems=`
 - [ ] A label of `function_plot` or `plane_geometry` with a grouped field (`{y:,.1f}`) stops with a `ValueError` at −1000 and below: `float(text)` in `_number` (`scenes/math_axes.py`) reads the text back
 - [ ] Numbers still with English marks in every language: `calculation` (LaTeX needs `{,}`, and its term matching reads the TeX), the scenes that write English sentences (`orbit`, `gwas`, `population`, `mass_spectrum`: `local_numbers = False`; other science scenes format their own), `web` pages with their HUD. Not done either: Indian 2-digit groups, no group mark below 10 000 (es, it, pl, pt-PT), a space before `%` (de, fr)
@@ -632,7 +631,6 @@ Quality (what an agent's video looks like)
 - [ ] `SoundTrack`: set a sound by the level of its loudest moment
 - [ ] `web` pages that are not repeatable (found in Step 349): a page with CSS transitions or animations that run on the compositor (`examples/web`'s `cycle`) gives 4 to 9 of 92 frames that differ between two screenshots of the same page state (by up to 25 alpha levels: the compositor moves them in real time between screenshots; `tests/test_scene_web.py::test_the_page_is_given_theme_data_beats_and_three` is flaky for this reason, 8 of 15 runs failed on Step 348's code and 4 of 15 after Step 349; a second screenshot of the same state was always the settled picture, 540 of 540 frames); a page drawn at a device scale other than 1 (`design_width`) differed in a few pixels (at most 6 levels) in 1 to 3 of 92–302 frames between two renders of the same code
 - [ ] `ISBN-13: 978-0-306-40615-7` is refused: `normal_isbn` (`references.py`) strips the hyphen its next test looks for
-- [ ] `vidgen schema` allows only a list for a `space` scene's `camera`, which vidgen also takes as one mapping (as in `examples/gallery/video.yaml`); the slow test `test_overlays.py::test_schema_checks_overlay_types_and_options` fails for it
 - [ ] A clip with transparency (VP9 WebM) is drawn opaque (`ClipReader`, `clips.py`)
 - [ ] A cut may lose the `ambience` that a left-out scene started (`ambience_entries`, `sound_design.py`); a music cue that names a scene added by `credits` or `cold_open` keeps every cue of the cut from being fitted (`_cut_cues`, `cuts.py`)
 - [ ] Captions: a `terms:` name typed with combining accents gets no colour (`term_spans`, `terms.py`); Thai without spaces counts as one long word and shrinks

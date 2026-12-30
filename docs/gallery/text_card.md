@@ -29,7 +29,7 @@ From the author guide (`vidgen guide scenes`):
 
 | param | type | default | notes |
 |---|---|---|---|
-| `text` | `str` | required | The text, wrapped to fit the frame. |
+| `text` | `str` | required | The text, wrapped to fit the frame; $formula$, `code` and **bold** are drawn. |
 | `size` | `size` | `'title'` | Text size. |
 | `color` | `color` | `'text'` | Text color. |
 | `highlight` | `list[str \| CardWords]` |  | Key words that change color when the voice says them (at most 12): the words exactly as in the text, or {text, color?, occurrence?}. Words it never says have their color from the start. |

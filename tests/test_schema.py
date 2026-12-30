@@ -12,7 +12,7 @@ import jsonschema
 import pytest
 import yaml
 
-from conftest import minimal_config, write_files
+from conftest import minimal_config, write_files, yaml_as_json
 from vidgen import extensions, registry, schema
 from vidgen.cli import main, project_problems
 from vidgen.errors import VidgenError
@@ -50,10 +50,6 @@ def builtin_schema() -> dict[str, Any]:
         return schema.config_schema(registry.all(), [Theme()])
 
 
-def load_yaml(path: Path) -> Any:
-    return yaml.safe_load(path.read_text(encoding="utf-8"))
-
-
 # ----- the examples validate ---------------------------------------------------------------------
 
 
@@ -61,7 +57,7 @@ def load_yaml(path: Path) -> Any:
 @pytest.mark.slow
 def test_examples_validate_against_their_schema(example: Path, capsys: pytest.CaptureFixture[str]) -> None:
     doc = cli_schema([str(example)], capsys)
-    data = load_yaml(example / "video.yaml")
+    data = yaml_as_json(example / "video.yaml")
     assert errors(doc, data) == []
     for name, override in data.get("variants", {}).items():
         assert errors(doc, deep_merge(data, override)) == [], name
@@ -88,7 +84,7 @@ def test_shot_mapping_may_name_one_character(builtin_schema: dict[str, Any]) -> 
 
 
 def test_extension_types_are_not_in_builtin_schema(builtin_schema: dict[str, Any]) -> None:
-    data = load_yaml(ROOT / "examples" / "kphi3" / "video.yaml")
+    data = yaml_as_json(ROOT / "examples" / "kphi3" / "video.yaml")
     assert any("is not one of" in e for e in errors(builtin_schema, data))
 
 
@@ -182,6 +178,40 @@ def test_a_chart_gives_its_lists_or_a_data_file(builtin_schema: dict[str, Any]) 
         assert errors(builtin_schema, minimal_config(scenes=[scene(type=kind, params={"labels": ["a"], "values": [1]})])) == []
         assert errors(builtin_schema, minimal_config(scenes=[scene(type=kind, params={"title": "T"})]))
         assert errors(builtin_schema, minimal_config(scenes=[scene(type=kind, params={"data": {**data, "lables": "a"}})]))
+
+
+def params_errors(scene_type: str, params: dict[str, Any]) -> list[str]:
+    """What the schema of one scene type says of ``params``, once the scene type itself has taken them."""
+    extensions.load_builtins()
+    entry = registry.get(scene_type)
+    entry.cls.validate_params(copy.deepcopy(params))
+    return errors(schema.params_schema(entry, [Theme()]), params)
+
+
+@pytest.mark.parametrize("extra", [
+    {"camera": {"move": "arc", "subject": "Mars"}},
+    {"bodies": {"name": "Mars", "world": "mars"}, "flash": {"at": 1}},
+    {"flash": 1.5}, {"flash": ["bar 2", 3]}, {"sky": "rich", "sun": "orange", "title": "Mars"},
+])
+def test_a_space_scene_takes_the_short_forms(extra: dict[str, Any]) -> None:
+    params = {"bodies": [{"name": "Mars", "world": "mars"}], "camera": [{"move": "arc", "subject": "Mars"}], **extra}
+    if "bar" in str(extra):
+        params["music_data"] = True
+    assert params_errors("space", params) == []
+
+
+def test_params_accept_what_their_model_says_it_also_accepts() -> None:
+    assert params_errors("image", {"generate": "a lighthouse at dawn"}) == []
+    assert params_errors("molecule", {"molecules": ["atp"]}) == []
+    extensions.load_builtins()
+    space = schema.params_schema(registry.get("space"), [Theme()])
+    assert errors(space, {"camera": "hold"}) and errors(space, {"sun": 5})
+
+
+def test_a_date_without_quotes_is_text_in_json(tmp_path: Path) -> None:
+    file = tmp_path / "rows.yaml"
+    file.write_text('rows: [{label: Script, from: 2026-03-02, to: 2026-03-04}, {label: Cut, from: 2026-03-05, to: 2026-03-06}]', encoding="utf-8")
+    assert params_errors("ranges", yaml_as_json(file)) == []
 
 
 def test_a_variable_may_be_a_cell_of_a_file(builtin_schema: dict[str, Any]) -> None:

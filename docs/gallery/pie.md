@@ -33,21 +33,39 @@ From the author guide (`vidgen guide scenes`):
 |---|---|---|---|
 | `labels` | `list[str]` | required | Slice names (unique). |
 | `values` | `list[float]` | required | One value per label (0 or more); each slice's share is its value / the total. |
+| `data` | `DataFile \| None` |  | Read labels and values from a CSV file instead: {file, labels, values} name its columns; where, first and last choose rows. |
+| `data.file` | `str` | required | The CSV file (UTF-8; comma, semicolon or tab separated; its first row names the columns), relative to the project folder. |
+| `data.labels` | `str \| None` |  | bar_chart, pie: the column with the labels. |
+| `data.values` | `str \| None` |  | bar_chart, pie: the column with the values. |
+| `data.x` | `str \| None` |  | line_chart: the column with the x values. |
+| `data.series` | `list[str \| DataColumn] \| None` |  | line_chart, bar_chart: the column of each series: its header or {column, name, color}. |
+| `data.series.column` | `str` | required | The column's header in the file. |
+| `data.series.name` | `str \| None` |  | The name shown; default: the header. |
+| `data.series.color` | `str \| None` |  | The colour of the series (a theme token or #hex); not in a table. |
+| `data.columns` | `list[str \| DataColumn] \| None` |  | table: the columns shown, in order: a header or {column, name}; default: every column. |
+| `data.columns.column` | `str` | required | The column's header in the file. |
+| `data.columns.name` | `str \| None` |  | The name shown; default: the header. |
+| `data.columns.color` | `str \| None` |  | The colour of the series (a theme token or #hex); not in a table. |
+| `data.where` | `dict[str, str \| int \| float]` |  | Only the rows with these values, by column: {Region: EU, Year: 2024}. |
+| `data.first` | `int \| None` |  | Only the first N of these rows. |
+| `data.last` | `int \| None` |  | Only the last N of these rows. |
+| `data.decimal` | `',' \| '.' \| None` |  | The decimal mark of the file's numbers; needed when they can be read in two ways (1,234). |
 | `title` | `str` |  | Chart title (in the header band at the top). (also: heading) |
 | `donut` | `bool` | `False` | Draw a ring instead of a full pie, with the total (or center) in the hole. |
 | `hole` | `float` | `0.58` | Donut hole radius as a share of the outer radius. |
 | `center` | `str \| None` |  | Text in the donut hole; default: the total (value_format and unit); "" leaves it empty. |
 | `center_label` | `str` |  | A smaller line under the centre text (e.g. 'visits'). |
-| `show_values` | `'percent' \| 'value' \| 'both' \| 'none'` | `'percent'` | What each label shows under its name: the share (42%), the value, both (42% · 1,200) or nothing. |
-| `value_format` | `str \| None` |  | Python format for values (and the total), e.g. '{:,.0f}'; default: the decimals they need, up to 4 so that none reads as a false 0 or like a different value. |
-| `unit` | `str` |  | Appended to values (and the total), e.g. ' GB'. |
-| `percent_decimals` | `int \| None` |  | Decimals of the shares; default 0, or 1 when a slice is under 1 %, and up to 3 so that different slices read differently, percentages with 1 or 2 decimals keep them, and no slice reads as a false 0% or 100% (then '<0.001%'). |
+| `show_values` | `'percent' \| 'value' \| 'both' \| 'none'` | `'percent'` | What each label shows under its name: the share (42%), the value, both (42% · 1,200) or nothing. With unit '%' the value is the share, written once. |
+| `value_format` | `str \| None` |  | Python format for values (and the total), e.g. '{:,.0f}'; default: the decimals they need, up to 4 (longer values: 2, or more so that none reads as a false 0 or like a different value). |
+| `unit` | `str` |  | Appended to values (and the total), e.g. ' GB'. '%': the values are percentages, shown as written (fractions that add up to 1 as 35% for 0.35); a warning says when they do not add up to 100. |
+| `rest` | `str \| None` |  | With unit '%': name of one more slice, drawn last in other_color, for what the values leave to 100. It is never grouped and max_slices does not count it. |
+| `percent_decimals` | `int \| None` |  | Decimals of the shares; default with unit '%': as value_format, else 0, or 1 when a slice is under 1 %, and up to 3 so that different slices read differently, percentages with 1 or 2 decimals keep them, and no slice reads as a false 0% or 100% (then '<0.001%'). |
 | `colors` | `'palette' \| color \| list[color]` | `'palette'` | 'palette' (theme.palette in order, lighter shades when there are more slices than colours), one color, or one per label. |
 | `sort` | `bool` | `False` | Draw the slices from largest to smallest (else in the order written). |
 | `other_below` | `float \| None` |  | Group slices smaller than this share (%) into one other_label slice, drawn last. |
 | `max_slices` | `int \| None` |  | Keep the largest max_slices - 1 slices and group the rest into one other_label slice. |
 | `other_label` | `str` | `'Other'` | Name of the grouped slice. |
-| `other_color` | `color` | `'dim'` | Color of the grouped slice. |
+| `other_color` | `color` | `'dim'` | Color of the grouped slice and of rest (mixed with the background when both are drawn). |
 | `label_position` | `'auto' \| 'outside'` | `'auto'` | auto: inside a slice when the label fits there, else outside with a leader line; outside: always outside. |
 | `legend` | `bool \| None` |  | Names in a legend beside the pie (below it in 9:16) instead of at the slices; default: with more than 6 slices. |
 | `reveal` | `'all' \| 'per_beat'` | `'all'` | all: every slice sweeps in during beat 1; per_beat: slice i at beat i. |

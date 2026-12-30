@@ -35,13 +35,34 @@ From the author guide (`vidgen guide scenes`):
 
 | param | type | default | notes |
 |---|---|---|---|
-| `rows` | `list[list[str \| int \| float]]` | required | The body rows (up to 30), each a list of cells: text or numbers. |
-| `header` | `list[str]` |  | Column headings (optional); sets the number of columns. |
-| `title` | `str` |  | Title above the table. (also: heading) |
-| `caption` | `str` |  | Note under the table (e.g. the source). |
-| `align` | `'auto' \| 'left' \| 'center' \| 'right' \| list['auto' \| 'left' \| 'center' \| 'right']` | `'auto'` | Alignment of every column or one per column: auto (numbers right, text left), left, center, right. |
-| `number_format` | `str \| list[str \| None] \| None` |  | Python format for numbers ('{:,.1f}', '{:.0%}', '${:,.0f}'), one for all or one per column; default: the decimals each column needs (up to 4 so that no number reads as a false 0 or like a different one), with thousands separators. |
+| `rows` | `list[list[str \| int \| float \| bool]]` | required | The body rows (up to 30), each a list of cells: text, numbers, or yes / no (a check or x mark; not in the first column, which names the rows; quoted "yes" is text); $formula$, `code` and **bold** are drawn. |
+| `header` | `list[str]` |  | Column headings (optional); sets the number of columns; $formula$, `code` and **bold** are drawn. |
+| `data` | `DataFile \| None` |  | Read header and rows from a CSV file instead: {file, columns: [...]} name its columns (default: all); where, first and last choose rows. |
+| `data.file` | `str` | required | The CSV file (UTF-8; comma, semicolon or tab separated; its first row names the columns), relative to the project folder. |
+| `data.labels` | `str \| None` |  | bar_chart, pie: the column with the labels. |
+| `data.values` | `str \| None` |  | bar_chart, pie: the column with the values. |
+| `data.x` | `str \| None` |  | line_chart: the column with the x values. |
+| `data.series` | `list[str \| DataColumn] \| None` |  | line_chart, bar_chart: the column of each series: its header or {column, name, color}. |
+| `data.series.column` | `str` | required | The column's header in the file. |
+| `data.series.name` | `str \| None` |  | The name shown; default: the header. |
+| `data.series.color` | `str \| None` |  | The colour of the series (a theme token or #hex); not in a table. |
+| `data.columns` | `list[str \| DataColumn] \| None` |  | table: the columns shown, in order: a header or {column, name}; default: every column. |
+| `data.columns.column` | `str` | required | The column's header in the file. |
+| `data.columns.name` | `str \| None` |  | The name shown; default: the header. |
+| `data.columns.color` | `str \| None` |  | The colour of the series (a theme token or #hex); not in a table. |
+| `data.where` | `dict[str, str \| int \| float]` |  | Only the rows with these values, by column: {Region: EU, Year: 2024}. |
+| `data.first` | `int \| None` |  | Only the first N of these rows. |
+| `data.last` | `int \| None` |  | Only the last N of these rows. |
+| `data.decimal` | `',' \| '.' \| None` |  | The decimal mark of the file's numbers; needed when they can be read in two ways (1,234). |
+| `title` | `str` |  | Title above the table; $formula$, `code` and **bold** are drawn. (also: heading) |
+| `caption` | `str` |  | Note under the table (e.g. the source); $formula$, `code` and **bold** are drawn. |
+| `align` | `'auto' \| 'left' \| 'center' \| 'right' \| list['auto' \| 'left' \| 'center' \| 'right']` | `'auto'` | Alignment of every column or one per column: auto (numbers right, marks centred, text left), left, center, right. |
+| `number_format` | `str \| list[str \| None] \| None` |  | Python format for numbers ('{:,.1f}', '{:.0%}', '${:,.0f}'), one for all or one per column; default: the decimals each column needs (up to 4; longer numbers: 2, or more so that none reads as a false 0 or like a different one), with thousands separators unless all are whole numbers from 1000 to 2100 (years). |
 | `reveal` | `'per_beat' \| 'all'` | `'per_beat'` | per_beat: header and row 1 in beat 1, then one row per beat; all: everything in beat 1. |
+| `highlight` | `str \| None` |  | A row or column emphasised in a last step (a band behind it, the others dim): row<N>, row:<first cell>, col<N> or col:<header>. |
+| `highlight_color` | `color` | `'highlight'` | Colour of the highlight's band. |
+| `yes_color` | `color` | `'tertiary'` | Colour of the check marks (yes cells). |
+| `no_color` | `color` | `'accent'` | Colour of the x marks (no cells). |
 | `zebra` | `bool` | `True` | Stripe every other row with stripe_color. |
 | `color` | `color` | `'text'` | Cell text colour. |
 | `header_color` | `color` | `'primary'` | Header text and rule colour. |

@@ -39,14 +39,14 @@ From the author guide (`vidgen guide scenes`):
 | param | type | default | notes |
 |---|---|---|---|
 | `columns` | `list[ComparisonColumn]` | required | Two or three columns, {heading, icon?, tone?, points}, left to right (top to bottom in 9:16). |
-| `columns.heading` | `str` | required | The column's heading ('Before', 'Option A'). (also: title) |
+| `columns.heading` | `str` | required | The column's heading ('Before', 'Option A'); $formula$, `code` and **bold** are drawn. (also: title) |
 | `columns.icon` | `icon \| None` |  | Optional icon left of the heading, in the tone colour. |
 | `columns.tone` | `'positive' \| 'negative' \| 'neutral'` | `'neutral'` | positive (check marks, positive_color), negative (crosses, negative_color) or neutral (dots, neutral_color). |
 | `columns.points` | `list[str \| ComparisonPoint]` |  | The column's points (up to 8): text, or {text, icon}. |
-| `columns.points.text` | `str` | required | The point's text. |
+| `columns.points.text` | `str` | required | The point's text; $formula$, `code` and **bold** are drawn. |
 | `columns.points.icon` | `icon \| None` |  | Icon in place of the column's marker, in the column's tone colour. |
-| `heading` | `str` |  | Optional heading above the columns. (also: title) |
-| `verdict` | `str` |  | Optional conclusion under the columns, shown in a last step. |
+| `heading` | `str` |  | Optional heading above the columns; $formula$, `code` and **bold** are drawn. (also: title) |
+| `verdict` | `str` |  | Optional conclusion under the columns, shown in a last step; $formula$, `code` and **bold** are drawn. |
 | `reveal` | `'columns' \| 'rows' \| 'all'` | `'columns'` | columns: one column per beat; rows: headings, then one point of every column per beat; all: everything in beat 1. |
 | `markers` | `bool` | `True` | Mark points by tone: check (positive), cross (negative), dot (neutral). |
 | `cards` | `bool` | `True` | Draw each column on a card in the theme's surface colour. |

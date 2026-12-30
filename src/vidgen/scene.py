@@ -47,6 +47,7 @@ from vidgen.imagegen import GenerateImage, generated_image
 from vidgen.picture_drawing import install_cropped_drawing
 from vidgen.project import Project
 from vidgen.references import draws_overlays
+from vidgen.shorthands import ShorthandModel
 from vidgen.sfx import AUTO_ACTION_SFX, RATE, STING_SOUNDS, SfxEvent, SoundLibrary, decode_audio, repeated, stereo, write_wav
 from vidgen.speech import audio_duration
 from vidgen.staging import VoiceStaging, beat_staging, cue_room, repeat_pans, stage_voice
@@ -66,7 +67,7 @@ LEAD_IN_CAP = 1.2
 STEP_CAP = 1.2
 
 
-class SceneParams(BaseModel):
+class SceneParams(ShorthandModel):
     """Base class for a scene type's ``Params`` model; unknown keys are an error.
 
     A docstring under a field (or ``Field(description=...)``) documents it; ``vidgen
@@ -78,8 +79,6 @@ class SceneParams(BaseModel):
     """
 
     model_config = ConfigDict(extra="forbid", use_attribute_docstrings=True, allow_inf_nan=False)
-    #: Other input types this model is built from (shown by ``vidgen list-scenes``).
-    also_accepts: ClassVar[tuple[type, ...]] = ()
     #: Whether the text in the frame's header band answers to both names, ``heading`` and
     #: ``title`` (with ``_size`` / ``_color``): a model with only one of a pair also accepts the
     #: other (:data:`HEADER_SYNONYMS`). Off for types whose ``title`` is their main text

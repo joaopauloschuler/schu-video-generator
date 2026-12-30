@@ -34,19 +34,45 @@ From the author guide (`vidgen guide scenes`):
 | `title` | `str` |  | Chart title (in the header band at the top). (also: heading) |
 | `labels` | `list[str]` |  | Made from the particle (do not set): the products' symbols (bb̄, γγ), hadrons, invisible. |
 | `values` | `list[float]` |  | Made from the particle (do not set). |
+| `series` | `list[Any]` |  | Not used (do not set): the bars show one particle's branching ratios. |
+| `data` | `DataFile \| None` |  | Read labels and values (or series) from a CSV file instead: {file, labels, values} or {file, labels, series: [...]} name its columns; where, first and last choose rows. |
+| `data.file` | `str` | required | The CSV file (UTF-8; comma, semicolon or tab separated; its first row names the columns), relative to the project folder. |
+| `data.labels` | `str \| None` |  | bar_chart, pie: the column with the labels. |
+| `data.values` | `str \| None` |  | bar_chart, pie: the column with the values. |
+| `data.x` | `str \| None` |  | line_chart: the column with the x values. |
+| `data.series` | `list[str \| DataColumn] \| None` |  | line_chart, bar_chart: the column of each series: its header or {column, name, color}. |
+| `data.series.column` | `str` | required | The column's header in the file. |
+| `data.series.name` | `str \| None` |  | The name shown; default: the header. |
+| `data.series.color` | `str \| None` |  | The colour of the series (a theme token or #hex); not in a table. |
+| `data.columns` | `list[str \| DataColumn] \| None` |  | table: the columns shown, in order: a header or {column, name}; default: every column. |
+| `data.columns.column` | `str` | required | The column's header in the file. |
+| `data.columns.name` | `str \| None` |  | The name shown; default: the header. |
+| `data.columns.color` | `str \| None` |  | The colour of the series (a theme token or #hex); not in a table. |
+| `data.where` | `dict[str, str \| int \| float]` |  | Only the rows with these values, by column: {Region: EU, Year: 2024}. |
+| `data.first` | `int \| None` |  | Only the first N of these rows. |
+| `data.last` | `int \| None` |  | Only the last N of these rows. |
+| `data.decimal` | `',' \| '.' \| None` |  | The decimal mark of the file's numbers; needed when they can be read in two ways (1,234). |
+| `stack` | `bool \| 'percent'` | `False` | With series: one bar per category, made of a segment per series. true: each bar is as long as its total, written at its end; percent: every bar is 100 % and the labels are shares in %. At most 12 labels, no negative values, no baseline. |
 | `changes` | `list[list[float]]` |  | Values the bars change to, one list per change (one value per label): change N plays in its own step after the bars grow (before the highlight), or on a word with {reveal: changeN, at: '@word'}. One scale for every change, so heights compare. |
 | `sort` | `bool` | `False` | Order the bars by value, largest first (at the top when horizontal); they re-sort at each change. |
 | `reference_lines` | `list[ReferenceLine]` |  | Up to 3 dashed lines at fixed values (a target, a limit), e.g. {value: 50, label: target}: each is labelled with its name and value, and counts in the scale of the bars. |
 | `reference_lines.value` | `float` | required | The value the line marks; it is part of the chart's scale. |
 | `reference_lines.label` | `str` | required | Its name, e.g. target; the value is written after it. |
 | `reference_lines.color` | `color` | `'text'` | Color of the line and its label. |
+| `difference` | `BarDifference \| None` |  | Not used (do not set): it needs vertical bars. |
+| `difference.from` | `int \| str` | required | The bar the change starts from: its label or 0-based index. |
+| `difference.to` | `int \| str` | required | The bar the arrow points to: its label or 0-based index. |
+| `difference.show` | `'percent' \| 'value' \| 'both'` | required | percent: the change as a share of the from bar's value (+45%); value: to minus from (+9 ms); both: +9 ms (+45%). |
+| `difference.label` | `str` |  | Text before the number, e.g. Growth. |
+| `difference.unit` | `str \| None` |  | Unit of the value; default: the chart's. Needed when the chart's unit is %: the change of a share is in points (' pp'). |
+| `difference.color` | `color` | `'highlight'` | Color of the bracket and its text. |
 | `unit` | `str` |  | Appended to every value label, e.g. '%' or ' ms'. |
-| `value_format` | `str \| None` |  | Python format for value labels, e.g. '{:.1f}'; default: the decimals the values need, up to 4 so that none reads as a false 0 or like a different value. |
+| `value_format` | `str \| None` |  | Python format for value labels, e.g. '{:.1f}'; default: the decimals the values need, up to 4 (longer values: 2, or more so that none reads as a false 0 or like a different value). |
 | `colors` | `'palette' \| color \| list[color]` | `'primary'` | One color, one color per bar, or 'palette' (theme.palette). |
-| `highlight` | `int \| str \| None` |  | Bar to highlight: 0-based index or label. |
-| `highlight_color` | `color` | `'highlight'` | Color of the highlighted bar's value label. |
-| `horizontal` | `bool \| None` |  | Horizontal bars; default: vertical, horizontal in a portrait frame with more than 5 bars. |
-| `reveal` | `'all' \| 'per_beat'` | `'all'` | all: every bar grows in beat 1; per_beat: bar i grows at beat i. |
+| `highlight` | `int \| str \| None` |  | Bar to highlight: 0-based index or label; with series: the name of a series. |
+| `highlight_color` | `color` | `'highlight'` | Color of the value label of the highlighted bar (or of each bar of the highlighted series; not with stack, whose labels stay readable on their segment). |
+| `horizontal` | `bool \| None` |  | Horizontal bars; default: vertical, horizontal in a portrait frame with more than 5 bars (not with difference); with series also where the value labels are too wide for vertical ones. |
+| `reveal` | `'all' \| 'per_beat'` | `'all'` | all: every bar grows in beat 1; per_beat: bar i (with series: every bar of series i) grows at beat i. |
 | `baseline` | `float` | `0.0` | Value the bars start from (e.g. 1.0 for losses). |
 | `caption` | `str` |  | Note under the chart (e.g. the data source). |
 | `caption_size` | `size` | `'caption'` | Caption text size. |
