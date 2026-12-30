@@ -525,7 +525,8 @@ INSTRUMENTS: dict[str, Instrument] = {
                             "the range and settings that suit it; `strum` rolls the notes of a chord", 0.42, 4, "C1", "G7",
                             _settings(
                                 kind=(0.0, 0.0, float(len(PLUCKED_KINDS) - 1), "nylon_guitar: a classical guitar, soft and warm; steel_guitar: a folk guitar, clear and silvery; "
-                                      "clean_guitar: an electric guitar without distortion; harp: a concert harp; harpsichord: bright and wiry, as bright when soft",
+                                      "clean_guitar: an electric guitar without distortion; harp: a concert harp; harpsichord: bright and wiry, as bright when soft; "
+                                      "pizzicato_strings: a string orchestra plucked with the finger",
                                       PLUCKED_KINDS),
                                 brightness=(0.5, 0.0, 1.0, "what plucks it: 0.2 the flesh of a thumb (round, dull), 0.5 the usual one, 0.9 a nail or a hard pick near the bridge "
                                             "(the level stays)"),
@@ -770,8 +771,6 @@ PRESETS: dict[str, Instrument] = {
                 by_pitch=_ORCHESTRA, attack=0.4, ring=0.8, accent=0.0),
         _preset("tremolo_strings", "violins", "the string orchestra in tremolo: a nervous, shimmering hush (suspense)", 3, _STRINGS_RANGE,
                 by_pitch=_ORCHESTRA, stroke="tremolo"),
-        _preset("pizzicato_strings", "violins", "the string orchestra plucked, over its whole range: short and light, comic or sly (`pizzicato` is an older, simpler synth "
-                "pluck that rings longer)", 3, _STRINGS_RANGE, by_pitch=_ORCHESTRA, stroke="pizzicato", decay=0.4, brightness=0.2),
         _preset("solo_violin", "violins", "a solo violin: singing, expressive", players=1.0, brightness=0.7, vibrato=18.0),
         _preset("solo_viola", "violas", "a solo viola: darker and warmer than the violin", players=1.0, vibrato=18.0),
         _preset("solo_cello", "cellos", "a solo cello: warm, deep and singing", players=1.0, vibrato=18.0),
@@ -785,6 +784,8 @@ PRESETS: dict[str, Instrument] = {
                 kind="harp"),
         _preset("harpsichord", "plucked", "a harpsichord: bright, wiry and old-fashioned; loud and soft notes have the same tone", 4, ("F1", "F6"), kind="harpsichord",
                 ring=0.12),
+        _preset("pizzicato_strings", "plucked", "the string orchestra plucked, over its whole range: short and light, comic or sly (`pizzicato` is an older, simpler synth "
+                "pluck)", 3, _STRINGS_RANGE, kind="pizzicato_strings", ring=1.0),
         _preset("marimba", "mallets", "a marimba: warm wooden bars that bloom after the knock; bouncy off-beat chords, ostinatos", 3, ("C2", "C7"), kind="marimba"),
         _preset("vibraphone", "mallets", "a vibraphone: mellow metal bars with the slow shimmer of its motor (jazz, dreams, night); each note rings on, so lower "
                 "`ring` to 0.2 where chords change fast", 4, ("F3", "F6"), kind="vibraphone", tremolo=0.35, ring=1.2),

@@ -116,9 +116,12 @@ def test_a_strummed_chord_is_its_notes_one_after_the_other() -> None:
     assert np.array_equal(_score("E2 . B2 . . . . ."), _score("E2 . B2 . . . . .", strum=0.05))
 
 
-def test_the_plucked_orchestra_is_short() -> None:
+def test_the_plucked_orchestra_is_short_and_wide_with_both_sides_as_loud() -> None:
     for pitch in (40, 60, 80):
-        assert fall(play("pizzicato_strings", pitch)) < 0.5 < fall(play("pizzicato", pitch))
+        _, x = render_placed_notes(INSTRUMENTS["pizzicato_strings"], [PlacedNote(0, RATE // 2, pitch)])
+        left, right = (x**2).sum(axis=0)
+        assert left == pytest.approx(right) and 0.5 < np.corrcoef(x.T)[0, 1] < 0.9
+        assert fall(x.sum(axis=1)) < {40: 0.7, 60: 0.4, 80: 0.3}[pitch] and share(x.sum(axis=1), 6 * hertz(pitch)) < 0.02
 
 
 def test_the_same_bytes_in_every_process() -> None:

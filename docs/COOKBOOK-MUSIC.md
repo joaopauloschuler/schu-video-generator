@@ -868,7 +868,7 @@ a setting. ★: a dynamic mark changes the tone as well as the level; ◡: can s
 | basses | `analog_bass` | note | octave 2 | `tone`, `closed`, `snap`, `detune` | a plucky filtered bass, synthwave |
 | basses | `sub` | note | octave 1 | `decay`, `second` | a sub bass under a kick |
 | plucks and keys | `pluck`, `fm_pluck`, `square_pluck` | note | octave 4, 4, 5 | `decay`, `tone` (`bright`, `index`) | arpeggios and ostinatos |
-| plucks and keys | `pizzicato` | note | octave 4 | `decay`, `tone` | a light plucked line (`cellos` with `stroke: pizzicato` is the orchestral one) |
+| plucks and keys | `pizzicato` | note | octave 4 | `decay`, `tone` | a light plucked line (`pizzicato_strings` is the orchestral one) |
 | plucks and keys | `music_box`, `bell` | note | octave 5 | `decay`, `ring` | lullabies, a bell melody in a lift |
 | plucks and keys | `woodblock` | note | octave 5 | `tone` | a pitched tock, cartoons |
 | plucks and keys | `piano` | note | octave 4 | `decay`, `ring` | soft chords and melodies |
@@ -887,6 +887,7 @@ a setting. ★: a dynamic mark changes the tone as well as the level; ◡: can s
 | percussion | `toms` ★ | note | G1–C5 | `stroke`, `mallet`, `drop`, `shell` | fills from high to low |
 | plucks and keys | `nylon_guitar` ★, `steel_guitar` ★, `clean_guitar` ★ (`plucked` by `kind`) | note | E2–B5, E2–D6, E2–E6 | `strum`, `brightness`, `damp`, `ring` | picked patterns, strummed chords; `damp: 0.6` for muted funk |
 | plucks and keys | `harp` ★, `harpsichord` (`plucked` by `kind`) | note | C1–G7, F1–F6 | `ring`, `decay` | arpeggios and glissandos; baroque, quirky, haunted |
+| plucks and keys | `pizzicato_strings` ★ (`plucked` by `kind`) | note | C1–C7 | `decay`, `ring`, `brightness` | off-beats, tiptoes, a sly bass: comic, light |
 | percussion | `marimba` ★, `vibraphone` ★, `xylophone` ★ (`mallets` by `kind`) | note | C2–C7, F3–F6, F4–C8 | `mallet`, `ring`, `tremolo` (vibraphone) | off-beat chords and ostinatos; slow night chords; comic runs |
 | percussion | `glockenspiel` ★, `celesta` ★, `kalimba` ★, `steel_drums` ★ (`mallets` by `kind`) | note | F5–C8, C4–C8, C3–C7, C3–C6 | `mallet`, `decay`, `ring` | a sparkle over the tune; magic, snow; an intimate, playful line; the beach |
 | percussion | `taiko` ★ | drum | `pitch` 36–130 Hz | `players` (an ensemble), `mallet`, `pitch` | the big film-score hit |
@@ -899,7 +900,7 @@ a setting. ★: a dynamic mark changes the tone as well as the level; ◡: can s
 | pads | `pad`, `supersaw`, `saw_pad`, `glass` | pad | octave 3 (`glass` 5) | `tone`, `attack`, `release`, `detune`, `air`, `sub` | chords (`play: chords`), the bed under everything |
 
 Presets, names for one of these with other defaults: `upright_bass`, `electric_bass`, `trombone`, `tuba`, `brass_section`,
-`strings`, `slow_strings`, `tremolo_strings`, `pizzicato_strings`, `solo_violin`, `solo_viola`, `solo_cello`, `contrabass`
+`strings`, `slow_strings`, `tremolo_strings`, `solo_violin`, `solo_viola`, `solo_cello`, `contrabass`
 ([CONFIG](CONFIG.md#score-files-vidgen-music-render)).
 
 Not in the table: `touch` (on every ★ instrument, 0 by default, 1 on the kits, `mallets`, `plucked` and woodwinds: how much the old accents `X`,

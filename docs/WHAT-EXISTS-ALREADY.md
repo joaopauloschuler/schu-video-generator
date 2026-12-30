@@ -23,7 +23,7 @@ another setting of one that exists a line in `PRESETS`, a new effect goes in `st
 | a drum hit by name; the hit of a General MIDI drum key | `kit_sound`, `hit_name` | `studio/kit.py` |
 | a struck or plucked note from a table: per partial its pitch ratio, level and decay at some keys, interpolated between them, and the stroke's noise | `NoteTable`, `rung_note` (every pitch as loud, damped at its end), `table_note` | `studio/partials.py` |
 | the bars made that way (marimba, celesta, ...); a new one is an entry | `MALLETS` | `studio/mallets.py` |
-| the plucked strings (guitars, harp, harpsichord): a table with `stiffness`, its rows points of curves over the harmonics | `PLUCKED` | `studio/plucked.py` |
+| the plucked strings (guitars, harp, harpsichord, a pizzicato section): a table with `stiffness`, its rows points of curves over the harmonics | `PLUCKED` | `studio/plucked.py` |
 | a note repeated without sounding like a machine: `Instrument.takes`, and which way is next | `turns` | `studio/additive.py` |
 | noise in bands that each die at their own speed (cymbals, shakers, snares) | `noise_bands` | `studio/percussion.py` |
 | effects of a track: reverb, echo, a filter that moves, stereo width | `reverb`, `echo`, `swept_filter`, `widen` | `studio/effects.py` |

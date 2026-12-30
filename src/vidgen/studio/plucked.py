@@ -1,5 +1,5 @@
-"""Plucked strings of score files and scripts, one instrument in kinds: nylon, steel and clean electric guitar, harp and
-harpsichord. Each kind is a string's table (:class:`~vidgen.studio.partials.NoteTable` with ``stiffness``): curves over the
+"""Plucked strings of score files and scripts, one instrument in kinds: nylon, steel and clean electric guitar, harp,
+harpsichord and the plucked string orchestra. Each kind is a string's table (:class:`~vidgen.studio.partials.NoteTable` with ``stiffness``): curves over the
 harmonics of their levels and times at some keys, the two stages in which they die, and the knock of finger, plectrum and
 body. The numbers were fitted to the recorded notes of two free General MIDI sets at once (GeneralUser GS and FluidR3); no
 sample of them is in here."""
@@ -10,6 +10,7 @@ from collections.abc import Mapping
 
 import numpy as np
 
+from vidgen.sfx import RATE
 from vidgen.studio.partials import NoteTable, rung_note
 
 #: The kinds by name, in catalogue order.
@@ -146,10 +147,39 @@ PLUCKED: dict[str, NoteTable] = {
         stiffness=(4e-06, 8e-06, 2e-05, 6e-05, 0.0002),
         after=((-7, 2.9), (-17, 3.8), (-23, 3.1), (-24, 3.7), (-25, 3)),
     ),
+    "pizzicato_strings": NoteTable(
+        keys=(28, 40, 52, 64, 78, 94),
+        partials=(
+            (1, ((8.2, 2.2), (11.2, 1.7), (6.4, 1.1), (8.2, 0.75), (4.6, 0.57), (8.2, 0.34))),
+            (2, ((-4.9, 3.6), (-1.5, 1.6), (-6.2, 0.88), (-6.5, 0.67), (-6.9, 0.52), (-4.6, 0.25))),
+            (3, ((-11.6, 1.9), (-10.6, 1.4), (-12.1, 0.86), (-14.8, 0.71), (-13.8, 0.46), (-16, 0.27))),
+            (4, ((-15.7, 2.6), (-16, 2.0), (-18.2, 0.96), (-18.4, 0.79), (-15, 0.52), (-24, 0.29))),
+            (6, ((-20.2, 2.2), (-21.8, 1.7), (-21.1, 0.89), (-24.4, 0.57), (-26.8, 0.58), (-38.2, 0.34))),
+            (9, ((-29.5, 2.4), (-29.4, 1.7), (-29.9, 0.88), (-31.9, 0.63), (-42.2, 0.64), (-44.1, 0.44))),
+            (14, ((-35.1, 1.9), (-35.9, 1.7), (-37, 0.87), (-43.5, 0.73), (-53.7, 0.78), (-50.2, 0.64))),
+            (22, ((-45, 2.4), (-48.1, 2.0), (-50, 1.3), (-53.4, 0.98), (-59.1, 0.83), (-55.5, 0.81))),
+            (40, ((-70, 4.0), (-70, 2.3), (-70, 1.6), (-70, 1.2), (-70, 1.0), (-70, 0.99))),
+        ),
+        noise=(
+            (60, ((-21, 0.21), (-18, 0.25), (-23, 0.25), (-35, 0.25), (-35, 0.25), (-31, 0.25))),
+            (125, ((-19, 0.21), (-14, 0.25), (-9, 0.25), (-31, 0.25), (-39, 0.25), (-35, 0.25))),
+            (250, ((-24, 0.17), (-19, 0.2), (-9, 0.25), (-9, 0.25), (-19, 0.25), (-44, 0.19))),
+            (500, ((-30, 0.17), (-26, 0.21), (-15, 0.25), (-17, 0.25), (-6, 0.25), (-24, 0.25))),
+            (1000, ((-32, 0.13), (-31, 0.15), (-27, 0.19), (-18, 0.25), (-10, 0.25), (-6, 0.25))),
+            (2000, ((-34, 0.11), (-36, 0.12), (-33, 0.15), (-23, 0.23), (-14, 0.25), (-12, 0.25))),
+            (4000, ((-37, 0.11), (-40, 0.11), (-39, 0.13), (-29, 0.16), (-27, 0.18), (-15, 0.25))),
+        ),
+        rise=(0.006, 0.005, 0.004, 0.003, 0.002, 0.0015),
+        bloom=(0.03, 0.028, 0.025, 0.02, 0.014, 0.01),
+        stiffness=(0.0003, 0.0002, 0.0002, 0.0001, 0.0001, 7e-05),
+    ),
 }
 PLUCKED_KINDS = tuple(PLUCKED)
 #: The kind whose tone does not follow the player's force: a harpsichord's quill always plucks alike.
 HARPSICHORD = PLUCKED_KINDS.index("harpsichord")
+#: The kind with many players. Its table is the whole section's sound; the width is a second stroke, this loud against the
+#: first, that many seconds later and cents higher, added on the left and taken away on the right (in mono it is gone).
+_SECTION, _WIDTH, _LATER, _SHARPER = "pizzicato_strings", 0.35, 0.007, 6.0
 #: dB per octave above the note between `brightness` 0 and 1 (0.5: as measured), and taken away at `damp` 1.
 _TILT, _DULL = 10.0, 5.0
 #: How many times longer the string takes to leave the finger for each half of `brightness` it is softer.
@@ -159,8 +189,20 @@ _MUTED, _QUIETER = 4.5, 6.0
 
 
 def plucked_note(freq: float, n: int, s: Mapping[str, float], seed: str) -> np.ndarray:
-    """The note ``freq`` Hz for ``n`` samples (its held steps and ``ring`` seconds, then stopped by the hand), mono."""
-    kind, freq, brightness, damp = PLUCKED_KINDS[int(s["kind"])], round(freq, 4), round(s["brightness"], 3), s["damp"]
-    note = rung_note(PLUCKED[kind], freq, n, f"plucked:{kind}:{round(freq, 3)}:{seed}", _TILT * (brightness - 0.5) - _DULL * damp,
-                     _SOFTER ** (1 - 2 * brightness), s["decay"] * 2 ** (-_MUTED * damp))
-    return note * 10 ** (-_QUIETER * damp / 20)
+    """The note ``freq`` Hz for ``n`` samples (its held steps and ``ring`` seconds, then stopped by the hand), mono; of the
+    orchestra stereo ``(n, 2)``, both sides as loud."""
+    kind, brightness, damp = PLUCKED_KINDS[int(s["kind"])], round(s["brightness"], 3), s["damp"]
+
+    def stroke(freq: float, n: int, seed: str) -> np.ndarray:
+        freq = round(freq, 4)
+        return rung_note(PLUCKED[kind], freq, n, f"plucked:{kind}:{round(freq, 3)}:{seed}", _TILT * (brightness - 0.5) - _DULL * damp,
+                         _SOFTER ** (1 - 2 * brightness), s["decay"] * 2 ** (-_MUTED * damp))
+
+    note = stroke(freq, n, seed) * 10 ** (-_QUIETER * damp / 20)
+    if kind != _SECTION:
+        return note
+    later = int(_LATER * RATE)
+    side = np.concatenate([np.zeros(later), stroke(freq * 2 ** (_SHARPER / 1200), n - later, "side")])
+    side -= note * (np.dot(side, note) / np.dot(note, note))  # neither side is the louder one
+    side *= _WIDTH * np.sqrt(np.dot(note, note) / np.dot(side, side))
+    return np.stack([note + side, note - side], axis=1)
