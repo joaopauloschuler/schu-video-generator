@@ -1,0 +1,15 @@
+title: Glass Lake
+output: glass_lake
+format: {width: 1280, height: 720, fps: 25}
+preview: {width: 640, height: 360, fps: 15}
+theme: {preset: dark_tech}
+transition: cut
+
+scenes:
+  - id: crossing
+    type: web
+    duration: 16.4
+    params:
+      fade: false
+      script: crossing.js
+      data: {camera: cinematic}

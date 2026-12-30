@@ -87,8 +87,4 @@ export function walkerMotion(subject,t) {
   };
 }
 
-/** The lake answers the flowers with a train of evenly spaced flashes. */
-export function reply(t,count) {
-  const phase=t%8;
-  return phase<count ? sin(phase*PI)**6 : 0;
-}
+export { reply } from '../../src/vidgen/data/web/modules/space-sea-city.js';

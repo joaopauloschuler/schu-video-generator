@@ -1,14 +1,15 @@
 import { MathUtils } from '../../src/vidgen/data/three/three.core.js';
 import { driver,park,reboard } from '../shared/vehicle-transfer.mjs';
 import { STOPS,FORK,garage,range } from './universe-surface.mjs';
+import { SPRINT_BOX } from '../../src/vidgen/data/web/modules/space-lake.js';
 
+export { SPRINT_BOX };
 const {clamp,lerp}=MathUtils;
 const angle=x=>Math.atan2(Math.sin(x),Math.cos(x));
 export const bearing=(a,b)=>Math.atan2(a.x-b.x,a.z-b.z);
 export const parkingPose=({x,z,yaw})=>({x,z,yaw});
 export const BOARD_RANGE=5;
 
-export const SPRINT_BOX={x:STOPS.lake.x,z:STOPS.lake.z+4,halfWidth:5,halfLength:6};
 const handling={
   rover:{speed:29,accel:11,brake:18,coast:9,turn:1.91,fade:.033},
   racer:{speed:46,accel:19,brake:25,coast:7,turn:2.23,fade:.032},

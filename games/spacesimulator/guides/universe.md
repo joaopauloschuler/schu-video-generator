@@ -23,6 +23,9 @@ north gate, keep the rover or choose **Race car** while stopped.
   play. Choose **Replay → Download trip.json** for a vidgen film. **New recording**
   clears the recording and starts at your current position. Download before leaving,
   reloading or restarting. Your trip save holds your position separately.
+  To film the route, replace `examples/glass-lake/trip.json` with the download and run
+  `vidgen render examples/glass-lake --preview` from the repository root.
+  The [film example](../../../examples/glass-lake/README.md) explains camera and speed settings.
 
 Reopen **Glass Lake** to resume, even underwater. **Restart trip** takes you back to the
 north gate and clears this trip’s times, journal and greeting. **Missions** (**Esc**) returns to
