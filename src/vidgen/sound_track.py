@@ -8,6 +8,7 @@ import logging
 import math
 from collections import Counter
 from collections.abc import Iterable, Mapping
+from dataclasses import replace
 from numbers import Real
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -85,15 +86,25 @@ class SoundTrack:
             placed = [self._note(note, k, found.kind == "drum") for k, note in enumerate(notes)]
             if not (isinstance(db, Real) and math.isfinite(db)):
                 raise VidgenError(f"db is the part's loudness in LUFS, such as -20, not {db!r}")
-            if not placed:
-                return
-            self._parts[found.name] += 1
+            size = len(self.samples)
             warnings: list[str] = []
-            start, sound = render_placed_notes(found, placed, settings, pan, reverb, f"{found.name}{self._parts[found.name]}", warnings)
+            if self.loop:
+                placed = [replace(note, start=note.start % size) for note in placed]
+            else:   # nothing is made for the time after the track: seconds given in milliseconds must not fill the memory
+                late = [note.start / RATE for note in placed if note.start >= size]
+                if late:
+                    warnings.append(f"{len(late)} of {len(placed)} notes start after the end of the track ({size / RATE:g} s) and are left out; "
+                                    f"the last at {max(late):g} s")
+                placed = [replace(note, length=min(note.length, size - note.start + RATE)) for note in placed if note.start < size]
+            if placed:
+                self._parts[found.name] += 1
+                start, sound = render_placed_notes(found, placed, settings, pan, reverb, f"{found.name}{self._parts[found.name]}", warnings)
         except VidgenError as error:
             raise VidgenError(f"SoundTrack.play: {error}") from None
         for warning in warnings:
             log.warning("SoundTrack.play: %s: %s", found.name, warning)
+        if not placed:
+            return
         if not self.loop:
             start, sound = max(start, 0), sound[max(-start, 0) : max(len(self.samples) - start, 0)]
         peak = float(np.abs(sound).max()) if len(sound) else 0.0
@@ -122,6 +133,8 @@ class SoundTrack:
             raise VidgenError(f"notes[{k}]: a note cannot start before the track, at {at:g} s (SoundTrack(..., loop=True) counts from the end)")
         if length <= 0:
             raise VidgenError(f"notes[{k}]: the length must be more than 0 seconds, not {length:g}")
+        if self.loop and length > len(self.samples) / RATE + 60:
+            raise VidgenError(f"notes[{k}]: a note of {length:g} s on a loop of {len(self.samples) / RATE:g} s (lengths are in seconds)")
         try:
             return PlacedNote(round(at * RATE), max(round(length * RATE), 1), None if drum else read_note(pitch), note_dynamic(loudness))
         except VidgenError as error:

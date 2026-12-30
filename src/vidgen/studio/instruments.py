@@ -5,6 +5,7 @@ default, a range and a sentence saying what they change (``vidgen music patches`
 from __future__ import annotations
 
 import difflib
+import math
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field, replace
 from functools import lru_cache
@@ -25,7 +26,6 @@ from vidgen.music import (
     _fm_pluck,
     _gated_snare,
     _hat,
-    _hz,
     _kick,
     _music_box,
     _partials,
@@ -636,29 +636,34 @@ INSTRUMENTS: dict[str, Instrument] = {
 
 
 def _preset(name: str, of: str, words: str, octave: int | None = None, range: tuple[str, str] | None = None, group: str = "",
-            by_pitch: tuple[tuple[str, str], ...] = (), **settings: float | str) -> Instrument:
+            by_pitch: tuple[tuple[str, str], ...] = (), shared: float = 0.0, **settings: float | str) -> Instrument:
     """The instrument ``of`` under another name, with other defaults for some of its settings (a
     named value by its name). ``octave``, ``range``, ``group``: its own where they differ.
     ``by_pitch``: ``(lowest note, instrument)`` pairs from low to high, each note played by the
-    last one that reaches down to it (all with the settings of ``of``)."""
+    last one that reaches down to it (all with the settings of ``of``), and by two within ``shared``
+    semitones around a border: for neighbours whose tones differ, so that a line has no step in it."""
     base = INSTRUMENTS[of]
     defaults = {k: float(base.settings[k].choices.index(v) if isinstance(v, str) else v) for k, v in settings.items()}
     return replace(
         base, name=name, words=words, preset_of=of, group=group or base.group, range=range or base.range,
-        octave=base.octave if octave is None else octave, make=_by_pitch(by_pitch, base.level) if by_pitch else base.make,
+        octave=base.octave if octave is None else octave, make=_by_pitch(by_pitch, base.level, shared) if by_pitch else base.make,
         settings={k: replace(s, default=defaults[k]) if k in defaults else s for k, s in base.settings.items()},
     )
 
 
-def _by_pitch(players: tuple[tuple[str, str], ...], level: float) -> Callable[..., np.ndarray]:
+def _by_pitch(players: tuple[tuple[str, str], ...], level: float, shared: float) -> Callable[..., np.ndarray]:
     """A ``make`` that hands each note to one of several instruments (:func:`_preset`'s ``by_pitch``), at the instrument's
-    own level (``level``: the preset's)."""
-    makers = [(_hz(note_number(lowest) - 0.5), INSTRUMENTS[name].make, INSTRUMENTS[name].level / level) for lowest, name in players]
+    own level (``level``: the preset's). Within ``shared`` semitones around a border the two neighbours play it together,
+    one fading into the other."""
+    makers = [(note_number(lowest) - 0.5, INSTRUMENTS[name].make, INSTRUMENTS[name].level / level) for lowest, name in players]
 
     def make(freq: float, *args: Any, **phrase: Any) -> np.ndarray:
-        _, play, gain = ([m for m in makers if freq >= m[0]] or makers[:1])[-1]
-        note = play(freq, *args, **phrase)
-        return note if gain == 1 else note * gain
+        pitch = 69 + 12 * math.log2(freq / 440)
+        # how far the hand-over to each section has come: 0 not begun, 1 complete (to the power 0.75 as a gain: the sum is as loud)
+        come = [1.0, *(min(max((pitch - lowest) / shared + 0.5, 0.0), 1.0) if shared else float(pitch >= lowest) for lowest, _, _ in makers[1:]), 0.0]
+        shares = [(play, gain * (here - after) ** 0.75) for (_, play, gain), here, after in zip(makers, come, come[1:]) if here > after]
+        notes = [note if gain == 1 else note * gain for note, gain in ((play(freq, *args, **phrase), gain) for play, gain in shares)]
+        return notes[0] if len(notes) == 1 else notes[0] + notes[1]
 
     return make
 
@@ -677,8 +682,8 @@ PRESETS: dict[str, Instrument] = {
         _preset("electric_bass", "synth_bass", "an electric bass played with the fingers: firm and smooth", 2, ("E1", "G4"), decay=1.0),
         _preset("trombone", "low_brass", "a solo trombone: broad and round, singing or comic", 3, ("E2", "B4"), players=1.0, brightness=0.7),
         _preset("tuba", "low_brass", "a solo tuba: big, low and round (oom-pah)", 2, ("E1", "F4"), players=1.0, brightness=0.2),
-        _preset("brass_section", "trumpet", "a brass section over its whole range: trombones up to A3, trumpets above; bold chords and stabs", 3, ("E1", "C6"),
-                by_pitch=(("E1", "low_brass"), ("A#3", "trumpet")), players=4.0, brightness=0.75),
+        _preset("brass_section", "trumpet", "a brass section over its whole range: trombones below, trumpets above A3, both around it; bold chords and stabs", 3, ("E1", "C6"),
+                by_pitch=(("E1", "low_brass"), ("A#3", "trumpet")), shared=6.0, players=4.0, brightness=0.75),
         _preset("strings", "violins", "a string orchestra over its whole range: each note by the double basses, cellos, violas (from E3) or violins (from C4); "
                 "chords and lines anywhere", 3, _STRINGS_RANGE, by_pitch=_ORCHESTRA),
         _preset("slow_strings", "violins", "the string orchestra with a slow bow: every note swells in and fades, for soft held chords", 3, _STRINGS_RANGE,

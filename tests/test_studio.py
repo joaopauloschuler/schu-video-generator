@@ -635,9 +635,22 @@ def test_a_section_for_every_pitch_is_as_loud_over_its_whole_range(name: str) ->
 
     instrument = INSTRUMENTS[name]
     low, high = (note_number(n) for n in instrument.range)
-    around = {"strings": (35, 36, 51, 52, 59, 60), "brass_section": (57, 58)}[name]   # where one section takes over from the next
+    around = {"strings": (35, 36, 51, 52, 59, 60), "brass_section": (55, 57, 58, 60)}[name]   # where one section takes over from the next
     levels = [loudness(render_placed_notes(instrument, [PlacedNote(0, RATE // 2, p)])[1]) for p in (low, *around, high)]
     assert max(levels) - min(levels) < 2.5
+
+
+def test_a_line_from_the_trombones_to_the_trumpets_brightens_step_by_step() -> None:
+    from vidgen.studio.render import PlacedNote, render_placed_notes
+
+    def centre(pitch: int) -> float:
+        x = render_placed_notes(INSTRUMENTS["brass_section"], [PlacedNote(0, RATE // 2, pitch)])[1].mean(axis=1)
+        power = np.abs(np.fft.rfft(x)) ** 2
+        return float((power * np.fft.rfftfreq(len(x), 1 / RATE)).sum() / power.sum())
+
+    centres = [centre(p) for p in range(54, 63)]
+    assert centres[-1] > 1.6 * centres[0]   # another tone, but nowhere at once
+    assert max(b / a for a, b in zip(centres, centres[1:])) < 1.35
 
 
 def test_a_general_midi_number_is_answered_with_the_instruments_name() -> None:

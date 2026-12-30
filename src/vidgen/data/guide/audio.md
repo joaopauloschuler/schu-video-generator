@@ -246,7 +246,8 @@ reads a recording of yours for the track; a mono one is `(n,)`, a stereo one `(n
 score files (`vidgen music patches`: `tuba`, `strings`, `upright_bass`, `piano`, `solo_cello`, ...). A note is `(at, length, pitch)` in
 seconds, with a name (`"G2"`) or a MIDI number, and, if you like, how hard it is played: 1 to 127 (80 is normal) or a
 mark (`"p"`, `"ff"`). A drum's hit is `(at, length)`. `db` is how loud the whole part is while it plays, in LUFS, so give each part
-its notes in one call. For music in bars and chords, write a score file.
+its notes in one call. Music that must stop dead: play it on a `SoundTrack` of its own, fade that one's `samples` out there
+(`tune.samples[n:] *= np.exp(-np.arange(len(tune.samples) - n) / 1500)[:, None]`), then `track.put(0, tune.samples)`. For music in bars and chords, write a score file.
 
 `ambience_bed("crowd", 12.5)` is 12.5 s of a bed of `ambience:`, in stereo, at its own quiet level and without fades.
 `band_noise` has an RMS of 1, so give it a small gain, and another `seed` for another take. `band_pass`, `strike_envelope`,

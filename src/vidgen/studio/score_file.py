@@ -385,6 +385,8 @@ def read_note(value: Any) -> int:
     """A note written as a MIDI number (0 to 127) or a name with its octave (``D3``), as a MIDI number."""
     if isinstance(value, Real) and not isinstance(value, bool) and 0 <= value <= 127 and float(value).is_integer():
         return int(value)
+    if isinstance(value, Real) and not isinstance(value, bool):
+        raise VidgenError(f"{value} is not a note: a MIDI number is a whole number from 0 to 127 (60 is C4, middle C)")
     return note_number(str(value))
 
 

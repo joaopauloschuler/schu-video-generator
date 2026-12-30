@@ -5539,7 +5539,7 @@ Presets are names for one of these with other defaults; each takes all the setti
 | `upright_bass` | `double_basses`, plucked, 1 player | E1–G4 |
 | `electric_bass` | `synth_bass`, ringing longer | E1–G4 |
 | `trombone`, `tuba` | `low_brass`, 1 player (the tuba darker) | E2–B4, E1–F4 |
-| `brass_section` | `trumpet`, 4 players; trombones up to A3 | E1–C6 |
+| `brass_section` | `trumpet`, 4 players; trombones below, trumpets above A3, both around it | E1–C6 |
 | `strings`, `slow_strings`, `tremolo_strings` | `violins`; each note by double basses, cellos (from C2), violas (from E3) or violins (from C4) | C1–C7 |
 | `solo_violin`, `solo_viola`, `solo_cello`, `contrabass` | `violins`, `violas`, `cellos`, `double_basses`, 1 player | as those |
 

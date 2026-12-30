@@ -296,6 +296,7 @@ def test_play_wraps_on_a_loop_and_is_cut_otherwise() -> None:
     ("cello", [], {}, "did you mean 'cellos' or 'solo_cello'"),
     (58, [], {}, "General MIDI numbers: 58 is 'tuba'"),
     ("tuba", [(0, 1, "H2")], {}, r"notes\[0\]: 'H2' is not a note"),
+    ("tuba", [(0, 1, 43.5)], {}, r"notes\[0\]: 43.5 is not a note: a MIDI number is a whole number from 0 to 127"),
     ("tuba", [(0, 1, "G2"), (0, 1)], {}, r"notes\[1\]: a note is \(at, length, pitch\)"),
     ("tuba", [(0, 1, "G2", 0)], {}, r"from 1 to 127 \(80: normal\) or a mark \(ppp"),
     ("tuba", [(0, 0, "G2")], {}, "more than 0 seconds"),
@@ -316,6 +317,24 @@ def test_play_warns_of_notes_outside_the_range_and_plays_them(caplog: pytest.Log
         played((0, 0.2, "G9"), (1, 0.2, "C5"), name="bell")
     assert "1 note below the written range of tuba (E1 to F4): the lowest is C1 at 0.50 s" in caplog.text
     assert "bell: 1 note left out (G9, 12544 Hz" in caplog.text
+
+
+def test_play_makes_nothing_for_the_time_after_the_track(monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture) -> None:
+    """Milliseconds given as seconds must not fill the memory."""
+    from vidgen.studio import render
+
+    made = []
+    real = render.render_placed_notes
+    monkeypatch.setattr(render, "render_placed_notes", lambda *a, **k: made.append(real(*a, **k)) or made[-1])
+    with caplog.at_level(logging.WARNING, "vidgen.sound_track"):
+        x = played((0.5, 400, "C3"), (1500, 400, "E3"), name="tuba")
+    assert "tuba: 1 of 2 notes start after the end of the track (2 s) and are left out; the last at 1500 s" in caplog.text
+    assert np.abs(x[-RATE // 4 :]).max() > 0.5 * np.abs(x).max()   # held to the end
+    far = played((4000.5, 0.2, "C3"), (1, 0.2, "E3"), name="tuba", loop=True)
+    assert np.allclose(far, played((0.5, 0.2, "C3"), (1, 0.2, "E3"), name="tuba", loop=True), atol=1e-6)
+    assert max(len(sound) for _, sound in made) < 6 * RATE
+    with pytest.raises(VidgenError, match=r"notes\[0\]: a note of 400 s on a loop of 2 s \(lengths are in seconds\)"):
+        played((0, 400, "C3"), name="tuba", loop=True)
 
 
 def test_play_makes_equal_notes_once(monkeypatch: pytest.MonkeyPatch) -> None:
