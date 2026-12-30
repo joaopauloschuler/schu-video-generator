@@ -56,6 +56,8 @@ def test_chords_from_roman_numerals() -> None:
     assert parse_chord("V9", c_major).tones == ((4, 7), (6, 11), (3, 5), (5, 9))  # no fifth, the 9th last
     assert parse_chord("vii°7", a_minor).tones[-1][0] == 5 and parse_chord("viiø", c_major).name == "Bm7b5"
     assert parse_chord("V/3", parse_key("F# minor", True)).name == "C#/E#"  # spelled by scale degree
+    names = {symbol: parse_chord(symbol, c_major).name for symbol in ("iisus4", "i+", "ii7sus4", "Imaj7", "imaj7")}
+    assert list(names.values()) == ["Dsus4", "Caug", "D7sus4", "Cmaj7", "Cmmaj7"]  # no "m" without a minor third
     for bad in ("X7", "Am", "I/x"):
         with pytest.raises(VidgenError, match="not a Roman numeral"):
             parse_chord(bad, c_major)

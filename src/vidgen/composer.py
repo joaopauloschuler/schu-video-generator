@@ -173,7 +173,7 @@ def parse_key(text: str, minor: bool) -> Key:
 
 def parse_chord(symbol: str, key: Key) -> Chord:
     """A Roman numeral of ``key`` (as :func:`vidgen.studio.theory.parse_chord` reads it) as a
-    :class:`Chord`: its tones from the root up, a 9th last, and a 9th chord without its fifth."""
+    :class:`Chord`: its tones from the root up, a 9th last; a 9th chord leaves out its perfect fifth."""
     try:
         found = theory.parse_chord(symbol, key)
     except VidgenError:
@@ -187,6 +187,8 @@ def parse_chord(symbol: str, key: Key) -> Chord:
     steps = {**_STEPS, 9: 6} if {3, 6, 9} <= set(intervals) else _STEPS  # a diminished 7th, not a 6th
     tones = tuple(((found.degree + steps[i]) % 7, (found.root + i) % 12) for i in intervals)
     quality = found.quality
+    if 3 not in intervals and not quality.startswith("maj"):
+        quality = quality.removeprefix("m")  # iisus4 is Dsus4, i+ is Caug
     for sign, word in (("ø7", "m7b5"), ("ø", "m7b5"), ("°", "dim"), ("+", "aug")):
         quality = quality.replace(sign, word)
     name = _spell(key, found.degree, found.root) + quality
