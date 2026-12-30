@@ -79,14 +79,16 @@ def sine_tone(frequency: float | np.ndarray, seconds: float) -> np.ndarray:
 
 def add_room(samples: np.ndarray, seconds: float, wet: float) -> np.ndarray:
     """``samples`` (``(n,)`` or ``(n, 2)``) in a room that rings for ``seconds`` (0.3 a small one, 1.2 a hall), and so that
-    much longer. ``wet`` is how loud the room is beside the sound itself (0.1 a little air, 0.5 far away). The same call
-    gives the same samples; the two sides of a stereo sound ring differently."""
+    much longer. ``wet`` is how loud the room is beside the sound itself (0.1 a little air, 0.5 far away), measured with a
+    click or white noise: a sound between 300 and 4000 Hz rings about twice as loud, a deep or very high one less. The
+    same call gives the same samples; the two sides of a stereo sound ring differently."""
     sound = _checked_sound("add_room", samples)
     count = _sample_count("add_room", seconds)
     if not (math.isfinite(wet) and wet >= 0):
         raise VidgenError(f"add_room: wet must be 0 or more, not {wet:g}")
     columns = np.atleast_2d(sound.T).T
     dry = np.concatenate([columns, np.zeros((count, columns.shape[1]))])
+    # at least 1 ms: the reverb of one sample is silence, which has no level to set
     room = Reverb(size=max(seconds, 0.001), mix=_ROOM_GAIN * wet, tone=_ROOM_TONE, predelay=0.0)
     return reverb(dry, room, wrap=False, seed="add_room", fast=True).reshape(-1, *sound.shape[1:])
 

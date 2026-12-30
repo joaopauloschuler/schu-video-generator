@@ -425,8 +425,8 @@ def echo(x: np.ndarray, e: Echo, beat: int, wrap: bool) -> np.ndarray:
 
 def reverb(x: np.ndarray, rv: Reverb, wrap: bool, seed: str, fast: bool = False) -> np.ndarray:
     """``x`` (``(n, 2)``, or ``(n, 1)``: mono) plus a reverb tail: each side convolved with its own
-    decaying noise (unit energy, so the tail's level is ``mix`` of the sound's), low-passed at ``tone`` and high-passed at
-    120 Hz (no boom); circular around a loop, else the tail is cut at the buffer's end
+    decaying noise (unit energy, so the tail's level is ``mix`` of the sound's), low-passed at
+    ``tone`` and high-passed at 120 Hz (no boom); circular around a loop, else the tail is cut at the buffer's end
     (``fast``: see :class:`CircularFFT`)."""
     n = max(int(rv.size * RATE), 1)
     pre = int(rv.predelay * RATE)
