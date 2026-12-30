@@ -32,6 +32,7 @@ or calls a paid or remote service stays optional and is mocked in tests.
 
 ### Step 196 — Fast re-render
 - [~] Section-only render: measured and not built (a section is cut from the remix; `git show 4f54516^:DESIGN.md` §94.14 says why)
+- [ ] `vidgen music check` calls the raised leading tone of V7 in a minor key a clash: the composed `tense` piece gets FIX key (73 % on D minor's notes, limit 75 %)
 
 ## Phase U — Cell biology at university and research level
 

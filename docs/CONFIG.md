@@ -5410,8 +5410,8 @@ chord degrees, so they follow a new key or progression (the tune does not: chang
 `transpose`). A kit's hi-hat or shaker gets a track of its own, `hats` or `shaker`. It has the same notes, starting at the
 same times. Different from the composed piece: note lengths are rounded to the steps, the small chance changes of
 loudness are left out (what is regular in them is written as accents), and repeated notes and players get other small
-variations. `vidgen music check` says of it what it says of the composed WAV, often that the hi-hat or shaker is bright under
-a voice: lower that track or the `master` lowpass. An existing file is kept unless `--force`.
+variations. `vidgen music check` often notes that the lively moods are brighter than the built-in beds (their shaker, cymbals
+or steel strings): nothing to fix; for a softer bed lower the `master` lowpass. An existing file is kept unless `--force`.
 
 `--json`: see
 [below](#vidgen-music---json); MCP tool `music_preview` (its `out` defaults to `build/mcp/music`
@@ -5484,7 +5484,7 @@ tracks:
 | `key`, `tempo` | required | a note and a mode (major, minor, dorian, phrygian, lydian, mixolydian; `Am` is A minor); 40–240 quarter notes per minute |
 | `time` | `4/4` | `n/2`, `n/4`, `n/8` |
 | `bars` / `sections` | one of them | `sections`: `{name, bars, key, progression, chord_bars}` (the last three override the score's for that section) |
-| `progression` | none | needed when a pitched track plays; a string or list of chords, repeated from each section's start; a chord lasts `chord_bars`, or the beats after its colon (`"I vi ii7:2 V:2"`: the last two share a bar of 4/4); an item may be `{chord: Dm(add9), notes: [D3, A3, D4, F4], bass: D2}` (the voicing and bass written out) |
+| `progression` | none | needed when a pitched track plays; a string or list of chords, repeated from each section's start; a chord lasts `chord_bars`, or the beats after its colon (`"I vi ii7:2 V:2"`: the last two share a bar of 4/4; a beat is what `time` counts, an eighth in 6/8); an item may be `{chord: Dm(add9), notes: [D3, A3, D4, F4], bass: D2}` (the voicing and bass written out) |
 | `chord_bars` | 1 | bars per chord without beats of its own, a whole number of beats |
 | `seed`, `loop` | 1, `true` | |
 | `master` | `{lowpass: 4500, highpass: 32}` | the filter over the whole piece |
@@ -5906,7 +5906,7 @@ Each line is `ok`, `note` or `FIX`:
 | loop seam | the sample step where a loop starts again against the music's own biggest steps | over 1 (a click) |
 | voice range | share of the power in 300 Hz–3 kHz and each bar's level there | a bar over −26 dB or a share over 72 % |
 | bass | share under 150 Hz | over 85 % (under 5 %: a note, thin) |
-| highs | level above 5 kHz against the whole (and the brightest bar) | over −30 dB (−24 dB in a bar) |
+| highs | level above 5 kHz against the whole (and the brightest bar) | over −17.5 dB (−14 dB in a bar): hiss and sizzle; over −30 dB (−24 dB) a note: brighter than the built-in beds, as acoustic music with a shaker, cymbals or steel strings is, and fine under a voice |
 | key | share of the pitched tracks' sound on the key's notes, per section; and under each chord, each pitched track's share on the key's or the chord's notes (a track with at least 5 % of the pitched sound there) | under 75 % in a section; a track under 25 % under a chord (a line written against its chord: the advice names the track, the notes off it and the chord's notes) |
 | sections | a section named `lift` (`drop`, `chorus`, `climax`...) against the one before (the first section of a loop: the last); one named `build` (`rise`...) second half against first | a lift less than 0.5 dB louder and 1.5 dB brighter; a build rising less than 0.5 dB and brightening less than 1 dB; a note when a lift is 1 dB or more quieter than an earlier section and no brighter (a lift after a quiet break passes against the break but may not feel like the high point) |
 | narration | the demo: the voice's 300 Hz–3 kHz over the music's while it speaks | under 15 dB |

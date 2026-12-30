@@ -2524,6 +2524,11 @@ def _score_file_path(name: str, command: str, option: str, force: bool) -> Path:
     path = Path(name)
     if path.suffix.lower() not in (".yaml", ".yml"):
         raise VidgenError(f"{command}: {option} must be a .yaml file, got {path}")
+    if path.is_dir():
+        raise VidgenError(f"{command}: {option} {path} is a folder; give a .yaml file in it")
+    folder = next(p for p in path.absolute().parents if p.exists())
+    if not folder.is_dir():
+        raise VidgenError(f"{command}: {option} {path}: {folder} is a file, not a folder")
     if path.exists() and not force:
         raise VidgenError(f"{command}: {path} exists; give another {option} or --force to overwrite it")
     return path
@@ -2531,10 +2536,13 @@ def _score_file_path(name: str, command: str, option: str, force: bool) -> Path:
 
 def _print_score_hints(path: Path) -> None:
     """What to do with a score file just written to start a piece from."""
+    from vidgen.colab import shown
+
     copy = path.with_name(f"{path.stem}_v1{path.suffix}")
+    score, before, wav = (shown(str(p)) for p in (path, copy, path.with_suffix(".wav")))
     print(f"next: give it a title, keep a copy ({copy.name}), change one thing at a time and check it: "
-          f"vidgen music check {path} --compare {copy}")
-    print(f"to listen: vidgen music render {path} --out {path.with_suffix('.wav')}")
+          f"vidgen music check {score} --compare {before}")
+    print(f"to listen: vidgen music render {score} --out {wav}")
 
 
 def _section_instruments(track: dict[str, Any]) -> str:

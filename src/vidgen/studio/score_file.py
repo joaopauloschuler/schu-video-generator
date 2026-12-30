@@ -47,7 +47,6 @@ MAX_SECONDS = 600.0
 DEFAULT_LOWPASS, DEFAULT_HIGHPASS = 4500.0, 32.0
 _NAME = re.compile(r"^[a-z][a-z0-9_]*\Z")  # \Z: a name with a newline at its end is not one (it names files)
 _TIME = re.compile(r"^(\d{1,2})/(2|4|8)$")
-_CHORD_BEATS = re.compile(r"(?P<chord>.+):(?P<beats>[1-9]\d{0,2})")
 
 
 @dataclass(frozen=True)
@@ -330,10 +329,14 @@ def _sections(r: _Reader, top: dict[str, Any], key: Key, bar: int, time: tuple[i
     return sections
 
 
-def chord_beats(text: str) -> tuple[str, int | None]:
+def chord_beats(text: str, where: str = "progression") -> tuple[str, int | None]:
     """A chord of a progression as ``(chord, beats)``: ``V7:2`` lasts 2 beats, ``V7`` as long as ``chord_bars`` says (``None``)."""
-    match = _CHORD_BEATS.fullmatch(text.strip())
-    return (match["chord"], int(match["beats"])) if match else (text, None)
+    chord, colon, beats = text.strip().partition(":")
+    if not colon:
+        return text, None
+    if not chord or not re.fullmatch(r"[1-9][0-9]{0,2}", beats):
+        raise VidgenError(f"{where}: {text!r}: write a chord's length as a whole number of beats right after it, e.g. V7:2")
+    return chord, int(beats)
 
 
 def _progression(
@@ -374,8 +377,8 @@ def _progression(
             if "bass" in spec:
                 bass = r.attempt(f"{here}.bass", read_note, spec["bass"])
             entry = spec["chord"]
-        symbol, own_beats = chord_beats(str(entry))
-        chord = r.attempt(here, parse_chord, symbol, key, here)
+        symbol, own_beats = r.attempt(here, chord_beats, str(entry), here) or (None, None)
+        chord = r.attempt(here, parse_chord, symbol, key, here) if symbol is not None else None
         if chord is not None:
             parsed.append((chord, notes, bass, length if own_beats is None else own_beats * bar // time[0]))
     if len(parsed) != len(items):

@@ -121,6 +121,16 @@ def test_boomy_harsh_and_out_of_key_scores_are_flagged() -> None:
     assert _levels(off)["key"] == ["fix"] and "C major" in next(f.text for f in off.findings if f.topic == "key")
 
 
+@pytest.mark.parametrize(("highs_db", "level"), [(-35, "ok"), (-21, "note"), (-16, "fix")])
+def test_highs_as_bright_as_acoustic_music_need_no_fixing(highs_db: float, level: str) -> None:
+    t = np.arange(4 * RATE) / RATE
+    wave = np.sin(2 * np.pi * 200 * t) + 10 ** (highs_db / 20) * np.sin(2 * np.pi * 8000 * t)
+    report = check_music_audio(np.stack([0.1 * wave] * 2, axis=1), "tone", loop=False)
+    found = next(f for f in report.findings if f.topic == "highs")
+    assert found.level == level
+    assert level != "note" or "nothing to fix" in found.text and all(line.startswith("only for a softer") for line in found.fixes)
+
+
 @pytest.mark.slow
 def test_a_quiet_intro_under_a_loud_lift_is_unsteady() -> None:
     tracks = {

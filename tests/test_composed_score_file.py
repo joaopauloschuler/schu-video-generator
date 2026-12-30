@@ -122,4 +122,7 @@ def test_music_preview_writes_it(quick_stems: None, tmp_path: Path, monkeypatch:
     assert main(command) == 1 and "mine.yaml exists" in capsys.readouterr().err
     assert main([*command, "--force", "--json"]) == 0
     assert json.loads(capsys.readouterr().out)["score"] == str(tmp_path / "music" / "mine.yaml")
+    assert main([*command[:-1], "music.yaml/mine.yaml"]) == 0   # a folder may be named like a file
+    assert main([*command[:-1], "music.yaml", "--force"]) == 1 and "is a folder" in capsys.readouterr().err
+    assert main([*command[:-1], "music/mine.yaml/x.yaml"]) == 1 and "is a file, not a folder" in capsys.readouterr().err
     assert main([*command[:-1], "mine.wav"]) == 1 and "must be a .yaml file" in capsys.readouterr().err

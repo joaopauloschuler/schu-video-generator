@@ -83,7 +83,7 @@ function progressionOf(section) {
 function chips(progression) {
   if (!progression) return '<span class="dim">no chords (drums only) — click to add a progression</span>';
   return progression.chords
-    .map((c, i) => `<span class="chord" data-i="${i}" title="${escapeHtml(c.symbol)}"><b>${escapeHtml(c.numeral)}</b><small>${escapeHtml(c.name)}</small></span>`)
+    .map((c, i) => `<span class="chord" data-i="${i}" title="${escapeHtml(c.symbol)}${c.beats ? `, ${c.beats} beat${c.beats > 1 ? "s" : ""}` : ""}"><b>${escapeHtml(c.numeral)}${c.beats ? `<i>:${c.beats}</i>` : ""}</b><small>${escapeHtml(c.name)}</small></span>`)
     .join("");
 }
 
@@ -148,7 +148,7 @@ function editChords() {
   input.value = progression?.text || "";
   input.focus();
   const voicings = progression?.written === "voicings";
-  const baseHint = voicings ? "typing replaces the written voicings (notes, bass) with plain chords" : "Roman numerals of the key (i VI III VII) or chord names (Am F C G)";
+  const baseHint = voicings ? "typing replaces the written voicings (notes, bass) with plain chords" : "Roman numerals of the key (i VI III VII) or chord names (Am F C G); V7:2 lasts 2 beats";
   hint.textContent = baseHint;
   let valid = true;
   let timer = 0;

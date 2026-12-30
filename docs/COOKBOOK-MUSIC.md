@@ -283,7 +283,7 @@ limit: the pah chords are in octave 3–4; lower them a dB or two under dense di
 | "the lift does not lift" although parts enter there | the new parts are too quiet to count (check the tracks table) | open the pad's filter and raise it 1–2 dB in the lift; `only: [lift]` parts at audible levels |
 | a part at 0–1 % of the whole | default levels are the beds' (a hat is 0.06 of a kick) | raise it 4–8 dB, check again |
 | voice-range share or loudest bar flagged | pad open, figure in octave 4, melody busy | `lowpass: 1500`–`2600` on the pad, the figure an octave down or up, fewer melody notes |
-| highs flagged | open hats, master filter opened, loud ticks | `lowpass: 5000` on the hats, master `lowpass: 4500` (the default), quieter ticks |
+| highs flagged as FIX (a note is fine) | open hats, master filter opened, loud ticks | `lowpass: 5000` on the hats, master `lowpass: 4500` (the default), quieter ticks |
 | unsteady | a near-silent intro before a loud lift | bring the intro up (a pad at −3 dB rather than −12), or make the lift smaller |
 | key: few notes on the key's scale | chords or a melody from another key | Roman numerals in the score's key; a section `key:` for a real modulation |
 | key: a part clashes under one chord | written notes (`F#5`) that fit neither the key nor that chord | degrees (`1 3 5 8`) follow each chord; or fix the notes the advice lists |

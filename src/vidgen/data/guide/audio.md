@@ -387,8 +387,8 @@ again only when the file changes). You cannot hear it, so work from measurements
    voice's 300 Hz–3 kHz), no red bars in the lane under it. Compare the last version with the
    template too: the piece should be clearly your own.
 4. **Keep room for the voice**: the melody sparse or out of the voice's core, pads soft there, no
-   bright highs; the check's demo MP3 plays the piece under a narration sample. Craft notes and
-   genre sketches (documentary, trance, synthwave, cosmic, cartoon): `docs/COOKBOOK-MUSIC.md`; a
+   harsh highs (the check's `note` on them is fine, a `FIX` is not); the check's demo MP3 plays the
+   piece under a narration sample. Craft notes and genre sketches (documentary, trance, synthwave, cosmic, cartoon): `docs/COOKBOOK-MUSIC.md`; a
    worked example with its log: `examples/gps-time-of-flight` (its piece is now the bed
    `time_of_flight`).
    **Orchestral colours**: `trumpet`, `horn`, `low_brass` and `organ` are synthesised
