@@ -44,7 +44,7 @@ DEMO_LUFS, DEMO_TRUE_PEAK = -16.0, -1.5
 BANDS = {"bass": (20.0, 150.0), "voice": (300.0, 3000.0), "bright": (2000.0, 20000.0), "highs": (5000.0, 20000.0), "all": (20.0, 20000.0)}
 #: Bumped when the check's measures, limits or words change (cached reports of project pieces,
 #: ``vidgen.music_pieces.piece_check``, are then made again).
-CHECK_VERSION = 3
+CHECK_VERSION = 4
 #: Block length (s) standing in for bars when an audio file is checked.
 BLOCK_SECONDS = 2.0
 #: Section names that are meant to lift / to build.
@@ -549,10 +549,11 @@ def _analyse(
     facts.update(key_heard=best, key_fit=round(fits[best], 3))
     if key is not None:
         shares = []
+        leading = _leading_tones(score)
         for sname, first, count, skey in sections or [("", 0, bars, key)]:
             part = chroma_source[first * bar : (first + count) * bar]
             prof = measure.chroma(part) if len(part) > _FFT else profile
-            shares.append((sname, skey, float(sum(prof[p] for p in skey.scale)), count))
+            shares.append((sname, skey, float(sum(prof[p] for p in {*skey.scale, *leading.get(first, ())})), count))
         in_key = sum(s * c for _, _, s, c in shares) / max(sum(c for *_, c in shares), 1)
         facts["in_key"] = round(in_key, 3)
         worst = min(shares, key=lambda s: s[2])
@@ -635,6 +636,18 @@ def _analyse(
 CHORD_MIN_SECONDS = 0.5
 #: A pitched track counts under a chord when it holds this share of the pitched power there.
 CHORD_TRACK_SHARE = 0.05
+
+
+def _leading_tones(score: MusicScore | None) -> dict[int, set[int]]:
+    """By a section's first bar: the raised seventh of its minor key while a dominant chord (V, V7,
+    #vii°) of the section has it (C# over A7 in D minor); the harmonic minor's own note, no clash."""
+    out: dict[int, set[int]] = {}
+    for section in score.sections if score is not None else ():
+        for slot in section.chords:
+            tone = (slot.key.tonic + 11) % 12
+            if slot.key.minor and tone in slot.chord.pitch_classes and slot.chord.root in (tone, (slot.key.tonic + 7) % 12):
+                out.setdefault(section.first_bar, set()).add(tone)
+    return out
 
 
 def _chord_slots(score: MusicScore) -> list[tuple[Section, ChordSlot]]:

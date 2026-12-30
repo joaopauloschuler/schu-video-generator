@@ -9,7 +9,7 @@ one commit `Step N: <summary>`). When a step is finished, its items are removed 
 if only part is done, the item stays as `[~]` with a note on what is left. Work that downloads
 or calls a paid or remote service stays optional and is mocked in tests.
 
-**Next step number: 784** (the last completed step is 783). Each step raises this number in its commit.
+**Next step number: 785** (the last completed step is 784). Each step raises this number in its commit.
 
 ## Phase E — Outputs, extras, guidance
 
@@ -32,7 +32,6 @@ or calls a paid or remote service stays optional and is mocked in tests.
 
 ### Step 196 — Fast re-render
 - [~] Section-only render: measured and not built (a section is cut from the remix; `git show 4f54516^:DESIGN.md` §94.14 says why)
-- [ ] `vidgen music check` calls the raised leading tone of V7 in a minor key a clash: the composed `tense` piece gets FIX key (73 % on D minor's notes, limit 75 %)
 
 ## Phase U — Cell biology at university and research level
 
