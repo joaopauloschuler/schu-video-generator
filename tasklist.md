@@ -9,7 +9,7 @@ one commit `Step N: <summary>`). When a step is finished, its items are removed 
 if only part is done, the item stays as `[~]` with a note on what is left. Work that downloads
 or calls a paid or remote service stays optional and is mocked in tests.
 
-**Next step number: 782** (the last completed step is 781). Each step raises this number in its commit.
+**Next step number: 783** (the last completed step is 782). Each step raises this number in its commit.
 
 ## Phase E — Outputs, extras, guidance
 
@@ -416,7 +416,6 @@ then nice-to-have.
 
 Bugs / correctness
 - [ ] `stage`: the same scene drawn twice can differ a little (`docs/gallery/star_jump.md` at 240x136: up to 36 of 255 levels over the first seconds; `rainy_evening.md` too), also with a fixed `PYTHONHASHSEED`
-- [ ] `tests/test_cartoon_acting.py::test_say_starts_and_stops_lip_sync` fails when its file runs alone ("unknown scene type 'stage'") and passes only after other test files have registered the type
 - [ ] a `cut:` that starts at a later beat of a `web` film scene (`start:`, `duration:`) counts the lines from that beat, but the page still draws from `t` = 0, so picture and lines no longer match unless the cut gives the page its own `params: {data: ...}` offset
 - [ ] `clip_plan` (`browser/timing.py`) rounds the fade-out up without the 1e-9 tolerance `videoplan.py` uses, so a custom subclass with an unusual `outro` (1.1 s at 50 fps) gets one frame too many
 - [ ] `connect`: with three arrows in one full code window, a label can sit on the window's edge, away from its arrow
@@ -802,7 +801,7 @@ Nice-to-have / performance
 - [ ] Replacing a picture that only one scene's `overlays:` shows (a `cutaways` item under `assets/`) draws every scene again: `unused_assets` (`render/asset_use.py`) counts the overlays of all scenes for each scene
 - [ ] A folder at a video's output path ends the join in an `IsADirectoryError` traceback and leaves a `.partial.mp4` (`fileio.replace_file`)
 - [ ] `cutaway_hides` finds nothing in `web` and `3d` scenes: they log no steps
-- [ ] Three slow tests fail: `test_cartoon_acting.py::test_say_starts_and_stops_lip_sync` run alone (the built-in scene types are not loaded), `test_draft.py::test_a_draft_never_reuses_a_preview_render_nor_a_preview_a_draft` (compares a `PreviewConfig` with a `FormatConfig`), `test_mcp.py::test_server_parts_lists_and_returns_the_sheet`
+- [ ] Two slow tests fail: `test_draft.py::test_a_draft_never_reuses_a_preview_render_nor_a_preview_a_draft` (compares a `PreviewConfig` with a `FormatConfig`) and `test_mcp.py::test_server_parts_lists_and_returns_the_sheet`
 - [ ] `mark_as` ignores parts of the scene not shown yet: in a `flowchart`, the mark and stamp of node 1 end up on the arrow to node 2 (`connect` keeps clear of them: `coming_boxes`)
 - [ ] In a full `code_walkthrough` window, a `mark_as` stamp can cover the scrollbar
 - [ ] A `highlight` box or a `mark_as` mark on a `bar_chart` bar does not fade when the bar is dimmed: `_follow`'s `_alpha` counts the bar's empty wrapper group as opaque
