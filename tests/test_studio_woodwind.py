@@ -98,6 +98,8 @@ def test_the_flutes_vibrato_moves_its_level_and_a_plain_note_still_lives() -> No
         return float(held.max() - held.min())
 
     assert swing(vibrato=20, vibrato_speed=5) > 2 and 0.1 < swing(vibrato=0) < 1.5
+    deep, still = (play("pan_flute", 60, 2.0, breath=0, vibrato=v) for v in (40, 0))   # the deepest one is still a pulse, not a blast
+    assert abs(levels(deep, RATE // 2)[1:].max() - levels(still, RATE // 2)[1:].max()) < 4
 
 
 def test_breath_attack_ring_and_players() -> None:

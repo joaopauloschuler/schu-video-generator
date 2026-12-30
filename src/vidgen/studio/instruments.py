@@ -538,7 +538,7 @@ INSTRUMENTS: dict[str, Instrument] = {
                                        "round, nearly a sine; whistle: a person whistling", WOODWIND_KINDS)),
                      **_blown_settings(0.07, 0.5, 0.0, 0.1, players=(1.0, 1.0, 6.0, _PLAYERS), detune=(6.0, 0.0, 25.0, _SECTION_DETUNE)),
                      **_settings(touch=(1.0, *_TOUCH[1:]))},
-                    woodwind_note, "woodwinds", partial(_blown_respond, brighter=0.02, most=1.0), _always), takes=4),
+                    woodwind_note, "woodwinds", partial(_blown_respond, brighter=0.012, most=1.0), _always), takes=4),
         _orchestral("organ", "a drawbar organ: nine ranks at the organ footages; `registration` picks a named one (" + ", ".join(REGISTRATION_NAMES)
                     + "), `drawbars` sets the nine bars yourself; hold chords with \"* | - | - | -\" and give it a long reverb", 0.14, 3, "C1", "C7",
                     _settings(
@@ -731,14 +731,16 @@ PRESETS: dict[str, Instrument] = {
         _preset("brass_section", "trumpet", "a brass section over its whole range: trombones below, trumpets above A3, both around it; bold chords and stabs", 3, ("E1", "C6"),
                 by_pitch=(("E1", "low_brass"), ("A#3", "trumpet")), shared=6.0, players=4.0, brightness=0.75),
         _preset("clarinet", "woodwind", "a clarinet: smooth, woody and agile; playful staccato or a gentle line", 4, ("D3", "G6"), kind="clarinet"),
-        _preset("oboe", "woodwind", "an oboe: reedy and plaintive (pastoral, longing)", 4, ("A#3", "G6"), kind="oboe", attack=0.08, vibrato=7.0),
-        _preset("bassoon", "woodwind", "a bassoon: a low, dry reed, comic in staccato, tender when high", 2, ("A#1", "D#5"), kind="bassoon", attack=0.05, vibrato=6.0),
-        _preset("alto_sax", "woodwind", "an alto saxophone: full, smooth and jazzy", 4, ("C#3", "A5"), kind="alto_sax", attack=0.04, vibrato=10.0),
-        _preset("flute", "woodwind", "a flute: airy, light and gentle, its vibrato a pulse of the breath", 5, ("C4", "C7"), kind="flute", attack=0.08, vibrato=12.0),
+        _preset("oboe", "woodwind", "an oboe: reedy and plaintive (pastoral, longing)", 4, ("A#3", "G6"), kind="oboe", attack=0.08, vibrato=7.0, ring=0.08),
+        _preset("bassoon", "woodwind", "a bassoon: a low, dry reed, comic in staccato, tender when high", 2, ("A#1", "D#5"), kind="bassoon", attack=0.05, vibrato=6.0,
+                ring=0.06),
+        _preset("alto_sax", "woodwind", "an alto saxophone: full, smooth and jazzy", 4, ("C#3", "A5"), kind="alto_sax", attack=0.04, vibrato=10.0, ring=0.08),
+        _preset("flute", "woodwind", "a flute: airy, light and gentle, its vibrato a pulse of the breath", 5, ("C4", "C7"), kind="flute", attack=0.08, vibrato=12.0,
+                ring=0.08),
         _preset("piccolo", "woodwind", "a piccolo: very high, bright and chirpy", 6, ("D5", "C8"), kind="piccolo", attack=0.06, vibrato=9.0),
-        _preset("recorder", "woodwind", "a recorder: plain, pure and childlike", 5, ("C4", "C7"), kind="recorder", attack=0.05, vibrato=3.0),
+        _preset("recorder", "woodwind", "a recorder: plain, pure and childlike", 5, ("C4", "C7"), kind="recorder", attack=0.05, vibrato=3.0, ring=0.05),
         _preset("pan_flute", "woodwind", "a pan flute: pipes with a puff of air at every note", 5, ("C4", "C7"), kind="pan_flute", attack=0.07, vibrato=4.0),
-        _preset("ocarina", "woodwind", "an ocarina: round and pure, a small clay whistle", 5, ("C4", "G6"), kind="ocarina", attack=0.03),
+        _preset("ocarina", "woodwind", "an ocarina: round and pure, a small clay whistle", 5, ("C4", "G6"), kind="ocarina", attack=0.03, ring=0.06),
         _preset("whistle", "woodwind", "a person whistling a tune: nearly a sine, sliding up into its notes, with vibrato", 5, ("C4", "C7"), kind="whistle", attack=0.12,
                 vibrato=14.0, glide=0.09),
         _preset("strings", "violins", "a string orchestra over its whole range: each note by the double basses, cellos, violas (from E3) or violins (from C4); "
@@ -764,14 +766,15 @@ PRESETS: dict[str, Instrument] = {
 }
 INSTRUMENTS.update(PRESETS)
 
-#: General MIDI programs, counted from 0, and the instrument that plays each: only for the error
+#: General MIDI programs, counted from 0, and the instrument that plays each, or comes nearest to it: only for the error
 #: that names it (:func:`find_instrument`).
 GENERAL_MIDI: dict[int, str] = {
     0: "piano", 8: "celesta", 9: "glockenspiel", 10: "music_box", 11: "vibraphone", 12: "marimba", 13: "xylophone", 16: "organ", 19: "organ",
     32: "upright_bass", 33: "electric_bass", 38: "synth_bass", 40: "solo_violin", 41: "solo_viola",
     42: "solo_cello", 43: "contrabass", 44: "tremolo_strings", 45: "pizzicato", 47: "timpani", 48: "strings", 49: "slow_strings", 52: "choir",
     56: "trumpet", 57: "trombone", 58: "tuba", 60: "horn", 61: "brass_section",
-    65: "alto_sax", 68: "oboe", 70: "bassoon", 71: "clarinet", 72: "piccolo", 73: "flute", 74: "recorder", 75: "pan_flute", 78: "whistle", 79: "ocarina",
+    64: "alto_sax", 65: "alto_sax", 66: "alto_sax", 67: "alto_sax", 68: "oboe", 69: "oboe", 70: "bassoon", 71: "clarinet",
+    72: "piccolo", 73: "flute", 74: "recorder", 75: "pan_flute", 76: "pan_flute", 77: "pan_flute", 78: "whistle", 79: "ocarina",
     89: "pad", 108: "kalimba", 114: "steel_drums", 115: "woodblock",
 }
 

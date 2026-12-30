@@ -5544,7 +5544,7 @@ Presets are names for one of these with other defaults; each takes all the setti
 | `electric_bass` | `synth_bass`, ringing longer | E1–G4 |
 | `trombone`, `tuba` | `low_brass`, 1 player (the tuba darker) | E2–B4, E1–F4 |
 | `brass_section` | `trumpet`, 4 players; trombones below, trumpets above A3, both around it | E1–C6 |
-| `clarinet`, `oboe`, `bassoon`, `alto_sax`, `flute`, `piccolo`, `recorder`, `pan_flute`, `ocarina`, `whistle` | `woodwind` of that `kind`, each with its own attack and vibrato | D3–G6, A#3–G6, A#1–D#5, C#3–A5, C4–C7, D5–C8, C4–C7, C4–C7, C4–G6, C4–C7 |
+| `clarinet`, `oboe`, `bassoon`, `alto_sax`, `flute`, `piccolo`, `recorder`, `pan_flute`, `ocarina`, `whistle` | `woodwind` of that `kind`, each with its own attack, ring and vibrato | D3–G6, A#3–G6, A#1–D#5, C#3–A5, C4–C7, D5–C8, C4–C7, C4–C7, C4–G6, C4–C7 |
 | `strings`, `slow_strings`, `tremolo_strings` | `violins`; each note by double basses, cellos (from C2), violas (from E3) or violins (from C4) | C1–C7 |
 | `solo_violin`, `solo_viola`, `solo_cello`, `contrabass` | `violins`, `violas`, `cellos`, `double_basses`, 1 player | as those |
 | `marimba`, `vibraphone`, `xylophone`, `glockenspiel`, `celesta`, `kalimba`, `steel_drums` | `mallets` of that `kind`; the vibraphone with its motor on (`tremolo: 0.35`) | C2–C7, F3–F6, F4–C8, F5–C8, C4–C8, C3–C7, C3–C6 |
@@ -5776,7 +5776,7 @@ taiko:   {instrument: taiko, steps: "[pitch=62] X . . x [pitch=100 mp] x x . . |
 | `[sfz]` | this note starts 7 dB over the level in force and comes back within 0.25 s |
 | `[name=value]` | one of the instrument's settings from this step on (`[stroke=pizzicato]`, `[mallet=0.9]`, `[pitch=90]`, `[vibrato=0]`, `[glide=0.3]`); a named value may stand alone when only one setting has it (`[pizzicato]`, `[roll]`, `[hit]`, the choir's syllables `[la]`, `[mm-ah]`) |
 | `[default]` | every setting back to the track's (the section's) own |
-| `( ... )` | a slur: the notes inside after the first are not attacked again; the pitch glides to each in `glide` seconds (0.06; 0.15–0.4 a portamento), starting just before the note's step; vibrato, bow and breath go on |
+| `( ... )` | a slur: the notes inside after the first are not attacked again; the pitch glides to each in `glide` seconds (0.06; 0.15–0.4 a portamento; at most half of a short note), starting just before the note's step; vibrato, bow and breath go on |
 
 Several items share one mark: `[f stroke=spiccato]`. Every mistake names the mark, where it
 stands and the nearest word (`[spicato]: unknown mark; did you mean 'spiccato'?`).

@@ -248,7 +248,7 @@ seconds, with a name (`"G2"`) or a MIDI number, and, if you like, how hard it is
 mark (`"p"`, `"ff"`). A drum's hit is `(at, length)`; on a drum kit (`kit`,
 `jazz_kit`, `brush_kit`, `orchestral_kit`) it has a name: `(at, 0.1, "snare", 80)`. `db` is how loud the whole part is while it plays, in LUFS, so give each part
 its notes in one call. Music that must stop dead: play it on a `SoundTrack` of its own, fade that one's `samples` out there
-(`tune.samples[n:] *= np.exp(-np.arange(len(tune.samples) - n) / 1500)[:, None]`), then `track.put(0, tune.samples)`. For music in bars and chords, write a score file.
+(`tune.samples[n:] *= np.exp(-np.arange(len(tune.samples) - n) / 1500)[:, None]`), then `track.put(0, tune.samples)`. For music in bars and chords, and for slurred notes, write a score file.
 
 `ambience_bed("crowd", 12.5)` is 12.5 s of a bed of `ambience:`, in stereo, at its own quiet level and without fades.
 `band_noise` has an RMS of 1, so give it a small gain, and another `seed` for another take. `band_pass`, `strike_envelope`,

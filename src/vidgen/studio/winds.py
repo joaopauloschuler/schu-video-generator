@@ -4,7 +4,7 @@
 - **The spectrum follows the level.** A note cross-fades between a few spectra along ``b(t) =
   brightness * level(t) ** 1.6``, so the upper harmonics arrive after the fundamental in the attack,
   a slow attack is a swell that opens, and the release darkens as it dies.
-- **The lips**: the pitch starts a little flat and slides up in about 35 ms; a solo voice's
+- **The pitch**: it starts a little flat and slides up in about 35 ms; a solo voice's
   vibrato begins only after the note has settled; the pitch drifts by a cent or two.
 - **A section** is several players: each a few cents off, entering a few milliseconds apart,
   spread from left to right.
@@ -43,6 +43,8 @@ _SCOOP_SECONDS = 0.035
 #: Vibrato: the default speed (Hz) and seconds before it begins (the settings ``vibrato_speed`` and
 #: ``vibrato_delay``), and the seconds over which it grows.
 VIBRATO_HZ, VIBRATO_DELAY, VIBRATO_GROWS = 5.3, 0.28, 0.45
+#: The most dB a vibrato moves the level (:attr:`Tube.pulse`), so a deep one stays a pulse of the breath.
+_PULSE_MOST = 3.0
 #: A tube that doubles a note an octave lower does so down to this (Hz); under it, in unison.
 _LOWEST_DOUBLE = 27.0
 #: An attack at or under this many seconds is tongued hard: a short accent at its start.
@@ -116,7 +118,7 @@ def _cents(n: int, tube: Tube, s: Mapping[str, float], detune: float, rng: np.ra
         grown = np.clip((t - s.get("vibrato_delay", VIBRATO_DELAY)) / VIBRATO_GROWS, 0.0, 1.0)
         wave = s["vibrato"] * grown * np.sin(2 * np.pi * (s.get("vibrato_speed", VIBRATO_HZ) * t + rng.uniform()))
         cents += wave
-        db += tube.pulse * wave
+        db += _PULSE_MOST * np.tanh(tube.pulse * wave / _PULSE_MOST)
     if tube.wander > 0:
         for speed in (rng.uniform(0.3, 0.8), rng.uniform(1.1, 2.3)):
             db += 0.5 * tube.wander * np.sin(2 * np.pi * (speed * t + rng.uniform()))
