@@ -27,7 +27,8 @@ import numpy as np
 
 from vidgen.config import DuckConfig
 from vidgen.loudness import integrated_loudness
-from vidgen.sfx import RATE, SIREN_HALF, _band, _highpass, _lowpass, _tone, siren
+from vidgen.music import _circular_add
+from vidgen.sfx import RATE, SIREN_HALF, _band, _circular_filtered, _highpass, _lowpass, _tone, siren
 
 #: The ambience beds a scene's timings may name (``ambience: [{bed, start, end}]``).
 AMBIENCE_BEDS = ("rain", "fire", "birdsong", "city", "room_tone", "crickets", "hum", "alarm", "crowd")
@@ -81,9 +82,8 @@ def designed_entries(timings: Mapping[str, Any]) -> list[Mapping[str, Any]]:
 
 
 def _circular(x: np.ndarray, gain: Callable[[np.ndarray], np.ndarray]) -> np.ndarray:
-    """``x`` filtered by the magnitude response ``gain(Hz)`` around a circle (one FFT of its
-    length), so the result loops without a seam; RMS 1."""
-    out = np.fft.irfft(np.fft.rfft(x) * gain(np.fft.rfftfreq(len(x), 1 / RATE)), len(x))
+    """``x`` filtered by :func:`~vidgen.sfx._circular_filtered`, at RMS 1."""
+    out = _circular_filtered(x, gain)
     return out / max(float(np.sqrt(np.mean(out**2))), 1e-12)
 
 
@@ -181,12 +181,6 @@ CITY_LOOP_SECONDS = 16.0
 ROOM_TONE_LOOP_SECONDS = 8.0
 
 
-def _placed(out: np.ndarray, sound: np.ndarray, at: int) -> None:
-    """Add ``sound`` into ``out`` from sample ``at``, around a circle (what passes the end goes on
-    at the start), so the result loops without a seam."""
-    out[(at + np.arange(len(sound))) % len(out)] += sound
-
-
 def _chirp(freq: np.ndarray, m: int) -> np.ndarray:
     """A bird's note: a tone of ``freq`` (Hz per sample, ``m`` samples) with a faint octave,
     rising and falling as a sine squared."""
@@ -233,8 +227,8 @@ def birdsong_loop() -> np.ndarray:
         phrase = _bird_phrase(rng) * rng.uniform(0.3, 1.0)
         angle = (rng.uniform(-0.8, 0.8) + 1) * math.pi / 4
         at = int(rng.integers(0, n))
-        _placed(out[:, 0], math.cos(angle) * phrase, at)
-        _placed(out[:, 1], math.sin(angle) * phrase, at)
+        _circular_add(out[:, 0], at, math.cos(angle) * phrase)
+        _circular_add(out[:, 1], at, math.sin(angle) * phrase)
     t = np.arange(n) / n
     for c in range(2):
         rustle = _circular(rng.standard_normal(n), lambda f: _band(f, 3000.0, 1.0) * _lowpass(f, 8000.0))
@@ -329,8 +323,8 @@ def crickets_loop() -> np.ndarray:
         for k in range(count):
             chirp = _cricket_chirp(rng, pitch) * loud
             at = int(start + k * n / count + rng.normal(0, 0.03 * RATE)) % n
-            _placed(out[:, 0], math.cos(angle) * chirp, at)
-            _placed(out[:, 1], math.sin(angle) * chirp, at)
+            _circular_add(out[:, 0], at, math.cos(angle) * chirp)
+            _circular_add(out[:, 1], at, math.sin(angle) * chirp)
     for c in range(2):
         air = _circular(rng.standard_normal(n), lambda f: _lowpass(f, 400.0) * _highpass(f, 40.0))
         out[:, c] += 0.05 * air

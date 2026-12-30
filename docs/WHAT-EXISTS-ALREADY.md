@@ -42,6 +42,7 @@ another setting of one that exists a line in `PRESETS`, a new effect goes in `st
 | read a sound file, write a WAV | `decode_audio`, `write_wav` | `sfx.py` |
 | a filter without delay: a gain per frequency | `_filtered`, `_lowpass`, `_highpass`, `_band` | `sfx.py` |
 | the same filter round a loop, no seam | `_circular_filtered` | `sfx.py` |
+| add a sound round a loop, no seam | `_circular_add` | `music.py` |
 | cut lows and highs of a stereo loop, no seam | `_tone_filter` | `music.py` |
 | a filter where nothing may sound before its cause (knocks) | `band_pass` | `sound_pieces.py` |
 | envelopes, a tone, a room for one sound (`reverb` of the Synthesizer) | `strike_envelope`, `swell_envelope`, `sine_tone`, `add_room` | `sound_pieces.py` |
@@ -118,8 +119,5 @@ another setting of one that exists a line in `PRESETS`, a new effect goes in `st
 | a move through keys on a page | `track` | `data/web/modules/motion.js` | `keyframes` in `data/web/modules/music-time.js` (older films import it) |
 | play notes | `render_music_score` | `studio/render.py` | `render_score` in `synth.py` (hands `compose:` music's parts to the same instruments) |
 | read a key or a chord | `parse_key`, `parse_chord` | `studio/theory.py` | `parse_key` in `composer.py`, `parse_chord` in `composer.py` (they call the first, and add what only `compose:` music needs: major or minor keys, each tone's scale degree) |
-| filter round a loop | `_circular_filtered` | `sfx.py` | `_circular` in `ambience.py` (also sets the RMS to 1) |
-| gains of the equal-power pan law | `pan_gains` | `sfx.py` | `pan_gains` in `staging.py` |
-| add a sound round a loop | `_circular_add` | `music.py` | `_placed` in `ambience.py` |
 | "did you mean" in an error | `did_you_mean` | `errors.py` | `did_you_mean` in `cellworld/model.py` (names two, from further away; in `vidgen.api`), `did_you_mean` in `videogen/__init__.py` (in brackets, for the middle of a sentence) |
 | a file's SHA-256 | `file_sha256` | `fileio.py` | `sha256_file` in `colab_vm.py` (runs alone on the Colab machine, without vidgen) |
