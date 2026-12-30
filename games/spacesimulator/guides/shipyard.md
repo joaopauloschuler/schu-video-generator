@@ -1,0 +1,86 @@
+# Shipyard
+
+[Simulator quickstart](../README.md) · [Open Shipyard](http://127.0.0.1:8000/games/spacesimulator/shipyard.html) · [Advanced craft and engineering](engineering.md)
+
+## Build and save a ship
+
+Choose **Missions → Shipyard** and pick a starter in **Library**. Drag blocks onto cyan
+sockets or choose a part, then tap a socket. Keep up to 256 blocks connected by faces to
+a command root. **Edit** lets you rotate, resize, mirror, move or inspect a block.
+**Save** keeps a design on this device. **Library** imports and exports JSON blueprints.
+
+**Creative** lets you launch with warnings. **Engineering** checks the 65,000-credit budget,
+power, fuel and joint loads. Both simulate off-center thrust, fuel use, heat and damage.
+
+### Move a wing or branch
+
+1. Choose a block under **Edit → Move section**. Tap adjacent blocks to adjust the selection,
+   pick a pivot and choose **Lift section**.
+2. Rotate with **X**, **Y** or **Z**. Hold **Shift** to reverse. Symmetry pauses during the move.
+3. Tap a cyan socket or choose a cell and press **Attach**. **Esc** cancels and **Undo**
+   reverses the whole move.
+
+## Test a design
+
+Choose a test below the preview. Both ground tests start at rest. **Retry** resets the same
+test. All three use the same Earth gravity, atmosphere and landing model.
+
+- **Test on runway.** Fly Swift at full throttle on Runway 36. Hold level until liftoff.
+- **Test on launchpad.** Raise Kite’s throttle until thrust exceeds weight. Cut with **X**
+  and use short burns to touch down upright below 1.5 m/s.
+- **Test in orbit.** Choose **Orbit at 200 km → 100% · Circular** first. Engines and field
+  start off. At 7,788 m/s gravity bends the coast into a circle. Try 0% to drop straight
+  down, 90% to reenter, 110% for an ellipse or 142% to escape.
+
+### Steer and aim
+
+Tap for fine control or hold to turn faster. The highest numbered stage drops first.
+
+| Action | Control |
+| --- | --- |
+| Pitch down/up, bank, yaw | **W/S**, **A/D**, **Q/E** |
+| Switch to **Translate** | **Z** |
+| Move in **Translate** or EVA | **WASD** (**W** forward), **R/F** up/down |
+| Brake, cut thrust, pause | **B**, **X**, **P** |
+
+In Earth tests, keep **Assist** on. Choose **Prograde** to face along your velocity or
+**Retrograde** to face against it. The wheels track climbs and descents. Wait for **Aligned**,
+then set throttle yourself. Tap the same button or steer to release. EVA, switching off
+Assist or slowing below 0.5 m/s also releases the hold.
+
+### Camera and flight path
+
+Press **C** to cycle cameras. Even while paused, use arrows or drag to look, pinch or scroll
+to zoom and press **Home** to reset. **Flyby** tracks passes from fixed points ahead.
+**Ground tracking** watches liftoff and switches to Flyby at 5.5 km. In Earth tests,
+**Orbital map** fills the flight window with your projected coast.
+
+In **Flight path**, the white dot marks your ship and the blue ring marks 100 km. The mint
+line projects a coast with no thrust or drag and the current fraction of weight canceled
+by the field. It updates as you maneuver or heat runs out. With Black Swan at circular speed,
+choose **Offset 50% of weight** for a parabolic escape while the field holds.
+
+Coast speed reaches 600× in space while power and heat keep changing. Steering, thrust and
+atmospheric entry restore 1×.
+
+## Repairs, fleet and missions
+
+- **EVA.** In orbit, choose **Systems → Simulate impact**, start **EVA**, approach within
+  2.4 m and choose **Repair**. Hold **Reel in** to board.
+- **Fleet.** Choose **Earth orbit** or **Earth airspace**. **Commission** keeps the ship and
+  its flight progress on this device. **Loaded carrier** starts with a tug ready to launch.
+- **Station approach.** Brake below 0.55 m/s as ports align or use **Auto-dock**. Repair
+  and refuel at a station with an arm, undock or permanently weld the ships together.
+  To rebuild a free orbital ship, choose **Refit in editor**, then **Fleet → Apply refit**.
+- **Missions.** Fly Kite through Kestrel’s gates or take an equipped design to Titan,
+  Europa or Proxima. Expeditions offer loaner ships. **Auto-fly** demonstrates each course.
+  Trials and test flights leave fleet and story progress unchanged.
+
+## Save a photo or movie
+
+Open **Studio** for a 12-second turntable or **Replay** during flight for the latest 30 seconds.
+Scrub to save a clean **PNG** or export the whole clip as a silent HD movie. Keep the tab
+visible during real-time export. Browsers without WebM or MP4 recording still support PNG.
+
+Export before retrying, switching ships or leaving the flight. Close Replay and choose
+**Resume** to continue.
