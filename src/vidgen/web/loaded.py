@@ -71,7 +71,8 @@ MODULES_FOLDER = "modules"
 #: ``vidgen/space-descent``: one world from orbit to the ground (globe, air, sea, ground and
 #: decks joined); ``vidgen/space-scene-air``: the helpers of a declarative space scene in the air
 #: or beside a giant ship; ``vidgen/camera-looks``: camera looks, matched sets of the finish's and
-#: the camera operator's options; ``vidgen/sculpt``: soft shapes joined into one three.js mesh, a roll bent in every frame).
+#: the camera operator's options; ``vidgen/sculpt``: soft shapes joined into one three.js mesh, a roll bent in every frame;
+#: ``vidgen/checks``: the option checks and messages the other modules share).
 VIDGEN_MODULES: dict[str, str] = {"vidgen/motion": "motion.js",
                                   "vidgen/three-finish": "three-finish.js", "vidgen/music-time": "music-time.js", "vidgen/three-kit": "three-kit.js",
                                   "vidgen/title-cards": "title-cards.js", "vidgen/space-scale": "space-scale.js", "vidgen/parts": "parts.js",
@@ -88,7 +89,7 @@ VIDGEN_MODULES: dict[str, str] = {"vidgen/motion": "motion.js",
                                   "vidgen/space-camera-air": "space-camera-air.js",
                                   "vidgen/space-descent": "space-descent.js",
                                   "vidgen/space-scene-air": "space-scene-air.js", "vidgen/camera-looks": "camera-looks.js",
-                                  "vidgen/sculpt": "sculpt.js"}
+                                  "vidgen/sculpt": "sculpt.js", "vidgen/checks": "checks.js"}
 #: The folder of the parts files after ``__vidgen__/`` (``data/web/parts/<module>.js``: each module's
 #: ready-made parts for the registry ``vidgen/parts``; imported as ``vidgen/parts/<module>.js``).
 PARTS_FOLDER = "parts"

@@ -43,11 +43,11 @@ function look(g) {
 """
 
 
-def test_the_module_is_served_by_name_and_needs_only_three() -> None:
+def test_the_module_is_served_by_name_and_needs_only_three_and_the_checks() -> None:
     assert VIDGEN_MODULES["vidgen/sculpt"] == "sculpt.js"
     assert IMPORT_MAP["imports"]["vidgen/sculpt"] == "/__vidgen__/modules/sculpt.js"
     assert vidgen_file("modules/sculpt.js") == MODULE
-    assert re.findall(r"^import\b[^;]*?\bfrom\s*\"([^\"]+)\"", MODULE.read_text(encoding="utf-8"), re.M) == ["three"]
+    assert re.findall(r"^import\b[^;]*?\bfrom\s*\"([^\"]+)\"", MODULE.read_text(encoding="utf-8"), re.M) == ["three", "vidgen/checks"]
 
 
 def test_a_ball_has_its_radius_volume_and_normals(tmp_path: Path) -> None:
@@ -311,6 +311,26 @@ for (const f of [
              "two or more [x, y, z]", "two or more [x, y, z]", "two or more [x, y, z]", "up must point somewhere", "up must be [x, y, z]", "fat must be a number", "roundEnds: radius", "at most 0.5"]
     for message, part in zip(messages, parts, strict=True):
         assert message is not None and message.startswith("vidgen/sculpt: ") and part in message, (part, message)
+
+
+def test_an_unknown_option_stops_with_the_known_ones(tmp_path: Path) -> None:
+    messages = run_in_node(tmp_path, SETUP + """
+const s = ball([0, 0, 0], 1), thick = () => 0.1, tube = new Tube({thick}), line = [[0, 0, 0], [1, 0, 0]];
+for (const f of [
+  () => sculpt(s, {box, cell: 0.2, skp: false}), () => place(s, {rotate: [0, 1, 0]}), () => new Tube({thick, side: 8}), () => tube.bend(line, {Fat: 2}),
+  () => place(s, [0, 1, 0]), () => tube.bend(line, NaN), () => sculpt(s, null),
+  () => place(s, {at: undefined}), () => tube.bend(line, {up: undefined, fat: 1}), () => new Tube({thick, rings: undefined, attributes: undefined}),
+]) out.push(err(f));
+""")
+    assert messages == [
+        'vidgen/sculpt: sculpt: unknown option "skp" (did you mean "skip"?); known: box, cell, color, attributes, folds, skip',
+        'vidgen/sculpt: place: unknown option "rotate"; known: at, turn',
+        'vidgen/sculpt: Tube: unknown option "side" (did you mean "sides"?); known: thick, rings, sides, color, attributes',
+        'vidgen/sculpt: Tube.bend: unknown option "Fat" (did you mean "fat"?); known: up, fat',
+        "vidgen/sculpt: place: the options must be an object, such as {at: ...}, got [0,1,0]",
+        "vidgen/sculpt: Tube.bend: the options must be an object, such as {up: ...}, got NaN",
+        "vidgen/sculpt: sculpt: the options must be an object, such as {box: ...}, got null",
+        None, None, None]                                              # undefined is the default
 
 
 @pytest.mark.slow

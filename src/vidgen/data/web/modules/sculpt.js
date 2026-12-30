@@ -7,11 +7,13 @@
 // block's diagonal proves that the surface misses that block: sculpt() leaves such blocks out.
 
 import * as THREE from "three";
+import {optionsOf} from "vidgen/checks";
 
 const {abs, max, min, sqrt, ceil} = Math;
 /** The length of [x, y, z] (Math.hypot is several times slower). */
 const length = (x, y, z = 0) => sqrt(x * x + y * y + z * z);
 const fail = (what) => { throw new Error(`vidgen/sculpt: ${what}`); };
+const optionsFor = (where, given, defaults) => optionsOf(`vidgen/sculpt: ${where}`, given, defaults);
 const isPoint = (v) => Array.isArray(v) && v.length === 3 && v.every(Number.isFinite);
 const point = (where, name, v) => (isPoint(v) ? v : fail(`${where}: ${name} must be [x, y, z]`));
 const positive = (where, name, v) => (Number.isFinite(v) && v > 0 ? v : fail(`${where}: ${name} must be a number above 0`));
@@ -135,8 +137,9 @@ export function mirror(shape) {
   return combined((x, y, z) => shape(abs(x), y, z), [shape], ([[x, y, z, r]]) => [[0, y, z], abs(x) + r]);
 }
 /** `shape` turned about the origin (`turn`: radians about x, y and z, as three.js's rotation), then moved to `at`. */
-export function place(shape, {at = [0, 0, 0], turn = [0, 0, 0]} = {}) {
+export function place(shape, options = {}) {
   check("place", 0, [shape]);
+  const {at, turn} = optionsFor("place", options, {at: [0, 0, 0], turn: [0, 0, 0]});
   const [px, py, pz] = point("place", "at", at), m = new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(...point("place", "turn", turn))).elements;
   return combined((x, y, z) => {
     x -= px; y -= py; z -= pz;
@@ -326,8 +329,9 @@ function smoothed(values, quads, rounds) {
 
 /** The surface of `shape` as a BufferGeometry: closed, its faces outward, with `position`, `normal`,
  * `rest` and `shade` (and `color` and `attributes`). Slow: once in `load`, never in `frame`. */
-export function sculpt(shape, {box, cell, color, attributes = {}, folds, skip = true} = {}) {
+export function sculpt(shape, options = {}) {
   check("sculpt", 0, [shape]);
+  const {box, cell, color, attributes, folds, skip} = optionsFor("sculpt", options, {box: undefined, cell: undefined, color: undefined, attributes: {}, folds: undefined, skip: true});
   if (!Array.isArray(box) || box.length !== 2 || !box.every(isPoint) || !box[0].every((a, i) => a < box[1][i])) fail("sculpt: box must be [[x, y, z], [x, y, z]], the low corner first");
   positive("sculpt", "cell", cell);
   const reach = folds ?? max(...box[1].map((b, i) => b - box[0][i])) / 8;
@@ -455,7 +459,8 @@ export function roundEnds(radius, share = 0.12) {
  * in every frame. `thick(u)`: the radius at 0 to 1 of its length. `color(u, angle)` and `attributes` are asked once. */
 export class Tube {
   #radius; #slope; #places; #circle;
-  constructor({thick, rings = 32, sides = 16, color, attributes = {}} = {}) {
+  constructor(options = {}) {
+    const {thick, rings, sides, color, attributes} = optionsFor("Tube", options, {thick: undefined, rings: 32, sides: 16, color: undefined, attributes: {}});
     if (typeof thick !== "function") fail("Tube: thick must be a function (u) => radius");
     if (!(Number.isInteger(rings) && rings >= 1 && Number.isInteger(sides) && sides >= 3)) fail("Tube: rings must be a whole number from 1, sides one from 3");
     checkPaint("Tube", color, attributes, ["position", "normal", "uv", "color"], "u, angle");
@@ -476,7 +481,8 @@ export class Tube {
   }
   /** Lays the roll along a smooth curve through `points` ([x, y, z], two or more), `fat` times as thick, and returns the
    * tube. Angle 0 lies towards `up` at the first point. Nothing is kept from the bend before. */
-  bend(points, {up = [0, 0, 1], fat = 1} = {}) {
+  bend(points, options = {}) {
+    const {up, fat} = optionsFor("Tube.bend", options, {up: [0, 0, 1], fat: 1});
     if (!Array.isArray(points) || points.length < 2 || !points.every(isPoint)) fail("Tube.bend: points must be a list of two or more [x, y, z]");
     if (!length(...point("Tube.bend", "up", up))) fail("Tube.bend: up must point somewhere");
     if (!(Number.isFinite(fat) && fat >= 0)) fail("Tube.bend: fat must be a number, 0 or more");

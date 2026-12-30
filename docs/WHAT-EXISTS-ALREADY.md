@@ -89,6 +89,7 @@ another setting of one that exists a line in `PRESETS`, a new effect goes in `st
 | glowing lines, skies, crystals, star fields | `setStage`, `Glow`, `SkyDome`, `makeStarField` | `data/web/modules/three-kit.js` |
 | finishing: bloom, depth of field, grain, shadows | `Finish`, `softShadows` | `data/web/modules/three-finish.js` |
 | soft bodies in one skin | `sculpt`, `Tube` | `data/web/modules/sculpt.js` |
+| check the options a page module is called with (did-you-mean); a value as text for its error (NaN stays NaN) | `optionsOf`, `shown` | `data/web/modules/checks.js` |
 | all page modules (space, title cards, camera looks, ...); a new one is an entry | `VIDGEN_MODULES` | `web/loaded.py` |
 | draw a page: a clip | `make_web_clip` | `web/clip.py` |
 | draw a page: one frame | `WebPage` | `web/page.py` |

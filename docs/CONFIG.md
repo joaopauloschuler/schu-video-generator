@@ -9515,7 +9515,7 @@ A shape is any function `(x, y, z)` → distance, negative inside. Blocks of 4³
 shapes above that is exact; for a function of your own it is an estimate from its values at the blocks' middles, and the surface is
 followed into every block it enters, so its mesh is closed and only a separate piece can be missed. Errors (`vidgen/sculpt: …`): the shape
 reaches a side of the box (named), nothing inside the box, more than 20 million cells (with a `cell` that fits), a distance, colour or attribute that is not a
-number, and arguments that do not fit.
+number, an unknown option (with the nearest known one), and arguments that do not fit.
 
 **Building blocks for music videos: `vidgen/music-time` and `vidgen/three-kit`** (Step 358). Two more of vidgen's own ES modules (MIT; `data/web/modules/music-time.js` and
 `three-kit.js`, served as `/__vidgen__/modules/<file>`), imported by name like
