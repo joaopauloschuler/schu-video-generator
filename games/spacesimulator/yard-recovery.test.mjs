@@ -6,6 +6,7 @@ import { analyze, createFlight, impact, inspectFlight, restoreFlight, stage, STE
 import { G, vehicle } from './yard-engineering.mjs';
 import { createIonFlight, stepIonFlight } from './yard-ion.mjs';
 import { createHud, flightReport } from './yard-hud.mjs';
+import { showReport } from './yard-dashboard.mjs';
 import { runSystems, stress } from './yard-systems.mjs';
 
 const near = (a,b) => assert.ok(Math.abs(a-b)<1e-8,a+' != '+b);
@@ -25,11 +26,16 @@ function engineBalance(r) {
   assert.ok(r.engineExhaustKW>=0 && r.engineHullKW>=0);
 }
 
-test('a half-size Methalox engine sustains four large devices and a separate exchanger in vacuum',()=>{
+function halfSizeRocket() {
   let bp = fourDevices;
   for (const {type,id} of bp.parts) if (type==='chemical' || type==='contra') {
     bp = edit(bp,{op:'resize',id,scale:type==='chemical' ? .5 : 1.25});
   }
+  return bp;
+}
+
+test('a half-size Methalox engine sustains four large devices and a separate exchanger in vacuum',()=>{
+  const bp = halfSizeRocket();
   const f = createFlight(bp,{gravity:G});
   const preview = inspectFlight(f).burn;
   near(preview.recovery.engineKW,methaloxKW/4);
@@ -412,14 +418,45 @@ test('time left reflects the reserve surviving a joint failure during discharge'
 
 function hudElements(t) {
   const nodes = {};
-  const element = () => ({style:{},parentElement:{},classList:{contains(){},toggle(){}},
-    setAttribute(){},getAttribute(){},querySelectorAll(){return [];},replaceChildren(){}});
+  const element = () => ({style:{},parentElement:{},dataset:{},classList:{contains(){},toggle(){},add(){}},
+    setAttribute(){},getAttribute(){},querySelectorAll(){return [];},textContent:'',
+    append(...children){this.textContent += children.map(child=>child.textContent).join(' ');},
+    replaceChildren(...children){this.textContent=''; this.append(...children);}});
   const get = id => nodes[id] ??= element();
-  globalThis.document = {getElementById:get,createElement:element};
+  globalThis.document = {getElementById:get,createElement:element,querySelector:get};
   globalThis.Option = class {};
   t.after(()=>{delete globalThis.document; delete globalThis.Option;});
   return get;
 }
+
+test('Engineering and paused Systems separate engine heat from device draw, net storage and exhaust',t=>{
+  const get = hudElements(t);
+  const f = createFlight(halfSizeRocket());
+  showReport(inspectFlight(f),'engineering');
+  const preview = get('metrics').textContent;
+  assert.ok(preview.includes('Full throttle · 53.46 MW engine heat'));
+  assert.ok(preview.includes('936.7 kW to device · 150 kW to battery (135 kW net) · 52.38 MW lost in exhaust'));
+  assert.ok(preview.includes('Hull heat / cooling 15.2 / 0 kW'));
+  stepFlight(f,{throttle:1});
+  const show = createHud({flight:f,paused:true,throttle:1,controls:{},input:{},options:{}});
+  show();
+  assert.equal(get('engineHeat').textContent,'53.46 MW');
+  assert.equal(get('engineRecovered').textContent,'1.07 MW');
+  assert.equal(get('recoveryDraw').textContent,'936.7 kW');
+  assert.equal(get('recoveryStored').textContent,'135 kW');
+  assert.equal(get('engineExhaust').hidden,false);
+  assert.equal(get('engineExhaust').textContent,'52.38 MW');
+  assert.ok(get('recoveryReadout').textContent.includes('Engine recovered 1.07 MW of 53.46 MW'));
+  stepFlight(f,{throttle:1,bypassRecovery:true});
+  show();
+  assert.equal(get('engineHeat').textContent,'53.46 MW');
+  assert.equal(get('engineRecovered').textContent,'0 kW');
+  assert.equal(get('engineExhaust').textContent,'53.46 MW');
+  assert.equal(get('hullHeat').textContent,'4.5 kW');
+  stepFlight(f,{throttle:.001/(methaloxKW/4),bypassRecovery:false});
+  show();
+  assert.equal(get('engineHeat').textContent,'0.001 kW');
+});
 
 test('Systems distinguishes gross heat from net charge, small reserves and total cooling',t=>{
   const get = hudElements(t);
@@ -736,6 +773,8 @@ test('Ion flight shows measured engine and equipment transfers in Systems',t=>{
   const show = createHud({flight:f,throttle:.5,controls:{},input:{},options:{}});
   show();
   assert.equal(get('recoveryControls').hidden,false);
+  assert.equal(get('engineHeat').textContent,'12 kW');
+  assert.equal(get('engineExhaust').hidden,true);
   assert.equal(get('recoveryDraw').textContent,'12 kW');
   assert.equal(get('recoveryStored').textContent,'0 kW');
   assert.equal(get('equipmentDraw').textContent,'12.89 kW');

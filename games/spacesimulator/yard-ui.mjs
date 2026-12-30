@@ -41,6 +41,7 @@ export function force(n) {
 }
 
 export const kW = (n,digits=1) => reading(n,digits)+' kW';
+export const heatPower = kw => kw>=1000 ? reading(kw/1000,2)+' MW' : kW(kw,2);
 export const torque = n => reading(n/1000,2)+' kN·m';
 export const momentum = n => reading(Math.abs(n)<1e-6 ? 0 : n/1000,2)+' kN·m·s';
 
