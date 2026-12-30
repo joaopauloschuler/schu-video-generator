@@ -26,13 +26,14 @@ never write a second one.** A new instrument is an entry in `INSTRUMENTS`, a new
 | a built-in sound effect; a new one is an entry | `synthesize`, `BUILTIN_SOUNDS` | `sfx.py` |
 | read a sound file, write a WAV | `decode_audio`, `write_wav` | `sfx.py` |
 | a filter without delay: a gain per frequency | `_filtered`, `_lowpass`, `_highpass`, `_band` | `sfx.py` |
-| the same round a stereo loop, no seam | `_tone_filter` | `music.py` |
+| cut lows and highs of a stereo loop, no seam | `_tone_filter` | `music.py` |
 | a filter where nothing may sound before its cause (knocks) | `band_pass` | `sound_pieces.py` |
 | envelopes, a tone, a room for one sound | `strike_envelope`, `swell_envelope`, `sine_tone`, `add_room` | `sound_pieces.py` |
 | a room, a phone or a pan for a voice | `stage_voice`, `VoiceStaging` | `staging.py` |
 | pan music (linear law), round the loop | `_add_panned` | `music.py` |
-| pan a voice or an effect (equal-power law) | `stereo` | `sfx.py` |
+| pan a mono sound, or balance a stereo one (equal-power law) | `stereo` | `sfx.py` |
 | sounds at chosen seconds; seamless noise; an ambience bed | `SoundTrack`, `band_noise`, `ambience_bed` | `sound_track.py` |
+| the seamless ambience loops (rain, crowd, ...); a new one is an entry | `BEDS` | `ambience.py` |
 | fades at the ends of a sound | `faded` | `sfx.py` |
 | fades as a gain curve over times | `envelope`, `fade_shape` | `scoring.py` |
 | loudness of a whole signal (LUFS), true peak | `integrated_loudness`, `measure`, `peak_envelope` | `loudness.py` |
@@ -45,6 +46,7 @@ never write a second one.** A new instrument is an entry in `INSTRUMENTS`, a new
 | find a phrase among a beat's words | `find_words` | `word_anchors.py` |
 | cut text into words, also Chinese and Japanese | `timing_units` | `text_units.py` |
 | store a line that a script made | `save_line` | `narration_save.py` |
+| write a subtitle file | `write_subtitles` | `subtitles.py` |
 | **Motion and geometry, Python** | | |
 | ease in and out; with a wind-up and an overshoot | `smoothstep`, `motion_ease` | `cartoon/motion.py` |
 | an ease by name; values through keys; a smooth path | `ease_progress`, `keyed_values`, `path_curve` | `cartoon/keyframes.py` |
@@ -54,13 +56,22 @@ never write a second one.** A new instrument is an entry in `INSTRUMENTS`, a new
 | elbow or knee of a limb | `solve_two_bone` | `cartoon/limbs.py` |
 | place things in the frame | `region`, `grid`, `place` | `regions.py` |
 | text that fits; share steps over beats; axis ticks | `fit_text`, `measure_text`, `shrink_to_fit`, `distribute`, `nice_ticks` | `layout.py` |
+| **Colours, pictures, video files** | | |
+| a theme colour as hex | `resolve_color` | `helpers.py` |
+| one colour over another; a text colour that reads on a fill | `mix_colors`, `text_color_on` | `charts.py` |
+| contrast of two colours; brightness of one; hex to RGB | `contrast_ratio`, `relative_luminance`, `hex_rgb` | `lint/color.py` |
+| open a photo upright; crop it to fill a box | `open_upright`, `crop_to_fill` | `pictures.py` |
+| a video's size, frame rate and length | `probe` | `render/ffmpeg.py` |
+| all frames of a video, scaled down | `decode_frames` | `motion_check.py` |
+| one frame of a video | `read_frame` | `thumbnail.py` |
+| labelled stills on one sheet | `contact_sheet` | `web/still.py` |
 | **Web pages** | | |
 | all motion: ranges, eases, values over time, shakes, a limb | `ramp`, `smooth`, `pop`, `track`, `curve`, `ring`, `joint` | `data/web/modules/motion.js` |
 | song time, reactions to notes, camera paths | `trackArrays`, `hitEnvelope`, `reactions`, `orbit`, `flyThrough` | `data/web/modules/music-time.js` |
 | glowing lines, skies, crystals, star fields | `setStage`, `Glow`, `SkyDome`, `makeStarField` | `data/web/modules/three-kit.js` |
 | finishing: bloom, depth of field, grain, shadows | `Finish`, `softShadows` | `data/web/modules/three-finish.js` |
 | soft bodies in one skin | `sculpt`, `Tube` | `data/web/modules/sculpt.js` |
-| all page modules; a new one is an entry | `VIDGEN_MODULES` | `web/loaded.py` |
+| all page modules (space, title cards, camera looks, ...); a new one is an entry | `VIDGEN_MODULES` | `web/loaded.py` |
 | draw a page: a clip | `make_web_clip` | `web/clip.py` |
 | draw a page: one frame | `WebPage` | `web/page.py` |
 | **Fonts, files, downloads** | | |
@@ -68,11 +79,14 @@ never write a second one.** A new instrument is an entry in `INSTRUMENTS`, a new
 | a font of Google Fonts into the project | `fetch_font` | `font_fetch.py` |
 | download a file; call a paid API with retries | `stream_get`, `post_with_retries` | `httpapi.py` |
 | replace a file whole; read a user's text | `write_bytes_atomic`, `write_text_atomic`, `read_user_text` | `fileio.py` |
+| read YAML or JSON; a repeated key is an error | `load_yaml`, `load_json` | `yamlload.py` |
+| a CSV text as columns of numbers with units | `read_table` | `plotcore/data.py` |
 | vidgen's cache folder for downloads | `cache_dir` | `soundfont.py` |
 | run ffmpeg | `find_ffmpeg`, `run_ffmpeg` | `render/ffmpeg.py` |
 | **Test helpers** | | |
 | a config, a project folder, files, a small clip | `minimal_config`, `make_project`, `write_files`, `write_clip` | `tests/conftest.py` |
 | a small project to render; a tone as MP3 | `write_project`, `make_tone` | `tests/test_render.py` |
+| draw one Manim scene at 160x90, with where its objects are | `render_with_layout` | `tests/test_cartoon_stage.py` |
 | the CLI's `--json` answer, checked | `run_json` | `tests/test_json_output.py` |
 
 ## Two exist: use the first
@@ -83,10 +97,7 @@ never write a second one.** A new instrument is an entry in `INSTRUMENTS`, a new
 | a move through keys on a page | `track` | `data/web/modules/motion.js` | `keyframes` in `data/web/modules/music-time.js` (older films import it) |
 | play notes | `render_music_score` | `studio/render.py` | `render_score` in `synth.py` (only plays `compose:` music; add nothing to it) |
 | note names, keys, chords | `note_name`, `parse_key`, `parse_chord` | `studio/theory.py` | `note_name` in `composer.py`, `parse_chord` in `composer.py`, `tonic_pitch_class` in `score.py` |
-| reverb for music | `reverb` | `studio/effects.py` | `reverb_impulse` in `synth.py` |
-| equal-power gains without a sound | `pan_gains` | `staging.py` | `pan_gains` in `synth.py` |
 | add a sound round a loop | `_circular_add` | `music.py` | `_placed` in `ambience.py` |
-| a raised-cosine fade over times | `envelope` | `scoring.py` | `_fade_curve` in `mix.py` |
 | "did you mean" in an error | `did_you_mean` | `plotcore/data.py` | `did_you_mean` in `cellworld/model.py`, `did_you_mean` in `videogen/__init__.py` (other wording) |
 | a file's SHA-256 | `file_sha256` | `soundfont.py` | `sha256_file` in `colab_transfer.py` |
 | run a page module in Node | `_run_in_node` | `tests/test_web_space_camera.py` | `_run_in_node` in `tests/test_web_motion.py` and in the other `tests/test_web_*.py`: the first takes the modules' names |

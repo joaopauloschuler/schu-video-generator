@@ -18,10 +18,12 @@ def named_entries() -> list[tuple[str, str]]:
     entries: list[tuple[str, str]] = []
     for line in PAGE.read_text(encoding="utf-8").splitlines():
         cells = [cell.strip() for cell in line.strip("|").split("|")] if line.startswith("|") else []
-        if len(cells) < 3 or not cells[1].startswith("`"):
+        if len(cells) < 3 or cells[1] in ("Use", "---", ""):   # a header, a rule or the title of a group
             continue
         [file] = TICKED.findall(cells[2])
-        entries += [(name, file) for name in TICKED.findall(cells[1])]
+        names = TICKED.findall(cells[1])
+        assert names, line
+        entries += [(name, file) for name in names]
         for cell in cells[3:]:
             found = re.findall(r"`(\w+)` in `([^`]+)`", cell)
             assert found, line
