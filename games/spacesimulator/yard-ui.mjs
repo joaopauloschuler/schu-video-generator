@@ -29,6 +29,7 @@ const paths = {
 
 export const el = id => document.getElementById(id);
 export const number = (n, digits = 0) => n.toLocaleString('en-US',{ maximumFractionDigits:digits });
+export const antigravityHint = 'Antigravity lift directly opposes local gravity and scales with it.';
 
 /** Preserve small nonzero instrument readings without adding decimals to normal values. */
 export function reading(n,digits=0) {

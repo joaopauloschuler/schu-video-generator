@@ -6,7 +6,7 @@ import { analyze, createFlight, impact, inspectFlight, restoreFlight, stage, STE
 import { G, vehicle } from './yard-engineering.mjs';
 import { createIonFlight, stepIonFlight } from './yard-ion.mjs';
 import { createHud, flightReport } from './yard-hud.mjs';
-import { showReport } from './yard-dashboard.mjs';
+import { showPart, showReport } from './yard-dashboard.mjs';
 import { runSystems, stress } from './yard-systems.mjs';
 
 const near = (a,b) => assert.ok(Math.abs(a-b)<1e-8,a+' != '+b);
@@ -428,6 +428,20 @@ function hudElements(t) {
   t.after(()=>{delete globalThis.document; delete globalThis.Option;});
   return get;
 }
+
+test('new, installed and hidden devices explain gravity alongside their heat and lift ratings',t=>{
+  const get = hudElements(t);
+  const installed = craft.parts.find(p=>p.type==='contra');
+  for (const [part,lift] of [[{type:'contra'},150],[installed,150],[{type:'fieldKeel'},26]]) {
+    showPart(part,craft.root);
+    const details = get('partInfo').textContent;
+    assert.match(details,/Antigravity lift directly opposes local gravity and scales with it/);
+    assert.match(details,/standard Earth gravity.*watt of absorbed heat.*1 N of lift/);
+    assert.match(details,/zero gravity.*electricity.*no lift/);
+    assert.match(details,/Raise Field to recover/);
+    assert.ok(details.includes(lift+' kN lift'));
+  }
+});
 
 test('Engineering and paused Systems separate engine heat from device draw, net storage and exhaust',t=>{
   const get = hudElements(t);

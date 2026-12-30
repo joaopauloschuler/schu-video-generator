@@ -1,7 +1,7 @@
 import { CATALOG, stats } from './yard-blueprint.mjs';
 import { contraPerformance } from './yard-contra.mjs';
 import { fullThrustStability, loadPercent } from './yard-stability.mjs';
-import { el, exhaustReadingKW, force, heatPower, kW, momentum, node, number, reading, torque } from './yard-ui.mjs';
+import { antigravityHint, el, exhaustReadingKW, force, heatPower, kW, momentum, node, number, reading, torque } from './yard-ui.mjs';
 
 const kg = n => number(n,1)+' kg';
 const vector = v => v.map(n => number(n,2)).join('  ')+' m';
@@ -146,7 +146,9 @@ export function showPart(part, root) {
   if (s.thermalKWh) el('partInfo').append(node('small','Starts empty. Lower Field or choose Hold charge to save heat. Stores 90% of input.'));
   if (s.intakeKW) {
     const c = contraPerformance({ intakeKW:s.intakeKW, temperatureK:288.15, densityKgM3:1.225 });
-    el('partInfo').append(node('small','Raise Field to recover engine, reentry and equipment heat. The device cools the hull before drawing from hot gas.'),
+    el('partInfo').append(
+      node('small',antigravityHint+' At standard Earth gravity, each watt of absorbed heat gives 1 N of lift. In zero gravity, the device still generates electricity but no lift.'),
+      node('small','Raise Field to recover engine, reentry and equipment heat. The device cools the hull before drawing from hot gas.'),
       node('small','At sea level · '+kW(c.heatDrawKW)+' heat → '+kW(c.outputKW)+' electric + '+force(c.liftN)+' lift','ready'));
   }
 }
