@@ -101,6 +101,21 @@ def test_italic_adds_the_italic_file(root: Path, repo: dict[str, bytes]) -> None
         font_fetch.fetch_font("Wide Test", root, italic=True)
 
 
+def test_a_family_with_only_italic_files() -> None:
+    molle = font_fetch.Family("Molle", "OFL", (font_fetch.FamilyFile("Molle-Regular.ttf", (400, 400), True),))
+    assert font_fetch.choose_files(molle, italic=True) == list(molle.files)
+    with pytest.raises(VidgenError, match='"Molle" has only italic files: add --italic'):
+        font_fetch.choose_files(molle)
+
+
+def test_an_ubuntu_licence_is_saved_as_ufl(root: Path, repo: dict[str, bytes]) -> None:
+    for name in ("METADATA.pb", "WideTest%5Bopsz%2Cwght%5D.ttf"):
+        repo[f"ufl/widetest/{name}"] = repo.pop(f"ofl/widetest/{name}").replace(b'"OFL"', b'"UFL"')
+    repo["ufl/widetest/LICENCE.txt"] = b"UBUNTU FONT LICENCE Version 1.0"
+    font_fetch.fetch_font("Wide Test", root)
+    assert in_fonts(root) == {"WideTest[opsz,wght].ttf", "widetest-UFL.txt"}
+
+
 def test_the_nearest_weights_stand_in_for_400_and_700() -> None:
     files = tuple(font_fetch.FamilyFile(f"{weight}.ttf", (weight, weight), False) for weight in (100, 300, 800))
     assert [file.name for file in font_fetch.choose_files(font_fetch.Family("X", "OFL", files))] == ["300.ttf", "800.ttf"]
@@ -143,6 +158,11 @@ def test_refusals_write_nothing(root: Path, repo: dict[str, bytes], monkeypatch:
     refused("the licence 'PROPRIETARY', not one vidgen accepts")
     repo[f"{SERIF_KEY}/METADATA.pb"] = good.replace(b"SourceSerif4-Bold.ttf", b"../../evil.ttf")
     refused("a file vidgen does not take")
+    repo[f"{SERIF_KEY}/METADATA.pb"] = good.replace(b"SourceSerif4-Bold.ttf", b"Nul.x.ttf")
+    refused("a file vidgen does not take")
+    repo[f"{SERIF_KEY}/METADATA.pb"] = good
+    del repo[f"{SERIF_KEY}/OFL.txt"]
+    refused('no licence text for "Source Serif 4"')
     monkeypatch.setattr(font_fetch, "MAX_FONT_BYTES", 1000)
     refused("is larger than 0.001 MB", "Inter")
 
@@ -174,6 +194,20 @@ def test_a_move_that_fails_undoes_the_ones_before(root: Path, repo: dict[str, by
     with pytest.raises(VidgenError, match="cannot write fonts/: locked"):
         font_fetch.fetch_font("Source Serif 4", root, force=True)
     assert in_fonts(root) == {regular.name} and regular.read_bytes() == b"mine"
+    regular.unlink()
+    regular.parent.rmdir()
+    with pytest.raises(VidgenError, match="cannot write fonts/: locked"):
+        font_fetch.fetch_font("Source Serif 4", root)
+    assert not regular.parent.exists()
+
+
+def test_a_folder_that_takes_no_files_is_a_plain_error(root: Path, repo: dict[str, bytes], monkeypatch: pytest.MonkeyPatch) -> None:
+    def full(*_: object, **__: object) -> None:
+        raise OSError("disk full")
+
+    monkeypatch.setattr(font_fetch.tempfile, "TemporaryDirectory", full)
+    with pytest.raises(VidgenError, match="cannot write the font to .*: disk full"):
+        font_fetch.fetch_font("Source Serif 4", root)
 
 
 def test_the_command_is_not_a_render_input() -> None:

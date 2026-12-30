@@ -15,8 +15,9 @@ role to a family token (``sans``, ``serif``, ``mono`` = theme ``font``, ``font_s
 ``font_mono``) or to a literal family name (``Theme.font_for``). Apart from registration this
 module does not import manim.
 
-A project's own fonts (``vidgen font fetch`` downloads some: :mod:`vidgen.font_fetch`) are the ``.ttf``, ``.otf`` and ``.woff`` files in its ``fonts/`` folder
-(:func:`project_fonts` reads each file's family, weight and style with fontTools).
+A project's own fonts are the ``.ttf``, ``.otf`` and ``.woff`` files in its ``fonts/`` folder
+(:func:`project_fonts` reads each file's family, weight and style with fontTools;
+:mod:`vidgen.font_fetch` downloads them from Google Fonts).
 :func:`register_project_fonts` makes them known to Pango like the bundled ones, ``web`` pages get
 an ``@font-face`` per file (:mod:`vidgen.web.inputs`) and :func:`font_file` finds one for Pillow.
 """

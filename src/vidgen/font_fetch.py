@@ -7,6 +7,7 @@ temporary folder first; a failure leaves ``fonts/`` as it was.
 
 from __future__ import annotations
 
+import io
 import re
 import tempfile
 from collections.abc import Sequence
@@ -29,20 +30,26 @@ MAX_TEXT_BYTES = 1_000_000
 
 @dataclass(frozen=True)
 class Licence:
-    """A licence vidgen accepts: its folder in google/fonts, its text's file there, and words that text must have."""
+    """A licence vidgen accepts: its folder in google/fonts, its text's file there, words that text must have,
+    and the end of the file name it gets in ``fonts/``."""
 
     name: str
     folder: str
     file: str
     words: str
+    saved_as: str
 
 
 #: The accepted licences by their name in ``METADATA.pb``, in the order their folders are searched.
 LICENCES: dict[str, Licence] = {
-    "OFL": Licence("SIL Open Font License", "ofl", "OFL.txt", "SIL OPEN FONT LICENSE"),
-    "APACHE2": Licence("Apache License 2.0", "apache", "LICENSE.txt", "Apache License"),
-    "UFL": Licence("Ubuntu Font Licence", "ufl", "UFL.txt", "UBUNTU FONT LICENCE"),
+    "OFL": Licence("SIL Open Font License", "ofl", "OFL.txt", "SIL OPEN FONT LICENSE", "OFL.txt"),
+    "APACHE2": Licence("Apache License 2.0", "apache", "LICENSE.txt", "Apache License", "LICENSE.txt"),
+    "UFL": Licence("Ubuntu Font Licence", "ufl", "LICENCE.txt", "UBUNTU FONT LICENCE", "UFL.txt"),
 }
+
+
+#: File names Windows keeps for devices, whatever the suffix.
+WINDOWS_DEVICES = re.compile(r"(con|prn|aux|nul|com\d|lpt\d)", re.IGNORECASE)
 
 
 @dataclass(frozen=True)
@@ -113,7 +120,7 @@ def parse_metadata(text: str) -> Family:
     files = []
     for block in blocks("fonts"):
         name, weight = field(block, "filename"), int(field(block, "weight", number))
-        if not re.fullmatch(r"\w[\w ,.\[\]-]*\.(ttf|otf)", name):
+        if not re.fullmatch(r"\w[\w ,.\[\]-]*\.(ttf|otf)", name) or WINDOWS_DEVICES.fullmatch(name.partition(".")[0].strip()):
             raise VidgenError(f"the family's METADATA.pb names a file vidgen does not take: {name!r}")
         files.append(FamilyFile(name, weights or (weight, weight), field(block, "style") == "italic"))
     if not files:
@@ -123,9 +130,13 @@ def parse_metadata(text: str) -> Family:
 
 def choose_files(family: Family, weights: Sequence[int] = (), italic: bool = False) -> list[FamilyFile]:
     """The files for ``weights`` (none: 400 and 700, or the nearest there is), upright and, with
-    ``italic``, italic too. A weight or style the family lacks is a :class:`VidgenError`."""
+    ``italic``, italic too (only italic for a family that has nothing else, such as Molle). A weight
+    or style the family lacks is a :class:`VidgenError`."""
     chosen: list[FamilyFile] = []
-    for is_italic in (False, True) if italic else (False,):
+    has_upright = any(not file.italic for file in family.files)
+    if not has_upright and not italic:
+        raise VidgenError(f'"{family.name}" has only italic files: add --italic')
+    for is_italic in (False,) if not italic else (False, True) if has_upright else (True,):
         style = "italic" if is_italic else "upright"
         files = [file for file in family.files if file.italic == is_italic]
         if not files:
@@ -156,25 +167,33 @@ def fetch_font(family: str, root: Path, weights: Sequence[int] = (), italic: boo
         raise VidgenError(f'"{found.name}" has the licence {found.licence!r}, not one vidgen accepts ({", ".join(LICENCES)}); nothing was written')
     chosen = choose_files(found, weights, italic)
     folder_url = source.rpartition("/")[0]
-    text = _download(f"{folder_url}/{licence.file}", MAX_TEXT_BYTES)
+    try:
+        text = _download(f"{folder_url}/{licence.file}", MAX_TEXT_BYTES)
+    except NotFound:
+        raise VidgenError(f'google/fonts has no licence text for "{found.name}" ({folder_url}/{licence.file}); nothing was written: '
+                          f"copy the font and its licence into {PROJECT_FONTS_FOLDER}/ yourself") from None
     if licence.words.casefold() not in text.decode("utf-8", errors="replace").casefold():
         raise VidgenError(f'{licence.file} of "{found.name}" is not the text of the {licence.name}; nothing was written')
 
     fonts = root / PROJECT_FONTS_FOLDER
-    with tempfile.TemporaryDirectory(prefix=".vidgen-font-", dir=root) as tmp_name:
-        tmp = Path(tmp_name)
-        downloads: list[tuple[str, FamilyFile | None]] = [(file.name, file) for file in chosen]
-        for file in chosen:
-            (tmp / file.name).write_bytes(_download(f"{folder_url}/{quote(file.name)}", MAX_FONT_BYTES))
-            _check_font(tmp / file.name, found.name)
-        licence_name = f"{family_key(family)}-{licence.file}"
-        (tmp / licence_name).write_bytes(text)
-        downloads.append((licence_name, None))
-        files = tuple(FetchedFile(fonts / name, _state(tmp / name, fonts / name), font) for name, font in downloads)
-        others = [file.path.name for file in files if file.state == "replaced"]
-        if others and not force:
-            raise VidgenError(f"{PROJECT_FONTS_FOLDER}/ already has another {', '.join(others)}; nothing was written (--force replaces it)")
-        _move_in(tmp, [file.path for file in files if file.state != "already_there"])
+    try:
+        with tempfile.TemporaryDirectory(prefix=".vidgen-font-", dir=root) as tmp_name:
+            tmp = Path(tmp_name)
+            downloads: list[tuple[str, FamilyFile | None]] = [(file.name, file) for file in chosen]
+            for file in chosen:
+                data = _download(f"{folder_url}/{quote(file.name)}", MAX_FONT_BYTES)
+                (tmp / file.name).write_bytes(data)
+                _check_font(tmp / file.name, data, found.name)
+            licence_name = f"{family_key(family)}-{licence.saved_as}"
+            (tmp / licence_name).write_bytes(text)
+            downloads.append((licence_name, None))
+            files = tuple(FetchedFile(fonts / name, _state(tmp / name, fonts / name), font) for name, font in downloads)
+            others = [file.path.name for file in files if file.state == "replaced"]
+            if others and not force:
+                raise VidgenError(f"{PROJECT_FONTS_FOLDER}/ already has another {', '.join(others)}; nothing was written (--force replaces it)")
+            _move_in(tmp, [file.path for file in files if file.state != "already_there"])
+    except OSError as exc:   # a folder or disk that takes no files
+        raise VidgenError(f"cannot write the font to {fonts}: {exc}") from exc
     return FontFetch(found.name, licence, source, files)
 
 
@@ -198,15 +217,15 @@ def _download(url: str, max_bytes: int) -> bytes:
     return b"".join(chunks)
 
 
-def _check_font(path: Path, family: str) -> None:
-    """Raise :class:`VidgenError` unless ``path`` is a whole font file of ``family``."""
+def _check_font(path: Path, data: bytes, family: str) -> None:
+    """Raise :class:`VidgenError` unless ``path``, which holds ``data``, is a whole font file of ``family``."""
     from fontTools.ttLib import TTFont
 
-    stat = path.stat()
     try:
-        with TTFont(path, lazy=True) as font:
-            is_whole = max(table.offset + table.length for table in font.reader.tables.values()) <= stat.st_size
-        name = _read_names(path, stat.st_size, stat.st_mtime_ns)[0] if is_whole else ""
+        # From memory: fontTools leaves a broken file open, and Windows cannot remove an open file.
+        with TTFont(io.BytesIO(data), lazy=True) as font:
+            is_whole = max(table.offset + table.length for table in font.reader.tables.values()) <= len(data)
+        name = _read_names(path, len(data), path.stat().st_mtime_ns)[0] if is_whole else ""
     except Exception as exc:  # noqa: BLE001 - fontTools raises many types for a broken file
         raise VidgenError(f"the downloaded {path.name} is not a font file vidgen can read ({type(exc).__name__}: {exc}); nothing was written") from exc
     if not is_whole:
@@ -224,6 +243,7 @@ def _state(new: Path, path: Path) -> FileState:
 def _move_in(tmp: Path, targets: Sequence[Path]) -> None:
     """Move the files of ``tmp`` to ``targets`` (same names); when one fails, undo those before it."""
     before: list[tuple[Path, bytes | None]] = []
+    new_folders = {target.parent for target in targets if not target.parent.exists()}
     try:
         for target in targets:
             old = target.read_bytes() if target.exists() else None
@@ -236,4 +256,7 @@ def _move_in(tmp: Path, targets: Sequence[Path]) -> None:
                 target.unlink()
             else:
                 write_bytes_atomic(target, old)
+        for folder in new_folders:
+            if folder.is_dir():
+                folder.rmdir()
         raise VidgenError(f"cannot write {PROJECT_FONTS_FOLDER}/: {exc}") from exc
