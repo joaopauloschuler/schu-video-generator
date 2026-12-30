@@ -8,7 +8,7 @@ import difflib
 import math
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field, replace
-from functools import lru_cache
+from functools import lru_cache, partial
 from typing import Any
 
 import numpy as np
@@ -361,9 +361,9 @@ def _choir_respond(s: Mapping[str, float], db: float) -> Mapping[str, float]:
     return _moved(s, brightness=float(np.clip(s["brightness"] + 0.035 * db, 0.0, 1.0)))
 
 
-def _struck_respond(s: Mapping[str, float], db: float) -> Mapping[str, float]:
-    """Struck harder: a harder blow (``mallet``), and the head stretched further where it has a ``drop``."""
-    moved = _moved(s, mallet=float(np.clip(s["mallet"] + 0.025 * db, 0.0, 1.0)))
+def _struck_respond(s: Mapping[str, float], db: float, harder: float = 0.025) -> Mapping[str, float]:
+    """Struck harder: a harder blow (``mallet``, by ``harder`` per dB), and the head stretched further where it has a ``drop``."""
+    moved = _moved(s, mallet=float(np.clip(s["mallet"] + harder * db, 0.0, 1.0)))
     return _moved(moved, drop=float(np.clip(s["drop"] * 10 ** (db / 40), 0.0, 4.0))) if "drop" in s else moved
 
 
@@ -584,7 +584,7 @@ INSTRUMENTS: dict[str, Instrument] = {
                                 tremolo=(0.0, 0.0, 1.0, "the vibraphone's motor: how far it closes the tubes, a slow pulse of the level (0 off, 0.35 usual, 0.7 strong)"),
                                 tremolo_speed=(5.0, 0.5, 10.0, "the motor's pulses per second (2-3 slow and dreamy, 5-6 usual)"),
                                 touch=(1.0, *_TOUCH[1:]),
-                            ), mallets_note, "percussion", _struck_respond), takes=4),
+                            ), mallets_note, "percussion", partial(_struck_respond, harder=0.012)), takes=4),
         _struck_drum("taiko", "a taiko, the big drum of film-score hits: a hard stick on a thick head over a barrel, a crack and a long low tail; `players` "
               "makes it an ensemble", 0.3,
               _settings(pitch=(62.0, 36.0, 130.0, "the head's lowest note in Hz (45 huge, 62 big, 100 a smaller drum answering)"),
@@ -732,8 +732,8 @@ PRESETS: dict[str, Instrument] = {
         _preset("solo_cello", "cellos", "a solo cello: warm, deep and singing", players=1.0, vibrato=18.0),
         _preset("contrabass", "double_basses", "a solo double bass, bowed: dark, low, held (`upright_bass` is the plucked one)", players=1.0),
         _preset("marimba", "mallets", "a marimba: warm wooden bars that bloom after the knock; bouncy off-beat chords, ostinatos", 3, ("C2", "C7"), kind="marimba"),
-        _preset("vibraphone", "mallets", "a vibraphone: mellow metal bars with the slow shimmer of its motor (jazz, dreams, night); it rings over, so change the `ring` "
-                "for fast chord changes", 4, ("F3", "F6"), kind="vibraphone", tremolo=0.35, ring=1.2),
+        _preset("vibraphone", "mallets", "a vibraphone: mellow metal bars with the slow shimmer of its motor (jazz, dreams, night); each note rings on, so lower "
+                "`ring` to 0.2 where chords change fast", 4, ("F3", "F6"), kind="vibraphone", tremolo=0.35, ring=1.2),
         _preset("xylophone", "mallets", "a xylophone: hard, dry, bright wooden bars (comic runs, skeletons, tiptoes)", 5, ("F4", "C8"), kind="xylophone"),
         _preset("glockenspiel", "mallets", "a glockenspiel: small steel bars, a bright, clear ring on top of a tune (`bell` is a softer, simpler one)", 6, ("F5", "C8"),
                 kind="glockenspiel"),
@@ -747,7 +747,8 @@ INSTRUMENTS.update(PRESETS)
 #: General MIDI programs, counted from 0, and the instrument that plays each: only for the error
 #: that names it (:func:`find_instrument`).
 GENERAL_MIDI: dict[int, str] = {
-    0: "piano", 8: "celesta", 9: "glockenspiel", 10: "music_box", 11: "vibraphone", 12: "marimba", 13: "xylophone", 16: "organ", 19: "organ", 32: "upright_bass", 33: "electric_bass", 38: "synth_bass", 40: "solo_violin", 41: "solo_viola",
+    0: "piano", 8: "celesta", 9: "glockenspiel", 10: "music_box", 11: "vibraphone", 12: "marimba", 13: "xylophone", 16: "organ", 19: "organ",
+    32: "upright_bass", 33: "electric_bass", 38: "synth_bass", 40: "solo_violin", 41: "solo_viola",
     42: "solo_cello", 43: "contrabass", 44: "tremolo_strings", 45: "pizzicato", 47: "timpani", 48: "strings", 49: "slow_strings", 52: "choir",
     56: "trumpet", 57: "trombone", 58: "tuba", 60: "horn", 61: "brass_section", 89: "pad", 108: "kalimba", 114: "steel_drums", 115: "woodblock",
 }

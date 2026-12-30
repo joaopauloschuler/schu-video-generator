@@ -2,7 +2,8 @@
 stroke, given at some keys of the instrument and interpolated between them.
 
 The table is data (:class:`NoteTable`); :func:`table_note` plays it. The struck bars
-(:mod:`vidgen.studio.mallets`) are such tables; any sound that is struck or plucked and then left to ring can be one."""
+(:mod:`vidgen.studio.mallets`) are such tables; any sound that is struck or plucked and then left to ring can be one.
+Two rows of the same ratio, a short and a long one, make a partial that dies in two stages (a piano's)."""
 
 from __future__ import annotations
 

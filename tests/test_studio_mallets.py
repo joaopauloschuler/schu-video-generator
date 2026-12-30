@@ -77,10 +77,15 @@ def test_the_second_tone_of_a_bar_is_where_its_carving_puts_it() -> None:
 @pytest.mark.parametrize("name", MALLET_KINDS)
 def test_a_loud_note_and_a_hard_mallet_are_brighter(name: str) -> None:
     pitch = note_number(INSTRUMENTS[name].range[0]) + 7
-    above = 1.5 * 440 * 2 ** ((pitch - 69) / 12)
-    soft, loud = (play(name, pitch, db=db) for db in (-10, 7))
-    assert share(loud, above) > 1.5 * share(soft, above)
-    assert share(play(name, pitch, mallet=0.8), above) > 1.5 * share(play(name, pitch, mallet=0.2), above)
+    middle = 1.5 * 440 * 2 ** ((pitch - 69) / 12)
+
+    def brightness(**how: float) -> float:
+        """The power above the note's lowest partial against that of the partial."""
+        high = share(play(name, pitch, **how), middle)
+        return high / (1 - high)
+
+    assert brightness(db=7) > 1.5 * brightness(db=-10)
+    assert brightness(mallet=0.8) > 2.5 * brightness(mallet=0.2)
 
 
 def test_ring_decay_and_the_motor() -> None:

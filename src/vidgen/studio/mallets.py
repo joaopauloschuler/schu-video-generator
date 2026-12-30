@@ -1,6 +1,7 @@
 """Struck bars and tongues of score files and scripts, one instrument in kinds: marimba, vibraphone, xylophone,
-glockenspiel, celesta, kalimba and steel drums. No samples: each kind is a table (:class:`~vidgen.studio.partials.NoteTable`)
-of the partials its bars really have and the knock of the mallet, measured against recorded instruments.
+glockenspiel, celesta, kalimba and steel drums. Each kind is a table (:class:`~vidgen.studio.partials.NoteTable`) of the
+partials its bars have and the knock of the mallet. The numbers were fitted to recorded notes at the table's keys, each as
+near as possible to two free General MIDI sets at once (GeneralUser GS and FluidR3); no sample of them is in here.
 
 A bar's second tone is what names it: two octaves over the note on a marimba and a vibraphone (its underside is carved for
 that), near 5.7 times on a xylophone, 2.7 and 5.3 times on an uncarved glockenspiel bar. The tubes under marimba and
@@ -153,7 +154,8 @@ MALLETS: dict[str, NoteTable] = {
             (8000, ((-30, 0.1), (-31, 0.1), (-35, 0.1), (-32, 0.11))),
         ),
         rise=(0.0027, 0.0027, 0.003, 0.003),
-    ),}
+    ),
+}
 MALLET_KINDS = tuple(MALLETS)
 #: dB per octave above the note between `mallet` 0 and 1 (0.5: as measured).
 _TILT = 14.0
