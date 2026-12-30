@@ -14,10 +14,10 @@ GAME = Path(__file__).resolve().parents[1] / "games" / "spacesimulator"
 
 
 def test_vehicle_import_maps() -> None:
-    for page, names in (("universe", ("cabin", "rover", "rov")), ("index", ("rov",)), ("shipyard", ())):
+    for page, names in (("universe", ("cabin", "rover")), ("index", ()), ("shipyard", ())):
         html = (GAME / f"{page}.html").read_text(encoding="utf-8")
         imports = json.loads(html.split('<script type="importmap">')[1].split("</script>")[0])["imports"]
-        for name in ("fittings", *names):
+        for name in ("fittings", "rov", *names):
             assert (GAME / imports[f"vidgen/space-{name}"]).resolve() == vidgen_file(f"modules/space-{name}.js")
 
 
