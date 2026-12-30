@@ -227,7 +227,8 @@ def test_routes_for_text_and_patches(app: StudioApp) -> None:
         assert r["ok"] and r["result"]["score"]["version"] == 2
         with urllib.request.urlopen(server.url + "/api/patches") as resp:
             cat = json.loads(resp.read())["result"]
-        assert cat["instruments"][0]["settings"]["high"]["unit"] == "Hz"
+        kick = next(instrument for instrument in cat["instruments"] if instrument["name"] == "kick")
+        assert kick["settings"]["high"]["unit"] == "Hz"
     finally:
         server.shutdown()
         server.server_close()
