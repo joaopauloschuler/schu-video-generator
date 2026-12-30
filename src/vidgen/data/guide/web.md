@@ -226,7 +226,8 @@ the estimated words, so previews move.
 **A figure drawn your own way.** Keep its poses in one `track` (an object of numbers and points) and let
 `joint(root, target, upper, lower, side)` bend each arm and leg: from the shoulder and the place for the hand
 it gives `mid`, the elbow, and `end`, the hand. Both parts keep their length; a target too far away gives a straight
-limb, and `end` stops short of it.
+limb, and `end` stops short of it. Let a move end at 95 % of the full length or less: when the hand moves on
+past full length, the elbow snaps straight, two to four times faster than the hand.
 
 ```js
 // extensions/figure.js
@@ -249,9 +250,10 @@ export function frame(t, ctx) {
 }
 ```
 
-On a page `side` is 1 or -1 (-1: the elbow to the left of that line). In three.js give points as `[x, y, z]`
+On a page `side` is 1 or -1 (-1: the elbow to the left of that line); a change of `side` jumps unless the limb is straight. In three.js give points as `[x, y, z]`
 (`v.toArray()`) and `side` as the direction the elbow or knee points towards, such as `[0, 0, 1]` for a knee
-that bends forward, to +z. The mouth is `ctx.voice.level(t)`, as above.
+that bends forward, to +z. Choose a direction the limb itself never points along: the elbow flips over as the
+limb swings through it. The mouth is `ctx.voice.level(t)`, as above.
 
 **One page for several scenes.** A page that draws the whole film (each scene shows its part) needs the
 film's time: give every scene that uses it `film_data: true` (`params: {script: extensions/film.js, film_data: true}`).
