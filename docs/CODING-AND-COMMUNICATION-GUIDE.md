@@ -75,17 +75,14 @@ Worse is a name that was right before an edit and is wrong after it.
 **Problem.** A second audio decoder, a third `run()` helper, a private text-fitting routine inside
 one scene. Each copy is a place where a later fix lands in only one of them.
 
-**Rule.** Before writing a routine, search for it: `grep -rn` the concept, the likely name and
-the likely caller in `src/vidgen/`. Known homes:
-
-- audio decoding and WAV writing: `vidgen/sfx.py` (`decode_audio`, `write_wav`);
-- ffmpeg calls and version checks: `vidgen/render/ffmpeg.py`;
-- layout: `shrink_to_fit` in `vidgen/layout.py`, `place` and regions in `vidgen/regions.py` (both exported by `vidgen.api`);
-- project paths (`output_dir`, `output_path`, `asset`): `vidgen/project.py`.
+**Rule.** Before writing a routine, read [What exists already](WHAT-EXISTS-ALREADY.md): one line per need, with the
+function and its file (sound, music, times, motion, geometry, pages, fonts, downloads, test helpers). Music is made
+by the Synthesizer (`vidgen.studio`): extend it. If the page does not name your need, search: `grep -rn` the concept,
+the likely name and the likely caller in `src/vidgen/`.
 
 If something close exists, extend it (a keyword argument with a default that keeps today's
 behaviour) instead of cloning it. If nothing exists, say so in the commit message: that sentence
-is the record that the search happened.
+is the record that the search happened. Add a new building block that others can use to the page.
 
 **Why.** Duplicated logic drifts apart, and every fix then has to be found twice.
 

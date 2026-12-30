@@ -9534,7 +9534,7 @@ by hand; those films now import them.
 | `clamp(x, a=0, b=1)`, `mix(a, b, u)`, `smoothstep(a, b, x)` (cubic), `smootherstep(u)` (quintic, clamped), `easeOutCubic(u)`, `dbToGain(db)` | shaping |
 | `rng(seed)` | a generator of numbers in [0, 1) from an integer seed (mulberry32) |
 | `hash(i, k=0)` | a number in [0, 1) for the pair (i, k), without state |
-| `keyframes([[t, x, y, …], …], t)`, `glide(a, b, u)` | a point through eased keyframes; one smooth move from point a to point b |
+| `keyframes([[t, x, y, …], …], t)`, `glide(a, b, u)` | a point through eased keyframes; one smooth move from point a to point b (a new page: `track` of `vidgen/motion`) |
 | `barClock(bar, beats=4)` → `{bar, beat, sixteenth}`, `count(T, length)` | lengths of a bar; how many whole lengths have passed at T (`Math.floor(T / length + 1e-6)`) |
 | `trackArrays(ctx.music, {hits, notes, grid})` | `{hits: {name: {t, g}}, notes: {name: {t, d, p}}}`: the tracks' times, gains, lengths and pitches as sorted `Float32Array`s; `hits`/`notes` a list of track names or `{name: [tracks]}` to gather several; `grid` (seconds) rounds times to 1/1000 of it |
 | `lastIndex(times, T)` | the last index at or before T (10 µs tolerance), −1 before the first |

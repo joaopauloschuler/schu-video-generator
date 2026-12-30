@@ -79,9 +79,9 @@ export function frame(t, ctx) {
 }
 ```
 
-**Easing: `vidgen/motion`.** Do not write `clamp`, `ramp` or `pop` again in each script; import them
-(in a `page:`, from a `<script type="module">`). **The range comes first, the value last**:
-`ramp(from, to, t)`, not `ramp(t, from, to)`.
+**All motion: `vidgen/motion`.** The one import for easing and moves, also in a music video. Do not
+write `clamp`, `ramp` or `pop` again in each script; import them (in a `page:`,
+from a `<script type="module">`). **The range comes first, the value last**: `ramp(from, to, t)`, not `ramp(t, from, to)`.
 
 ```js
 // extensions/easing.js
@@ -1241,8 +1241,8 @@ mapSize})` and `focusDistance(camera, object)`.
 you import by name. `vidgen/music-time` reads the music: the score's tracks as arrays
 (`trackArrays(ctx.music, ...)`), a drum's light (`hitEnvelope`), a note's glint or level
 (`noteEnvelope`, `noteLevel`), the melody's gliding pitch (`melody`), how strongly a track sounds
-(`signalLevel`), bar lengths (`barClock`, `count`), seeded numbers (`rng`, `hash`), easing and
-camera keyframes (`smoothstep`, `smootherstep`, `keyframes`, `glide`). `vidgen/three-kit` draws
+(`signalLevel`), bar lengths (`barClock`, `count`) and camera paths (`orbit`, `flyThrough`). Easing,
+moves through keys (`track`) and seeded numbers come from `vidgen/motion`. `vidgen/three-kit` draws
 light on black: glowing strokes (`Glow`), glass crystals, a tesseract, a nebula sky lit from
 inside (`SkyDome`), portals onto another sky, star fields you fly through, flares, shock rings from
 hits, the melody as a ribbon, the spectrum as rays, tunnels, a corridor, great rings, swarms, dust,
@@ -1261,15 +1261,17 @@ scenes:
 ```js
 // extensions/kit.js: a tesseract in a nebula; the kick lights it, every note of the melody leaves a glint
 import * as THREE from "three";
-import {trackArrays, hitEnvelope, smootherstep} from "vidgen/music-time";
+import {trackArrays, hitEnvelope} from "vidgen/music-time";
+import {track} from "vidgen/motion";
 import {setStage, color, SkyDome, Glow, makeTesseract, updateTesseract, tesseractAngles,
         makeStarField, updateStarField, updateGlints, aimCamera} from "vidgen/three-kit";
 import {Finish} from "vidgen/three-finish";
 const ICE = color(0x9fdcff), GOLD = color(0xffd166);
+const distance = track([[0, 20], [10, 14, "smoother"]]);   // the camera comes closer for 10 s
 let M, song, camera, sky, tes, stars, glints, finish;
 function update(t) {                       // everything from song time T: no state, so cuts do not show
   const T = M.time(t), kick = hitEnvelope(song.hits.kick, T, 0.12);
-  aimCamera(Math.sin(T * 0.1) * 3, 1, 20 - 6 * smootherstep(t / 10), 0, 0, 0, 0.05 * Math.sin(T * 0.2), 50);
+  aimCamera(Math.sin(T * 0.1) * 3, 1, distance(t), 0, 0, 0, 0.05 * Math.sin(T * 0.2), 50);
   sky.turn(T); sky.follow(camera);
   sky.colors(color(0x010308), color(0x06203a), color(0x2a7fa0), 0.4 + 0.3 * M.level(T));
   updateStarField(stars, T, 4 * T);
@@ -1304,7 +1306,7 @@ export function frame(t) {
   dynamics and hairpins). `ctx.music.pulse` and `last` stay available too.
 - Every name and its options: `docs/CONFIG.md`, "Building blocks for music videos". A whole
   film built on them: `examples/parallel-space`; smaller uses: `examples/escapement` (envelopes,
-  keyframes, dust) and `examples/signal-fire` (`signalLevel`).
+  dust) and `examples/signal-fire` (`signalLevel`).
 
 **Opening titles and end cards: `vidgen/title-cards`.** A film watched from the start (a music
 video, a short film) can open as a cinema film does: the picture comes up from black and a small

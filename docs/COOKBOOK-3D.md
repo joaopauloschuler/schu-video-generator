@@ -233,9 +233,9 @@ three.js scenes"; worked example: [`examples/three-finish`](../examples/three-fi
 Three music films were drawn as `web` scenes and each wrote the same parts by hand. Those parts
 ship as two modules (reference: [CONFIG, `web`](CONFIG.md#web), "Building blocks for music
 videos"; `vidgen guide web` has a page built from them): `vidgen/music-time` reads the music (the
-score's tracks as arrays, envelopes of hits and notes, the melody's pitch, bar lengths, seeded
-numbers, easing, keyframes) and `vidgen/three-kit` draws light on black (glowing strokes, glass
-crystals, a tesseract, a nebula sky, portals, star fields, flares, shock rings, the melody's
+score's tracks as arrays, envelopes of hits and notes, the melody's pitch, bar lengths, camera
+paths; easing and moves through keys are in `vidgen/motion`) and `vidgen/three-kit` draws light on
+black (glowing strokes, glass crystals, a tesseract, a nebula sky, portals, star fields, flares, shock rings, the melody's
 ribbon, the spectrum's rays, tunnels, a corridor, great rings, swarms, dust). The worked example
 is [`examples/parallel-space`](../examples/parallel-space/README.md): every scene of the film is
 composed from them in `ps.js`. To see them all before you choose, `vidgen parts` draws every

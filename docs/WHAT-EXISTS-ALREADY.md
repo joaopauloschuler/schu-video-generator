@@ -1,0 +1,94 @@
+# What exists already
+
+For agents developing vidgen: look here before you write a function
+([rule 3](CODING-AND-COMMUNICATION-GUIDE.md#3-before-adding-code-look-for-code-that-already-does-it)).
+Paths are under `src/vidgen/`, or under `tests/`. A step that adds, renames or removes one of these updates the page.
+
+**Music is made by the Synthesizer (`vidgen.studio`, on the building blocks of `music.py` and `sfx.py`). Extend it;
+never write a second one.** A new instrument is an entry in `INSTRUMENTS`, a new effect goes in `studio/effects.py`.
+
+| Need | Use | In |
+|---|---|---|
+| **Music** (stereo, 48 kHz) | | |
+| read a score: a file, or a mapping | `load_music_score`, `parse_music_score` | `studio/score_file.py` |
+| play a score | `render_music_score` | `studio/render.py` |
+| the instruments | `INSTRUMENTS`, `Instrument` | `studio/instruments.py` |
+| a tone from its harmonics, noise in a band, a seeded generator | `wavetables`, `read_tables`, `band_noise`, `seeded` | `studio/additive.py` |
+| effects of a track: reverb, echo, a filter that moves, stereo width | `reverb`, `echo`, `swept_filter`, `widen` | `studio/effects.py` |
+| a score's notes with their times, without playing it | `score_events` | `studio/events.py` |
+| notes, keys, chords (Roman or by name), voicings; pitches are MIDI numbers | `note_number`, `note_name`, `parse_key`, `parse_chord`, `led_voicing` | `studio/theory.py` |
+| the frequency of a MIDI number | `_hz` | `music.py` |
+| tempo, pitch classes and key heard in a sound | `tempo`, `chroma`, `key` | `studio/measure.py` |
+| a report on a piece (level, tempo, clashes, loop) | `check_music_score` | `studio/check.py` |
+| notes composed from a mood (`music: {compose: ...}`) | `compose_piece` | `composer.py` |
+| the built-in beds, and one as a loop | `BUILTIN_BEDS`, `bed_loop` | `music.py` |
+| **Sound** (48 kHz arrays) | | |
+| a built-in sound effect; a new one is an entry | `synthesize`, `BUILTIN_SOUNDS` | `sfx.py` |
+| read a sound file, write a WAV | `decode_audio`, `write_wav` | `sfx.py` |
+| a filter without delay: a gain per frequency | `_filtered`, `_lowpass`, `_highpass`, `_band` | `sfx.py` |
+| the same round a stereo loop, no seam | `_tone_filter` | `music.py` |
+| a filter where nothing may sound before its cause (knocks) | `band_pass` | `sound_pieces.py` |
+| envelopes, a tone, a room for one sound | `strike_envelope`, `swell_envelope`, `sine_tone`, `add_room` | `sound_pieces.py` |
+| a room, a phone or a pan for a voice | `stage_voice`, `VoiceStaging` | `staging.py` |
+| pan music (linear law), round the loop | `_add_panned` | `music.py` |
+| pan a voice or an effect (equal-power law) | `stereo` | `sfx.py` |
+| sounds at chosen seconds; seamless noise; an ambience bed | `SoundTrack`, `band_noise`, `ambience_bed` | `sound_track.py` |
+| fades at the ends of a sound | `faded` | `sfx.py` |
+| fades as a gain curve over times | `envelope`, `fade_shape` | `scoring.py` |
+| loudness of a whole signal (LUFS), true peak | `integrated_loudness`, `measure`, `peak_envelope` | `loudness.py` |
+| loudness of a short sound (its loudest 400 ms) | `loudness` | `sfx.py` |
+| a true-peak limiter | `limit` | `mix.py` |
+| **Narration and times** | | |
+| the planned film: scenes, beats, words in seconds | `film_timings` | `film_timings.py` |
+| a beat; its MP3 as it is played | `Project.beat`, `Project.narration_mp3` | `project.py` |
+| when each word is said; where speech starts and ends; a file's length | `beat_word_times`, `speech_bounds`, `audio_duration` | `speech.py` |
+| find a phrase among a beat's words | `find_words` | `word_anchors.py` |
+| cut text into words, also Chinese and Japanese | `timing_units` | `text_units.py` |
+| store a line that a script made | `save_line` | `narration_save.py` |
+| **Motion and geometry, Python** | | |
+| ease in and out; with a wind-up and an overshoot | `smoothstep`, `motion_ease` | `cartoon/motion.py` |
+| an ease by name; values through keys; a smooth path | `ease_progress`, `keyed_values`, `path_curve` | `cartoon/keyframes.py` |
+| a curve through points that never overshoots | `monotone_cubic` | `cellworld/cycle.py` |
+| lines, arcs and smooth curves as Bézier pieces | `line`, `arc`, `smooth`, `flatten` | `cellworld/curves.py` |
+| a convex hull | `convex_hull` | `iso_labels.py` |
+| elbow or knee of a limb | `solve_two_bone` | `cartoon/limbs.py` |
+| place things in the frame | `region`, `grid`, `place` | `regions.py` |
+| text that fits; share steps over beats; axis ticks | `fit_text`, `measure_text`, `shrink_to_fit`, `distribute`, `nice_ticks` | `layout.py` |
+| **Web pages** | | |
+| all motion: ranges, eases, values over time, shakes, a limb | `ramp`, `smooth`, `pop`, `track`, `curve`, `ring`, `joint` | `data/web/modules/motion.js` |
+| song time, reactions to notes, camera paths | `trackArrays`, `hitEnvelope`, `reactions`, `orbit`, `flyThrough` | `data/web/modules/music-time.js` |
+| glowing lines, skies, crystals, star fields | `setStage`, `Glow`, `SkyDome`, `makeStarField` | `data/web/modules/three-kit.js` |
+| finishing: bloom, depth of field, grain, shadows | `Finish`, `softShadows` | `data/web/modules/three-finish.js` |
+| soft bodies in one skin | `sculpt`, `Tube` | `data/web/modules/sculpt.js` |
+| all page modules; a new one is an entry | `VIDGEN_MODULES` | `web/loaded.py` |
+| draw a page: a clip | `make_web_clip` | `web/clip.py` |
+| draw a page: one frame | `WebPage` | `web/page.py` |
+| **Fonts, files, downloads** | | |
+| a font's file; the project's fonts; is a family there | `font_file`, `project_fonts`, `missing_families` | `fonts.py` |
+| a font of Google Fonts into the project | `fetch_font` | `font_fetch.py` |
+| download a file; call a paid API with retries | `stream_get`, `post_with_retries` | `httpapi.py` |
+| replace a file whole; read a user's text | `write_bytes_atomic`, `write_text_atomic`, `read_user_text` | `fileio.py` |
+| vidgen's cache folder for downloads | `cache_dir` | `soundfont.py` |
+| run ffmpeg | `find_ffmpeg`, `run_ffmpeg` | `render/ffmpeg.py` |
+| **Test helpers** | | |
+| a config, a project folder, files, a small clip | `minimal_config`, `make_project`, `write_files`, `write_clip` | `tests/conftest.py` |
+| a small project to render; a tone as MP3 | `write_project`, `make_tone` | `tests/test_render.py` |
+| the CLI's `--json` answer, checked | `run_json` | `tests/test_json_output.py` |
+
+## Two exist: use the first
+
+| Need | Use | In | Not |
+|---|---|---|---|
+| ease in and out | `smoothstep` | `cartoon/motion.py` | `smoothstep` in `plotcore/live.py`, `smoothstep` in `world/moves.py` |
+| a move through keys on a page | `track` | `data/web/modules/motion.js` | `keyframes` in `data/web/modules/music-time.js` (older films import it) |
+| play notes | `render_music_score` | `studio/render.py` | `render_score` in `synth.py` (only plays `compose:` music; add nothing to it) |
+| note names, keys, chords | `note_name`, `parse_key`, `parse_chord` | `studio/theory.py` | `note_name` in `composer.py`, `parse_chord` in `composer.py`, `tonic_pitch_class` in `score.py` |
+| reverb for music | `reverb` | `studio/effects.py` | `reverb_impulse` in `synth.py` |
+| equal-power gains without a sound | `pan_gains` | `staging.py` | `pan_gains` in `synth.py` |
+| add a sound round a loop | `_circular_add` | `music.py` | `_placed` in `ambience.py` |
+| a raised-cosine fade over times | `envelope` | `scoring.py` | `_fade_curve` in `mix.py` |
+| "did you mean" in an error | `did_you_mean` | `plotcore/data.py` | `did_you_mean` in `cellworld/model.py`, `did_you_mean` in `videogen/__init__.py` (other wording) |
+| a file's SHA-256 | `file_sha256` | `soundfont.py` | `sha256_file` in `colab_transfer.py` |
+| run a page module in Node | `_run_in_node` | `tests/test_web_space_camera.py` | `_run_in_node` in `tests/test_web_motion.py` and in the other `tests/test_web_*.py`: the first takes the modules' names |
+| skip without Chromium | `_chromium_or_skip` | `tests/test_web_still.py` | `_chromium_or_skip` in `tests/test_web_libs.py` and others |
+| a recorded line with known word times | `record` | `tests/test_film_timings.py` | `record` in `tests/test_narration_lines.py` (only for mouth shapes too) |
