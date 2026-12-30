@@ -18,6 +18,8 @@ another setting of one that exists a line in `PRESETS`, a new effect goes in `st
 | the same as samples (what `SoundTrack.play` calls) | `render_placed_notes`, `PlacedNote` | `studio/render.py` |
 | a MIDI velocity or a mark as dB | `note_dynamic` | `studio/patterns.py` |
 | a tone from its harmonics, noise in a band, a seeded generator | `wavetables`, `read_tables`, `band_noise`, `seeded` | `studio/additive.py` |
+| a blown note: attack, breath, vibrato, slurs, a section, brighter when louder; what an instrument gives it | `wind_note`, `Tube`, `Air` | `studio/winds.py` |
+| the woodwinds made that way (clarinet, flute, whistle, ...), each a table of its harmonics; a new one is an entry | `WOODWINDS`, `Wood` | `studio/woodwind.py` |
 | a drum hit by name; the hit of a General MIDI drum key | `kit_sound`, `hit_name` | `studio/kit.py` |
 | a struck or plucked note from a table: per partial its pitch ratio, level and decay at some keys, interpolated between them, and the stroke's noise | `NoteTable`, `table_note` | `studio/partials.py` |
 | the bars made that way (marimba, celesta, ...); a new one is an entry | `MALLETS` | `studio/mallets.py` |

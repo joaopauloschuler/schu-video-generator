@@ -5527,6 +5527,7 @@ does):
 | plucks and keys | `pluck` (+ bright), `fm_pluck` (+ index), `square_pluck`, `pizzicato`, `music_box`, `bell`, `piano` (decay, tone, ring: seconds a note sounds on after its held steps), `woodblock` (tone) |
 | leads | `soft_lead` (attack, vibrato, vibrato_speed, vibrato_delay, tone, ring: it sustains while held; glide: it slurs) |
 | brass | `trumpet` (a solo trumpet, E3–C6), `horn` (a French horn: round and dark, B1–F5), `low_brass` (a trombone section, E1–F4; `tuba`: a tuba an octave under it): attack (seconds to full level: 0.02–0.06 tongued, 0.15–0.4 soft, 1–4 a swell that opens), brightness (0 soft and dark to 1 blaring: the harmonics change, the level stays), vibrato (cents), vibrato_speed (5.3 Hz), vibrato_delay (0.28 s into a note), breath, ring (the release), players (1 a solo; more a section in unison, in stereo), detune (cents between the players), mute (trumpet, horn), glide (slurs), touch |
+| woodwinds | `woodwind` (A#1–C8), or a kind by its own name (below): kind (`clarinet`, `oboe`, `bassoon`, `alto_sax`, `flute`, `piccolo`, `recorder`, `pan_flute`, `ocarina`, `whistle`), attack (0.02–0.06 tongued, 0.15–0.4 soft), brightness (how hard it is blown: the harmonics change, the level stays), breath, ring, glide (slurs), players, detune, and vibrato, vibrato_speed, vibrato_delay as for the brass (a flute's vibrato also moves the level), touch (1: accents are brighter too). A repeated note is played four ways in turn |
 | organ | `organ` (C1–C7): registration (`cathedral`, `principal`, `flute`, `reed`, `drawbar`, `full`), drawbars (`"00 8400 000"`: your own nine bars), tone, chiff, attack, chorus, detune, click, ring |
 | strings | `violins` (G3–C7), `violas` (C3–E6), `cellos` (C2–A5), `double_basses` (C1–G4), each a section (`players: 1` a solo): stroke (`sustain`, `spiccato`, `tremolo`, `pizzicato`), players, attack (sustain and tremolo: 0.03–0.06 firm, 0.1–0.3 smooth, 0.5 and more a swell), brightness (0 over the fingerboard: dark; 0.5 ordinary; 1 at the bridge: glassy), vibrato (cents), vibrato_speed (5.8 Hz), vibrato_delay (0.16 s into a note), accent (the bite of a stroke, 0–2), length (spiccato: seconds the bow is on the string), speed (tremolo: strokes a second), decay (how long short strokes ring), bow (rosin noise), mute (con sordino), detune (cents between the players), ring (the release), glide (slurs), touch |
 | percussion | played by note name: `timpani` (D2–A3; modes at the kettledrum's 1 : 1.5 : 2 : 2.44 : 2.9) and `toms` (concert toms, G1–C5): stroke (`hit`, `roll`), speed (roll: blows a second), mallet (0 soft felt to 1 hard wood: brightness, not level), decay, ring (seconds before a hand damps it), toms also drop (semitones the pitch falls after the blow) and shell. Played as drum steps: `taiko` (pitch 36–130 Hz, mallet, decay, drop, players, apart), `bass_drum` (a gran cassa: pitch 26–75 Hz, mallet, decay, players, apart), `frame_drum` (pitch 55–280 Hz, mallet, edge: 0 the middle to 1 the rim, decay, players, apart), `snare_drum` (stroke `hit` / `roll`, speed, pitch, mallet, snares, decay, players, apart), `cymbal` (a suspended cymbal: stroke `hit` / `swell`, speed, pitch: the size, mallet, decay), `tam_tam` (stroke `hit` / `swell`, speed, pitch, mallet, bloom, decay); every one also touch |
@@ -5543,6 +5544,7 @@ Presets are names for one of these with other defaults; each takes all the setti
 | `electric_bass` | `synth_bass`, ringing longer | E1–G4 |
 | `trombone`, `tuba` | `low_brass`, 1 player (the tuba darker) | E2–B4, E1–F4 |
 | `brass_section` | `trumpet`, 4 players; trombones below, trumpets above A3, both around it | E1–C6 |
+| `clarinet`, `oboe`, `bassoon`, `alto_sax`, `flute`, `piccolo`, `recorder`, `pan_flute`, `ocarina`, `whistle` | `woodwind` of that `kind`, each with its own attack and vibrato | D3–G6, A#3–G6, A#1–D#5, C#3–A5, C4–C7, D5–C8, C4–C7, C4–C7, C4–G6, C4–C7 |
 | `strings`, `slow_strings`, `tremolo_strings` | `violins`; each note by double basses, cellos (from C2), violas (from E3) or violins (from C4) | C1–C7 |
 | `solo_violin`, `solo_viola`, `solo_cello`, `contrabass` | `violins`, `violas`, `cellos`, `double_basses`, 1 player | as those |
 | `marimba`, `vibraphone`, `xylophone`, `glockenspiel`, `celesta`, `kalimba`, `steel_drums` | `mallets` of that `kind`; the vibraphone with its motor on (`tremolo: 0.35`) | C2–C7, F3–F6, F4–C8, F5–C8, C4–C8, C3–C7, C3–C6 |
@@ -5787,13 +5789,13 @@ stands and the nearest word (`[spicato]: unknown mark; did you mean 'spiccato'?`
   of a quarter second or more the level and the tone move smoothly (a cross-fade between the
   note played at its softest and at its loudest level); shorter notes take the level at their
   start.
-- **`touch`** (0 to 1; 0 by default so older scores do not change, 1 on `kit` and `mallets`): how much `X`, `o`, `!`, `?`
+- **`touch`** (0 to 1; 0 by default so older scores do not change, 1 on `kit`, `mallets` and `woodwind`): how much `X`, `o`, `!`, `?`
   and the `accent:` groups change the tone as well as the level; at 1 an accent bites as a
   dynamic mark of the same level would.
 - **Marks compose** with `accent:`, `X` / `o`, `volume` (a number or a curve) and a duck that
   follows its hits: each multiplies the level.
 - **Slurs** need single notes (no chord, `+`, `*` or rest inside) and an instrument that can slur:
-  `trumpet`, `horn`, `low_brass`, `violins`, `violas`, `cellos`, `double_basses` (with `stroke:
+  `trumpet`, `horn`, `low_brass`, the woodwinds, `violins`, `violas`, `cellos`, `double_basses` (with `stroke:
   sustain` or `tremolo`), `choir` and `soft_lead`. Inside a slur only `glide` may change (on the
   choir also `syllable` and `vowel`); dynamics may. A slur is one note for a duck, an `accent:` group and the studio's step grid.
 - **Vibrato** has three settings on those instruments: `vibrato` (depth, cents), `vibrato_speed`

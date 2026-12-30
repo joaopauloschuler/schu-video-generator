@@ -243,7 +243,7 @@ and `pan=(-0.8, 0.8)` moves across. On a `loop=True` track `at=-0.5` is half a s
 reads a recording of yours for the track; a mono one is `(n,)`, a stereo one `(n, 2)` (times `envelope[:, None]`).
 
 **Notes in a script**: `track.play(instrument, notes, db=-20, pan=0, reverb=0.2, settings={"attack": 0.3})` plays any instrument of
-score files (`vidgen music patches`: `tuba`, `strings`, `upright_bass`, `piano`, `solo_cello`, `marimba`, `celesta`, ...). A note is `(at, length, pitch)` in
+score files (`vidgen music patches`: `tuba`, `strings`, `upright_bass`, `piano`, `solo_cello`, `clarinet`, `flute`, `marimba`, `celesta`, ...). A note is `(at, length, pitch)` in
 seconds, with a name (`"G2"`) or a MIDI number, and, if you like, how hard it is played: 1 to 127 (80 is normal) or a
 mark (`"p"`, `"ff"`). A drum's hit is `(at, length)`; on a drum kit (`kit`,
 `jazz_kit`, `brush_kit`, `orchestral_kit`) it has a name: `(at, 0.1, "snare", 80)`. `db` is how loud the whole part is while it plays, in LUFS, so give each part
@@ -396,7 +396,9 @@ again only when the file changes). You cannot hear it, so work from measurements
    setting adds a tuba underneath. `tuba`, `trombone` and `brass_section` are ready-made. Hold notes with `-`, as in `"A4 - - - . ."`. On brass two
    settings shape the note: `brightness`, from 0 (soft and dark) to 1 (blaring), and `attack`
    in seconds: 0.02 is tongued, 0.3 soft, 1 to 4 a swell that opens; `players: 4` makes a
-   section. The organ takes `registration: cathedral | principal | flute | reed | drawbar | full`
+   section. **Woodwinds**: `clarinet`, `oboe`, `bassoon`, `alto_sax`, `flute`, `piccolo`, `recorder`, `pan_flute`, `ocarina`, `whistle` take the
+   same settings, and `breath`: 0 none, 2 airy. Short notes and `attack: 0.03` make a clarinet or bassoon comic, slurs
+   `(A4 - C5 -)` and `attack: 0.15` make it sing. The organ takes `registration: cathedral | principal | flute | reed | drawbar | full`
    or your own `drawbars: "00 8400 000"` (in quotes) and wants a long `reverb`. Under a voice
    keep brass soft, with `brightness` up to 0.4, and prefer the horn. Recipes:
    `docs/COOKBOOK-MUSIC.md`, section 8.

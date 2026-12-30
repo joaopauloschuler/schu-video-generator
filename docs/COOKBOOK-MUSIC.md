@@ -876,6 +876,8 @@ a setting. ★: a dynamic mark changes the tone as well as the level; ◡: can s
 | brass | `trumpet` ★◡ | note | E3–C6 | `attack`, `brightness`, `vibrato`, `mute`, `players` | a solo line, fanfares |
 | brass | `horn` ★◡ | note | B1–F5 | `players: 4`, `attack`, `brightness` | warm held notes, the horn line of film scores |
 | brass | `low_brass` ★◡ | note | E1–F4 | `attack` (long: a swell), `brightness`, `tuba`, `players` | low chords, the swell into a hit |
+| woodwinds | `clarinet` ★◡, `oboe` ★◡, `bassoon` ★◡, `alto_sax` ★◡ (`woodwind` by `kind`) | note | D3–G6, A#3–G6, A#1–D#5, C#3–A5 | `attack`, `brightness`, `vibrato`, `breath` | a playful or gentle tune; longing; comic low notes; jazz |
+| woodwinds | `flute` ★◡, `piccolo` ★◡, `recorder` ★◡, `pan_flute` ★◡, `ocarina` ★◡, `whistle` ★◡ (`woodwind` by `kind`) | note | C4–C7, D5–C8, C4–C7, C4–C7, C4–G6, C4–C7 | `breath`, `attack`, `vibrato`, `glide` | an airy melody; chirps on top; a child's tune; wind and mountains; a small round voice; a carefree stroll |
 | organ | `organ` | note | C1–C7 | `registration` (`cathedral`, `principal`, `flute`, `reed`, `drawbar`, `full`), `drawbars`, `tone` | chorales, held chords, a pedal |
 | strings | `violins` ★◡ | note | G3–C7 | `stroke` (`sustain`, `spiccato`, `tremolo`, `pizzicato`), `players` (1: solo), `attack`, `brightness`, `vibrato` | the melody, high held chords, tremolo beds |
 | strings | `violas` ★◡ | note | C3–E6 | as the violins | inner parts, a middle ostinato |
@@ -898,7 +900,7 @@ Presets, names for one of these with other defaults: `upright_bass`, `electric_b
 `strings`, `slow_strings`, `tremolo_strings`, `solo_violin`, `solo_viola`, `solo_cello`, `contrabass`
 ([CONFIG](CONFIG.md#score-files-vidgen-music-render)).
 
-Not in the table: `touch` (on every ★ instrument, 0 by default, 1 on the kits and `mallets`: how much the old accents `X`,
+Not in the table: `touch` (on every ★ instrument, 0 by default, 1 on the kits, `mallets` and woodwinds: how much the old accents `X`,
 `o` change the tone) and `glide`, `vibrato_speed`, `vibrato_delay` (on every ◡ instrument).
 The choir's written range is the whole choir's; a part for one kind of voice (`voices:
 sopranos`) is reported only outside E2–C6, so keep it in that voice's own range yourself

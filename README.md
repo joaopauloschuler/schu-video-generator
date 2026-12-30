@@ -81,7 +81,7 @@ Videos made with schu-video-generator are listed in the gallery's [Videos on You
   a bed's template (`vidgen music template momentum`), check it in words and a spectrogram
   (`vidgen music check`); over MCP: `music_template`, `music_patches`, `music_render`,
   `music_check` ([reference](docs/CONFIG.md#project-pieces-score-files-in-a-video)).
-- **An orchestra for score files**: brass (`trumpet`, `horn`, `low_brass`), a drawbar `organ`,
+- **An orchestra for score files**: brass (`trumpet`, `horn`, `low_brass`), woodwinds (`clarinet`, `oboe`, `bassoon`, `alto_sax`, `flute`, `piccolo`, `recorder`, `pan_flute`, `ocarina`, `whistle`), a drawbar `organ`,
   bowed strings (`violins`, `violas`, `cellos`, `double_basses`: sustained, spiccato, tremolo,
   pizzicato), ready-made names for them (`tuba`, `strings`, `solo_cello`, `upright_bass`...), orchestral percussion (`timpani`, `toms`, `taiko`, `bass_drum`, `frame_drum`,
   `snare_drum`, `cymbal`, `tam_tam`), a drum kit played by the names of its hits (`kit`, `jazz_kit`, `brush_kit`), struck bars (`marimba`, `vibraphone`, `xylophone`, `glockenspiel`, `celesta`, `kalimba`, `steel_drums`) and a `choir` on vowels and syllables (`la`, `na`, `mm-ah`...)
