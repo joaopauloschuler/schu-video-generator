@@ -30,7 +30,6 @@ srt, vtt; times in that file).
 from __future__ import annotations
 
 import copy
-import difflib
 import json
 import math
 import re
@@ -44,7 +43,7 @@ from pydantic import ValidationError
 
 from vidgen.config import CreditsConfig
 from vidgen.cuts import _listed_beats, _moved_origins, _with_beat_ids
-from vidgen.errors import VidgenError
+from vidgen.errors import VidgenError, did_you_mean
 from vidgen.includes import Origin
 from vidgen.voices import DEFAULT_VOICE
 
@@ -65,11 +64,6 @@ PART_FADE_IN = 0.3
 
 
 # ----- config: cold open and spoken credits ---------------------------------------------------------
-
-
-def _did_you_mean(name: str, known: Sequence[str]) -> str:
-    close = difflib.get_close_matches(name, list(known), n=1)
-    return f"; did you mean '{close[0]}'?" if close else ""
 
 
 def _sound_actions(beat: dict[str, Any]) -> dict[str, Any]:
@@ -110,7 +104,7 @@ def _cold_open(data: dict[str, Any], origins: dict[str, Origin]) -> tuple[dict[s
     for name in wanted:
         if name not in found:
             known = [*(str(i) for i in ids if i is not None), *found]
-            raise VidgenError(f"cold_open: no scene or beat '{name}'{_did_you_mean(name, known)} (a scene / section id, or a list of beat ids)")
+            raise VidgenError(f"cold_open: no scene or beat '{name}'{did_you_mean(name, known)} (a scene / section id, or a list of beat ids)")
     if COLD_OPEN_ID in ids:
         raise VidgenError(f"cold_open: a scene '{COLD_OPEN_ID}' exists already; name the beats to copy or the scene to move")
     beats = []

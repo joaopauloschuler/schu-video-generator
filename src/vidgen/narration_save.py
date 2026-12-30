@@ -36,11 +36,7 @@ def save_line(
     ``words``: ``[(text, start, end), ...]`` in seconds of ``samples``, the words as the voice says them (with a
     ``pronunciation:`` entry, its spoken form); without them the words' times are estimated. Capitals and punctuation do
     not count, voice sounds (``[laugh]``) may be left out, and a word may start before the one before it has ended."""
-    beat = next((beat for _, beat in project.beats() if beat.id == beat_id), None)
-    if beat is None:
-        from vidgen.videogen import did_you_mean
-
-        raise VidgenError(f"save_line: unknown beat '{beat_id}'{did_you_mean(beat_id, [b.id for _, b in project.beats()])}")
+    beat = project.beat(beat_id)
     where = f"save_line: beat '{beat_id}'"
     sound = _checked_samples(where, samples)
     if not isinstance(rate, Real) or not float(rate).is_integer() or rate <= 0:

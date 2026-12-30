@@ -33,7 +33,7 @@ from pathlib import Path
 from typing import Any
 
 from vidgen.colab import ColabError, CommandResult, last_line
-from vidgen.colab_transfer import sha256_file
+from vidgen.fileio import file_sha256
 
 #: The only key the SSH route uses.
 KEY = Path.home() / ".ssh" / "colab_ed25519"
@@ -213,7 +213,7 @@ class SshLink:
     def upload(self, pairs: Sequence[tuple[Path, str]]) -> None:
         """Send each local file to its VM path (through ``<path>.vidgen-part``, SHA-256 checked there)."""
         for local, remote in pairs:
-            part, sha = shlex.quote(remote + ".vidgen-part"), sha256_file(local)
+            part, sha = shlex.quote(remote + ".vidgen-part"), file_sha256(local)
             command = (f"mkdir -p {shlex.quote(str(Path(remote).parent.as_posix()))} && cat > {part} && "
                        f"if [ \"$(sha256sum {part} | cut -c1-64)\" = {sha} ]; then mv -f {part} {shlex.quote(remote)}; "
                        f"else rm -f {part}; echo 'SHA-256 differs on the VM' >&2; exit 3; fi")
@@ -232,7 +232,7 @@ class SshLink:
         local.parent.mkdir(parents=True, exist_ok=True)
         part = local.with_name(local.name + ".part")
         result = self.call(f"cat {quoted}", _transfer_seconds(size), None, part)
-        if result.returncode != 0 or sha256_file(part) != sha:
+        if result.returncode != 0 or file_sha256(part) != sha:
             part.unlink(missing_ok=True)
             why = last_line(result.output) if result.returncode != 0 else "SHA-256 differs"
             raise ColabError(f"could not download {remote} from {self.session}: {why}")

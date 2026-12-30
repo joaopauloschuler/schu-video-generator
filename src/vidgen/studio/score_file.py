@@ -8,7 +8,6 @@ a misspelt name, the nearest known one.
 
 from __future__ import annotations
 
-import difflib
 import math
 import re
 from collections.abc import Mapping, Sequence
@@ -19,7 +18,7 @@ from typing import Any
 
 import yaml
 
-from vidgen.errors import VidgenError
+from vidgen.errors import VidgenError, did_you_mean
 from vidgen.fileio import read_user_text
 from vidgen.sfx import RATE
 from vidgen.studio.effects import EFFECTS, Curve, Duck, Echo, Gate, Reverb, is_off, parse_curve, parse_duck, parse_echo, parse_gate, parse_reverb
@@ -163,11 +162,6 @@ class MusicScore:
         return section.first_bar * self.bar
 
 
-def _close(name: str, known: Sequence[str]) -> str:
-    found = difflib.get_close_matches(str(name), list(known), n=1, cutoff=0.6)
-    return f"; did you mean '{found[0]}'?" if found else ""
-
-
 class _Reader:
     """Collects the problems of one score file while reading it."""
 
@@ -184,7 +178,7 @@ class _Reader:
         out: dict[str, Any] = {}
         for k, v in value.items():
             if str(k) not in allowed:
-                self.add(f"{where}.{k}" if where else str(k), f"unknown key{_close(str(k), allowed)} (allowed: {', '.join(allowed)})")
+                self.add(f"{where}.{k}" if where else str(k), f"unknown key{did_you_mean(str(k), allowed)} (allowed: {', '.join(allowed)})")
             else:
                 out[str(k)] = v
         return out
@@ -417,7 +411,7 @@ def _section_names(r: _Reader, value: Any, where: str, names: Sequence[str]) -> 
     out = set()
     for name in items:
         if str(name) not in names:
-            r.add(where, f"no section '{name}'{_close(str(name), names)} (sections: {', '.join(names)})")
+            r.add(where, f"no section '{name}'{did_you_mean(str(name), names)} (sections: {', '.join(names)})")
         else:
             out.add(str(name))
     return out
@@ -447,7 +441,7 @@ def _tracks(r: _Reader, raw: Mapping[str, Any], sections: list[Section], unchord
                 r.add(f"tracks.{t.name}.duck", "a track cannot duck under itself; name the kick (duck: kick) or beat")
             elif to != "beat" and to not in track_names:
                 kick = next((f"; duck: {name} follows the kick of that drum kit" for name, has in kits.items() if has and to == "kick"), "")
-                r.add(f"tracks.{t.name}.duck", f"no track '{to}'{kick or _close(to, track_names + ['beat'])} (tracks: {', '.join(track_names)}; or beat: every beat)")
+                r.add(f"tracks.{t.name}.duck", f"no track '{to}'{kick or did_you_mean(to, track_names + ['beat'])} (tracks: {', '.join(track_names)}; or beat: every beat)")
             elif not kits.get(to, True):
                 r.add(f"tracks.{t.name}.duck", f"'{to}' is a drum kit without a kick, and only the kick of a kit makes others duck; write one in its steps, or duck: beat")
     pitched = [t.name for t in tracks if t.instrument.kind != "drum" and set(t.parts) & set(unchorded)]
@@ -577,7 +571,7 @@ def _marked(r: _Reader, steps: Pattern, where: str, instrument: Instrument, sett
                 elif "=" in item:
                     if name not in instrument.settings:
                         known = ", ".join(instrument.settings) or "none"
-                        r.add(where, f"[{item}]: {instrument.name} has no setting '{name}'{_close(name, list(instrument.settings))} (its settings: {known})")
+                        r.add(where, f"[{item}]: {instrument.name} has no setting '{name}'{did_you_mean(name, list(instrument.settings))} (its settings: {known})")
                         continue
                     setting = instrument.settings[name]
                     try:
@@ -598,7 +592,7 @@ def _marked(r: _Reader, steps: Pattern, where: str, instrument: Instrument, sett
                 else:
                     known = list(_MARK_WORDS) + list(choices)
                     setting_hint = f" (a setting is written with its value: [{item}=...])" if item in instrument.settings else ""
-                    r.add(where, f"[{item}]: unknown mark{_close(item, known)}{setting_hint}; a mark holds a dynamic ({', '.join(DYNAMICS)}, dB like -6, "
+                    r.add(where, f"[{item}]: unknown mark{did_you_mean(item, known)}{setting_hint}; a mark holds a dynamic ({', '.join(DYNAMICS)}, dB like -6, "
                           f"< and >, fp, sfz), a setting of {instrument.name} (name=value{'; or ' + ', '.join(choices) if choices else ''}) or default")
             if step.sounds:
                 played = {**settings, **state}
@@ -628,7 +622,7 @@ def _setting_value(r: _Reader, setting: Setting, value: Any, where: str) -> floa
     if setting.choices and isinstance(value, str):
         if value in setting.choices:
             return float(setting.choices.index(value))
-        r.add(where, f"unknown name '{value}'{_close(value, setting.choices)} (one of: {', '.join(setting.choices)})")
+        r.add(where, f"unknown name '{value}'{did_you_mean(value, setting.choices)} (one of: {', '.join(setting.choices)})")
         return None
     if setting.read is not None:
         return r.attempt(where, setting.read, value, where)

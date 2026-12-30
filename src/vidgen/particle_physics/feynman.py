@@ -29,7 +29,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from fractions import Fraction
 
-from vidgen.errors import VidgenError
+from vidgen.errors import VidgenError, did_you_mean
 from vidgen.quantities.constants import CONSTANTS
 
 from .conservation import Check, Verdict, check
@@ -759,8 +759,6 @@ def preset_diagrams(key: str, spectators: bool = False) -> tuple[Diagram, ...]:
     """The diagrams of preset ``key`` (``spectators``: the spectator quarks and the hadron
     groups too, where the preset has them)."""
     if key not in PRESETS:
-        from vidgen.plotcore.data import did_you_mean
-
         raise VidgenError(f"unknown Feynman-diagram preset '{key}'{did_you_mean(key, list(PRESETS))} (presets: {', '.join(PRESETS)})")
     p = PRESETS[key]
     out = []

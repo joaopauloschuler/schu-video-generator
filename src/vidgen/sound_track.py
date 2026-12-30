@@ -17,7 +17,7 @@ import numpy as np
 
 from vidgen import sfx
 from vidgen.ambience import AMBIENCE_BEDS, BEDS, LoopSource
-from vidgen.errors import VidgenError
+from vidgen.errors import VidgenError, did_you_mean
 from vidgen.music import _circular_add
 from vidgen.sfx import RATE, _circular_filtered, _highpass, _lowpass, stereo, write_wav
 
@@ -198,8 +198,6 @@ def ambience_bed(name: str, seconds: float) -> np.ndarray:
     of its seamless loop, repeated as often as needed: ``(n, 2)`` float32 at 48 kHz, at the bed's own (quiet) level,
     without fades."""
     if name not in BEDS:
-        from vidgen.plotcore.data import did_you_mean
-
         raise VidgenError(f"ambience_bed: unknown bed {name!r}{did_you_mean(str(name), AMBIENCE_BEDS)} (beds: {', '.join(AMBIENCE_BEDS)})")
     return LoopSource(BEDS[name].loop()).read(0, _sample_count("ambience_bed", seconds))
 

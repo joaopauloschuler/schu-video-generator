@@ -19,7 +19,7 @@ from vidgen.cuts import apply_cut
 from vidgen.data_files import expand_data_files, expand_variables
 from vidgen.delivery import apply_delivery, scene_sources
 from vidgen.emotions import Prosody, named_cues, prosody
-from vidgen.errors import Problem, UnknownVariantError, VidgenError
+from vidgen.errors import Problem, UnknownVariantError, VidgenError, did_you_mean
 from vidgen.fileio import read_user_text
 from vidgen.includes import (
     ConfigSource,
@@ -658,10 +658,7 @@ class Project:
 
     def beat_voice(self, beat_id: str) -> VoiceConfig:
         """The effective voice of a beat."""
-        names = self.voice_names()
-        if beat_id not in names:
-            raise VidgenError(f"unknown beat '{beat_id}'")
-        return self.voice(names[beat_id])
+        return self.voice(self.voice_names()[self.beat(beat_id).id])
 
     def beat_emotion(self, beat_id: str) -> Prosody | None:
         """How a beat's line feels: its ``emotion``, else its voice's; ``None``
@@ -941,7 +938,7 @@ class Project:
         for _, beat in self.beats():
             if beat.id == beat_id:
                 return beat
-        raise VidgenError(f"unknown beat '{beat_id}'")
+        raise VidgenError(f"unknown beat '{beat_id}'{did_you_mean(beat_id, [beat.id for _, beat in self.beats()])}")
 
     def interrupted_lines(self) -> dict[str, float]:
         """Beat id -> the full length in seconds of the line of each beat that the next beat

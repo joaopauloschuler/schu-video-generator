@@ -40,6 +40,7 @@ from typing import TYPE_CHECKING, Any, NoReturn
 
 from vidgen.colab_vm import MASK, SERVE_CODE, TUNNEL_MAX_SECONDS
 from vidgen.errors import VidgenError
+from vidgen.fileio import file_sha256
 
 if TYPE_CHECKING:
     from vidgen.colab import Colab
@@ -69,14 +70,6 @@ class TransferError(VidgenError):
 def new_secret() -> str:
     """A fresh secret path segment."""
     return secrets.token_urlsafe(SECRET_BYTES)
-
-
-def sha256_file(path: Path) -> str:
-    digest = hashlib.sha256()
-    with path.open("rb") as handle:
-        while chunk := handle.read(1 << 20):
-            digest.update(chunk)
-    return digest.hexdigest()
 
 
 def find_cloudflared() -> str:
@@ -248,7 +241,7 @@ class Transfers:
     def upload(self, pairs: Sequence[tuple[Path, str]]) -> None:
         """Send each local file to its VM path (one curl job for them all)."""
         total = sum(local.stat().st_size for local, _ in pairs)
-        shas = [sha256_file(local) for local, _ in pairs]
+        shas = [file_sha256(local) for local, _ in pairs]
         limit = 120.0 + total / 2e6   # at least 2 MB/s
         error = ""
         fresh = False

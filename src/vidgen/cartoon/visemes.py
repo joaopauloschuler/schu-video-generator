@@ -28,7 +28,6 @@ from functools import lru_cache
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, NamedTuple
 
-from vidgen.errors import VidgenError
 from vidgen.fileio import file_stamp, write_text_atomic
 from vidgen.languages import language_rules, primary_language
 from vidgen.speech import audio_digest, audio_duration, beat_word_times, read_alignment
@@ -486,10 +485,7 @@ def beat_visemes(project: Project, beat_id: str, duration: float | None = None) 
     length; default: its MP3's length, else the word-count estimate."""
     from vidgen.voicesounds import VOICE_SOUNDS, beat_sound_spans
 
-    spoken = project.spoken_texts()
-    if beat_id not in spoken:
-        raise VidgenError(f"unknown beat '{beat_id}'")
-    beat = project.beat(beat_id)
+    beat, spoken = project.beat(beat_id), project.spoken_texts()
     mp3 = project.narration_mp3(beat_id)
     track = read_visemes(mp3.parent, beat_id, spoken[beat_id])
     if track is not None and not beat.voice_sounds:

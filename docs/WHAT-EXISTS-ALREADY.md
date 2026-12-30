@@ -121,5 +121,5 @@ another setting of one that exists a line in `PRESETS`, a new effect goes in `st
 | filter round a loop | `_circular_filtered` | `sfx.py` | `_circular` in `ambience.py` (also sets the RMS to 1) |
 | gains of the equal-power pan law | `pan_gains` | `sfx.py` | `pan_gains` in `staging.py` |
 | add a sound round a loop | `_circular_add` | `music.py` | `_placed` in `ambience.py` |
-| "did you mean" in an error | `did_you_mean` | `plotcore/data.py` | `did_you_mean` in `cellworld/model.py`, `did_you_mean` in `videogen/__init__.py` (other wording) |
-| a file's SHA-256 | `file_sha256` | `fileio.py` | `sha256_file` in `colab_transfer.py` |
+| "did you mean" in an error | `did_you_mean` | `errors.py` | `did_you_mean` in `cellworld/model.py` (names two, from further away; in `vidgen.api`), `did_you_mean` in `videogen/__init__.py` (in brackets, for the middle of a sentence) |
+| a file's SHA-256 | `file_sha256` | `fileio.py` | `sha256_file` in `colab_vm.py` (runs alone on the Colab machine, without vidgen) |

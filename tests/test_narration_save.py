@@ -155,7 +155,7 @@ def test_wrong_words_are_named_and_nothing_is_written(make_project: MakeProject,
 
 
 @pytest.mark.parametrize(("beat_id", "samples", "rate", "message"), [
-    ("talk_b2", line(), 24000, r"unknown beat 'talk_b2' \(did you mean talk_b1\?\)"),
+    ("talk_b2", line(), 24000, r"unknown beat 'talk_b2'; did you mean 'talk_b1'\?"),
     ("talk_b1", np.zeros(0), 24000, "samples is empty"),
     ("talk_b1", np.array([0.0, np.nan]), 24000, "not finite"),
     ("talk_b1", np.zeros((2, 500)), 24000, r"shape \(n,\) or \(n, 2\), not \(2, 500\)"),
