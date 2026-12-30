@@ -799,6 +799,7 @@ Nice-to-have / performance
 - [ ] The default test run (`python -m pytest -q`) passed its limit of 5 minutes on a 4-core cloud machine: find the slowest test files and make them cheaper or mark them `slow`
 - [ ] Feature: scene type `sankey`: where an amount goes, split and split again (`flows: ["Salary -> Tax: 900"]`)
 - [ ] Shipyard replay export drops frames on slow WebGL renderers (6 frames in 2.17 seconds in Chromium with software rendering). Encode frames at fixed intervals in replay time to keep clips smooth.
+- [ ] Shipyard air turbine still produces 9 kW of waste heat at 99 km with only 0.007 N of thrust. Scale fuel-derived heat with inlet flow in flight and Engineering previews, and check recovery in thin air.
 - [ ] Replacing a picture that only one scene's `overlays:` shows (a `cutaways` item under `assets/`) draws every scene again: `unused_assets` (`render/asset_use.py`) counts the overlays of all scenes for each scene
 - [ ] A folder at a video's output path ends the join in an `IsADirectoryError` traceback and leaves a `.partial.mp4` (`fileio.replace_file`)
 - [ ] `cutaway_hides` finds nothing in `web` and `3d` scenes: they log no steps
