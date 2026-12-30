@@ -12,6 +12,7 @@ const add = (bp,type,at,options) => edit(bp,{op:'add',type,at,...options});
 const rocket = add(add(newBlueprint(),'tank',[0,0,1]),'chemical',[0,0,2]);
 const craft = add(rocket,'contra',[-1,0,0],{stage:1});
 const bank = add(craft,'thermalBattery',[1,0,0]);
+const fourDevices = [[0,1,0],[0,-1,0],[0,0,-1]].reduce((bp,at)=>add(bp,'contra',at),bank);
 const id = (bp,type) => bp.parts.find(p=>p.type===type).id;
 
 test('a cold pad burn charges at full Field without diverting any device power or lift',()=>{
@@ -38,9 +39,7 @@ test('a cold pad burn charges at full Field without diverting any device power o
 });
 
 for (const site of ['pad','985 m']) test('four devices cool the hull and charge at full Field · '+site,()=>{
-  let bp = bank;
-  for (const at of [[0,1,0],[0,-1,0],[0,0,-1]]) bp = add(bp,'contra',at);
-  const f = createFlight(bp,site==='pad' ? {site} : {environment:'air',position:[0,985,0]});
+  const f = createFlight(fourDevices,site==='pad' ? {site} : {environment:'air',position:[0,985,0]});
   f.field = 1;
   f.heat = 1.2;
   const bypass = restoreFlight(f);
@@ -70,7 +69,7 @@ for (const site of ['pad','985 m']) test('four devices cool the hull and charge 
   near(bypass.readings.thermalBattery.chargeKW,0);
   assert.ok(f.heat<1.2 && bypass.heat>1.2);
   for (let i=1;i<2/STEP;i++) stepFlight(f,{throttle:1});
-  near(f.thermalKWh[id(bp,'thermalBattery')],2.52*2/3600);
+  near(f.thermalKWh[id(fourDevices,'thermalBattery')],2.52*2/3600);
   near(f.readings.thermalBattery.storedKWh,2.52*2/3600);
   assert.ok(f.heat<1);
 });
@@ -260,7 +259,20 @@ test('a reactor trip and an exhausted reserve keep the last metered transfer',()
   near(flightReport(g).thermalBattery.dischargeKW,0);
 });
 
-test('Systems distinguishes gross heat from net charge, small reserves and total cooling',t=>{
+test('time left reflects the reserve surviving a joint failure during discharge',()=>{
+  const ship = add(add(newBlueprint(),'contra',[0,0,1]),'thermalBattery',[1,0,0]);
+  const f = createFlight(ship,{omega:[0,0,60]});
+  const cell = id(ship,'thermalBattery');
+  f.thermalKWh[cell] = 12;
+  stepFlight(f);
+  const battery = flightReport(f).thermalBattery;
+  assert.ok(f.health[cell]<1 && f.health[cell]>0);
+  near(battery.storedKWh,12*f.health[cell]);
+  near(battery.dischargeKW,150);
+  near(battery.enduranceS,battery.storedKWh*3600/150);
+});
+
+function hudElements(t) {
   const nodes = {};
   const element = () => ({style:{},parentElement:{},classList:{contains(){},toggle(){}},
     setAttribute(){},getAttribute(){},querySelectorAll(){return [];},replaceChildren(){}});
@@ -268,6 +280,11 @@ test('Systems distinguishes gross heat from net charge, small reserves and total
   globalThis.document = {getElementById:get,createElement:element};
   globalThis.Option = class {};
   t.after(()=>{delete globalThis.document; delete globalThis.Option;});
+  return get;
+}
+
+test('Systems distinguishes gross heat from net charge, small reserves and total cooling',t=>{
+  const get = hudElements(t);
   const f = createFlight(bank);
   const update = createHud({flight:f,throttle:1,controls:{},input:{},options:{}});
   stepFlight(f,{throttle:1});
@@ -295,6 +312,28 @@ test('Systems distinguishes gross heat from net charge, small reserves and total
   show();
   assert.equal(get('hullDraw').textContent,'0 kW');
   assert.equal(get('bypassRecovery').textContent,'Resume recovery');
+});
+
+test('bypassing recovery empties the reserve in air without hiding genuinely small charges',t=>{
+  const get = hudElements(t);
+  const air = createFlight(fourDevices,{environment:'air',position:[0,985,0],field:1});
+  const cell = id(fourDevices,'thermalBattery');
+  const display = createHud({flight:air,throttle:1,controls:{},input:{},options:{}});
+  air.thermalKWh[cell] = .000175;
+  stepFlight(air,{throttle:1,bypassRecovery:true});
+  display();
+  near(air.readings.thermalBattery.dischargeKW,75.6);
+  assert.equal(air.thermalKWh[cell],0);
+  assert.equal(get('thermalStored').textContent,'0 / 12 kWh');
+  assert.match(get('thermalHint').textContent,/Hold charge/);
+  stepFlight(air,{throttle:1});
+  display();
+  assert.equal(get('thermalOutput').textContent,'0 kW');
+  assert.match(get('thermalHint').textContent,/Hold charge/);
+  air.thermalKWh[cell] = 1e-19;
+  stepFlight(air,{holdHeat:true});
+  display();
+  assert.equal(get('thermalStored').textContent,'1e-16 Wh / 12 kWh');
 });
 
 test('paused instruments retain measured heat across gravity changes and clear it on rerouting',()=>{

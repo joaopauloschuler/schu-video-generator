@@ -6,7 +6,7 @@ import { CATALOG, PITCH, isSailplane } from './yard-blueprint.mjs';
 import { fieldLift } from './yard-contra.mjs';
 import { flightStability, loadPercent } from './yard-stability.mjs';
 import { REACH, evaDistance, inspectFlight, worldDirection } from './yard-flight.mjs';
-import { TRIP_HEAT, RESTART_HEAT, STORAGE_EFFICIENCY } from './yard-thermal.mjs';
+import { TRIP_HEAT, RESTART_HEAT, STORAGE_EFFICIENCY, batteryEnduranceS } from './yard-thermal.mjs';
 import { el, force, kW, momentum, node, number, reading, torque } from './yard-ui.mjs';
 
 const percent = x => Math.round(100*x)+'%';
@@ -74,8 +74,9 @@ export function flightReport(f) {
   report.contra = { ...r.contra, intakeKW:report.contra.intakeKW,
     ...(f.environment!=='air' && fieldLift(r.contra.heatDrawKW,report.massKg,report.gravity)) };
   if (r.thermalBattery) {
-    const { chargeKW,dischargeKW,enduranceS } = r.thermalBattery;
-    Object.assign(report.thermalBattery,{chargeKW,dischargeKW,enduranceS});
+    const { chargeKW,dischargeKW } = r.thermalBattery;
+    Object.assign(report.thermalBattery,{chargeKW,dischargeKW});
+    report.thermalBattery.enduranceS = batteryEnduranceS(report.thermalBattery);
   }
   if (r.thermalReactor && report.thermalReactor.status===r.thermalReactor.status) {
     report.thermalReactor = { ...r.thermalReactor, capacityKW:report.thermalReactor.capacityKW };

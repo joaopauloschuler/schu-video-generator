@@ -7,6 +7,7 @@ export const STORAGE_EFFICIENCY = .9;
 export const RECOVERY_FRACTION = .8;
 export const conventionalEngine = b => b.thrustN > 0 && b.part.type!=='ion';
 export const hullCapacityKJ = report => Math.max(50,report.dryMassKg * .5);
+export const batteryEnduranceS = ({storedKWh,dischargeKW}) => dischargeKW ? storedKWh*3600/dischargeKW : null;
 
 export function reactorSettings(settings = { level:1, status:'running' }) {
   const { level, status } = settings ?? {};
@@ -104,7 +105,7 @@ export function allocateHeat(report,thermal,state,dt=STEP,engineKW=0,reentryKW=0
   const exchanger = bank && recovered && {
     unusedKW:recovered.heatKW * engineShare / RECOVERY_FRACTION * (1-RECOVERY_FRACTION),
   };
-  if (bank) chargeBattery(report,bank,remaining,[recovered,exchanger,thermalReactor,solar]);
+  if (bank) chargeBattery(report,bank,[recovered,exchanger,thermalReactor,solar]);
   if (recovered) {
     const exchangerStoredKW = exchanger?.storedKW ?? 0;
     const engineDrawKW = recovered.drawKW * engineShare;
@@ -118,12 +119,14 @@ export function allocateHeat(report,thermal,state,dt=STEP,engineKW=0,reentryKW=0
   thermal.dt = dt;
 }
 
-function chargeBattery(report,bank,remaining,sources) {
+function chargeBattery(report,bank,sources) {
   // Even an empty reserve stays in discharge mode during a shortfall.
   // Hold charge sets the discharge rating (and hence demand) to zero.
   const demandKW = report.contra?.reserveDemandKW ?? 0;
-  bank.dischargeKW = Math.min(remaining,bank.outputLimitKW,demandKW);
-  bank.enduranceS = bank.dischargeKW ? bank.storedKWh*3600/bank.dischargeKW : null;
+  // Demand already excludes direct heat. Subtracting ambient heat from
+  // total intake again can round down the last draw and leave a false reserve.
+  bank.dischargeKW = Math.min(bank.outputLimitKW,demandKW);
+  bank.enduranceS = batteryEnduranceS(bank);
   bank.chargeKW = 0;
   // Capture heat that would warm the hull first. The panels reject their own losses.
   for (const source of sources) {
@@ -156,5 +159,5 @@ export function transferHeat(f,{ report,thermal },dt) {
   }
   f.thermalKWh = inventory;
   thermal.dt = null;
-  bank.enduranceS = bank.dischargeKW ? bank.storedKWh*3600/bank.dischargeKW : null;
+  bank.enduranceS = batteryEnduranceS(bank);
 }
