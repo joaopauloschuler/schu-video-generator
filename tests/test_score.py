@@ -169,6 +169,12 @@ def test_a_midi_file_of_many_parts_and_long_rests() -> None:
     assert places == [(0, c) for c in range(16) if c != 9] + [(1, 0), (1, 1), (0, 9), (1, 9)]   # port and channel: no two parts share both
 
 
+def test_a_key_struck_again_in_a_midi_file_ends_the_note_before() -> None:
+    notes = [Note(0, 4, 60), Note(1, 2, 60, 50), Note(4, 1, 62), Note(4, 2, 62, 70), Note(10.6 / 480, 10.6 / 480, 64), Note(21.2 / 480, 1, 64)]
+    _, (_, track) = read_midi(midi_bytes(Score(120, [Part("p", notes)])))
+    assert midi_notes(track) == [(0, 480, 60, 90), (11, 10, 64, 90), (21, 480, 64, 90), (480, 960, 60, 50), (1920, 960, 62, 70)]
+
+
 # ----- the parts through the Synthesizer ---------------------------------------------------------------
 
 

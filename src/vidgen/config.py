@@ -2882,8 +2882,8 @@ def _mood_name_schema(schema: dict[str, Any]) -> None:
 
 
 class ComposeConfig(_Strict):
-    """Music composed for the video from a mood (``compose:``), played with real
-    instruments (needs the ``music`` extra; without it a built-in bed plays)."""
+    """Music composed for the video from a mood (``compose:``), played by the
+    Synthesizer's instruments."""
 
     mood: str
     """calm, focused, curious, upbeat (explainers), playful, sleepy, tense, triumphant (cartoons); vidgen list-music."""

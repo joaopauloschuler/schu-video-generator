@@ -281,8 +281,16 @@ def _part_track(part: Part, channel: int, port: int) -> bytes:
     events.append((0, bytes((0xC0 | channel, midi_program(part.instrument)))))
     for number, value in ((7, midi_volume(part.volume)), (10, midi_pan(part.pan)), (91, round(127 * part.reverb))):
         events.append((0, bytes((0xB0 | channel, number, value))))
-    ons = [(_ticks(note.start), bytes((0x90 | channel, note.pitch, note.velocity))) for note in part.notes]
-    offs = [(_ticks(note.start) + max(1, _ticks(note.length)), bytes((0x80 | channel, note.pitch, 0))) for note in part.notes]
+    keys: dict[int, list[tuple[int, int, int]]] = {}   # per pitch: when it starts and ends, and its velocity
+    for note in sorted(part.notes, key=lambda n: (n.start, n.end)):
+        start, played = _ticks(note.start), keys.setdefault(note.pitch, [])
+        if played and played[-1][1] > start:   # one key cannot sound twice: the earlier note ends here (struck together: the longer stays)
+            before = played.pop()
+            played += [(before[0], start, before[2])] if before[0] < start else []
+        played.append((start, max(start + 1, _ticks(note.end)), note.velocity))
+    notes = [(pitch, *times) for pitch, played in keys.items() for times in played]
+    offs = [(end, bytes((0x80 | channel, pitch, 0))) for pitch, _, end, _ in notes]
+    ons = [(start, bytes((0x90 | channel, pitch, velocity))) for pitch, start, _, velocity in notes]
     return _track(events + offs + ons)   # a note ends before the next one on its key starts
 
 
