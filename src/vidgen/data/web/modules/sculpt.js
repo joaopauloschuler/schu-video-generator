@@ -1,5 +1,6 @@
-// vidgen/sculpt: soft shapes joined into one skin, for a `web` scene's three.js page. Part of
-// schu-video-generator (MIT licence); imported by a page as "vidgen/sculpt". Needs "three".
+// vidgen/sculpt: soft shapes joined into one skin (sculpt), and a roll bent anew in every frame (Tube),
+// for a `web` scene's three.js page. Part of schu-video-generator (MIT licence); imported by a page as
+// "vidgen/sculpt". Needs "three".
 //
 // A shape is a function (x, y, z) -> the distance to its surface, negative inside. The shapes and
 // combinations here never change faster than the place does (slope 1), so |distance| > half a
@@ -14,6 +15,17 @@ const fail = (what) => { throw new Error(`vidgen/sculpt: ${what}`); };
 const isPoint = (v) => Array.isArray(v) && v.length === 3 && v.every(Number.isFinite);
 const point = (where, name, v) => (isPoint(v) ? v : fail(`${where}: ${name} must be [x, y, z]`));
 const positive = (where, name, v) => (Number.isFinite(v) && v > 0 ? v : fail(`${where}: ${name} must be a number above 0`));
+
+/** Stops at a `color` that is no function, and at `attributes` that are none or have a name in `taken`; `given`: what they are called with. */
+function checkPaint(where, color, attributes, taken, given, colorGiven = given) {
+  if (color !== undefined && typeof color !== "function") fail(`${where}: color must be a function (${colorGiven}) => [r, g, b]`);
+  for (const [name, f] of Object.entries(attributes)) {
+    if (taken.includes(name)) fail(`${where}: attributes: the name ${name} is taken (${taken.join(", ")})`);
+    if (typeof f !== "function") fail(`${where}: attributes: ${name} must be a function (${given}) => number`);
+  }
+}
+const rgb = (where, c) => (isPoint(c) ? c : fail(`${where}: color must return [r, g, b]`));
+const oneNumber = (where, name, v) => (Number.isFinite(v) ? v : fail(`${where}: attributes: ${name} must return a number`));
 
 /** The shapes made here -> [x, y, z, r], a ball that holds the shape. Their slope is at most 1 and they are
  * never nearer than that ball; a function of one's own is not in this map, nor a combination with one. */
@@ -320,11 +332,7 @@ export function sculpt(shape, {box, cell, color, attributes = {}, folds, skip = 
   positive("sculpt", "cell", cell);
   const reach = folds ?? max(...box[1].map((b, i) => b - box[0][i])) / 8;
   if (!(Number.isFinite(reach) && reach >= 0)) fail("sculpt: folds must be a length, or 0 for no shade");
-  if (color !== undefined && typeof color !== "function") fail("sculpt: color must be a function (x, y, z, normal) => [r, g, b]");
-  for (const [name, f] of Object.entries(attributes)) {
-    if (RESERVED.includes(name)) fail(`sculpt: attributes: the name ${name} is taken (${RESERVED.join(", ")})`);
-    if (typeof f !== "function") fail(`sculpt: attributes: ${name} must be a function (x, y, z) => number`);
-  }
+  checkPaint("sculpt", color, attributes, RESERVED, "x, y, z", "x, y, z, normal");
   const grid = gridOf(...box, cell), samples = sample(shape, grid, skip), open = openSides(grid, samples.isInside);
   if (open.length) fail(`sculpt: the shape reaches the box's ${open.join(", ")} side${open.length > 1 ? "s" : ""}; make box larger`);
   const {position, quads} = net(grid, samples), count = position.length / 3;
@@ -347,8 +355,8 @@ export function sculpt(shape, {box, cell, color, attributes = {}, folds, skip = 
       for (const [share, weight] of SHADE) { const h = share * reach; hidden += weight * min(1, max(0, 1 - measure(x + g[0] * h, y + g[1] * h, z + g[2] * h) / slope / h)); }
       shade[v] = 1 - hidden;
     }
-    if (color) { const c = color(x, y, z, [...g]); if (!isPoint(c)) fail("sculpt: color must return [r, g, b]"); colors.set(c, 3 * v); }
-    for (const {name, f, values} of own) { values[v] = f(x, y, z); if (!Number.isFinite(values[v])) fail(`sculpt: attributes: ${name} must return a number`); }
+    if (color) colors.set(rgb("sculpt", color(x, y, z, [...g])), 3 * v);
+    for (const {name, f, values} of own) values[v] = oneNumber("sculpt", name, f(x, y, z));
   }
   const geometry = new THREE.BufferGeometry(), set = (name, values, size) => geometry.setAttribute(name, new THREE.BufferAttribute(values, size));
   geometry.setIndex(new THREE.BufferAttribute(triangles(position, quads), 1));
@@ -356,4 +364,152 @@ export function sculpt(shape, {box, cell, color, attributes = {}, folds, skip = 
   if (color) set("color", colors, 3);
   for (const {name, values} of own) set(name, values, 1);
   return geometry;
+}
+
+// ---- a roll bent in every frame -----------------------------------------------------------------
+
+const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const LENGTHS = 16;                              // a stretch between two points is measured in so many pieces
+
+/** The smooth curve through `points`: {total, at(share, place, way)}; `at` fills in the place at 0 to 1 of the
+ * length and the direction there. Centripetal Catmull-Rom (no loops between close points); its first and last
+ * stretch go on with the bend of the next. Two equal points are a corner, as two very close ones nearly are. */
+function smoothWay(points) {
+  const last = points.length - 1, gap = [], speed = points.map(() => [0, 0, 0]);
+  for (let k = 0; k < last; k++) { const [a, b] = [points[k], points[k + 1]]; gap.push(sqrt(length(b[0] - a[0], b[1] - a[1], b[2] - a[2]))); }
+  for (let k = 1; k < last; k++) {
+    const [a, b, c] = [points[k - 1], points[k], points[k + 1]], g = gap[k - 1], h = gap[k];
+    if (g && h) for (let q = 0; q < 3; q++) speed[k][q] = (b[q] - a[q]) / g - (c[q] - a[q]) / (g + h) + (c[q] - b[q]) / h;
+  }
+  const chord = (k, q) => (gap[k] ? (points[k + 1][q] - points[k][q]) / gap[k] : 0);
+  for (let q = 0; q < 3; q++) {
+    if (last === 1) speed[0][q] = speed[1][q] = chord(0, q);
+    else { speed[0][q] = 2 * chord(0, q) - speed[1][q]; speed[last][q] = 2 * chord(last - 1, q) - speed[last - 1][q]; }
+  }
+  const placeOn = (k, f, out) => {
+    const a = points[k], b = points[k + 1], u = speed[k], v = speed[k + 1], g = 1 - f, h = gap[k];
+    for (let q = 0; q < 3; q++) out[q] = a[q] + f * f * (3 - 2 * f) * (b[q] - a[q]) + f * g * h * (g * u[q] - f * v[q]);
+  };
+  const stretches = gap.flatMap((h, k) => (h ? [k] : [])), ends = [0], from = [0, 0, 0], to = [0, 0, 0];
+  for (const k of stretches) {
+    placeOn(k, 0, from);
+    for (let i = 1; i <= LENGTHS; i++) {
+      placeOn(k, i / LENGTHS, to);
+      ends.push(ends.at(-1) + length(to[0] - from[0], to[1] - from[1], to[2] - from[2]));
+      for (let q = 0; q < 3; q++) from[q] = to[q];
+    }
+  }
+  const total = ends.at(-1);
+  let piece = 0;
+  return {total, at(share, place, way) {
+    if (!total) { for (let q = 0; q < 3; q++) { place[q] = points[0][q]; way[q] = 0; } return; }
+    const along = share * total;
+    if (ends[piece] > along) piece = 0;
+    while (piece < ends.length - 2 && ends[piece + 1] < along) piece++;
+    const k = stretches[Math.floor(piece / LENGTHS)], long = ends[piece + 1] - ends[piece];
+    const f = (piece % LENGTHS + (long ? min(1, (along - ends[piece]) / long) : 0)) / LENGTHS;
+    placeOn(k, f, place);
+    const e = min(1 - 1e-4, max(1e-4, f)), a = points[k], b = points[k + 1], h = gap[k];   // at a corner itself the speed is 0
+    for (let q = 0; q < 3; q++) way[q] = 6 * e * (1 - e) * (b[q] - a[q]) + h * ((1 - e) * (1 - 3 * e) * speed[k][q] + e * (3 * e - 2) * speed[k + 1][q]);
+    const l = length(...way) || 1;
+    for (let q = 0; q < 3; q++) way[q] /= l;
+  }};
+}
+
+/** Puts into `side` the direction across `way` that is nearest to `up`; where up lies along way, another one. */
+function acrossFrom(way, up, side) {
+  const size = length(...up);
+  let along = dot(up, way) / size;
+  for (let q = 0; q < 3; q++) side[q] = up[q] / size - along * way[q];
+  if (length(...side) < 1e-6) {
+    const least = way.map(abs).indexOf(min(...way.map(abs)));
+    along = way[least];
+    for (let q = 0; q < 3; q++) side[q] = (q === least ? 1 : 0) - along * way[q];
+  }
+  const l = length(...side);
+  for (let q = 0; q < 3; q++) side[q] /= l;
+}
+
+/** Where the rings lie, 0 to 1: evenly, but for up to a third of them that gather where `thick` changes, as in a round end. */
+function ringPlaces(thick, rings) {
+  const fine = 1024, change = [0];
+  let widest = 0, before = thick(0);
+  for (let i = 1; i <= fine; i++) { const r = thick(i / fine); change.push(change.at(-1) + abs(r - before)); widest = max(widest, r, before); before = r; }
+  const all = change.at(-1), extra = all ? min(1, all / (2 * widest)) / 2 : 0, reached = (i) => i / fine + (all ? extra * change[i] / all : 0);
+  let i = 0;
+  return Array.from({length: rings + 1}, (_, ring) => {
+    const goal = ring / rings * (1 + extra);
+    while (i < fine - 1 && reached(i + 1) < goal) i++;
+    return ring === rings ? 1 : (i + (goal - reached(i)) / (reached(i + 1) - reached(i))) / fine;
+  });
+}
+
+/** A `thick` for a Tube: `radius`, closed and round at both ends over `share` of the length each. */
+export function roundEnds(radius, share = 0.12) {
+  positive("roundEnds", "radius", radius);
+  if (!(share > 0 && share <= 0.5)) fail("roundEnds: share must be above 0 and at most 0.5");
+  return (u) => { const k = max(0, 1 - min(u, 1 - u) / share); return radius * sqrt(max(0, 1 - k * k)); };
+}
+
+/** A round roll (an arm, a tail, a hose) as one BufferGeometry, `geometry`, that `bend` lays along other points
+ * in every frame. `thick(u)`: the radius at 0 to 1 of its length. `color(u, angle)` and `attributes` are asked once. */
+export class Tube {
+  #radius; #slope; #places; #circle;
+  constructor({thick, rings = 32, sides = 16, color, attributes = {}} = {}) {
+    if (typeof thick !== "function") fail("Tube: thick must be a function (u) => radius");
+    if (!(Number.isInteger(rings) && rings >= 1 && Number.isInteger(sides) && sides >= 3)) fail("Tube: rings must be a whole number from 1, sides one from 3");
+    checkPaint("Tube", color, attributes, ["position", "normal", "uv", "color"], "u, angle");
+    const radius = (u) => { const r = thick(u); return Number.isFinite(r) && r >= 0 ? r : fail(`Tube: thick(${+u.toFixed(4)}) gives ${r}; it must be a radius, 0 or more`); };
+    const places = this.#places = ringPlaces(radius, rings), angles = Array.from({length: sides + 1}, (_, j) => j / sides * 2 * Math.PI);
+    this.#radius = places.map(radius);
+    this.#slope = places.map((u) => { const a = max(0, u - 1e-4), b = min(1, u + 1e-4); return (radius(b) - radius(a)) / (b - a); });
+    this.#circle = angles.map((_, j) => [Math.cos(angles[j % sides]), Math.sin(angles[j % sides])]);   // the last column lies exactly on the first
+    const count = (rings + 1) * (sides + 1), geometry = this.geometry = new THREE.BufferGeometry(), index = new (count > 65535 ? Uint32Array : Uint16Array)(6 * rings * sides);
+    for (let i = 0, k = 0; i < rings; i++) for (let j = 0; j < sides; j++) { const a = i * (sides + 1) + j, b = a + sides + 1; for (const v of [a, a + 1, b, a + 1, b + 1, b]) index[k++] = v; }
+    geometry.setIndex(new THREE.BufferAttribute(index, 1));
+    const fill = (name, size, value) => geometry.setAttribute(name, new THREE.BufferAttribute(new Float32Array(places.flatMap((u) => angles.flatMap((angle) => value(u, angle)))), size));
+    for (const name of ["position", "normal"]) geometry.setAttribute(name, new THREE.BufferAttribute(new Float32Array(3 * count), 3).setUsage(THREE.DynamicDrawUsage));
+    fill("uv", 2, (u, angle) => [u, angle / (2 * Math.PI)]);
+    if (color) fill("color", 3, (u, angle) => rgb("Tube", color(u, angle)));
+    for (const [name, f] of Object.entries(attributes)) fill(name, 1, (u, angle) => oneNumber("Tube", name, f(u, angle)));
+    geometry.boundingSphere = new THREE.Sphere();
+  }
+  /** Lays the roll along a smooth curve through `points` ([x, y, z], two or more), `fat` times as thick, and returns the
+   * tube. Angle 0 lies towards `up` at the first point. Nothing is kept from the bend before. */
+  bend(points, {up = [0, 0, 1], fat = 1} = {}) {
+    if (!Array.isArray(points) || points.length < 2 || !points.every(isPoint)) fail("Tube.bend: points must be a list of two or more [x, y, z]");
+    if (!length(...point("Tube.bend", "up", up))) fail("Tube.bend: up must point somewhere");
+    if (!(Number.isFinite(fat) && fat >= 0)) fail("Tube.bend: fat must be a number, 0 or more");
+    const {position, normal} = this.geometry.attributes, P = position.array, N = normal.array, circle = this.#circle, centers = [];
+    const curve = smoothWay(points), way = [0, 0, 0], before = [0, 0, 0], side = [0, 0, 0];
+    let k = 0;
+    this.#places.forEach((u, i) => {
+      const at = [0, 0, 0];
+      curve.at(u, at, way);
+      centers.push(at);
+      if (!curve.total) acrossFrom(up.map((v) => v / length(...up)), [0, 0, 1], way);   // no length: a flat disc
+      if (i === 0) acrossFrom(way, up, side);
+      else {
+        // the smallest turn that brings the way of the ring before to this one's
+        const turn = 1 + dot(before, way), lean = turn > 1e-9 ? dot(side, way) / turn : 0;
+        for (let q = 0; q < 3; q++) side[q] -= lean * (before[q] + way[q]);
+        acrossFrom(way, [...side], side);        // rounding errors do not add up
+      }
+      for (let q = 0; q < 3; q++) before[q] = way[q];
+      const [tx, ty, tz] = way, [ax, ay, az] = side, bx = ty * az - tz * ay, by = tz * ax - tx * az, bz = tx * ay - ty * ax;
+      const r = this.#radius[i] * fat, rise = this.#slope[i] * fat, l = length(curve.total, rise), across = l ? curve.total / l : 1, back = l ? rise / l : 0;
+      for (const [c, s] of circle) {
+        const x = ax * c + bx * s, y = ay * c + by * s, z = az * c + bz * s;
+        P[k] = at[0] + x * r; P[k + 1] = at[1] + y * r; P[k + 2] = at[2] + z * r;
+        N[k] = x * across - tx * back; N[k + 1] = y * across - ty * back; N[k + 2] = z * across - tz * back;
+        k += 3;
+      }
+    });
+    position.needsUpdate = normal.needsUpdate = true;
+    const {center} = this.geometry.boundingSphere, middle = [0, 1, 2].map((q) => { const all = centers.map((c) => c[q]); return (min(...all) + max(...all)) / 2; });
+    center.set(...middle);
+    this.geometry.boundingSphere.radius = max(...centers.map((c, i) => length(c[0] - middle[0], c[1] - middle[1], c[2] - middle[2]) + this.#radius[i] * fat)) * (1 + 1e-6);
+    this.geometry.boundingBox = null;            // three.js measures it again when asked
+    return this;
+  }
 }

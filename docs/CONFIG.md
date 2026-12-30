@@ -9496,7 +9496,7 @@ has it in its cache key.
 | `joint(root, target, upper, lower, side=1)` → `{mid, end}` | a limb of two parts, `upper` and `lower` long, from `root` towards `target` (lists of 2 or 3 numbers, as are the results): `mid` is the elbow or knee, `end` the point reached. Too far: straight towards the target; too near (closer than the lengths' difference): folded; on the root: along +x. `side` with 2 numbers (y down): 1 puts `mid` to the right of the line from root to target as you look along it, -1 to the left. With 3 numbers `side` is required: the direction `[x, y, z]` `mid` points towards (along the limb: a fixed direction across it, and `mid` flips over as the limb swings through `side`). A length of 0 or less, points of unequal size or a number that is not finite is an `Error` |
 | `clamp(x, a=0, b=1)`, `mix(a, b, u)`, `rng(seed)`, `hash(i, k=0)` | those of `vidgen/music-time` (below) |
 
-**Soft shapes in one skin: `vidgen/sculpt`.** Imported by name (`data/web/modules/sculpt.js`; it imports `three`). No config
+**Soft shapes in one skin, and a roll that bends: `vidgen/sculpt`.** Imported by name (`data/web/modules/sculpt.js`; it imports `three`). No config
 key; only a page that imports it has it in its cache key. Example and advice: `vidgen guide web`.
 
 | name | what it is |
@@ -9509,6 +9509,9 @@ key; only a page that imports it has it in its cache key. Example and advice: `v
 | `mirror(shape)` | the half at x > 0, on both sides of x = 0 |
 | `place(shape, {at, turn})` | turned about the origin (`turn`: radians about x, y, z, as an `Object3D`'s rotation), then moved to `at` |
 | `sculpt(shape, {box, cell, color, attributes, folds, skip=true})` → `BufferGeometry` | `box` is `[[x, y, z], [x, y, z]]`, low corner first; `cell` the size of a grid cell. Indexed, closed (every edge between two triangles), faces outward, the same arrays for the same input. Attributes `position`, `normal`, `rest` (a copy of `position`), `shade` (0 hidden to 1 open), `color` if `color(x, y, z, normal)` → `[r, g, b]` is given, and one number per vertex for each of `attributes: {name: (x, y, z) => number}`. `folds` is the reach of `shade` (default: the box's longest side / 8; 0: all 1, no work). `skip: false` measures the whole grid |
+| `new Tube({thick, rings=32, sides=16, color, attributes})` | a round roll whose mesh, `.geometry`, is bent anew in every frame. `thick(u)`: the radius at 0 to 1 of its length; an end where it is 0 is closed. Up to a third of the rings gather where `thick` changes. Attributes `position`, `normal`, `uv` (length, turn: 0 to 1), `color` if `color(u, angle)` → `[r, g, b]` is given (`angle` 0 to 2π), and one number per vertex for each of `attributes: {name: (u, angle) => number}`; all three functions are asked only here |
+| `.bend(points, {up=[0, 0, 1], fat=1})` → the tube | moves the vertices along a smooth curve through `points` (two or more `[x, y, z]`; two equal ones in a row make a corner), the rings carried along without twist. `up`: where angle 0 lies at the first point (up along the curve there: a direction across it). `fat` multiplies `thick`. The result depends on these arguments only, not on earlier bends; the bounding sphere follows |
+| `roundEnds(radius, share=0.12)` → `thick` | `radius`, closed and round at both ends over `share` (at most 0.5) of the length each |
 
 A shape is any function `(x, y, z)` → distance, negative inside. Blocks of 4³ cells that the surface cannot reach are not measured: for the
 shapes above that is exact; for a function of your own it is an estimate from its values at the blocks' middles, and the surface is

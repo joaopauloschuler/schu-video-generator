@@ -71,7 +71,7 @@ MODULES_FOLDER = "modules"
 #: ``vidgen/space-descent``: one world from orbit to the ground (globe, air, sea, ground and
 #: decks joined); ``vidgen/space-scene-air``: the helpers of a declarative space scene in the air
 #: or beside a giant ship; ``vidgen/camera-looks``: camera looks, matched sets of the finish's and
-#: the camera operator's options; ``vidgen/sculpt``: soft shapes joined into one three.js mesh).
+#: the camera operator's options; ``vidgen/sculpt``: soft shapes joined into one three.js mesh, a roll bent in every frame).
 VIDGEN_MODULES: dict[str, str] = {"vidgen/motion": "motion.js",
                                   "vidgen/three-finish": "three-finish.js", "vidgen/music-time": "music-time.js", "vidgen/three-kit": "three-kit.js",
                                   "vidgen/title-cards": "title-cards.js", "vidgen/space-scale": "space-scale.js", "vidgen/parts": "parts.js",

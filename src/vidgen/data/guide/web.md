@@ -1085,7 +1085,46 @@ export function frame(t) {
 - **Your own bumps**: `(x, y, z) => body(x, y, z) + 0.02 * Math.sin(40 * x)` is a shape too. `sculpt` leaves out the blocks of the box that are
   far from the surface; if a loose piece of a very uneven function is missing, add `skip: false` (about three times slower).
 - **Time**: ten parts at 7,000 vertices take 0.1 s, at 40,000 0.4 s, at 80,000 1 s; half the `cell` is four times the vertices. Build it in
-  `load`, never in `frame`; move, turn and scale the mesh there. An arm that swings is a mesh of its own.
+  `load`, never in `frame`; move, turn and scale the mesh there. An arm that swings is a mesh of its own; one that bends is a `Tube`.
+
+**A roll that bends in every frame: `Tube`.** For arms, legs, tails, sleeves and hoses: `bend(points)` lays one mesh
+along a smooth curve through the points, in 0.04 ms (0.1 ms with 64 rings and 32 sides). An arm with the elbow from `joint`:
+
+```js
+// extensions/arm.js
+import * as THREE from "three";
+import {track, joint} from "vidgen/motion";
+import {Tube, roundEnds} from "vidgen/sculpt";
+const shoulder = [0, 0, 0], hand = track([[0, [0.85, 0.1, 0]], [0.5, [0.4, 0.55, 0.2]], [1, [0.2, 0.2, 0.1]]]);
+const between = (a, b, u) => a.map((v, i) => v + (b[i] - v) * u);
+const round = roundEnds(1);                                // the shape of the ends; the arm narrows towards the hand
+let renderer, scene, camera, arm;
+export function load(ctx) {
+  renderer = new THREE.WebGLRenderer({canvas: ctx.canvas, antialias: true, alpha: true});
+  renderer.setSize(ctx.width, ctx.height, false);
+  scene = new THREE.Scene();
+  camera = new THREE.PerspectiveCamera(30, ctx.width / ctx.height, 0.1, 50);
+  camera.position.set(0.4, 0.2, 3);
+  arm = new Tube({thick: (u) => round(u) * (0.12 - 0.04 * u)});            // once, in load
+  const sun = new THREE.DirectionalLight(0xffffff, 2);
+  sun.position.set(2, 3, 4);
+  scene.add(new THREE.Mesh(arm.geometry, new THREE.MeshStandardMaterial({color: "#999"})), sun, new THREE.HemisphereLight(0xffffff, 0x666666, 1.5));
+}
+export function frame(t) {
+  const {mid, end} = joint(shoulder, hand(t), 0.5, 0.45, [0, -1, 0]);      // the elbow points down
+  arm.bend([shoulder, between(mid, shoulder, 0.25), between(mid, end, 0.25), end]);
+  renderer.render(scene, camera);
+}
+```
+
+- **A round elbow**: give a point on each side of `mid` instead of `mid` itself, which makes an edge when the arm folds. For
+  straight bones and a shorter bend use six points: also one halfway along each bone, and the near ones at 0.2. Where the
+  curve is tighter than the roll is thick, its inner side folds into itself: move the near points away from `mid`.
+- **`thick(u)`** is the radius at 0 to 1 of the length. `roundEnds(radius, share)` closes both ends over `share` of the length
+  (0.12; a half ball when that is `radius` long); an end that is not 0 stays open. `bend(points, {fat: 1.2})` thickens the whole roll.
+- **`up`**: `bend(points, {up: [0, 0, 1]})` is where angle 0 of `color(u, angle)`, `attributes` and `uv` lies at the first point.
+  Only a pattern shows it; choose a direction in which the roll never sets out, or the pattern spins round it.
+- **The material of a `sculpt` body** that reads `shade` draws a tube black: give it `attributes: {shade: () => 1}`.
 
 **Finishing three.js scenes: `vidgen/three-finish`.** A look like a film's — depth of field, motion
 blur, bloom on the highlights, a tone curve, a colour grade, vignette, grain, smoothed edges —

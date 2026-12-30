@@ -19,7 +19,7 @@ MODULE = DATA / "web" / "modules" / "sculpt.js"
 
 HELPERS = """
 import * as THREE from "three";
-import {ball, rod, block, ring, join, cut, both, mirror, place, sculpt} from "vidgen/sculpt";
+import {ball, rod, block, ring, join, cut, both, mirror, place, sculpt, Tube, roundEnds} from "vidgen/sculpt";
 const out = [], box = [[-1.3, -1.3, -1.3], [1.3, 1.3, 1.3]];
 const err = (f) => { try { f(); return null; } catch (e) { return e.message; } };
 const data = (g) => Object.fromEntries([["index", g.index.array], ...Object.entries(g.attributes).map(([k, a]) => [k, a.array])]);
@@ -205,6 +205,131 @@ out.push(err(() => sculpt(s, {box, cell: Number(/cell: ([0-9.]+)/.exec(out[3])[1
     for message, part in zip(messages, parts, strict=False):
         assert message is not None and message.startswith("vidgen/sculpt: ") and part in message, (part, message)
     assert len(messages) == len(parts) + 1 and messages[-1] is None     # the cell the message names is accepted
+
+
+#: Helpers for a tube: ``vertices`` as [ring, side, distance to the ring's middle, normal . outward], ``welded``: `look` with
+#: the seam and the round ends joined by place, without triangles that have no area.
+TUBE = """
+const at = (a, k) => [a.getX(k), a.getY(k), a.getZ(k)], less = (a, b) => a.map((v, q) => v - b[q]), dot = (a, b) => a.reduce((s, v, q) => s + v * b[q], 0), len = (a) => Math.sqrt(dot(a, a));
+const middles = (g, rings, sides) => Array.from({length: rings + 1}, (_, i) => [0, 1, 2].map((q) => { let s = 0; for (let j = 0; j < sides; j++) s += at(g.attributes.position, i * (sides + 1) + j)[q]; return s / sides; }));
+const vertices = (g, rings, sides) => { const m = middles(g, rings, sides), all = []; for (let i = 0; i <= rings; i++) for (let j = 0; j <= sides; j++) { const k = i * (sides + 1) + j, d = less(at(g.attributes.position, k), m[i]); all.push([i, j, len(d), dot(d, at(g.attributes.normal, k)) / len(d)]); } return all; };
+const range = (a) => [Math.min(...a), Math.max(...a)];
+const finite = (g) => ["position", "normal"].every((n) => g.attributes[n].array.every(Number.isFinite)) && range(Array.from({length: g.attributes.normal.count}, (_, k) => len(at(g.attributes.normal, k)))).every((l) => Math.abs(l - 1) < 1e-5);
+function welded(g) {
+  const names = new Map(), id = Array.from({length: g.attributes.position.count}, (_, k) => { const key = at(g.attributes.position, k).join(); if (!names.has(key)) names.set(key, k); return names.get(key); });
+  const w = new THREE.BufferGeometry(), I = [...g.index.array].map((k) => id[k]), kept = [];
+  for (let i = 0; i < I.length; i += 3) { const t = I.slice(i, i + 3); if (new Set(t).size === 3) kept.push(...t); }
+  for (const n of ["position", "normal"]) w.setAttribute(n, g.attributes[n]);
+  w.setIndex(kept); return look(w);
+}
+const arm = [[0, 0, 0], [0.6, -0.1, 0], [1, -0.2, 0.1], [1.1, 0.2, 0.3], [1.2, 0.9, 0.5]];
+"""
+
+
+def test_a_straight_tube_is_a_cylinder_and_a_narrowing_one_a_cone(tmp_path: Path) -> None:
+    [distances, outward, ends, cone, fat, painted, index] = _run_in_node(tmp_path, TUBE + """
+const tube = new Tube({thick: () => 0.2, rings: 8, sides: 12}), g = tube.geometry;
+const v = vertices(tube.bend([[0, 0, 0], [0, 3, 0]]).geometry, 8, 12);
+out.push(range(v.map((a) => a[2])), Math.min(...v.map((a) => a[3])), [...middles(g, 8, 12).map((m) => m[1]), ...at(g.attributes.position, 0)]);
+const c = new Tube({thick: (u) => 0.5 - 0.3 * u, rings: 4}).bend([[0, 0, 0], [2, 0, 0]]).geometry;
+out.push(range([...c.attributes.normal.array].filter((_, k) => k % 3 === 0)));
+out.push(range(vertices(tube.bend([[0, 0, 0], [0, 3, 0]], {fat: 1.5}).geometry, 8, 12).map((a) => a[2])));
+const p = new Tube({thick: () => 1, rings: 2, sides: 4, color: (u, a) => [u, a, 0.5], attributes: {shade: (u, a) => u + a}}).geometry.attributes;
+out.push([...at(p.color, 6), p.shade.getX(6), p.uv.getX(6), p.uv.getY(6), p.uv.getY(4)]);
+out.push([g.index.array.constructor.name, new Tube({thick: () => 1, rings: 4000}).geometry.index.array.constructor.name]);
+""")
+    assert distances == pytest.approx([0.2, 0.2], abs=1e-6) and outward > 0.99999
+    assert ends == pytest.approx([3 * i / 8 for i in range(9)] + [0, 0, 0.2], abs=1e-6)      # angle 0 lies towards `up`
+    assert cone == pytest.approx([math.sin(math.atan(0.15))] * 2, abs=1e-5)                  # the normals lean with the cone
+    assert fat == pytest.approx([0.3, 0.3], abs=1e-6)
+    assert painted == pytest.approx([0.5, math.pi / 2, 0.5, 0.5 + math.pi / 2, 0.5, 0.25, 1], abs=1e-6)
+    assert index == ["Uint16Array", "Uint32Array"]
+
+
+def test_a_bent_tube_keeps_its_radius_and_does_not_twist(tmp_path: Path) -> None:
+    [way, thick, steps, planar, turn, passes] = _run_in_node(tmp_path, TUBE + """
+const half = Array.from({length: 9}, (_, i) => [Math.cos(Math.PI * i / 8), Math.sin(Math.PI * i / 8), 0]), tube = new Tube({thick: () => 0.2, rings: 24, sides: 12}), g = tube.bend(half).geometry;
+const m = middles(g, 24, 12), apart = (list) => list.slice(1).map((p, i) => len(less(p, list[i])));
+out.push(range(m.map(len)), range(vertices(g, 24, 12).map((a) => a[2])), range(apart(m)));
+out.push(Math.max(...m.map((_, i) => Math.abs(at(g.attributes.position, 13 * i)[2] - 0.2))));    // the line at angle 0 stays on the side of up
+// a way in space, with a turn sharper than a right angle: from ring to ring no normal turns more than the way does
+const bends = [arm, [[0, 0, 0], [0, 1, 0], [0.05, 0, 0.1], [1, 0, 1]]].map((points) => {
+  const b = new Tube({thick: () => 0.05, rings: 200, sides: 8}).bend(points, {up: [0.2, 0.3, 1]}).geometry, c = middles(b, 200, 8), ways = c.slice(1).map((p, i) => new THREE.Vector3(...less(p, c[i])).normalize());
+  let worst = 0; for (let i = 1; i < 199; i++) worst = Math.max(worst, len(less(at(b.attributes.normal, 9 * i), at(b.attributes.normal, 9 * (i + 1)))) - ways[i].angleTo(ways[i - 1]) - ways[i].angleTo(ways[Math.min(199, i + 1)]));
+  return worst;
+});
+out.push(bends);
+out.push(arm.map((p) => Math.min(...middles(new Tube({thick: () => 0.05, rings: 400, sides: 8}).bend(arm).geometry, 400, 8).map((c) => len(less(c, p))))));
+""")
+    assert way == pytest.approx([1, 1], abs=0.004) and thick == pytest.approx([0.2, 0.2], abs=1e-6)
+    assert steps == pytest.approx([math.pi / 24] * 2, rel=0.03)
+    assert planar < 1e-6
+    assert max(turn) < 0.01
+    assert max(passes) < 0.004                                         # the curve goes through every point
+
+
+def test_a_bend_depends_only_on_its_own_points_and_moves_the_same_arrays(tmp_path: Path) -> None:
+    [again, differs, reused, held, moved] = _run_in_node(tmp_path, TUBE + """
+const tube = new Tube({thick: roundEnds(0.2)}), g = tube.geometry, arrays = () => ["position", "normal"].map((n) => g.attributes[n].array), kept = [g.index, ...arrays()];
+const copy = (points, more) => { tube.bend(points, more); return arrays().map((a) => a.slice()); }, equal = (a, b) => a.every((x, i) => x.every((v, k) => v === b[i][k]));
+const a = copy(arm), version = g.attributes.position.version, b = copy([[5, 1, 0], [5, 1, 9]], {up: [0, 1, 0], fat: 2}), c = copy(arm);
+out.push(equal(a, c), equal(a, b), kept.every((x, i) => x === [g.index, ...arrays()][i]) && g.attributes.position.version > version);
+const inside = (points, fat = 1) => { tube.bend(points, {fat}); const s = g.boundingSphere; return Array.from({length: g.attributes.position.count}, (_, k) => len(less(at(g.attributes.position, k), s.center.toArray()))).every((d) => d <= s.radius + 1e-6) && s.radius < 1.5 * new THREE.BufferGeometry().copy(g).boundingSphere.radius; };
+out.push([inside(arm), inside([[90, 0, 0], [91, 0, 0], [92, 1, 0]], 3)]);
+g.computeBoundingBox(); tube.bend([[50, 0, 0], [51, 0, 0]]);
+out.push(new THREE.Box3().setFromObject(new THREE.Mesh(g)).min.x);
+""")
+    assert again and not differs and reused
+    assert held == [True, True] and moved == pytest.approx(50, abs=0.01)
+
+
+def test_round_ends_are_closed_and_every_face_looks_outward(tmp_path: Path) -> None:
+    [closed, open_, tips, profile, first] = _run_in_node(tmp_path, TUBE + """
+const straight = [[0, 0, 0], [0, 0, 2]], tube = new Tube({thick: roundEnds(0.24), rings: 48, sides: 24}), g = tube.bend(straight).geometry;
+out.push([welded(g), welded(tube.bend(arm, {fat: 0.4}).geometry)], welded(new Tube({thick: () => 0.1}).bend(arm).geometry).open);
+tube.bend(straight); out.push([g.attributes.normal.getZ(0), g.attributes.normal.getZ(g.attributes.normal.count - 1)]);
+out.push([0, 0.06, 0.12, 0.5, 0.94, 1].map(roundEnds(1)));
+out.push(len(less(at(g.attributes.position, 25), [0, 0, 0])));
+""")
+    for seen in closed:
+        assert seen["open"] == seen["turned"] == 0
+    assert closed[0]["volume"] == pytest.approx(math.pi * 0.24 ** 2 * (1.52 + 4 / 3 * 0.24), rel=0.03)     # two half balls and a cylinder
+    assert open_ == 32                                                 # the 16 edges of each open end
+    assert tips[0] < -0.99 and tips[1] > 0.99
+    assert profile == pytest.approx([0, math.sqrt(0.75), 1, 1, math.sqrt(0.75), 0])
+    assert first < 0.1                                                 # rings gather in a round end
+
+
+def test_awkward_points_give_numbers_and_no_jump(tmp_path: Path) -> None:
+    [numbers, corner, along] = _run_in_node(tmp_path, TUBE + """
+const a = [0, 0, 0], b = [1, 0, 0], c = [1, 2, 0], near = [1, 1e-9, 0], tube = new Tube({thick: roundEnds(0.1)}), g = tube.geometry, lay = (...args) => { tube.bend(...args); return g.attributes.position.array.slice(); };
+const lists = {start: [a, a, b, c], middle: [a, b, b, c], end: [a, b, c, c], three: [a, b, b, b, c], two: [a, a], all: [a, a, a], back: [a, b, a], straight: [a, b, [2, 0, 0]], tiny: [a, [1e-9, 0, 0]], near: [a, b, near, c]};
+out.push(Object.entries(lists).filter(([, points]) => [[0, 0, 1], [1, 0, 0], [-3, 0, 0]].some((up) => { tube.bend(points, {up}); return !finite(g) || !Number.isFinite(g.boundingSphere.radius); })).map(([name]) => name));
+const apart = (p, q) => Math.max(...p.map((v, i) => Math.abs(v - q[i])));
+out.push(apart(lay(lists.middle), lay(lists.near)));
+// up along the first stretch: the same start for every bend that has it so
+out.push(range(vertices(tube.bend([a, b], {up: b}).geometry, 32, 16).filter(([i]) => i > 9 && i < 23).map((v) => v[2])));
+""")
+    assert numbers == []
+    assert corner < 0.01                                               # two points that meet: the picture does not jump
+    assert along == pytest.approx([0.1, 0.1], abs=1e-6)
+
+
+def test_tube_errors_say_what_to_change(tmp_path: Path) -> None:
+    messages = _run_in_node(tmp_path, """
+const thick = () => 0.1, tube = new Tube({thick}), line = [[0, 0, 0], [1, 0, 0]];
+for (const f of [
+  () => new Tube({thick: 0.1}), () => new Tube(), () => new Tube({thick, sides: 2}), () => new Tube({thick, rings: 1.5}), () => new Tube({thick: (u) => 0.5 - u}), () => new Tube({thick: () => NaN}),
+  () => new Tube({thick, color: "#fff"}), () => new Tube({thick, color: () => 1}), () => new Tube({thick, attributes: {uv: () => 1}}), () => new Tube({thick, attributes: {hair: () => "a"}}),
+  () => tube.bend([[0, 0, 0]]), () => tube.bend([[0, 0, 0], [1, NaN, 0]]), () => tube.bend([[0, 0], [1, 0]]), () => tube.bend(line, {up: [0, 0, 0]}), () => tube.bend(line, {up: 1}), () => tube.bend(line, {fat: -1}),
+  () => roundEnds(0), () => roundEnds(1, 0.6),
+]) out.push(err(f));
+""")
+    parts = ["Tube: thick must be a function", "Tube: thick must be a function", "sides one from 3", "rings must be a whole number", "it must be a radius, 0 or more", "thick(0) gives NaN",
+             "Tube: color must be a function (u, angle)", "Tube: color must return [r, g, b]", "the name uv is taken", "hair must return a number",
+             "two or more [x, y, z]", "two or more [x, y, z]", "two or more [x, y, z]", "up must point somewhere", "up must be [x, y, z]", "fat must be a number", "roundEnds: radius", "at most 0.5"]
+    for message, part in zip(messages, parts, strict=True):
+        assert message is not None and message.startswith("vidgen/sculpt: ") and part in message, (part, message)
 
 
 @pytest.mark.slow
