@@ -38,6 +38,7 @@ from vidgen.composer import (
     _voicing,
     compose_piece,
     fit_range,
+    instrument_range,
     mood_key,
     parse_chord,
     resolve_voices,
@@ -429,7 +430,8 @@ def _swell_note(piece: Piece, part: Part, role: str, beat: float, length: float)
     voice = next(v for v in piece.voices if v.role == role)
     chord = piece.chord_at(beat)
     struck = {n.pitch for n in part.notes if abs(n.start - beat) < 1e-9}
-    pitches = [p for p in _pitches(chord.pitch_classes, max(voice.instrument.low, 60), min(voice.instrument.high, 84)) if p not in struck]
+    low, high = instrument_range(voice.instrument)
+    pitches = [p for p in _pitches(chord.pitch_classes, max(low, 60), min(high, 84)) if p not in struck]
     if not pitches:
         return None
     return Note(beat, length, min(pitches, key=lambda p: (abs(p - 74), p)), SWELL_VELOCITY)
@@ -484,7 +486,7 @@ def fit_music(sections: Sequence[FitSection], reveals: Sequence[float] = (), pau
             notes = _swelled(part.notes, local)
             if voice.role == holder:
                 notes += [n for n in (_swell_note(piece, part, voice.role, b, min(SWELL_NOTE_BEATS, span - b)) for b in local) if n is not None]
-            key = (voice.role, part.program, part.drums, part.volume, part.pan, part.reverb)
+            key = (voice.role, part.instrument, part.settings, part.volume, part.pan, part.reverb)
             if key not in parts:
                 taken = sum(1 for name, _ in parts.values() if name.split()[0] == voice.role)
                 parts[key] = (voice.role if not taken else f"{voice.role} {taken + 1}", [])
@@ -492,12 +494,12 @@ def fit_music(sections: Sequence[FitSection], reveals: Sequence[float] = (), pau
         offset += span
     assert first_piece is not None
     score_parts = tuple(
-        Part(name, tuple(sorted(_cut(notes, windows), key=lambda n: (n.start, n.pitch))), program=key[1], drums=key[2], volume=key[3], pan=key[4], reverb=key[5])
+        Part(name, tuple(sorted(_cut(notes, windows), key=lambda n: (n.start, n.pitch))), *key[1:])
         for key, (name, notes) in parts.items()
     )
     score = Score(
         tempo=tempo_map.changes[0][1], parts=score_parts, time_signature=(sections[0].meter, 4), key=first_piece.key.name,
-        sections=_score_sections(sections, block_keys), length=float(total), balance=True,
+        sections=_score_sections(sections, block_keys), length=float(total),
     )
     return FittedMusic(score, tuple(sections), tempo_map, tuple(swells), tuple(windows))
 
@@ -626,8 +628,7 @@ def sting_score(kind: str, settings: Settings) -> Score:
 
     def add(role: str, notes: list[Note]) -> None:
         if role in voices and notes:
-            v = voices[role]
-            parts.append(Part(role, tuple(notes), program=v.instrument.program, drums=v.instrument.drums, volume=v.volume, pan=v.pan, reverb=v.reverb))
+            parts.append(voices[role].part(notes, mood))
 
     def tonic_near(low: int, high: int, aim: float) -> int:
         """The tonic in ``low``-``high`` nearest ``aim`` (``low`` without one)."""
@@ -650,9 +651,9 @@ def sting_score(kind: str, settings: Settings) -> Score:
             add("drums", [Note(0.5, 0.25, 36, 96), Note(0.5, 0.25, 49, 92)])
     elif kind == "comic":
         drums = voices.get("drums")
-        kit = drums.instrument if drums is not None else INSTRUMENTS["drums"]
+        kit = drums.instrument if drums is not None else INSTRUMENTS["kit"]
         hits = (Note(0.0, 0.25, 48, 100), Note(0.5, 0.25, 45, 108), Note(1.0, 0.25, 36, 100), Note(1.0, 0.25, 49, 104))
-        parts.append(Part("drums", hits, program=kit.program, drums=True, volume=drums.volume if drums else 0.0, reverb=0.15))
+        parts.append(Part("drums", hits, kit.name, volume=drums.volume if drums else 0.0, reverb=0.15))
         add("bass", [Note(1.0, 0.45, bass_root, 100)])
         add("chords", [Note(1.0, 0.35, p, 92) for p in chord])
     elif kind == "sad":
@@ -663,7 +664,7 @@ def sting_score(kind: str, settings: Settings) -> Score:
         raise VidgenError(f"sting: unknown kind {kind!r} (reveal, comic, sad)")
     if not parts:
         raise VidgenError(f"sting: mood '{settings.mood}' with these instruments has no part to play a {kind} sting")
-    return Score(tempo=settings.nominal_tempo, parts=tuple(parts), time_signature=(mood.meter, 4), key=key.name, balance=True)
+    return Score(tempo=settings.nominal_tempo, parts=tuple(parts), time_signature=(mood.meter, 4), key=key.name)
 
 
 def _cue_of_scene(project: Project, index: int) -> MusicCue | None:
@@ -680,14 +681,13 @@ def _cue_of_scene(project: Project, index: int) -> MusicCue | None:
 def composed_stings(project: Project, timings: Mapping[str, Any], events: Sequence[SfxEvent], library: SoundLibrary) -> dict[int, np.ndarray]:
     """The audio of each built-in music sting among ``events`` (video times; combined
     ``timings``) that plays under composed music, by its index: :func:`sting_score` in the
-    settings of its scene, rendered with the project's SoundFont (cached in ``build/music``),
+    settings of its scene, rendered (cached in ``build/music``),
     its reverb tail cut to :data:`STING_TAIL`, at the loudness of the built-in sting it
-    replaces. Empty without composed music or the ``music`` extra; a project's own sting file is
+    replaces. Empty without composed music; a project's own sting file is
     kept."""
     import numpy as np
 
-    from vidgen import loudness, soundfont, synth
-    from vidgen.music import fallback_bed
+    from vidgen import loudness, synth
     from vidgen.sfx import RATE, stereo, synthesize
 
     scenes = timings["scenes"]
@@ -701,7 +701,7 @@ def composed_stings(project: Project, timings: Mapping[str, Any], events: Sequen
             continue
         index = max((i for i, s in enumerate(scenes) if s["start"] <= event.time + 1e-9), default=0)
         cue = _cue_of_scene(project, index)
-        if cue is None or cue.compose is None or fallback_bed(cue) is not None:
+        if cue is None or cue.compose is None:
             continue
         settings = cue_settings(cue.compose)
         if is_fitted(cue):
@@ -709,7 +709,7 @@ def composed_stings(project: Project, timings: Mapping[str, Any], events: Sequen
         tag = (kind, repr(settings))
         if tag not in made:
             score = sting_score(kind, settings)
-            audio = synth.render_score(score, soundfont.resolve(project.config.soundfont, project.root), project.build_dir / "music")
+            audio = synth.render_score(score, project.build_dir / "music")
             keep = min(len(audio), round((score.length_seconds + STING_TAIL) * RATE))
             audio = np.array(audio[:keep], dtype=np.float32)
             fade = round(STING_TAIL / 2 * RATE)

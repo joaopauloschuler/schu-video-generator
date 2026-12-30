@@ -29,6 +29,7 @@ if TYPE_CHECKING:
     from vidgen.dub_track import DubTrackResult
     from vidgen.export import ExportResult
     from vidgen.film_at import FilmLook
+    from vidgen.font_fetch import FontFetch
     from vidgen.gallery import GalleryResult
     from vidgen.guide import GuideTopic
     from vidgen.icons import IconInfo
@@ -388,6 +389,21 @@ def init_document(target: Path, example: str, warnings: Iterable[Mapping[str, An
     return envelope("init", True, warnings, project=_path(target), config_file=_path(target / "video.yaml"), example=example)
 
 
+def font_document(root: Path, fetched: FontFetch, warnings: Iterable[Mapping[str, Any]] = ()) -> dict[str, Any]:
+    """The ``vidgen font fetch --json`` document: the family, its licence and each file in ``fonts/``."""
+    return envelope(
+        "font", True, warnings,
+        project=_path(root), family=fetched.family, licence=fetched.licence.name, source=fetched.source, changed=fetched.is_changed,
+        files=[
+            {
+                "path": _path(file.path), "state": file.state, "kind": "font" if file.font else "licence",
+                "weight": list(file.font.weight) if file.font else None, "italic": file.font.italic if file.font else None,
+            }
+            for file in fetched.files
+        ],
+    )
+
+
 def tts_document(
     project: Project, plan: TTSPlan, dry_run: bool, force: bool, elapsed: float, warnings: Iterable[Mapping[str, Any]] = ()
 ) -> dict[str, Any]:
@@ -562,6 +578,13 @@ def script_document(project: Project, script: NarrationScript, output: Path | No
             for scene in script.scenes if scene.beats
         ],
     )
+
+
+def timings_document(project: Project, timings: Mapping[str, Any], preview: bool, output: Path | None) -> dict[str, Any]:
+    """The ``vidgen timings --json`` document: the film's timings (:func:`vidgen.film_timings.film_timings`); ``output``
+    is the file they were written to, if any."""
+    return envelope("timings", True, project=_path(project.root), variant=project.variant, preview=preview,
+                    file=None if output is None else _path(output), **timings)
 
 
 def script_apply_document(project: Project, page: Path, comparison: PageComparison, applied: AppliedTexts) -> dict[str, Any]:
@@ -929,10 +952,7 @@ def list_music_document(
 ) -> dict[str, Any]:
     """The ``vidgen list-music --json`` document: the music level, the default ducking, every bed
     and project file (``vidgen.music.music_entries``), the previews folder, and composed music's
-    moods and instruments (``vidgen.composer.mood_entries`` / ``instrument_entries``) with the
-    symusic state."""
-    from vidgen import synth
-
+    moods and instruments (``vidgen.composer.mood_entries`` / ``instrument_entries``)."""
     from vidgen import music
     from vidgen.config import DuckConfig
 
@@ -950,14 +970,14 @@ def list_music_document(
         previews=None if previews is None else _path(previews),
         moods=[dict(m) for m in moods],
         instruments=[dict(i) for i in instruments],
-        symusic=synth.symusic_status(),
     )
 
 
 def music_preview_document(
-    piece: Any, wav: Path, mid: Path, seconds: float, lufs: float, true_peak: float, warnings: Iterable[Mapping[str, Any]] = ()
+    piece: Any, wav: Path, mid: Path, seconds: float, lufs: float, true_peak: float, score: Path | None = None,
+    warnings: Iterable[Mapping[str, Any]] = (),
 ) -> dict[str, Any]:
-    """The ``vidgen music preview --json`` document: the files written and what the piece is
+    """The ``vidgen music preview --json`` document: the files written (``score``: the score file, if one was asked for) and what the piece is
     (``piece`` a ``vidgen.composer.Piece``; ``seconds`` the WAV's length with its tail)."""
     import math
 
@@ -968,6 +988,7 @@ def music_preview_document(
         action="preview",
         wav=_path(wav),
         midi=_path(mid),
+        score=_path(score) if score is not None else None,
         mood=piece.mood.name,
         family=piece.mood.family,
         seed=piece.seed,

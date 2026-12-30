@@ -213,7 +213,7 @@ def words_at(project: Project, timings: Mapping[str, Any], beat: Mapping[str, An
         spoken = project.spoken(spec)
         end = max(end, beat["start"] + project.interrupted_lines().get(beat["id"], 0.0))
         if beat["source"] == "audio":
-            audio_dir = project.audio_dir
+            audio_dir = project.narration_mp3(beat["id"]).parent
             if stored_word_times(audio_dir, beat["id"], spoken.spoken, units=True) is not None:
                 source = "audio"
     spans = word_spans(text, units=True)

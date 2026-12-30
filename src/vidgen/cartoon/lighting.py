@@ -20,6 +20,7 @@ from typing import Any, Protocol, TypeVar
 
 import numpy as np
 
+from vidgen.easing import smoothstep
 from vidgen.lint.color import hex_rgb
 from vidgen.particles import particle_count, particle_seeds
 
@@ -230,7 +231,7 @@ def _unsmooth(value: float) -> float:
     low, high = 0.0, 1.0
     for _ in range(40):
         mid = (low + high) / 2
-        if _smooth(mid) < value:
+        if smoothstep(mid) < value:
             low = mid
         else:
             high = mid
@@ -382,11 +383,6 @@ class Fading(Protocol[T_co]):
     def value(self) -> T_co: ...
 
 
-def _smooth(share: float) -> float:
-    s = min(max(share, 0.0), 1.0)
-    return s * s * (3.0 - 2.0 * s)
-
-
 def fade_at(base: T, changes: Sequence[Fading[T]], now: float, blend: Callable[[T, T, float], T]) -> T:
     """A faded setting at scene time ``now``: ``base``, then each change from its ``start`` on (in
     start order; a change that starts during another fades from where that one is then), eased
@@ -397,7 +393,7 @@ def fade_at(base: T, changes: Sequence[Fading[T]], now: float, blend: Callable[[
         if now < change.start:
             break
         start = fade_at(base, ordered[:k], change.start, blend)
-        share = 1.0 if change.seconds <= 0 else _smooth((now - change.start) / change.seconds)
+        share = 1.0 if change.seconds <= 0 else smoothstep((now - change.start) / change.seconds)
         value = blend(start, change.value, share)
     return value
 

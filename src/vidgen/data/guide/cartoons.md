@@ -6,6 +6,7 @@ mistake and its fix, a story with a turn, a gentle explainer for beginners or ch
 sketch also works as the hook of an explainer, before the charts. Not for numbers, code or
 formulas: those have their own scene types, and a character pointing at a chart is slower than
 the chart. Keep it small: 2–3 characters, one set per scene, 30–90 s.
+Use `stage` for ready-made characters and sets, `web` for a figure drawn your own way (`vidgen guide web`).
 
 **Original characters only.** Build them with the generator (`look:`) or from your own SVG
 (`look: {svg: ...}`, `docs/CONFIG.md` "Characters"). Never imitate a known character, mascot,

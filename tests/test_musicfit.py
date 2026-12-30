@@ -1,12 +1,11 @@
 """Composed music that follows the video (Step 148): the section plan from the timings (bar lines
 at scene changes, tempo limits, holds, short scenes), per-scene moods, swells, pauses, the
 closing cadence, the config, the mix and the stings played by the music's instruments. No
-rendering, except one real render skipped without symusic 0.5.9 and a SoundFont."""
+rendering, except one real render."""
 
 from __future__ import annotations
 
 import math
-import os
 from pathlib import Path
 from typing import Any
 
@@ -14,16 +13,15 @@ import numpy as np
 import pytest
 import yaml
 from pydantic import ValidationError
+from test_score import read_midi
 
 from vidgen import composer, loudness, mix, music, musicfit, sfx, synth
 from vidgen.config import VideoConfig
 from vidgen.musicfit import TEMPO_LIMIT, Pause, Settings, Slot, fit_music, plan_sections
 from vidgen.project import Project
-from vidgen.score import Score
+from vidgen.score import TICKS_PER_BEAT, Score, midi_bytes
 from vidgen.sfx import RATE, SfxEvent
-from vidgen.soundfont import default_path
 
-HAS_SYMUSIC = synth.symusic_version() == synth.SYMUSIC_VERSION
 CURIOUS, TENSE, SLEEPY = Settings("curious"), Settings("tense"), Settings("sleepy")
 
 
@@ -123,7 +121,7 @@ def test_a_scenes_mood_starts_at_its_first_bar() -> None:
     tense = [p for p in score.parts if p.name.endswith(" 2")]
     assert tense and all(starts[1] <= n.start < starts[2] for p in tense for n in p.notes)
     clarinet = next(p for p in score.parts if p.name == "melody 2")
-    assert clarinet.program == composer.INSTRUMENTS["clarinet"].program and min(n.start for n in clarinet.notes) == starts[1]
+    assert clarinet.instrument == "clarinet" and min(n.start for n in clarinet.notes) == starts[1]
     flute = next(p for p in score.parts if p.name == "melody")
     assert not [n for n in flute.notes if starts[1] <= n.start < starts[2]]  # the curious parts rest, then return
     assert [n for n in flute.notes if n.start >= starts[2]]
@@ -138,13 +136,9 @@ def test_each_moods_key_and_time_signature_reach_the_midi_export() -> None:
     starts = _section_beats(sections)
     marked = [(s.start, s.key, s.time_signature) for s in score.sections if s.key is not None]
     assert marked == [(starts[0], "F major", (4, 4)), (starts[1], "F major", (3, 4)), (starts[2], "D minor", (4, 4))]
-    if not HAS_SYMUSIC:
-        return
-    from vidgen.score import TICKS_PER_BEAT, to_symusic
-
-    midi = to_symusic(score)
-    assert [(t.time, t.numerator) for t in midi.time_signatures] == [(0, 4), (starts[1] * TICKS_PER_BEAT, 3), (starts[2] * TICKS_PER_BEAT, 4)]
-    assert [(k.time, k.key, k.tonality) for k in midi.key_signatures] == [(0, -1, 0), (starts[2] * TICKS_PER_BEAT, -1, 1)]
+    _, (conductor, *_) = read_midi(midi_bytes(score))
+    assert [(tick, data[0]) for tick, kind, data in conductor if kind == 0x58] == [(0, 4), (starts[1] * TICKS_PER_BEAT, 3), (starts[2] * TICKS_PER_BEAT, 4)]
+    assert [(tick, *data) for tick, kind, data in conductor if kind == 0x59] == [(0, 255, 0), (starts[2] * TICKS_PER_BEAT, 255, 1)]   # a flat each
 
 
 def test_swells_on_reveals() -> None:
@@ -301,7 +295,7 @@ def test_music_settings_do_not_make_scene_renders_stale(tmp_path: Path) -> None:
 
 
 def _fake_render(calls: list[Score]) -> Any:
-    def render(score: Score, soundfont: Path, cache_dir: Path | None = None) -> np.ndarray:
+    def render(score: Score, cache_dir: Path | None = None) -> np.ndarray:
         calls.append(score)
         n = round((score.length_seconds + synth.TAIL_SECONDS) * RATE)
         t = np.arange(n) / RATE
@@ -314,9 +308,7 @@ def _fake_render(calls: list[Score]) -> Any:
 @pytest.mark.slow
 def test_the_mix_plays_the_fitted_piece_once(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     calls: list[Score] = []
-    monkeypatch.setattr(synth, "symusic_version", lambda: synth.SYMUSIC_VERSION)
     monkeypatch.setattr(synth, "render_score", _fake_render(calls))
-    monkeypatch.setattr("vidgen.soundfont.resolve", lambda setting, root, download=True: Path("bank.sf2"))
     project = _load(tmp_path, _video(music={"compose": "curious", "duck": False}))
     placement = mix.plan_music(project, _timings(), round(TOTAL * RATE))[0]
     assert not placement.source.loop
@@ -334,9 +326,7 @@ def test_the_mix_plays_the_fitted_piece_once(tmp_path: Path, monkeypatch: pytest
 @pytest.mark.slow
 def test_stings_are_played_by_the_composed_musics_instruments(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     calls: list[Score] = []
-    monkeypatch.setattr(synth, "symusic_version", lambda: synth.SYMUSIC_VERSION)
     monkeypatch.setattr(synth, "render_score", _fake_render(calls))
-    monkeypatch.setattr("vidgen.soundfont.resolve", lambda setting, root, download=True: Path("bank.sf2"))
     project = _load(tmp_path, _video())
     events = [SfxEvent(11.4, "sting_reveal", duck=True), SfxEvent(18.0, "sting_comic", duck=True), SfxEvent(1.0, "pop")]
     library = sfx.SoundLibrary(project.root)
@@ -346,8 +336,6 @@ def test_stings_are_played_by_the_composed_musics_instruments(tmp_path: Path, mo
     target = loudness.integrated_loudness(sfx.stereo(sfx.synthesize("sting_reveal")))
     assert loudness.integrated_loudness(replaced[0]) == pytest.approx(target, abs=0.3)
     assert len(replaced[0]) <= round((calls[0].length_seconds + musicfit.STING_TAIL) * RATE)
-    monkeypatch.setattr(synth, "symusic_version", lambda: None)  # no extra: the generated stings
-    assert musicfit.composed_stings(project, _timings(), events, library) == {}
     beds = _load(tmp_path / "b", {**_video(), "music": "calm", "scenes": _video()["scenes"][:2]})
     assert musicfit.composed_stings(beds, _timings(), events, library) == {}
 
@@ -366,24 +354,17 @@ def test_sting_scores_are_in_the_musics_key(mood: str) -> None:
     drums = next(p for p in comic.parts if p.drums)
     assert [n.pitch for n in drums.notes] == [48, 45, 36, 49]
     voices = {v.role: v for v in composer.resolve_voices(composer.MOODS[mood])}
-    assert drums.program == (voices["drums"].instrument.program if "drums" in voices else 0)
+    assert drums.instrument == (voices["drums"].instrument.name if "drums" in voices else "kit")
 
 
 # ----- one real render -----------------------------------------------------------------------------
 
 
-def _test_soundfont() -> Path | None:
-    candidate = Path(os.environ.get("VIDGEN_TEST_SOUNDFONT") or default_path())
-    return candidate if candidate.is_file() else None
-
-
-@pytest.mark.skipif(not HAS_SYMUSIC or _test_soundfont() is None, reason="needs symusic 0.5.9 and a SoundFont (VIDGEN_TEST_SOUNDFONT or the downloaded default)")
+@pytest.mark.slow
 def test_real_render_of_a_fitted_piece(tmp_path: Path) -> None:
-    soundfont = _test_soundfont()
-    assert soundfont is not None
     sections = _sections([0.0, 4.7], 9.0, [CURIOUS, TENSE])
-    audio = synth.render_score(fit_music(sections, reveals=[2.0]).score, soundfont, tmp_path)
+    audio = synth.render_score(fit_music(sections, reveals=[2.0]).score, tmp_path)
     assert len(audio) == round((9.0 + synth.TAIL_SECONDS) * RATE)
     assert loudness.integrated_loudness(audio) == pytest.approx(music.MUSIC_LEVEL, abs=0.3)
-    sting = synth.render_score(musicfit.sting_score("reveal", TENSE), soundfont, tmp_path)
+    sting = synth.render_score(musicfit.sting_score("reveal", TENSE), tmp_path)
     assert math.isfinite(loudness.integrated_loudness(sting))

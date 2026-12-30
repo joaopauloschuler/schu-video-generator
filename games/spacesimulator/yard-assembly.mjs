@@ -1,7 +1,9 @@
 import { Euler, MathUtils, Quaternion, Vector3 } from '../../src/vidgen/data/three/three.core.js';
-import { PITCH, forward, rotated, stats, validateBlueprint } from './yard-blueprint.mjs';
+import { PITCH, forward, orient, rotated, stats, validateBlueprint } from './yard-blueprint.mjs';
 import { createFlight, pointVelocity, setLoads, worldDirection, worldPoint } from './yard-flight.mjs';
 import { vehicle } from './yard-engineering.mjs';
+import { retainWheels } from './yard-service.mjs';
+import { tripReactor } from './yard-thermal.mjs';
 import { bounds } from './yard-spatial.mjs';
 import { centre, joint, rotation } from './yard-docking.mjs';
 
@@ -70,16 +72,32 @@ export function separate(host, guest, remaining) {
 /** Preserve the service record on matching blocks, including resized or repositioned ones. */
 export function refit(f, bp) {
   if (bp.id !== f.blueprint.id) throw new Error('Open this vessel in the editor before refitting it.');
-  const fresh = createFlight(bp, { mode:f.mode, budget:f.budget });
+  const fresh = createFlight(bp, { mode:f.mode, environment:f.environment, budget:f.budget });
+  let retained = 0;
   for (const block of fresh.blueprint.parts) {
     const id = block.id;
-    if (part(f,id)?.type !== block.type) continue;
+    const previous = part(f,id);
+    if (previous?.type !== block.type) continue;
     fresh.health[id] = f.health[id];
+    const capacity = stats(block).wheelCapacityNms;
+    if (capacity) retained += f.health[id]*Math.min(capacity,stats(previous).wheelCapacityNms);
     if (id in fresh.fuelKg) fresh.fuelKg[id] = Math.min(fresh.fuelKg[id], f.fuelKg[id]);
+    if (fresh.thermalKWh && id in fresh.thermalKWh) {
+      fresh.thermalKWh[id] = Math.min(f.thermalKWh[id],stats(block).thermalKWh*f.health[id]);
+    }
   }
+  if (fresh.thermalKWh) f.thermalKWh = fresh.thermalKWh;
+  else delete f.thermalKWh;
+  if (fresh.altitudeGravity) f.altitudeGravity = true;
+  for (const key of ['sweep','sweepTarget','sun','field','bypassRecovery','thermalReactor','holdHeat']) {
+    if (key in fresh) f[key] ??= fresh[key];
+    else delete f[key];
+  }
+  retainWheels(f,vehicle(f.blueprint,f).report.wheelCapacityNms,retained);
   f.blueprint = fresh.blueprint;
   f.health = fresh.health;
   f.fuelKg = fresh.fuelKg;
+  tripReactor(f);
   f.batteryKWh = Math.min(f.batteryKWh, vehicle(f.blueprint,f).report.batteryKWh);
   f.readings = null;
 }
@@ -121,9 +139,25 @@ export function weld(host, guest) {
   const blueprint = validateBlueprint({ ...host.blueprint,
     parts:parts.map(p => p === socket || p === other ? swivel(p,parts) : p) });
   const a = dry(host), b = dry(f);
+  const incomingSpin = orient({rotation:degrees(turn)},f.wheelMomentumNms);
+  host.wheelMomentumNms = host.wheelMomentumNms.map((n,i) => n+incomingSpin[i]);
   Object.assign(host, { blueprint, health, fuelKg, readings:null,
     heat:(host.heat*a + f.heat*b)/(a+b), batteryKWh:host.batteryKWh + f.batteryKWh,
     budget:Math.min(Number.MAX_VALUE, host.budget + f.budget) });
+  for (const key of ['sweep','sweepTarget','sun','field','bypassRecovery']) if (key in f) host[key] ??= f[key];
+  if (f.thermalKWh) {
+    host.thermalKWh ??= {};
+    for (const [id,stored] of Object.entries(f.thermalKWh)) host.thermalKWh[ids.get(id)] = stored;
+    host.holdHeat ||= f.holdHeat;
+  }
+  // Joining two banks must never restart a shut-down reactor.
+  if (f.thermalReactor) {
+    const incoming = f.thermalReactor;
+    const bank = host.thermalReactor ??= { ...incoming };
+    bank.level = Math.min(bank.level,incoming.level);
+    if (bank.status==='running') bank.status = incoming.status;
+  }
+  tripReactor(host);
   return ids;
 }
 

@@ -27,7 +27,7 @@ BAR = Fraction(52, 30)
 
 def test_the_example_is_source_only_and_validates() -> None:
     files = sorted(p.relative_to(EXAMPLE).as_posix() for p in EXAMPLE.rglob("*") if p.is_file() and "__pycache__" not in p.parts)
-    assert files == [".gitignore", "README.md", "assets/music/parallel_space.yaml", "extensions/ps.js", "extensions/webcut.py", "video.yaml"]
+    assert files == [".gitignore", "README.md", "assets/music/parallel_space.yaml", "extensions/ps.js", "video.yaml"]
     ignored = (EXAMPLE / ".gitignore").read_text(encoding="utf-8").split()
     assert {"build/", "output/", "*.wav", "*.mp4"} <= set(ignored)
     project = Project.load(EXAMPLE)
@@ -35,7 +35,7 @@ def test_the_example_is_source_only_and_validates() -> None:
     assert not problems, problems
     with extensions.project_session(project):
         scenes = project.config.scenes
-        assert [s.type for s in scenes] == ["web_cut"] * 11
+        assert [(s.type, s.params["fade"]) for s in scenes] == [("web", False)] * 11
         start = Fraction(0)
         for scene, bar in zip(scenes, BAR_STARTS):
             assert abs(start - bar * BAR) < Fraction(1, 1000), scene.id      # every scene starts on a bar line

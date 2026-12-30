@@ -145,7 +145,7 @@ class Catalog:
 
 def default_cache_path() -> Path:
     """``openrouter/video_models.json`` in vidgen's cache folder."""
-    from vidgen.soundfont import cache_dir
+    from vidgen.fileio import cache_dir
 
     return cache_dir() / "openrouter" / "video_models.json"
 

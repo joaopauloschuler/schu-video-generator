@@ -12,14 +12,12 @@ from the sun; an aurora on the night side."""
 
 from __future__ import annotations
 
-import json
 import re
-import shutil
-import subprocess
 from pathlib import Path
 
 import numpy as np
 import pytest
+from conftest import run_in_node
 
 from vidgen.web import parts as P
 from vidgen.web.inputs import IMPORT_MAP
@@ -57,39 +55,21 @@ def test_the_parts_are_registered_with_their_costs() -> None:
     assert "Math.random" not in (P.PARTS_DIR / "space-phenomena.js").read_text(encoding="utf-8")
 
 
-def _run_in_node(tmp_path: Path, body: str) -> list:
-    """Import the module in Node as ``P`` (``three`` and vidgen's modules from the package) and print ``out`` as JSON."""
-    node = shutil.which("node")
-    if node is None:
-        pytest.skip("Node.js is not installed")
-    three = tmp_path / "node_modules" / "three"
-    three.mkdir(parents=True)
-    for name in ("three.module.js", "three.core.js"):
-        (three / name).symlink_to(DATA / "three" / name)
-    (three / "package.json").write_text(json.dumps({"name": "three", "type": "module", "exports": {".": "./three.module.js"}}), encoding="utf-8")
-    ours = tmp_path / "node_modules" / "vidgen"
-    ours.mkdir()
-    names = ("music-time", "baked", "space-scale", "space-sky", "space-sky-stars", "space-phenomena")
-    for name in names:
-        (ours / f"{name}.js").symlink_to(MODULES / f"{name}.js")
-    (ours / "package.json").write_text(json.dumps({"name": "vidgen", "type": "module", "exports": {f"./{n}": f"./{n}.js" for n in names}}), encoding="utf-8")
-    (tmp_path / "t.mjs").write_text(
-        "import * as THREE from 'three';\nimport * as P from 'vidgen/space-phenomena';\nconst out = [];\n"
-        "const err = (f) => { try { f(); return null; } catch (e) { return e.message; } };\n"
-        f"{body}\nconsole.log(JSON.stringify(out));\n", encoding="utf-8")
-    done = subprocess.run([node, "--preserve-symlinks", "t.mjs"], cwd=tmp_path, capture_output=True, text=True, timeout=120, check=False)
-    assert done.returncode == 0, done.stderr[-2000:]
-    return json.loads(done.stdout)
+#: The start of every script here.
+SETUP = """\
+import * as THREE from 'three';
+import * as P from 'vidgen/space-phenomena';
+"""
 
 
 def test_light_past_a_black_hole(tmp_path: Path) -> None:
-    got = _run_in_node(tmp_path, """
+    got = run_in_node(tmp_path, SETUP + """
 out.push(P.SHADOW, [200, 50, 10, 4, 3, 2.7, 2.61].map((b) => P.deflection(b)), P.deflection(P.SHADOW) === Infinity && P.deflection(1) === Infinity);
 out.push([3, 6, 12].map((r) => [P.discShift(r, 0), P.discShift(r, 3), P.discShift(r, -3)]), [1, 1.2, 1.36, 2, 4].map(P.discTemperature));
 out.push([P.lensRadius(10), P.lensRadius(38), P.lensRadius(200), P.lensRadius(1e6), P.lensRadius(38, 30)]);
 // a camera 30 radii out: far from the hole a ray is all but straight; nearer it comes from the far side; inside the shadow it is caught
 const th = (b) => Math.asin(b * Math.sqrt(1 - 1 / 30) / 30);
-out.push([20, 9, 4, 2.7, 2.5].map((b) => { const p = P.lightPath(30, b); return [p.beta, th(b)]; }));
+out.push([20, 9, 4, 2.7, 2.5].map((b) => { const p = P.lightPath(30, b); return [Number.isNaN(p.beta) ? 'caught' : p.beta, th(b)]; }));
 const t = P.lensTables(30, 20);
 out.push([t.betaMax, th(t.top), Array.from(t.first).filter((_, i) => i % 2 === 0), Array.from(t.first).filter((_, i) => i % 2 === 1), Array.from(t.second).filter((_, i) => i % 2 === 0), Array.from(t.second).filter((_, i) => i % 2 === 1)]);
 out.push([t.rows, t.columns, t.paths.length, t.paths[0], Math.max(...t.paths), Math.min(...t.paths)]);
@@ -109,7 +89,7 @@ out.push([0, 13, 18, 63].map((i) => Array.from(heat.slice(i * 4, i * 4 + 3))));
     assert lens[0] == 20 and 22 < lens[1] < 23.5 and lens[2] == 52 and lens[3] == 64 and lens[4] == 30
     (far, far_th), (mid, mid_th), (near, _), (grazing, _), (inside, _) = paths
     assert 0 < far < far_th and far_th - far < 0.13 and 0 < mid < mid_th           # outside the ring: the star stands nearer the hole than it looks
-    assert near < 0 and grazing < near and inside is None                          # inside it: light from the far side; in the shadow: none
+    assert near < 0 and grazing < near and inside == 'caught'                      # inside it: light from the far side; in the shadow: none (NaN)
     beta_max, top, first_b, first_gain, second_b, second_gain = tables
     assert abs(beta_max - top) < 1e-6                                              # at the lens's edge the bending is eased out: the sky joins
     assert all(a <= b + 1e-9 for a, b in zip(first_b, first_b[1:])) and all(a >= b - 1e-9 for a, b in zip(second_b, second_b[1:]))
@@ -123,7 +103,7 @@ out.push([0, 13, 18, 63].map((i) => Array.from(heat.slice(i * 4, i * 4 + 3))));
 
 
 def test_wormhole_paths_and_a_jump(tmp_path: Path) -> None:
-    got = _run_in_node(tmp_path, """
+    got = run_in_node(tmp_path, SETUP + """
 out.push([0, 3, -3, 5].map((l) => P.wormholeRadius(l, 3)), P.wormholeRadius(4, 0));
 // from 20 mouth radii out: straight in, through the mouth, past its rim, and far past it
 const at = (b, half = 0) => P.wormholePath(Math.sqrt(400 - 1) + half, Math.PI - Math.asin(b / 20), {half});
@@ -154,7 +134,7 @@ out.push(JSON.stringify(P.warpAt(0.37)) === JSON.stringify(P.warpAt(0.37)), P.wa
 
 
 def test_rocks_belts_and_comets(tmp_path: Path) -> None:
-    got = _run_in_node(tmp_path, """
+    got = run_in_node(tmp_path, SETUP + """
 const dirs = [[1, 0, 0], [0, 1, 0], [0, 0, 1], [-0.6, 0.64, 0.48]];
 const a = P.rockShape(7), b = P.rockShape(7), c = P.rockShape(8);
 out.push(dirs.map((d) => a(d)), dirs.map((d) => b(d)), dirs.map((d) => c(d)));
@@ -231,14 +211,10 @@ export function frame(t) {
 
 @pytest.mark.slow
 @pytest.mark.render
-def test_the_phenomena_draw_in_chromium(tmp_path: Path) -> None:
-    pytest.importorskip("playwright.sync_api")
-    from vidgen.browser import chromium
+def test_the_phenomena_draw_in_chromium(needs_chromium: None, tmp_path: Path) -> None:
     from vidgen.web.entry import WebEntry
     from vidgen.web.page import WebPage
 
-    if chromium.missing_dependency() is not None:
-        pytest.skip("Chromium for Playwright is not available")
     (tmp_path / "phenomena.js").write_text(PAGE, encoding="utf-8")
 
     def draw(data: dict, frames: int = 1) -> tuple[list[np.ndarray], dict, dict]:

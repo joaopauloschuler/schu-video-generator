@@ -31,6 +31,7 @@ from typing import TYPE_CHECKING, Any, ClassVar, Literal, Protocol
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from vidgen.errors import VidgenError
+from vidgen.shorthands import ShorthandModel
 
 if TYPE_CHECKING:
     from vidgen.config import ImagegenConfig
@@ -105,13 +106,12 @@ def svg_models_hint() -> str:
     return ", ".join(f"{m} (${p:.2f})" for m, p in SVG_MODELS.items())
 
 
-class GenerateImage(BaseModel):
+class GenerateImage(ShorthandModel):
     """``generate:``: a picture made by the image-generation provider (``vidgen imagegen``) in
     place of a file. A plain string is the prompt."""
 
     model_config = ConfigDict(extra="forbid", use_attribute_docstrings=True)
-    #: Other input types this model is built from (shown by ``vidgen list-scenes``).
-    also_accepts: ClassVar[tuple[type, ...]] = (str,)
+    also_accepts = (str,)
 
     prompt: str = Field(min_length=1)
     """What the picture shows, e.g. "a lighthouse on a cliff at dawn" (keep words out of it: generators draw text poorly)."""

@@ -45,7 +45,7 @@ JSON_COMMANDS: tuple[str, ...] = (
     "validate", "list-scenes", "list-themes", "list-icons", "list-sfx", "list-music", "list-pronunciation", "render", "schema", "storyboard", "lint",
     "thumbnail", "export", "subtitles", "dub-track", "translate-template", "slides", "article", "review", "player", "readback", "guide", "gallery", "plan",
     "init", "tts", "imagegen", "character-sheet", "direct", "screenplay", "cast", "animatic", "music", "story", "shorts", "audio",
-    "generate", "motion", "at", "parts", "space-page", "publish", "narration", "script",
+    "generate", "motion", "at", "parts", "space-page", "publish", "narration", "script", "timings", "font",
 )
 
 #: What a command function returns: an exit code, or (with ``--json``) the JSON document.
@@ -76,7 +76,8 @@ def scaffold_project(target: Path, example: str = "minimal") -> None:
     """Copy the ``example`` template into ``target`` (created if needed): its files with dot files
     restored, ``assets/`` and ``extensions/``, the title derived from the folder name."""
     template = TEMPLATES_DIR / example
-    shutil.copytree(template, target, dirs_exist_ok=True)
+    # pip compiles a template's Python files where it installs them
+    shutil.copytree(template, target, dirs_exist_ok=True, ignore=shutil.ignore_patterns("__pycache__"))
     # Dot files are not packaged in the wheel, so the template stores them without the dot.
     for name in TEMPLATE_DOTFILES:
         if (target / name).is_file():
@@ -358,8 +359,7 @@ def project_problems(project: Project) -> list[Problem]:
     and runs the type's ``validate_project`` (e.g. missing asset files); checks the beats'
     ``actions`` (action names, options, targets of the scene) and the ``overlays`` (types,
     options, scene references); also checks the project's ``assets/icons``,
-    the sounds of the scenes' ``sfx:`` lists and ``assets/sfx``, the ``music:`` sources, the narration MP3s, the
-    ``soundfont:`` file, a designed
+    the sounds of the scenes' ``sfx:`` lists and ``assets/sfx``, the ``music:`` sources, the narration MP3s, a designed
     ``thumbnail:``'s icon, image, highlight, preset and background and the ``characters:`` colours,
     SVG files and the shapes of their own poses, and the host's floor colour and a
     scene's own ``host:`` on a type that draws none, the ``backdrop:`` pictures, an audio
@@ -382,11 +382,12 @@ def project_problems(project: Project) -> list[Problem]:
     from vidgen.clip_pace import pace_problems
     from vidgen.sfx import config_problems as sfx_problems
     from vidgen.sound_cues import config_problems as sound_name_problems
-    from vidgen.soundfont import soundfont_problems
+    from vidgen.subtitles import file_problems as subtitle_file_problems
     from vidgen.thumbnail import thumbnail_problems
     from vidgen.terms import term_color_problems
     from vidgen.transitions import color_problems as transition_color_problems
     from vidgen.transitions import iris_problems
+    from vidgen.overlap import start_problems
     from vidgen.tts.cache import narration_problems
     from vidgen.voices import voice_color_problems
 
@@ -433,9 +434,10 @@ def project_problems(project: Project) -> list[Problem]:
             problems.extend(pace_problems(project.config))
             problems.extend(Problem(loc, message) for loc, message in sfx_problems(project.config, project.root))
             problems.extend(Problem(loc, message) for loc, message in sound_name_problems(project.config, project.root))
+            problems.extend(Problem(loc, message) for loc, message in subtitle_file_problems(project))
             problems.extend(Problem(loc, message) for loc, message in music_problems(project.config, project.root))
-            problems.extend(Problem(loc, message) for loc, message in soundfont_problems(project.config.soundfont, project.root))
-            problems.extend(narration_problems(project))
+            unreadable = narration_problems(project)
+            problems.extend(unreadable or start_problems(project)[0])   # which measures the recordings
             problems.extend(thumbnail_problems(project, theme))
             problems.extend(cover_problems(project))
             problems.extend(overwrite_problems(project, possible_outputs(project)))
@@ -513,6 +515,17 @@ def pronunciation_warnings(project: Project) -> list[str]:
     return check(project.pronunciation, ((beat.id, beat.text) for _, beat in project.beats()), project.beat_pronunciation)
 
 
+def obsolete_key_warnings(project: Project) -> list[str]:
+    """The keys of the config file, and of its variants, that do nothing any more (:data:`vidgen.config.OBSOLETE_KEYS`)."""
+    from vidgen.config import OBSOLETE_KEYS
+    from vidgen.includes import read_project_config
+
+    if project.variant is not None:   # the base tells its variants' too
+        return []
+    written = {"": read_project_config(project.config_file).data, **{f"variants.{name}.": keys for name, keys in project.config.variants.items()}}
+    return [f"{where}{key}: {note}" for where, keys in written.items() for key, note in OBSOLETE_KEYS.items() if key in keys]
+
+
 def validate_warnings(project: Project) -> list[str]:
     """What ``vidgen validate`` warns about (not problems): :func:`theme_warnings`,
     :func:`missing_font_warnings`,
@@ -528,11 +541,11 @@ def validate_warnings(project: Project) -> list[str]:
     character that lacks the parts they need, front views asked of SVG characters,
     a host speaking only in its own voice without one, lines that overlap a
     line of their own voice, dubbed voices that lose their kind or merge and
-    composed music without the ``music`` extra or the SoundFont, a cut that leaves out the scene of
+    a cut that leaves out the scene of
     the thumbnail, a Short that is not vertical or longer than its ``max_seconds``, a planned length outside
     ``length:`` or an MP3 it cannot be planned with, ``3d`` scenes without Playwright or its Chromium,
     ``.woff2`` files in the project's ``fonts/`` folder, which vidgen does not read,
-    emoji left out of on-screen texts, formulas and other marks drawn as written, narration the voice would read literally, text YAML drops as a comment, unused ``vars``, a
+    emoji left out of on-screen texts, formulas and other marks drawn as written, narration the voice would read literally, text YAML drops as a comment, unused ``vars``, keys that do nothing any more, a
     ``preview`` of another shape than the ``format``, redacted files shown elsewhere and generated takes made for another shot."""
     from vidgen.carry import carry_warnings
     from vidgen.cuts import cut_warnings, shorts_warnings
@@ -544,10 +557,9 @@ def validate_warnings(project: Project) -> list[str]:
     from vidgen.fonts import font_warnings
     from vidgen.imagegen import imagegen_warnings
     from vidgen.inline_marks import mark_warnings
-    from vidgen.music import music_warnings
     from vidgen.music_pieces import piece_warnings
     from vidgen.narration_text import narration_text_warnings
-    from vidgen.overlap import overlap_warnings
+    from vidgen.overlap import overlap_warnings, start_problems
     from vidgen.browser.chromium import install_warnings
     from vidgen.redact import redact_warnings
     from vidgen.thumbnail import thumbnail_warnings
@@ -563,6 +575,7 @@ def validate_warnings(project: Project) -> list[str]:
 
     return (
         yaml_comment_warnings(project)
+        + obsolete_key_warnings(project)
         + variable_warnings(project)
         + preview_warnings(project.config)
         + theme_warnings(project)
@@ -587,9 +600,9 @@ def validate_warnings(project: Project) -> list[str]:
         + front_view_warnings(project.config)
         + host_warnings(project.config)
         + overlap_warnings(project.config)
+        + start_problems(project)[1]
         + word_anchor_warnings(project)
         + dub_warnings(project)
-        + music_warnings(project.config)
         + piece_warnings(project.config, project.root)
         + cut_warnings(project)
         + shorts_warnings(project)
@@ -1093,6 +1106,25 @@ def cmd_script(args: argparse.Namespace) -> CommandResult:
     return 0
 
 
+def cmd_timings(args: argparse.Namespace) -> CommandResult:
+    """Print where every scene, beat and line of the planned film is, or write it with the words' times to ``--output``."""
+    from vidgen.film_timings import film_timings, film_timings_text, write_film_timings
+
+    project = Project.load(args.project, variant=args.variant)
+    _log_untranslated(project)
+    timings = film_timings(project, project.render_format(args.preview).fps)
+    output = Path(args.output).resolve() if args.output else None
+    if output is not None:
+        write_film_timings(project, timings, output)
+    if args.json:
+        return jsonout.timings_document(project, timings, args.preview, output)
+    if output is None:
+        _print_any_language(film_timings_text(timings) + "\n")
+    else:
+        print(f"timings: {output}")
+    return 0
+
+
 def _read_script_page(args: argparse.Namespace) -> CommandResult:
     """``vidgen script --compare`` and ``--apply``."""
     from vidgen.narration_apply import apply_page, apply_report
@@ -1485,7 +1517,7 @@ def cmd_motion(args: argparse.Namespace) -> CommandResult:
             raise VidgenError(f"motion check {target}: --source scenes, --variant, --preview and --draft are for a project folder, not a video file")
         source = motion_check.file_source(target)
         out = Path(args.out) if args.out else Path(f"{target.stem}_motion")
-    report = motion_check.run_check(source, thresholds, None if args.no_strips else out, args.subject)
+    report = motion_check.run_check(source, thresholds, None if args.no_strips else out, args.subject, args.loop)
     failed = report.fails(args.fail_on)
     if args.json:
         return jsonout.envelope("motion", not failed, action="check", **motion_check.report_json(report))
@@ -1621,7 +1653,7 @@ def _thumbnail(args: argparse.Namespace, variant: str | None) -> CommandResult:
     source = result.source
     if result.kind == "frame":
         what = f"frame {source['frame']} of {source['scene']}" + (f" ({source['beat']})" if source["beat"] else "")
-        what += f" @ {source['time']:.2f} s" + ("" if source["overlays"] else ", no overlays")
+        what += f" @ {source['time']:.2f} s" + ("" if source["overlays"] else ", no overlays" if source["render"] else ", its page alone with the thumbnail's data")
     else:
         what = f"designed, title {source['title_px']} px"
     if result.kept_edit:
@@ -1668,7 +1700,7 @@ def cmd_still(args: argparse.Namespace) -> CommandResult:
         args.project, args.scene, moments=[Moment(kind, value) for kind, value in args.moments or []], count=args.count,
         size=args.size, variant=args.variant, out=Path(args.out) if args.out else None,
         sheet=Path(args.sheet) if args.sheet else None, columns=args.columns, exact=args.exact, transparent=args.transparent,
-        on_still=report,
+        data=dict(args.data), on_still=report,
     )
     elapsed = time.monotonic() - started
     if args.json:
@@ -1709,8 +1741,7 @@ def cmd_space_page(args: argparse.Namespace) -> CommandResult:
         raise VidgenError(f"--out {rel}: the script goes in the project folder (a path inside {project.root})")
     if target.exists() and not args.force:
         raise VidgenError(f"{rel} exists already (use --force to write over it)")
-    outro = Space.outro_seconds(spec.params)
-    seconds = spec.duration - outro if spec.duration else None
+    seconds = spec.duration - Space.outro_seconds(spec.params) if spec.duration else None
     source, web = written_out(params, spec.id, Path(rel).as_posix(), seconds)
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text(source, encoding="utf-8")
@@ -1719,7 +1750,7 @@ def cmd_space_page(args: argparse.Namespace) -> CommandResult:
     if args.json:
         return jsonout.space_page_document(spec.id, target, scene)
     print(f"wrote {target} ({len(source.splitlines())} lines): the page of space scene '{spec.id}', yours to edit")
-    print("put this web scene in its place in video.yaml (it draws the same picture" + (", with the web scene's 0.5 s fade-out" if outro == 0 else "") + "):")
+    print("put this web scene in its place in video.yaml (it draws the same picture):")
     print(text.rstrip())
     return 0
 
@@ -2375,7 +2406,7 @@ def cmd_list_music(args: argparse.Namespace) -> CommandResult:
     root = None
     if args.project != "." or any((Path.cwd() / name).is_file() for name in CONFIG_NAMES):
         root = find_config_file(args.project).resolve().parent
-    from vidgen import composer, synth
+    from vidgen import composer
 
     preview_dir = Path(args.render_dir).resolve() if args.render_dir else None
     entries = music.music_entries(root, preview_dir, analyse=args.json)   # the text list needs no synthesis
@@ -2400,7 +2431,7 @@ def cmd_list_music(args: argparse.Namespace) -> CommandResult:
             print(f"    sections: {', '.join(e['sections'])}")
         else:
             level = f"{e['loudness']} LUFS" if e["loudness"] is not None else "silent"
-            print(f"{e['name']}  project file  {e['duration']:.1f} s, {level} (played at {music.MUSIC_LEVEL:g} LUFS)")
+            print(f"{e['name']}  project file  {e['duration']:.1f} s, {level} (played at {music.MUSIC_LEVEL:g} LUFS; at its own with level: file)")
     print(
         f"level at volume 0: {music.MUSIC_LEVEL:g} LUFS integrated (about 6.5 dB under narration), ducked "
         "12 dB under speech by default; a file anywhere under the project works as a source too; "
@@ -2409,26 +2440,27 @@ def cmd_list_music(args: argparse.Namespace) -> CommandResult:
     if preview_dir is not None:
         print(f"previews: {preview_dir} (one loop of each bed as WAV)")
     print()
-    print(f"composed music (music: {{compose: {{mood: NAME, key, tempo, instruments, seed, bars}}}}; symusic: {synth.symusic_status()};")
-    print("without symusic the bed named below plays; `vidgen music preview --mood NAME` writes a WAV and a .mid):")
+    print("composed music (music: {compose: {mood: NAME, key, tempo, instruments, seed, bars}};")
+    print("`vidgen music preview --mood NAME` writes a WAV):")
     for m in composer.mood_entries():
-        print(f"{m['name']}  {m['family']}  {m['key']}, {m['tempo']:g} BPM, {m['meter']}, {m['bars']} bars ({m['loop_seconds']:.0f} s loop)  [bed: {m['fallback_bed']}]")
+        print(f"{m['name']}  {m['family']}  {m['key']}, {m['tempo']:g} BPM, {m['meter']}, {m['bars']} bars ({m['loop_seconds']:.0f} s loop)")
         print(f"    description: {m['description']}")
         print(f"    use: {m['use']}")
     print("instruments (instruments: {melody|chords|pad|bass|drums: NAME | none | {instrument, volume, pan, reverb}}):")
     for i in composer.instrument_entries():
         where = "drum kit" if i["drums"] else f"{i['low']}-{i['high']}"
-        print(f"    {i['name']} (GM {i['program']}, {where}): {i['description']}")
+        print(f"    {i['name']} ({where}): {i['description']}")
     return 0
 
 
 def cmd_music(args: argparse.Namespace) -> CommandResult:
     """``preview``: compose a piece (the project's first ``compose:`` cue, changed by the options)
-    and write it as ``<mood>-seed<N>.wav`` (one pass and the reverb's tail) and ``.mid``;
+    and write it as ``<mood>-seed<N>.wav`` (one pass and the reverb's tail) and
+    as ``.mid``, with ``--score`` also as an editable score file;
     ``page``: write the Listen page."""
     import math
 
-    from vidgen import composer, loudness, soundfont, synth
+    from vidgen import composer, loudness, synth
     from vidgen.score import write_midi
     from vidgen.sfx import RATE, write_wav
 
@@ -2445,10 +2477,8 @@ def cmd_music(args: argparse.Namespace) -> CommandResult:
     if args.action == "plan":
         return _music_plan(args)
     settings: dict[str, Any] = {}
-    setting, root = None, Path.cwd()
     if args.project != "." or any((Path.cwd() / name).is_file() for name in CONFIG_NAMES):
         project = Project.load(args.project)
-        setting, root = project.config.soundfont, project.root
         found = next((c.compose for c in project.config.music_cues if c.compose is not None), None)
         if found is not None and args.mood in (None, found.mood):
             settings = {"mood": found.mood, "key": found.key, "tempo": found.tempo, "instruments": found.instrument_settings(), "seed": found.seed, "bars": found.bars}
@@ -2458,17 +2488,23 @@ def cmd_music(args: argparse.Namespace) -> CommandResult:
     if "mood" not in settings:
         raise VidgenError(f"music preview: give --mood NAME (moods: {', '.join(composer.MOODS)}) or a project with music: {{compose: ...}}")
     piece = composer.compose_piece(**settings)
-    synth.require_symusic()
-    audio = synth.render_score(piece.score, soundfont.resolve(setting, root))
+    score = _score_file_path(args.score, "music preview", "--score", args.force) if args.score else None
+    audio = synth.render_score(piece.score)
     out = Path(args.out or ".").resolve()
     stem = f"{piece.mood.name}-seed{piece.seed}"
-    wav, mid = out / f"{stem}.wav", out / f"{stem}.mid"
+    wav = out / f"{stem}.wav"
+    mid = out / f"{stem}.mid"
     write_wav(wav, audio)
     write_midi(piece.score, mid)
+    if score is not None:
+        from vidgen.composed_score_file import score_file_text
+        from vidgen.fileio import write_text_atomic
+
+        write_text_atomic(score, score_file_text(piece))
     peak = float(loudness.peak_envelope(audio.astype("float64")).max())
     if args.json:
         lufs = loudness.integrated_loudness(audio)
-        return jsonout.music_preview_document(piece, wav, mid, len(audio) / RATE, lufs, 20 * math.log10(max(peak, 1e-9)))
+        return jsonout.music_preview_document(piece, wav, mid, len(audio) / RATE, lufs, 20 * math.log10(max(peak, 1e-9)), score)
     print(f"mood: {piece.mood.name} ({piece.mood.family}), seed {piece.seed}: {piece.key.name}, {piece.tempo:g} BPM, {piece.mood.meter}/4, "
           f"{piece.bars} bars = {piece.seconds:.1f} s (loops; the WAV adds {synth.TAIL_SECONDS:g} s of tail)")
     print("parts: " + ", ".join(f"{v.role} {v.instrument.name} ({v.volume:+g} dB)" for v in piece.voices))
@@ -2477,7 +2513,36 @@ def cmd_music(args: argparse.Namespace) -> CommandResult:
     print(f"loudness: {loudness.integrated_loudness(audio):.1f} LUFS integrated, true peak {20 * math.log10(max(peak, 1e-9)):.1f} dBTP, {len(audio) / RATE:.1f} s")
     print(f"wrote: {wav}")
     print(f"wrote: {mid}")
+    if score is not None:
+        print(f"wrote: {score}")
+        _print_score_hints(Path(args.score))
     return 0
+
+
+def _score_file_path(name: str, command: str, option: str, force: bool) -> Path:
+    """The new score file ``option`` of ``command`` names, checked before the work: a .yaml that is not there yet, or ``force``."""
+    path = Path(name)
+    if path.suffix.lower() not in (".yaml", ".yml"):
+        raise VidgenError(f"{command}: {option} must be a .yaml file, got {path}")
+    if path.is_dir():
+        raise VidgenError(f"{command}: {option} {path} is a folder; give a .yaml file in it")
+    folder = next(p for p in path.absolute().parents if p.exists())
+    if not folder.is_dir():
+        raise VidgenError(f"{command}: {option} {path}: {folder} is a file, not a folder")
+    if path.exists() and not force:
+        raise VidgenError(f"{command}: {path} exists; give another {option} or --force to overwrite it")
+    return path
+
+
+def _print_score_hints(path: Path) -> None:
+    """What to do with a score file just written to start a piece from."""
+    from vidgen.colab import shown
+
+    copy = path.with_name(f"{path.stem}_v1{path.suffix}")
+    score, before, wav = (shown(str(p)) for p in (path, copy, path.with_suffix(".wav")))
+    print(f"next: give it a title, keep a copy ({copy.name}), change one thing at a time and check it: "
+          f"vidgen music check {score} --compare {before}")
+    print(f"to listen: vidgen music render {score} --out {wav}")
 
 
 def _section_instruments(track: dict[str, Any]) -> str:
@@ -2565,12 +2630,13 @@ def _write_bed(bed: Any, audio: Any, out: Path, as_json: bool) -> CommandResult:
 
 
 def _music_patches(args: argparse.Namespace) -> CommandResult:
-    """``vidgen music patches``: every score-file instrument, setting and effect in words."""
-    from vidgen.studio import patch_catalog, patch_text
+    """``vidgen music patches [NAME]``: every score-file instrument and effect in a line each, or one with its settings."""
+    from vidgen.studio import patch_catalog, patch_named, patch_text
 
+    name = None if args.project == "." else args.project
     if args.json:
-        return jsonout.music_patches_document(patch_catalog())
-    print(patch_text())
+        return jsonout.music_patches_document(patch_named(name) if name else patch_catalog())
+    print(patch_text(name))
     return 0
 
 
@@ -2587,14 +2653,11 @@ def _music_template(args: argparse.Namespace) -> CommandResult:
         for t in catalog:
             print(f"  {t['name']:<13} {t['key']:<10} {t['tempo']:>4g} BPM  {t['time']}  {t['bars']:>3} bars = {t['seconds']:5.1f} s  "
                   f"sections: {', '.join(t['sections'])}")
+        print("or start from a mood: vidgen music preview --mood playful --score my_theme.yaml (moods: vidgen list-music)")
         return 0
     bed = args.project
     template_path(bed)  # an unknown bed: the error with did-you-mean
-    out = Path(args.out) if args.out else Path(f"{bed}.yaml")
-    if out.suffix.lower() not in (".yaml", ".yml"):
-        raise VidgenError(f"music template: --out must be a .yaml file, got {out}")
-    if out.exists() and not args.force:
-        raise VidgenError(f"music template: {out} exists; give another --out or --force to overwrite it")
+    out = _score_file_path(args.out or f"{bed}.yaml", "music template", "--out", args.force)
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(music_template_text(bed), encoding="utf-8")
     facts = next(t for t in catalog if t["name"] == bed)
@@ -2603,10 +2666,7 @@ def _music_template(args: argparse.Namespace) -> CommandResult:
     print(f"{facts['title']}: {facts['key']}, {facts['tempo']:g} BPM, {facts['time']}, {facts['bars']} bars = {facts['seconds']:.2f} s")
     print(f"tracks: {', '.join(facts['tracks'])}")
     print(f"wrote: {out}")
-    copy = out.with_name(f"{out.stem}_v1{out.suffix}")
-    print(f"next: give it a title, keep a copy ({copy.name}), change one thing at a time and check it: "
-          f"vidgen music check {out} --compare {copy}")
-    print(f"to listen: vidgen music render {out} --out {out.with_suffix('.wav')}")
+    _print_score_hints(out)
     return 0
 
 
@@ -2686,7 +2746,7 @@ def _music_check(args: argparse.Namespace) -> CommandResult:
 def _music_plan(args: argparse.Namespace) -> CommandResult:
     """``vidgen music plan SCORE [--out DIR] [--force]``: a music video's scenes proposed from a
     score file (cuts on bar lines, a colour per section, the tracks each scene follows); with
-    ``--out`` a draft project of ``web_cut`` scenes with a starter page each."""
+    ``--out`` a draft project of ``web`` scenes with a starter page each."""
     from vidgen.music_pieces import music_source
     from vidgen.music_video_plan import plan_dict, plan_music_video, plan_text, write_music_video
 
@@ -2722,7 +2782,7 @@ def _music_plan(args: argparse.Namespace) -> CommandResult:
         else:
             print(f"draft it: vidgen music plan {args.project} --out my_video   (video.yaml, the score, a starter page per scene)")
         return 0
-    print(f"{'created' if draft.created else 'wrote'} {draft.config} ({len(plan.scenes)} {'space' if space else 'web_cut'} scenes)")
+    print(f"{'created' if draft.created else 'wrote'} {draft.config} ({len(plan.scenes)} {'space' if space else 'web'} scenes)")
     for rel in draft.files:
         print(f"  {rel}")
     for problem in problems:
@@ -2761,47 +2821,29 @@ def cmd_studio(args: argparse.Namespace) -> int:
     return 0
 
 
-def cmd_soundfont(args: argparse.Namespace) -> int:
-    """``fetch``: download the default SoundFont into vidgen's cache (checked) unless it is there;
-    ``info``: show the SoundFont a project (or any project) uses."""
-    from vidgen import soundfont, synth
+def cmd_font(args: argparse.Namespace) -> CommandResult:
+    """``fetch``: download a font of Google Fonts and its licence into the project's ``fonts/`` folder."""
+    from vidgen.font_fetch import fetch_font
 
-    setting, root = None, None
-    if args.project != "." or any((Path.cwd() / name).is_file() for name in CONFIG_NAMES):
-        project = Project.load(args.project)
-        setting, root = project.config.soundfont, project.root
-    if args.action == "fetch":
-        if setting:
-            print(f"note: this project plays composed music with soundfont: {setting}; fetching the default one anyway")
-        present = soundfont.default_path().is_file() and not args.force
-        if not present:
-            print(f"downloading {soundfont.NAME} ({soundfont.SIZE_BYTES / 1e6:.1f} MB) from {soundfont.URL}", flush=True)
-        path = soundfont.fetch(force=args.force)
-        print(f"{'already there' if present else 'saved'}: {path} (sha256 checked)")
-        return 0
-    found = soundfont.info(setting, root)
-    print(f"soundfont: {found.path} ({'soundfont: in video.yaml' if found.origin == 'project' else soundfont.NAME + ', the default'})")
-    if not found.exists:
-        what = "file not found" if found.origin == "project" else "not downloaded yet: `vidgen soundfont fetch` (or the first composed render) downloads it"
-        print(f"    {what}")
-    else:
-        assert found.size_bytes is not None
-        print(f"    size: {found.size_bytes:,} bytes ({found.size_bytes / 1e6:.1f} MB)")
-        print(f"    sha256: {found.sha256}")
-        if found.matches is not None:
-            print(f"    check: {'ok, the expected file' if found.matches else 'MISMATCH, not used: `vidgen soundfont fetch --force`'}")
-    print(f"    licence: {found.licence}")
-    if found.origin == "default":
-        print(f"    suggested credit: {soundfont.CREDIT}")
-    print(f"symusic: {synth.symusic_status()}")
+    root = find_config_file(args.project).parent
+    fetched = fetch_font(args.family, root, args.weight, args.italic, args.force)
+    if args.json:
+        return jsonout.font_document(root, fetched)
+    print(f"font: {fetched.family} ({fetched.licence.name}), from {fetched.source}")
+    for file in fetched.files:
+        print(f"    {file.state.replace('_', ' ')}: {file.path}")
+    print(f'use it: `theme: {{font: "{fetched.family}"}}` in {find_config_file(args.project).name} for the whole video, or in a page '
+          f'`font-family: "{fetched.family}"`' + (f' (with a weight: `font: {args.weight[0]} 80px "{fetched.family}"`)' if args.weight else ""))
+    if fetched.is_changed:
+        print(f"note: a new file in {fetched.files[0].path.parent.name}/ renders every scene again")
     return 0
 
 
 def cmd_cache(args: argparse.Namespace) -> int:
     """``info``: what vidgen's cache folder holds, the baked maps of web pages first; ``clear``: remove the baked maps (pages bake them again when they need them) and the
     ground heights flights read (fetched again from a page when needed)."""
+    from vidgen.fileio import cache_dir
     from vidgen.render.disk import size_text
-    from vidgen.soundfont import cache_dir
     from vidgen.web.baked import FOLDER, LIMIT_ENV, BakedStore, baked_dir, limit_bytes
 
     limit = limit_bytes()
@@ -2826,7 +2868,7 @@ def cmd_cache(args: argparse.Namespace) -> int:
 
 
 #: Who keeps the other folders of vidgen's cache folder (``vidgen cache info`` names them).
-CACHE_OWNERS: dict[str, str] = {"soundfonts": "`vidgen soundfont`", "studio": "`vidgen studio`; `--clean` removes old renders",
+CACHE_OWNERS: dict[str, str] = {"soundfonts": "no command any more: delete it", "studio": "`vidgen studio`; `--clean` removes old renders",
                                 "ground": "flights over vidgen/space-land's ground (`flight_data`); `vidgen cache clear` removes them",
                                 "openrouter": "`vidgen generate models`: the list of video models"}
 
@@ -3330,6 +3372,21 @@ class _OneVariantAction(argparse.Action):
         setattr(namespace, self.dest, values)
 
 
+def _page_value(text: str) -> tuple[str, Any]:
+    """``--data KEY=VALUE`` of ``vidgen still``: the key, and the value read as YAML."""
+    import yaml
+
+    from vidgen.yamlload import load_yaml
+
+    key, equals, value = text.partition("=")
+    if not equals or not key.strip():
+        raise argparse.ArgumentTypeError(f"{text!r}: expected KEY=VALUE, e.g. cover=true")
+    try:
+        return key.strip(), load_yaml(value)
+    except yaml.YAMLError as exc:
+        raise argparse.ArgumentTypeError(f"{text!r}: the value is not YAML: {str(exc).splitlines()[0]}") from None
+
+
 class _MomentAction(argparse.Action):
     """``--at`` and ``--frame`` of ``vidgen still``: each value (or comma-separated list) is added
     to one list of ``(kind, value)`` in the order given on the command line."""
@@ -3394,7 +3451,7 @@ def build_parser() -> argparse.ArgumentParser:
     p = sub.add_parser("init", help="scaffold a new project")
     p.add_argument("dir", help="directory to create (must not exist or be empty)")
     examples = sorted(d.name for d in TEMPLATES_DIR.iterdir() if d.is_dir())
-    p.add_argument("--example", choices=examples, default="minimal", help="template (default: minimal)")
+    p.add_argument("--example", choices=examples, default="minimal", help="template (default: minimal); web-short: a vertical film drawn by one web page")
     p.set_defaults(func=cmd_init)
 
     p = sub.add_parser("plan", help="draft a project from a Markdown outline, a plain-text script or a PowerPoint deck (scenes, beats, TODOs; no AI)")
@@ -3502,25 +3559,25 @@ def build_parser() -> argparse.ArgumentParser:
 
     p = sub.add_parser(
         "music",
-        help="music tools: preview writes a composed piece in a mood as WAV and .mid; render plays a score file; "
+        help="music tools: preview writes a composed piece in a mood as WAV and .mid, and as an editable score file; render plays a score file; "
         "check says how a score or audio file will sit under narration; plan proposes a music video's scenes from a score; "
         "patches describes the score files' instruments and effects; template writes a built-in bed as a score file; page writes the Listen page",
     )
     p.add_argument(
         "action", choices=["preview", "render", "check", "plan", "patches", "template", "page"],
-        help="preview: compose the project's compose: music (or --mood) and write it; render: play a score file (YAML) to a WAV or MP3; "
+        help="preview: compose the project's compose: music (or --mood) and write it (--score FILE.yaml: also as a score file to make your own); render: play a score file (YAML) to a WAV or MP3; "
         "check: a report in words (loudness, peaks, tempo, loop seam, voice range, bass, highs, sections, key) with advice, "
         "a spectrogram PNG and a demo MP3 under narration; "
         "plan: a music video's scenes from a score file (cuts on bar lines, a colour per section, the tracks each scene follows), "
         "with --out a draft project of web scenes with a starter page each; "
-        "patches: every score-file instrument, setting and effect in words; "
+        "patches: every score-file instrument and effect in a line each, or one with its settings (vidgen music patches grand_piano); "
         "template: list the built-in beds' score-file templates, or write one (vidgen music template momentum --out my_theme.yaml); "
         "page: write the Listen page (a clip and spectrogram of every bed, the sound effects, ambience and composed moods; default --out docs/music)",
     )
     p.add_argument(
         "project", nargs="?", default=".",
         help="preview: project dir or config file (default: .); render and plan: the score file; check: a score file or an audio file "
-        "(render, plan and check: or a project piece's name, assets/music/NAME.yaml here, or a built-in bed's); template: the bed (none: list them)",
+        "(render, plan and check: or a project piece's name, assets/music/NAME.yaml here, or a built-in bed's); patches: an instrument or effect (none: all); template: the bed (none: list them)",
     )
     p.add_argument("--mood", metavar="NAME", help="the mood (calm, focused, curious, upbeat, playful, sleepy, tense, triumphant; vidgen list-music)")
     p.add_argument("--seed", type=int, metavar="N", help="preview: another seed gives another piece in the mood; plan --style space: other worlds and moves (default 1)")
@@ -3534,16 +3591,17 @@ def build_parser() -> argparse.ArgumentParser:
         "template: the .yaml to write (default: <bed>.yaml here); page: the page's folder (default: docs/music); "
         "plan: the folder of the draft project to write (default: only print the plan)",
     )
+    p.add_argument("--score", metavar="FILE.yaml", help="preview: also write the piece as an editable score file, a section per phrase and a track per part, to start a piece of your own from")
     p.add_argument("--max-scene", type=float, default=16.0, metavar="SECONDS", help="plan: split a section longer than this on a phrase line (default: 16)")
     p.add_argument("--min-scene", type=float, default=5.0, metavar="SECONDS", help="plan: join a section shorter than this to the one before (default: 5)")
     p.add_argument("--style", choices=["web", "space", "space-air"], default="web",
-                   help="plan: web (default): web_cut scenes with a starter page each; space: space scenes written in YAML alone "
+                   help="plan: web (default): web scenes with a starter page each; space: space scenes written in YAML alone "
                    "(a world by the scene's colour, a camera move by its role, sunrise on a section start; --seed picks among the choices); "
                    "space-air: space scenes in the air and beside giant ships (a skim at sunset, a descent, a chase over a range, a hull pass, into a bay)")
     p.add_argument("--narration", metavar="FILE", help="check: the demo's voice (an audio file; default: a 20 s narration sample shipped with schu-video-generator)")
     p.add_argument("--compare", metavar="OTHER", help="check: a second score or audio file (or a piece's or bed's name): a side-by-side table and a two-row spectrogram")
     p.add_argument("--force", action="store_true", help="render: replace the file even if it is not vidgen's own unchanged WAV (an existing .mp3 always needs --force); "
-                   "template: overwrite the --out file if it exists; plan: write the draft into a folder that is not empty")
+                   "template, preview: overwrite the --out / --score file if it exists; plan: write the draft into a folder that is not empty")
     p.add_argument("--no-composed", dest="composed", action="store_false", help="page: leave out the composed moods' clips")
     p.set_defaults(func=cmd_music)
 
@@ -3557,11 +3615,15 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--clean", action="store_true", help="remove old renders and exports of the studio's sessions (versions, notes and checks are kept) and exit")
     p.set_defaults(func=cmd_studio)
 
-    p = sub.add_parser("soundfont", help="the SoundFont composed music is played with: fetch downloads GeneralUser GS into vidgen's cache, info shows it")
-    p.add_argument("action", choices=["fetch", "info"], help="fetch: download it (once; checked against its SHA-256); info: path, size, hash, licence")
+    p = sub.add_parser("font", help="fetch puts a font of Google Fonts and its licence in the project's fonts/ folder, for the whole video and its web pages")
+    p.add_argument("action", choices=["fetch"], help="fetch: download the font's files (OFL, Apache or Ubuntu licence)")
+    p.add_argument("family", metavar="FAMILY", help='the family\'s name at fonts.google.com, in quotes when it has spaces: "Titan One"')
     project_arg(p)
-    p.add_argument("--force", action="store_true", help="fetch: download it again even if the cached file is there")
-    p.set_defaults(func=cmd_soundfont)
+    p.add_argument("--weight", type=int, action="append", default=[], metavar="N",
+                   help="a weight the font must have, e.g. 900 (repeatable; default: 400 and 700, or the nearest there is; a variable font is one file for all)")
+    p.add_argument("--italic", action="store_true", help="the italic files too")
+    p.add_argument("--force", action="store_true", help="replace files of the same name in fonts/ that differ")
+    p.set_defaults(func=cmd_font)
 
     p = sub.add_parser("cache", help="vidgen's cache folder: info shows what it holds (the baked maps of web pages, with their limit), clear removes the baked maps and the ground heights of flights")
     p.add_argument("action", nargs="?", choices=["info", "clear"], default="info",
@@ -3599,6 +3661,13 @@ def build_parser() -> argparse.ArgumentParser:
     edited.add_argument("--apply", metavar="FILE", help="write the texts changed on an edited page into the project's YAML (only those `text:` values) and list those it cannot write (exit code 1)")
     p.add_argument("--beat", action="append", default=[], metavar="ID", help="with --apply: write only this beat (repeatable), also when its text changed in the project too")
     p.set_defaults(func=cmd_script)
+
+    p = sub.add_parser("timings", help="where every scene, beat and spoken word of the film is, in seconds, before anything is rendered: for scripts that time pictures and sounds by the voice")
+    project_arg(p)
+    variant_arg(p)
+    p.add_argument("--preview", action="store_true", help="at the preview's frame rate (beats start on whole frames)")
+    p.add_argument("--output", "-o", metavar="FILE", help="write the times, words included, to this .json file instead of printing a table; never replaces another file the project uses")
+    p.set_defaults(func=cmd_timings)
 
     p = sub.add_parser("readback", help="transcribe the narration (speech to text) and compare it with the beat texts: misheard, missing or extra words, unclear words and pauses")
     project_arg(p)
@@ -3782,7 +3851,7 @@ def build_parser() -> argparse.ArgumentParser:
         help="motion check: watch a rendered video (a file or a project's render) at low resolution for blank or black frames, "
         "one-frame flashes, flicker, popping, strobing, flashing that can trigger seizures (more than three flashes in a second over a "
         "quarter of the frame), frozen stretches and jumps at cuts, and in dark (space) pictures for "
-        "over-exposed discs, shimmering stars, banding and empty frames; a contact strip PNG per finding",
+        "over-exposed discs, shimmering stars, banding and empty frames; a contact strip PNG per finding, and the most flashes in any second",
     )
     p.add_argument("action", choices=["check"], help="check: decode the video at 160 px wide and report each fault with its time, frame, scene and severity")
     p.add_argument("target", nargs="?", default=".", help="a video file (mp4, mov, webm...), or a project dir or config file: its rendered video, "
@@ -3801,6 +3870,8 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--subject", action="append", default=[], metavar="SCENE",
                    help="a scene where a subject (planet, craft...) should stay in view: dark stretches with only stars or black are "
                    "reported as 'lost' (repeatable; all = the whole video)")
+    p.add_argument("--loop", action="store_true", help="the video repeats: also look for flashing across the join of its end and its start, "
+                   "and for a jump there (loop_jump: a warning)")
     p.add_argument("--fail-on", choices=["error", "warning", "info", "never"], default="error", help="lowest severity that makes the exit code 1 (default: error)")
     p.set_defaults(func=cmd_motion)
 
@@ -3879,6 +3950,8 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--exact", action="store_true",
                    help="step the page through every frame before each still, as the render does (for a page that keeps state from frame to frame; slower)")
     p.add_argument("--transparent", action="store_true", help="keep the page's transparency (default: the page over the video's background colour)")
+    p.add_argument("--data", action="append", default=[], type=_page_value, metavar="KEY=VALUE",
+                   help="a value laid over the scene's data: for these stills (ctx.data), read as YAML: --data cover=true (repeatable)")
     json_arg(p)
     p.set_defaults(func=cmd_still)
 
@@ -4174,11 +4247,19 @@ def _print_json(doc: dict[str, Any]) -> None:
     print(jsonout.dumps(doc), flush=True)
 
 
+#: Commands that are gone, and what to know instead.
+REMOVED_COMMANDS: dict[str, str] = {"soundfont": "`vidgen soundfont` is gone: all music plays through the Synthesizer, which needs no SoundFont"}
+
+
 def _usage_error(exc: UsageError, argv: Sequence[str], json_mode: bool) -> int:
-    """Report a command-line error like argparse does, or as a JSON document; exit code 2."""
+    """Report a command-line error like argparse does (a command of :data:`REMOVED_COMMANDS`: in one sentence), or as a
+    JSON document; exit code 2."""
+    command = next((a for a in argv if not a.startswith("-")), None)
+    gone = REMOVED_COMMANDS.get(command or "")
     if json_mode:
-        command = next((a for a in argv if not a.startswith("-")), None)
-        _print_json(jsonout.envelope(command, False, error=jsonout.error_json("usage", exc.message)))
+        _print_json(jsonout.envelope(command, False, error=jsonout.error_json("usage", gone or exc.message)))
+    elif gone:
+        print(f"error: {gone}", file=sys.stderr)
     else:
         exc.parser.print_usage(sys.stderr)
         print(f"{exc.parser.prog}: error: {exc.message}", file=sys.stderr)

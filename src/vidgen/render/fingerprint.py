@@ -33,7 +33,7 @@ With a ``web`` scene (also a scene of an extension type that subclasses
 ``Web``): its page or script file and every file its page loaded
 in the last render that drew its clip (contents; the record beside the clip lists them; the
 worker records the files as the page loaded them, :func:`drawn_inputs`), and the beats'
-stored alignments (``ctx.beats`` has word times).
+stored alignments (``ctx.beats`` has word times); with ``film_data``, the film's planned times (every scene's beats and words).
 With ``match_previous`` (a ``video_clip`` continuing the clip before it): the
 fingerprint of the scene before and its clip file.
 The theme's font families that are not installed: installing one renders the scenes again.
@@ -70,6 +70,7 @@ from typing import TYPE_CHECKING, Any, NamedTuple
 
 from vidgen import __version__, carry
 from vidgen.config import ContrastRule, SceneConfig, VideoConfig
+from vidgen.errors import VidgenError
 from vidgen.fonts import missing_families, project_font_files
 from vidgen.imagegen import REPLACED_DIR
 from vidgen.imagegen.received import RECEIVED_DIR
@@ -94,11 +95,11 @@ _PACKAGE_DIR = Path(__file__).resolve().parent.parent
 NOT_RENDER_INPUTS: frozenset[str] = frozenset(
     {
         "__main__.py", "cli.py", "describe.py", "iconlist.py", "jsonout.py", "lint", "schema.py", "sheets.py", "storyboard.py", "storyboard_changes.py",
-        "render/asset_use.py", "render/fingerprint.py", "render/join_inputs.py", "render/opened_files.py", "render/pipeline.py", "render/reasons.py", "render/size_limit.py", "render/ffmpeg.py", "sfx.py", "sound_cues.py", "subtitles.py", "themelist.py", "tts",
-        "loudness.py", "media_check.py", "mix.py", "music.py", "music_pieces.py", "studio", "studio_app", "musicfit.py", "composer.py", "score.py", "synth.py", "soundfont.py", "thumbnail.py", "export.py", "translation.py", "article.py", "deck.py", "slides.py",
+        "render/asset_use.py", "render/fingerprint.py", "render/join_inputs.py", "render/opened_files.py", "render/pipeline.py", "render/reasons.py", "render/size_limit.py", "render/ffmpeg.py", "sfx.py", "sound_cues.py", "sound_pieces.py", "sound_track.py", "subtitles.py", "themelist.py", "tts",
+        "loudness.py", "media_check.py", "mix.py", "music.py", "music_pieces.py", "studio", "studio_app", "musicfit.py", "composer.py", "score.py", "synth.py", "thumbnail.py", "export.py", "translation.py", "article.py", "deck.py", "slides.py",
         "slides_pdf.py", "stt", "readback.py", "speech_flags.py", "httpapi.py", "imagegen/openai.py", "imagegen/openrouter.py",
         "imagegen/received.py", "imagegen/run.py", "filelock.py", "guide.py", "gallery.py", "outline.py", "pptx_charts.py", "pptx_outline.py", "prose.py", "plan.py", "plan_yaml.py", "publish.py",
-        "mcp_server.py", "mcp_tools.py", "animatic.py", "audio_only.py", "review.py", "player.py", "transcripts.py", "dub_track.py", "translated_files.py", "translated_subtitles.py", "narration_apply.py", "narration_edit.py", "narration_script.py", "next_command.py", "output_guard.py", "scene_checks.py", "config_lines.py", "data_files.py", "variables.py", "film_at.py", "video_length.py", "videogen", "written_texts.py", "yaml_comments.py",
+        "mcp_server.py", "mcp_tools.py", "animatic.py", "audio_only.py", "review.py", "player.py", "transcripts.py", "dub_track.py", "translated_files.py", "translated_subtitles.py", "narration_apply.py", "narration_edit.py", "narration_save.py", "narration_script.py", "next_command.py", "output_guard.py", "scene_checks.py", "config_lines.py", "data_files.py", "variables.py", "film_at.py", "font_fetch.py", "video_length.py", "videogen", "written_texts.py", "yaml_comments.py", "templates",
         # Colab sessions and `vidgen remote` move files and start commands; they draw nothing
         "colab.py", "colab_rsync.py", "colab_ssh.py", "colab_transfer.py", "colab_vm.py", "remote.py",
     }
@@ -176,11 +177,11 @@ def _reads_word_times(extension_source: str) -> bool:
     """Whether an extension may time something by the words of any beat (its source has one of the
     names of ``vidgen.api`` that give word times, the mouth shapes made from them (``beat_visemes``) or
     the alignment files')."""
-    return re.search(r"word_times|word_anchor|visemes|align\.json", extension_source) is not None
+    return re.search(r"word_times|film_timings|word_anchor|visemes|align\.json", extension_source) is not None
 
 
 #: The ways to the video's other scenes, planned timeline and voices, not the package ``vidgen.scenes``.
-_WHOLE_VIDEO = re.compile(r"(?<!vidgen)\.scenes\b|['\"]scenes['\"]|\.beats\(|video_chapters|video_?plan|\bvoices\b|voice_names|speaker_", re.IGNORECASE)
+_WHOLE_VIDEO = re.compile(r"(?<!vidgen)\.scenes\b|['\"]scenes['\"]|\.beats\(|video_chapters|film_timings|video_?plan|\bvoices\b|voice_names|speaker_", re.IGNORECASE)
 
 
 def _reads_whole_video(extension_source: str) -> bool:
@@ -231,9 +232,9 @@ def _named_files(project: Project, nodes: Iterable[Any], tracked: set[str]) -> d
     return files
 
 
-#: Beat keys left out of a scene's config in the fingerprint while unset (``_joins``), so that
-#: renders made before Step 100 stay valid.
-JOIN_KEYS = ("overlap", "interrupt")
+#: Beat keys left out of a scene's config in the fingerprint: ``_joins`` and ``_starts`` add
+#: those that are set.
+JOIN_KEYS = ("overlap", "interrupt", "start")
 
 
 def _joins(spec: SceneConfig) -> dict[str, list[Any]]:
@@ -244,6 +245,11 @@ def _joins(spec: SceneConfig) -> dict[str, list[Any]]:
 def _pauses(spec: SceneConfig) -> dict[str, float]:
     """Beat id -> ``pause`` of the beats that set one."""
     return {b.id: b.pause for b in spec.beats if b.pause is not None}
+
+
+def _starts(spec: SceneConfig) -> dict[str, float]:
+    """Beat id -> ``start`` of the beats that set one."""
+    return {b.id: b.start for b in spec.beats if b.start is not None}
 
 
 def _changed_outro(spec: SceneConfig) -> float | None:
@@ -258,11 +264,22 @@ def _changed_outro(spec: SceneConfig) -> float | None:
     return seconds if seconds != float(getattr(entry.cls, "outro", 0.0)) else None
 
 
-def _set_timing(spec: SceneConfig) -> dict[str, Any]:
-    """``pauses`` and ``outro`` of a scene that sets them, without the unset ones: both change its
-    planned length."""
+def _set_timing(project: Project, spec: SceneConfig) -> dict[str, Any]:
+    """``pauses``, ``starts`` and ``outro`` of a scene that sets them, and with ``narration.trim`` the silence its beats keep for
+    their voice sounds, without the unset ones: each changes its planned length."""
+    from vidgen.narration_lines import kept_silence
+
     pauses, outro = _pauses(spec), _changed_outro(spec)
-    return {**({"pauses": pauses} if pauses else {}), **({"outro": outro} if outro is not None else {})}
+    kept = {b.id: list(kept_silence(project, b)) for b in spec.beats if b.voice_sounds} if project.config.narration.trim else {}
+    starts = _starts(spec)
+    return {**({"pauses": pauses} if pauses else {}), **({"starts": starts} if starts else {}), **({"outro": outro} if outro is not None else {}), **({"kept_silence": kept} if kept else {})}
+
+
+def _line_gains(project: Project, spec: SceneConfig) -> dict[str, float]:
+    """Beat id -> dB that its emotion adds to ``narration.level_lines``, without those that add none."""
+    from vidgen.narration_lines import emotion_gain
+
+    return {b.id: gain for b in spec.beats if (gain := emotion_gain(project, b))} if project.config.narration.level_lines else {}
 
 
 def _staging(project: Project, spec: Any) -> Any:
@@ -294,8 +311,8 @@ def _effect_rooms(project: Project, spec: SceneConfig, extension_source: str) ->
 
 
 def _cut_on_a_word(spec: SceneConfig) -> set[str]:
-    """The beats the next one interrupts without an ``overlap``: their last word says where."""
-    return {beat.id for beat, follower in pairwise(spec.beats) if follower.interrupt and follower.overlap is None}
+    """The beats the next one interrupts without an ``overlap`` or ``start``: their last word says where."""
+    return {beat.id for beat, follower in pairwise(spec.beats) if follower.interrupt and follower.overlap is None and follower.start is None}
 
 
 def _alignments(project: Project, beat_ids: Iterable[str]) -> dict[str, list[int] | None]:
@@ -350,7 +367,7 @@ def _overlay_inputs(project: Project) -> Any:
             "overlays": s.overlays,
             "transition": s.model_dump(mode="json")["transition"],  # crossfades move later scenes
             **({"joins": _joins(s)} if _joins(s) else {}),  # overlapping lines move later beats
-            **_set_timing(s),
+            **_set_timing(project, s),
             "beats": [
                 [
                     b.id, b.text, said[b.id], speakers[b.id],
@@ -559,7 +576,7 @@ def _next_transition(project: Project, scene_id: str) -> Any:
     after = config.scenes[i + 1]
     # a crossfade's or fade's length is limited by the next scene's own length (its beats)
     beats = [[b.id, _stat(project.audio_dir / f"{b.id}.mp3"), b.text] for b in after.beats]
-    optional = [part for part in (_joins(after), _set_timing(after), _alignments(project, sorted(_cut_on_a_word(after)))) if part]
+    optional = [part for part in (_joins(after), _set_timing(project, after), _alignments(project, sorted(_cut_on_a_word(after)))) if part]
     return [t.model_dump(mode="json"), after.duration, beats, *optional]
 
 
@@ -680,6 +697,18 @@ def _web_inputs(project: Project, spec: SceneConfig) -> dict[str, Any]:
     return data
 
 
+def _film_digest(project: Project) -> str | None:
+    """The digest of the film's planned times at the video's frame rate, ``None`` when the project has none
+    (``audio_only`` timed by its speech: it draws no page)."""
+    from vidgen.film_timings import film_timings
+    from vidgen.web.helper_files import json_digest
+
+    try:
+        return json_digest(film_timings(project, project.config.format.fps))
+    except VidgenError:
+        return None
+
+
 def _web_music(project: Project, spec: SceneConfig) -> str | None:
     """The key of the music data a ``web`` scene with ``music_data:`` is given (the music's settings and files and the planned timeline, at the video's frame
     rate, made without rendering any music), ``None`` without it or when the video plays none."""
@@ -759,8 +788,7 @@ def fingerprint_inputs(project: Project, scene_id: str, overlays: Any = None, wi
     # word times (the spoken texts are in "overlays"); editing it must not re-render every scene.
     # Named voices and subtitle settings change only audio and, with overlays, captions
     # (and the name tags of an isometric place: "name_tags" below).
-    # Music and the final mix are added when the video is joined: no pixels, no timing
-    # (so is the SoundFont composed music is played with).
+    # Music and the final mix are added when the video is joined: no pixels, no timing.
     # So are the MP4's chapters and tags, the YouTube chapter list, the upload texts and the thumbnail.
     # A translation file's texts are already in the config; its path changes nothing.
     # Speech to text (`vidgen readback`) only reads the audio.
@@ -770,7 +798,7 @@ def fingerprint_inputs(project: Project, scene_id: str, overlays: Any = None, wi
     # the file names and the unused sets change nothing.
     excluded = {
         "scenes", "variants", "lint", "pronunciation", "pronunciation_file", "pronunciation_defaults", "voices", "subtitles", "music", "audio", "score",
-        "chapters", "metadata", "publish", "thumbnail", "translations", "stt", "include", "sets", "soundfont",
+        "chapters", "metadata", "publish", "thumbnail", "translations", "stt", "include", "sets",
         # citations change pixels only on scenes with references ("citations" below)
         "citations",
         # a draft's size and frame rate: only drafts use them, checked like any format
@@ -793,9 +821,10 @@ def fingerprint_inputs(project: Project, scene_id: str, overlays: Any = None, wi
         excluded.add("cut")
     # characters' reference sheets are inputs of generated shots, not of renders
     # deleting the frames clips after a render, and encoding the joined film, change no scene (`render.intermediate` can)
-    # the limit of a `vidgen tts` run changes no audio
+    # the limit of a `vidgen tts` run changes no audio; `trim` and `level_lines` are left out when they are off, so those renders stay current
+    unread_narration = {"max_paid_chars", *(key for key in ("trim", "level_lines") if not getattr(project.config.narration, key))}
     config = project.config.model_dump(mode="json", exclude={**dict.fromkeys(excluded, True), "characters": {"__all__": {"reference_sheet"}},
-                                                             "render": {"keep_intermediates", "crf", "max_mb"}, "narration": {"max_paid_chars"}})
+                                                             "render": {"keep_intermediates", "crf", "max_mb"}, "narration": unread_narration})
     assets = project.root / "assets"
     # generated clips reach renders only as takes ("generated" below); music files are mixed at
     # the join, and count only for the scenes that name them ("named_files" below); no scene reads
@@ -862,6 +891,9 @@ def fingerprint_inputs(project: Project, scene_id: str, overlays: Any = None, wi
     if joins:
         # overlapping and interrupting lines change the beats' times and their voices
         data["joins"] = joins
+    starts = _starts(spec)
+    if starts:
+        data["starts"] = starts
     after_lines = {beat.id: moments for beat in spec.beats if (moments := [[k, act.after_line] for k, act in enumerate(beat.actions) if act.after_line is not None])}
     if after_lines:
         # a translated beat's actions in the pause after its line: "scene" has the line's end for them
@@ -878,6 +910,10 @@ def fingerprint_inputs(project: Project, scene_id: str, overlays: Any = None, wi
     if sounds:
         # [laugh] marks are taken out of the text but make sounds, faces and mouths
         data["voice_sounds"] = sounds
+    levels = _line_gains(project, spec)
+    if levels:
+        # how much louder or quieter than `level_lines` they play; the voices' own emotions are not in "config" above
+        data["line_gains"] = levels
     name_tags = _name_tag_voices(project, spec, extension_source)
     if name_tags:
         data["name_tags"] = name_tags
@@ -925,12 +961,14 @@ def fingerprint_inputs(project: Project, scene_id: str, overlays: Any = None, wi
         transcripts = _transcript_inputs(project, spec)
         if transcripts:
             data["transcripts"] = transcripts
-    from vidgen.web.entry import is_web_type
+    from vidgen.web.entry import is_web_type, web_flag
 
     if is_web_type(spec.type):
         # the page or script file a web scene names and the files its page loaded;
         # also for an extension's scene type that subclasses Web (Step 341)
         data["web"] = _web_inputs(project, spec)
+        if web_flag(spec, "film_data"):
+            data["film_times"] = _film_digest(project)
     if data["overlays"] is None and "visemes" not in data and "web" not in data:   # each of them has the alignments
         word_times = _word_times(project, spec, extension_source)
         if word_times:

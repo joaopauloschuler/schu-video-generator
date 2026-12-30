@@ -30,12 +30,14 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from contextlib import AbstractContextManager, nullcontext, suppress
 from dataclasses import dataclass, field
 from functools import partial
+from itertools import chain
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal
 
 from vidgen import __version__, carry, chapter_export, hooks, mix, musicfit, sfx, sound_cues, transitions
 from vidgen.errors import VidgenError
 from vidgen.includes import project_relative
+from vidgen.narration_lines import narration_dir
 from vidgen.next_command import go_on_text, render_command, tts_command
 from vidgen.output_guard import refuse_overwriting_sources, video_outputs
 from vidgen.project import Project, require_confined
@@ -63,7 +65,7 @@ from vidgen.render.join_inputs import changed_join_inputs, has_join_record, join
 from vidgen.render.reasons import estimated_seconds, input_changes, is_seconds, reasons_text
 from vidgen.render.size_limit import film_changed, limits_film, refuse_impossible_limit, write_film
 from vidgen.sound_cues import heard_sounds, with_sounds
-from vidgen.subtitles import Cue, cues_from_timings, format_srt
+from vidgen.subtitles import Cue, cues_from_timings, file_cues, file_problems, format_srt, with_file_cues
 from vidgen.translation import _few
 from vidgen.tts.elevenlabs import API_KEY_ENV
 from vidgen.tts.run import mark_new_recordings
@@ -151,6 +153,7 @@ def _check_scenes(project: Project) -> None:
     checked later, of the scenes to draw only."""
     from vidgen import registry, runtime
     from vidgen.actions import plan_actions
+    from vidgen.overlap import start_problems
     from vidgen.overlays import check_overlays
     from vidgen.tts.cache import narration_problems
 
@@ -170,7 +173,7 @@ def _check_scenes(project: Project) -> None:
     problems = sfx.config_problems(project.config, project.root)
     if problems:
         raise VidgenError("\n".join(["invalid sound effects", *(f"  {loc}: {message}" for loc, message in problems)]))
-    problems = sound_cues.config_problems(project.config, project.root)
+    problems = [*sound_cues.config_problems(project.config, project.root), *file_problems(project)]
     if problems:
         raise VidgenError("\n".join(["invalid subtitles", *(f"  {loc}: {message}" for loc, message in problems)]))
     from vidgen.music import config_problems as music_problems
@@ -178,7 +181,7 @@ def _check_scenes(project: Project) -> None:
     problems = music_problems(project.config, project.root)
     if problems:
         raise VidgenError("\n".join(["invalid music", *(f"  {loc}: {message}" for loc, message in problems)]))
-    unreadable = narration_problems(project)
+    unreadable = narration_problems(project) or start_problems(project)[0]
     if unreadable:
         raise VidgenError("\n".join(["invalid narration", *(f"  {p.location}: {p.message}" for p in unreadable)]), problems=unreadable)
     from vidgen.thumbnail import thumbnail_problems
@@ -479,7 +482,7 @@ def progress_lines(pending: str, chunk: str) -> tuple[list[str], str]:
 
 def _run_worker(
     project: Project, preview: bool, scene_id: str, no_audio: bool, live: bool, frames: int = 0, guide_passes: tuple[str, ...] = (),
-    on_progress: Callable[[str], None] | None = None,
+    on_progress: Callable[[str], None] | None = None, browsers: int = 1,
 ) -> _WorkerRun:
     """Run the worker for one scene; its output is captured (and echoed to stderr if ``live``);
     each progress line it prints (frames drawn) is passed to ``on_progress``. The worker ends when
@@ -500,6 +503,8 @@ def _run_worker(
     if guide_passes:
         cmd += ["--guide-passes", ",".join(guide_passes)]
     cmd += ["--intermediate", project.config.render.intermediate]   # also when the command line chose it
+    if browsers > 1:
+        cmd += ["--browsers", str(browsers)]
     if project.bare:
         cmd.append("--bare")
     if not project.takes_shown:
@@ -616,12 +621,23 @@ def with_carried(project: Project, preview: bool, scene_ids: list[str], follower
     return [s.id for s in project.config.scenes if s.id in ids]
 
 
+def _split_scenes(project: Project, scene_ids: list[str]) -> list[str]:
+    """The ``web`` scenes among ``scene_ids`` that several browsers may draw (``split: true``),
+    without those that carry objects from or to another scene, whose renders have an order."""
+    from vidgen.web.entry import is_web_type, web_flag
+
+    deps = carry.carried_from(project.config)
+    specs = [project.scene(sid) for sid in scene_ids if sid not in {*deps, *deps.values()}]
+    return [spec.id for spec in specs if is_web_type(spec.type) and web_flag(spec, "split")]
+
+
 def _render_scenes(
     project: Project, preview: bool, scene_ids: list[str], no_audio: bool, keep_going: bool, jobs: int, frames: int = 0,
     guide_passes: tuple[str, ...] = (), reasons: Mapping[str, list[str]] | None = None,
 ) -> SceneRuns:
     """Render ``scene_ids`` (with what their carries need: :func:`with_carried`) with up to ``jobs``
-    workers; a scene that carries objects starts after the scene before it. ``reasons``: why each is
+    workers; a scene that carries objects starts after the scene before it. The scenes of
+    :func:`_split_scenes` come last, one at a time, each with ``jobs`` browsers. ``reasons``: why each is
     rendered, for its first line.
 
     Without ``keep_going`` the first failure raises (with ``jobs > 1``, scenes already running
@@ -639,13 +655,19 @@ def _render_scenes(
         with print_lock:
             print(message, file=sys.stderr if err else sys.stdout, flush=True)
 
-    def task(index: int, scene_id: str) -> _WorkerRun:
+    def task(scene_id: str, browsers: int = 1) -> _WorkerRun:
+        index = order[scene_id] + 1
         why = reasons_text((reasons or {}).get(scene_id, []))
         say(f"[{index}/{total}] {scene_id}: rendering" + (f" ({why})" if why else ""))
         shown = None if live else (lambda line: say(f"[{index}/{total}] {scene_id}: {line}"))   # live: the worker's own lines show
-        return _run_worker(project, preview, scene_id, no_audio, live, frames, guide_passes, shown)
+        return _run_worker(project, preview, scene_id, no_audio, live, frames, guide_passes, shown, browsers)
 
-    for run in _runs(task, scene_ids, jobs, carry.carried_from(project.config)):
+    split = _split_scenes(project, scene_ids) if jobs > 1 else []
+    together = [sid for sid in scene_ids if sid not in split]
+    for run in chain(
+        _runs(lambda _, sid: task(sid), together, jobs, carry.carried_from(project.config)),
+        (task(sid, jobs) for sid in split),
+    ):
         if run.returncode != 0:
             runs.failed.append(_failure_details(run))
             message = _failure_message(run, live)
@@ -719,6 +741,7 @@ def render_scenes(
             warn_audio(project)
             warn_takes(project)
             mark_new_recordings(project)
+            narration_dir(project)   # trimmed lines are made once, not by each worker
             warn_images(project)
             to_render = with_carried(project, preview, scene_ids)
             check_drawn_scenes(project, to_render, theme)
@@ -1042,14 +1065,15 @@ def video_cues(project: Project, timings: dict[str, Any]) -> list[Cue]:
     times from the narration MP3s, what the TTS got for each beat, its speaker, the language, the config's interruptions."""
     spoken = {beat.id: project.spoken(beat) for _, beat in project.beats()}
     return cues_from_timings(
-        timings, project.audio_dir, project.pronunciation, project.speaker_tags(), project.config.language, spoken, project.interrupted_lines()
+        timings, project.narration_dir, project.pronunciation, project.speaker_tags(), project.config.language, spoken, project.interrupted_lines()
     )
 
 
 def subtitle_cues(project: Project, timings: dict[str, Any]) -> list[Cue]:
-    """:func:`video_cues` and, with ``subtitles.sounds``, the descriptions of the sounds and the
-    music among them: what the subtitle files of a render hold."""
-    return with_sounds(video_cues(project, timings), heard_sounds(project, timings), timings["duration"])
+    """:func:`video_cues`, those of ``subtitles.file`` and, with ``subtitles.sounds``, the descriptions
+    of the sounds and the music among them: what the subtitle files of a render hold."""
+    cues = with_file_cues(project, video_cues(project, timings), file_cues(project, timings["duration"]))
+    return with_sounds(cues, heard_sounds(project, timings), timings["duration"])
 
 
 def description_sources(project: Project) -> list[str]:
@@ -1673,6 +1697,7 @@ def _start_render(project: Project, preview: bool, scenes: list[str] | None) -> 
     warn_audio(project)
     warn_takes(project)
     mark_new_recordings(project)
+    narration_dir(project)   # trimmed lines are made once, not by each worker
     warn_images(project)
     warn_fonts(project)
     return selected, ffmpeg

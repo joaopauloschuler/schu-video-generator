@@ -22,7 +22,8 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from vidgen.cartoon.motion import MOTION_LEVELS, motion_ease, smoothstep
+from vidgen.cartoon.motion import MOTION_LEVELS, motion_ease
+from vidgen.easing import smoothstep
 
 #: The channels a key may set.
 CHANNELS = ("x", "y", "rotate", "scale")

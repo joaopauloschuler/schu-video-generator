@@ -19,6 +19,7 @@ from manim import Animation, Mobject, VGroup, VMobject
 
 from vidgen.cartoon.apparition import flicker_level, iridescent_rgb, materialise_levels
 from vidgen.cartoon.character import Character, CharacterState, PartPose
+from vidgen.easing import smoothstep
 
 #: The attribute holding a character's :class:`FigureAlpha`.
 FIGURE_ALPHA = "figure_alpha"
@@ -196,7 +197,7 @@ def pendant_level(now: float) -> float:
     pulse, quick to rise and slow to fade, like a heartbeat of light."""
     phase = (now / PENDANT_SECONDS) % 1.0
     rise = min(phase / 0.2, 1.0) if phase < 0.2 else max(1.0 - (phase - 0.2) / 0.8, 0.0)
-    return 1.0 - PENDANT_PULSE * (1.0 - rise * rise * (3.0 - 2.0 * rise))
+    return 1.0 - PENDANT_PULSE * (1.0 - smoothstep(rise))
 
 
 class PendantPulse:
@@ -469,8 +470,7 @@ class HandHold:
 
     def update(self, now: float) -> None:
         """Pose both arms for scene time ``now`` (stepping in close enough first)."""
-        share = min(max((now - self.start) / HAND_REACH_SECONDS, 0.0), 1.0)
-        share = share * share * (3.0 - 2.0 * share)
+        share = smoothstep((now - self.start) / HAND_REACH_SECONDS)
         self._keep_close(share)
         sa, sb = self.a.shoulder_point(self.hands[0]), self.b.shoulder_point(self.hands[1])
         drop = HAND_DROP * max(self.a.standing_height, self.b.standing_height)

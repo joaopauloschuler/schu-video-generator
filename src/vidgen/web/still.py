@@ -17,7 +17,7 @@ import math
 import re
 import tempfile
 import time
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -28,8 +28,8 @@ from vidgen.errors import VidgenError
 from vidgen.fileio import write_bytes_atomic
 from vidgen.output_guard import refuse_replacing_used_file
 from vidgen.project import Project
+from vidgen.web.asked_fonts import AskedFonts
 from vidgen.web.entry import entry_of, entry_path, is_web_type
-from vidgen.web.inputs import design_width_of
 from vidgen.web.page import WebPage
 
 log = logging.getLogger("vidgen.web")
@@ -141,11 +141,19 @@ def web_scene_spec(project: Project, scene_id: str) -> Any:
     return spec
 
 
-def page_setup(project: Project, preview: bool, scene_id: str) -> tuple[dict[str, Any], str, str]:
+def with_page_data(params: Mapping[str, Any], data: Mapping[str, Any]) -> dict[str, Any]:
+    """A ``web`` scene's ``params`` with ``data`` laid over their ``data:`` (key by key; a value replaces the whole value);
+    unchanged when their ``data:`` is no mapping, which the scene's own check then reports."""
+    own = params.get("data") or {}
+    return {**params, "data": {**own, **data}} if isinstance(own, Mapping) else dict(params)
+
+
+def page_setup(project: Project, preview: bool, scene_id: str, data: Mapping[str, Any] | None = None) -> tuple[dict[str, Any], str, str]:
     """What the render draws the page of ``scene_id`` from (:meth:`Web.page_clip_args`), the
     video's background colour and the scene's type: the scene is built here as the render worker
     builds it (Manim configured for the format, the project's extensions loaded), but not
-    rendered. Manim's settings are put back afterwards."""
+    rendered. Manim's settings are put back afterwards. ``data``: laid over the scene's
+    (:func:`with_page_data`)."""
     from manim import tempconfig
 
     from vidgen import extensions, registry
@@ -155,6 +163,8 @@ def page_setup(project: Project, preview: bool, scene_id: str) -> tuple[dict[str
     register_bundled_fonts()
     with extensions.project_session(project) as theme:
         spec = web_scene_spec(project, scene_id)
+        if data:
+            spec = spec.model_copy(update={"params": with_page_data(spec.params, data)})
         cls = registry.get(spec.type).cls
         with tempfile.TemporaryDirectory(prefix="vidgen_still_") as media, tempconfig({}):
             configure_manim(project, preview, theme.background, Path(media), scene_id, False)
@@ -162,6 +172,13 @@ def page_setup(project: Project, preview: bool, scene_id: str) -> tuple[dict[str
             scene.is_preview = preview
             args = scene.page_clip_args()
         return args, str(theme.background), spec.type
+
+
+def still_page(args: Mapping[str, Any], asked_fonts: AskedFonts | None = None) -> WebPage:
+    """The page of :func:`page_setup`'s ``args``, to open with ``with``. ``asked_fonts``: shared by the pages of one command."""
+    from vidgen.web.clip import scene_page
+
+    return scene_page(**{name: value for name, value in args.items() if name != "folder"}, asked_fonts=asked_fonts)
 
 
 def frame_numbers(moments: Sequence[Moment], count: int | None, *, fps: int, frames: int, scene_id: str) -> list[int]:
@@ -274,6 +291,7 @@ def make_web_stills(
     columns: int | None = None,
     exact: bool = False,
     transparent: bool = False,
+    data: Mapping[str, Any] | None = None,
     on_still: Callable[[WebStill], None] | None = None,
 ) -> StillResult:
     """Write stills of the page of the ``web`` scene ``scene_id``: PNG files of the frames
@@ -288,10 +306,11 @@ def make_web_stills(
     the render's picture for a page that draws from the time alone; with ``exact`` the page is
     first stepped through every frame before it, as the render steps it (for a page that keeps
     state from frame to frame). ``transparent`` keeps the page's alpha; otherwise the picture is
-    laid over the video's background colour. ``on_still`` is called after each still is written.
+    laid over the video's background colour. ``data`` is laid over the scene's
+    ``data:`` (:func:`with_page_data`). ``on_still`` is called after each still is written.
     """
     project, preview, size_name = still_project(project_path, variant, size)
-    args, background, scene_type = page_setup(project, preview, scene_id)
+    args, background, scene_type = page_setup(project, preview, scene_id, data)
     fps, frames, (width, height) = int(args["fps"]), int(args["frames"]), args["size"]
     numbers = frame_numbers(moments, count, fps=fps, frames=frames, scene_id=scene_id)
     default_dir = project.exports_dir / "stills"
@@ -303,8 +322,7 @@ def make_web_stills(
             raise VidgenError(f"--sheet {sheet}: give a .png or .jpg file")
         refuse_replacing_used_file(project, sheet, option="--sheet")
     sheet_cols = sheet_columns(len(numbers), columns) if sheet is not None else 0
-    params = args["params"]
-    entry = entry_of(params)
+    entry = entry_of(args["params"])
     entry_path(args["root"], entry, scene_id)
     result = StillResult(scene=scene_id, type=scene_type, entry=entry.posix, size=size_name, width=width, height=height, fps=fps,
                          frames=frames, region=str(args["shape"]["region"]), exact=exact, transparent=transparent)
@@ -312,15 +330,11 @@ def make_web_stills(
     drawn: dict[int, np.ndarray] = {}
     page: WebPage | None = None
     at = -1   # the frame the open page stands at
+    fonts_said = AskedFonts()
 
     def open_page() -> WebPage:
-        from vidgen.web.clip import scene_data
-
         started = time.monotonic()
-        opened = WebPage(args["root"], entry, scene_id=scene_id, size=(width, height), fps=fps, frames=frames, theme=args["theme"],
-                         data=scene_data(params), beats=[dict(b) for b in args["beats"]], shape=args["shape"],
-                         design_width=design_width_of(params), music=args.get("music"),
-                         orbits=args.get("orbits")).__enter__()
+        opened = still_page(args, fonts_said).__enter__()
         if result.pages == 0:
             result.load_seconds = time.monotonic() - started
         result.pages += 1
@@ -364,4 +378,5 @@ def make_web_stills(
 
 
 __all__ = ["QUALITIES", "Moment", "StillResult", "WebStill", "contact_sheet", "frame_numbers", "make_web_stills", "over_background",
-           "page_setup", "parse_size", "sheet_columns", "still_label", "still_paths", "still_project", "web_scene_spec"]
+           "page_setup", "parse_size", "sheet_columns", "still_label", "still_page", "still_paths", "still_project",
+           "web_scene_spec", "with_page_data"]

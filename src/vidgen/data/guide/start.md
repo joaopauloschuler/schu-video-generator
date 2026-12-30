@@ -25,7 +25,8 @@ every change, and follow these rules:
     only then `vidgen tts` (costs money) and the final render.
 12. **Zero lint findings** is the bar (`vidgen lint --fail-on warning`), in every variant.
 
-A minimal project (`vidgen init my_video` scaffolds one):
+A vertical film drawn by one page of your own: `vidgen init my_film --example web-short`. A minimal project
+(`vidgen init my_video` scaffolds one):
 
 ```yaml
 title: "Why small models win"

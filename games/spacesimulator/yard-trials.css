@@ -42,7 +42,7 @@
 }
 #flightDeck .course-panel > :not(button) { grid-column:1/-1 }
 #flightDeck .course-panel > strong { font-size:16px }
-#flightDeck .course-panel #courseAuto[hidden]+button { grid-column:1/-1 }
+#flightDeck .course-panel button[hidden]+button { grid-column:1/-1 }
 #flightDeck .course-meters {
   display:grid;
   grid-template-columns:repeat(2,minmax(0,1fr));
@@ -84,7 +84,7 @@
     line-height:1.15;
   }
   #flightDeck .course-panel button { min-width:72px }
-  #flightDeck .course-panel #courseAuto[hidden]+button { grid-column:2/-1 }
+  #flightDeck .course-panel button[hidden]+button { grid-column:2/-1 }
   #flightDeck .course-panel .course-meters {
     order:2;
     grid-template-columns:repeat(3,minmax(0,1fr));
@@ -108,4 +108,19 @@
   #flightDeck .course-meters { gap:4px; padding:2px 0 }
   #flightDeck .course-meters b { font-size:12px }
   #flightDeck .course-panel p { font-size:11px }
+}
+
+#flightDeck .soar-path {
+  display:grid;
+  grid-template-columns:repeat(4,1fr);
+  text-align:center;
+  gap:4px;
+}
+#flightDeck .soar-path small {
+  border-top:3px solid currentColor;
+  padding-top:3px;
+}
+#flightDeck .soar-path small:not(.warn,.ready) { border-color:#31445c }
+@media(max-width:940px) and (min-height:571px) {
+  #flightDeck .soar-path { order:2 }
 }

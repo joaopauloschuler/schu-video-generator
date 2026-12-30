@@ -8,21 +8,21 @@ a misspelt name, the nearest known one.
 
 from __future__ import annotations
 
-import difflib
 import math
 import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
+from numbers import Real
 from pathlib import Path
 from typing import Any
 
 import yaml
 
-from vidgen.errors import VidgenError
+from vidgen.errors import VidgenError, did_you_mean
 from vidgen.fileio import read_user_text
 from vidgen.sfx import RATE
 from vidgen.studio.effects import EFFECTS, Curve, Duck, Echo, Gate, Reverb, is_off, parse_curve, parse_duck, parse_echo, parse_gate, parse_reverb
-from vidgen.studio.instruments import INSTRUMENTS, Instrument, Setting
+from vidgen.studio.instruments import INSTRUMENTS, Instrument, Setting, find_instrument
 from vidgen.studio.patterns import DYNAMICS, Pattern, accent_steps, parse_accent, parse_steps
 from vidgen.studio.theory import Chord, Key, note_number, parse_chord, parse_key
 from vidgen.yamlload import DuplicateKeyError, load_yaml
@@ -162,11 +162,6 @@ class MusicScore:
         return section.first_bar * self.bar
 
 
-def _close(name: str, known: Sequence[str]) -> str:
-    found = difflib.get_close_matches(str(name), list(known), n=1, cutoff=0.6)
-    return f"; did you mean '{found[0]}'?" if found else ""
-
-
 class _Reader:
     """Collects the problems of one score file while reading it."""
 
@@ -183,7 +178,7 @@ class _Reader:
         out: dict[str, Any] = {}
         for k, v in value.items():
             if str(k) not in allowed:
-                self.add(f"{where}.{k}" if where else str(k), f"unknown key{_close(str(k), allowed)} (allowed: {', '.join(allowed)})")
+                self.add(f"{where}.{k}" if where else str(k), f"unknown key{did_you_mean(str(k), allowed)} (allowed: {', '.join(allowed)})")
             else:
                 out[str(k)] = v
         return out
@@ -328,11 +323,21 @@ def _sections(r: _Reader, top: dict[str, Any], key: Key, bar: int, time: tuple[i
     return sections
 
 
+def chord_beats(text: str, where: str = "progression") -> tuple[str, int | None]:
+    """A chord of a progression as ``(chord, beats)``: ``V7:2`` lasts 2 beats, ``V7`` as long as ``chord_bars`` says (``None``)."""
+    chord, colon, beats = text.strip().partition(":")
+    if not colon:
+        return text, None
+    if not chord or not re.fullmatch(r"[1-9][0-9]{0,2}", beats):
+        raise VidgenError(f"{where}: {text!r}: write a chord's length as a whole number of beats right after it, e.g. V7:2")
+    return chord, int(beats)
+
+
 def _progression(
     r: _Reader, item: dict[str, Any], top: dict[str, Any], where: str, key: Key, bars: int, start: int, bar: int, time: tuple[int, int]
 ) -> list[ChordSlot]:
     """The section's chords: its own ``progression`` or the score's, each lasting ``chord_bars``
-    bars, repeated from the section's start to fill it."""
+    bars or its own beats (:func:`chord_beats`), repeated from the section's start to fill it."""
     own = "progression" in item
     raw = item["progression"] if own else top.get("progression")
     loc = f"{where}.progression" if own else "progression"
@@ -351,7 +356,8 @@ def _progression(
     if not isinstance(items, list) or not items:
         r.add(loc, "expected chords, e.g. \"i VI III VII\" or [Am, F, C, G] (Roman numerals of the key or chord names)")
         return []
-    parsed: list[tuple[Chord, tuple[int, ...] | None, int | None]] = []
+    parsed: list[tuple[Chord, tuple[int, ...] | None, int | None, int]] = []
+    length = round(chord_bars * bar)
     for k, entry in enumerate(items):
         here = f"{loc}[{k}]"
         notes = bass = None
@@ -363,26 +369,29 @@ def _progression(
             if "notes" in spec:
                 notes = _note_list(r, spec["notes"], f"{here}.notes")
             if "bass" in spec:
-                bass = r.attempt(f"{here}.bass", _note, spec["bass"])
+                bass = r.attempt(f"{here}.bass", read_note, spec["bass"])
             entry = spec["chord"]
-        chord = r.attempt(here, parse_chord, str(entry), key, here)
+        symbol, own_beats = r.attempt(here, chord_beats, str(entry), here) or (None, None)
+        chord = r.attempt(here, parse_chord, symbol, key, here) if symbol is not None else None
         if chord is not None:
-            parsed.append((chord, notes, bass))
+            parsed.append((chord, notes, bass, length if own_beats is None else own_beats * bar // time[0]))
     if len(parsed) != len(items):
         return []
-    length = round(chord_bars * bar)
-    end = start + bars * bar
-    slots = []
-    for k in range(math.ceil(bars * bar / length)):
-        chord, notes, bass = parsed[k % len(parsed)]
-        at = start + k * length
+    at, end = start, start + bars * bar
+    slots: list[ChordSlot] = []
+    while at < end:
+        chord, notes, bass, length = parsed[len(slots) % len(parsed)]
         slots.append(ChordSlot(chord, key, at, min(length, end - at), notes, bass))
+        at += length
     return slots
 
 
-def _note(value: Any) -> int:
-    if isinstance(value, int) and not isinstance(value, bool) and 0 <= value <= 127:
-        return value
+def read_note(value: Any) -> int:
+    """A note written as a MIDI number (0 to 127) or a name with its octave (``D3``), as a MIDI number."""
+    if isinstance(value, Real) and not isinstance(value, bool) and 0 <= value <= 127 and float(value).is_integer():
+        return int(value)
+    if isinstance(value, Real) and not isinstance(value, bool):
+        raise VidgenError(f"{value} is not a note: a MIDI number is a whole number from 0 to 127 (60 is C4, middle C)")
     return note_number(str(value))
 
 
@@ -390,7 +399,7 @@ def _note_list(r: _Reader, value: Any, where: str) -> tuple[int, ...] | None:
     if not isinstance(value, list) or not value:
         r.add(where, "expected a list of notes, e.g. [D3, A3, D4, F4]")
         return None
-    notes = [r.attempt(f"{where}[{k}]", _note, v) for k, v in enumerate(value)]
+    notes = [r.attempt(f"{where}[{k}]", read_note, v) for k, v in enumerate(value)]
     return None if None in notes else tuple(sorted(notes))  # type: ignore[arg-type]
 
 
@@ -402,7 +411,7 @@ def _section_names(r: _Reader, value: Any, where: str, names: Sequence[str]) -> 
     out = set()
     for name in items:
         if str(name) not in names:
-            r.add(where, f"no section '{name}'{_close(str(name), names)} (sections: {', '.join(names)})")
+            r.add(where, f"no section '{name}'{did_you_mean(str(name), names)} (sections: {', '.join(names)})")
         else:
             out.add(str(name))
     return out
@@ -425,12 +434,16 @@ def _tracks(r: _Reader, raw: Mapping[str, Any], sections: list[Section], unchord
         if track is not None:
             tracks.append(track)
     track_names = [str(n) for n in raw]
+    kits = {t.name: any("kick" in s.drums for p in t.parts.values() for bar in p.steps or () for s in bar) for t in tracks if t.instrument.hits}
     for t in tracks:
         for to in sorted({p.duck.to for p in t.parts.values() if p.duck is not None}):
             if to == t.name:
                 r.add(f"tracks.{t.name}.duck", "a track cannot duck under itself; name the kick (duck: kick) or beat")
             elif to != "beat" and to not in track_names:
-                r.add(f"tracks.{t.name}.duck", f"no track '{to}'{_close(to, track_names + ['beat'])} (tracks: {', '.join(track_names)}; or beat: every beat)")
+                kick = next((f"; duck: {name} follows the kick of that drum kit" for name, has in kits.items() if has and to == "kick"), "")
+                r.add(f"tracks.{t.name}.duck", f"no track '{to}'{kick or did_you_mean(to, track_names + ['beat'])} (tracks: {', '.join(track_names)}; or beat: every beat)")
+            elif not kits.get(to, True):
+                r.add(f"tracks.{t.name}.duck", f"'{to}' is a drum kit without a kick, and only the kick of a kit makes others duck; write one in its steps, or duck: beat")
     pitched = [t.name for t in tracks if t.instrument.kind != "drum" and set(t.parts) & set(unchorded)]
     if pitched:
         r.add("progression", f"missing: tracks {', '.join(pitched)} play notes of the chords; give a progression (e.g. progression: \"i VI III VII\") "
@@ -442,9 +455,8 @@ def _track(r: _Reader, name: str, spec: dict[str, Any], where: str, sections: li
     if "instrument" not in spec:
         r.add(where, f"missing instrument (instruments: {', '.join(INSTRUMENTS)})")
         return None
-    instrument = INSTRUMENTS.get(str(spec["instrument"]))
+    instrument = r.attempt(f"{where}.instrument", find_instrument, spec["instrument"])
     if instrument is None:
-        r.add(f"{where}.instrument", f"unknown instrument '{spec['instrument']}'{_close(str(spec['instrument']), list(INSTRUMENTS))} (instruments: {', '.join(INSTRUMENTS)})")
         return None
     play = spec.get("play")
     if play is not None and play != "chords":
@@ -516,10 +528,8 @@ def _section_instrument(r: _Reader, changes: dict[str, Any], where: str, instrum
     track's sort, so its steps can be played (``None`` after a problem)."""
     if "instrument" not in changes:
         return instrument
-    name = str(changes["instrument"])
-    other = INSTRUMENTS.get(name)
+    other = r.attempt(f"{where}.instrument", find_instrument, changes["instrument"])
     if other is None:
-        r.add(f"{where}.instrument", f"unknown instrument '{name}'{_close(name, list(INSTRUMENTS))} (instruments: {', '.join(INSTRUMENTS)})")
         return None
     if (other.kind == "drum") != (instrument.kind == "drum"):
         sort = "has no pitch" if other.kind == "drum" else "plays notes"
@@ -561,7 +571,7 @@ def _marked(r: _Reader, steps: Pattern, where: str, instrument: Instrument, sett
                 elif "=" in item:
                     if name not in instrument.settings:
                         known = ", ".join(instrument.settings) or "none"
-                        r.add(where, f"[{item}]: {instrument.name} has no setting '{name}'{_close(name, list(instrument.settings))} (its settings: {known})")
+                        r.add(where, f"[{item}]: {instrument.name} has no setting '{name}'{did_you_mean(name, list(instrument.settings))} (its settings: {known})")
                         continue
                     setting = instrument.settings[name]
                     try:
@@ -582,7 +592,7 @@ def _marked(r: _Reader, steps: Pattern, where: str, instrument: Instrument, sett
                 else:
                     known = list(_MARK_WORDS) + list(choices)
                     setting_hint = f" (a setting is written with its value: [{item}=...])" if item in instrument.settings else ""
-                    r.add(where, f"[{item}]: unknown mark{_close(item, known)}{setting_hint}; a mark holds a dynamic ({', '.join(DYNAMICS)}, dB like -6, "
+                    r.add(where, f"[{item}]: unknown mark{did_you_mean(item, known)}{setting_hint}; a mark holds a dynamic ({', '.join(DYNAMICS)}, dB like -6, "
                           f"< and >, fp, sfz), a setting of {instrument.name} (name=value{'; or ' + ', '.join(choices) if choices else ''}) or default")
             if step.sounds:
                 played = {**settings, **state}
@@ -612,7 +622,7 @@ def _setting_value(r: _Reader, setting: Setting, value: Any, where: str) -> floa
     if setting.choices and isinstance(value, str):
         if value in setting.choices:
             return float(setting.choices.index(value))
-        r.add(where, f"unknown name '{value}'{_close(value, setting.choices)} (one of: {', '.join(setting.choices)})")
+        r.add(where, f"unknown name '{value}'{did_you_mean(value, setting.choices)} (one of: {', '.join(setting.choices)})")
         return None
     if setting.read is not None:
         return r.attempt(where, setting.read, value, where)
@@ -629,8 +639,14 @@ def _part(r: _Reader, spec: dict[str, Any], where: str, instrument: Instrument, 
     steps = base.steps if base else None
     if "steps" in spec:
         steps = r.attempt(f"{where}.steps", parse_steps, spec["steps"], f"{where}.steps", True, True)
-        if steps is not None and instrument.kind == "drum" and any(s.pitched for bar in steps for s in bar):
+        if steps is not None and instrument.kind == "drum" and not instrument.hits and any(s.pitched for bar in steps for s in bar):
             r.add(f"{where}.steps", f"{instrument.name} has no pitch: use x, X, o, '.' and '-' (no degrees, voicing notes, notes, '*' or ' / , octave marks)")
+    if steps is not None and ("steps" in spec or changed):
+        sounding = [s for bar in steps for s in bar if s.sounds]
+        if instrument.hits and any(s.pitched or not s.drums for s in sounding):
+            r.add(f"{where}.steps", f"{instrument.name} plays its hits by name, not x or notes: \"kick . hat? . snare+hat . hat? .\" (hits: {', '.join(instrument.hits)})")
+        elif not instrument.hits and any(s.drums for s in sounding):
+            r.add(f"{where}.steps", f"{instrument.name} is no drum kit: a hit by name (kick, hat, ...) needs instrument kit or one of its presets")
     accent = base.accent if base else None
     if "accent" in spec:
         accent = r.attempt(f"{where}.accent", parse_accent, spec["accent"], f"{where}.accent")
@@ -677,6 +693,25 @@ def _part(r: _Reader, spec: dict[str, Any], where: str, instrument: Instrument, 
     if len(r.problems) > count:
         return None
     return TrackPart(steps, accent, octave, transpose, volume, pan, settings, spread, volume_curve, **effects, instrument=instrument if changed else None)
+
+
+#: A bar of :func:`placed_track`'s score, seconds: what the pads' ``swell`` counts in.
+_PLACED_BAR = 2.0
+
+
+def placed_track(name: str, instrument: Instrument, samples: int, settings: Mapping[str, Any], pan: float, reverb: Any) -> tuple[MusicScore, Track]:
+    """A one-shot score of at least ``samples`` samples whose one track, ``name``, has no steps:
+    its notes are placed freely (:func:`vidgen.studio.render.render_placed_notes`). The settings
+    are checked as a score file's track's."""
+    r = _Reader()
+    part = _part(r, {"settings": settings, "pan": pan, "reverb": reverb}, instrument.name, instrument, None)
+    if part is None:
+        raise VidgenError("; ".join(r.problems))
+    bar = round(_PLACED_BAR * RATE)
+    key = parse_key("C major")
+    section = Section("main", 0, max(math.ceil(samples / bar), 1), key, ())
+    track = Track(name, instrument, False, {section.name: part})
+    return MusicScore("", "", key, 120.0, (4, 4), 1, False, bar // 4, bar, (section,), (track,), DEFAULT_LOWPASS, DEFAULT_HIGHPASS, name), track
 
 
 def _effects(r: _Reader, spec: dict[str, Any], where: str, base: TrackPart | None) -> dict[str, Any]:

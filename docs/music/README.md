@@ -4,7 +4,7 @@
 
 Every sound on this page was made by schu-video-generator from code. The music beds, sound effects and
 ambience are synthesised (no recordings, no samples); composed music is written note by note
-and played with the instruments of the GeneralUser GS SoundFont. Use them in your videos, also
+and played by the instruments of the built-in Synthesizer. Use them in your videos, also
 commercially; no attribution needed. GitHub cannot play audio inside a page: a **▶ listen**
 link opens the MP3 in GitHub's player (or downloads it).
 
@@ -72,10 +72,11 @@ try variations, pin notes for an AI agent to answer, and save it into your proje
 
 ## Sound effects
 
-41 sounds, synthesised when the video is joined: `- sfx: whoosh` in a beat, a scene's `sfx:` list, or
+44 sounds, synthesised when the video is joined: `- sfx: whoosh` in a beat, a scene's `sfx:` list, or
 played by cartoon actions (foley: footsteps by surface, doors, pickups, rides). Each clip
 plays several sounds at the times listed, 8 dB louder than in a mix; together they
-play every built-in sound.
+play every built-in sound but `slide_whistle`, `slide_whistle_down`, `referee_whistle`: `vidgen list-sfx --render-dir DIR`
+writes every sound as a WAV file.
 
 | clip | sounds (seconds into the clip) | spectrogram | listen |
 |---|---|---|---|
@@ -89,18 +90,19 @@ play every built-in sound.
 
 ## Ambience beds
 
-8 beds, played under cartoon scenes while the rain falls, a fire burns, or a set calls for them
-(birds by day, crickets at night, a city street, a room's tone). The clip plays each for
+9 beds, played under cartoon scenes while the rain falls, a fire burns, or a set calls for them
+(birds by day, crickets at night, a city street, a room's tone), or where a scene's `ambience:` names them. The clip plays each for
 3.5 s, in this order: `rain`, `fire`, `birdsong`, `city`, `room_tone`, `crickets`, `hum`, `alarm`.
+Not in the clip: `crowd`; `vidgen.api.ambience_bed` gives its samples.
 
-<img src="media/ambience.png" width="480" alt="Spectrogram: the six ambience beds in turn">
+<img src="media/ambience.png" width="480" alt="Spectrogram: the ambience beds in turn">
 
 [▶ listen (28.5 s)](media/ambience.mp3)
 
 ## Composed music
 
 `music: {compose: {mood: curious}}` writes original music for the
-video and plays it with real instruments: every scene change on a bar line, a mood per
+video and plays it with the built-in instruments: every scene change on a bar line, a mood per
 scene, swells on reveals and a closing cadence. Eight moods:
 
 | mood | for | key, tempo |
@@ -118,5 +120,5 @@ The first 15 s of a piece in two moods (default settings, `vidgen music preview 
 
 | mood | parts | spectrogram | clip |
 |---|---|---|---|
-| `curious` | melody: flute, chords: harp, bass: bass, drums: drums | <img src="media/composed-curious.png" width="300" alt="Spectrogram: curious"> | [▶ listen (15 s)](media/composed-curious.mp3) |
-| `playful` | melody: clarinet, chords: marimba, bass: tuba, drums: drums | <img src="media/composed-playful.png" width="300" alt="Spectrogram: playful"> | [▶ listen (15 s)](media/composed-playful.mp3) |
+| `curious` | melody: flute, chords: harp, bass: upright_bass, drums: kit | <img src="media/composed-curious.png" width="300" alt="Spectrogram: curious"> | [▶ listen (15 s)](media/composed-curious.mp3) |
+| `playful` | melody: clarinet, chords: marimba, bass: tuba, drums: kit | <img src="media/composed-playful.png" width="300" alt="Spectrogram: playful"> | [▶ listen (15 s)](media/composed-playful.mp3) |

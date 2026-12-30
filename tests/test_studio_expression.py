@@ -237,6 +237,15 @@ def test_a_slur_is_one_note_whose_pitch_glides(name: str, settings: dict[str, ob
     assert np.abs(slurred).max() < 1.3 * np.abs(slurred[int(0.3 * RATE) : int(0.5 * RATE)]).max()
 
 
+@pytest.mark.parametrize("name", ["trumpet", "clarinet"])
+def test_a_fast_slurred_trill_stays_in_time(name: str) -> None:
+    y = _stem("(" + " ".join(["A4", "B4"] * 8) + ") | .", name, tempo=180, vibrato=0, breath=0)
+    cents = 1200 * np.log2(_pitch(y[: int(1.4 * RATE)], 380, 600) / 440.0)
+    step = 60 / 180 / 4
+    middles = [float(cents[int((k + 0.55) * step / 0.005)]) for k in range(1, 16)]
+    assert middles == pytest.approx([200, 0] * 7 + [200], abs=45)
+
+
 def test_a_slur_reads_no_harmonic_above_its_pitch_and_the_note_memory_keys_on_the_phrase() -> None:
     for steps in ("(C5 - C6 - G6 - C5 -) .", "(G6 - C5 - C6 - G5 -) ."):
         y = _stem(steps, "trumpet", tempo=100, brightness=1.0, vibrato=0, breath=0, glide=0.2)

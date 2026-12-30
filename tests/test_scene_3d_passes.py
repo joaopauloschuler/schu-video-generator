@@ -18,7 +18,6 @@ from vidgen.config import FormatConfig, ThemeConfig
 from vidgen.errors import VidgenError
 from vidgen.project import Project
 from vidgen.theme import Theme
-from vidgen.three_d import browser
 from vidgen.three_d.description import plan_world, scene_description
 from vidgen.three_d.motion import ObjectChange
 from vidgen.three_d.passes import (
@@ -277,15 +276,6 @@ def test_pass_files_sit_beside_the_clip(tmp_path: Path) -> None:
 # ----- renders (Chromium) -----------------------------------------------------------------------
 
 
-def _chromium_or_skip() -> None:
-    pytest.importorskip("playwright.sync_api")
-    try:
-        with browser.PageRenderer(describe(params(), width=16, height=16, frames=1)[0]) as page:
-            page.frame(0)
-    except VidgenError as exc:
-        pytest.skip(f"Chromium for Playwright is not available: {exc}")
-
-
 def _frames(path: Path) -> list[np.ndarray]:
     with av.open(str(path)) as container:
         return [f.to_ndarray(format="rgb24") for f in container.decode(video=0)]
@@ -297,8 +287,7 @@ def _hex(pixels: np.ndarray) -> set[str]:
 
 @pytest.mark.slow
 @pytest.mark.render
-def test_passes_draw_depth_outline_and_mask(tmp_path: Path) -> None:
-    _chromium_or_skip()
+def test_passes_draw_depth_outline_and_mask(needs_chromium: None, tmp_path: Path) -> None:
     d, world = describe(params(**SCENE), width=192, height=108, frames=3)
     files = make_guide_passes(tmp_path, "plaza", d, world, GUIDE_PASSES)
     assert all(f.is_file() for f in files)
@@ -333,8 +322,7 @@ def test_passes_draw_depth_outline_and_mask(tmp_path: Path) -> None:
 
 @pytest.mark.render
 @pytest.mark.slow
-def test_render_asks_for_passes_by_yaml_and_cli(make_project) -> None:
-    _chromium_or_skip()
+def test_render_asks_for_passes_by_yaml_and_cli(needs_chromium: None, make_project) -> None:
     from vidgen.render.pipeline import render_project
 
     root = make_project({

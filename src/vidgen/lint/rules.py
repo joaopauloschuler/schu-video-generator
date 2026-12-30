@@ -123,7 +123,7 @@ class SceneContext:
     """One scene as the ``scene`` (timing) rules see it.
 
     ``activity`` is the scene's activity file (:mod:`vidgen.activity`: beats with their
-    narration times and ``busy`` time, plays, motion), ``audio_dir`` where the beats' MP3s are,
+    narration times and ``busy`` time, plays, motion), ``audio_dir`` where the beats' MP3s are as they play,
     ``spoken`` beat id -> the text the TTS says (pronunciation applied; a beat not in it is said
     as written), ``language`` the video's language (BCP-47; ``None``: English rules),
     ``readback`` beat id -> the comparison of the beat with the cached transcript of its MP3

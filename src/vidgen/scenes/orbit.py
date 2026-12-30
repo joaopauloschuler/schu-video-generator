@@ -671,8 +671,7 @@ class Orbit(OrbitSky, OrbitMany, OrbitManoeuvres, OrbitOverlays, NarratedScene):
         """Video seconds the scene lasts before its outro (each beat in whole frames, as
         :meth:`narrate` waits them)."""
         if self.beats:
-            fps = config.frame_rate
-            return sum(round(self.beat_window(b).window * fps) for b in self.beats) / fps
+            return self.beat_starts()[-1]
         return max((self.spec.duration or 0.0) - self.outro, 1 / config.frame_rate)
 
     def _extent_points(self, model: OrbitModel) -> tuple[np.ndarray, np.ndarray]:

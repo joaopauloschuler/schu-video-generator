@@ -151,5 +151,17 @@ def is_web_type(name: str) -> bool:
     return any(base.__module__ == "vidgen.scenes.web" and base.__name__ == "Web" for base in entry.cls.__mro__)
 
 
+def web_flag(spec: Any, name: str) -> bool:
+    """Whether the param ``name`` (true or false) of the ``web`` scene ``spec`` is on: in its params, or by its type's default."""
+    from vidgen import registry
+
+    if name in spec.params:
+        return bool(spec.params[name])
+    entry = registry.find(spec.type)
+    model = entry.params_model if entry is not None else None
+    field = model.model_fields.get(name) if model is not None else None
+    return field is not None and bool(field.default)
+
+
 __all__ = ["SUFFIXES", "WebEntry", "entry_digest", "entry_of", "entry_path", "entry_problems", "inside", "is_web_type", "served_entry_problems",
-           "served_params", "served_prefix", "served_root", "web_entry_problems"]
+           "served_params", "web_flag", "served_prefix", "served_root", "web_entry_problems"]

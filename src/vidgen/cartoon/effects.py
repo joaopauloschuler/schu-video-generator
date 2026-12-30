@@ -20,9 +20,9 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from functools import lru_cache
 
-from vidgen.cartoon.motion import smoothstep
 from vidgen.cartoon.spring import Spring
 from vidgen.cartoon.stage import facing_sign
+from vidgen.easing import smoothstep
 
 #: The effect symbols, in the order the docs list them.
 EFFECT_KINDS: tuple[str, ...] = ("sweat", "anger", "idea", "question", "exclaim", "sleep", "hearts", "stars", "sparkle", "tear")

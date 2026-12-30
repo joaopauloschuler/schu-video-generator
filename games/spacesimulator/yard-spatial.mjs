@@ -1,5 +1,11 @@
 import { Box3, MathUtils, Vector3 } from '../../src/vidgen/data/three/three.core.js';
-import { PITCH } from './yard-blueprint.mjs';
+import { wingPoints } from './yard-wings.mjs';
+import { CATALOG, orient, PITCH } from './yard-blueprint.mjs';
+
+/** Detached wings retain the aircraft's symmetry plane in grid coordinates. */
+export function centrelineX(bp) {
+  return bp.parentCentrelineX ?? bp.parts.find(p => p.id === bp.root).at[0];
+}
 
 /** Apply an editor pose in local metres. Scaling never moves the grid point. */
 export function placeBlock(object, { at, rotation = [0,0,0], scale = 1 }) {
@@ -10,15 +16,30 @@ export function placeBlock(object, { at, rotation = [0,0,0], scale = 1 }) {
 }
 
 /** Conservative local hull envelope, including undersized and heavy modules. */
-export function bounds({ parts }) {
+export function bounds({ parts }, sweep = 0) {
   const box = new Box3();
   const point = new Vector3();
-  for (const { at, scale } of parts) {
-    const half = 0.8 * scale;
+  for (const part of parts) {
+    const { at, scale, type } = part;
+    const half = (CATALOG[type]?.radiusM ?? 0.8) * scale;
     box.expandByPoint(point.fromArray(at).multiplyScalar(PITCH).addScalar(half));
     box.expandByPoint(point.fromArray(at).multiplyScalar(PITCH).addScalar(-half));
+    if (part.side) {
+      const pivot = new Vector3(...at).multiplyScalar(PITCH);
+      const panel = new Box3();
+      for (const local of wingPoints(part,type==='swingWing' ? sweep : 0)) {
+        panel.expandByPoint(point.fromArray(orient(part,local)));
+      }
+      box.union(panel.expandByScalar((type==='deltaWing' ? .7 : .32)*scale).translate(pivot));
+    }
   }
   return box;
+}
+
+/** Frame the rotated section at every candidate pivot so hovering keeps sockets still. */
+export function sectionBounds({ offsets, pivot, sockets }) {
+  const box = bounds({ parts:offsets }), shift = new Vector3();
+  return [pivot,...sockets].map(({ at }) => box.clone().translate(shift.fromArray(at).multiplyScalar(PITCH)));
 }
 
 /** Solve the four perspective planes, omitting empty corners on sparse hulls. */

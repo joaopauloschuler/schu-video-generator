@@ -6,17 +6,14 @@ shutter of 0 is exactly no motion blur, the chain with every effect off equals `
 
 from __future__ import annotations
 
-import json
 import math
 import re
-import shutil
-import subprocess
 from pathlib import Path
 
 import numpy as np
 import pytest
+from conftest import run_in_node
 
-from vidgen.browser import chromium
 from vidgen.errors import VidgenError
 from vidgen.web.entry import WebEntry
 from vidgen.web.inputs import IMPORT_MAP
@@ -49,32 +46,14 @@ def test_a_page_that_loads_it_has_it_in_its_record_and_other_pages_are_unchanged
     assert MODULE not in INIT_FILES and "three-finish" not in engine_id()
 
 
-def _node() -> str:
-    node = shutil.which("node")
-    if node is None:
-        pytest.skip("Node.js is not installed")
-    return node
-
-
-def _run_in_node(tmp_path: Path, body: str) -> list:
-    """Import the module in Node (``three`` from vidgen's copy) and print ``body``'s value as JSON."""
-    package = tmp_path / "node_modules" / "three"
-    package.mkdir(parents=True)
-    for name in ("three.module.js", "three.core.js"):
-        (package / name).symlink_to(DATA / "three" / name)
-    (package / "addons").symlink_to(DATA / "three" / "addons")
-    (package / "package.json").write_text(json.dumps({"name": "three", "type": "module", "exports": {
-        ".": "./three.module.js", "./addons/*": "./addons/*"}}), encoding="utf-8")
-    (tmp_path / "finish.mjs").symlink_to(MODULE)
-    (tmp_path / "t.mjs").write_text("import * as F from './finish.mjs';\nconst out = [];\n"
-                                    "const err = (f) => { try { f(); return null; } catch (e) { return e.message; } };\n"
-                                    f"{body}\nconsole.log(JSON.stringify(out));\n", encoding="utf-8")
-    done = subprocess.run([_node(), "--preserve-symlinks", "t.mjs"], cwd=tmp_path, capture_output=True, text=True, timeout=30, check=True)
-    return json.loads(done.stdout)
+#: The start of every script here.
+SETUP = """\
+import * as F from 'vidgen/three-finish';
+"""
 
 
 def test_options_are_checked_and_filled_in(tmp_path: Path) -> None:
-    out = _run_in_node(tmp_path, """
+    out = run_in_node(tmp_path, SETUP + """
 const o = F.resolveOptions({});
 out.push([o.toneMapping, o.encoding, o.bloom, o.dof, o.motionBlur, o.antialias, o.grain, o.vignette.amount]);
 out.push(err(() => F.resolveOptions({blom: 1})));
@@ -98,7 +77,7 @@ out.push(F.resolveOptions({grade: {lift: 0.1, filter: "#ffffff"}}).grade.lift);
 
 
 def test_shutter_times_are_centred_on_the_frame(tmp_path: Path) -> None:
-    out = _run_in_node(tmp_path, """
+    out = run_in_node(tmp_path, SETUP + """
 out.push(F.shutterTimes(1, 30, 5, 180), F.shutterTimes(1, 30, 4, 360), F.shutterTimes(1, 30, 6, 0), F.shutterTimes(1, 30, 1, 180));
 """)
     five, four, closed, one = out
@@ -108,7 +87,7 @@ out.push(F.shutterTimes(1, 30, 5, 180), F.shutterTimes(1, 30, 4, 360), F.shutter
 
 
 def test_the_sensor_is_off_unless_asked_and_on_when_given(tmp_path: Path) -> None:
-    out = _run_in_node(tmp_path, """
+    out = run_in_node(tmp_path, SETUP + """
 const off = F.resolveOptions({});
 out.push([off.noise.amount, off.range.stops, off.sharpen.amount]);
 const on = F.resolveOptions({noise: true, range: true, sharpen: true});
@@ -129,7 +108,7 @@ def test_the_sensor_curves(tmp_path: Path) -> None:
     """The JavaScript twins of the shaders' curves: the range keeps the shadows and mid tones, stretches the highlights
     to clip at the white with a soft shoulder, crushes the blacks; the noise is `amount` at mid grey once encoded,
     larger in the shadows than in the highlights, none where the picture clips, `floor` of it at black."""
-    out = _run_in_node(tmp_path, """
+    out = run_in_node(tmp_path, SETUP + """
 const top = 0.77, vs = Array.from({length: 201}, (_, i) => i / 200);
 out.push(vs.map((v) => F.rangeCurve(v, top, {shoulder: 0.05})), vs.map((v) => F.rangeCurve(v, top, {shoulder: 0.05, black: 0.02})));
 out.push([F.rangeWhite(2.5), F.rangeCurve(0.5, 1, {shoulder: 0}), F.rangeCurve(1.2, 0.8, {shoulder: 0})]);
@@ -152,7 +131,7 @@ out.push([F.noiseSigma(0, 0.012, 0.05) / Math.sqrt(F.noiseSigma(0.18, 0.012, 0.0
 
 
 def test_the_lens_is_off_unless_asked_and_on_when_given(tmp_path: Path) -> None:
-    out = _run_in_node(tmp_path, """
+    out = run_in_node(tmp_path, SETUP + """
 const off = F.resolveOptions({});
 out.push([off.distort.amount, off.edges.soft, off.edges.fringe, off.halation.amount]);
 const on = F.resolveOptions({distort: true, edges: true, halation: true});
@@ -173,7 +152,7 @@ def test_the_lens_geometry(tmp_path: Path) -> None:
     """The JavaScript twins of the lens: distortion grows as the lens widens and is none from 50 mm; the corners and the
     middle stay put, nothing outside the picture is read (no black border), and a straight line off the middle bows
     outwards (its middle farther from the centre than its ends)."""
-    out = _run_in_node(tmp_path, """
+    out = run_in_node(tmp_path, SETUP + """
 out.push([16, 24, 35, 50, 135, 600].map((mm) => F.lensDistortion(mm)), [F.lensDistortion(16, 2), F.lensDistortion(4, 4)]);
 out.push([F.focalLength(2 * Math.atan(12 / 16) * 180 / Math.PI), F.focalLength(2 * Math.atan(12 / 50) * 180 / Math.PI)]);
 const d = F.lensDistortion(16), a = 16 / 9;
@@ -228,12 +207,6 @@ ALL = {"dof": {"focus": 5, "fStop": 1.4}, "motionBlur": {"samples": 4, "shutter"
 OFF = {"bloom": False, "toneMapping": "none", "vignette": 0, "grain": 0, "antialias": "none"}
 
 
-def _chromium_or_skip() -> None:
-    pytest.importorskip("playwright.sync_api")
-    if chromium.missing_dependency() is not None:
-        pytest.skip("Chromium for Playwright is not available")
-
-
 def _frames(root: Path, data: dict, frames: tuple[int, ...] = (3,)) -> tuple[list[np.ndarray], dict]:
     with WebPage(root, WebEntry("script", "finish.js"), scene_id="f", size=(160, 90), fps=10, frames=6, data=data) as page:
         pictures = [page.frame(n) for n in frames]
@@ -242,8 +215,7 @@ def _frames(root: Path, data: dict, frames: tuple[int, ...] = (3,)) -> tuple[lis
 
 @pytest.mark.slow
 @pytest.mark.render
-def test_the_chain_draws_the_same_frames_every_time(tmp_path: Path) -> None:
-    _chromium_or_skip()
+def test_the_chain_draws_the_same_frames_every_time(needs_chromium: None, tmp_path: Path) -> None:
     (tmp_path / "finish.js").write_text(PAGE, encoding="utf-8")
     first, loaded = _frames(tmp_path, {"finish": ALL})
     again, _ = _frames(tmp_path, {"finish": ALL})
@@ -263,10 +235,9 @@ def test_the_chain_draws_the_same_frames_every_time(tmp_path: Path) -> None:
 
 @pytest.mark.slow
 @pytest.mark.render
-def test_the_sensor_draws_the_same_frames_and_off_changes_nothing(tmp_path: Path) -> None:
+def test_the_sensor_draws_the_same_frames_and_off_changes_nothing(needs_chromium: None, tmp_path: Path) -> None:
     """Sensor noise, range and sharpening: two pages draw the same frames, the noise is new each frame, each
     effect changes the picture, and each one given as off draws exactly the picture without it."""
-    _chromium_or_skip()
     (tmp_path / "finish.js").write_text(PAGE, encoding="utf-8")
     sensor = {**OFF, "noise": True, "range": {"stops": 1.5, "black": 0.02}, "sharpen": 1}
     first, _ = _frames(tmp_path, {"finish": sensor}, (3, 4))
@@ -293,11 +264,10 @@ def test_the_sensor_draws_the_same_frames_and_off_changes_nothing(tmp_path: Path
 
 @pytest.mark.slow
 @pytest.mark.render
-def test_the_lens_draws_the_same_frames_follows_the_camera_and_off_changes_nothing(tmp_path: Path) -> None:
+def test_the_lens_draws_the_same_frames_follows_the_camera_and_off_changes_nothing(needs_chromium: None, tmp_path: Path) -> None:
     """Distortion, edges and halation: two pages draw the same frames, each changes the picture, the distortion is the
     camera's lens at the frame's time (a widening camera = the same frame with that focal length given), none from
     50 mm, and each one given as off draws exactly the picture without it."""
-    _chromium_or_skip()
     (tmp_path / "finish.js").write_text(PAGE, encoding="utf-8")
     lens = {**OFF, "distort": True, "edges": True, "halation": {"amount": 0.5, "threshold": 0.5}}
     first, _ = _frames(tmp_path, {"finish": lens})
@@ -323,8 +293,7 @@ def test_the_lens_draws_the_same_frames_follows_the_camera_and_off_changes_nothi
 
 @pytest.mark.slow
 @pytest.mark.render
-def test_a_misspelt_option_stops_the_render_with_its_message(tmp_path: Path) -> None:
-    _chromium_or_skip()
+def test_a_misspelt_option_stops_the_render_with_its_message(needs_chromium: None, tmp_path: Path) -> None:
     (tmp_path / "finish.js").write_text(PAGE, encoding="utf-8")
     with pytest.raises(VidgenError, match=r'unknown option "blom" \(did you mean "bloom"\?\)'):
         _frames(tmp_path, {"finish": {"blom": 1}})

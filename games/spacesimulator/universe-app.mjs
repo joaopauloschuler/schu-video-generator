@@ -123,7 +123,7 @@ function createBridge() {
   }
   function frame(now) {
     if (!document.hidden) {
-      if (!(paused || app.frozen)) controls.advance(now);
+      if (!(paused || app.frozen)) controls.advance(now,mode==='flight');
       if (v.flight.elapsed-lastSave>=5) save();
       if (now-lastHUD>=90) { pilot.refresh(); lastHUD=now; }
       const {width,height}=view.resize();

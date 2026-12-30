@@ -38,7 +38,7 @@ from typing import Any
 
 import numpy as np
 
-from vidgen.errors import VidgenError
+from vidgen.errors import VidgenError, did_you_mean
 from vidgen.plotcore.models import SplitMix64
 
 from .data import PARTICLES, Particle
@@ -507,8 +507,6 @@ def generate(preset: str, seed: int = 1, soft: int | None = None) -> Event:
     """A simulated event of ``preset`` (:data:`PRESETS`) from ``seed`` (deterministic), with
     ``soft`` soft charged pions (default :data:`PRESET_SOFT`)."""
     if preset not in PRESETS:
-        from vidgen.plotcore.data import did_you_mean
-
         raise VidgenError(f"event: unknown preset '{preset}' (presets: {', '.join(PRESETS)})" + did_you_mean(preset, list(PRESETS)))
     rng = SplitMix64(seed * 1_000_003 + PRESETS.index(preset))
     particles: list[EventParticle] = []

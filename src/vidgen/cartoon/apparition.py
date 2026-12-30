@@ -16,6 +16,7 @@ import colorsys
 import math
 
 from vidgen.cartoon.living import _noise, _unit
+from vidgen.easing import smoothstep
 
 #: Seconds a materialise (or dematerialise) takes by default, and the share of it spent as a
 #: wireframe (outlines only) before the fills come in.
@@ -30,11 +31,6 @@ FLICKER_GAP = (2.2, 5.0)
 FLICKER_DIP = 0.16
 FLICKER_DEPTH = (0.25, 0.65)
 FLICKER_SHIMMER = 0.05
-
-
-def _smooth(x: float) -> float:
-    x = min(max(x, 0.0), 1.0)
-    return x * x * (3.0 - 2.0 * x)
 
 
 def flicker_level(now: float, seed: int = 0) -> float:
@@ -63,8 +59,8 @@ def materialise_levels(share: float, now: float, seed: int = 0) -> tuple[float, 
     if s >= 1.0:
         return 1.0, 1.0
     flicker = 1.0 - MATERIALISE_FLICKER * (1.0 - s) * (0.5 + 0.5 * _noise(now * 3.0, seed, "materialise"))
-    outline = _smooth(s / WIREFRAME_SHARE) * flicker
-    fill = _smooth((s - WIREFRAME_SHARE) / (1.0 - WIREFRAME_SHARE)) * flicker
+    outline = smoothstep(s / WIREFRAME_SHARE) * flicker
+    fill = smoothstep((s - WIREFRAME_SHARE) / (1.0 - WIREFRAME_SHARE)) * flicker
     return outline, fill
 
 

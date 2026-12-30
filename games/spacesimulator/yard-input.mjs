@@ -61,7 +61,9 @@ export function bindPointers({ h, active, draft, begin, select, preview, commit,
     tap = null;
     const hit = h.pick(event.clientX,event.clientY);
     if (hit?.at) commit(hit.at);
-    else if (draft.placing) showTool();
+    else if (draft.section && !draft.section.lifted) {
+      if (hit) select(hit.id);
+    } else if (draft.placing) showTool();
     else if (hit) select(hit.id);
   };
   canvas.onpointercancel = () => { tap = null; preview(null); };
@@ -75,7 +77,8 @@ export function bindKeys({ active, draft, rotate, cancel, commit, target }) {
       document.querySelector('dialog[open]')) return;
     const key = event.key.toLowerCase();
     const modified = event.ctrlKey || event.metaKey;
-    if (!modified && event.target.closest('select')) return;
+    if (!modified && event.target.closest('select') &&
+        !(draft?.section && ['escape','x','y','z','enter'].includes(key))) return;
     if (event.target.closest('input, textarea, [contenteditable]') && !(modified && key === 's')) return;
     if (key === 'enter' && !modified && draft.placing && target() && !event.target.closest('button,a')) {
       event.preventDefault();

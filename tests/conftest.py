@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
+import subprocess
 import sys
 import textwrap
 from collections.abc import Callable, Iterator
@@ -83,6 +85,11 @@ def minimal_config(**overrides: Any) -> dict[str, Any]:
     return data
 
 
+def yaml_as_json(path: Path) -> Any:
+    """The YAML file ``path`` as an editor hands it to a JSON Schema: JSON values only (a date is text)."""
+    return json.loads(json.dumps(yaml.safe_load(path.read_text(encoding="utf-8")), default=str))
+
+
 @pytest.fixture
 def make_project(tmp_path: Path) -> Callable[..., Path]:
     """Write a project folder with the given raw config; returns its directory."""
@@ -123,9 +130,6 @@ def write_clip(path: Path, seconds: float = 4.0, size: str = "64x36", fps: int =
     """Write a small lossless H.264 test clip with ffmpeg: frame ``n`` is a flat grey (RGB
     ``11.64 (n + 1)``, so a decoded pixel tells which frame shows), with a 440 Hz tone when
     ``audio``."""
-    import shutil
-    import subprocess
-
     path.parent.mkdir(parents=True, exist_ok=True)
     video = f"color=c=black:s={size}:r={fps}:d={seconds},format=yuv420p,geq=lum='26+10*N':cb=128:cr=128"
     inputs = ["-f", "lavfi", "-i", video] + (["-f", "lavfi", "-i", f"sine=f=440:d={seconds}"] if audio else [])
@@ -137,6 +141,130 @@ def write_clip(path: Path, seconds: float = 4.0, size: str = "64x36", fps: int =
 def clip_frame_index(grey: float) -> int:
     """The frame number of a :func:`write_clip` clip from a decoded pixel's grey value (0-255)."""
     return round(grey * 219 / 2550) - 1
+
+
+def record_line(folder: Path, beat_id: str, before: float, speech: float, after: float, *, text: str = "one two",
+                level: float = 0.3, overrun: float = 0.0, mouth: bool = False) -> Path:
+    """Store ``{beat_id}.mp3`` in ``folder`` as ``vidgen tts`` leaves a recording: a tone of ``speech`` seconds between
+    silences, with the word times (each word of ``text`` takes an equal share of the speech; the last one is stored
+    ``overrun`` seconds past its sound). ``mouth`` stores mouth shapes too: open during the speech."""
+    import numpy as np
+
+    from vidgen.sfx import RATE, write_wav
+    from vidgen.speech import write_alignment
+    from vidgen.cartoon.visemes import REST, VisemeCue, VisemeTrack, write_visemes
+
+    tone = level * np.sin(2 * np.pi * 440 * np.arange(round(speech * RATE)) / RATE)
+    mp3 = folder / f"{beat_id}.mp3"
+    write_wav(mp3, np.concatenate([np.zeros(round(before * RATE)), tone, np.zeros(round(after * RATE))]).astype(np.float32))
+    words, end = text.split(" "), before + speech
+    starts, ends = [], []
+    for i, word in enumerate(words):
+        letters = len(word) + (i < len(words) - 1)   # with the space after it
+        starts += [before + speech * i / len(words)] * letters
+        ends += [end + overrun if i == len(words) - 1 else before + speech * (i + 1) / len(words)] * letters
+    write_alignment(folder, beat_id, text, mp3.read_bytes(),
+                    {"characters": list(text), "character_start_times_seconds": starts, "character_end_times_seconds": ends})
+    if mouth:
+        cues = (VisemeCue(0.0, before, REST), VisemeCue(before, end, "A"), VisemeCue(end, end + after, REST))
+        write_visemes(folder, beat_id, text, mp3.read_bytes(), VisemeTrack(cues, "kokoro", "kokoro"))
+    return mp3
+
+
+@pytest.fixture
+def needs_chromium() -> None:
+    """Skip the test where Playwright's Chromium is not installed: name this fixture first in the test's arguments."""
+    pytest.importorskip("playwright.sync_api")
+    from vidgen.browser import chromium
+
+    if chromium.missing_dependency() is not None:
+        pytest.skip("Chromium for Playwright is not available")
+
+
+def _node_error(stderr: str) -> str:
+    """Node's report without its own stack frames, a long source line cut to the part its ``^`` points at."""
+    lines = [line for line in stderr.splitlines() if "(node:internal/" not in line and not line.startswith("Node.js v")]
+    for i in range(1, len(lines)):
+        if lines[i].strip() and not lines[i].strip("^ \t"):
+            start = max(0, lines[i].index("^") - 80)
+            lines[i - 1:i + 1] = [lines[i - 1][start:start + 160], lines[i][start:start + 160]]
+            break
+    return "\n".join(lines).strip()[:3000]
+
+
+def _link(link: Path, target: Path) -> None:
+    """``link`` leads to the file or folder ``target``; a copy where links are not allowed (Windows without its developer mode)."""
+    if link.exists():
+        return
+    try:
+        link.symlink_to(target)
+    except OSError:
+        (shutil.copytree if target.is_dir() else shutil.copyfile)(target, link)
+
+
+#: The end of every script :func:`run_in_node` runs: ``out`` as JSON, which would turn NaN and Infinity into null.
+_PRINT_OUT = """\
+console.log("[" + out.map((value, i) => JSON.stringify(value, (key, v) => {
+  if (typeof v === "number" && !Number.isFinite(v)) throw new Error(`out[${i}] holds ${v}, which Python would read as None: push Number.isNaN(x) or x === Infinity instead`);
+  return ArrayBuffer.isView(v) ? Array.from(v) : v;
+}) ?? "null").join(",") + "]");
+"""
+
+
+def run_in_node(tmp_path: Path, script: str, data: Any = None) -> Any:
+    """Run ``script``, an ES module, in Node.js and return the list ``out`` it filled; skip without Node.js.
+
+    It imports by name what a ``web`` page can: ``three``, ``three/addons/...`` and every ``vidgen/...`` module (not
+    the other shipped libraries), in ``tmp_path``, whose files it can read. Given: ``out`` (push results that JSON can
+    hold; a typed array becomes a list, NaN and Infinity fail the test, undefined is ``None``), ``err(f)`` (the message
+    of the error ``f()`` throws, or null) and, when it is not ``None``, ``data``. A script that fails fails the test
+    with Node's message; its line numbers are those of ``script``::
+
+        out = run_in_node(tmp_path, "import * as M from 'vidgen/motion'; out.push(M.ramp(0, 2, 1));")
+    """
+    from vidgen.web.loaded import ADDONS_FOLDER, MODULES_FOLDER, PARTS_FOLDER, THREE_FILES, VIDGEN_MODULES, vidgen_file
+
+    __tracebackhide__ = True
+    node = shutil.which("node")
+    if node is None:
+        pytest.skip("Node.js is not installed")
+    three = vidgen_file(f"three/{THREE_FILES[0]}")
+    modules = [vidgen_file(f"{MODULES_FOLDER}/{file}") for file in VIDGEN_MODULES.values()]
+    packages = {
+        "three": ([*(three.with_name(name) for name in THREE_FILES), three.with_name(ADDONS_FOLDER)],
+                  {".": f"./{THREE_FILES[0]}", f"./{ADDONS_FOLDER}/*": f"./{ADDONS_FOLDER}/*",
+                   "./examples/jsm/*": f"./{ADDONS_FOLDER}/*"}),
+        "vidgen": ([*modules, modules[0].parents[1] / PARTS_FOLDER],
+                   {f"./{PARTS_FOLDER}/*": f"./{PARTS_FOLDER}/*",
+                    **{name.replace("vidgen", ".", 1): f"./{file}" for name, file in VIDGEN_MODULES.items()}}),
+    }
+    for name, (paths, exports) in packages.items():
+        package = tmp_path / "node_modules" / name
+        package.mkdir(parents=True, exist_ok=True)
+        for path in paths:
+            _link(package / path.name, path)
+        (package / "package.json").write_text(json.dumps({"name": name, "type": "module", "exports": exports}), encoding="utf-8")
+    given = "const out = [], err = (f) => { try { f(); return null; } catch (e) { return e.message; } };"
+    if data is not None:
+        given += f" const data = {json.dumps(data)};"
+    # on the first line of the script, so that its lines keep their numbers
+    (tmp_path / "script.mjs").write_text(f"{given} {script}\n{_PRINT_OUT}", encoding="utf-8")
+    try:
+        done = subprocess.run([node, "--preserve-symlinks", "script.mjs"], cwd=tmp_path, capture_output=True, encoding="utf-8", timeout=240, check=False)
+    except subprocess.TimeoutExpired:
+        pytest.fail("the script still ran in Node after 240 s")
+    if done.returncode != 0:
+        pytest.fail(f"the script failed in Node:\n{_node_error(done.stderr)}")
+    return json.loads(done.stdout.rstrip("\n").rpartition("\n")[2])   # what the script itself logged comes before
+
+
+@pytest.fixture(scope="session", autouse=True)
+def _own_manim_media_folder(tmp_path_factory: pytest.TempPathFactory) -> None:
+    """This test process keeps Manim's cached text and formula SVGs in a folder of its own: in the shared ``media``
+    of the current folder, two test runs at once can read each other's half-written files."""
+    from manim import config
+
+    config.media_dir = str(tmp_path_factory.mktemp("manim") / "media")
 
 
 @pytest.fixture(autouse=True)

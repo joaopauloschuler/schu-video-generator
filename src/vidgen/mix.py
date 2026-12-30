@@ -50,7 +50,7 @@ from vidgen import loudness, musicfit
 from vidgen.ambience import AMBIENCE_BEDS, BEDS, LoopSource, ambience_spans, designed_entries
 from vidgen.config import DuckConfig, MusicCue, SceneMusic
 from vidgen.errors import VidgenError
-from vidgen.music import Source, cue_scene_range, fallback_bed
+from vidgen.music import Source, cue_scene_range
 from vidgen.sfx import RATE
 from vidgen.staging import widen
 
@@ -357,7 +357,7 @@ def speech_spans(project: Project, timings: dict[str, Any]) -> list[tuple[float,
     for scene in timings["scenes"]:
         for beat in scene["beats"]:
             start, end = beat.get("speech", (beat["start"], beat["end"]))
-            mp3 = project.audio_dir / f"{beat['id']}.mp3"
+            mp3 = project.narration_mp3(beat["id"])
             if "speech" not in beat and mp3.is_file():
                 try:
                     s0, s1 = speech_bounds(mp3)
@@ -452,9 +452,9 @@ def plan_music(project: Project, timings: dict[str, Any], total: int) -> list[Pl
         start = round(scenes[first]["start"] * RATE)
         end = total if last == len(order) - 1 else round((scenes[last]["start"] + scenes[last]["duration"]) * RATE)
         fitted = None
-        if musicfit.is_fitted(cue) and fallback_bed(cue) is None:  # composed for this video's timings
+        if musicfit.is_fitted(cue):  # composed for this video's timings
             fitted = musicfit.fitted_music(project, timings, cue, first, last, start / RATE, end / RATE)
-        source = Source(cue, project.root, cfg.soundfont, project.build_dir / "music", fitted.score if fitted else None)
+        source = Source(cue, project.root, cache_dir=project.build_dir / "music", fitted=fitted.score if fitted else None)
         stop = end if source.ends_at is None else min(end, start + source.ends_at)
         fade_out = cue.fade_out
         if fitted is not None:  # the piece ends by itself: the fade never starts before its closing chord

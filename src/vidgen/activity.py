@@ -18,6 +18,8 @@ from typing import TYPE_CHECKING, Any
 
 import numpy as np
 
+from vidgen.overlap import has_joins
+
 if TYPE_CHECKING:
     from vidgen.scene import NarratedScene
 
@@ -79,7 +81,7 @@ class MotionTrack:
 def _window_keys(scene: NarratedScene, beat_id: str) -> dict[str, Any]:
     """For beats that overlap: ``window`` (seconds until the next beat, which
     starts before this one ends), ``overlap`` (seconds this one starts before the line before it
-    ends) and ``interrupt``. For other beats ``rest``: the seconds after the narration until the next beat, when
+    ends), ``interrupt``, and ``from_start`` when its ``start:`` makes it so. For other beats ``rest``: the seconds after the narration until the next beat, when
     they are not ``narration.pad``."""
     beat = scene.beat(beat_id)
     keys: dict[str, Any] = {}
@@ -88,11 +90,15 @@ def _window_keys(scene: NarratedScene, beat_id: str) -> dict[str, Any]:
         keys["window"] = round(window.window, 6)
     elif window.rest != scene.pad:
         keys["rest"] = round(window.rest, 6)
-    if beat.overlap is not None or beat.interrupt:
-        before = scene.beats[[b.id for b in scene.beats].index(beat.id) - 1]
-        keys["overlap"] = beat.overlap if beat.overlap is not None else round(scene.beat_window(before).next_lead, 6)
+    if has_joins([beat]) and beat.id != scene.beats[0].id:
+        before = scene.beat_window([b.id for b in scene.beats].index(beat.id) - 1)
+        if beat.start is not None and not before.joined:
+            return keys
+        keys["overlap"] = beat.overlap if beat.overlap is not None else round(before.next_lead, 6)
         if beat.interrupt:
             keys["interrupt"] = True
+        if beat.start is not None:
+            keys["from_start"] = True
     return keys
 
 

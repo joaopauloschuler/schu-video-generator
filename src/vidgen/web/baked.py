@@ -70,7 +70,7 @@ def limit_bytes(environ: dict[str, str] | None = None) -> int:
 
 def baked_dir() -> Path:
     """Where the baked maps are kept: ``baked/`` in vidgen's cache folder (``VIDGEN_CACHE_DIR``...); only returns the path."""
-    from vidgen.soundfont import cache_dir
+    from vidgen.fileio import cache_dir
 
     return cache_dir() / FOLDER
 

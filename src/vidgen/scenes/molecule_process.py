@@ -24,11 +24,6 @@ Prim, Move, Plan = MoleculePrim, cell_transport.Move, cell_transport.Plan
 NOTE_PLATE = 0.86
 
 
-def smooth(t: float) -> float:
-    t = min(max(t, 0.0), 1.0)
-    return t * t * (3 - 2 * t)
-
-
 def _look(p: Prim) -> tuple[Any, ...]:
     """What makes two prims counterparts in a morph: their text, or their fill, tone and stroke."""
     return ("text", p.text) if p.text else (p.fill, p.tone, p.stroke, round(p.px, 3), round(p.nm, 4))
@@ -89,7 +84,7 @@ class Segment:
     owner: str = ""
 
     def play(self, t: float) -> None:
-        u = smooth(t)
+        u = smooth_window(t, 0.0, 1.0)
         for mob, start, end in self.morphs:
             mob.interpolate(start, end, u)
         for mob, a, b in self.shifts:
@@ -224,7 +219,7 @@ class PlanPlayer(Animation):
                     point = move.path[0]
                 break
             t = 1.0 if alpha >= end or end <= start else (alpha - start) / (end - start)
-            point = _along(move.path, smooth(t))
+            point = _along(move.path, smooth_window(t, 0.0, 1.0))
             if move.appear:
                 factor = min(1.0, t / 0.2)
             if move.vanish:
@@ -313,4 +308,4 @@ def voltage_at(trace: Sequence[tuple[float, float]], alpha: float) -> float:
     return trace[-1][1]
 
 
-__all__ = ["Digits", "Hold", "Live", "PlanPlayer", "Segment", "Track", "match_prims", "plan_morph", "smooth", "voltage_at"]
+__all__ = ["Digits", "Hold", "Live", "PlanPlayer", "Segment", "Track", "match_prims", "plan_morph", "voltage_at"]

@@ -249,10 +249,16 @@ def test_silent_scene_needs_duration() -> None:
     assert cfg.scenes[2].silent and cfg.scenes[2].duration == 2.5
 
 
-def test_duration_rejected_on_narrated_scene() -> None:
+def test_duration_of_a_narrated_scene() -> None:
     data = minimal_config()
-    data["scenes"][0]["duration"] = 3
-    with pytest.raises(VidgenError, match="only allowed on silent scenes"):
+    scene = data["scenes"][0]
+    scene["duration"] = 3
+    assert parse_config(data).scenes[0].duration == 3 and not parse_config(data).scenes[0].silent
+    scene["beats"] = [{"text": "One.", "start": 2.9}]
+    with pytest.raises(VidgenError, match=r"duration: 3 is too short: '\w+' starts at 2.9 s"):
+        parse_config(data)
+    scene["beats"] = [{"text": "One."}, {"pause": 1}]
+    with pytest.raises(VidgenError, match=r"beats\[0\] pause: .* waits until then, so its pause says nothing"):
         parse_config(data)
 
 

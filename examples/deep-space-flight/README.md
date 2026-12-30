@@ -69,11 +69,10 @@ If you change the form (the number of bars in a section), change the scene durat
 
 | File | What it is |
 |---|---|
-| [video.yaml](video.yaml) | the project: 1080p30 format, a 640×360 preview size, the score as `music:`, and the thirteen scenes (`web_cut`, one script; `data.mode` picks the scene, `data.t0` is its start in the song) |
+| [video.yaml](video.yaml) | the project: 1080p30 format, a 640×360 preview size, the score as `music:`, and the thirteen scenes (`web` with `fade: false`, so the cuts land on the bar; one script; `data.mode` picks the scene, `data.t0` is its start in the song) |
 | [assets/music/deep_space_flight_score.yaml](assets/music/deep_space_flight_score.yaml) | the score: 10 tracks, 104 bars, played by vidgen's synthesizer (written by `music/compose.py`) |
 | [music/compose.py](music/compose.py) | writes the score |
 | [extensions/flight.js](extensions/flight.js) | every scene, the flight model, the opening title and the end card (one three.js module, built from vidgen's `vidgen/three-kit`, `vidgen/three-finish`, `vidgen/space-sky`, `vidgen/music-time` and `vidgen/title-cards`) |
-| [extensions/webcut.py](extensions/webcut.py) | `web_cut`: a `web` scene with no 0.5 s fade-out, so the cuts land on the bar |
 | [.gitignore](.gitignore) | keeps `build/`, `output/` and rendered audio and video out of version control |
 
 ## Render

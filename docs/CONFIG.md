@@ -48,7 +48,7 @@ project folder. Contents: [top level](#top-level), [scenes and beats](#scenes-an
 | `voices` | `{}` | named voices for dialogue, picked by scenes and beats with `voice: NAME`, see [multiple voices](#multiple-voices-voices) |
 | `characters` | `[]` | cartoon characters `{name, voice, look, colors}`, declared once and used by any scene; see [characters](#characters-characters) |
 | `host` | none | a cartoon host beside the content of every scene (not `stage` or `card` scenes): a character name, or `{character, side, size, place, floor, floor_color, facing, speaks, pose, expression, auto_direct}`; see [a host beside any scene](#a-host-beside-any-scene-host) |
-| `subtitles` | `{speakers: off, sounds: false, sound_names: {}}` | `speakers: name` puts the speaker's label before their lines in the SRT, see [multiple voices](#multiple-voices-voices); `sounds: true` describes the sounds and the music, see [sounds in the subtitles](#sounds-in-the-subtitles-subtitlessounds) |
+| `subtitles` | `{speakers: off, sounds: false, sound_names: {}, file: null, one_at_a_time: false}` | `speakers: name` puts the speaker's label before their lines in the SRT, see [multiple voices](#multiple-voices-voices); `sounds: true` describes the sounds and the music, see [sounds in the subtitles](#sounds-in-the-subtitles-subtitlessounds); `file` adds the subtitles of an `.srt` file, see [subtitles from a file](#subtitles-from-a-file-subtitlesfile) |
 | `narration` | see [narration](#narration-narration) | beat padding, duration estimate |
 | `pronunciation` | `{}` | how the narrator says terms (TTS text only), see [pronunciation](#pronunciation-pronunciation) |
 | `terms` | `{}` | one colour per concept: `{loss: tertiary, gradient: "#E07A5F"}` (theme colour tokens or hex), or `{term: {color, tex}}`; the term is drawn in its colour wherever it is on-screen text, its `tex` parts in equations; see [one colour per concept](#one-colour-per-concept-terms) |
@@ -58,19 +58,18 @@ project folder. Contents: [top level](#top-level), [scenes and beats](#scenes-an
 | `number_marks` | `auto` | decimal and thousands marks of the numbers schu-video-generator formats on screen: `auto` (as the `language` writes them), `english` (`1,234.5`) or `{decimal: ",", thousands: " "}`; see [number marks](#number-marks-number_marks) |
 | `translations` | none | a translation file (YAML, `vidgen translate-template`) whose texts replace beat texts and on-screen texts, usually in a variant; see [languages and translations](#languages-and-translations) |
 | `extensions` | `[extensions]` | folders whose `*.py` files and packages are imported (see docs/EXTENDING.md); the default may be missing, a folder you list must exist |
-| `web_root` | none (the project folder) | the folder `web` scenes' pages are served from: the project folder or a folder (relative to the project) that holds it. With `web_root: ..`, projects side by side share a page or script: `script: ../shared/orch.js` (written from the project folder, as every path) must lie inside that folder, and a page may load any file in it. `vidgen validate` names a `web_root` that is missing or does not hold the project, and a page or script outside it. Example: [examples/orchestral-shorts](../examples/orchestral-shorts/README.md) (seven films, one `shared/orch.js`, with `extensions: [../shared]` for their `web_cut` type) |
+| `web_root` | none (the project folder) | the folder `web` scenes' pages are served from: the project folder or a folder (relative to the project) that holds it. With `web_root: ..`, projects side by side share a page or script: `script: ../shared/orch.js` (written from the project folder, as every path) must lie inside that folder, and a page may load any file in it. `vidgen validate` names a `web_root` that is missing or does not hold the project, and a page or script outside it. Example: [examples/orchestral-shorts](../examples/orchestral-shorts/README.md) (seven films, one `shared/orch.js`) |
 | `lint` | see [lint](#lint-vidgen-lint) | thresholds and severities of `vidgen lint` |
 | `overlays` | `[]` | lower thirds, a watermark, ... drawn over the scenes, see [overlays](#overlays) |
 | `sfx` | `{auto: false, gain: 0}` | sound effects of the whole video: automatic sounds for built-in animations, overall level; see [sound effects](#sound-effects-sfx) |
 | `music` | none | background music: a bed name (`calm`, `pulse`, `bright`, `cartoon`, `lullaby`, `discovery`, `breakthrough`, `enigma`, `momentum`, `lab`, `ascent`, `horizon`, `beacon`, `neon`, `tidewater`, `skyline`, `time_of_flight`), a project piece or a file, a cue `{source, volume, ...}`, or a list of cues with `from` / `to` scenes; see [background music](#background-music-music) |
-| `soundfont` | none (GeneralUser GS 2.0.3, downloaded once) | the SoundFont (`.sf2` / `.sf3`, relative to the project) composed music is played with; see [SoundFont](#soundfont-soundfont-vidgen-soundfont) |
 | `audio` | `{normalize: auto, target_lufs: -16, true_peak: -1.5}` | loudness of the final mix; see [loudness](#loudness-of-the-final-mix-audio) |
 | `transition` | none (cuts) | the default transition between scenes: `cut`, `crossfade`, `fade_color`, `push`, `wipe` or `{type, duration, color, direction, soft}`; see [transitions](#transitions-transition) |
 | `chapters` | `{metadata: true, youtube: true, intro: Intro}` | what the render writes about the chapters: MP4 chapter entries, the YouTube list `<output>_chapters.txt`, the chapter at 0:00; see [chapters in the outputs](#chapters-in-the-outputs-chapters-metadata) |
 | `citations` | `{show: footer, card_seconds: 4, description: true}` | how scenes' [`references`](#references-and-figure-credits-references-figure_credit-citations) show on screen: a `footer` line, a `marker` (`[1, 2]`), a `card` at the scene's end, or `none`; `description`: the numbered list in `<output>_chapters.txt` |
 | `metadata` | `{}` (title: the `title`) | tags of the MP4: `title`, `artist`, `album`, `comment`, `description`, `copyright`, `date`, `genre`; see [chapters in the outputs](#chapters-in-the-outputs-chapters-metadata) |
 | `publish` | `{}` | the upload texts `vidgen publish` writes: `title`, `description`, `links`, `hashtags`, `tags`, `credits`, and `no_voice`; see [upload texts](#upload-texts-publish-vidgen-publish) |
-| `thumbnail` | none | the thumbnail `<output>_thumbnail.png`, written by `vidgen render` and `vidgen thumbnail`: a scene's frame `{scene, beat, at, overlays}` or a designed card `{title, subtitle, icon, image, layout, focus, shade, highlight, preset, background}`, + `{jpeg, auto}`; see [thumbnail](#thumbnail-thumbnail-vidgen-thumbnail) |
+| `thumbnail` | none | the thumbnail `<output>_thumbnail.png`, written by `vidgen render` and `vidgen thumbnail`: a scene's frame `{scene, beat, at, overlays, data}` or a designed card `{title, subtitle, icon, image, layout, focus, shade, highlight, preset, background}`, + `{jpeg, auto}`; see [thumbnail](#thumbnail-thumbnail-vidgen-thumbnail) |
 | `stt` | `{provider: faster_whisper}` | speech to text for `vidgen readback` (the narration transcribed and compared with the beat texts): `{provider, model, language, device}`; see [readback](#readback-vidgen-readback) |
 | `imagegen` | `{provider: openai, model: gpt-image-1, size: auto}` | image generation for `generate:` params and `vidgen imagegen`: `{provider (openai \| openrouter), model, size, quality, resolution, style, negative, svg_model}`; see [generated images](#generated-images-imagegen-vidgen-imagegen) |
 | `cartoon_style` | none | style words added to every `generate:` prompt of [`stage`](#generated-backgrounds-cartoon_style) scenes, so a cartoon's backgrounds look alike (`"flat colours, thick outlines, soft shadows"`); part of those pictures' cache key; a variant may change it |
@@ -220,7 +219,7 @@ scenes:
 | `type` | required | scene type name |
 | `params` | `{}` | free-form for types without a params model |
 | `beats` | `[]` | each beat is narrated into `audio/<beat id>.mp3`; its animation lasts as long as its audio plus `narration.pad` |
-| `duration` | none | seconds; required on a scene without beats and not allowed on a scene with beats |
+| `duration` | none | seconds the whole scene lasts, its fade-out included; required on a scene without beats. With beats, the last one waits until then, see [a scene of a fixed length](#a-scene-of-a-fixed-length-duration) |
 | `lint_ignore` | `[]` | `vidgen lint` findings to skip in this scene, see [lint](#lint-vidgen-lint) |
 | `overlays` | `true` | the video's [overlays](#overlays) on this scene: `false` for none, or per overlay id `false` / option overrides, or an overlay of this scene only |
 | `chapter` | none | a new [chapter](#chapters) starts at this scene: its title, or `{title, number}` |
@@ -258,6 +257,8 @@ beat of a `stage`. A beat's `shot` (default none) frames characters of a `stage`
 [shots](#shots-shot). A beat's `overlap` (seconds, default none) starts it before the line of
 the beat before has ended, and `interrupt: true` (default `false`) cuts that line off, see
 [overlapping lines](#overlapping-lines-overlap-interrupt); not on a scene's first beat. A beat's
+`start` (seconds from the scene's start, default none) says when it starts, instead of after the
+line before, see [lines at a second of the scene](#lines-at-a-second-of-the-scene-start). A beat's
 `emotion` (default: its voice's, else none) says how the line feels — `excited`, `sad`,
 `whisper`... — and changes how it is spoken (Kokoro: speed, pitch, loudness and pauses;
 ElevenLabs: an audio tag or voice settings; OpenRouter: an instruction), see [voices with
@@ -504,7 +505,7 @@ publish:               # optional, as is every key
   description or tags; the chapter list was left out, or its times are planned ones because there is
   no render; more than 60 hashtags; in a variant in another language, on-screen texts, titles and
   descriptions still in the source language, and other translations whose source changed a little; no
-  subtitle file; a [translated subtitle file or dub track](#languages-and-translations) does not fit the video any more; `thumbnail:` is set but not made.
+  subtitle file, or one without any subtitle (a film without beats: give its words as [`subtitles: {file: ...}`](#subtitles-from-a-file-subtitlesfile)); a [translated subtitle file or dub track](#languages-and-translations) does not fit the video any more; `thumbnail:` is set but not made.
 - **A reminder**: YouTube's question about altered or synthetic content, which you answer when you upload.
 - **The `translation` line** checks the variant's texts as they are now, not the film. A text that
   stays the same, such as a name, counts as translated when its translation equals its source.
@@ -593,12 +594,20 @@ thumbnail:                    # a frame of a scene
   overlays: false             # without captions, watermark, ... (default true)
 ```
 
+```yaml
+thumbnail:                    # one still of a web scene's page, with values of its own
+  scene: film
+  at: 0.4
+  data: {cover: true}         # laid over the scene's data: the page reads ctx.data.cover and shows its title
+```
+
 | key | default | |
 |---|---|---|
 | `scene` | none | frame thumbnail: the scene; its frame comes from the scene's render (`build/<final\|preview>[_<variant>]/scenes/<scene>.mp4`), which is rendered first when it is missing or stale (fingerprint, as for `vidgen storyboard`) |
 | `beat` | the scene's last beat | frame thumbnail: a beat of the scene, its id or its number from 1 (not on a silent scene) |
 | `at` | the beat's last frame | frame thumbnail: seconds into the beat, or into the scene without `beat`. Default: the beat's last frame (narration + `narration.pad`, the "end of beat" of [frame stills](#frame-stills-vidgen-render---frames)); a silent scene's frame just before its fade-out |
-| `overlays` | `true` | frame thumbnail: with the video's [overlays](#overlays). `false` renders the scene once more without any overlay into `build/..._bare/` (kept for the next time; the scene lays out without the room overlays `reserve`) |
+| `overlays` | `true` | frame thumbnail: with the video's [overlays](#overlays). `false` renders the scene once more without any overlay into `build/..._bare/` (kept for the next time; the scene lays out without the room overlays `reserve`). A `web` scene's page is not drawn again when the film's frames of it are still there and fit |
+| `data` | none | frame thumbnail of a `web` scene (or a type that subclasses `Web`): values laid over the scene's [`data:`](#web), key by key, for this picture only. vidgen draws the page once at `at` / `beat`, over the video's background, and renders no scene, so what vidgen adds is not in it: the `title`, a `backdrop:`, overlays, the fade. With `region: body` it is the page's box. The page jumps straight to that time, as in `vidgen still` without `--exact`. `data: {}`: the page as it is. Not with `overlays: true` |
 | `title` | the video's `title` | designed: the title, bold, as large as fits in 3 lines (4 in 9:16), font role `heading` |
 | `subtitle` | none | designed: a line under the title (font role `body`, the first of the theme's `highlight`, `primary`, `accent` that reaches 4.5:1 on the background, else the title's colour) |
 | `icon` | none | designed: an icon (`vidgen list-icons`) in `primary` on a `surface` disc, right of the text (above it in 9:16 / square) |
@@ -612,7 +621,7 @@ thumbnail:                    # a frame of a scene
 | `jpeg` | `false` | also write `<output>_thumbnail.jpg`: the best JPEG quality (92 down to 55) under YouTube's 2 MB limit. While a PNG you edited stays, the JPEG is made from it. Without `jpeg` vidgen removes the JPEG it wrote; one that you edited or added stays, with a warning, as `vidgen publish` takes the JPEG before the PNG |
 | `auto` | `true` | write the thumbnail at the end of every `vidgen render` (`false`: only `vidgen thumbnail`) |
 
-A thumbnail is either a frame (`scene`, `beat`, `at`, `overlays`) or a designed card (`title`,
+A thumbnail is either a frame (`scene`, `beat`, `at`, `overlays`, `data`) or a designed card (`title`,
 `subtitle`, `icon` / `image`, `layout`, `focus`, `shade`, `highlight`, `preset`, `background`); mixing the two is a config error, and
 `vidgen validate` checks the scene, beat, icon, image, highlight, preset and colour. Without a `thumbnail:`
 section `vidgen thumbnail` draws a designed card of the video's title (and `render` writes none).
@@ -683,6 +692,37 @@ the export still uses that video. A change of the music, mix, chapters or title 
   **re-encoded** (H.264 CRF 18, frame-accurate). `--width` / `--fps` re-encode at that size /
   rate. Silent unless `--with-audio` (the sound is then encoded as AAC, cut at the exact start).
   No chapters.
+
+## The film's times (`vidgen timings`)
+
+```
+vidgen timings [PROJECT] [--variant NAME] [--preview] [--output FILE] [--json]
+```
+
+Where every scene, beat and spoken word of the film will be, in seconds of the film, **before anything is rendered**: for
+a script of your own that makes sounds or data to the voice, or a page that needs the times of the whole film. It prints a
+table; `--output FILE` (`-o`) writes everything, words included, to a `.json` file. That file does not follow later edits:
+run the command again after a change of the narration or a pause.
+
+```json
+{"fps": 30, "duration": 40.633333, "scenes": [
+  {"id": "pizza", "type": "web", "start": 0.0, "duration": 4.633333, "beats": [
+    {"id": "no1", "text": "No.", "start": 0.766667, "end": 1.281, "speech": [0.796667, 1.266667], "estimated": false,
+     "words": [{"text": "No.", "start": 0.805967, "end": 1.180967}]}]}]}
+```
+
+- `start` and `end` of a beat are those of its MP3 as it is played, so after [`narration: {trim: true}`](#narration-narration) of the
+  trimmed line; with `pad_from: speech` a beat ends with its speech. `speech` is where the voice starts and ends, without the silence around it.
+- `estimated: true`: the beat has no audio yet, so its length is a guess from its words, and every later time moves once it is voiced.
+- Words are timed as for captions: by the voice's word timings, else estimated within the speech. When the next beat
+  [interrupts](#overlapping-lines-overlap-interrupt) a line, `end` and `speech` stop at the cut; its words are listed to the end of the line.
+- Beats start on whole frames, so another frame rate moves them a little: `--preview` gives the times of the preview render.
+- A scene whose animation overruns its narration, or an extension that times itself, can move the scenes after it; the
+  render then warns.
+- `--output` takes a name ending in `.json` and never replaces another file of the project.
+- An `audio_only: true` project has these times only with `pacing: {timing: video}`; else see `build/final/audio/timings.json` after a render.
+
+In Python: `vidgen.api.film_timings(project)` ([EXTENDING](EXTENDING.md)) returns the same dictionary.
 
 ## A moment of the film (`vidgen at`)
 
@@ -1165,7 +1205,7 @@ if it had no others.
 What a cut leaves out is gone with its actions: a stage scene starts as its params say, so put the
 characters where the kept beats need them (`params: {characters: [{name: kit, at: door}]}`), and
 give the actions that need it again (a left-out beat's `alarm: start`). An `until` naming a beat
-the cut leaves out and a first beat with `overlap` / `interrupt` are reported by `vidgen validate`
+the cut leaves out, a first beat with `overlap` / `interrupt`, and a [`start`](#lines-at-a-second-of-the-scene-start) with nothing to count it from are reported by `vidgen validate`
 with the variant's name: change them in `cut.beats`. `vidgen validate` checks every cut; a scene or
 beat id the video does not have is reported at `cut...`. Named voices a cut leaves unused are not
 reported. Other problems of a cut's scenes are reported at their place in the cut (`scenes[0]`
@@ -1513,18 +1553,36 @@ installation: write the family name the font gives itself (`font: "Space Grotesk
 fontTools, registers the files for its own text (titles, captions, every built-in scene; a
 `.woff` through a `.ttf` copy it writes to `build/fonts/`), draws the designed thumbnail with them
 and declares them to [`web`](#web) pages with one `@font-face` per file. Keep the font's licence
-file beside it. A changed, added or removed font file renders every scene again. vidgen does not
+file beside it. A theme may also name a file by its family with its weight (`font: "Lato Black"` for
+the file that is `Lato` 900). For a variable font that name is its default style's (`Figtree Light` for a
+`Figtree` that opens in Light) and means that one weight, also in a `web` page that asks for another `font-weight`;
+for the other weights name the family. A changed, added or removed font file renders every scene again. vidgen does not
 read `.woff2` files (that needs a package a plain install does not bring): `vidgen validate`
 warns `fonts/x.woff2: vidgen does not read .woff2 font files; …`, and such a file is used only by
 a `web` page whose own `@font-face` names it. A file in `fonts/` that is not a font stops the
-command: `fonts/x.ttf: not a font file vidgen can read (…)`. How to get a font's files:
-`vidgen guide web`, "Using another font". Checked on Linux; not tried on Windows or macOS (the
-files are registered the same way as the bundled ones).
+command: `fonts/x.ttf: not a font file vidgen can read (…)`.
+
+**A font of Google Fonts (`vidgen font fetch`).** `vidgen font fetch FAMILY [PROJECT]` downloads a
+family and its licence from the google/fonts repository on GitHub into `fonts/`:
+
+```bash
+vidgen font fetch "Titan One"
+vidgen font fetch Inter --weight 900
+```
+
+It takes the upright files of weights 400 and 700, or the nearest there are. `--weight N`
+(repeatable) takes exactly those weights instead, and names the weights there are when the family
+lacks one; `--italic` adds the italic files. A variable font is one file for every weight. The
+licence must be the SIL Open Font License, the Apache License or the Ubuntu Font Licence; it is saved
+as `fonts/<family>-OFL.txt`, `-LICENSE.txt` or `-UFL.txt`. The command checks every file before it
+writes any. A file already there with the same bytes stays; a different one under the same name is
+an error unless `--force` replaces it. A family that vidgen also ships (`Inter`) is then drawn from
+the project's files in `web` pages. `--json`: [`vidgen font --json`](#vidgen-font---json).
 
 **A theme font that is not installed.** `vidgen validate`, `render`, `storyboard` and `lint` warn
 once per family that is neither bundled, installed nor in `fonts/`: `theme font "Comic Neue" is not
-installed (did you mean "…"?), so its text is drawn in a fallback font; …`. `sans`, `serif`,
-`monospace` and `system-ui` are always accepted, and a list (`Lato, sans-serif`) when one of its
+installed (did you mean "…"?), so its text is drawn in a fallback font; …`, naming
+`vidgen font fetch`. `sans`, `serif`, `monospace` and `system-ui` are always accepted, and a list (`Lato, sans-serif`) when one of its
 names is. Once the font is in `fonts/` or installed, the next command renders the scenes again with
 it. A scene's own font param is not checked.
 
@@ -2171,7 +2229,7 @@ These providers take words or settings rather than numbers, so they use the emot
   needs ffmpeg but no request, and speech whose emotion failed is not paid for again.
 - **Numbers on a name-only provider**: `{like: sad, pitch: -2}` on ElevenLabs or an
   instructions model speaks as `sad`; `{like: neutral, ...}` speaks plainly. `vidgen validate`
-  warns that the numbers are ignored.
+  warns that the numbers are ignored. With [`narration.level_lines`](#narration-narration) the `gain` counts here too.
 
 ## Multiple voices (`voices:`)
 
@@ -2973,6 +3031,8 @@ uses them.
 narration:
   pad: 0.35               # seconds of silence after each beat
   pad_from: file          # or speech: the pad counts between the speech of two lines, not between their MP3s
+  trim: false             # true: play each line without the silence around its speech; or {lead: 0.03, tail: 0.05}
+  level_lines: false      # true: play every line equally loud, at -21 LUFS; or another loudness from -40 to -10
   words_per_second: 2.6   # duration estimate for beats that have no audio yet
   max_paid_chars: null    # e.g. 2000: `vidgen tts` refuses a run that would bill more (null: no limit)
 ```
@@ -2992,6 +3052,31 @@ between two beats of a scene is `pad` (or the beat's `pause:`), whatever silence
 - The gaps of [`pacing`](#audio-only-audio_only-sections-pacing) in an audio-only render count in the same way.
 - Lines joined by [`overlap` or `interrupt`](#overlapping-lines-overlap-interrupt) are timed the same with both
   settings, as are beats without audio.
+
+**Lines without their silence (`trim: true`).** Every line plays without the silence at both ends of its MP3 (Kokoro:
+0.3 to 0.45 s before the speech and 0.45 to 0.67 s after it), so short beats and Shorts lose the slow gaps, also at the start and end of a scene.
+`trim: {lead: 0.03, tail: 0.05}` sets the seconds kept before and after the speech; these are the defaults.
+The speech lasts from the first to the last sound within 40 dB of the line's loudest moment. A voice that breathes out softly
+after its last word is cut in that breath; `tail: 0.3` keeps it.
+
+- The files in `audio/` are never changed: vidgen plays trimmed copies in `build/narration/`, makes them when they are needed and
+  again when a recording changes. `vidgen tts` and `vidgen readback` still work on the recordings.
+- Beat lengths, captions, subtitles, words in `at: "@word"`, lip sync, ducking and overlaps follow the trimmed line.
+- A beat with a generated [`[sigh]` or `[gasp]`](#voice-sounds) keeps the MP3's silence that the sound plays in.
+- A project's own Python finds the lines as they are played in `project.narration_dir`; `project.audio_dir` has the recordings.
+- With `pad_from: speech` as well, the kept `lead` and `tail` count as part of the pause.
+
+**Lines equally loud (`level_lines: true`).** A voice says some lines louder than others (Kokoro: short ones like "Go!" up to 4 dB louder
+than long ones), and two voices rarely have the same level. With `level_lines: true` the speech of every line plays at −21 LUFS, measured
+as the film plays it; `level_lines: -18` sets another loudness, from −40 to −10.
+
+- One gain per line: nothing changes inside a line, its timing stays, and the level does not depend on the other lines, so a line
+  spoken again leaves the rest as they are. The gain also lifts the noise of a quiet recording.
+- A line with an [`emotion`](#voices-with-feeling-emotion) plays that many dB louder or quieter as its `gain` says, with every provider: a `whisper` at −30 LUFS.
+- Loud peaks are bent softly below full scale. A silent MP3 stays as it is, and so does the recording of a beat whose text says nothing (`...`).
+- The lines play from copies, as with `trim`, and the two work together; the files in `audio/` are never changed.
+- Three keys set levels: `narration.level_lines` makes the lines equal to each other; [`audio.level_voice`](#loudness-of-the-final-mix-audio) softens the
+  loudest syllables in the mix; `audio.target_lufs` is the loudness of the finished film, also when `level_lines` is on.
 
 Words are counted between spaces. In Chinese and Japanese text a Han character counts as 0.55 word
 and a kana as 0.35 (at 2.6: about 4.7 Han or 7.4 kana per second), and a run of other letters or
@@ -3316,7 +3401,8 @@ the next `vidgen tts` (`--variant NAME`) replaces the copy. When only the base c
 beat changes, the variant keeps its copy.
 
 **Word times.** A beat cut from a long recording has the times at which its words were heard. A file
-imported by name or saved over vidgen's MP3 has none: captions and `at: "@word"` use estimates
+imported by name or saved over vidgen's MP3 has none (a script can store them with its audio:
+`vidgen.api.save_line`, see [EXTENDING](EXTENDING.md)): captions and `at: "@word"` use estimates
 within its speech. `vidgen readback` checks what a recording says.
 
 ## Pronunciation (`pronunciation:`)
@@ -4541,7 +4627,8 @@ When `vidgen render` joins that video again, it writes these files again, with t
 that moment. It never replaces a file you edited, and makes no deleted file again. When an edited file
 has the times of an earlier video, `vidgen render`, `vidgen validate` and `vidgen publish` warn: correct
 its cue times by hand (once any of them changed, vidgen takes them as right for the video joined last), or
-run the `vidgen subtitles` command they name, which replaces your edits. A variant that does not load or does not fit
+run the `vidgen subtitles` command they name, which replaces your edits. `validate` and `publish` also name files written
+before the variant's [`subtitles.file`](#subtitles-from-a-file-subtitlesfile) changed. A variant that does not load or does not fit
 the video is a warning too. vidgen knows its files by the records in
 `build/<final|preview>/translated_files.json`, and leaves a file without a record alone.
 
@@ -4555,7 +4642,7 @@ your own); only the base is rendered. The picture is the base's, so its beats se
 | the base's next beat | the variant's line |
 |---|---|
 | starts after this one | must end 0.1 s before it, and before its own scene ends |
-| [overlaps](#overlapping-lines-overlap-interrupt) it | may last as long as the base's own line, 3 dB lower from where the next one starts |
+| [overlaps](#overlapping-lines-overlap-interrupt) it (`overlap`, or a `start` before its end) | may last as long as the base's own line, 3 dB lower from where the next one starts |
 | interrupts it | is cut where the next one starts, when `--max-speed` does not end it before |
 
 A line that is longer plays faster with the same pitch, up to `--max-speed` (1 to 2). When that is not
@@ -4710,6 +4797,9 @@ writes them as WAV files to listen to):
 | `hum` | 3 s (0.5–15) | a soft electronic hum: a 110 Hz tone with harmonics and a slowly beating second voice, a faint ~3.5 kHz whine, fading in and out | a machine or a screen powering up (a [hologram display](#hologram-displays-hologram_display) switching on) |
 | `drone` | 6 s (1.5–20) | a crystalline singing drone: a high glassy chord (C6 G6 C7 E7 G7) shimmering, each note swelling in turn, over a deep rumble; slow fades | awe, an otherworldly place, a doorway to another world |
 | `slam` | 0.8 s (0.3–2) | a steel shutter slamming down: a heavy low impact (~75 Hz falling), a metallic clang ringing ~0.3 s and a short rattle of slats | [shutters](#alarms-and-shutters-alarm-shutters) closing, a metal door, a heavy impact |
+| `slide_whistle` | 0.7 s (0.2–3) | a slide whistle going up, "fweeep": one smooth, nearly pure tone gliding 262 → 784 Hz (an octave and a fifth) with a slight wobble and a little breath | something shooting up, an eyebrow or a hat rising, for laughs |
+| `slide_whistle_down` | 0.7 s (0.2–3) | the reverse, "fweeeoo": the same whistle gliding 784 → 262 Hz | a comic fall, something dropping or losing heart |
+| `referee_whistle` | 0.6 s (0.15–3) | a referee's pea whistle, "frrreeet": two close, piercing tones (~2.8 and ~3.1 kHz) chopped 34 times a second by the pea, with a burst of breath | a referee or a coach, a foul, time up (0.2 s: a short peep; 1.5 s: full time) |
 
 | key | default | |
 |---|---|---|
@@ -4913,6 +5003,52 @@ beats:
   one, or when an `interrupt` (with or without `overlap`) cuts the line before whole words of it
   start ([`talked_over`](#lint-vidgen-lint)).
 
+### Lines at a second of the scene (`start`)
+
+For a picture that has its own times (a `web` page drawn from `t`, a clip), say when each line starts:
+
+```yaml
+beats:
+  - {text: "Far out, nothing moves.", start: 2.0}        # 2 s of picture before the first word
+  - {text: "Then the ice begins to sing.", start: 12.4}
+  - {text: "This line follows the one before."}          # after narration.pad, as always
+  - {text: "Wait!", voice: kit, start: 21, interrupt: true}
+```
+
+- **Timing.** `start: S` starts the beat's recording `S` seconds after its scene starts (the nearest
+  frame), whatever `narration.pad` and `pad_from` say. The time after the line before is silence. On the
+  first beat it is the time before any line: a `web`, `space`, `3d` or `fade: false` clip scene plays from
+  its start, other scenes show their first item with the first line.
+- **A line before that is still speaking** goes on under the new one, as with
+  [`overlap`](#overlapping-lines-overlap-interrupt); with `interrupt: true` it is cut there.
+- **Errors.** `start` with `overlap`, `start` after a beat with a `pause:` (remove one of the two), and a
+  beat that would start less than 0.2 s after the start of the beat before it. While the lines before it
+  have no audio yet, that last one is a warning of `vidgen validate`.
+- **A line too long.** `vidgen validate` warns when a line of the same voice still speaks:
+  `b3 starts 0.42 s before b2 ends`, and when a line still speaks after the scene's last beat is over: the
+  scene's end cuts it off. Translated lines in particular: a variant keeps the starts.
+- **Cuts.** In a [cut](#cuts-and-shorts-cut-shorts) that leaves out a scene's first beat, `start` counts
+  from the first beat kept, which needs a `start` too (in `cut.beats`, a `start` of that first beat moves the
+  others with it); or give the later beats their own in `cut.beats`.
+  Beats left out in the middle leave their time as silence. A `cold_open` of beats drops their `start`.
+- **Audio only.** `pacing: {timing: speech}` ignores `start`: its lines follow one another.
+
+### A scene of a fixed length (`duration`)
+
+`duration: 36` on a scene with beats makes the whole scene last 36 s, its fade-out included, as on a
+scene without beats: the last beat waits until the fade-out starts, whatever `narration.pad` says. Use it
+when the picture or the music has a fixed length. A transition that holds a scene longer still does.
+
+- **Too short.** `vidgen validate` and `vidgen render` stop when a line does not fit:
+  `its last line ('b9') ends 0.80 s after duration: 36` (or after the fade-out starts, in a scene that has
+  one). While a beat of the scene has no audio yet it is a warning of `vidgen validate`, and the render keeps
+  to 36 s. Speech is never sped up to fit.
+- **Errors.** A `pause:` on the scene's last beat, and a `duration` that ends before the last `start`.
+- **Cuts.** A cut keeps the `duration` when it keeps the scene's last beat and a `start` says where in the
+  scene that part is; a cut that starts later in the scene is shorter by the first kept beat's `start`.
+  Otherwise the cut's scene ends after its last line, or give it a `duration` of its own.
+- **Audio only.** `pacing: {timing: speech}` ignores it.
+
 ### `vidgen list-sfx`
 
 `vidgen list-sfx [PROJECT] [--render-dir DIR] [--json]` lists the built-in sounds and the project's
@@ -4967,6 +5103,32 @@ Who is there?
   only the sounds in `sound_names` are described (`variants: {pt: {subtitles: {sound_names:
   {thunder: "trovão"}}}}`); a warning lists the others. A variant also has the names of the project:
   give those their words in its language too.
+
+### Subtitles from a file (`subtitles.file`)
+
+For words that no beat says: a film with one finished soundtrack, a song, a noise that tells the story.
+
+```yaml
+subtitles:
+  file: assets/film.srt      # times in seconds of the film
+  one_at_a_time: true
+```
+
+- **`file`** is a UTF-8 `.srt` file in the project. Its subtitles are added to those of the beats, in time order;
+  `sounds: true` then describes the sounds in the pauses that are left. Formatting in it (`<i>`,
+  `{\an8}`) is dropped. A missing file or a block that cannot be read is an error of `vidgen validate` and
+  `vidgen render` that names the block. Subtitles that start after the end of the film are left out with a warning.
+- **`one_at_a_time: true`** ends each subtitle where the next one begins, those of overlapping beats too. Subtitles that start
+  at the same moment become one, with a line each: `- Yes!` / `- No!`. Default `false`: they stand together.
+- **Which files**: the same as for `sounds`. Burned-in captions and the animatic show beats only.
+- **Variants** in the base's language use its file. One in another language does not: name a file in that language
+  (`variants: {pt: {subtitles: {file: assets/film.pt.srt}}}`). `vidgen subtitles --variant pt` then adds it to the
+  translated beats; without a translated beat it writes the file's subtitles alone. A variant with a
+  `cut:` has other times, so it must give its own file, or `file: null`.
+- Changing the file renders no scene again; `vidgen render` joins the film and writes its subtitles.
+
+A script that knows when each line sounds writes the file with
+`vidgen.api.write_subtitles(path, rows)`; see [EXTENDING](EXTENDING.md).
 
 ## Background music (`music`)
 
@@ -5055,16 +5217,31 @@ sits between (54 %, 1.6 dB emptier in the voice's range than `pulse`).
 |---|---|---|
 | `source` | required (or `compose`) | `calm`, `pulse`, `bright`, `cartoon`, `lullaby`, `discovery`, `breakthrough`, `enigma`, `momentum`, `lab`, `ascent`, `horizon`, `beacon`, `neon`, `tidewater`, `skyline`, `time_of_flight`, a [project piece](#project-pieces-score-files-in-a-video) (`my_theme` for `assets/music/my_theme.yaml`, or the path `assets/music/my_theme.yaml`), or an audio file under the project (`assets/music/x.mp3`; wav, flac, ogg, mp3, m4a, ...) |
 | `compose` | none | instead of `source`: music composed in a mood, `compose: calm` or `{mood, key, tempo, instruments, seed, bars}` ([below](#composed-music-compose)); without `bars` it is composed for the video ([follows it](#music-that-follows-the-video): `start` and `loop` do not apply); with `bars` it loops seamlessly like a bed and `start` wraps around the piece |
-| `volume` | `0` | dB, -60 to 12; at 0 the music is −28 LUFS integrated (beds are made at that level, files are measured and matched to it): about 6.5 dB under ElevenLabs narration (≈ −21.4 LUFS) in its pauses |
+| `volume` | `0` | dB, -60 to 12; at 0 the music is −28 LUFS integrated (beds are made at that level, files are measured and matched to it): about 6.5 dB under ElevenLabs narration (≈ −21.4 LUFS) in its pauses; with `level: file` it changes the file's own level |
+| `level` | `bed` | what `volume` counts from: `bed` = −28 LUFS; `file` = the file's own level, for a [finished soundtrack](#a-finished-soundtrack-level-file) (an audio file only) |
 | `start` | `0` | seconds into the source where it starts; a loop restarts there |
 | `section` | none | a project piece or a score bed (`tidewater`, `skyline`, `time_of_flight`) only: start at this section of the piece (`start` then counts from it). With `from`, the section begins when that scene does — how a piece [follows the video](#project-pieces-score-files-in-a-video): `[{source: my_theme, to: results}, {source: my_theme, from: results, section: lift}]`. Another source, or a section the piece does not have (did-you-mean), is a problem |
-| `loop` | `true` | repeat the source as long as the cue lasts; `false`: it plays once and fades out at its end |
+| `loop` | `true` (`false` with `level: file`) | repeat the source as long as the cue lasts; `false`: it plays once and fades out at its end |
 | `crossfade` | `2.0` | seconds over which a file's end cross-fades (equal power) into its start at every repeat; beds loop seamlessly |
-| `fade_in` | `1.5` | seconds of fade-in at the cue's start |
-| `fade_out` | `3.0` | seconds of fade-out ending at the cue's end (the video's end) |
+| `fade_in` | `1.5` (`0` with `level: file`) | seconds of fade-in at the cue's start |
+| `fade_out` | `3.0` (`0` with `level: file`) | seconds of fade-out ending at the cue's end (the video's end) |
 | `duck` | see below | ducking under the narration: a preset (`light`, `standard`, `drama`, `deep`) or the keys below; `false` for none |
 | `from` | the first scene | (in a list of cues) the scene the cue starts with |
 | `to` | the last scene | (in a list of cues) the scene the cue ends with; cues may not overlap |
+
+#### A finished soundtrack (`level: file`)
+
+```yaml
+music: {source: assets/soundtrack.wav, level: file}   # e.g. music and effects written by your own script
+```
+
+The file plays once from the cue's start, at the level it was made at and without fades; `loop`,
+`fade_in`, `fade_out` and `volume` (dB) still work when you give them. It ducks under the narration
+as other music does; `duck: false` keeps the file's own balance. A built-in bed, a project piece or
+`compose` with `level: file` is a problem in `vidgen validate`. [`audio.normalize: auto`](#loudness-of-the-final-mix-audio)
+still scales the whole mix, narration and file together, to `target_lufs`: the balance between them
+stays, and `audio: {normalize: false}` keeps the levels as they are. A script can write the file with
+`vidgen.api.SoundTrack` ([EXTENDING](EXTENDING.md)).
 
 **Ducking** (`duck:`): the music goes down while the narrator speaks — keyed off the narration
 alone: each beat from its start to the end of its speech (the MP3's trailing silence cut off; the
@@ -5102,15 +5279,9 @@ The [`lyrics`](#lyrics) overlay shows a song's words as they are sung, from an `
 
 ### Composed music (`compose`)
 
-Music written as notes for the video and played with real instruments (a SoundFont), in a mood:
-an original piece every time (never a known tune), the same piece for the same settings. It
-needs symusic (it comes with a plain install) and a
-[SoundFont](#soundfont-soundfont-vidgen-soundfont); without symusic, `vidgen validate` and
-`vidgen render` warn and the built-in bed named for the mood below plays (scenes' compose settings
-are then ignored), so a project still renders. `vidgen validate` also warns while the default
-SoundFont is not downloaded yet (the first render downloads it) and prints a `music:` line per cue
-(`compose: playful, composed for the video; scenes storm: mood`, or `compose: playful -> bed
-cartoon (no symusic)`).
+Music written as notes for the video and played by the [Synthesizer](#score-files-vidgen-music-render), in a mood:
+an original piece every time (never a known tune), the same piece for the same settings. `vidgen validate` prints a
+`music:` line per cue (`compose: playful, composed for the video; scenes storm: mood`).
 
 ```yaml
 music: {compose: playful}              # a mood with its defaults
@@ -5127,7 +5298,7 @@ music:
     instruments:
       melody: flute                    # a friendly instrument name (vidgen list-music)
       pad: none                        # leave a part out
-      drums: soft_drums                # add a part the mood has not
+      drums: brush_kit                 # add a part the mood has not
       bass: {volume: -2}               # {instrument, volume, pan, reverb}
   volume: -2                           # the cue's keys as for any source
 ```
@@ -5135,33 +5306,29 @@ music:
 | key | default | |
 |---|---|---|
 | `mood` | required | `calm`, `focused`, `curious`, `upbeat` (explainers), `playful`, `sleepy`, `tense`, `triumphant` (cartoons); a misspelt name gets a did-you-mean |
-| `key` | the mood's | a note (`E`, `Bb`) or a note with the mood's mode (`F# minor` for a minor mood); standard key signatures only |
+| `key` | the mood's | a note (`E`, `Bb`) or a note with the mood's mode (`F# minor` or `F#m` for a minor mood); standard key signatures only |
 | `tempo` | the mood's | 40 to 200 quarter notes per minute |
 | `instruments` | the mood's | per part — `melody`, `chords`, `pad`, `bass`, `drums` — an instrument name, `none`, or `{instrument, volume, pan, reverb}` (`instrument` a name, default the mood's; `volume` in dB against the other parts: every part is first set to the same loudness; `pan` −1 to 1; `reverb` 0 to 1) |
 | `seed` | `1` | an integer ≥ 0: the same settings and seed always give the same notes |
 | `bars` | none: the piece [follows the video](#music-that-follows-the-video) | 4 to 128, a multiple of 4: a piece of that length that loops (`vidgen music preview` without `--bars` uses the mood's 16; `playful` 24) |
 
-| mood | for | key, tempo | sounds like (defaults) | without the extra |
-|---|---|---|---|---|
-| `calm` | explainers | D major, 72, 4/4 | a slow legato piano tune over flowing harp arpeggios, a soft string pad and held cello roots; no drums | `calm` |
-| `focused` | explainers | A minor, 96, 4/4 | a sparse vibraphone tune, nylon-guitar arpeggios, a warm synth pad, electric bass in eighths, soft brushed drums | `pulse` |
-| `curious` | explainers | F major, 108, 4/4 | a staccato flute tune, harp chords on the off-beats, upright bass root–fifth, a cabasa shaker and claves; a raised fourth (II) and ♭VII for colour | `bright` |
-| `upbeat` | explainers | G major, 116, 4/4 | a syncopated marimba tune, strummed steel guitar, a quiet string pad, a syncopated electric bass, a pop drum beat | `bright` |
-| `playful` | cartoons | C major, 132, 4/4 | a hopping staccato clarinet tune, marimba chords on the off-beats, a tuba oom-pah, woodblocks answering each other | `cartoon` |
-| `sleepy` | cartoons | F major, 66, 3/4 | a celesta lullaby over harp arpeggios, a soft string pad, plucked bass on each bar's first beat; no drums | `lullaby` |
-| `tense` | cartoons | D minor, 104, 4/4 | a low, sparse clarinet over a staccato piano ostinato, tremolo strings, bowed double bass, a heartbeat bass drum and rising snare | `pulse` |
-| `triumphant` | cartoons | B♭ major, 112, 4/4 | a trumpet fanfare, brass chords on 1 and 3, a string pad, a tuba, a march on orchestral drums with cymbals at new sections | `bright` |
+| mood | for | key, tempo | sounds like (defaults) |
+|---|---|---|---|
+| `calm` | explainers | D major, 72, 4/4 | a slow legato piano tune over flowing harp arpeggios, a soft string pad and held cello roots; no drums |
+| `focused` | explainers | A minor, 96, 4/4 | a sparse vibraphone tune, nylon-guitar arpeggios, a warm synth pad, electric bass in eighths, soft brushed drums |
+| `curious` | explainers | F major, 108, 4/4 | a staccato flute tune, harp chords on the off-beats, upright bass root–fifth, a cabasa shaker and claves; a raised fourth (II) and ♭VII for colour |
+| `upbeat` | explainers | G major, 116, 4/4 | a syncopated marimba tune, strummed steel guitar, a quiet string pad, a syncopated electric bass, a pop drum beat |
+| `playful` | cartoons | C major, 132, 4/4 | a hopping staccato clarinet tune, marimba chords on the off-beats, a tuba oom-pah, woodblocks answering each other |
+| `sleepy` | cartoons | F major, 66, 3/4 | a celesta lullaby over harp arpeggios, a soft string pad, plucked bass on each bar's first beat; no drums |
+| `tense` | cartoons | D minor, 104, 4/4 | a low, sparse clarinet over a staccato piano ostinato, tremolo strings, bowed double bass, a heartbeat bass drum and rising snare |
+| `triumphant` | cartoons | B♭ major, 112, 4/4 | a trumpet fanfare, brass chords on 1 and 3, a string pad, a tuba, a march on orchestral drums with cymbals at new sections |
 
 `vidgen list-music` describes each mood precisely in words (instruments and ranges, patterns,
-chord progressions) and lists the instrument names: `piano`, `electric_piano`, `harpsichord`,
-`celesta`, `glockenspiel`, `music_box`, `vibraphone`, `marimba`, `accordion`, `guitar`,
-`steel_guitar`, `clean_guitar`, `bass`, `electric_bass`, `synth_bass`, `violin`, `viola`, `cello`,
-`contrabass`, `tremolo_strings`, `harp`, `strings`, `slow_strings`, `choir`, `trumpet`,
-`trombone`, `tuba`, `muted_trumpet`, `horn`, `brass`, `alto_sax`, `oboe`, `bassoon`, `clarinet`,
-`piccolo`, `flute`, `recorder`, `pan_flute`, `ocarina`, `warm_pad`, `kalimba`, `steel_drums`, and
-the drum kits `drums`, `room_drums`, `jazz_drums`, `soft_drums` (brushes), `orchestral_drums`.
-(Pizzicato strings and the xylophone are not offered: with GeneralUser GS, symusic 0.5.9 plays
-them as a 5 ms click.)
+chord progressions) and lists the instrument names with their ranges: every instrument of the Synthesizer that plays
+notes, and its drum kits `kit`, `jazz_kit`, `brush_kit` and `orchestral_kit` for `drums`. Each part plays with settings
+that suit its pattern (a shorter piano ring under a fast tune, a clearer hi-hat in a pop beat). Names of earlier versions
+still work: `piano` (`grand_piano`), `guitar`, `bass`, `violin`, `viola`, `cello`, `brass`, `warm_pad`, `drums`,
+`room_drums`, `jazz_drums`, `soft_drums`, `orchestral_drums`.
 
 **How a piece is made** (`vidgen/composer.py`). It is a series of 4-bar phrases in the form
 A A B A (longer pieces repeat it with a C contrast): a *question* phrase ends on the dominant
@@ -5170,8 +5337,7 @@ bar, so the piece loops without a seam (the reverb's tail is added onto its star
 takes one of the mood's progressions; the melody has a motif (rhythm cells and a shape) that comes
 back varied, chord tones on the strong beats, steps of the chord's scale between them, and never
 the same bar twice in a row. Chords, pad, bass and drums follow the mood's patterns; a drum fill
-ends each phrase. `vidgen music preview` writes a piece as WAV and MIDI to listen to or open in
-any notation program.
+ends each phrase. `vidgen music preview` writes a piece to listen to.
 
 ### Music that follows the video
 
@@ -5221,7 +5387,7 @@ scenes:
 - **The ending.** The last bar is the tonic chord held (the melody on the tonic, one last kick and
   cymbal), the bar before it holds V and slows down (each beat 6 % longer than the one before),
   and the last bar's beats last 1.3 beats. The cue's `fade_out` never starts before that chord.
-- **Stings.** A beat's `sting:` under composed music (and with the extra) is played by the
+- **Stings.** A beat's `sting:` under composed music is played by the
   music's own instruments, in its key and tempo (the scene's settings): `reveal` a pickup on the
   dominant then the tonic chord held with a cymbal, `comic` two tom hits and a cymbal with the
   bass and a short tonic chord, `sad` the melody falling three semitones onto the tonic. Each is
@@ -5232,12 +5398,24 @@ scenes:
 
 ### `vidgen music preview`
 
-`vidgen music preview [PROJECT] [--mood M] [--seed S] [--bars N] [--key K] [--tempo T] [--out DIR]`
+`vidgen music preview [PROJECT] [--mood M] [--seed S] [--bars N] [--key K] [--tempo T] [--out DIR] [--score FILE.yaml [--force]]`
 composes the project's first `compose:` cue (the options change it; another `--mood` starts from
-that mood's defaults), or `--mood M` outside a project, renders it with the project's SoundFont and
+that mood's defaults), or `--mood M` outside a project, renders it and
 writes `DIR/<mood>-seed<S>.wav` (one pass plus the 3 s reverb tail, at −28 LUFS) and `.mid`
-(type 1, a track per part, section markers). It prints the key, tempo, parts, the chords of each
-phrase and the measured loudness and true peak. `--json`: see
+(type 1, a track per part, section markers) for a notation program. It prints the key, tempo, parts, the chords of each
+phrase and the measured loudness and true peak.
+
+`--score FILE.yaml` also writes the piece as a commented [score file](#score-files-vidgen-music-render) of about 100
+lines, to make it your own: a section per phrase (`a1_question`, `a1_answer`, `b1_question`...) with its chords as Roman
+numerals, a track per part with the mood's instrument, settings and level, the tune in note names and the other parts in
+chord degrees, so they follow a new key or progression (the tune does not: change its notes or give the track a
+`transpose`). A kit's hi-hat or shaker gets a track of its own, `hats` or `shaker`. It has the same notes, starting at the
+same times. Different from the composed piece: note lengths are rounded to the steps, the small chance changes of
+loudness are left out (what is regular in them is written as accents), and repeated notes and players get other small
+variations. `vidgen music check` often notes that the lively moods are brighter than the built-in beds (their shaker, cymbals
+or steel strings): nothing to fix; for a softer bed lower the `master` lowpass. An existing file is kept unless `--force`.
+
+`--json`: see
 [below](#vidgen-music---json); MCP tool `music_preview` (its `out` defaults to `build/mcp/music`
 under the server's root).
 
@@ -5251,11 +5429,10 @@ start 6 s before it, `momentum` 6 s before its riser into the top, `discovery` n
 brightest) and a spectrogram PNG of the clip (32 px per second, 120 px high, 40 Hz–8 kHz on a log
 scale); a "made with the score format" section with links to the score-file docs and a row for
 each author-made piece that became a bed (`time_of_flight`: how it was made, the example with its
-log, a link to the bed's clip — no second copy); six clips that together play all the built-in
-sound effects (96 kbps mono) and one of the six ambience beds in turn; and, when symusic
-and the SoundFont are there (the page never downloads it), the first 15 s of the `curious` and
+log, a link to the bed's clip — no second copy); clips that together play the built-in
+sound effects (96 kbps mono) and one of the ambience beds in turn (the page names the few that no clip plays); and the first 15 s of the `curious` and
 `playful` moods. Every clip is made by schu-video-generator itself, so the page can be made again: the same
-schu-video-generator, FFmpeg (with libmp3lame), Pillow and symusic give byte-identical files. Takes about two
+schu-video-generator, FFmpeg (with libmp3lame) and Pillow give byte-identical files. Takes about two
 minutes (the beds take most of it). JSON: see [below](#vidgen-music---json).
 
 ### Score files (`vidgen music render`)
@@ -5275,7 +5452,7 @@ template is `vidgen music template BED`); a name that is both a bed and a projec
 refused (give the path). Notes outside 20 Hz–12 kHz are left out with a warning
 (change the track's `octave` or `transpose`). The same file and `seed` always give the same
 samples. Every mistake is reported at once with where it is and the nearest known name. `vidgen
-music patches [--json]` describes every instrument, setting and effect in words. A score file in
+music patches [NAME] [--json]` describes every instrument and effect in a line, or one with its settings. A score file in
 `assets/music` plays in a video like a bed ([project pieces](#project-pieces-score-files-in-a-video)).
 Craft notes and genre sketches: [COOKBOOK-MUSIC.md](COOKBOOK-MUSIC.md); a worked example:
 [examples/gps-time-of-flight](../examples/gps-time-of-flight/README.md).
@@ -5309,8 +5486,8 @@ tracks:
 | `key`, `tempo` | required | a note and a mode (major, minor, dorian, phrygian, lydian, mixolydian; `Am` is A minor); 40–240 quarter notes per minute |
 | `time` | `4/4` | `n/2`, `n/4`, `n/8` |
 | `bars` / `sections` | one of them | `sections`: `{name, bars, key, progression, chord_bars}` (the last three override the score's for that section) |
-| `progression` | none | needed when a pitched track plays; a string or list of chords, repeated from each section's start; an item may be `{chord: Dm(add9), notes: [D3, A3, D4, F4], bass: D2}` (the voicing and bass written out) |
-| `chord_bars` | 1 | bars per chord, a whole number of beats |
+| `progression` | none | needed when a pitched track plays; a string or list of chords, repeated from each section's start; a chord lasts `chord_bars`, or the beats after its colon (`"I vi ii7:2 V:2"`: the last two share a bar of 4/4; a beat is what `time` counts, an eighth in 6/8); an item may be `{chord: Dm(add9), notes: [D3, A3, D4, F4], bass: D2}` (the voicing and bass written out) |
+| `chord_bars` | 1 | bars per chord without beats of its own, a whole number of beats |
 | `seed`, `loop` | 1, `true` | |
 | `master` | `{lowpass: 4500, highpass: 32}` | the filter over the whole piece |
 | `tracks` | required | by name: see below |
@@ -5339,22 +5516,63 @@ chord as `*` plays it; past the top it starts again an octave up; `'` / `,` too)
 A track's steps may also carry marks in square brackets (`[p <]`, `[ff]`, `[pizzicato]`,
 `[pitch=90]`) and slurs in parentheses (`(A4 - C5 -)`): see **Expressive notes** below.
 
-Instruments (settings in brackets; `vidgen music patches` lists defaults, ranges and what each
+Instruments (settings in brackets; `vidgen music patches NAME` lists one's defaults, ranges and what each
 does):
 
 | family | instruments |
 |---|---|
+| drum kit | `kit` (kind: `acoustic`, `jazz`, `brushes`, `orchestral`; brightness, decay, width, touch): one track that plays every drum, its steps the hits by name (see **A drum kit** below) |
 | drums | `kick` (high, low, decay, click), `clap` (tone), `hat` and `open_hat` (decay, tone), `gated_snare` (gate, body: the 80s snare), `snap` (tone, decay: a soft snare-like snap), `tick` (tone: a clock tick), `boom` (low, decay) |
 | noises | `riser` (low, high; swells over its held steps), `pulsar` (high, low, sweep, noise, tone: a pulsar's chirp), `static` (low, high, wander, fade: radio static for its held steps, `"x \| - \| - \| -"`) |
 | basses | `synth_bass` (decay, tone, ring), `analog_bass` (decay, tone, closed, snap, detune, ring), `sub` (decay, tone, second, third, ring) |
 | plucks and keys | `pluck` (+ bright), `fm_pluck` (+ index), `square_pluck`, `pizzicato`, `music_box`, `bell`, `piano` (decay, tone, ring: seconds a note sounds on after its held steps), `woodblock` (tone) |
 | leads | `soft_lead` (attack, vibrato, vibrato_speed, vibrato_delay, tone, ring: it sustains while held; glide: it slurs) |
 | brass | `trumpet` (a solo trumpet, E3–C6), `horn` (a French horn: round and dark, B1–F5), `low_brass` (a trombone section, E1–F4; `tuba`: a tuba an octave under it): attack (seconds to full level: 0.02–0.06 tongued, 0.15–0.4 soft, 1–4 a swell that opens), brightness (0 soft and dark to 1 blaring: the harmonics change, the level stays), vibrato (cents), vibrato_speed (5.3 Hz), vibrato_delay (0.28 s into a note), breath, ring (the release), players (1 a solo; more a section in unison, in stereo), detune (cents between the players), mute (trumpet, horn), glide (slurs), touch |
+| woodwinds | `woodwind` (A#1–C8), or a kind by its own name (below): kind (`clarinet`, `oboe`, `bassoon`, `alto_sax`, `flute`, `piccolo`, `recorder`, `pan_flute`, `ocarina`, `whistle`, and the bellows reeds `accordion`, `reed_organ`), attack (0.02–0.06 tongued, 0.15–0.4 soft), brightness (how hard it is blown: the harmonics change, the level stays), breath, ring, glide (slurs), players, detune, and vibrato, vibrato_speed, vibrato_delay as for the brass (a flute's vibrato also moves the level), touch (1: accents are brighter too). A repeated note is played four ways in turn |
 | organ | `organ` (C1–C7): registration (`cathedral`, `principal`, `flute`, `reed`, `drawbar`, `full`), drawbars (`"00 8400 000"`: your own nine bars), tone, chiff, attack, chorus, detune, click, ring |
 | strings | `violins` (G3–C7), `violas` (C3–E6), `cellos` (C2–A5), `double_basses` (C1–G4), each a section (`players: 1` a solo): stroke (`sustain`, `spiccato`, `tremolo`, `pizzicato`), players, attack (sustain and tremolo: 0.03–0.06 firm, 0.1–0.3 smooth, 0.5 and more a swell), brightness (0 over the fingerboard: dark; 0.5 ordinary; 1 at the bridge: glassy), vibrato (cents), vibrato_speed (5.8 Hz), vibrato_delay (0.16 s into a note), accent (the bite of a stroke, 0–2), length (spiccato: seconds the bow is on the string), speed (tremolo: strokes a second), decay (how long short strokes ring), bow (rosin noise), mute (con sordino), detune (cents between the players), ring (the release), glide (slurs), touch |
 | percussion | played by note name: `timpani` (D2–A3; modes at the kettledrum's 1 : 1.5 : 2 : 2.44 : 2.9) and `toms` (concert toms, G1–C5): stroke (`hit`, `roll`), speed (roll: blows a second), mallet (0 soft felt to 1 hard wood: brightness, not level), decay, ring (seconds before a hand damps it), toms also drop (semitones the pitch falls after the blow) and shell. Played as drum steps: `taiko` (pitch 36–130 Hz, mallet, decay, drop, players, apart), `bass_drum` (a gran cassa: pitch 26–75 Hz, mallet, decay, players, apart), `frame_drum` (pitch 55–280 Hz, mallet, edge: 0 the middle to 1 the rim, decay, players, apart), `snare_drum` (stroke `hit` / `roll`, speed, pitch, mallet, snares, decay, players, apart), `cymbal` (a suspended cymbal: stroke `hit` / `swell`, speed, pitch: the size, mallet, decay), `tam_tam` (stroke `hit` / `swell`, speed, pitch, mallet, bloom, decay); every one also touch |
+| pianos | `grand_piano` (A0–C8), or `electric_piano` (below): kind (`grand`, `electric`), brightness (0 felt to 1 a hard hammer; the level stays), decay, ring (0.25: the damper stops a note when its steps end, 1–4 the pedal is down; a grand's highest notes always ring out), touch (1: accents are brighter too). A repeated note is played four ways in turn. `piano` above is a simple, soft synth note |
+| plucked strings | `plucked` (C1–G7), or a kind by its own name (below): kind (`nylon_guitar`, `steel_guitar`, `clean_guitar`, `harp`, `harpsichord`, `pizzicato_strings`), brightness (0 the flesh of a thumb to 1 a hard pick; the level stays), decay, damp (0 open to 1 palm-muted), ring (seconds a string rings on over the next notes: 0.05–0.2 a stopped note), strum (seconds from string to string of a chord, the lowest first; under 0 the highest first), touch (1: accents are brighter too, but not on the harpsichord). A repeated note is played four ways in turn |
+| struck bars | `mallets` (C2–C8), or a kind by its own name (below): kind (`marimba`, `vibraphone`, `xylophone`, `glockenspiel`, `celesta`, `kalimba`, `steel_drums`), mallet (0 soft yarn to 1 hard plastic: brightness, not level), decay, ring (seconds before it is damped: 0.05–0.2 a stopped note), tremolo (the vibraphone's motor, 0–1) and tremolo_speed (pulses a second), touch (1: accents are brighter too). A repeated note is played four ways in turn |
 | choir | `choir` (E2–C6; vowels and syllables, no words): vowel (`ooh`, `aah`, `eeh`, `mm`, `oh`, `ee`), voices (`mixed`, `men`, `women`, `basses`, `tenors`, `altos`, `sopranos`), singers (8; 1–16), attack, brightness (0 soft to 1 full voice), vibrato (cents), vibrato_speed (5.5 Hz), vibrato_delay (0.3 s), breath, detune, morph (the vowel a held note turns into), ring, glide (slurs), touch, syllable (`vowel`, `la` … `dee`, `mm-ah`, `ah-oh`, `oo-ah` …), turn (0.5), soloist (`false`/`true`), whisper (0–1) |
 | pads | `pad`, `supersaw`, `saw_pad` (softer synthwave saws), `glass` (a high, wide shimmer): tone, air, swell (bars over which the airy layer swells in and out, from the piece's start; 0 steady), sub (on the written bass, else the chord's bass in octave 2; centred), sub_width (0 centred, the default; 1 its own phases on each side: wider, thinner in mono, as scores rendered before Step 186 and the `skyline` bed), attack, release, detune (cents of spread), fade (seconds between chords for `play: chords`) |
+
+Presets are names for one of these with other defaults; each takes all the settings of its instrument:
+
+| preset | is | plays |
+|---|---|---|
+| `jazz_kit`, `brush_kit`, `orchestral_kit` | `kit` of that `kind` | hits by name |
+| `upright_bass` | `double_basses`, plucked, 1 player | E1–G4 |
+| `electric_bass` | `synth_bass`, ringing longer | E1–G4 |
+| `trombone`, `tuba` | `low_brass`, 1 player (the tuba darker) | E2–B4, E1–F4 |
+| `muted_trumpet` | `trumpet` with `mute: 1` | E3–C6 |
+| `brass_section` | `trumpet`, 4 players; trombones below, trumpets above A3, both around it | E1–C6 |
+| `clarinet`, `oboe`, `bassoon`, `alto_sax`, `flute`, `piccolo`, `recorder`, `pan_flute`, `ocarina`, `whistle` | `woodwind` of that `kind`, each with its own attack, ring and vibrato | D3–G6, A#3–G6, A#1–D#5, C#3–A5, C4–C7, D5–C8, C4–C7, C4–C7, C4–G6, C4–C7 |
+| `accordion`, `reed_organ` (a harmonium) | `woodwind` of that `kind`; the accordion with two reeds a note (`players: 2`, `detune: 5`: 0 plain, 10 a wild musette) | F2–B6, C2–C7 |
+| `strings`, `slow_strings`, `tremolo_strings` | `violins`; each note by double basses, cellos (from C2), violas (from E3) or violins (from C4) | C1–C7 |
+| `solo_violin`, `solo_viola`, `solo_cello`, `contrabass` | `violins`, `violas`, `cellos`, `double_basses`, 1 player | as those |
+| `electric_piano` | `grand_piano` with `kind: electric` and a quicker damper (`ring: 0.12`) | E1–E7 |
+| `nylon_guitar`, `steel_guitar`, `clean_guitar`, `harp`, `harpsichord`, `pizzicato_strings` (the string orchestra, stereo) | `plucked` of that `kind`, with its own `ring` (1.5, 1.5, 0.8, 3, 0.12 and 1 s) | E2–B5, E2–D6, E2–E6, C1–G7, F1–F6, C1–C7 |
+| `marimba`, `vibraphone`, `xylophone`, `glockenspiel`, `celesta`, `kalimba`, `steel_drums` | `mallets` of that `kind`; the vibraphone with its motor on (`tremolo: 0.35`) | C2–C7, F3–F6, F4–C8, F5–C8, C4–C8, C3–C7, C3–C6 |
+
+**A drum kit**: `kit` and its presets play hits by name, one word per step, `+` for hits together,
+`!` accented, `?` soft (`x` is not a hit of a kit):
+
+```yaml
+drums: {instrument: kit, steps: "kick+crash . hat? . snare+hat . hat? kick . hat kick . snare+hat . open_hat ."}
+```
+
+The hits: `kick`, `snare`, `side_stick`, `hat`, `pedal_hat`, `open_hat` (the next `hat` or
+`pedal_hat` stops it), the toms `low_floor_tom`, `floor_tom`, `low_tom`, `mid_tom`, `high_mid_tom`,
+`high_tom`, the cymbals `crash`, `splash`, `ride`, `ride_bell`, and by hand `clap`, `tambourine`, `cowbell`,
+`shaker`, `maracas`, `cabasa`, `claves`, `high_woodblock`, `low_woodblock`, `high_agogo`, `low_agogo`,
+`muted_cuica`, `open_cuica`, `muted_surdo`, `surdo`, `short_whistle`, `long_whistle`. `vidgen music patches`
+adds their General MIDI keys, which a script may use instead. A louder hit is brighter, a repeated one
+never exactly the same. `duck: drums` on another track follows the kit's kick. A drum with effects of
+its own needs a track of its own. The single drums (`kick`, `hat`, `clap`...) are the electronic ones.
+
+A script plays the same instruments at any second: [`SoundTrack.play`](EXTENDING.md).
 
 **Brass and organ** (Step 343; no samples: additive synthesis). Each sustains for as long as its
 steps hold it (`"A4 - - - . ."`), plays chords (`*`, `C4+E4+G4`) and sounds the same every time a
@@ -5565,7 +5783,7 @@ taiko:   {instrument: taiko, steps: "[pitch=62] X . . x [pitch=100 mp] x x . . |
 | `[sfz]` | this note starts 7 dB over the level in force and comes back within 0.25 s |
 | `[name=value]` | one of the instrument's settings from this step on (`[stroke=pizzicato]`, `[mallet=0.9]`, `[pitch=90]`, `[vibrato=0]`, `[glide=0.3]`); a named value may stand alone when only one setting has it (`[pizzicato]`, `[roll]`, `[hit]`, the choir's syllables `[la]`, `[mm-ah]`) |
 | `[default]` | every setting back to the track's (the section's) own |
-| `( ... )` | a slur: the notes inside after the first are not attacked again; the pitch glides to each in `glide` seconds (0.06; 0.15–0.4 a portamento), starting just before the note's step; vibrato, bow and breath go on |
+| `( ... )` | a slur: the notes inside after the first are not attacked again; the pitch glides to each in `glide` seconds (0.06; 0.15–0.4 a portamento; at most half of a short note), starting just before the note's step; vibrato, bow and breath go on |
 
 Several items share one mark: `[f stroke=spiccato]`. Every mistake names the mark, where it
 stands and the nearest word (`[spicato]: unknown mark; did you mean 'spiccato'?`).
@@ -5578,13 +5796,13 @@ stands and the nearest word (`[spicato]: unknown mark; did you mean 'spiccato'?`
   of a quarter second or more the level and the tone move smoothly (a cross-fade between the
   note played at its softest and at its loudest level); shorter notes take the level at their
   start.
-- **`touch`** (0 to 1; 0 by default so older scores do not change): how much `X`, `o`, `!`, `?`
+- **`touch`** (0 to 1; 0 by default so older scores do not change, 1 on `kit`, `mallets`, `grand_piano`, `plucked` and `woodwind`): how much `X`, `o`, `!`, `?`
   and the `accent:` groups change the tone as well as the level; at 1 an accent bites as a
   dynamic mark of the same level would.
 - **Marks compose** with `accent:`, `X` / `o`, `volume` (a number or a curve) and a duck that
   follows its hits: each multiplies the level.
 - **Slurs** need single notes (no chord, `+`, `*` or rest inside) and an instrument that can slur:
-  `trumpet`, `horn`, `low_brass`, `violins`, `violas`, `cellos`, `double_basses` (with `stroke:
+  `trumpet`, `horn`, `low_brass`, the woodwinds, `violins`, `violas`, `cellos`, `double_basses` (with `stroke:
   sustain` or `tremolo`), `choir` and `soft_lead`. Inside a slur only `glide` may change (on the
   choir also `syllable` and `vowel`); dynamics may. A slur is one note for a duck, an `accent:` group and the studio's step grid.
 - **Vibrato** has three settings on those instruments: `vibrato` (depth, cents), `vibrato_speed`
@@ -5631,7 +5849,7 @@ hat: {instrument: hat, steps: "o.x. o.x. o.x. o.xo", spread: 0.3}
 | `spread` | 0 to 1 | odd steps this far right of `pan`, even steps as far left |
 | `width` | 0 to 2, or a curve | stereo width: 0 mono, 1 as it is, 2 extra wide |
 | `lowpass`, `highpass` | Hz, or a curve | gentle filters on the track; a curve is a filter sweep |
-| `duck` | `{to, depth, release, follow}` or a track name | side-chain ducking: dips by `depth` (0.45) at every hit of track `to` (or `beat`: every beat), back in `release` s (0.15); `follow: true` scales each dip by the hit's level (`o` half as deep, `X` 1.5 times, and the dynamic mark at its start: `[p]` 10 dB less; default `false`: every hit as deep, so a muted kick still pumps) |
+| `duck` | `{to, depth, release, follow}` or a track name | side-chain ducking: dips by `depth` (0.45) at every hit of track `to` (of a drum kit: its kick; or `beat`: every beat), back in `release` s (0.15); `follow: true` scales each dip by the hit's level (`o` half as deep, `X` 1.5 times, and the dynamic mark at its start: `[p]` 10 dB less; default `false`: every hit as deep, so a muted kick still pumps) |
 | `gate` | `{steps, duty, floor}` or a pattern | open on the pattern's hits (`x` fully, `o` to 0.4, `-` longer) for `duty` (0.55) of the step, `floor` (0.08) between |
 | `echo` | `{delay, feedback, repeats, pingpong}` or `true` | echoes `delay` beats apart (0.75), each `feedback` (0.35) quieter, `repeats` (2), alternating sides (`pingpong: true`) |
 | `reverb` | `{size, mix, tone, predelay}` or `true` | a room: a tail of `size` s (1.8) at `mix` (0.2), low-passed at `tone` Hz (4000), after `predelay` s (0.02) |
@@ -5645,7 +5863,7 @@ on up to four cores): one to two seconds per swept track for a minute of music.
 #### Templates of the built-in beds (`vidgen music template`)
 
 Every built-in bed is also a score file to start from: `vidgen music template` lists them (key,
-tempo, time, bars, sections), and `vidgen music template BED [--out FILE.yaml] [--force]
+tempo, time, bars, sections; to start from a mood instead: [`vidgen music preview --score`](#vidgen-music-preview)), and `vidgen music template BED [--out FILE.yaml] [--force]
 [--json]` writes one (default `<bed>.yaml` in the current folder; an existing file is kept
 unless `--force`). Each is a close re-creation of its bed, not the bed itself — the same key,
 tempo, chords (voicings and bass written out), sections, parts and levels, measured close to the
@@ -5690,8 +5908,8 @@ Each line is `ok`, `note` or `FIX`:
 | loop seam | the sample step where a loop starts again against the music's own biggest steps | over 1 (a click) |
 | voice range | share of the power in 300 Hz–3 kHz and each bar's level there | a bar over −26 dB or a share over 72 % |
 | bass | share under 150 Hz | over 85 % (under 5 %: a note, thin) |
-| highs | level above 5 kHz against the whole (and the brightest bar) | over −30 dB (−24 dB in a bar) |
-| key | share of the pitched tracks' sound on the key's notes, per section; and under each chord, each pitched track's share on the key's or the chord's notes (a track with at least 5 % of the pitched sound there) | under 75 % in a section; a track under 25 % under a chord (a line written against its chord: the advice names the track, the notes off it and the chord's notes) |
+| highs | level above 5 kHz against the whole (and the brightest bar) | over −17.5 dB (−14 dB in a bar): hiss and sizzle; over −30 dB (−24 dB) a note: brighter than the built-in beds, as acoustic music with a shaker, cymbals or steel strings is, and fine under a voice |
+| key | share of the pitched tracks' sound on the key's notes, per section (in a minor key with the raised seventh when a V or #vii° of the section has it: C# over A7 in D minor; not when the section's tonic chord is mostly major); and under each chord, each pitched track's share on the key's or the chord's notes (a track with at least 5 % of the pitched sound there) | under 75 % in a section; a track under 25 % under a chord (a line written against its chord: the advice names the track, the notes off it and the chord's notes) |
 | sections | a section named `lift` (`drop`, `chorus`, `climax`...) against the one before (the first section of a loop: the last); one named `build` (`rise`...) second half against first | a lift less than 0.5 dB louder and 1.5 dB brighter; a build rising less than 0.5 dB and brightening less than 1 dB; a note when a lift is 1 dB or more quieter than an earlier section and no brighter (a lift after a quiet break passes against the break but may not feel like the high point) |
 | narration | the demo: the voice's 300 Hz–3 kHz over the music's while it speaks | under 15 dB |
 | range | scores: notes outside an instrument's written range (the brass, strings, timpani, toms and choir have one; `music patches` shows it) | any (a note: they are played all the same; `vidgen music render` prints the same as a warning) |
@@ -5771,16 +5989,15 @@ playing it, and proposes the scenes of a music video, each starting on a bar lin
 with `--force`) and validates it (problems are printed, exit 1):
 
 - `video.yaml`: 1280x720 at 30 fps, `transition: cut`, `music:` the score from its start (no fade
-  in, 1.5 s fade out, no ducking), a header with the form, and one `web_cut` scene per cut with
-  its `duration`, `params.script` (`extensions/<id>.js`), `music_data: {tracks: [...]}` (the
+  in, 1.5 s fade out, no ducking), a header with the form, and one `web` scene per cut with
+  its `duration`, `fade: false` (the scenes cut straight into each other on the bar line),
+  `script` (`extensions/<id>.js`), `music_data: {tracks: [...]}` (the
   tracks it follows) and `data:` its plan: `role`, `look`, `seed`, `energy`, `bar` (s), `start` /
   `end` (song seconds of its first and after its last bar), `until` (its end with the tail),
   `colours`, `grade` (three-finish's `temperature` and `saturation` for the role), `react`
   (`{pulse, ring, glint, glow}`), `drops` (song seconds), and `script` (the colour script: every
   scene's `{at, role, base, accent, deep}`, written once with a YAML anchor);
 - the score under `assets/music/` (unless it is in the folder already, then it is used there);
-- `extensions/web_cut.py`: the `web` scene without its 0.5 s fade-out, so the scenes cut straight
-  into each other on the bar line (`web` has no option for it; the example films do the same);
 - `extensions/<id>.js`: a starter page per scene, the look of its role, built on
   `vidgen/three-kit`, `vidgen/music-time` and `vidgen/three-finish`, reading everything from
   `ctx.data`: `intro` **drift** (a slow flight through a nebula and stars), `verse` **orbit** (a
@@ -5797,7 +6014,7 @@ duration a whole number of frames between bar lines), then `vidgen still DIR --s
 --size 640x360` and `vidgen render DIR --draft`.
 
 **A draft space film: `--style space`** (Step 376). The same plan (sections, cuts,
-colours, reactions), with a [`space`](#space) scene per cut instead of a `web_cut` scene and a
+colours, reactions), with a [`space`](#space) scene per cut instead of a `web` scene and a
 starter page: no code at all. Each choice is a rule, deterministic from the score and `--seed`
 (default 1): the scene's **role** picks the camera move (quiet: a slow arc round a world to its
 crescent, or in the first quiet scene a sunrise over its limb whose first light lands on the bar
@@ -5810,7 +6027,7 @@ with its look by energy (sparse, natural, rich with nebulae), the grade is the r
 throttle and lights. Every move runs over the scene's bars (`over: ['bar 9', 'bar 13']`), every
 scene has `fade: false`, the first an opening title and the last an end card. The draft is
 validated as it is written; `vidgen still DIR --scene ID --at 2 --size 640x360` before rendering.
-Without `--style`, the draft is the `web_cut` one, unchanged.
+Without `--style`, the draft is the `web` one.
 
 **`--style space-air`** (Step 392): the same plan as scenes in the air and beside
 giant ships, by role, deterministic from the score and `--seed`: quiet, a skim over the sea at
@@ -6058,7 +6275,7 @@ audio: {normalize: auto, target_lufs: -16, true_peak: -1.5}   # the defaults
 
 | key | default | |
 |---|---|---|
-| `normalize` | `auto` | scale the final mix to `target_lufs`: `true`, `false`, or `auto` = only when the video has music (a narration-only video keeps the narration's own level, that of its MP3s). Never while no beat has its narration MP3 yet (a preview timed from word counts would lift the music to the target on its own) |
+| `normalize` | `auto` | scale the final mix to `target_lufs`: `true`, `false`, or `auto` = only when the video has music (a narration-only video keeps the narration's own level, that of its MP3s or of [`narration.level_lines`](#narration-narration)). Never while no beat has its narration MP3 yet (a preview timed from word counts would lift the music to the target on its own) |
 | `target_lufs` | `-16` | integrated loudness (EBU R128 / ITU-R BS.1770-4, gated) of a normalised mix: −16 for web and social platforms (−14 for louder streaming targets), −23 / −24 for broadcast |
 | `true_peak` | `-1.5` | dBTP ceiling of a mixed track: a look-ahead limiter (10 ms, smooth) keeps the 4x-oversampled peaks under it, so the louder mix never clips |
 | `bitrate` | `192k` | AAC bitrate of the video's audio: `128k`, `160k`, `192k`, `256k`, `320k`. A loud, dense mix (a Short at −14 LUFS) can come out of FFmpeg's AAC encoder at 192k several dB over `true_peak` (measured: −1.9 dBTP in the mix, +1.9 in the MP4); at 256k it stayed at −1.6. Check the MP4 (`ffmpeg -i out.mp4 -af ebur128=peak=true -f null -`) |
@@ -6084,49 +6301,7 @@ lists the project's [pieces](#project-pieces-score-files-in-a-video) (score file
 length, chords, sections, title, description) and `assets/music` files (length, measured loudness); `--render-dir` writes one
 loop of every bed as `DIR/<name>.wav`. Then the moods of [composed music](#composed-music-compose)
 (key, tempo, meter, length, each part's instrument and pattern, the melody's range and style, the
-chord progressions, the bed played without the extra) and every instrument name (General MIDI
-program, range, what it sounds like). JSON: see [below](#vidgen-list-music---json).
-
-### SoundFont (`soundfont`, `vidgen soundfont`)
-
-Composed music (music written as notes and played with real instruments,
-[`compose:`](#composed-music-compose)) needs symusic and a SoundFont, a bank of
-recorded instruments:
-
-- **symusic** 0.5.9 comes with a plain install (MIT, ~3 MB of wheels for Windows, macOS and
-  Linux; the exact version because 0.6.0 cannot render with a SoundFont). If it is missing,
-  `vidgen validate` and `vidgen render` warn and each `compose:` cue plays its mood's built-in
-  bed instead; `vidgen music preview` stops with an error saying to reinstall.
-- **The SoundFont**: by default **GeneralUser GS 2.0.3** (32.3 MB, General MIDI instruments and
-  drum kits). schu-video-generator does not ship it: the first composed render (or `vidgen soundfont fetch`)
-  downloads it from
-  `https://raw.githubusercontent.com/mrbumpy409/GeneralUser-GS/main/GeneralUser-GS.sf2` into
-  vidgen's cache folder, `soundfonts/GeneralUser-GS.sf2` under: `VIDGEN_CACHE_DIR` if set, else
-  `%LOCALAPPDATA%\vidgen` on Windows, `~/Library/Caches/vidgen` on macOS, `$XDG_CACHE_HOME/vidgen`
-  or `~/.cache/vidgen` on Linux. The download goes to a temporary file, is checked (32,319,396
-  bytes, sha256 `9575028c7a1f589f5770fccc8cff2734566af40cd26ed836944e9a5152688cfe`) and only then
-  moved into place; after that no network is needed. A file that does not match (the upstream
-  file changed, or the cached copy was altered) is an error, never used.
-- **Your own SoundFont**: `soundfont: PATH` uses any SF2 or SF3 file instead (relative to the
-  project, or absolute), and nothing is downloaded. `vidgen validate` reports a missing file or one
-  that is not a SoundFont. If the download fails (offline) or no longer matches, download a
-  SoundFont yourself (GeneralUser GS: <https://www.schristiancollins.com/generaluser>) and set
-  this key.
-
-```yaml
-soundfont: assets/soundfonts/MyBank.sf2   # optional; default: GeneralUser GS 2.0.3 from the cache
-```
-
-`vidgen soundfont fetch [--force]` downloads the default SoundFont now (`--force`: again, e.g.
-after a mismatch). `vidgen soundfont info [PROJECT]` shows the SoundFont the project uses (or the
-default outside a project): path, size, sha256, whether the default file is the expected one, its
-licence line, and whether symusic is installed.
-
-**Licence and credit.** GeneralUser GS's licence (v2.0) lets you use it without restriction in
-your own music, private or commercial; no attribution is required. A credit is welcome, for
-example in the video's description:
-
-> Music rendered with the GeneralUser GS SoundFont by S. Christian Collins (https://www.schristiancollins.com/generaluser).
+chord progressions) and every instrument name (range, what it sounds like). JSON: see [below](#vidgen-list-music---json).
 
 ## Audio only (`audio_only`, `sections`, `pacing`)
 
@@ -6338,9 +6513,9 @@ sections:
 ```
 
 - **`ambience`** of a scene, section or pause section: beds under it — `rain`, `fire`,
-  `birdsong`, `city`, `room_tone`, `crickets`, `hum` (a lab, a ship), `alarm` (the
-  [stage beds](#ambience-and-door-sounds-ambience-knock), at their own quiet levels and ducking
-  under the voices); a list; or `{beds, gain, width}` (`beds` a list or `{bed: dB}`; `gain` dB for
+  `birdsong`, `city`, `room_tone`, `crickets`, `hum` (a lab, a ship), `alarm`, `crowd` (many people
+  far off): the [stage beds](#ambience-and-door-sounds-ambience-knock) and more, at their own quiet levels and ducking
+  under the voices; a list; or `{beds, gain, width}` (`beds` a list or `{bed: dB}`; `gain` dB for
   all; `width` 0–2, default `audio.ambience_width`); `false`: none. At a scene change the beds
   that change fade out and the next scene's fade in over **`audio.ambience_crossfade`** (`2` s;
   0–20) centred on the change; a bed at the same level and width plays on without a dip. The
@@ -8941,7 +9116,7 @@ ending on an object) it keeps looking at it — until the next camera action.
 headless Chromium at the render's frame rate and shown full-frame (`region: bleed`) or in the
 body region under a title vidgen draws (`region: body`); overlays and captions are drawn over it.
 The page is on screen from the first frame (no fade in, as on `3d`), beat 1 fades the title in,
-and the scene fades out over its last 0.5 s. JavaScript in the project is trusted
+and the scene fades out over its last 0.5 s (unless `fade: false`). JavaScript in the project is trusted
 like the Python in `extensions/`. Needs Chromium as the [`3d`](#3d) scene does (same install
 command, same `vidgen validate` warning).
 
@@ -8956,8 +9131,25 @@ command, same `vidgen validate` warning).
 | `music_data` | bool \| mapping | `false` | the video's music for the page as `ctx.music` (Step 347, see "Music data" below): `true`, or `{bands: 16, tracks: [kick, hook], t0: 41.6}` (`bands` 1–64, log-spaced from 40 Hz to 12 kHz; `tracks`: only these score tracks' events, default all; `t0`: the song time at the scene's start, default worked out) |
 | `orbit_data` | mapping | — | bodies on their orbits for the page as `ctx.orbits` (Step 367, see "Orbit data" below), in the `orbit` scene's words: `{bodies: [{preset: earth}, {preset: mars}], span: '1 yr', date: '2026-11-17'}`; keys `central`, `bodies`, `span` / `orbits` / `speedup`, `date`, `dynamics`, `method`, `step`, `transfer`, `flyby`, `system`, `planes`, `path_samples` |
 | `flight_data` | mapping | — | flights through the air for the page as `ctx.flight` (Step 385, see "Flight data" below): `{ground: {land: alpine}, flights: [{name: Plane, start: {x: -6000, z: 2000, above_ground: 600, heading: 70, speed: 140}, legs: [{follow: {clearance: 300}, for: 12}, {turn: {by: 60, bank: 35}}]}]}`; keys `flights`, `ground`, `world`, `at`, `start`, `speedup`, `margin`, `path_samples` |
+| `film_data` | bool | `false` | `true`: the film's planned times for the page as `ctx.film` (see "Film data" below), for one page that several scenes share |
+| `voice_data` | bool | `false` | `true`: how loud the scene's lines are per video frame, for the page as `ctx.voice` (see "Voice data" below): a mouth that moves with the voice |
+| `fade` | bool | `true` | `false`: a hard cut: no 0.5 s fade-out, for scenes on bar lines that cut straight into each other; use with `transition: cut`, the default |
+| `split` | bool | `false` | `true`: the page draws each frame from `t` alone, so up to `--jobs` browsers may draw the scene at the same time (see "Several browsers" below) |
 
 Give exactly one of `page` and `script`.
+
+**Several browsers: `split`.** With `split: true` and `--jobs N` (or `auto`), `vidgen render` shares the
+scene's frames out among up to N browsers, at least 40 frames each, and joins what they drew into one
+clip. Split scenes are rendered after the others, one at a time, each with all the jobs; one in a `carry:`
+keeps one browser. The page must draw a frame from `t` and `ctx` alone, because each browser starts in
+the middle of the scene. Values added up from frame to frame, `Math.random()` inside `frame`, one step per
+`requestAnimationFrame` and CSS classes added on `vidgen-beat` do not work; `Math.random()` in `load`, CSS and
+SVG animations and videos do. vidgen compares the frame before each join as both browsers drew it, and stops with
+
+    scene 'film': split: frame 239 differs when drawn without the frames before it, so the page keeps state; draw from t alone or remove split
+
+This check looks only at the joins. A clip drawn by several browsers is drawn again when `split` is
+turned off; `--jobs` never makes a clip out of date.
 
 **`design_width`: a page built in fixed pixels** (Step 339). With `design_width:
 1280` the page's window is 1280 CSS pixels wide whatever the render's size, and Chromium draws it
@@ -9030,10 +9222,11 @@ links to styles, pictures, fonts and modules work (`<link rel="stylesheet" href=
 `import {cog} from "./cog.js"`). A request for anything outside it (the internet) is refused and
 logged as a warning naming the URL; a file the page asks for that is not there is answered "not
 found" with a warning. The render goes on in both cases. A request to Google Fonts
-(`fonts.googleapis.com`, `fonts.gstatic.com`) gets its own warning, once per family: `scene 'x':
+(`fonts.googleapis.com`, `fonts.gstatic.com`) gets its own warning, once per family: ``scene 'x':
 the page asks Google Fonts for "Space Grotesk", but the internet is off during a render, so that
-text is drawn in a fallback font. Put the font's .ttf, .otf or .woff file in the project's fonts/
-folder and remove the link to Google Fonts (see "Using another font" in `vidgen guide web`).`
+text is drawn in a fallback font. Run `vidgen font fetch "Space Grotesk"`, which puts the font in the
+project's fonts/ folder, and remove the link to Google
+Fonts (see "Using another font" in `vidgen guide web`).``
 When vidgen already declares that family to the page (a bundled font of the theme, or a file in
 `fonts/`), the warning only says to remove the link.
 
@@ -9091,13 +9284,17 @@ vidgen follows), and the SVG time a page sets with `setCurrentTime` (vidgen sets
 | `frame` | the video frame `{width, height}` in pixels (equal to `width`, `height` with `region: bleed`) |
 | `region` | `bleed` or `body` |
 | `fps`, `frames`, `duration` | the frame rate, the frames drawn and their length in seconds (the scene, its 0.5 s fade-out and 2 spare frames) |
+| `end` | the second the scene ends: `duration` without the 2 spare frames. The video shows those only when a [transition](#transitions-transition) holds the scene longer; the last one then stands still |
 | `canvas` | the bare page's `<canvas>` (`script:`); `null` on a `page:` without `id="vidgen-canvas"` |
 | `theme` | `{preset, background, colors, palette, fonts, sizes}`: `colors` name → hex (`text`, `dim`, `accent`, `highlight`, `primary`, `secondary`, `tertiary`, `surface` and the project's own), `palette` a list of hex, `fonts` → family name for `sans`, `serif`, `mono` and every font role (`body`, `heading`, `quote`, `quote_mark`, `code` and the project's), `sizes` name → CSS pixels (`title` … `small` and the project's: text that size is as tall as vidgen's text of that size in this frame) |
 | `data` | the scene's `data:` (`{}` without one) |
-| `beats` | the scene's narration beats in order: `{id, index, start, end, text, words}`; `start` / `end` in seconds from the scene's start (when the beat's voice starts and ends; the next beat starts after the pause), `words` = `[{text, start, end}]` timed like the captions (the voice's stored timings, else estimated); of an [interrupted](#overlapping-lines-overlap-interrupt) line, the words after the cut start after the beat's `end`. A scene without narration: `[]` |
+| `beats` | the scene's narration beats in order: `{id, index, start, end, text, words}`; `start` / `end` in seconds from the scene's start (when the beat's voice starts and ends; the next beat starts after the pause), `words` = `[{text, start, end}]` timed like the captions (the voice's stored timings, else estimated); of an [interrupted](#overlapping-lines-overlap-interrupt) line, the words after the cut start after the beat's `end`. A beat whose text is cut finer than its words (Chinese, Japanese, words joined by a dash) also has `units`, the same list per piece. A scene without narration: `[]` |
+| `word(beat, words, {nth, edge})` | when, in seconds from the scene's start, beat `beat` (its id) says `words` (one word or a few in a row): the start of the first or, with `edge: "end"`, the end of the last; `nth` (default 1) counts the times it says them. Whole words, matched as a [word anchor](#actions-on-a-spoken-word) (no case, accents or punctuation around them). An unknown beat, words it does not say (that often) or an unknown option throws an error that says so; of an interrupted line, words after the cut are found too |
 | `music` | only with `music_data:`: the music helper (below) |
 | `orbits` | only with `orbit_data:`: the orbit helper (below) |
 | `flight` | only with `flight_data:`: the flight helper (below) |
+| `film` | only with `film_data: true`: the film's planned times (below) |
+| `voice` | only with `voice_data: true`: how loud the scene's lines are (below) |
 
 **Theme as CSS variables.** vidgen puts a `<style id="vidgen-theme">` first in the page's
 `<head>` (before the page's own styles, which therefore win) with these custom properties on
@@ -9111,8 +9308,9 @@ var(--vidgen-font-heading)` draws the same letters as a `title` scene. It also d
 font file in the project's `fonts/` folder (`.ttf`, `.otf`, `.woff`; [Fonts](#fonts)) with one
 `@font-face` per file (the family, weight and style read from the file; a variable font's weight
 range), so `font-family: "Space Grotesk"` works in a page with no rule of its own;
-`ctx.theme.font_files` lists them (`[{family, weight, style, url}]`). Any other theme family is
-looked up among the fonts installed on the machine.
+`ctx.theme.font_files` lists them (`[{family, weight, style, url}]`; also `variation` for a variable font's default style that the theme names). Any other family is
+looked up among the fonts installed on the machine, and the render warns once when a page asks for
+one, or for a weight its font files do not have.
 
 **Transparent background.** What the page leaves transparent shows the video's background (the
 theme's `background`, or the [`backdrop:`](#a-picture-behind-any-scene-backdrop)): a `page:` without a background of its own, and the bare page of a
@@ -9282,6 +9480,45 @@ the table (the looks of `camera_look:` of [`space`](#space) scenes, which reads 
 `camera` is their default); an unknown name is an `Error` with a did-you-mean. A page of your own gets
 no look unless it asks (three-finish's own defaults keep the sensor and lens off). No config key.
 
+**Easing: `vidgen/motion`.** Plain JavaScript (`data/web/modules/motion.js`), imported by name. The
+range comes first and the value last: `ramp(from, to, t)`. No config key; only a page that imports it
+has it in its cache key.
+
+| name | what it is |
+|---|---|
+| `ramp(a, b, x)` | 0 at a, 1 at b, linear between, held outside; `a > b` falls from 1 to 0; `a == b` is a step |
+| `smooth(a, b, x)`, `smoother(a, b, x)` | `ramp` with a soft start and stop: cubic, quintic |
+| `pop(u)` | 0 at u = 0, about 1.1 near 0.6, 1 from u = 1: `pop(ramp(at, at + 0.3, t))` |
+| `hump(a, b, x)` | 0 at a, 1 halfway, 0 at b (half a sine), 0 outside |
+| `curve([[x, y], …])` → `(x) => y` | a monotone cubic through every point, never beyond the two it is between; the end values are held; x that does not increase is an `Error` |
+| `track([[time, value, ease], …])` → `(t) => value` | each value is reached at its time, from the one before, with its own ease: `line`, `smooth` (default), `smoother`, `in`, `out` (cubic), `pop`, `cut` (switches at its time). The first and last value are held; two keys at one time are a jump. Values: numbers, lists of one length or plain objects with the same keys (nested too, and a new one at each call); anything else (text, `null`, true / false) switches at its time. A time that goes back, an unknown ease or values that do not fit each other are an `Error` naming the key |
+| `ring(a, b, t, hz=5)`, `kick(a, b, t, hz=5)` | a shake from a that has died away at b, `hz` swings a second, within -1 to 1: `ring` starts at 0, `kick` at 1; 0 outside |
+| `joint(root, target, upper, lower, side=1)` → `{mid, end}` | a limb of two parts, `upper` and `lower` long, from `root` towards `target` (lists of 2 or 3 numbers, as are the results): `mid` is the elbow or knee, `end` the point reached. Too far: straight towards the target; too near (closer than the lengths' difference): folded; on the root: along +x. `side` with 2 numbers (y down): 1 puts `mid` to the right of the line from root to target as you look along it, -1 to the left. With 3 numbers `side` is required: the direction `[x, y, z]` `mid` points towards (along the limb: a fixed direction across it, and `mid` flips over as the limb swings through `side`). A length of 0 or less, points of unequal size or a number that is not finite is an `Error` |
+| `clamp(x, a=0, b=1)`, `mix(a, b, u)`, `rng(seed)`, `hash(i, k=0)` | those of `vidgen/music-time` (below) |
+
+**Soft shapes in one skin, and a roll that bends: `vidgen/sculpt`.** Imported by name (`data/web/modules/sculpt.js`; it imports `three`). No config
+key; only a page that imports it has it in its cache key. Example and advice: `vidgen guide web`.
+
+| name | what it is |
+|---|---|
+| `ball(center, radii)` | a ball, or an egg with `[rx, ry, rz]` |
+| `rod(from, to, r0, r1=r0)` | a rod with round ends, radius `r0` at `from` and `r1` at `to`, straight between |
+| `block(center, half, round=0)` | a box: half its sizes, the radius of its edges (at most the smallest half) |
+| `ring(center, radius, thick)` | a ring round the y axis: `radius` to the middle of the roll, `thick` the roll's radius |
+| `join(soft, …shapes)`, `cut(soft, shape, away)`, `both(soft, a, b)` | all in one, one without the other, only the overlap; `soft` is the difference in distance below which two surfaces melt (0: a sharp edge) |
+| `mirror(shape)` | the half at x > 0, on both sides of x = 0 |
+| `place(shape, {at, turn})` | turned about the origin (`turn`: radians about x, y, z, as an `Object3D`'s rotation), then moved to `at` |
+| `sculpt(shape, {box, cell, color, attributes, folds, skip=true})` → `BufferGeometry` | `box` is `[[x, y, z], [x, y, z]]`, low corner first; `cell` the size of a grid cell. Indexed, closed (every edge between two triangles), faces outward, the same arrays for the same input. Attributes `position`, `normal`, `rest` (a copy of `position`), `shade` (0 hidden to 1 open), `color` if `color(x, y, z, normal)` → `[r, g, b]` is given, and one number per vertex for each of `attributes: {name: (x, y, z) => number}`. `folds` is the reach of `shade` (default: the box's longest side / 8; 0: all 1, no work). `skip: false` measures the whole grid |
+| `new Tube({thick, rings=32, sides=16, color, attributes})` | a round roll whose mesh, `.geometry`, is bent anew in every frame. `thick(u)`: the radius at 0 to 1 of its length; an end where it is 0 is closed. Up to a third of the rings gather where `thick` changes. Attributes `position`, `normal`, `uv` (length, turn: 0 to 1), `color` if `color(u, angle)` → `[r, g, b]` is given (`angle` 0 to 2π), and one number per vertex for each of `attributes: {name: (u, angle) => number}`; all three functions are asked only here |
+| `.bend(points, {up=[0, 0, 1], fat=1})` → the tube | moves the vertices along a smooth curve through `points` (two or more `[x, y, z]`; two equal ones in a row make a corner), the rings carried along without twist. `up`: where angle 0 lies at the first point (up along the curve there: a direction across it). `fat` multiplies `thick`. The result depends on these arguments only, not on earlier bends; the bounding sphere follows |
+| `roundEnds(radius, share=0.12)` → `thick` | `radius`, closed and round at both ends over `share` (at most 0.5) of the length each |
+
+A shape is any function `(x, y, z)` → distance, negative inside. Blocks of 4³ cells that the surface cannot reach are not measured: for the
+shapes above that is exact; for a function of your own it is an estimate from its values at the blocks' middles, and the surface is
+followed into every block it enters, so its mesh is closed and only a separate piece can be missed. Errors (`vidgen/sculpt: …`): the shape
+reaches a side of the box (named), nothing inside the box, more than 20 million cells (with a `cell` that fits), a distance, colour or attribute that is not a
+number, an unknown option (with the nearest known one), and arguments that do not fit.
+
 **Building blocks for music videos: `vidgen/music-time` and `vidgen/three-kit`** (Step 358). Two more of vidgen's own ES modules (MIT; `data/web/modules/music-time.js` and
 `three-kit.js`, served as `/__vidgen__/modules/<file>`), imported by name like
 `vidgen/three-finish`. `vidgen/music-time` is plain JavaScript (no three.js, no DOM);
@@ -9297,7 +9534,7 @@ by hand; those films now import them.
 | `clamp(x, a=0, b=1)`, `mix(a, b, u)`, `smoothstep(a, b, x)` (cubic), `smootherstep(u)` (quintic, clamped), `easeOutCubic(u)`, `dbToGain(db)` | shaping |
 | `rng(seed)` | a generator of numbers in [0, 1) from an integer seed (mulberry32) |
 | `hash(i, k=0)` | a number in [0, 1) for the pair (i, k), without state |
-| `keyframes([[t, x, y, …], …], t)`, `glide(a, b, u)` | a point through eased keyframes; one smooth move from point a to point b |
+| `keyframes([[t, x, y, …], …], t)`, `glide(a, b, u)` | a point through eased keyframes; one smooth move from point a to point b (a new page: `track` of `vidgen/motion`) |
 | `barClock(bar, beats=4)` → `{bar, beat, sixteenth}`, `count(T, length)` | lengths of a bar; how many whole lengths have passed at T (`Math.floor(T / length + 1e-6)`) |
 | `trackArrays(ctx.music, {hits, notes, grid})` | `{hits: {name: {t, g}}, notes: {name: {t, d, p}}}`: the tracks' times, gains, lengths and pitches as sorted `Float32Array`s; `hits`/`notes` a list of track names or `{name: [tracks]}` to gather several; `grid` (seconds) rounds times to 1/1000 of it |
 | `lastIndex(times, T)` | the last index at or before T (10 µs tolerance), −1 before the first |
@@ -9396,7 +9633,7 @@ first asked for on a later frame, and one asked for but missing). The clip is re
 scene not rendered again, while all of that is unchanged; an edit to any of those files, to the
 scene's `data:`, the theme or the narration renders that scene again (and only it). `vidgen render
 --force` draws the frames again too. The same holds for a scene of your own type that subclasses
-the `web` scene (`class WebCut(Web)` in `extensions/`; since Step 341: before it,
+the `web` scene (a class in `extensions/`; since Step 341: before it,
 an edit to such a scene's script was not noticed). `vidgen storyboard` renders a `web` scene like every scene
 (all of its frames at preview size; the clip is then reused by `vidgen render --preview` and
 `vidgen animatic`). The clip is large (a detailed WebGL page: about 26 MB per second of video at
@@ -9433,7 +9670,7 @@ notes outside 20 Hz–12 kHz left out): `time`, `duration`, `end` (song seconds)
 first of a chord; `null` for a drum) and `pitches`, `track`, `instrument` (a section may change
 it), `kind` (`hit` or `note`), `dynamic` / `dynamicEnd` (dB of the dynamic mark at the start, with
 `fp` / `sfz`, and at the end; 0 unmarked), `gain` (1, 1.5 an accent, 0.5 soft), `strength`
-(`gain` × the mark), `stroke` (the instrument's `stroke` setting by name: `pizzicato`, `roll`...;
+(`gain` × the mark), `hits` (a drum kit's hits by name: `["snare", "hat"]`), `stroke` (the instrument's `stroke` setting by name: `pizzicato`, `roll`...;
 `null` without one) and `slur` (a slurred note: not attacked again, a note of its own here). A
 `play: chords` track gives one note per chord held. A looping piece's events repeat for every pass
 from the cue's start to the end of the pass that plays 5 s after the scene's end.
@@ -9471,6 +9708,28 @@ are drawn again only when what the page is sent changed: another `volume`, a lon
 its fade-out leaves the earlier scenes' frames as they are (not under a `compose:` piece fitted to
 the video, which changes with the video's length). A video without music cannot use it (`vidgen validate`: `music_data: the video plays no music`). Music files other than
 score files (`.wav`, `.mp3`...) give the measurements only.
+
+**Film data: `film_data`.** With `film_data: true` the page's `ctx` has `film`: `{scene_start, fps, duration, scenes}`.
+`scene_start` is where this scene starts in the film, so `ctx.film.scene_start + t` is the second of the film in
+`frame(t, ctx)`. The rest is what [`vidgen timings --json`](#vidgen-timings---json) gives: every scene with its beats,
+their speech and words, in [seconds of the film](#the-films-times-vidgen-timings), at the frame rate being rendered
+(`--preview` moves them a little). `ctx.beats` and `ctx.word()` stay in seconds of the scene.
+A change to any beat's words or length, or to a scene's length, draws every scene with `film_data` again; scenes
+without it are not affected. A `space` scene does not take it.
+
+**Voice data: `voice_data`.** With `voice_data: true` the page's `ctx` has `voice`. Times are seconds from the
+scene's start; without `t` it is the frame being drawn.
+
+| Call | Gives |
+| --- | --- |
+| `ctx.voice.level(t)` | 0 to 1: the loudest line sounding at `t`, 0 in silence |
+| `ctx.voice.level(t, name)` | the same for one voice (`default` or a name of [`voices:`](#multiple-voices-voices), also one silent in this scene) or, when no voice has that name, one beat id of the scene; another name is an error that lists them |
+| `ctx.voice.talking(t)` | the ids of the beats sounding at `t`, from a line's first sound to its last, pauses inside it included |
+
+There is one level per video frame, at the frame rate being rendered. Each line is measured as it is played (with
+`narration.trim`, as cut) against its own loud moments (its loudest tenth is 1), so a whispered line reaches 1 as a shouted one does. An
+interrupted line stops where the next one cuts it; overlapping lines sound together. A beat without a recording opens once per
+syllable of its estimated words. A scene without narration gives 0. A `space` scene does not take it.
 
 **Orbit data: `orbit_data`** (Step 367). A three.js page that shows planets,
 moons or a spacecraft gets their motion from vidgen's orbit model instead of writing it in
@@ -10713,7 +10972,7 @@ lights, craft and phenomena as Phase AN adds them), each with the one line that 
 
 **Single frames: `vidgen still`** (Step 342). `vidgen still [PROJECT] --scene ID
 (--at SECONDS | --frame N | --count N)... [--size final|preview|draft|WxH] [--variant NAME]
-[--out FILE|DIR] [--sheet FILE [--columns N]] [--exact] [--transparent] [--json]` writes frames of
+[--out FILE|DIR] [--sheet FILE [--columns N]] [--exact] [--transparent] [--data KEY=VALUE]... [--json]` writes frames of
 a `web` scene's page as PNG files without rendering the scene. vidgen builds the scene as a render
 does and opens its page with the same theme, `data:`, beats, shape, size and frame rate, so a
 still is the picture the render's page clip (`build/<quality>/web/<scene>.mkv`) holds for that
@@ -10731,6 +10990,7 @@ frame (compared pixel for pixel in `tests/test_web_still.py` and with eight fram
 | `--sheet FILE` | also a contact sheet (PNG or JPEG, up to 1920 px wide) of the stills in the order asked, each labelled `scene  12.500 s  f375`; `--columns N` (1–12) sets the stills per row |
 | `--exact` | step the page through every frame before each still (see below) |
 | `--transparent` | keep the page's alpha; by default the page is laid over the video's background colour |
+| `--data KEY=VALUE` | a value laid over the scene's `data:` for these stills, read as YAML (`--data cover=true --data "words=[a, b]"`). Repeatable. [`thumbnail: {scene, at, data}`](#thumbnail-thumbnail-vidgen-thumbnail) keeps such a picture as the video's thumbnail |
 
 - **Order.** Stills are drawn in the order asked, on one page while each is later than the one
   before. The clock cannot go back: a still at or before the page's time opens a new page (the
@@ -10964,7 +11224,7 @@ constants written from memory; Neptune's rotation 16.11 h, the 2009 report's):
 **Going on in code: `vidgen space-page [PROJECT] --scene ID [--out FILE] [--force] [--json]`**
 writes the page this scene draws as a `web` scene's script (default `extensions/<id>.js`) and
 prints the `web` scene that replaces it (`script`, `data: {scene_seconds}`, `orbit_data`,
-`flight_data` for a surface scene's flights, `music_data`): the same picture (a still of each is
+`flight_data` for a surface scene's flights, `music_data`, `fade: false`): the same picture (a still of each is
 the same, pixel for pixel: checked for an orbital and a surface scene), now yours to edit.
 
 **Checks across sections (Step 392).** A surface scene refuses `orbits`, `scale`, `bodies`,
@@ -14288,9 +14548,10 @@ beat gives the answer: the right card turns `correct_color` and gets a check mar
 and the `explanation` appears.
 [Action targets](#beat-actions): `question`, `option<N>` (1-based) and `explanation`.
 
-**Thinking time.** A `pause` of 1 s or more on the beat before the last (`{text: ..., pause: 4}`)
+**Thinking time.** A `pause` of 1 s or more on the beat before the last (`{text: ..., pause: 4}`), or a
+[`start`](#lines-at-a-second-of-the-scene-start) on the last one that leaves as much,
 shows a countdown during that silence: a ring that runs out, with the seconds left in it. No
-countdown without a `pause`, or when the last beat overlaps the one before.
+countdown without either, or when the last beat overlaps the one before.
 
 **Answer.** A number counts from 1: `answer: 2` is `option2`, badge B. The option's exact text works
 too and follows its translation. Where the options are numbers (`["2", "3", "4"]`), write the text in
@@ -19429,6 +19690,11 @@ An **`alarm`** bed (the two-tone siren of the `alarm` sound, an alternating ~960
 −31 LUFS, ducking 7 dB under the voice, 0.15 s in, 0.6 s out) plays by itself while a stage's
 [alarm](#alarms-and-shutters-alarm-shutters) runs; it is not a set bed.
 
+A **`crowd`** bed is many people far off, a stadium or a full hall before the show: a murmur between
+~250 and ~1200 Hz that is never still, without words, cheers or a chant (a 16 s loop, −35 LUFS, ducking
+5 dB). It is not a set bed either: it plays where a scene's or a beat's
+[`ambience:`](#sound-design-ambience-cues-scene_sounds) names it.
+
 The levels are integrated loudness before ducking (the music: −28, the rain: −32); each bed fades
 in over 2 s from the scene's start and out over 1.5 s ending at its end, and the same bed in the
 next stage scene goes on without a dip.
@@ -20195,7 +20461,10 @@ a line; fuller cues and balanced lines are preferred. Chinese and Japanese text 
 highlighted by character (never a break before closing punctuation or after an opening bracket);
 in the SRT such a character takes two of a line's 42 columns. A cue appears when its first word is spoken
 and stays until the next one; a beat's last cue stays through the pause after it (until the next
-beat, the scene's last until the scene ends). Silent scenes show none.
+beat, the scene's last until the scene ends). With `stay: 0.3` every caption leaves at most 0.3 s
+after its last word, so none hangs over a pause, a cut or the music. Silent scenes show none, nor do
+the beats listed in `skip`: for words the picture shows itself. A skipped beat stays in the SRT, the caption
+before it still leaves when it starts, and a scene whose beats are all skipped reserves no room.
 
 **Word times** come from the MP3's character timings when `vidgen tts` stored them
 (`voice.timestamps: true`, `audio/<beat_id>.align.json`); otherwise they are estimated: the
@@ -20233,6 +20502,8 @@ a warning).
 | `lift` | `0`; 9:16 `0.12`; a Short `0.03` | bottom captions: raised by this share of the safe height (of a Short: of the part the app leaves clear) |
 | `speakers` | `subtitles.speakers` | who speaks ([multiple voices](#multiple-voices-voices)): `name` (a `Label:` tag in the speaker's colour before a beat whose speaker changed), `color` (each speaker's words in its colour), `both`, or `off` |
 | `genes` | `true` | gene symbols in italics (protein names stay roman): the symbols the video's cell-biology scenes declare as genes — a `cell` or `molecule` scene's `gene.name`, a molecule's `gene`, a `pathway`'s gene nodes — wherever the narration writes them, except where the next word makes it the protein ("SERPINA1 protein", "EGFR kinase"); `false`: as written |
+| `stay` | none | seconds (0 or more) a caption stays after its last word, at most; none: until the next caption or beat |
+| `skip` | `[]` | ids of the beats that get no caption (`[hook, title_b2]`); in a variant also beats its `cut:` leaves out |
 
 **Speakers.** With [named voices](#multiple-voices-voices), `speakers: name` puts the speaker's
 label (`Guest:`) at the start of the first cue of each beat whose voice differs from the beat
@@ -20650,7 +20921,7 @@ are the same bit for bit, only faster. Nothing to configure; nothing in `video.y
   the cache off (every page bakes, as before Step 380). A map is not kept when it would leave
   under 500 MB free on the disk.
 - **Commands**: `vidgen cache` (or `vidgen cache info`) shows the cache folder, the baked maps'
-  count, size and limit, and the other folders in it (the SoundFont, studio sessions, the model
+  count, size and limit, and the other folders in it (studio sessions, the model
   list); `vidgen cache clear` removes the baked maps (the next pages bake them again) and the ground
   heights flights read (`ground/`; fetched again from a page when needed).
 - **Keys**: a map is found again only when everything it was made from is the same: its options
@@ -20694,6 +20965,8 @@ The command prints its choice and the reason before it starts, e.g.
 and with `--json` adds it to the document as `jobs` ([JSON output](#json-output---json)). The
 MCP tools that render take `jobs: "auto"` too. `vidgen tts` with Kokoro (about 2.2 GB) has no
 `--jobs` and should run alone, not next to a render.
+
+A `web` scene with [`split: true`](#web) is drawn by as many browsers as there are jobs, one job each.
 
 ## Frame stills (`vidgen render --frames`)
 
@@ -20836,13 +21109,14 @@ frame of the render (a sampled comparison with the previous frame).
  pad,                      # narration.pad
  silent: {duration, busy} | null,   # silent scene: its duration, and how long its code ran
  beats: [{id, start, end,  # scene seconds; end = start + narration length d
-          rest,            # only when it is not pad: seconds after the narration until the next beat (pause:, pad_from)
+          rest,            # only when it is not pad: seconds after the narration until the next beat (pause:, start:, pad_from)
           busy,            # seconds the beat's own code (animations, waits) took; more than
                            # d + pad (or rest) means the beat ran past its narration
           source,          # "audio" (d from the MP3) or "estimate" (from the word count)
           text,
           window,          # only when the next beat overlaps this one: seconds until it starts
-          overlap,         # only on a beat with overlap / interrupt: seconds it starts early
+          overlap,         # only on a beat with overlap / interrupt, or a start: that early: seconds it starts early
+          from_start,      # only when its start: makes it start early: true
           interrupt}],     # only when true
  plays: [{start, end, beat, animations: ["Write", ...], wait, requested,
           removes}],       # only when true: it only takes things away (fade-outs)
@@ -21511,12 +21785,13 @@ What differs from the film:
 vidgen motion check                          # this project's rendered video (else its scene clips in build/)
 vidgen motion check teaser.yaml              # another config of the folder
 vidgen motion check output/my_video.mp4      # any video file
+vidgen motion check short.mp4 --loop         # a video that repeats: its end against its start too
 vidgen motion check . --draft --source scenes --threshold flash=0.12 --fail-on warning --json
 ```
 
 `vidgen motion check [FILE|PROJECT] [--source auto|video|scenes] [--variant NAME] [--preview |
 --draft] [--output-dir DIR] [--out DIR] [--no-strips] [--threshold NAME=VALUE ...] [--subject
-SCENE ...] [--fail-on error|warning|info|never] [--json]` (Step 360; dark
+SCENE ...] [--loop] [--fail-on error|warning|info|never] [--json]` (Step 360; dark
 pictures: Step 369) watches a rendered video for what a still cannot show: frames
 that fail to draw, one-frame flashes, flicker, things popping in and out, strobing, flashing that
 can trigger seizures, frozen stretches and jumps at cuts; and, in dark (space) pictures, over-exposed discs, shimmering stars,
@@ -21549,6 +21824,11 @@ banding and nearly empty frames. It renders nothing.
 - **A subject expected** (`--subject SCENE`, repeatable; `all` for the whole video; an unknown
   scene is an error with the closest name): whether a dark stretch of only stars is a fault
   depends on the shot, so only the scenes named are checked for a lost subject.
+- **A video that repeats** (`--loop`): players start a Short, a GIF or a page's background again at once, so
+  the last picture is followed by the first. The check then looks for flashing in the seconds that run over
+  that join too, and for a jump there (`loop_jump`). A finding across the join has the time where it
+  starts and an `end_time` past the video's duration (flashing that runs on into flashing at the start is one finding); its strip shows the last and the first frames. With `--source
+  scenes` the clips together are the loop, not each one.
 - **The score's events.** In a project whose `music:` plays a score file (a project piece or a
   score bed), every drum hit and note start of its drum and melodic tracks (not pads or chords) is
   placed in video time (the cue's scenes, `start`, `section`, loop). A flash, pop or flicker that
@@ -21565,6 +21845,7 @@ banding and nearly empty frames. It renders nothing.
 | `flashing` | error, also on hits and notes and across cuts | more than `flashes_per_second` flashes in one second over `flashing_area` of the frame or more: they can trigger seizures (see **Flashing** below) |
 | `frozen` | info | frames without visible change (mean change under `frozen`; at 160 px a small slow change, such as thin text fading in, counts as none) for `frozen_seconds` or longer inside a scene (a title held on purpose, or a page whose clock stopped) |
 | `cut_jump` | info | a luma step of `cut_luma` or a histogram distance of `cut_hist` across a cut (a scene start, or a clip's start) |
+| `loop_jump` | warning | only with `--loop`: the last and first pictures differ by a mean change of `loop_jump` or more, and by more than `loop_jump_times` what neighbouring frames change within a second of the join (cuts left out) |
 | `blank` (dark pictures) | error inside a scene; info at a cut | also: black frames entered from (or left to) a star field of 4 x `star_field` points or a subject over `vanish_area`, the luma barely moving; and a subject over `vanish_area` gone in one frame and back within `vanish_seconds` while the stars stay ("N frames of stars only"), not across a cut |
 | `clipped` | warning | `clip_area` or more of a dark frame clipped to flat white: an over-exposed sun or planet |
 | `shimmer` | warning | stars whose light jumps from frame to frame: the median star's light (3 x 3 px, found again within 4 px) differs from the mean of the frames before and after by `shimmer`, on `shimmer_share` of a second's frames, judged on `shimmer_stars` stars or more, most of them found again. A pan is followed: the shift most of the brightest stars share from one frame to the next (up to `shimmer_reach` px of 640) is taken out before a star is looked for again, so a fly-by's pan or a draft at 8 fps is judged, not reported for its motion (Step 378: those warnings were the check's, measured on lossless frames: the stars' light changed by 6–13 % across a 12–30 px pan). Only point stars count (`shimmer_point` of the light within 3 px lies within 1 px), and a frame is judged only when most stars are found again as stars there: a warp's streaks and a fly-through's stars, each moving its own way, are not judged. Small point stars aliasing as they move; smooth twinkling is not reported. The strip shows the middle of the frame at full size |
@@ -21586,6 +21867,8 @@ Areas are counted in 10 x 10 px blocks of the small picture, so one a little und
 - **On purpose.** The score's hits do not make it info, so a music video that strobes on the beat
   ends with exit code 1. Slow the flashes down, soften them or make the area smaller.
   `--threshold flashes_per_second=N` raises the limit, `--fail-on never` keeps the exit code 0.
+- **How close to the limit.** The report ends with the most flashing in any second, findings or not:
+  `most flashing: 1.5 flashes in a second over 25% of the frame (limit 3)`.
 - **What it does not check.** The area is a quarter of the frame, not WCAG's smaller one (a quarter of
   any 10 degrees of view); flashes of saturated red and fine reversing patterns are not looked for. A
   draft's 8 frames a second are too few to show most flashing (under 8 fps it is not checked at
@@ -21627,9 +21910,10 @@ like slow motion in the pixels, and only the scene knows the intended speed.
 | `lost_seconds` | 1.0 | | `shimmer_reach` | 48 |
 | `shimmer_point` | 0.6 | | `flashes_per_second` | 3 |
 | `flashing_area` | 0.25 | | `flashing_step` | 0.1 (linear light, not luma) |
-| `flashing_dark` | 0.8 (linear light, not luma) | | | |
+| `flashing_dark` | 0.8 (linear light, not luma) | | `loop_jump` | 0.01 |
+| `loop_jump_times` | 3 | | | |
 
-**Output.** A line per finding, most severe first, then by time:
+**Output.** A line per finding, most severe first, then by time; then the totals and the most flashing:
 
 ```text
 output/parallel_space_v7.mp4: 5546 frames at 30 fps (184.9 s), watched at 160x90 in 24.4 s
@@ -21951,14 +22235,14 @@ back as a tool error with the same text): `guide`, `init`, `plan` (`input_path`,
 `markdown_text`), `validate`, `schema`, `list_scenes` (names and purposes; or one of `search`, `type`, `full`: true for
 the document of a plain `vidgen list-scenes --json`), `list_icons`, `list_themes`, `list_sfx`,
 `list_music`, `music_preview` (`vidgen music preview`: `mood`, `seed`, `bars`, `key`, `tempo`,
-`out`), `music_template` (`bed`, `out` default `assets/music/<bed>.yaml`, `force`; no `bed`: the
-list), `music_patches`, `music_render` (`score`: a path or a project piece's or bed's name, `out`
+`out`, `score`, `force`), `music_template` (`bed`, `out` default `assets/music/<bed>.yaml`, `force`; no `bed`: the
+list), `music_patches` (`name`: one instrument or effect with its settings; without it the instruments come without theirs), `music_render` (`score`: a path or a project piece's or bed's name, `out`
 default `build/mcp/music/<score>.mp3`, `force` to replace an `out` that is not its own WAV), `music_check` (`source` and `compare` given the same way,
 `narration`, `out` default `build/mcp/music`, `images`: returns the spectrogram as a picture), `music_plan`
 (`vidgen music plan`: `score` given as for `music_render`, `out` the draft's folder (none: the plan only), `force`,
 `max_scene`, `min_scene`), `audio_check`
 (`vidgen audio check`: `target`, `preset`, `variant`, `preview`), `motion_check` (`vidgen motion check`: `target`, `source`,
-`variant`, `preview`, `draft`, `threshold`, `subject`, `fail_on` default `never`, `out` default `build/mcp/motion` for a file, `images`,
+`variant`, `preview`, `draft`, `threshold`, `subject`, `loop`, `fail_on` default `never`, `out` default `build/mcp/motion` for a file, `images`,
 `image_offset`: returns the contact strips as pictures), `at` (`vidgen at`: `times`, `project`, `variant`, `preview` default true,
 `around`, `count`, `images`, `image_offset`: returns the sheets, or without `around` the pictures), `parts` (`vidgen parts`: `names`, `kind`, `sheet` default true
 (false: the list only), `size`, `columns`, `images`: returns the contact sheet, written to `build/mcp/parts_sheet.png`),
@@ -22007,7 +22291,7 @@ to `--root` (default: the current folder) and must resolve inside it, `..` and s
 included; other paths are refused. The files a project's config names (a scene's `path` /
 `logo`, a watermark, thumbnail, stage or layer `image`, a plot's `data`, `music` and its `source`,
 `score.themes`, a style sheet's `references`, a shot's `refs`, `sheet`, `first_frame` and `sheet_background`,
-`pronunciation_file`, `translations`, `extensions`, `web_root`, `output_dir`, `soundfont`, a character's `look.svg`, a
+`pronunciation_file`, `translations`, `extensions`, `web_root`, `output_dir`, a character's `look.svg`, a
 stage prop's `svg`, a Kokoro `voice` or `dub` file ending in `.pt`, in every variant, set and included
 file, translated texts included; and the `include:` files themselves, also those of `screenplay`'s `cast`) must be inside
 the root too: a config naming
@@ -22032,7 +22316,7 @@ when the root has a `docs/gallery` folder (the schu-video-generator repository),
 
 ## JSON output (`--json`)
 
-`vidgen validate`, `vidgen list-scenes`, `vidgen list-themes`, `vidgen list-icons`, `vidgen render`, `vidgen schema`, `vidgen storyboard`, `vidgen lint`, `vidgen thumbnail`, `vidgen publish`, `vidgen export`, `vidgen at`, `vidgen subtitles`, `vidgen dub-track`, `vidgen slides`, `vidgen article`, `vidgen review`, `vidgen player`, `vidgen translate-template`, `vidgen readback`, `vidgen guide`, `vidgen gallery`, `vidgen plan`, `vidgen init`, `vidgen tts`, `vidgen narration`, `vidgen script`, `vidgen imagegen`, `vidgen character-sheet`, `vidgen direct`, `vidgen screenplay`, `vidgen story draft`, `vidgen shorts suggest`, `vidgen animatic`, `vidgen still` and `vidgen space-page` accept `--json` (every command but `vidgen mcp`, which speaks MCP): stdout then holds
+`vidgen validate`, `vidgen list-scenes`, `vidgen list-themes`, `vidgen list-icons`, `vidgen render`, `vidgen schema`, `vidgen storyboard`, `vidgen lint`, `vidgen thumbnail`, `vidgen publish`, `vidgen export`, `vidgen timings`, `vidgen at`, `vidgen subtitles`, `vidgen dub-track`, `vidgen slides`, `vidgen article`, `vidgen review`, `vidgen player`, `vidgen translate-template`, `vidgen readback`, `vidgen guide`, `vidgen gallery`, `vidgen plan`, `vidgen init`, `vidgen font`, `vidgen tts`, `vidgen narration`, `vidgen script`, `vidgen imagegen`, `vidgen character-sheet`, `vidgen direct`, `vidgen screenplay`, `vidgen story draft`, `vidgen shorts suggest`, `vidgen animatic`, `vidgen still` and `vidgen space-page` accept `--json` (every command but `vidgen mcp`, which speaks MCP): stdout then holds
 exactly one JSON document (ASCII-only, non-ASCII characters escaped), and everything else
 (progress, `warning:` lines, Manim output) goes to stderr. These shapes are meant for programs
 and AI agents driving vidgen. Without `--json` the human output is unchanged.
@@ -22047,7 +22331,7 @@ it. Times are seconds (floats), paths are absolute strings, absent values are `n
 |---|---|---|
 | `version` | int | schema version of the document (1) |
 | `vidgen` | str | vidgen package version |
-| `command` | str \| null | `validate`, `list-scenes`, `list-themes`, `list-icons`, `render`, `schema`, `storyboard`, `lint`, `thumbnail`, `publish`, `export`, `at`, `subtitles`, `slides`, `article`, `review`, `player`, `translate-template`, `readback`, `guide`, `gallery`, `plan`, `init`, `tts`, `narration`, `script`, `imagegen`, `character-sheet`, `direct` (`null` if the command line could not be parsed) |
+| `command` | str \| null | `validate`, `list-scenes`, `list-themes`, `list-icons`, `render`, `schema`, `storyboard`, `lint`, `thumbnail`, `publish`, `export`, `at`, `subtitles`, `slides`, `article`, `review`, `player`, `translate-template`, `readback`, `guide`, `gallery`, `plan`, `init`, `font`, `tts`, `narration`, `script`, `imagegen`, `character-sheet`, `direct` (`null` if the command line could not be parsed) |
 | `ok` | bool | `true` on success; the exit code is 0 exactly when `ok` is true |
 | `warnings` | list | `{scene, message}`: vidgen warnings of the run (`scene` is `null`, or the scene the warning is about, also when its render is reused) |
 | `error` | object | only when `ok` is false: `{kind, message, problems, details}` |
@@ -22088,7 +22372,7 @@ order, each as the command prints it for one variant; `ok` is true when every on
 `--variant` prints its document alone.
 
 ```json
-{"version": 1, "vidgen": "0.3.0", "command": "render", "ok": false, "warnings": [],
+{"version": 1, "vidgen": "0.4.0", "command": "render", "ok": false, "warnings": [],
  "error": {"kind": "usage", "message": "unrecognized arguments: --bogus", "problems": [], "details": {}}}
 ```
 
@@ -22106,7 +22390,7 @@ and the other variants are still checked (the human output does the same since S
 | `language` | str \| null | the base config's `language` |
 | `translations` | object \| null | the base config's translation file: `{file, language, applied, moved, reworded, stale, unknown, clashing, untranslated}` (`applied` a count; `moved` an object, the key of a text that moved → its entry's key in the file; `reworded` a list of `{key, old_source, source, numbers_differ}`, translations used although their source changed; the others key lists; `unknown`: entries that name nothing or whose text is gone; `clashing`: names kept in the source language because two would become the same; see [languages and translations](#languages-and-translations)); `null` without `translations:` |
 | `scenes`, `beats` | int \| null | counts in the base config |
-| `estimated_duration` | float \| null | seconds, from word counts + `narration.pad` + silent scenes' `duration` |
+| `estimated_duration` | float \| null | seconds, from word counts + `narration.pad`, and the scenes' `duration` |
 | `planned_duration` | float \| null | seconds the final render will last, from the recordings there are, pauses and fade-outs (see [length of the video](#length-of-the-video-length)); `null` when it cannot be planned (an MP3 that cannot be read is also in `problems`) |
 | `length` | object \| null | the planned length beside the limits of `length:`: `{target, min, max, planned, over}` in seconds (`target` and `min` are `null` with `{max}`; `over` above 0: over the maximum, below 0: under the minimum, 0: inside, or at most 0.05 s outside); `null` without `length:` |
 | `variants` | list | every variant checked: `{name, loaded, estimated_duration, planned_duration, length, problems, language, translations}` (`problems`: how many are this variant's own; the others as at the top level, `null` when it does not load) |
@@ -22114,7 +22398,7 @@ and the other variants are still checked (the human output does the same since S
 | `audio` | list | one per audio folder (the base config's, plus each variant with its own, see [variant audio](#narration-audio-elevenlabs)): `{variant, dir, ok, own, stale, missing, orphaned, beats}`; `ok`/`own`/`stale`/`missing` are counts, `orphaned` the paths of MP3s no beat uses, `beats` lists `{scene, beat, state, text_changed}` in video order with `state` `ok`, `own` ([your recording](#your-own-recordings-vidgen-narration-import); `text_changed`: of an older text), `stale` or `missing` |
 | `images` | list | the [generated pictures](#generated-images-imagegen-vidgen-imagegen) of the base config, plus each variant whose pictures differ (none without `generate:` params): `{variant, generated, missing, pictures}`, `pictures` listing each distinct request once as `{key, scenes, path, exists, prompt}` |
 | `pronunciation_defaults` | object \| null | beat id → the [built-in pronunciation](#built-in-pronunciation-lists) entries that change its spoken text (only such beats; `{}` when none) |
-| `music` | list | the base config's music cues: `{source, kind, plays, fitted, from, to, scenes}` — `source` the bed, project piece, file or `compose: <mood>`; `kind` `bed`, `score` (a project piece), `file` or `composed`; `plays` what will play (`composed`, `score`, `file`, or `bed <name>`: a bed, or a composed cue's bed without symusic); `fitted` composed for the video's timings; `scenes` scene id → the compose settings it changes (`["mood"]`...) |
+| `music` | list | the base config's music cues: `{source, kind, plays, fitted, from, to, scenes}` — `source` the bed, project piece, file or `compose: <mood>`; `kind` `bed`, `score` (a project piece), `file` or `composed`; `plays` what will play (`composed`, `score`, `file`, or `bed <name>`); `fitted` composed for the video's timings; `scenes` scene id → the compose settings it changes (`["mood"]`...) |
 
 `warnings` include the theme contrast warnings (`theme contrast: ...`, prefixed `[variant] `
 for a variant's own; they do not make `ok` false). When there are problems, `error` is
@@ -22233,9 +22517,8 @@ difference between two palette colours).
 | `count` | int | number of entries |
 | `music` | list | `{name, origin, description, use, tempo, key, chords, loop_seconds, duration, channels, loudness, preview}`: built-in beds (`origin` `builtin`; `description` what it sounds like, `use`, `tempo` BPM or `null` without a beat, `key`, `chords` in loop order, `loop_seconds`), the project's pieces (`origin` `score`, `name` what `source` takes, also `path`, `title`, `time`, `bars`, `loop`, `sections`, `problems` (the score file's `where: what` lines; empty when it reads); `loop_seconds` for a loop, `duration` for a one-pass piece; `loudness` −28, as played), then the project's files (`origin` `project`, `name` the path to use as `source`, `duration` s); `loudness` measured (LUFS); `preview` the WAV written with `--render-dir`, else `null` |
 | `previews` | str \| null | the `--render-dir` folder |
-| `moods` | list | composed music's moods: `{name, family, description, use, key, tempo, meter, bars, loop_seconds, instruments, fallback_bed}` (`family` `explainer` or `cartoon`; `instruments` part → instrument name; `fallback_bed` the bed played without the extra) |
-| `instruments` | list | `{name, program, drums, low, high, description}`: General MIDI program (a drum kit's number when `drums`), range as note names (`null` for drum kits) |
-| `symusic` | str | the installed symusic version, or how to install the extra |
+| `moods` | list | composed music's moods: `{name, family, description, use, key, tempo, meter, bars, loop_seconds, instruments}` (`family` `explainer` or `cartoon`; `instruments` part → instrument name) |
+| `instruments` | list | `{name, drums, low, high, description}`: `drums` for a drum kit, range as note names (`null` for drum kits) |
 
 ### `vidgen music --json`
 
@@ -22245,6 +22528,7 @@ difference between two palette colours).
 |---|---|---|
 | `action` | str | `preview` |
 | `wav`, `midi` | str | the files written |
+| `score` | str \| null | the score file written with `--score` |
 | `mood`, `family` | str | the mood and `explainer` / `cartoon` |
 | `seed`, `bars` | int | |
 | `key`, `meter` | str | e.g. `F major`, `3/4` |
@@ -22270,12 +22554,12 @@ difference between two palette colours).
 | `loudness`, `true_peak` | float | of the WAV: LUFS integrated, dBTP |
 | `bed` | str | only for a built-in bed made by its own code (`vidgen music render calm`): its name; then `bars` and `seed` are `null`, `sections` and `tracks` empty, `tempo` `null` for a bed without a beat |
 
-`vidgen music patches --json` ([Score files](#score-files-vidgen-music-render)):
+`vidgen music patches [NAME] --json` ([Score files](#score-files-vidgen-music-render)):
 
 | key | type | |
 |---|---|---|
 | `action` | str | `patches` |
-| `instruments` | list | `{name, group, kind, plays, words, level, octave, settings}`; `settings` maps a name to `{default, low, high, words}` |
+| `instruments` | list | `{name, group, kind, plays, words, level, octave, settings}` (and `preset_of` for a preset: its instrument); `settings` maps a name to `{default, low, high, words}` |
 | `effects` | list | `{name, words, example, fields}`; `fields` maps a name to `{default, low, high, words}` (`low` / `high` null for words such as `to`, `steps`, `pingpong`) |
 
 `vidgen music check --json` ([Checking a piece](#checking-a-piece-vidgen-music-check)):
@@ -22324,7 +22608,7 @@ difference between two palette colours).
 | `clips`, `spectrograms` | list | the MP3s and PNGs written (`media/`) |
 | `bytes` | int | the page and its media together |
 | `composed` | bool | whether the composed moods' clips were made |
-| `composed_note` | str \| null | why not (no symusic, no SoundFont, `--no-composed`) |
+| `composed_note` | str \| null | why not (`--no-composed`) |
 
 ### `vidgen schema --json`
 
@@ -22427,6 +22711,8 @@ files against each other); `ok` is false when any file or that check fails.
 | `notes` | list | what could not be read (old `timings.json`, scenes not rendered, a score that failed), scenes changed since the video was joined, and which video is used when it is not the one in the output folder |
 | `dark_frames`, `detail_size` | int, list | frames measured in the finer picture (dark ones) and its `[width, height]` (`[0, 0]`: none) |
 | `subject` | list | the scenes given with `--subject` |
+| `loop` | bool | whether it was checked as a video that repeats (`--loop`) |
+| `flashing` | object | `{most, area, limit, text}`: the most flashes in any second (`null`: not measured, under 8 fps for example) over `area` of the frame (`flashing_area`), the `limit` (`flashes_per_second`) and the report's words |
 | `counts` | object | `{error, warning, info}` |
 | `findings` | list | `{kind, severity, frame, end_frame, time, end_time, scene, message, value, strip, box}`: frames of the whole video (`end_frame` included; `end_time` after it), `value` the number that tripped the check, `strip` the PNG (`null` past `max_strips` or with `--no-strips`), `box` where in the frame (`[x0, y0, x1, y1]` shares) for pops, strobing and flashing |
 | `out` | str | the strips' folder (`null` with `--no-strips`) |
@@ -22492,7 +22778,7 @@ on a failed scene are as for `vidgen render --json`.
 |---|---|---|
 | `scene` | str | the space scene's id |
 | `page` | str | the script written |
-| `web_scene` | mapping | the `web` scene that replaces it: `{id, type: web, duration, params: {script, data, orbit_data, music_data}}` |
+| `web_scene` | mapping | the `web` scene that replaces it: `{id, type: web, duration, params: {script, data, orbit_data, flight_data, music_data, fade}}` |
 
 ### `vidgen animatic --json`
 
@@ -22525,7 +22811,7 @@ on a failed scene are as for `vidgen render --json`.
 | `kept_edit` | bool | `path` is a PNG you edited, left as it is; `small` and `source` then describe vidgen's own picture, and `checks` has only `file_size` |
 | `jpeg`, `jpeg_bytes` | str \| null, int \| null | the JPEG (`null` without `jpeg` / `--jpeg`) |
 | `small` | str | the copy at YouTube's small size (long side 320 px), to look at |
-| `source` | object | frame: `{scene, beat, at, frame, time, overlays, render, render_size}` (`frame` / `time` in the scene's render, `render` that MP4); design: `{title, subtitle, icon, image, layout, highlight, preset, background, title_px, subtitle_px, title_lines}` |
+| `source` | object | frame: `{scene, beat, at, frame, time, overlays, render, render_size}` (`frame` / `time` in the scene's render, `render` that MP4; with `data` also `data`, `render` is `null` and `render_size` the page's size); design: `{title, subtitle, icon, image, layout, highlight, preset, background, title_px, subtitle_px, title_lines}` |
 | `checks` | list | `{rule, severity, message}`, see [thumbnail](#thumbnail-thumbnail-vidgen-thumbnail) |
 | `rendered` | list | scenes rendered for a frame thumbnail (empty when their renders were current) |
 | `elapsed` | float | wall time of the command |
@@ -22561,6 +22847,19 @@ on a failed scene are as for `vidgen render --json`.
 | `attempts` | list | with `--max-mb`: every GIF encode `{width, fps, bytes}` in order |
 | `elapsed` | float | wall time of the command |
 
+### `vidgen timings --json`
+
+| key | type | |
+|---|---|---|
+| `project`, `variant` | str, str \| null | |
+| `preview` | bool | timed at the preview's frame rate |
+| `file` | str \| null | the file written (`null` without `--output`); it holds only the three keys below |
+| `fps`, `duration` | int, float | the frame rate of the times, the film's length |
+| `scenes` | list | `{id, type, start, duration, beats}`; `beats` is empty for a silent scene |
+
+A beat is `{id, text, start, end, speech, estimated, words}`: `speech` is `[start, end]` of the voice, `estimated` true
+without audio, `words` a list of `{text, start, end}`. All times are [seconds of the film](#the-films-times-vidgen-timings).
+
 ### `vidgen at --json`
 
 | key | type | |
@@ -22594,7 +22893,7 @@ Each moment:
 | `source` | str | the rendered base video they are for |
 | `language` | str | the variant's language |
 | `cues` | int | subtitles in each file |
-| `untranslated`, `stale` | list | ids of beats that show the source text: not translated; translated before the source changed |
+| `untranslated`, `stale` | list | ids of beats that show the source text: not translated; translated before the source changed. When only the variant's `subtitles.file` is used, `untranslated` has all beats without a translation, which are left out |
 | `outdated` | list | ids of beats whose text changed since the video was rendered |
 
 ### `vidgen dub-track --json`
@@ -22819,7 +23118,20 @@ The [draft](#drafting-from-an-outline-vidgen-plan) written by `vidgen plan`. `ok
 | key | type | |
 |---|---|---|
 | `project`, `config_file` | str | the new project folder and its `video.yaml` |
-| `example` | str | the template it was made from (`--example`) |
+| `example` | str | the template it was made from (`--example`): `minimal`, or `web-short` (a vertical film drawn by one [`web`](#web) page) |
+
+### `vidgen font --json`
+
+What [`vidgen font fetch`](#fonts) put in the project's `fonts/` folder.
+
+| key | type | |
+|---|---|---|
+| `project` | str | the project folder |
+| `family` | str | the family's name, as the config and a page write it |
+| `licence` | str | `SIL Open Font License`, `Apache License 2.0` or `Ubuntu Font Licence` |
+| `source` | str | the URL of the family's `METADATA.pb` in google/fonts |
+| `changed` | bool | whether a file is new or replaced, so that every scene renders again |
+| `files` | list | `{path, state, kind, weight, italic}` per file: `state` is `written`, `replaced` or `already_there`; `kind` is `font` or `licence`; `weight` is `[lightest, heaviest]` (equal for a static font); `weight` and `italic` are `null` for the licence |
 
 ### `vidgen tts --json`
 

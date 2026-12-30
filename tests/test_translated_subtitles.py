@@ -16,7 +16,8 @@ from vidgen.cli import main
 from vidgen.errors import VidgenError
 from vidgen.project import Project
 from vidgen.speech import beat_word_times, write_alignment
-from vidgen.translated_subtitles import SubtitlesResult, write_translated_subtitles
+from vidgen.subtitles import write_subtitles
+from vidgen.translated_subtitles import SubtitlesResult, translated_video, write_translated_subtitles
 
 #: Beat id -> (start, end) in the video; the second scene overlaps the end of the first, as after
 #: a crossfade.
@@ -267,3 +268,26 @@ def test_the_sounds_of_the_video_get_the_variants_names(rendered: Callable[..., 
     assert srt.startswith("1\n00:00:00,100 --> 00:00:01,250\n[trovão]\n\n2\n00:00:01,250 --> 00:00:03,000\nOlá") and srt.count("[") == 1
     assert "[trovão]" in result.vtt.read_text(encoding="utf-8")
     assert any("do not describe knock" in message for message in caplog.messages)
+
+
+def test_a_variants_own_file_is_added_and_the_bases_is_not(rendered: Callable[..., Path], caplog: pytest.LogCaptureFixture) -> None:
+    data = config(subtitles={"file": "film.srt"})
+    root = rendered(data)
+    write_subtitles(root / "film.srt", [{"at": 0.2, "text": "[thump]", "end": 0.8}])
+    assert "[thump]" not in subtitles(root).srt.read_text(encoding="utf-8")
+    data["variants"]["pt"]["subtitles"] = {"file": "film.pt.srt"}
+    (root / "video.yaml").write_text(yaml.safe_dump(data), encoding="utf-8")
+    write_subtitles(root / "film.pt.srt", [{"at": 0.2, "text": "[baque]", "end": 0.8}])
+    result = subtitles(root)
+    assert result.srt.read_text(encoding="utf-8").startswith("1\n00:00:00,200 --> 00:00:00,800\n[baque]\n\n2\n00:00:01,250") and not caplog.records
+
+
+def test_a_variant_may_bring_only_a_file(rendered: Callable[..., Path], caplog: pytest.LogCaptureFixture) -> None:
+    root = rendered(config(variants={"pt": {"language": "pt", "subtitles": {"file": "film.pt.srt"}}}))
+    write_subtitles(root / "film.pt.srt", [{"at": 1, "text": "Olá.", "end": 2}])
+    result = subtitles(root)
+    assert result.srt.read_text(encoding="utf-8") == "1\n00:00:01,000 --> 00:00:02,000\nOlá.\n" and result.cues == 1
+    assert result.untranslated == ["intro_b1", "intro_b2", "custom"]
+    assert caplog.messages == ["no beat is translated, so the subtitles are only those of subtitles.file, without intro_b1, intro_b2, custom"]
+    with pytest.raises(VidgenError, match="translates no beat"):   # a dub track needs beats
+        translated_video(Project.load(root), Project.load(root, variant="pt"), False)

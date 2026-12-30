@@ -30,7 +30,6 @@ srt, vtt; times in that file).
 from __future__ import annotations
 
 import copy
-import difflib
 import json
 import math
 import re
@@ -44,7 +43,7 @@ from pydantic import ValidationError
 
 from vidgen.config import CreditsConfig
 from vidgen.cuts import _listed_beats, _moved_origins, _with_beat_ids
-from vidgen.errors import VidgenError
+from vidgen.errors import VidgenError, did_you_mean
 from vidgen.includes import Origin
 from vidgen.voices import DEFAULT_VOICE
 
@@ -65,11 +64,6 @@ PART_FADE_IN = 0.3
 
 
 # ----- config: cold open and spoken credits ---------------------------------------------------------
-
-
-def _did_you_mean(name: str, known: Sequence[str]) -> str:
-    close = difflib.get_close_matches(name, list(known), n=1)
-    return f"; did you mean '{close[0]}'?" if close else ""
 
 
 def _sound_actions(beat: dict[str, Any]) -> dict[str, Any]:
@@ -110,7 +104,7 @@ def _cold_open(data: dict[str, Any], origins: dict[str, Origin]) -> tuple[dict[s
     for name in wanted:
         if name not in found:
             known = [*(str(i) for i in ids if i is not None), *found]
-            raise VidgenError(f"cold_open: no scene or beat '{name}'{_did_you_mean(name, known)} (a scene / section id, or a list of beat ids)")
+            raise VidgenError(f"cold_open: no scene or beat '{name}'{did_you_mean(name, known)} (a scene / section id, or a list of beat ids)")
     if COLD_OPEN_ID in ids:
         raise VidgenError(f"cold_open: a scene '{COLD_OPEN_ID}' exists already; name the beats to copy or the scene to move")
     beats = []
@@ -118,6 +112,7 @@ def _cold_open(data: dict[str, Any], origins: dict[str, Origin]) -> tuple[dict[s
         scene, beat = found[name]
         beat = _sound_actions(copy.deepcopy(beat))
         beat["id"] = f"{COLD_OPEN_ID}_{name}"
+        beat.pop("start", None)   # a second of the scene it is copied from
         if "voice" not in beat and "voice" in scene:
             beat["voice"] = scene["voice"]
         beats.append(beat)
@@ -288,7 +283,7 @@ def speech_lines(project: Project, timings: Mapping[str, Any]) -> list[tuple[int
     for i, scene in enumerate(timings["scenes"]):
         for beat in scene["beats"]:
             start, end = beat["start"], beat["end"]
-            mp3 = project.audio_dir / f"{beat['id']}.mp3"
+            mp3 = project.narration_mp3(beat["id"])
             if mp3.is_file():
                 try:
                     s0, s1 = speech_bounds(mp3)
@@ -465,7 +460,7 @@ def write_parts(project: Project, preview: bool, timings: Mapping[str, Any], par
     from vidgen.fileio import replace_file
     from vidgen.render.pipeline import video_cues
     from vidgen.sound_cues import heard_sounds, sounds_between, with_sounds
-    from vidgen.subtitles import format_srt
+    from vidgen.subtitles import cues_between, file_cues, format_srt, with_file_cues
     from vidgen.transcripts import format_vtt, plain_text
     from vidgen.written_texts import write_text_keeping_edits
 
@@ -473,6 +468,7 @@ def write_parts(project: Project, preview: bool, timings: Mapping[str, Any], par
     kinds = _part_transcript_kinds(project)
     has_cues = bool({"srt", "vtt"} & set(kinds))
     heard = heard_sounds(project, timings) if has_cues else []
+    from_file = file_cues(project, timings["duration"]) if has_cues else []
     files: list[tuple[Part, Path]] = []
     transcripts: dict[str, Path] = {}
     for part, wav in zip(parts, mixed):
@@ -486,7 +482,8 @@ def write_parts(project: Project, preview: bool, timings: Mapping[str, Any], par
             audio_encode.encode(wav.path, path, out, _tags(project, part, len(parts)), cover=audio_encode.cover_file(project))
         files.append((part, path))
         own = part_timings(timings, part)
-        cues = with_sounds(video_cues(project, own), sounds_between(heard, part.start, part.end), own["duration"]) if has_cues else []
+        cues = with_file_cues(project, video_cues(project, own), cues_between(from_file, part.start, part.end)) if has_cues else []
+        cues = with_sounds(cues, sounds_between(heard, part.start, part.end), own["duration"])
         for kind in kinds:
             target = part_transcript_path(path, kind)
             text = plain_text(project, own) if kind == "txt" else format_srt(cues) if kind == "srt" else format_vtt(cues)

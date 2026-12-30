@@ -137,8 +137,18 @@ def test_a_section_is_stereo_a_solo_mono_and_a_tuba_sounds_an_octave_under() -> 
     muted = _note("trumpet", A4, mute=1.0, breath=0.0)
     freqs, power = _spectrum(muted, 0.4, 0.8)
     _, open_power = _spectrum(_note("trumpet", A4, breath=0.0), 0.4, 0.8)
-    low = freqs < 700
-    assert power[low].sum() / power.sum() < 0.3 * open_power[low].sum() / open_power.sum()
+    middle, buzz = (freqs > 700) & (freqs < 2500), freqs > 5000
+    share, open_share = (lambda band: power[band].sum() / power.sum()), (lambda band: open_power[band].sum() / open_power.sum())
+    assert share(middle) < 0.3 * open_share(middle) and share(buzz) > 3 * open_share(buzz)
+    horn, muted_horn = (_spectrum(_note("horn", A4, mute=mute, breath=0.0), 0.4, 0.8)[1] for mute in (0.0, 1.0))
+    assert muted_horn[freqs > 700].sum() / muted_horn.sum() > 4 * horn[freqs > 700].sum() / horn.sum()  # a straight mute: thinner lows, a nasal peak
+
+
+def test_a_hard_tongued_muted_trumpet_starts_with_an_accent_not_a_click() -> None:
+    for freq in (A4 / 2, A4, 1.9 * A4):
+        x = _note("trumpet", freq, mute=1.0, attack=0.01)
+        start, held = (np.abs(x[int(a * RATE) : int(b * RATE)]).max() for a, b in ((0.0, 0.1), (0.4, 0.8)))
+        assert start < 1.8 * held  # recorded ones: 1.2 to 1.4
 
 
 # ----- organ ---------------------------------------------------------------------------------------
@@ -198,7 +208,7 @@ def test_a_note_depends_on_its_seed_pitch_and_settings_only(name: str) -> None:
     assert make is not None
     short = make(A3, 4800, s, "x")
     assert make(A3, 4800, dict(s), "x") is short and not short.flags.writeable  # a short note is made once
-    assert make(A3, 3 * RATE, s, "x") is not make(A3, 3 * RATE, s, "x")
+    assert make(A3, 3 * RATE, s, "x") is make(A3, 3 * RATE, s, "x")  # and the last long one
 
 
 # ----- in a score ----------------------------------------------------------------------------------

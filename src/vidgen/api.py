@@ -127,6 +127,10 @@ from vidgen.scene import IconName, NarratedScene, SceneParams, ThemeColor, Theme
 from vidgen.pronunciation import Pronunciation, Spoken  # noqa: E402
 from vidgen.config import PanMove, SfxParams, StingCue, StingSetting  # noqa: E402
 from vidgen.sfx import SfxEvent, SoundLibrary, sound_library, synthesize  # noqa: E402
+from vidgen.sound_pieces import add_room, band_pass, sine_tone, strike_envelope, swell_envelope  # noqa: E402
+from vidgen.sound_track import SoundTrack, ambience_bed, band_noise, decode_audio  # noqa: E402
+from vidgen.narration_save import save_line  # noqa: E402
+from vidgen.subtitles import write_subtitles  # noqa: E402
 from vidgen.studio import (  # noqa: E402
     MusicCheck,
     MusicScore,
@@ -150,6 +154,7 @@ from vidgen.mathexpr import MATH_CONSTANTS, MATH_FUNCTIONS, MATH_NAMES, MathExpr
 from vidgen.number_marks import ENGLISH_MARKS, NumberMarks, active_number_marks, localized_formula, localized_number, marked_number  # noqa: E402
 from vidgen.terms import Term, active_terms, find_term, term_spans, using_terms  # noqa: E402
 from vidgen.videoplan import Chapter, video_chapters  # noqa: E402
+from vidgen.film_timings import film_timings  # noqa: E402
 from vidgen.carry import carry_move  # noqa: E402
 from vidgen.voices import speaker_color, speaker_label, speaker_prefix  # noqa: E402
 from vidgen.voice_effects import VOICE_EFFECTS, VoiceEffect, effect_filter, voice_effect  # noqa: E402
@@ -273,6 +278,7 @@ from vidgen.cartoon.acting import (  # noqa: E402
 from vidgen.cartoon.motion import MOTION_LEVELS, jump_motion_seconds, motion_strength, resolve_motion, walk_motion_seconds  # noqa: E402
 from vidgen.cartoon.spring import Spring  # noqa: E402
 from vidgen.cartoon.foley import SURFACE_STEPS, FoleyCue, PlayedAction, foley_cues, handling_cues, place_change_cues, wet_steps  # noqa: E402
+from vidgen.easing import smooth_window  # noqa: E402
 from vidgen.ambience import SET_BEDS, set_ambience  # noqa: E402
 from vidgen.cartoon.keyframes import (  # noqa: E402
     CHANNELS,
@@ -699,6 +705,7 @@ from vidgen.web.inputs import scene_page_inputs as web_page_inputs  # noqa: E402
 from vidgen.web.music import MusicDataSettings as WebMusicData, has_music as video_has_music, scene_music as web_scene_music  # noqa: E402
 from vidgen.web.orbits import scene_orbit_data as web_scene_orbits  # noqa: E402
 from vidgen.web.flights import scene_flight_data as web_scene_flights, with_flights as web_with_flights  # noqa: E402
+from vidgen.web.voice import scene_voice as web_scene_voice  # noqa: E402
 from vidgen.web.land import land_definition as web_land_definition, land_settings as web_land_settings  # noqa: E402
 from vidgen.web.space_names import air_names, camera_looks, constant_entries as web_space_entries, space_names, yaml_names as space_yaml_names  # noqa: E402
 from vidgen.story_places import PLACES as STORY_PLACES, StoryPlace, choose_place, light_cues, music_of, objects_named, weather_of  # noqa: E402
@@ -854,6 +861,7 @@ VIDGEN_NAMES: tuple[str, ...] = (
     "apply_cut",
     "Chapter",
     "video_chapters",
+    "film_timings",
     "carry_move",
     "hook",
     "HookContext",
@@ -1016,7 +1024,18 @@ VIDGEN_NAMES: tuple[str, ...] = (
     "StingSetting",
     "SoundLibrary",
     "sound_library",
+    "SoundTrack",
+    "save_line",
+    "ambience_bed",
+    "band_noise",
+    "band_pass",
+    "strike_envelope",
+    "swell_envelope",
+    "sine_tone",
+    "add_room",
+    "write_subtitles",
     "synthesize",
+    "decode_audio",
     "MusicScore",
     "load_music_score",
     "parse_music_score",
@@ -1066,6 +1085,7 @@ VIDGEN_NAMES: tuple[str, ...] = (
     "video_has_music",
     "web_scene_music",
     "web_scene_orbits",
+    "web_scene_voice",
     "web_scene_flights",
     "web_with_flights",
     "web_land_definition",
@@ -1263,6 +1283,7 @@ VIDGEN_NAMES: tuple[str, ...] = (
     "KeyedMotion",
     "MotionPath",
     "ease_progress",
+    "smooth_window",
     "feet_of",
     "key_seconds",
     "key_time_problems",

@@ -19,7 +19,7 @@ from vidgen.cuts import apply_cut
 from vidgen.data_files import expand_data_files, expand_variables
 from vidgen.delivery import apply_delivery, scene_sources
 from vidgen.emotions import Prosody, named_cues, prosody
-from vidgen.errors import Problem, UnknownVariantError, VidgenError
+from vidgen.errors import Problem, UnknownVariantError, VidgenError, did_you_mean
 from vidgen.fileio import read_user_text
 from vidgen.includes import (
     ConfigSource,
@@ -116,10 +116,10 @@ CONFINE_ENV = "VIDGEN_CONFINE_ROOT"
 #: Config keys (anywhere in the config, variants and sets included) whose string values are
 #: files or folders of the project: scene ``path`` / ``logo``, watermark, thumbnail, stage and
 #: layer ``image``, music ``source``, ``pronunciation_file``, ``translations``, ``extensions``,
-#: ``web_root``, ``output_dir``, ``soundfont``, a character's ``look.svg`` and a stage prop's ``svg``,
+#: ``web_root``, ``output_dir``, a character's ``look.svg`` and a stage prop's ``svg``,
 #: a plot's ``data``, a style sheet's ``references``, a shot's ``refs`` (also ``file``), ``sheet``,
 #: ``first_frame`` and ``sheet_background``, ``music``, ``backdrop`` and an audio file's ``cover``.
-PATH_KEYS = frozenset({"path", "logo", "image", "source", "pronunciation_file", "translations", "extensions", "web_root", "output_dir", "soundfont",
+PATH_KEYS = frozenset({"path", "logo", "image", "source", "pronunciation_file", "translations", "extensions", "web_root", "output_dir",
                        "svg", "data", "references", "refs", "file", "sheet", "first_frame", "sheet_background", "music", "backdrop",
                        "cover"})
 #: Config keys of mappings whose own string values may be files: ``score.themes`` (name -> music)
@@ -562,11 +562,32 @@ class Project:
 
     @property
     def audio_dir(self) -> Path:
-        """Narration MP3s and their hash files: the folder named like the config file in
+        """The recorded narration MP3s and their hash files (:attr:`narration_dir`: as they are played): the folder named like the config file in
         :attr:`shared_audio_dir` when it exists (or :attr:`separate_audio`), else :attr:`shared_audio_dir`."""
         shared = self.shared_audio_dir
         own = shared / self.config_file.name
         return own if self.separate_audio or own.is_dir() else shared
+
+    @property
+    def narration_dir(self) -> Path:
+        """The folder of the beats' MP3s, word times and visemes as they are played: :attr:`audio_dir`, or with
+        ``narration.trim`` or ``level_lines`` the copies made here when they are not current (:mod:`vidgen.narration_lines`)."""
+        from vidgen import narration_lines
+
+        return narration_lines.narration_dir(self)
+
+    def narration_mp3(self, beat_id: str) -> Path:
+        """A beat's MP3 as it is played, in the folder that :attr:`narration_dir` gives (only this beat is brought
+        up to date); it may not exist."""
+        from vidgen import narration_lines
+
+        return narration_lines.narration_mp3(self, beat_id)
+
+    def narration_cut(self, beat_id: str) -> float:
+        """Seconds of a beat's recording in :attr:`audio_dir` that ``narration.trim`` leaves out before its line."""
+        from vidgen import narration_lines
+
+        return narration_lines.cut_before(self, beat_id)
 
     @property
     def shared_audio_dir(self) -> Path:
@@ -637,10 +658,7 @@ class Project:
 
     def beat_voice(self, beat_id: str) -> VoiceConfig:
         """The effective voice of a beat."""
-        names = self.voice_names()
-        if beat_id not in names:
-            raise VidgenError(f"unknown beat '{beat_id}'")
-        return self.voice(names[beat_id])
+        return self.voice(self.voice_names()[self.beat(beat_id).id])
 
     def beat_emotion(self, beat_id: str) -> Prosody | None:
         """How a beat's line feels: its ``emotion``, else its voice's; ``None``
@@ -739,6 +757,11 @@ class Project:
         if not self.takes_shown:
             name += "_source"
         return self.build_dir / name
+
+    def film_render_dir(self, preview: bool) -> Path:
+        """The :meth:`render_dir` of the film itself, also for a project :meth:`without_overlays`."""
+        folder = self.render_dir(preview)
+        return folder.with_name(folder.name.removesuffix("_bare")) if self.bare else folder
 
     def render_format(self, preview: bool) -> FormatConfig:
         """Resolution/fps for a final or preview render, or a :attr:`draft`'s (:func:`draft_format`)."""
@@ -915,32 +938,30 @@ class Project:
         for _, beat in self.beats():
             if beat.id == beat_id:
                 return beat
-        raise VidgenError(f"unknown beat '{beat_id}'")
+        raise VidgenError(f"unknown beat '{beat_id}'{did_you_mean(beat_id, [beat.id for _, beat in self.beats()])}")
 
     def interrupted_lines(self) -> dict[str, float]:
         """Beat id -> the full length in seconds of the line of each beat that the next beat
-        interrupts, as it would be heard without the cut."""
+        interrupts, as it would be heard without the cut (not a line that is over before the next beat's ``start:``)."""
+        from vidgen.overlap import is_next_joining
         from vidgen.videoplan import beat_seconds
 
         return {
             beat.id: beat_seconds(self, beat.id, beat.text)
             for scene in self.config.scenes
-            for beat, follower in zip(scene.beats, scene.beats[1:])
-            if follower.interrupt
+            for k, (beat, follower) in enumerate(zip(scene.beats, scene.beats[1:]))
+            if follower.interrupt and is_next_joining(self, scene, k)
         }
 
     def estimated_duration(self) -> float:
-        """Rough video length in seconds from word counts, padding and silent-scene durations
+        """Rough video length in seconds from word counts, padding, the beats' ``start:`` and the scenes' ``duration:``
         (less the crossfades, pushes and wipes, which overlap scenes)."""
+        from vidgen.overlap import estimated_seconds
         from vidgen.transitions import effective
 
-        narration = self.config.narration
         total = 0.0
         for i, scene in enumerate(self.config.scenes):
-            if scene.silent:
-                total += scene.duration or 0.0
-            for beat in scene.beats:
-                total += beat.estimated_duration(narration.words_per_second) + (narration.pad if beat.pause is None else beat.pause)
+            total += scene.duration if scene.duration is not None else estimated_seconds(scene, self.config.narration)
             transition = effective(self.config, i)
             if transition.overlaps:
                 total -= transition.seconds

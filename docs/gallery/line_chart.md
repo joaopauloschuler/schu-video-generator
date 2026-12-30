@@ -42,11 +42,28 @@ From the author guide (`vidgen guide scenes`):
 | `series.name` | `str` | required | Series name (end label / legend). |
 | `series.values` | `list[float \| None]` | required | One value per x; null for a missing one (the line has a gap there). |
 | `series.color` | `color \| None` |  | Line color; default: the colour of the video's term the name is (terms:), else the theme.palette color at the series' position. |
+| `data` | `DataFile \| None` |  | Read x and series from a CSV file instead: {file, x, series: [...]} name its columns; where, first and last choose rows. |
+| `data.file` | `str` | required | The CSV file (UTF-8; comma, semicolon or tab separated; its first row names the columns), relative to the project folder. |
+| `data.labels` | `str \| None` |  | bar_chart, pie: the column with the labels. |
+| `data.values` | `str \| None` |  | bar_chart, pie: the column with the values. |
+| `data.x` | `str \| None` |  | line_chart: the column with the x values. |
+| `data.series` | `list[str \| DataColumn] \| None` |  | line_chart, bar_chart: the column of each series: its header or {column, name, color}. |
+| `data.series.column` | `str` | required | The column's header in the file. |
+| `data.series.name` | `str \| None` |  | The name shown; default: the header. |
+| `data.series.color` | `str \| None` |  | The colour of the series (a theme token or #hex); not in a table. |
+| `data.columns` | `list[str \| DataColumn] \| None` |  | table: the columns shown, in order: a header or {column, name}; default: every column. |
+| `data.columns.column` | `str` | required | The column's header in the file. |
+| `data.columns.name` | `str \| None` |  | The name shown; default: the header. |
+| `data.columns.color` | `str \| None` |  | The colour of the series (a theme token or #hex); not in a table. |
+| `data.where` | `dict[str, str \| int \| float]` |  | Only the rows with these values, by column: {Region: EU, Year: 2024}. |
+| `data.first` | `int \| None` |  | Only the first N of these rows. |
+| `data.last` | `int \| None` |  | Only the last N of these rows. |
+| `data.decimal` | `',' \| '.' \| None` |  | The decimal mark of the file's numbers; needed when they can be read in two ways (1,234). |
 | `x_label` | `str` |  | X axis label. |
 | `y_label` | `str` |  | Y axis label. |
 | `y_min` | `float \| None` |  | Lower end of the y axis; default: from the data. |
 | `y_max` | `float \| None` |  | Upper end of the y axis; default: from the data. |
-| `value_format` | `str \| None` |  | Python format for y ticks and end labels; default: automatic (end labels: the decimals the values need, up to 4 so that none reads as a false 0 or like a different value). |
+| `value_format` | `str \| None` |  | Python format for y ticks and end labels; default: automatic (end labels: the decimals the values need, up to 4; longer values: 2, or more so that none reads as a false 0 or like a different value). |
 | `x_format` | `str \| None` |  | Python format for numeric x tick labels, e.g. '{:.1f}'; default: automatic (2020; 1M, 2M for large numbers). |
 | `unit` | `str` |  | Appended to y values. |
 | `reveal` | `'per_beat' \| 'all'` | `'per_beat'` | per_beat: series i is drawn at beat i; all: every series in beat 1. |

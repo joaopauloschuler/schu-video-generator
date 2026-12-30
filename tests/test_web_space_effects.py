@@ -11,14 +11,12 @@ is the frame drawn first, and a vapour trail's pixels stay where they are while 
 
 from __future__ import annotations
 
-import json
 import re
-import shutil
-import subprocess
 from pathlib import Path
 
 import numpy as np
 import pytest
+from conftest import run_in_node
 
 from vidgen.web import parts as P
 from vidgen.web.inputs import IMPORT_MAP
@@ -50,42 +48,25 @@ def test_the_parts_are_registered() -> None:
     assert "Math.random" not in (P.PARTS_DIR / "space-effects.js").read_text(encoding="utf-8")
 
 
-def _run_in_node(tmp_path: Path, body: str) -> list:
-    """Import the module in Node as ``E`` (``three`` and vidgen's modules from the package) and print ``out`` as JSON."""
-    node = shutil.which("node")
-    if node is None:
-        pytest.skip("Node.js is not installed")
-    three = tmp_path / "node_modules" / "three"
-    three.mkdir(parents=True)
-    for name in ("three.module.js", "three.core.js", "addons"):
-        (three / name).symlink_to(DATA / "three" / name)
-    (three / "package.json").write_text(json.dumps({"name": "three", "type": "module", "exports": {".": "./three.module.js", "./addons/*": "./addons/*"}}), encoding="utf-8")
-    ours = tmp_path / "node_modules" / "vidgen"
-    ours.mkdir()
-    names = ("music-time", "baked", "space-bodies", "space-air", "space-effects")
-    for name in names:
-        (ours / f"{name}.js").symlink_to(MODULES / f"{name}.js")
-    (ours / "package.json").write_text(json.dumps({"name": "vidgen", "type": "module", "exports": {f"./{n}": f"./{n}.js" for n in names}}), encoding="utf-8")
-    (tmp_path / "t.mjs").write_text(
-        "import * as THREE from 'three';\nimport * as E from 'vidgen/space-effects';\nconst out = [];\n"
-        "const err = (f) => { try { f(); return null; } catch (e) { return e.message; } };\n"
-        "const r4 = (x) => Math.round(x * 1e4) / 1e4;\n"
-        # a flight as ctx.flight gives it: a climbing left turn at 200 m/s, 10 frames a second, flight time = scene time + 3 s
-        "function flight(frames = 80, fps = 10) {\n"
-        "  const s = {time: new Float64Array(frames), position: new Float64Array(3 * frames), velocity: new Float64Array(3 * frames), quaternion: new Float64Array(4 * frames)};\n"
-        "  for (const k of ['heating', 'mach', 'load', 'height', 'above_ground']) s[k] = new Float64Array(frames);\n"
-        "  for (let i = 0; i < frames; i++) { const t = i / fps, a = 0.05 * t; s.time[i] = t + 3; s.position.set([4000 * Math.sin(a), 9000 + 20 * t, -4000 * Math.cos(a)], 3 * i); s.velocity.set([200 * Math.cos(a), 20, 200 * Math.sin(a)], 3 * i);\n"
-        "    s.quaternion.set(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI / 2 - a).toArray(), 4 * i); s.heating[i] = 0.1 * t; s.mach[i] = 0.6; s.load[i] = 1.2; s.height[i] = 9000 + 20 * t; s.above_ground[i] = 9000 + 20 * t; }\n"
-        "  return {names: ['Plane'], fps, frames, speedup: 1, series: (n) => s};\n}\n"
-        "function ship() { const g = new THREE.Group(); g.add(new THREE.Mesh(new THREE.BoxGeometry(8, 2, 20), new THREE.MeshStandardMaterial())); return g; }\n"
-        f"{body}\nconsole.log(JSON.stringify(out));\n", encoding="utf-8")
-    done = subprocess.run([node, "--preserve-symlinks", "t.mjs"], cwd=tmp_path, capture_output=True, text=True, timeout=180, check=False)
-    assert done.returncode == 0, done.stderr[-2000:]
-    return json.loads(done.stdout)
+#: The start of every script here.
+SETUP = """\
+import * as THREE from 'three';
+import * as E from 'vidgen/space-effects';
+const r4 = (x) => Math.round(x * 1e4) / 1e4;
+// a flight as ctx.flight gives it: a climbing left turn at 200 m/s, 10 frames a second, flight time = scene time + 3 s
+function flight(frames = 80, fps = 10) {
+  const s = {time: new Float64Array(frames), position: new Float64Array(3 * frames), velocity: new Float64Array(3 * frames), quaternion: new Float64Array(4 * frames)};
+  for (const k of ['heating', 'mach', 'load', 'height', 'above_ground']) s[k] = new Float64Array(frames);
+  for (let i = 0; i < frames; i++) { const t = i / fps, a = 0.05 * t; s.time[i] = t + 3; s.position.set([4000 * Math.sin(a), 9000 + 20 * t, -4000 * Math.cos(a)], 3 * i); s.velocity.set([200 * Math.cos(a), 20, 200 * Math.sin(a)], 3 * i);
+    s.quaternion.set(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI / 2 - a).toArray(), 4 * i); s.heating[i] = 0.1 * t; s.mach[i] = 0.6; s.load[i] = 1.2; s.height[i] = 9000 + 20 * t; s.above_ground[i] = 9000 + 20 * t; }
+  return {names: ['Plane'], fps, frames, speedup: 1, series: (n) => s};
+}
+function ship() { const g = new THREE.Group(); g.add(new THREE.Mesh(new THREE.BoxGeometry(8, 2, 20), new THREE.MeshStandardMaterial())); return g; }
+"""
 
 
 def test_the_flights_numbers_become_the_picture(tmp_path: Path) -> None:
-    out = _run_in_node(tmp_path, r"""
+    out = run_in_node(tmp_path, SETUP + r"""
 const hs = Array.from({length: 101}, (_, i) => i / 100);
 out.push([hs.map(E.heatLevel), hs.map((h) => E.heatColor(h)), E.heatLight(1), E.HEAT_WHITES]);
 const airs = [1, 0.5, 0.1, 0.01, 0.0001, 0];
@@ -191,14 +172,10 @@ export function frame(t) {
 
 @pytest.mark.slow
 @pytest.mark.render
-def test_the_effects_draw_in_chromium(tmp_path: Path) -> None:
-    pytest.importorskip("playwright.sync_api")
-    from vidgen.browser import chromium
+def test_the_effects_draw_in_chromium(needs_chromium: None, tmp_path: Path) -> None:
     from vidgen.web.entry import WebEntry
     from vidgen.web.page import WebPage
 
-    if chromium.missing_dependency() is not None:
-        pytest.skip("Chromium for Playwright is not available")
     (tmp_path / "fx.js").write_text(PAGE, encoding="utf-8")
     W, H = 320, 180
 

@@ -17,8 +17,6 @@ from vidgen.web import clip as web_clip
 from vidgen.web.entry import WebEntry
 from vidgen.web.inputs import page_viewport
 
-from test_scene_web import _chromium_or_skip
-
 
 @pytest.mark.parametrize(("video", "design", "size", "window"), [
     ((1920, 1080), 1280, (426, 240), (1280, 722)),    # 721.13 CSS px high: rounded up
@@ -64,8 +62,7 @@ def test_render_help_names_the_draft_for_any_video(capsys: pytest.CaptureFixture
 
 @pytest.mark.slow
 @pytest.mark.render
-def test_render_draft_draws_a_design_width_page_at_the_draft_size(make_project: Any) -> None:
-    _chromium_or_skip()
+def test_render_draft_draws_a_design_width_page_at_the_draft_size(needs_chromium: None, make_project: Any) -> None:
     import av
 
     from vidgen.render.pipeline import render_project

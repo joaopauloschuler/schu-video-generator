@@ -168,6 +168,11 @@ svg {
 #switches button { flex:auto }
 #throttle { flex:1; min-width:40px; margin:0; padding:0; accent-color:var(--cyan); touch-action:none }
 #power label { font-size:14px }
+@media (max-width:1100px), (max-height:550px) {
+  #translate kbd { display:none }
+  #power { gap:4px }
+  #power label { font-size:12px }
+}
 #percent { display:inline-block; min-width:4ch; text-align:right; color:var(--cyan) }
 #task { width:100%; max-width:390px; justify-self:end }
 #objective { width:100%; justify-content:space-between; padding:12px 18px; text-align:left; gap:15px }
@@ -179,7 +184,7 @@ svg {
 #progress { flex:1; min-width:32px; width:0; height:8px; accent-color:var(--cyan) }
 #steering {
   display:grid;
-  grid-template-columns:repeat(6,1fr);
+  grid-template-columns:repeat(4,1fr);
   margin:0 auto 10px;
   gap:6px;
   max-width:570px;

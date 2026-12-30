@@ -79,10 +79,10 @@ glow or ring), `grade`, `seed`, `lookY`, `speed`, `size`, `title` (the opening t
 sky or the whole frame; every turn and camera move is slow and smooth; nothing comes close to the
 camera.
 
-The films cut straight from shot to shot on the bar line with the `web_cut` scene type,
-[shared/web_cut.py](shared/web_cut.py): the `web` scene without its half-second fade-out. Each
-film's `video.yaml` reaches both with two lines, `extensions: [../shared]` (the scene type) and
-`web_root: ..` (its pages are served from this folder, so `script: ../shared/orch.js` works).
+The films cut straight from shot to shot on the bar line: every shot is a `web` scene with
+`fade: false`, so it has no half-second fade-out. Each film's `video.yaml` reaches the shared
+module with one line, `web_root: ..` (its pages are served from this folder, so
+`script: ../shared/orch.js` works).
 
 ## Make another one
 
@@ -102,10 +102,9 @@ to a WAV.
 
 | File | What it is |
 |---|---|
-| `<film>/video.yaml` | the film: format, music, and one `web_cut` scene per shot |
+| `<film>/video.yaml` | the film: format, music, and one `web` scene per shot |
 | `<film>/shots.yaml` | the shot list `video.yaml` is written from |
 | `<film>/assets/music/*.yaml` | the score, played by vidgen's synthesizer |
 | [shared/orch.js](shared/orch.js) | the three.js scene module of every shot |
-| [shared/web_cut.py](shared/web_cut.py) | the `web_cut` scene type: straight cuts on the bar |
 | [tools/gen.py](tools/gen.py) | writes a film's `video.yaml` from its `shots.yaml` |
 | [.gitignore](.gitignore) | keeps `build/`, `output/` and rendered audio and video out of version control |

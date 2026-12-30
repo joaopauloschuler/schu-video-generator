@@ -1,4 +1,4 @@
-import { button,el,node,number } from './yard-ui.mjs';
+import { button,el,kW,node,number,reading } from './yard-ui.mjs';
 import { guideAscent,launchPose,ORBIT,PAD } from './universe-ascent.mjs';
 import { range,VENT } from './universe-surface.mjs';
 
@@ -121,8 +121,8 @@ export function ascentControls(app,visit,hud,tools,foot,hint,setView) {
     write(alt,number(c.y)+' m   '+(c.vy>=0?'↑':'↓')+' '+number(Math.abs(c.vy),1)+' m/s');
     write(status,(c.y>=2800?'Vacuum':Math.round(air.temperatureK-273.15)+' °C')+' · '+
       number(fuel,1)+' kg fuel'+(tow?' · Tender':''));
-    write(fieldInfo,device?number(r?.heatDrawKW??0,1)+' kW heat → '+number(r?.outputKW??0,1)+
-      ' kW · '+number((r?.relief??0)*100)+'% lift':idle?'Try Cirrus for antigravity':
+    write(fieldInfo,device?kW(r?.heatDrawKW??0)+' heat → '+kW(r?.outputKW??0)+
+      ' · '+reading((r?.relief??0)*100)+'% lift':idle?'Try Cirrus for antigravity':
         number((c.readings?.thrustN??0)/1000,1)+' kN thrust · '+number(f.heat*100)+'% heat');
     write(hint,idle?'Raise throttle or use Hover to launch · Orbit flies automatically':
       'W / S fly · A / D turn · Drag to look · + / − throttle · X cut · G hover · L land');

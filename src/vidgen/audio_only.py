@@ -52,7 +52,7 @@ from vidgen.errors import VidgenError
 from vidgen.fileio import remove_file, replace_file
 from vidgen.includes import project_relative
 from vidgen.output_guard import audio_outputs, refuse_overwriting_sources
-from vidgen.overlap import BeatWindow, VoiceShape, beat_lines, beat_speech, beat_windows, shape_voice
+from vidgen.overlap import BeatWindow, VoiceShape, beat_lines, beat_speech, beat_windows, scene_windows, shape_voice
 from vidgen.project import Project
 from vidgen.sfx import RATE, STING_SOUNDS, SfxEvent, SoundLibrary, decode_audio, stereo
 from vidgen.sound_design import BeatSlot, SceneSlot, ambience_entries, clip_sound, cue_events, designs_ambience, stage_sounds, word_offset
@@ -60,7 +60,7 @@ from vidgen.staging import VoiceStaging, beat_staging, params_stage_pan, stage_v
 from vidgen.transcripts import write_transcripts
 from vidgen.videoplan import VideoPlan, beat_seconds
 from vidgen.voicesounds import SOUND_GAIN_DB, VOICE_SOUNDS, beat_sound_spans
-from vidgen.word_anchors import latest_fraction
+from vidgen.word_anchors import latest_fraction, retime_project_anchors, time_config_anchors
 
 log = logging.getLogger("vidgen.audio")
 
@@ -224,14 +224,13 @@ def _staging(project: Project, spec: SceneConfig, beat: BeatConfig) -> VoiceStag
 def _video_timeline(project: Project, fps: int) -> tuple[list[AudioScene], float]:
     """The scenes where the video puts them (:class:`VideoPlan` at ``fps``)."""
     plan = VideoPlan(project, fps)
-    pad = project.config.narration.pad
     scenes = []
     for spec, slot in zip(project.config.scenes, plan.scenes):
         scene = AudioScene(spec, slot.start, slot.duration, overlap=slot.overlap_in)
         scene.events = _scene_events(project, spec, slot.start)
         if spec.beats:
             seconds = [beat_seconds(project, b.id, b.text) for b in spec.beats]
-            windows = beat_windows(beat_lines(project, spec.beats, lambda b: beat_seconds(project, b.id, b.text)), pad, fps)
+            windows = scene_windows(project, spec, lambda b: beat_seconds(project, b.id, b.text), fps).windows
             for beat, timed, window, d in zip(spec.beats, slot.beats, windows, seconds):
                 start = slot.start + timed.start
                 scene.beats.append(PlacedBeat(beat.id, start, slot.start + timed.end, beat.text, window.shape, _staging(project, spec, beat), window.body))
@@ -257,6 +256,23 @@ def _sting_time(project: Project, beat: BeatConfig, start: float, heard: float, 
     if at == "start":
         return start - before
     return start + word_offset(project, beat, at)
+
+
+def _without_video_times(project: Project) -> Project:
+    """``project`` with its beats' ``start:`` and the ``duration`` of scenes with beats left out (they are
+    times of the video) and its actions timed again; itself when there are none."""
+    if not any(beat.start is not None or scene.duration is not None for scene, beat in project.beats()):
+        return project
+    config = project.config.model_copy(deep=True)
+    for scene in config.scenes:
+        if scene.beats:
+            scene.duration = None
+        for beat in scene.beats:
+            beat.start = None
+    time_config_anchors(config)
+    copy = project._copy(config)
+    retime_project_anchors(copy)
+    return copy
 
 
 class _SpeechTimer:
@@ -354,7 +370,7 @@ class _SpeechTimer:
         for beat, window, d in zip(spec.beats, self.windows(i), seconds):
             scene.beats.append(PlacedBeat(beat.id, clock, clock + window.heard, beat.text, window.shape, _staging(project, spec, beat), window.body))
             # gaps from speech to speech hold the silence this MP3 starts with: the sting is ahead of the speech, not of the MP3
-            silence = beat_speech(project.audio_dir, beat.id, d)[0] if project.config.narration.pad_from == "speech" else 0.0
+            silence = beat_speech(project.narration_mp3(beat.id).parent, beat.id, d)[0] if project.config.narration.pad_from == "speech" else 0.0
             sting_at = _sting_time(project, beat, clock, window.heard, self.pacing.sting_before - silence)
             scene.events += _beat_events(project, spec, beat, clock, window, d, sting_at, None)
             clock += window.window
@@ -391,6 +407,7 @@ def plan_audio(project: Project, preview: bool = False) -> AudioPlan:
     if pacing.timing == "video":
         scenes, duration = _video_timeline(project, project.render_format(preview).fps)
     else:
+        project = _without_video_times(project)
         scenes, duration = _SpeechTimer(project, pacing).timeline()
     _design_sound(project, scenes, duration)
     return AudioPlan(pacing.timing, scenes, duration, _left_out(project))
@@ -404,7 +421,7 @@ def planned_durations(project: Project) -> tuple[list[float], float]:
     if pacing.timing == "video":
         plan = VideoPlan(project, project.config.format.fps)
         return [slot.duration for slot in plan.scenes], plan.duration
-    lengths = _SpeechTimer(project, pacing).durations()
+    lengths = _SpeechTimer(_without_video_times(project), pacing).durations()
     return lengths, sum(lengths)
 
 
@@ -439,7 +456,7 @@ def _voice_samples(project: Project, beat: PlacedBeat, limit: int) -> np.ndarray
     """A beat's voice as ``(n, 2)`` float32 at :data:`~vidgen.sfx.RATE`, as its shape plays it
     and its staging places it (longer by a room's tail, faded out by ``limit`` samples: the end
     of the audio)."""
-    samples = stereo(decode_audio(project.audio_dir / f"{beat.id}.mp3"))
+    samples = stereo(decode_audio(project.narration_mp3(beat.id)))
     samples = samples if beat.shape.plain else shape_voice(samples, RATE, beat.shape)
     return samples if beat.staging.plain else stage_voice(samples, beat.staging, limit)
 
@@ -450,7 +467,7 @@ def write_voice_track(path: Path, project: Project, beats: Sequence[PlacedBeat],
     sound: ``(start seconds, WAV)``); written in :data:`BLOCK` blocks, each beat
     decoded when the first block it sounds in is written."""
     pending: list[tuple[int, int, PlacedBeat | Path]] = sorted(
-        [(round(b.start * RATE), k, b) for k, b in enumerate(beats) if (project.audio_dir / f"{b.id}.mp3").is_file()]
+        [(round(b.start * RATE), k, b) for k, b in enumerate(beats) if project.narration_mp3(b.id).is_file()]
         + [(round(t * RATE), len(beats) + k, wav) for k, (t, wav) in enumerate(clips)],
         key=lambda item: (item[0], item[1]),
     )

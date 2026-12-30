@@ -16,6 +16,7 @@ import math
 import zlib
 from dataclasses import dataclass
 
+from vidgen.easing import smoothstep
 from vidgen.world.iso_view import Box3, Point3, in_front, iso_point
 
 #: A tower's storeys and window columns (tile units): a window row every ``TOWER_FLOOR`` from
@@ -143,7 +144,7 @@ def lane_pods(now: float, seconds: float, count: int, at: float | None = None) -
         t = (now - at - k * seconds / count) / seconds
         if t < 0.0 or t > 1.0:
             continue
-        share = t * t * (3.0 - 2.0 * t)
+        share = smoothstep(t)
         found.append(PodSpot(share, max(0.0, min(1.0, t / POD_FADE, (1.0 - t) / POD_FADE))))
     return found
 

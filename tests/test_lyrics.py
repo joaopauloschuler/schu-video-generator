@@ -129,7 +129,7 @@ def test_lrc_problems_name_the_file_and_the_line(lrc: str, problem: str) -> None
 @pytest.mark.parametrize("cue", [{}, {"from": "b", "to": "c"}, {"from": "c"}, {"to": "b"}])
 @pytest.mark.parametrize("transition", ["cut", "crossfade"])
 def test_the_song_window_is_where_the_mix_places_the_song(make_project: Any, monkeypatch: pytest.MonkeyPatch, transition: str, cue: dict[str, str], fps: int) -> None:
-    monkeypatch.setattr(mix, "Source", lambda *args: SimpleNamespace(ends_at=None))
+    monkeypatch.setattr(mix, "Source", lambda *args, **options: SimpleNamespace(ends_at=None))
     project = song_project(make_project, music={**SONG, **cue}, transition=transition)
     with extensions.project_session(project):
         timings = planned_timings(project, fps)

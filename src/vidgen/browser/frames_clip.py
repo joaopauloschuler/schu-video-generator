@@ -5,7 +5,7 @@ alpha stream beside it in the same Matroska file (stream title :data:`ALPHA_TITL
 by :class:`vidgen.clips.ClipReader`).
 
 :func:`write_frames_clip` writes one (:class:`FramesClipWriter`: in a thread beside the
-drawing); :func:`clip_serves` tells whether a kept clip stored one way serves a render that asks
+drawing); :func:`join_frames_clips` joins those several browsers drew; :func:`clip_serves` tells whether a kept clip stored one way serves a render that asks
 for another.
 """
 
@@ -16,7 +16,9 @@ import os
 import queue
 import threading
 import time
-from collections.abc import Callable, Iterable, Iterator
+from collections.abc import Callable, Iterable, Iterator, Sequence
+from contextlib import contextmanager
+from fractions import Fraction
 from pathlib import Path
 from types import TracebackType
 from typing import Any, Literal
@@ -36,6 +38,8 @@ COMPACT_CRF = "12"
 COMPACT_PRESET = "veryfast"
 #: Title of the lossless alpha stream of a compact clip with alpha.
 ALPHA_TITLE = "alpha"
+#: H.264 stores a frame at most this many places before its turn, so decoding times start that much earlier.
+MAX_REORDERED = 16
 
 
 def clip_serves(stored: str | None, wanted: str) -> bool:
@@ -57,10 +61,8 @@ def write_frames_clip(path: Path, fps: int, size: tuple[int, int], frames: Itera
     if intermediate not in INTERMEDIATES:
         raise VidgenError(f"unknown intermediate '{intermediate}' (one of {', '.join(INTERMEDIATES)})")
     width, height = size
-    path.parent.mkdir(parents=True, exist_ok=True)
-    partial = path.with_name(path.name + ".partial")
     given = "rgba" if alpha else "rgb24"
-    try:
+    with _replacing(path) as partial:
         with av.open(str(partial), mode="w", format="matroska") as container:
             if intermediate == "lossless":
                 picture = container.add_stream("ffv1", rate=fps)
@@ -85,6 +87,54 @@ def write_frames_clip(path: Path, fps: int, size: tuple[int, int], frames: Itera
             container.mux(picture.encode())
             if mask is not None:
                 container.mux(mask.encode())
+
+
+def join_frames_clips(path: Path, fps: int, parts: Sequence[Path]) -> None:
+    """Write to ``path`` the frames of ``parts`` (clips of :func:`write_frames_clip` with one size,
+    alpha and ``intermediate``), one after the other, by copying their encoded frames. Each part is
+    deleted once copied. Frame ``n`` of the result has the time :func:`write_frames_clip` gives it."""
+    import av
+
+    frame_time = Fraction(1, fps)
+    with _replacing(path) as partial, av.open(str(partial), mode="w", format="matroska") as container:
+        streams: list[Any] = []
+        headers: list[bytes | None] = []
+        first = 0
+        for part in parts:
+            with av.open(str(part)) as source:
+                given = source.streams.video
+                if not streams:
+                    for stream in given:
+                        copy = container.add_stream_from_template(stream)
+                        if "title" in stream.metadata:
+                            copy.metadata["title"] = stream.metadata["title"]
+                        streams.append(copy)
+                    headers = [stream.codec_context.extradata for stream in given]
+                elif [stream.codec_context.extradata for stream in given] != headers:
+                    raise VidgenError(f"cannot join {part.name}: its frames were encoded with other settings")
+                counts = [0] * len(streams)
+                for packet in source.demux(video=list(range(len(given)))):
+                    if packet.pts is None:   # the end of a stream
+                        continue
+                    i = packet.stream.index
+                    # the file's own times are rounded to milliseconds
+                    packet.pts = first + round((packet.pts * packet.time_base) / frame_time)
+                    packet.dts = first + counts[i] - MAX_REORDERED
+                    packet.duration, packet.time_base, packet.stream = 1, frame_time, streams[i]
+                    counts[i] += 1
+                    container.mux(packet)
+                first += counts[0]
+            part.unlink()
+
+
+@contextmanager
+def _replacing(path: Path) -> Iterator[Path]:
+    """A ``.partial`` file beside ``path`` to write; it takes the place of ``path`` when the block
+    ends, and is removed when the block fails."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    partial = path.with_name(path.name + ".partial")
+    try:
+        yield partial
         try:
             os.replace(partial, path)
         except PermissionError:   # Windows: the old clip is open in another program (a player)
@@ -122,12 +172,14 @@ class FrameProgress:
     long the page took to become ready, ``ready_seconds``). The rate and what is left are from the
     frames after the first (the first compiles a WebGL page's shaders). ``what``: the words
     before the count (``3d frames`` for a ``3d`` scene, whose page draws and reads its canvas in
-    one call: its summary has no split, Step 351)."""
+    one call: its summary has no split, Step 351). ``browsers``: how many draw at the same time, each
+    calling :meth:`drawn` from its thread."""
 
     def __init__(self, total: int, *, ready_seconds: float = 0.0, clock: Callable[[], float] = time.monotonic,
-                 what: str = "web frames") -> None:
+                 what: str = "web frames", browsers: int = 1) -> None:
         self.total, self._clock, self.what = total, clock, what
-        self.ready_seconds = ready_seconds
+        self.ready_seconds, self.browsers = ready_seconds, browsers
+        self._lock = threading.Lock()
         self.done = 0
         self._started = self._last_line = clock()
         self._after_first = clock()
@@ -149,15 +201,16 @@ class FrameProgress:
 
     def drawn(self, hook_seconds: float, draw_seconds: float) -> None:
         """One more frame drawn: ``hook_seconds`` in the page's hooks, ``draw_seconds`` drawing it and taking the screenshot."""
-        self.done += 1
-        self.hook_seconds += hook_seconds
-        self.draw_seconds += draw_seconds
-        now = self._clock()
-        if self.done == 1:
-            self._after_first = now
-        if self.done < self.total and now - self._last_line >= PROGRESS_SECONDS:
-            self._last_line = now
-            progress_log.info("%s", self.line())
+        with self._lock:
+            self.done += 1
+            self.hook_seconds += hook_seconds
+            self.draw_seconds += draw_seconds
+            now = self._clock()
+            if self.done == 1:
+                self._after_first = now
+            if self.done < self.total and now - self._last_line >= PROGRESS_SECONDS:
+                self._last_line = now
+                progress_log.info("%s", self.line())
 
     def summary(self) -> str:
         """The line after the last frame."""
@@ -166,6 +219,8 @@ class FrameProgress:
                 f"(the page ready in {self.ready_seconds:.1f} s before), {seconds_text((self._clock() - self._started) / count)} s a frame")
         if self.what != "web frames":
             return head
+        if self.browsers > 1:
+            head += f" with {self.browsers} browsers, in each"
         return (f"{head} (the page's frame(t, ctx) {seconds_text(self.hook_seconds / count)} s, "
                 f"drawing and the screenshot {seconds_text(self.draw_seconds / count)} s)")
 
@@ -249,4 +304,4 @@ class FramesClipWriter:
 
 
 __all__ = ["ALPHA_TITLE", "COMPACT_CRF", "COMPACT_PRESET", "INTERMEDIATES", "PROGRESS_SECONDS", "FrameProgress", "FramesClipWriter", "Intermediate",
-           "clip_serves", "duration_text", "seconds_text", "write_frames_clip"]
+           "clip_serves", "duration_text", "join_frames_clips", "seconds_text", "write_frames_clip"]

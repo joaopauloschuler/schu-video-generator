@@ -143,6 +143,27 @@ test('swept contact damages both hulls, rebounds and survives a reload', () => {
   assert.equal(createFleet(storage).guidance(ship.id).working,false);
 });
 
+test('commissioned sailplanes keep their selected environment and stowed ones stay in orbit', () => {
+  const storage = memory(), fleet = createFleet(storage), bp = starter('albatross');
+  const air = fleet.launch(bp,{ environment:'air' });
+  const orbit = fleet.launch(bp,{ environment:'orbit' });
+  const carrier = fleet.launch(starter('carrier'));
+  const cargo = fleet.stow(carrier.id,bp);
+  const copy = createFleet(storage);
+  assert.equal(copy.get(air.id).flight.environment,'air');
+  assert.equal(copy.get(orbit.id).flight.environment,'orbit');
+  assert.equal(copy.get(cargo.id).mount.hostId,carrier.id);
+  assert.equal(copy.release(cargo.id).flight.environment,'orbit');
+});
+
+test('an orbital refit checks sailplane power in vacuum', () => {
+  const fleet = createFleet(memory()), bp = starter('albatross');
+  const thruster = edit(bp,{ op:'add', type:'rcs', at:[0,1,0] });
+  const powered = edit(thruster,{ op:'add', type:'solar', at:[0,2,0] });
+  const ship = fleet.launch(powered,{ mode:'engineering', environment:'orbit' });
+  assert.throws(() => fleet.refit(ship.id,bp),/idle power/);
+});
+
 test('stowed tug adds wet mass once through staging, docking and launch, with no cycles', () => {
   const { fleet, station, ship, storage } = encounter(.1,'carrier');
   const empty = mass(ship), base = mass(station);

@@ -11,15 +11,13 @@ out, and the picture is the same with the macro and the height maps baked, from 
 
 from __future__ import annotations
 
-import json
 import math
 import re
-import shutil
-import subprocess
 from pathlib import Path
 
 import numpy as np
 import pytest
+from conftest import run_in_node
 
 from vidgen.web import baked as B
 from vidgen.web import parts as P
@@ -58,33 +56,15 @@ def test_the_parts_are_registered_under_their_own_kind() -> None:
     assert "Math.random" not in (P.PARTS_DIR / "space-land.js").read_text(encoding="utf-8")
 
 
-def _run_in_node(tmp_path: Path, body: str) -> list:
-    """Import the module in Node as ``L`` (``three`` and vidgen's modules from the package) and print ``out`` as JSON."""
-    node = shutil.which("node")
-    if node is None:
-        pytest.skip("Node.js is not installed")
-    three = tmp_path / "node_modules" / "three"
-    three.mkdir(parents=True)
-    for name in ("three.module.js", "three.core.js"):
-        (three / name).symlink_to(DATA / "three" / name)
-    (three / "package.json").write_text(json.dumps({"name": "three", "type": "module", "exports": {".": "./three.module.js"}}), encoding="utf-8")
-    ours = tmp_path / "node_modules" / "vidgen"
-    ours.mkdir()
-    names = ("music-time", "baked", "space-bodies", "space-air", "space-land")
-    for name in names:
-        (ours / f"{name}.js").symlink_to(MODULES / f"{name}.js")
-    (ours / "package.json").write_text(json.dumps({"name": "vidgen", "type": "module", "exports": {f"./{n}": f"./{n}.js" for n in names}}), encoding="utf-8")
-    (tmp_path / "t.mjs").write_text(
-        "import * as L from 'vidgen/space-land';\nimport {surfaceSource} from 'vidgen/space-bodies';\nconst out = [];\n"
-        "const err = (f) => { try { f(); return null; } catch (e) { return e.message; } };\n"
-        f"{body}\nconsole.log(JSON.stringify(out));\n", encoding="utf-8")
-    done = subprocess.run([node, "--preserve-symlinks", "t.mjs"], cwd=tmp_path, capture_output=True, text=True, timeout=120, check=False)
-    assert done.returncode == 0, done.stderr[-2000:]
-    return json.loads(done.stdout)
+#: The start of every script here.
+SETUP = """\
+import * as L from 'vidgen/space-land';
+import {surfaceSource} from 'vidgen/space-bodies';
+"""
 
 
 def test_the_noise_the_recipes_and_the_relief(tmp_path: Path) -> None:
-    out = _run_in_node(tmp_path, """
+    out = run_in_node(tmp_path, SETUP + """
 out.push([L.hash2(0, 0, 1), L.hash2(-7, 123456, 9), L.hash2(-7, 123456, 9), L.hash2(-7, 123457, 9), L.GRADIENTS.length, L.GRADIENTS.map((g) => Math.hypot(...g))]);
 // the noise: the same twice, zero on the lattice, its slope against a difference, within its range
 const pts = Array.from({length: 200}, (_, i) => [i * 0.731 - 40.3, i * 1.137 + 3.9]);
@@ -254,7 +234,7 @@ SHOTS = [
 
 def test_the_grounds_shadow_in_the_air_is_kept_in_a_byte(tmp_path: Path) -> None:
     # Step 403: how high over a place the ground's shadow reaches, kept as the square root of a share of the ground's range
-    out = _run_in_node(tmp_path, """
+    out = run_in_node(tmp_path, SETUP + """
 out.push([[0, 10, 100, 1000, 3999, 4000, 9000].map((h) => L.shadowKeep(h, 4000)), [0, 10, 100, 1000, 3999].map((h) => L.shadowReach(L.shadowKeep(h, 4000), 4000)),
   [10, 100, 1000].map((h) => L.shadowReach((Math.round(255 * L.shadowKeep(h, 4000)) + 1) / 255, 4000) - L.shadowReach(Math.round(255 * L.shadowKeep(h, 4000)) / 255, 4000)), L.AIR_SHADOW]);
 """)
@@ -266,14 +246,10 @@ out.push([[0, 10, 100, 1000, 3999, 4000, 9000].map((h) => L.shadowKeep(h, 4000))
 
 @pytest.mark.slow
 @pytest.mark.render
-def test_the_ground_draws_in_chromium(tmp_path: Path) -> None:
-    pytest.importorskip("playwright.sync_api")
-    from vidgen.browser import chromium
+def test_the_ground_draws_in_chromium(needs_chromium: None, tmp_path: Path) -> None:
     from vidgen.web.entry import WebEntry
     from vidgen.web.page import WebPage
 
-    if chromium.missing_dependency() is not None:
-        pytest.skip("Chromium for Playwright is not available")
     (tmp_path / "land.js").write_text(PAGE, encoding="utf-8")
     store = B.BakedStore(tmp_path / "baked", 10**9)
 

@@ -34,9 +34,10 @@ def test_clips_start_where_the_bed_shows_itself() -> None:
     assert listen.bed_clip_start("time_of_flight") == pytest.approx(26.664 - listen.CLIP_LEAD_SECONDS, abs=0.01) == 20.66
 
 
-def test_sound_rows_play_every_builtin_sound_inside_the_clip() -> None:
+def test_sound_rows_play_every_builtin_sound_with_a_clip_inside_it() -> None:
     played = {name for row in listen.SOUND_ROWS for _, name, _, _ in row.events}
-    assert played == set(sfx.BUILTIN_SOUNDS)
+    assert played.isdisjoint(listen.SOUNDS_WITHOUT_CLIP) and played | set(listen.SOUNDS_WITHOUT_CLIP) == set(sfx.BUILTIN_SOUNDS)
+    assert set(listen.BEDS_WITHOUT_CLIP) < set(ambience.AMBIENCE_BEDS)
     for row in listen.SOUND_ROWS:
         times = [at for at, _, _, _ in row.events]
         assert times == sorted(times), row.name

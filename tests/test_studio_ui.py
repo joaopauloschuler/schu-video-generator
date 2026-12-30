@@ -596,9 +596,10 @@ def test_listening_notes_while_playing(studio: tuple[StudioApp, StudioServer], p
 
 
 @pytest.mark.slow
-def test_ask_an_agent_proposal_ab_and_keep(page: Any, tmp_path: Path) -> None:
+def test_ask_an_agent_proposal_ab_and_keep(page: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """Step 198: Ask an agent → an MCP agent's proposal (written as the studio_propose tool writes
     it) appears while the page polls → A/B against the current version → keep."""
+    monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)   # a key on this machine would enable Send
     from vidgen.studio_app.agent import agent_propose
 
     app = StudioApp(tmp_path, studio=tmp_path / "build" / "studio")

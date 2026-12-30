@@ -18,12 +18,12 @@ EXAMPLE = Path(__file__).resolve().parent.parent / "examples" / "signal-fire"
 
 def test_the_example_is_source_only_and_validates() -> None:
     files = sorted(p.relative_to(EXAMPLE).as_posix() for p in EXAMPLE.rglob("*") if p.is_file() and "__pycache__" not in p.parts)
-    assert files == ["README.md", "assets/music/signal_fire.yaml", "extensions/signal_fire.js", "extensions/web_cut.py", "video.yaml"]
+    assert files == ["README.md", "assets/music/signal_fire.yaml", "extensions/signal_fire.js", "video.yaml"]
     project = Project.load(EXAMPLE)
     problems, _ = validate_all(project, keep_going=True)
     assert not problems, problems
     with extensions.project_session(project):
-        assert [s.type for s in project.config.scenes] == ["web_cut"] * 3
+        assert [(s.type, s.params["fade"]) for s in project.config.scenes] == [("web", False)] * 3
 
 
 def test_the_score_uses_the_new_instruments_and_marks_within_their_ranges() -> None:

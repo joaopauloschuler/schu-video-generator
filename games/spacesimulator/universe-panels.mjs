@@ -106,14 +106,14 @@ function voyage(app,body) {
 function help(app,body) {
   const keys = node('dl');
   for (const [action,key] of [
-    ['Thrust · Cut · Brake','+ − · X · B'],['Forward · Back','W S'],['Left · Right','A D'],
-    ['Up · Down','R F'],['Pitch · Yaw','↑ ↓ · ← →'],['Bank','Q E'],
+    ['Thrust · Cut · Brake','+ − · X · B'],['Nose down · Up','W S or ↓ ↑'],['Bank left · Right','A D'],
+    ['Yaw left · Right','Q E or ← →'],['Translate','Z'],['Thrust up · Down','R F'],
     ['Change view · Reset','V · Home'],['Pause · Close','P · Esc'],
   ]) keys.append(node('dt',action),node('dd',key));
   body.append(node('h3','Getting started'),
     node('p','Follow the amber objective or use Navigation to change orbits. Try Expedition at Saturn or Genesis → Visit city above a settlement. Clear any crew alarms first. Scroll the top bar for more stations.'),
     node('h3','Piloting'),
-    node('p','Drag to orbit the ship. Pinch or scroll to zoom. Select Steer for touch controls. Tap thrusters briefly, then coast. Hold Brake to spend thruster fuel slowing down.'),
+    node('p','Drag to orbit the ship. Pinch or scroll to zoom. Select Steer for touch controls. Tap to make small turns or hold to turn faster. Toggle Translate (Z) for thrusters. W/S move forward or back and A/D move left or right. Hold Brake to spend thruster fuel slowing down.'),
     keys,node('p','Assist damps rotation when you release the controls. Autopilot cuts the engines, steadies the ship and takes over for crossings.'),
     node('h3','Saturn expedition'),
     node('p','Choose Expedition in Saturn orbit to borrow a Cirrus skiff. Watch an adult and a calf feed within 43 m of you. Their combs open in the rising spore streams.'),

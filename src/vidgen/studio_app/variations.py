@@ -56,7 +56,7 @@ MAX_SHUFFLE = 999
 #: Drums that make the groove (not effects such as a riser, a boom or static).
 FX_DRUMS = ("riser", "boom", "static")
 HAT_DRUMS = ("hat", "open_hat", "tick")
-BASS_INSTRUMENTS = ("synth_bass", "sub", "analog_bass")
+BASS_INSTRUMENTS = ("synth_bass", "sub", "analog_bass", "electric_bass", "upright_bass", "contrabass", "tuba")
 #: Section names that mean the piece's peak.
 PEAK_NAMES = ("lift", "drop", "release", "chorus", "peak", "climax")
 

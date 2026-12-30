@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { starter } from './yard-blueprint.mjs';
+import { inspectFlight } from './yard-flight.mjs';
+import { G } from './yard-contra.mjs';
 import { createVoyage,restoreVoyage,stepVoyage,STEP } from './universe-voyage.mjs';
 import { surfaceField,range,VENT } from './universe-surface.mjs';
 import { launchPose,guideAscent,stepAscent,PAD,ORBIT } from './universe-ascent.mjs';
@@ -15,7 +17,7 @@ test('vertical burns use one systems step, retain the grid origin and survive a 
   const v=createVoyage(starter('cirrus')),f=v.flight;
   v.here='mars';
   v.autopilot=true;
-  const c=launchPose(),initial=fuel(f);
+  const c=launchPose(),initial=fuel(f),{massKg}=inspectFlight(f);
   c.throttle=1;
   c.field=.5;
   f.batteryKWh=0;
@@ -23,6 +25,9 @@ test('vertical burns use one systems step, retain the grid origin and survive a 
   stepVoyage(v,{ascent:flight(c)});
   assert.ok(c.vy>0 && c.y>PAD.y && c.readings.thrustN>0);
   close(c.readings.contra.level,.5);
+  assert.ok(c.readings.recovery.engineRecoveredKW>0);
+  close(c.readings.recovery.reentryRecoveredKW,0);
+  close(c.vy,((c.readings.thrustN+c.readings.contra.liftN)/massKg+c.tow-3.71)*STEP);
   close(f.elapsed,STEP);
   close(f.batteryKWh,(24+c.readings.contra.outputKW-c.readings.powerKW)*STEP/3600);
   assert.deepEqual(f.position,origin);
@@ -32,7 +37,7 @@ test('vertical burns use one systems step, retain the grid origin and survive a 
   close(fuel(copy.flight),fuel(f));
 });
 
-test('loaned Cirrus crosses the basin and hovers on vent heat alone',()=>{
+test('loaned Cirrus crosses the basin and hovers over the vent without thrust',()=>{
   const v=createVoyage(),c=launchPose(true),ascent=flight(c);
   const initial=fuel(v.flight);
   c.field=1;
@@ -40,20 +45,26 @@ test('loaned Cirrus crosses the basin and hovers on vent heat alone',()=>{
   assert.equal(fuel(v.flight),initial);
   close(v.flight.elapsed,STEP);
   const cold=c.readings.contra;
-  assert.ok(cold.relief<1 && cold.heatDrawKW>0);
+  assert.ok(cold.relief>1 && c.vy>0);
+  close(cold.liftN/cold.heatDrawKW,1000*3.71/G);
   guideAscent(c,'vent');
   for (let i=0;i<18/STEP;i++) stepAscent(v.flight,ascent);
   assert.ok(range(c,VENT)<1);
   assert.ok(Math.abs(c.vy)<.02);
   assert.ok(c.readings.contra.availableKW>cold.availableKW*2);
   close(c.readings.thrustN,0);
+  close(c.tow,0);
+  const hoveringFuel=fuel(c.loan);
+  for (let i=0;i<1/STEP;i++) stepAscent(v.flight,ascent);
+  assert.equal(fuel(c.loan),hoveringFuel);
   c.field=1;
   c.guide=null;
   stepAscent(v.flight,ascent);
   assert.ok(c.vy>0 && c.readings.contra.relief>1);
   Object.assign(c,{y:ORBIT});
   stepAscent(v.flight,ascent);
-  assert.equal(c.readings.contra.heatDrawKW,0);
+  close(c.readings.contra.ambientKW,0);
+  close(c.readings.contra.heatDrawKW,c.readings.recovery.equipmentDrawKW);
 });
 
 test('loaned Cirrus cuts thrust at orbital insertion and can start down again',()=>{

@@ -6,6 +6,7 @@
   <title>Shipyard · SCHU Space Simulator</title>
   <link rel="stylesheet" href="yard-editor.css">
   <link rel="stylesheet" href="yard-pilot.css">
+  <link rel="stylesheet" href="yard-ion.css">
   <link rel="stylesheet" href="yard-orbit.css">
   <link rel="stylesheet" href="yard-trials.css">
   <link rel="stylesheet" href="yard-expedition.css">
@@ -15,6 +16,20 @@
   <script type="importmap">
   {
     "imports": {
+      "./yard-app.mjs": "./yard-app.mjs?v=755",
+      "./yard-ui.mjs": "./yard-ui.mjs?v=755",
+      "./yard-hud.mjs": "./yard-hud.mjs?v=755",
+      "./yard-dashboard.mjs": "./yard-dashboard.mjs?v=755",
+      "./yard-catalog-view.mjs": "./yard-catalog-view.mjs?v=755",
+      "./yard-glide.mjs": "./yard-glide.mjs?v=755",
+      "./yard-pilot.mjs": "./yard-pilot.mjs?v=755",
+      "./yard-soaring.mjs": "./yard-soaring.mjs?v=755",
+      "./yard-soaring-panel.mjs": "./yard-soaring-panel.mjs?v=755",
+      "./yard-contra.mjs": "./yard-contra.mjs?v=755",
+      "./yard-service.mjs": "./yard-service.mjs?v=755",
+      "./yard-engineering.mjs": "./yard-engineering.mjs?v=755",
+      "./yard-systems.mjs": "./yard-systems.mjs?v=755",
+      "./yard-thermal.mjs": "./yard-thermal.mjs?v=755",
       "three": "../../src/vidgen/data/three/three.module.js",
       "three/addons/": "../../src/vidgen/data/three/addons/",
       "vidgen/baked": "../../src/vidgen/data/web/modules/baked.js",
@@ -71,15 +86,26 @@
     </section>
     <section id="edit" class="scroll" aria-label="Block editor">
       <div class="row">
+        <span id="pivotLabel" hidden>Pivot</span>
         <select id="installed" aria-label="Select installed part"></select>
         <button id="cancel" aria-label="Cancel placement or clear selection" title="Cancel (Esc)" data-icon="close"></button>
+      </div>
+      <button id="moveSection" data-icon="move" title="Move a connected group around this block">Move section</button>
+      <div id="sectionTool" hidden>
+        <strong id="sectionCount" role="status"></strong>
+        <small id="sectionHint"></small>
+        <div class="row" id="sectionChoices">
+          <select id="sectionBlock" aria-label="Section members and adjacent blocks"></select>
+          <button id="toggleSection"></button>
+        </div>
+        <button id="liftSection" class="primary" data-icon="up">Lift section</button>
       </div>
       <div id="partInfo"></div>
       <div class="row" id="look">
         <button id="focus" data-icon="focus" title="Focus on selection (F)">Focus</button>
         <button id="inspect" data-icon="eye" title="Inspect part (I)">Inside</button>
       </div>
-      <div class="fields">
+      <div class="fields" id="editFields">
         <h3>Rotate 90°</h3>
         <div class="row">
           <button data-axis="x" data-icon="turn"></button>
@@ -96,8 +122,9 @@
           <select id="socket" aria-label="Available grid cell"></select>
           <button id="place" class="primary">Place</button>
         </div>
-        <button id="stop">Cancel placement</button>
+        <button id="adjustSection" hidden>Adjust section</button>
       </div>
+      <button id="stop" hidden>Cancel placement</button>
       <div id="modify">
         <div class="row">
           <button id="move" data-icon="move" title="Move to another socket (M)">Move</button>
@@ -113,14 +140,34 @@
         <button id="undo" data-icon="undo" aria-label="Undo" title="Undo (Ctrl+Z)"></button>
         <button id="redo" data-icon="redo" aria-label="Redo" title="Redo (Ctrl+Shift+Z)"></button>
         <button id="symmetry" aria-pressed="false" data-icon="mirror" title="Edit matching pairs across the root X plane (S)">Symmetry</button>
-        <button id="balance" aria-pressed="false" data-icon="balance" title="Show centre of mass and thrust (B)">Balance</button>
+        <button id="balance" aria-pressed="false" data-icon="balance" title="Show centre of mass, lift, thrust and turning under full thrust (B)">Balance</button>
+        <button id="ionTrial" title="Start a sunlit hover at 200 km with time acceleration" hidden>Ion flight</button>
         <button id="help" data-icon="help" aria-label="Controls and shortcuts" title="Controls and shortcuts (?)" aria-haspopup="dialog"></button>
       </div>
       <div class="viewport">
         <canvas id="hangar" aria-label="Ship preview. Drag to orbit or tap a part to edit."></canvas>
-        <div id="legend" hidden>● Centre of mass <span>➜ Thrust</span></div>
+        <div id="legend" hidden>
+          <div>● Centre of mass<span id="thrustLegend">➜ Thrust</span><span id="liftLegend" hidden>↑ Lift</span></div>
+          <div id="torqueLegend"></div>
+        </div>
         <div id="loading" role="status">Opening assembly bay…</div>
         <div id="notice" role="status" hidden></div>
+      </div>
+      <div id="testSites" role="group" aria-label="Test this design">
+        <label for="orbitSpeed">Orbit at 200 km
+          <select id="orbitSpeed" aria-label="Initial orbital speed">
+            <option value="0">0% · Free fall</option>
+            <option value="90">90% · Reentry</option>
+            <option value="100" selected>100% · Circular</option>
+            <option value="110">110% · Elliptical</option>
+            <option value="142">142% · Escape</option>
+          </select>
+          <output id="orbitSpeedMS" for="orbitSpeed"></output>
+        </label>
+        <button data-site="orbit" data-icon="orbit">Test in orbit</button>
+        <button data-site="runway" data-icon="runway">Test on runway</button>
+        <button data-site="pad" data-icon="up">Test on launchpad</button>
+        <button id="roundTripLaunch" data-icon="orbit" hidden>Fly round trip · Runway 36 → Meridian → Home</button>
       </div>
       <div class="viewbar row">
         <button id="interior" data-icon="eye" title="Inspect the command root (I)">Interior</button>
@@ -138,11 +185,10 @@
         <select id="mode" aria-label="Build mode">
           <option value="creative">Creative</option><option value="engineering">Engineering</option>
         </select>
-        <select id="environment" aria-label="Flight environment">
-          <option value="orbit">Orbit</option><option value="air">Air trial</option>
-        </select>
+        <small id="checkEnvironment"></small>
       </div>
       <div id="readiness" role="status"></div>
+      <button id="spaceTrial" data-icon="up" hidden>Hover at 200 km</button>
       <div id="metrics"></div>
       <details id="details">
         <summary>Flight estimates</summary>
@@ -158,7 +204,7 @@
           <strong id="flightTitle"></strong>
         </div>
         <div class="row flight-views">
-          <select id="flightView" aria-label="Flight camera" title="Camera (V)"></select>
+          <select id="flightView" aria-label="Flight camera" title="Camera (C) · Arrows or drag to look · Scroll or pinch to zoom · Home resets"></select>
           <div class="row" id="flightTools">
             <button id="flightCinema" data-icon="camera" aria-haspopup="dialog" title="Replay the last 30 seconds and export a clip">Replay</button>
           </div>
@@ -174,26 +220,121 @@
       </header>
       <div id="flightMetrics">
         <div>Speed<b id="flightSpeed"></b></div>
+        <div class="ion-only">Goal<b id="ionGoal"></b></div>
+        <div class="ion-only">Thrust<b id="ionThrust"></b></div>
+        <div class="ion-only">Xenon<b id="ionXenon"></b></div>
         <div><span id="flightRangeLabel"></span><b id="flightRange"></b></div>
-        <div><span id="flightRateLabel"></span><b id="flightRate"></b></div>
-        <div>Heading<b id="flightHeading"></b></div>
-        <div>Pitch<b id="flightPitch"></b></div>
-        <div>Bank<b id="flightBank"></b></div>
-        <div>Fuel<b id="flightFuel"></b></div>
+        <div class="ion-only">Field lift<b id="ionLift"></b></div>
+        <div class="ion-only">Elapsed<b id="ionDays"></b></div>
+        <div class="free-flight"><span id="flightRateLabel"></span><b id="flightRate"></b></div>
+        <div class="free-flight">Heading<b id="flightHeading"></b></div>
+        <div class="free-flight">Pitch<b id="flightPitch"></b></div>
+        <div class="free-flight">Bank<b id="flightBank"></b></div>
+        <div class="free-flight">Fuel<b id="flightFuel"></b></div>
         <div>Heat<b id="flightHeat"></b></div>
+        <section id="flightStability" aria-label="Gyro stability" hidden>
+          <strong id="gyroLoad"></strong>
+          <span class="load-track" aria-hidden="true"><i id="gyroBar"></i></span>
+          <strong id="gyroHold"></strong>
+          <span id="gyroAction" role="status"></span>
+        </section>
       </div>
       <div id="expeditionMetrics"></div>
       <div id="flightWindow">
         <aside id="flightContext" class="flight-pane scroll" hidden></aside>
-        <div id="flightStatus">
-          <strong id="flightState" role="status" hidden></strong>
-          <span id="flightMessage" role="status" hidden></span>
+        <div id="flightScreen">
+          <canvas id="flightMap" hidden role="img" aria-label="Projected coast around Earth. White dot marks the ship. Blue ring marks 100 km."></canvas>
+          <div id="flightStatus">
+            <span id="ionHint" class="ion-only"></span>
+            <span id="wingReadout" hidden></span>
+            <strong id="flightState" role="status" hidden></strong>
+            <span id="flightMessage" role="status" hidden></span>
+          </div>
         </div>
         <aside id="flightSystems" aria-label="Ship systems" class="flight-pane scroll" hidden>
           <div class="row">
             <h2 data-icon="tools">Systems</h2>
             <button id="flightSystemsClose" data-icon="close" aria-label="Close systems"></button>
           </div>
+          <section id="wheelControls">
+            <h3>Gyro stability</h3>
+            <dl id="wheelReadings"></dl>
+            <p id="wheelHint"></p>
+          </section>
+          <section id="gravityControls" hidden>
+            <h3><label for="flightGravity">Test gravity</label></h3>
+            <select id="flightGravity">
+              <option value="">Local Earth · Auto</option>
+              <option value="1.62">Moon</option>
+              <option value="0.001">Asteroid</option>
+              <option value="0.000001">Deep space</option>
+              <option value="0">Zero gravity</option>
+            </select>
+            <p id="gravityReadout"></p>
+          </section>
+          <section id="recoveryControls" hidden>
+            <h3>Heat recovery</h3>
+            <dl id="recoveryReadings">
+              <dt>Total engine heat</dt><dd id="engineHeat"></dd>
+              <dt>Engine recovered</dt><dd id="engineRecovered"></dd>
+              <dt>Engine → device</dt><dd id="recoveryDraw"></dd>
+              <dt id="recoveryStoredLabel">Engine stored (net)</dt><dd id="recoveryStored"></dd>
+              <dt id="engineExhaustLabel">Lost in exhaust</dt><dd id="engineExhaust"></dd>
+              <dt>Reentry recovered</dt><dd id="reentryRecovered"></dd>
+              <dt>Equipment → device</dt><dd id="equipmentDraw"></dd>
+              <dt id="equipmentStoredLabel">Equipment stored (net)</dt><dd id="equipmentStored"></dd>
+              <dt>Heat to hull</dt><dd id="hullHeat"></dd>
+              <dt>Hull draw</dt><dd id="hullDraw"></dd>
+              <dt>Total cooling</dt><dd id="hullCooling"></dd>
+            </dl>
+            <button id="bypassRecovery" aria-pressed="false">Bypass recovery</button>
+            <p id="recoveryHint"></p>
+          </section>
+          <section id="thermalBatteryControls" hidden>
+            <h3>Thermal Battery</h3>
+            <dl id="thermalReadings">
+              <dt>Reserve</dt><dd id="thermalStored"></dd>
+              <dt>Gross input</dt><dd id="thermalInput"></dd>
+              <dt>Net charge</dt><dd id="thermalNet"></dd>
+              <dt>To device</dt><dd id="thermalOutput"></dd>
+              <dt id="thermalEnduranceLabel">Time left</dt><dd id="thermalEndurance"></dd>
+            </dl>
+            <button id="thermalHold" aria-pressed="false">Hold charge</button>
+            <p id="thermalHint"></p>
+          </section>
+          <section id="reactorControls" hidden>
+            <h3>Nuclear Thermal Reactor</h3>
+            <b id="reactorStatus" role="status"></b>
+            <div class="row">
+              <label for="reactorLevel">Output <b id="reactorPercent"></b></label>
+              <input type="range" min="0" max="100" id="reactorLevel" aria-label="Thermal reactor output">
+            </div>
+            <div class="row">
+              <button id="reactorToggle">Stop</button>
+              <button id="reactorScram" class="danger">Emergency stop</button>
+            </div>
+            <dl id="reactorReadings">
+              <dt>Heat produced</dt><dd id="reactorProduced"></dd>
+              <dt>Device draw</dt><dd id="reactorDraw"></dd>
+              <dt id="reactorStoredLabel">Stored heat</dt><dd id="reactorStored"></dd>
+              <dt>Unused heat</dt><dd id="reactorUnused"></dd>
+            </dl>
+            <p id="reactorSafety"></p>
+          </section>
+          <section id="solarControls" hidden>
+            <h3>Solar thermal</h3>
+            <select id="solarMode" aria-label="Thermal panels">
+              <option value="tracking">Deploy · Track Sun</option>
+              <option value="fixed">Deploy · Fixed angle</option>
+              <option value="stowed">Stow panels</option>
+            </select>
+            <div class="row">
+              <label for="solarDistance">Sun distance</label>
+              <input type="number" id="solarDistance" min="0.1" max="100" step="any" value="1"> AU
+            </div>
+            <button id="solarEclipse">Simulate eclipse</button>
+            <p id="solarReadout"></p>
+          </section>
           <h3>Hull inspection</h3>
           <select id="flightPart" aria-label="Inspect a block"></select>
           <p id="flightHealth"></p>
@@ -221,22 +362,64 @@
             <input type="range" min="0" max="100" id="flightField" aria-label="Contraentropic field" title="Field strength ([ / ])">
             <button id="flightHover" title="Adjust the field to arrest climb or descent (G)" aria-pressed="false">Hover</button>
           </div>
-          <div id="fieldReadout"><span id="fieldAir"></span><b id="fieldPower"></b><b id="fieldLift"></b></div>
+          <div>
+            <div id="fieldReadout"><span id="fieldAir"></span><b id="fieldPower"></b><b id="fieldLift"></b></div>
+            <div id="recoveryReadout" hidden></div>
+          </div>
         </div>
-        <div class="flight-pad" id="flightMove"></div>
+        <div class="flight-pad" id="flightMove">
+          <button id="flightTranslate" title="Switch WASD between steering and thrusters (Z)"><kbd>Z</kbd>Translate</button>
+        </div>
+        <div class="ion-only row" id="ionPlan">
+          <svg id="ionDial" viewBox="0 0 48 48" aria-hidden="true">
+            <circle cx="24" cy="24" r="13" fill="#194a68"/>
+            <path d="M12 19a13 13 0 0 1 21-4l-5 1-1 4-6-1-2 4-4-1zm8 6 5-2 4 4-4 6-2-1z" fill="#64b9b1"/>
+            <circle cx="24" cy="24" r="20" fill="none" stroke="#355470" stroke-width="2"/>
+            <circle id="ionArc" cx="24" cy="24" r="20" transform="rotate(-90 24 24)" pathLength="1"
+              fill="none" stroke="currentColor" stroke-width="2.5" stroke-dasharray="1" stroke-dashoffset="1"/>
+            <circle id="ionMarker" cx="24" cy="4" r="3" fill="currentColor"/>
+          </svg>
+          <div>
+            <strong id="ionPhase" role="status"></strong> <b id="ionProgress"></b>
+            <div id="ionDetail"></div>
+          </div>
+          <button id="ionAuto" aria-describedby="ionDetail">Auto insert</button>
+        </div>
         <div id="flightEngine">
-          <div class="row">
+          <div id="flightPresets" class="row" hidden>
+            <button id="flightRise" title="Climb with lift set for 147% of weight at rated intake (R)"><kbd>R</kbd>Rise</button>
+            <button id="flightGlide" title="Switch off the field and glide (X)"><kbd>X</kbd>Glide</button>
+          </div>
+          <div id="flightDrive" class="row">
             <label for="flightThrottle">Throttle <b id="flightPercent"></b></label>
             <input type="range" min="0" max="100" id="flightThrottle" title="Main throttle (+ / −)">
+            <button class="ion-only" id="ionFull">Full</button>
             <button id="flightCut" title="Cut throttle (X)">Cut</button>
+          </div>
+          <div id="flightVelocity" class="row" role="group" aria-label="Velocity hold" hidden>
+            <button id="flightPrograde" aria-pressed="false" title="Hold the nose along your velocity">Prograde</button>
+            <button id="flightRetrograde" aria-pressed="false" title="Hold the nose opposite your velocity">Retrograde</button>
+            <span id="flightAim" role="status"></span>
           </div>
           <div class="row">
             <button id="flightAssist" title="Damp rotation when controls are released">Assist</button>
-            <button data-hold="KeyB" title="Hold to brake with RCS (B)">Brake</button>
+            <button id="flightBrake" data-hold="KeyB" title="Hold to brake with RCS (B)">Brake</button>
+            <button id="flightSweep" title="Sweep back or extend wings (H)" hidden><kbd>H</kbd><span id="sweepAction">Sweep</span></button>
             <button id="flightStage" class="warn"></button>
             <button id="flightChute">Chute</button>
             <button id="flightEVA" title="Begin a spacewalk">EVA</button>
           </div>
+        </div>
+        <div class="row ion-only" id="ionPanel">
+          <label for="ionWarp">Time warp</label>
+          <select id="ionWarp" aria-label="Time warp">
+            <option value="1">1× · Real time</option>
+            <option value="60">60× · 1 min/s</option>
+            <option value="1000">1,000× · Orbit check</option>
+            <option value="3600">3,600× · 1 hour/s</option>
+            <option value="21600">21,600× · 6 hours/s</option>
+            <option value="86400">86,400× · 1 day/s</option>
+          </select>
         </div>
         <div id="flightSuit" hidden>
           <select id="flightTarget" aria-label="EVA target"></select>
@@ -282,7 +465,7 @@
       <button data-close data-icon="close" aria-label="Close mission trials"></button>
     </div>
     <strong id="trialDraft"></strong>
-    <p>Fly the current draft. Each attempt starts fresh and leaves fleet saves and mission records unchanged.</p>
+    <p>Fly your draft or borrow a ship. Each attempt starts fresh and leaves fleet saves and mission records unchanged.</p>
     <div id="trialGroups"></div>
     <p id="trialStatus" role="status" class="error"></p>
   </dialog>
@@ -293,7 +476,11 @@
     </div>
     <p id="fleetSaved"></p>
     <div id="commissionRow">
-      <div><h3>Current draft</h3><strong id="fleetDraft"></strong><small id="fleetMode"></small></div>
+      <div><h3>Current draft</h3><strong id="fleetDraft"></strong><small id="fleetMode"></small>
+        <select id="environment" aria-label="Commission in">
+          <option value="orbit">Earth orbit</option><option value="air">Earth airspace</option>
+        </select>
+      </div>
     </div>
     <h3>Quick starts · Earth orbit</h3>
     <div id="fleetStarts"></div>
@@ -312,22 +499,37 @@
       <h2 id="pilotGuideTitle" data-icon="help">Flight controls</h2>
       <button data-close data-icon="close" aria-label="Close flight controls"></button>
     </div>
-    <p>Hold a flight button or key. The thrusters move you along the ship’s axes. Release to coast. Assist damps rotation.</p>
+    <p>Tap for a small correction or hold to turn faster. Assist damps rotation when you release.</p>
+    <p>For heavy ships, add a Reaction Wheel or a stronger Control Moment Gyroscope under Parts → Command. Both draw Systems power continuously and turn the ship without changing its coast. Use RCS to translate or brake.</p>
+    <p>Gyro shows how much wheel torque you're using. Hold estimates how long Assist can counter the current load. Ease off or cut thrust before a wheel fills. Systems shows momentum stored on each axis. Coasting keeps it stored. Reverse torque to unload the wheel.</p>
+    <p>In Earth tests, leave Assist on and tap Prograde to face along your motion or Retrograde to face against it. Wait for Aligned before adding throttle. Tap again or steer to release. The hold needs at least 0.5 m/s in flight.</p>
     <dl>
-      <dt>Forward · back</dt><dd>W · S</dd>
-      <dt>Left · right</dt><dd>A · D</dd>
-      <dt>Up · down</dt><dd>R · F</dd>
-      <dt>Pitch · turn</dt><dd>↑ ↓ · ← →</dd>
-      <dt>Bank left · right</dt><dd>Q · E</dd>
+      <dt>Elevator · nose down / up</dt><dd>W / S</dd>
+      <dt>Ailerons · bank left / right</dt><dd>A / D</dd>
+      <dt>Rudder · yaw left / right</dt><dd>Q / E</dd>
+      <dt>Translate · toggle thrusters</dt><dd>Z</dd>
+      <dt>Thrust up · down</dt><dd>R · F</dd>
       <dt>Throttle · cut · brake</dt><dd>+ − · X · B</dd>
-      <dt>Camera · pause</dt><dd>V · P</dd>
+      <dt>Cycle camera · reset · pause</dt><dd>C · Home · P</dd>
+      <dt>Look · zoom</dt><dd>Arrows or drag · Wheel or pinch</dd>
     </dl>
-    <p>In orbit, start with short thruster taps. Brake cuts the main engines and uses RCS fuel to stop drift. Orbit camera supports drag and pinch.</p>
+    <p>Camera controls work while paused. Flyby tracks each pass from a fixed point. Ground tracking watches liftoff beside the pad or runway. Orbital map expands the projected coast during Earth tests.</p>
+    <p>With the original Ion Swan at rest on Runway 36, choose Flight path → Fly round trip. Guidance meets Meridian, coasts in orbit and lands back on the runway. Formation frames both ships. Steer, change throttle, choose a velocity hold or press X to take control at 1×.</p>
+    <p>For Black Swan, choose Test on runway. Press R to rise and G to brake into hover. Press X to glide in air or fall in space. In Systems, track the Sun with the wing panels to keep climbing as the air thins.</p>
+    <p>On the launchpad, increase throttle until thrust exceeds weight. Cut with X and use short burns to slow your descent. Touch down upright below 1.5 m/s.</p>
+    <p>For docking, choose Translate (Z). W/S thrust forward or back, A/D left or right. Tap to move, then coast. Press Z again to steer. Brake cuts the main engines and uses RCS fuel to stop drift.</p>
     <p>In orbital trials, Resume starts manual flight. Guide the docking port through the lit gates. Use Brake to stop before the next target, or choose Auto-fly in Course. A flight input cancels Auto-fly.</p>
-    <p>For docking, commission two ships with ports in Fleet. Select a target and approach. Tap forward for a nose port, then brake below 0.55 m/s. The collars capture when aligned. Auto-dock uses your RCS fuel. Any flight input returns manual control.</p>
-    <p>In air, try the winged explorer near 7% throttle. Land level on gear below 115 m/s with less than 4 m/s of descent. Open parachutes below 50 m/s.</p>
-    <p>Try Cirrus in Air trial. Its fictional Contraentropic Devices harvest heat from the air. Adjust Field with [ and ] or choose Hover (G) to steady your altitude. Above 100% of weight the field lifts you. Thin air limits lift. In vacuum, use the engine.</p>
-    <p>Tap a block or open Systems to inspect damage and change power priority. In an orbital test, simulate an impact, then choose EVA. Move within 2.4 m of the block to repair. Board near the hatch or hold Reel in (T).</p>
+    <p>In Fleet, commission two ships with ports. Select a target and approach. Tap forward for a nose port, then brake below 0.55 m/s. The collars capture when aligned. Auto-dock uses your RCS fuel. Any flight input returns manual control.</p>
+    <p>For Falcon, use full throttle with wings extended. Hold level until liftoff near 57 m/s. Above 115 m/s, press H or tap Sweep to reduce drag. Sweep also narrows the ship for docking. Tap Extend before slowing to land. Stall assumes one g at sea level.</p>
+    <p>For Swift, apply full throttle on Runway 36. Hold level until liftoff, then ease back toward 7% for cruise. Land level on gear below 115 m/s with less than 4 m/s of descent. Open parachutes below 50 m/s.</p>
+    <p>For sailplanes on Runway 36, tap Rise (R) for a controlled climb. At 65 m, choose Hover (G), then Glide (X). Leave Assist on to lower the nose and build airspeed with the field off. Hold A or D to bank, then release to level the wings before landing. Use the Field slider for full power on a faster climb.</p>
+    <p>Try Cirrus on the runway. Its fictional Contraentropic Devices harvest heat from the air. At standard Earth gravity, each watt of absorbed heat gives 1 N of lift. Adjust Field with [ and ] or choose Hover (G) to steady your altitude. Above 100% of weight the field lifts you. Thin air limits intake. In vacuum, use onboard heat, solar thermal panels or a Nuclear Thermal Reactor. In Systems, track the Sun or adjust reactor output. Unused reactor heat warms the hull.</p>
+    <p>Test in orbit starts at 200 km with the field and engines off. Choose the initial speed in Assembly. Open Flight path to see your projected coast. Lower the orbit with Brake (B) or a retrograde burn. Steering, thrust or entering the atmosphere returns coast speed to 1×.</p>
+    <p>In an Orbit test flight, choose Systems → Test gravity to compare lift from the same heat. Lift opposes gravity and scales with it. In zero gravity the device still generates electricity.</p>
+    <p>In Systems, Total engine heat shows the heat left in the walls and hot gas after the fuel powers the jet. Ion drives contribute electrical waste heat. Engine recovered combines direct device draw and net battery storage. Unused gas escapes with the exhaust.</p>
+    <p>Raise Field or add devices to draw more heat. Engine walls and reentry come first, then equipment including RCS and fission. The 80% collection limit applies only to reentry and equipment. The device cools a hot hull before tapping hot gas, even in vacuum. Bypass recovery stops collection and hull draw. Resume recovery restores both.</p>
+    <p>A Thermal Battery can take surplus heat even with Field off. It stores 90% of its input. The other 10% warms the hull. If Field or Hover keeps the reserve empty, choose Hold charge. Choose Allow discharge to use it again.</p>
+    <p>Tap a block or open Systems to inspect damage and change power priority. In an orbital test, simulate an impact, then choose EVA. Move with WASD and R/F. Get within 2.4 m of the block to repair. Board near the hatch or hold Reel in (T).</p>
   </dialog>
 
   <dialog id="blueprints" aria-labelledby="libraryTitle">
@@ -363,8 +565,12 @@
       <button data-close data-icon="close" aria-label="Close controls"></button>
     </div>
     <p>Drag a part onto a cyan socket or select a part and tap a socket. The Edit panel also lists the free cells. Each step is 2 m. The nose points along −Z.</p>
-    <p>For antigravity, fit a Contraentropic Device under Power or choose Library → Cirrus → Test flight. Its fictional rollers turn heat from the air into electricity and lift. Keep an engine and a power source for orbit.</p>
+    <p>Press B for Balance. The green line marks the rotation axis through the centre of mass. The curved arrow shows how the ship starts turning under full main thrust with Assist off. The legend names the strongest turn.</p>
+    <p>Engineering estimates gyro load and hold time at full thrust. Balance engines around the mass centre or add gyros for longer burns.</p>
+    <p>Try the same design in orbit, level on Runway 36 or upright on the launchpad. Ground tests start at rest. Use throttle for engines or Field for lift. Engineering checks update for the chosen environment.</p>
+    <p>For antigravity, fit a Contraentropic Device under Power or choose Library → Cirrus → Test on runway. Its fictional rollers use heat from the air or onboard sources to generate electricity and lift against local gravity. Keep an engine and a power source for orbit.</p>
     <p>Tap a fitted part or choose it under Edit. Mirror copies it across the command root. Symmetry edits matching pairs and adds both sides together.</p>
+    <p>Choose a block under Edit → Move section. Tap neighbours to include or remove them. Pick a pivot, lift the section and rotate with X, Y or Z. Tap a cyan + to attach, or choose a cell and press Attach. Symmetry pauses during the move. Esc cancels.</p>
     <p>Drag to orbit. Pinch or scroll to zoom. Use two fingers or the right mouse button to pan.</p>
     <dl>
       <dt>Rotate · reverse with Shift</dt><dd>X Y Z</dd>
@@ -377,6 +583,18 @@
       <dt>Save to library</dt><dd>Ctrl S</dd>
     </dl>
   </dialog>
-  <script type="module" src="yard-app.mjs"></script>
+  <script type="module">
+    try {
+      await import('./yard-app.mjs');
+    } catch (error) {
+      console.error(error);
+      const loading = document.getElementById('loading');
+      const message = error?.message || String(error);
+      loading.hidden = false;
+      loading.textContent = /Error creating WebGL context/.test(message)
+        ? 'The assembly bay needs WebGL 2. Enable hardware acceleration and reload the page.'
+        : 'Could not open the assembly bay. Reload without cache (Ctrl+Shift+R or ⌘⇧R). ' + message;
+    }
+  </script>
 </body>
 </html>

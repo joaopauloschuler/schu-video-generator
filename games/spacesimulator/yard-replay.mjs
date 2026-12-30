@@ -17,7 +17,9 @@ function pose(a,b,t) {
     position:blend(a.position,b.position),
     quaternion:new Quaternion(...a.quaternion).slerp(new Quaternion(...b.quaternion),t).toArray(),
   };
+  if (a.sweep!==undefined) f.sweep = a.sweep+(b.sweep-a.sweep)*t;
   if (a.eva && b.eva) f.eva = {...a.eva,position:blend(a.eva.position,b.eva.position)};
+  if (a.skyZ!==undefined && b.skyZ!==undefined) f.skyZ = a.skyZ+(b.skyZ-a.skyZ)*t;
   return f;
 }
 
@@ -25,7 +27,8 @@ function pose(a,b,t) {
 export function flightTape(session) {
   const frames = [];
   function record(force=false) {
-    const {flight,input,selected,options,scenery} = session;
+    const {input,selected,options,scenery} = session;
+    const flight = options.displayFlight?.(session) ?? session.flight;
     const previous = frames.at(-1)?.flight;
     const time = flight.elapsed;
     if (previous) {

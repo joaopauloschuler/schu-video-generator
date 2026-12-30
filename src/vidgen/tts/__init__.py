@@ -10,6 +10,7 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from typing import TYPE_CHECKING, Protocol
 
 from vidgen.config import TTS_PROVIDERS, VoiceConfig
@@ -131,10 +132,11 @@ def speaks_emotion_by_name(voice: VoiceConfig) -> bool:
 
 def emotion_warnings(project: Project) -> list[str]:
     """What ``vidgen validate`` says about beats whose ``emotion`` their voice speaks only in
-    part: numbers changed from a row where only the name counts, and OpenRouter
-    models without instructions (speed, pitch and loudness only)."""
+    part: numbers changed from a row where only the name counts (``narration.level_lines`` plays the
+    gain with every voice), and OpenRouter models without instructions (speed, pitch and loudness only)."""
     from vidgen.emotions import EMOTIONS
 
+    levelled = bool(project.config.narration.level_lines)
     numbers: list[str] = []
     no_instructions: dict[str, list[str]] = {}
     for beat_id, name in project.voice_names().items():
@@ -143,7 +145,8 @@ def emotion_warnings(project: Project) -> list[str]:
             continue
         voice = project.voice(name)
         if speaks_emotion_by_name(voice):
-            if emotion != EMOTIONS[emotion.name]:
+            row = EMOTIONS[emotion.name]
+            if emotion != (replace(row, gain=emotion.gain) if levelled else row):
                 numbers.append(beat_id)
         elif voice.provider == "openrouter":
             no_instructions.setdefault(str(voice.model), []).append(beat_id)
@@ -151,7 +154,7 @@ def emotion_warnings(project: Project) -> list[str]:
     if numbers:
         out.append(
             f"emotion: ElevenLabs voices and OpenRouter models with instructions speak an emotion by its name only; "
-            f"the numbers given for {_listed(numbers)} are ignored (Kokoro uses them)"
+            f"the numbers given for {_listed(numbers)} are ignored{', except the gain, which narration.level_lines plays' if levelled else ''} (Kokoro uses them)"
         )
     for model, beats in no_instructions.items():
         out.append(

@@ -1045,7 +1045,7 @@ def _beat_seconds(project: Project, beat: BeatConfig) -> float:
     """A beat's narration length: its MP3's, else the word-count estimate."""
     from vidgen.speech import audio_duration
 
-    mp3 = project.audio_dir / f"{beat.id}.mp3"
+    mp3 = project.narration_mp3(beat.id)
     return audio_duration(mp3) if mp3.is_file() else beat.estimated_duration(project.config.narration.words_per_second)
 
 
@@ -1066,12 +1066,12 @@ def _beat_words(project: Project, beat: BeatConfig) -> tuple[float, tuple[WordTi
 def _joined_windows(project: Project, spec: SceneConfig) -> dict[str, BeatWindow]:
     """The beats of ``spec`` that the next beat overlaps or interrupts, with their
     :class:`~vidgen.overlap.BeatWindow`; empty when none is."""
-    from vidgen.overlap import beat_lines, beat_windows, has_joins
+    from vidgen.overlap import has_joins, scene_windows
 
     if not has_joins(spec.beats):
         return {}
-    lines = beat_lines(project, spec.beats, lambda b: _beat_seconds(project, b))
-    return {b.id: w for b, w in zip(spec.beats, beat_windows(lines, project.config.narration.pad)) if w.joined}
+    timed = scene_windows(project, spec, lambda b: _beat_seconds(project, b))
+    return {b.id: w for b, w in zip(spec.beats, timed.windows) if w.joined}
 
 
 def _stage_cast(project: Project, characters: Sequence[str]) -> list[CastMember]:

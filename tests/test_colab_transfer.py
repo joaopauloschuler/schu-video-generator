@@ -13,9 +13,10 @@ from pathlib import Path
 
 import pytest
 
-from vidgen import colab_transfer, colab_vm
+from vidgen import colab_vm
 from vidgen.colab import Colab, ColabError, CommandResult
 from vidgen.colab_transfer import LocalTunnel, TransferError, Transfers, http_get
+from vidgen.fileio import file_sha256
 
 FAKE_CLOUDFLARED = '''import sys, time
 print("INF |  https://fake-words.trycloudflare.com  |", flush=True)
@@ -59,7 +60,7 @@ def test_tunnel_serves_only_its_files_under_the_secret(tmp_path: Path, fake_clou
         name = tunnel.add(tmp_path / "a.bin")
         (tunnel.folder / "files" / ".hidden").write_bytes(b"h")
         (tunnel.folder / "outside").write_bytes(b"o")
-        assert http_get(f"{base}/{tunnel.secret}/{name}", tmp_path / "b.bin", colab_transfer.sha256_file(tmp_path / "a.bin")) == 1000
+        assert http_get(f"{base}/{tunnel.secret}/{name}", tmp_path / "b.bin", file_sha256(tmp_path / "a.bin")) == 1000
         for path in ("/", f"/{tunnel.secret}/", f"/{tunnel.secret}", f"/x{tunnel.secret}/{name}", f"/{tunnel.secret}/.hidden",
                      f"/{tunnel.secret}/../outside", f"/{tunnel.secret}/%2e%2e/outside", f"/{tunnel.secret}/{name}/x", "/%C3%A9/x"):
             assert _status(base + path) == 404, path

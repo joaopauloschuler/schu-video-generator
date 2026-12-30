@@ -16,13 +16,14 @@ from vidgen.chapter_export import clean_title, video_tags
 from vidgen.chapters import chapter_marks
 from vidgen.config import BeatConfig, SceneConfig, VideoConfig
 from vidgen.errors import VidgenError
+from vidgen.fileio import file_sha256
 from vidgen.music import is_bed
 from vidgen.project import Project
 from vidgen.render.fingerprint import _short_digest
 from vidgen.render.size_limit import limits_film
 from vidgen.sfx import project_sounds
 from vidgen.sound_design import designs_ambience
-from vidgen.soundfont import file_sha256
+from vidgen.subtitles import subtitle_file
 from vidgen.web.music import has_music
 
 #: The parts, in the order they are told.
@@ -68,7 +69,7 @@ def _music(project: Project) -> dict[str, Any]:
     cues, plays = config.music_cues, [play for _, play in scoring._plays(config)]   # a motif's gain is in "scenes"
     sources = {source for source in [*(cue.source for cue in cues), *(play.source for play in plays)] if source is not None and not is_bed(source)}
     data: dict[str, Any] = {
-        "cues": [cue.model_dump(mode="json") for cue in cues],
+        "cues": [cue.recorded_settings() for cue in cues],
         "scenes": _scene_values(config, "music", (True,), ("music_pause", "motif")),
         "width": config.audio.music_width,
         "files": {source: _music_content(source, project.root) for source in sources},
@@ -76,8 +77,6 @@ def _music(project: Project) -> dict[str, Any]:
     if plays:
         data["plays"] = [dataclasses.asdict(play) for play in plays]
         data["score"] = config.score.model_dump(mode="json", exclude={"themes", "check", "dense_lu"})   # the last two only measure
-    if config.soundfont is not None and any(cue.compose is not None for cue in cues):
-        data["soundfont"] = _content(project.root / config.soundfont)
     return data
 
 
@@ -99,7 +98,13 @@ def _chapters(config: VideoConfig) -> dict[str, Any] | None:
 def _subtitles(project: Project, audio: bool) -> dict[str, Any]:
     names, subtitles = project.voice_names(), project.config.subtitles
     labels = {str(names[beat_id]): label for beat_id, label in project.speaker_tags().items()}   # by voice: a new beat is told as its scene
-    return {"labels": labels, "sounds": subtitles.sound_names if audio and subtitles.sounds else None}
+    data: dict[str, Any] = {"labels": labels, "sounds": subtitles.sound_names if audio and subtitles.sounds else None}
+    file = subtitle_file(project)
+    if file is not None:
+        data["file"] = _content(file)
+    if subtitles.one_at_a_time:
+        data["one_at_a_time"] = True
+    return data
 
 
 def join_digests(project: Project, sounds: Collection[str], audio: bool, preview: bool = False) -> dict[str, str]:

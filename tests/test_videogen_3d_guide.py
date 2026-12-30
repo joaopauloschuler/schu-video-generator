@@ -177,10 +177,9 @@ def test_inputs_convert_the_pass_cut_like_the_render(make_project) -> None:
 
 @pytest.mark.slow
 @pytest.mark.render
-def test_generate_inputs_renders_the_mask_pass(make_project) -> None:
-    from test_scene_3d_passes import _chromium_or_skip, _frames
+def test_generate_inputs_renders_the_mask_pass(needs_chromium: None, make_project) -> None:
+    from test_scene_3d_passes import _frames
 
-    _chromium_or_skip()
     data = guide_config("mask")
     data.update(format={"width": 320, "height": 180, "fps": 10}, draft={"width": 160, "height": 90, "fps": 5})
     data["characters"] = [{"name": "ana"}]

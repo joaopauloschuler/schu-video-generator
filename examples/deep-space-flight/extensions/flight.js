@@ -1,4 +1,4 @@
-// Deep Space Flight: 13 distinct scenes of 8 bars (one web_cut scene each; data.mode picks the scene).
+// Deep Space Flight: 13 distinct scenes of 8 bars (one web scene each; data.mode picks the scene).
 // Ailerons + elevator only, zero commanded yaw, 5th-order stick, cruise 25 u/s, through gas clouds.
 // Title card "Deep Space Flight" on the first scene, the end card on the last.
 import * as THREE from "three";

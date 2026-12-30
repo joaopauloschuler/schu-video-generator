@@ -22,6 +22,8 @@ import math
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field, replace
 
+from vidgen.easing import smooth_window as window, smoothstep as ease
+
 from .expression import BUBBLE, CAP_AT, HYBRID, TAIL_DRAWN, TAIL_REAL, ExpressionState, Gene, advance, rna, side_chain
 from .glyphs import BASE_HUES
 
@@ -133,16 +135,6 @@ class Clip:
             if alpha <= b or k == len(self.phases) - 1:
                 return fn(min(1.0, max(0.0, (alpha - a) / (b - a))) if b > a else 1.0)
         return self.end
-
-
-def ease(t: float) -> float:
-    t = min(max(t, 0.0), 1.0)
-    return t * t * (3 - 2 * t)
-
-
-def window(t: float, a: float, b: float) -> float:
-    """0 before ``a``, 1 after ``b``, eased between."""
-    return ease((t - a) / (b - a)) if b > a else float(t >= b)
 
 
 def mix(a: Point, b: Point, t: float) -> Point:
@@ -1036,4 +1028,4 @@ BACTERIAL_LIFT = 5.0
 
 
 __all__ = ["Builder", "Clip", "ExpressionStage", "HUES", "Look", "Pose", "RESIDUE_HUES", "SNFG", "Y_CYTOSOL", "Y_ENVELOPE", "Y_RNA", "along",
-           "ease", "mix", "path_length", "window"]
+           "mix", "path_length"]

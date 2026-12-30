@@ -35,6 +35,7 @@ import numpy as np
 from pydantic import Field, StrictInt, ValidationError, model_validator
 
 from vidgen.clips import ClipInfo, ClipReader, ClipTiming, FrameTreatment, clip_timing, cover_crop, probe_clip
+from vidgen.easing import smoothstep
 from vidgen.errors import Problem, VidgenError
 from vidgen.redact import RedactedArea, redacted_areas
 from vidgen.scene import SceneParams
@@ -193,8 +194,7 @@ def picture_difference(reference: np.ndarray, opening: np.ndarray) -> float:
 def correction_left(played: float, seconds: float) -> float:
     """The share of the correction still applied ``played`` seconds after the cut: 1 at the cut,
     0 from ``seconds`` on, a smooth step between (no jump in brightness or in its rate)."""
-    u = min(max(played / seconds, 0.0), 1.0)
-    return 1.0 - u * u * (3.0 - 2.0 * u)
+    return 1.0 - smoothstep(played / seconds)
 
 
 @dataclass(frozen=True)

@@ -11,12 +11,11 @@ from __future__ import annotations
 
 import json
 import re
-import shutil
-import subprocess
 from pathlib import Path
 
 import numpy as np
 import pytest
+from conftest import run_in_node
 
 from vidgen.scenes import orbit_data as od
 from vidgen.web import parts as P
@@ -55,33 +54,14 @@ def test_the_parts_are_registered() -> None:
     assert "Math.random" not in (P.PARTS_DIR / "space-bodies.js").read_text(encoding="utf-8")
 
 
-def _run_in_node(tmp_path: Path, body: str) -> list:
-    """Import the module in Node as ``B`` (``three`` and vidgen's modules from the package) and print ``out`` as JSON."""
-    node = shutil.which("node")
-    if node is None:
-        pytest.skip("Node.js is not installed")
-    three = tmp_path / "node_modules" / "three"
-    three.mkdir(parents=True)
-    for name in ("three.module.js", "three.core.js"):
-        (three / name).symlink_to(DATA / "three" / name)
-    (three / "package.json").write_text(json.dumps({"name": "three", "type": "module", "exports": {".": "./three.module.js"}}), encoding="utf-8")
-    ours = tmp_path / "node_modules" / "vidgen"
-    ours.mkdir()
-    names = ("music-time", "baked", "space-bodies")
-    for name in names:
-        (ours / f"{name}.js").symlink_to(MODULES / f"{name}.js")
-    (ours / "package.json").write_text(json.dumps({"name": "vidgen", "type": "module", "exports": {f"./{n}": f"./{n}.js" for n in names}}), encoding="utf-8")
-    (tmp_path / "t.mjs").write_text(
-        "import * as B from 'vidgen/space-bodies';\nconst out = [];\n"
-        "const err = (f) => { try { f(); return null; } catch (e) { return e.message; } };\n"
-        f"{body}\nconsole.log(JSON.stringify(out));\n", encoding="utf-8")
-    done = subprocess.run([node, "--preserve-symlinks", "t.mjs"], cwd=tmp_path, capture_output=True, text=True, timeout=120, check=False)
-    assert done.returncode == 0, done.stderr[-2000:]
-    return json.loads(done.stdout)
+#: The start of every script here.
+SETUP = """\
+import * as B from 'vidgen/space-bodies';
+"""
 
 
 def test_worlds_types_and_options(tmp_path: Path) -> None:
-    out = _run_in_node(tmp_path, """
+    out = run_in_node(tmp_path, SETUP + """
 out.push(B.TYPES, Object.keys(B.PRESETS), B.QUALITIES, B.RING_STYLES);
 out.push(Object.keys(B.PRESETS).map((k) => { const o = B.resolveOptions(k); return [o.name, o.type, o.seed, !!o.air, !!o.rings, o.tilt]; }));
 out.push(B.TYPES.map((t) => B.PALETTES[t].every((p) => B.resolveOptions({type: t, palette: p}).type === t)));
@@ -116,7 +96,7 @@ out.push([B.sizeFor(180), B.sizeFor(720), B.sizeFor(1080), B.AIR_STEPS, B.linear
 
 
 def test_a_seed_is_a_world(tmp_path: Path) -> None:
-    out = _run_in_node(tmp_path, """
+    out = run_in_node(tmp_path, SETUP + """
 const j = B.resolveOptions("jupiter"), pal = j.palette;
 const zones = pal.zones.map((c) => B.linearColor("c", c)), belts = pal.belts.map((c) => B.linearColor("c", c));
 const a = B.bandRamp(5, {bands: 13, zones, belts}), b = B.bandRamp(5, {bands: 13, zones, belts}), c = B.bandRamp(6, {bands: 13, zones, belts}), flat = B.bandRamp(5, {bands: 13, contrast: 0, zones, belts, n: 64});
@@ -185,14 +165,10 @@ export function frame(t) {
 
 @pytest.mark.slow
 @pytest.mark.render
-def test_bodies_draw_in_chromium(tmp_path: Path) -> None:
-    pytest.importorskip("playwright.sync_api")
-    from vidgen.browser import chromium
+def test_bodies_draw_in_chromium(needs_chromium: None, tmp_path: Path) -> None:
     from vidgen.web.entry import WebEntry
     from vidgen.web.page import WebPage
 
-    if chromium.missing_dependency() is not None:
-        pytest.skip("Chromium for Playwright is not available")
     (tmp_path / "bodies.js").write_text(PAGE, encoding="utf-8")
 
     def draw(data: dict, orbits: dict | None = None) -> tuple[np.ndarray, dict, dict]:

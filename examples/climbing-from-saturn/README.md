@@ -264,9 +264,8 @@ If you change the scenes' bars, change the score's sections to match.
 
 | File | What it is |
 |---|---|
-| [video.yaml](video.yaml) | eight `web_cut` scenes (one per section of the score), the music cue (played once, no fades), −14 LUFS, the `clean` variant |
+| [video.yaml](video.yaml) | eight `web` scenes with `fade: false` (one per section of the score), the music cue (played once, no fades), −14 LUFS, the `clean` variant |
 | [extensions/climb.js](extensions/climb.js) | the whole picture (one three.js module on vidgen's `vidgen/space-air`, `space-clouds`, `space-bodies`, `space-sky`, `three-finish` and `music-time`, and three.js's `FullScreenQuad`): the route and the camera (between the `pure: begin` and `pure: end` markers, which `tools/profile.mjs` reads), the profile of temperature and pressure, the air, the decks, the ring tracer inside and outside the gas, the planet from space, the crossfade, the ring layer close up, the words |
-| [extensions/webcut.py](extensions/webcut.py) | `web_cut`: a `web` scene without the 0.5 s fade-out |
 | [assets/music/climb.yaml](assets/music/climb.yaml) | the score: 72 BPM, 54 bars, played by vidgen's synthesizer and choir |
 | [tools/profile.mjs](tools/profile.mjs) | the route's numbers from the page's own tables: heights, pressures, latitudes, distances from the planet and the ring plane, speeds, the Sun's place on screen, the camera's smoothness |
 | [.gitignore](.gitignore) | keeps `build/`, `output/`, `exports/` and rendered audio and video out of version control |

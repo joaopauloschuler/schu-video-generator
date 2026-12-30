@@ -33,6 +33,10 @@ class NotBilled(VidgenError):
     """A failed request that cost nothing: every attempt was refused by the service or never sent."""
 
 
+class NotFound(VidgenError):
+    """The service answered HTTP 404 to :func:`stream_get`."""
+
+
 def scrub(text: str, secret: str) -> str:
     """``text`` with ``secret`` replaced by ``***`` (defensive: it should never be there), also
     as Python escapes it in a ``repr`` (http.client quotes a rejected header value that way)."""
@@ -190,7 +194,7 @@ def stream_get(
 ) -> int:
     """GET ``url`` once and pass its body to ``write`` chunk by chunk (for large files); the
     number of bytes read. Stops after more than ``max_bytes``. Every failure, an HTTP error
-    status included, becomes a :class:`VidgenError` naming ``service``."""
+    status included, becomes a :class:`VidgenError` naming ``service`` (:class:`NotFound` for a 404)."""
     request = urllib.request.Request(url, method="GET")
     total = 0
     try:
@@ -204,7 +208,8 @@ def stream_get(
                 if max_bytes is not None and total > max_bytes:
                     break
     except urllib.error.HTTPError as exc:
-        raise VidgenError(f"{service} returned HTTP {exc.code} for {url}") from None
+        error = NotFound if exc.code == 404 else VidgenError
+        raise error(f"{service} returned HTTP {exc.code} for {url}") from None
     except (TimeoutError, ConnectionError, urllib.error.URLError, OSError, ValueError, http.client.HTTPException) as exc:
         reason = exc.reason if isinstance(exc, urllib.error.URLError) else exc
         what = f"{type(reason).__name__}: {reason}" if isinstance(reason, BaseException) else str(reason)

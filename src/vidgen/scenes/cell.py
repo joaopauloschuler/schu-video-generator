@@ -497,7 +497,7 @@ class Cell(CellExpression, CellTraffic, NarratedScene):
         extra: dict[str, float] = {}
         # start labels are laid out for the start view: they give way to the tissue and fade out
         # as the camera zooms away from that view (and back in as it returns)
-        crowd = (1.0 - self.drawing.weights(px_per_um, span)["neighbours"]) * (1.0 - smooth_step(abs(math.log(s)), *LABEL_ZOOM))
+        crowd = (1.0 - self.drawing.weights(px_per_um, span)["neighbours"]) * (1.0 - smooth_window(abs(math.log(s)), *LABEL_ZOOM))
         half_w, half_h = float(frame.width) / 2, float(frame.height) / 2
         for label in self._labels:
             anchor = label.anchor
@@ -506,8 +506,8 @@ class Cell(CellExpression, CellTraffic, NarratedScene):
             extra.update(label.show(weight, s, center))
         # a zoomed view's labels: while the camera is (nearly) at that view
         for width, view_center, labels in self._view_labels:
-            near = (1.0 - smooth_step(abs(math.log(float(frame.width) / width)), *VIEW_ZOOM)) * \
-                (1.0 - smooth_step(float(np.linalg.norm(center[:2] - view_center[:2])) / width, *VIEW_SHIFT))
+            near = (1.0 - smooth_window(abs(math.log(float(frame.width) / width)), *VIEW_ZOOM)) * \
+                (1.0 - smooth_window(float(np.linalg.norm(center[:2] - view_center[:2])) / width, *VIEW_SHIFT))
             for label in labels:
                 extra.update(label.show(near, s, center))
         self.drawing.update(px_per_um, span, stroke_unit, extra)
@@ -948,12 +948,6 @@ class _CellLabel:
         if long:
             self.leader.put_start_and_end_on(self.anchor, end)
         return {self.feature: weight, self.lead: 1.0 if long else 0.0}
-
-
-def smooth_step(value: float, lo: float, hi: float) -> float:
-    """0 below ``lo``, 1 above ``hi``, smooth between."""
-    t = min(max((value - lo) / (hi - lo), 0.0), 1.0)
-    return t * t * (3 - 2 * t)
 
 
 def _bar_lengths(low_span: float, high_span: float) -> list[float]:

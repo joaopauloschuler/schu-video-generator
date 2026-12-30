@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { CATALOG } from './yard-blueprint.mjs';
-import { button, el, node, number } from './yard-ui.mjs';
+import { antigravityHint, button, el, node, number, torque } from './yard-ui.mjs';
 
 // Draw the kit once in a single atlas, without changing the hangar canvas.
 function thumbnails({ ship, renderer }, types) {
@@ -20,7 +20,8 @@ function thumbnails({ ship, renderer }, types) {
     const exhaust = [];
     group.traverse(mesh => { if (mesh.userData.plume) exhaust.push(mesh); });
     for (const mesh of exhaust) mesh.removeFromParent();
-    group.rotation.set(.42,CATALOG[type].thrustN ? -.85 : 2.2,0);
+    if (CATALOG[type].pressure) group.rotation.set(1,.32,0);
+    else group.rotation.set(.42,CATALOG[type].thrustN ? -.85 : 2.2,0);
     const box = new THREE.Box3().setFromObject(group,true);
     const dimensions = box.getSize(new THREE.Vector3());
     const scale = .88*Math.min(width/dimensions.x,height/dimensions.y);
@@ -64,9 +65,10 @@ export function populateCatalog(h, choose) {
   const groups = new Set(types.map(type => CATALOG[type].group));
   for (const group of groups) filter.add(new Option(group,group));
   const tiles = types.map(type => {
-    const { name, massKg, price, fuel } = CATALOG[type];
+    const { name, massKg, price, fuel, gyroNm, intakeKW } = CATALOG[type];
     const item = button(name, () => choose(type));
-    item.title = [name, number(massKg)+' kg dry', number(price)+' cr', fuel].filter(Boolean).join(' · ');
+    item.title = [name, number(massKg)+' kg dry', number(price)+' cr', fuel,
+      gyroNm && '+'+torque(gyroNm)+' steering', intakeKW && antigravityHint].filter(Boolean).join(' · ');
     item.dataset.type = type;
     return item;
   });

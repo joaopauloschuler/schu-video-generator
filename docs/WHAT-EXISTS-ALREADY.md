@@ -1,0 +1,127 @@
+# What exists already
+
+For agents developing vidgen: look here before you write a function
+([rule 3](CODING-AND-COMMUNICATION-GUIDE.md#3-before-adding-code-look-for-code-that-already-does-it)).
+Paths are under `src/vidgen/`, or under `tests/`. A step that adds, renames or removes one of these updates the page.
+
+**Music is made by the Synthesizer (`vidgen.studio`, on the building blocks of `music.py` and `sfx.py`). Extend it;
+never write a second one.** A new instrument is an entry in `INSTRUMENTS`,
+another setting of one that exists a line in `PRESETS`, a new effect goes in `studio/effects.py`.
+
+| Need | Use | In |
+|---|---|---|
+| **Music** (stereo, 48 kHz) | | |
+| read a score: a file, or a mapping | `load_music_score`, `parse_music_score` | `studio/score_file.py` |
+| play a score | `render_music_score` | `studio/render.py` |
+| the instruments; names for one with other defaults; one by its name, or an error with the nearest; everyday names (vibes, sax, drums), for that error only | `INSTRUMENTS`, `Instrument`, `PRESETS`, `find_instrument`, `NICKNAMES` | `studio/instruments.py` |
+| play notes at chosen seconds on an instrument, in a script | `SoundTrack.play` | `sound_track.py` |
+| the same as samples (what `SoundTrack.play` calls) | `render_placed_notes`, `PlacedNote` | `studio/render.py` |
+| a MIDI velocity or a mark as dB | `note_dynamic` | `studio/patterns.py` |
+| a tone from its harmonics, noise in a band, a seeded generator | `wavetables`, `read_tables`, `band_noise`, `seeded` | `studio/additive.py` |
+| a blown note: attack, breath, vibrato, slurs, a section, brighter when louder; what an instrument gives it | `wind_note`, `Tube`, `Air` | `studio/winds.py` |
+| the woodwinds made that way (clarinet, flute, whistle, ...) and the accordion, each a table of its harmonics; a new one is an entry | `WOODWINDS`, `Wood` | `studio/woodwind.py` |
+| a drum hit by name; the hit of a General MIDI drum key | `kit_sound`, `hit_name` | `studio/kit.py` |
+| a struck or plucked note from a table: per partial its pitch ratio, level and decay at some keys, interpolated between them, and the stroke's noise | `NoteTable`, `rung_note` (every pitch as loud, damped over its last moments), `table_note` | `studio/partials.py` |
+| the bars made that way (marimba, celesta, ...); a new one is an entry | `MALLETS` | `studio/mallets.py` |
+| the pianos made that way (a grand, an electric one) | `PIANOS` | `studio/piano.py` |
+| the plucked strings (guitars, harp, harpsichord, a pizzicato section): a table with `stiffness`, its rows points of curves over the harmonics | `PLUCKED` | `studio/plucked.py` |
+| a note repeated without sounding like a machine: `Instrument.takes`, and which way is next | `turns` | `studio/additive.py` |
+| noise in bands that each die at their own speed (cymbals, shakers, snares) | `noise_bands` | `studio/percussion.py` |
+| effects of a track: reverb, echo, a filter that moves, stereo width | `reverb`, `echo`, `swept_filter`, `widen` | `studio/effects.py` |
+| a score's notes with their times, without playing it | `score_events` | `studio/events.py` |
+| notes, keys, chords (Roman or by name), voicings; pitches are MIDI numbers | `note_number`, `note_name`, `pitch_class`, `parse_key`, `parse_chord`, `led_voicing` | `studio/theory.py` |
+| the frequency of a MIDI number | `_hz` | `music.py` |
+| tempo, pitch classes and key heard in a sound | `tempo`, `chroma`, `key` | `studio/measure.py` |
+| a report on a piece (level, tempo, clashes, loop) | `check_music_score` | `studio/check.py` |
+| notes composed from a mood (`music: {compose: ...}`) | `compose_piece` | `composer.py` |
+| a composed score as a MIDI file | `write_midi` | `score.py` |
+| a composed piece as an editable score file | `score_file_text` | `composed_score_file.py` |
+| the built-in beds, and one as a loop | `BUILTIN_BEDS`, `bed_loop` | `music.py` |
+| **Sound** (48 kHz arrays) | | |
+| a built-in sound effect; a new one is an entry | `synthesize`, `BUILTIN_SOUNDS` | `sfx.py` |
+| read a sound file, write a WAV | `decode_audio`, `write_wav` | `sfx.py` |
+| a filter without delay: a gain per frequency | `_filtered`, `_lowpass`, `_highpass`, `_band` | `sfx.py` |
+| the same filter round a loop, no seam | `_circular_filtered` | `sfx.py` |
+| add a sound round a loop, no seam | `_circular_add` | `music.py` |
+| cut lows and highs of a stereo loop, no seam | `_tone_filter` | `music.py` |
+| a filter where nothing may sound before its cause (knocks) | `band_pass` | `sound_pieces.py` |
+| envelopes, a tone, a room for one sound (`reverb` of the Synthesizer) | `strike_envelope`, `swell_envelope`, `sine_tone`, `add_room` | `sound_pieces.py` |
+| a room, a phone or a pan for a voice | `stage_voice`, `VoiceStaging` | `staging.py` |
+| pan music (linear law), round the loop | `_add_panned` | `music.py` |
+| pan a mono sound, or balance a stereo one (equal-power law); only the two gains | `stereo`, `pan_gains` | `sfx.py` |
+| sounds at chosen seconds; seamless noise; an ambience bed | `SoundTrack`, `band_noise`, `ambience_bed` | `sound_track.py` |
+| the seamless ambience loops (rain, crowd, ...); a new one is an entry | `BEDS` | `ambience.py` |
+| fades at the ends of a sound | `faded` | `sfx.py` |
+| fades as a gain curve over times | `envelope`, `fade_shape` | `scoring.py` |
+| loudness of a whole signal (LUFS), true peak | `integrated_loudness`, `measure`, `peak_envelope` | `loudness.py` |
+| loudness of a short sound (its loudest 400 ms) | `loudness` | `sfx.py` |
+| a true-peak limiter | `limit` | `mix.py` |
+| **Narration and times** | | |
+| the planned film: scenes, beats, words in seconds | `film_timings` | `film_timings.py` |
+| a beat; its MP3 as it is played | `Project.beat`, `Project.narration_mp3` | `project.py` |
+| when each word is said; where speech starts and ends; a file's length | `beat_word_times`, `speech_bounds`, `audio_duration` | `speech.py` |
+| find a phrase among a beat's words | `find_words` | `word_anchors.py` |
+| cut text into words, also Chinese and Japanese | `timing_units` | `text_units.py` |
+| store a line that a script made | `save_line` | `narration_save.py` |
+| write a subtitle file | `write_subtitles` | `subtitles.py` |
+| **Motion and geometry, Python** | | |
+| ease in and out; the same between two moments | `smoothstep`, `smooth_window` | `easing.py` |
+| ease with a wind-up and an overshoot | `motion_ease` | `cartoon/motion.py` |
+| an ease by name; values through keys; a smooth path | `ease_progress`, `keyed_values`, `path_curve` | `cartoon/keyframes.py` |
+| a curve through points that never overshoots | `monotone_cubic` | `cellworld/cycle.py` |
+| lines, arcs and smooth curves as Bézier pieces | `line`, `arc`, `smooth`, `flatten` | `cellworld/curves.py` |
+| a convex hull | `convex_hull` | `iso_labels.py` |
+| elbow or knee of a limb | `solve_two_bone` | `cartoon/limbs.py` |
+| place things in the frame | `region`, `grid`, `place` | `regions.py` |
+| text that fits; share steps over beats; axis ticks | `fit_text`, `measure_text`, `shrink_to_fit`, `distribute`, `nice_ticks` | `layout.py` |
+| **Colours, pictures, video files** | | |
+| a theme colour as hex | `resolve_color` | `helpers.py` |
+| one colour over another; a text colour that reads on a fill | `mix_colors`, `text_color_on` | `charts.py` |
+| contrast of two colours; brightness of one; hex to RGB | `contrast_ratio`, `relative_luminance`, `hex_rgb` | `lint/color.py` |
+| open a photo upright; crop it to fill a box | `open_upright`, `crop_to_fill` | `pictures.py` |
+| a video's size, frame rate and length | `probe` | `render/ffmpeg.py` |
+| all frames of a video, scaled down | `decode_frames` | `motion_check.py` |
+| one frame of a video | `read_frame` | `thumbnail.py` |
+| labelled stills on one sheet | `contact_sheet` | `web/still.py` |
+| **Web pages** | | |
+| all motion: ranges, eases, values over time, shakes, a limb | `ramp`, `smooth`, `pop`, `track`, `curve`, `ring`, `joint` | `data/web/modules/motion.js` |
+| song time, reactions to notes, camera paths | `trackArrays`, `hitEnvelope`, `reactions`, `orbit`, `flyThrough` | `data/web/modules/music-time.js` |
+| glowing lines, skies, crystals, star fields | `setStage`, `Glow`, `SkyDome`, `makeStarField` | `data/web/modules/three-kit.js` |
+| finishing: bloom, depth of field, grain, shadows | `Finish`, `softShadows` | `data/web/modules/three-finish.js` |
+| soft bodies in one skin | `sculpt`, `Tube` | `data/web/modules/sculpt.js` |
+| check the options a page module is called with (did-you-mean); a value as text for its error (NaN stays NaN) | `optionsOf`, `shown` | `data/web/modules/checks.js` |
+| all page modules (space, title cards, camera looks, ...); a new one is an entry | `VIDGEN_MODULES` | `web/loaded.py` |
+| draw a page: a clip | `make_web_clip` | `web/clip.py` |
+| draw a page: one frame | `WebPage` | `web/page.py` |
+| open a scene's page with all that it is given; a new `ctx` value goes there and into the clip's key | `scene_page`, `clip_inputs` | `web/clip.py` |
+| the scripts behind `ctx.music`, `ctx.orbits`, ...; digests for the keys of what is kept | `HELPER_FILES`, `helper_source`, `helper_digest`, `json_digest`, `source_digest` | `web/helper_files.py` |
+| **Fonts, files, downloads** | | |
+| a font's file; the project's fonts; is a family there | `font_file`, `project_fonts`, `missing_families` | `fonts.py` |
+| a font of Google Fonts into the project | `fetch_font` | `font_fetch.py` |
+| download a file; call a paid API with retries | `stream_get`, `post_with_retries` | `httpapi.py` |
+| replace a file whole; read a user's text | `write_bytes_atomic`, `write_text_atomic`, `read_user_text` | `fileio.py` |
+| read YAML or JSON; a repeated key is an error | `load_yaml`, `load_json` | `yamlload.py` |
+| params written shorter (one item for a list, a name for a mapping), in the JSON Schema too | `one_or_many`, `ShorthandModel` | `shorthands.py` |
+| a CSV text as columns of numbers with units | `read_table` | `plotcore/data.py` |
+| vidgen's cache folder for downloads | `cache_dir` | `fileio.py` |
+| run ffmpeg | `find_ffmpeg`, `run_ffmpeg` | `render/ffmpeg.py` |
+| **Test helpers** | | |
+| a config, a project folder, files, a small clip | `minimal_config`, `make_project`, `write_files`, `write_clip` | `tests/conftest.py` |
+| a YAML file as JSON values, for a JSON Schema check | `yaml_as_json` | `tests/conftest.py` |
+| run JavaScript that imports page modules or three.js in Node: `run_in_node(tmp_path, script, data)` returns its list `out`; NaN and Infinity in it fail the test | `run_in_node` | `tests/conftest.py` |
+| a recorded line with known word times, on request with mouth shapes | `record_line` | `tests/conftest.py` |
+| skip a test without Chromium: a fixture, named first in the test's arguments | `needs_chromium` | `tests/conftest.py` |
+| whether two renders draw the same: compare the frames as drawn, not the clips (x264 in PyAV may encode the same frames slightly differently) | `test_a_stage_draws_the_same_frames_every_time` | `tests/test_cartoon_stage.py` |
+| a small project to render; a tone as MP3 | `write_project`, `make_tone` | `tests/test_render.py` |
+| draw one Manim scene at 160x90, with where its objects are | `render_with_layout` | `tests/test_cartoon_stage.py` |
+| the CLI's `--json` answer, checked | `run_json` | `tests/test_json_output.py` |
+
+## Two exist: use the first
+
+| Need | Use | In | Not |
+|---|---|---|---|
+| a move through keys on a page | `track` | `data/web/modules/motion.js` | `keyframes` in `data/web/modules/music-time.js` (older films import it) |
+| play notes | `render_music_score` | `studio/render.py` | `render_score` in `synth.py` (hands `compose:` music's parts to the same instruments) |
+| read a key or a chord | `parse_key`, `parse_chord` | `studio/theory.py` | `parse_key` in `composer.py`, `parse_chord` in `composer.py` (they call the first, and add what only `compose:` music needs: major or minor keys, each tone's scale degree) |
+| "did you mean" in an error | `did_you_mean` | `errors.py` | `did_you_mean` in `cellworld/model.py` (names two, from further away; in `vidgen.api`), `did_you_mean` in `videogen/__init__.py` (in brackets, for the middle of a sentence) |
+| a file's SHA-256 | `file_sha256` | `fileio.py` | `sha256_file` in `colab_vm.py` (runs alone on the Colab machine, without vidgen) |

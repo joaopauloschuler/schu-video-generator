@@ -21,8 +21,9 @@ HIGHEST_PARTIAL = 16000.0
 _SAMPLES_PER_CYCLE = 128
 
 
-#: Notes up to this many samples are remembered (the last 48: under 70 MB of stereo notes).
-_REMEMBERED_SAMPLES = 2 * RATE
+#: Notes up to this many samples are remembered (the last 48: under 70 MB of stereo notes); of longer ones, up to the second
+#: number, only the last (16 MB).
+_REMEMBERED_SAMPLES, _LAST_SAMPLES = 2 * RATE, 20 * RATE
 
 #: The further notes of a slurred phrase: per note its start in samples from
 #: the phrase's start, its pitch in semitones above the first note and its glide in samples; a
@@ -38,35 +39,40 @@ NoteMaker = Callable[..., np.ndarray]
 
 def remembered(make: NoteMaker) -> NoteMaker:
     """``make`` (``(Hz, samples, settings, seed) -> note``; one that can slur also takes a
-    :data:`Phrase`) remembering its last short notes: an ostinato repeats a few notes hundreds
-    of times. The notes it returns are read-only."""
+    :data:`Phrase`) remembering its last short notes, for an ostinato repeats a few notes hundreds
+    of times, and its last long one. The notes it remembers are read-only."""
 
-    @lru_cache(maxsize=48)
-    def kept(freq: float, n: int, settings: tuple[tuple[str, float], ...], seed: str, phrase: Phrase) -> np.ndarray:
+    def made(freq: float, n: int, settings: tuple[tuple[str, float], ...], seed: str, phrase: Phrase) -> np.ndarray:
         note = make(freq, n, dict(settings), seed, phrase) if phrase else make(freq, n, dict(settings), seed)
         note.setflags(write=False)
         return note
 
+    short, last = lru_cache(maxsize=48)(made), lru_cache(maxsize=1)(made)
+
     def note(freq: float, n: int, s: Mapping[str, float], seed: str, phrase: Phrase = ()) -> np.ndarray:
-        if n > _REMEMBERED_SAMPLES:
+        if n > _LAST_SAMPLES:
             return make(freq, n, s, seed, phrase) if phrase else make(freq, n, s, seed)
-        return kept(freq, n, tuple(sorted(s.items())), seed, phrase)
+        return (short if n <= _REMEMBERED_SAMPLES else last)(freq, n, tuple(sorted(s.items())), seed, phrase)
 
     return note
 
 
-def _glides(n: int, phrase: Phrase, offset: int) -> list[tuple[int, int, float, float]]:
+def _glides(n: int, phrase: Phrase, offset: int) -> list[tuple[int, int, float, float, int]]:
     """The glides of a slurred phrase of ``n`` samples whose player starts ``offset`` samples
-    late: per further note the first and last sample of its glide and the pitches (semitones
-    above the first note) it leaves and reaches. A glide begins before its note's step and
-    never before the glide before it is over."""
-    join = int(_JOIN * RATE)
-    out: list[tuple[int, int, float, float]] = []
-    earliest, before = join, 0.0
-    for start, semitones, glide, *_ in phrase:
+    late: per further note the first and last sample of its glide, the pitches (semitones
+    above the first note) it leaves and reaches, and the samples its tone takes to give way.
+    A glide begins before its note's step and never before the glide before it is over; in a note
+    too short for both (a trill) they shrink, so a fast run stays in time."""
+    out: list[tuple[int, int, float, float, int]] = []
+    ends = [start for start, *_ in phrase[1:]] + [n]
+    earliest, before = int(_JOIN * RATE), 0.0
+    for (start, semitones, glide, *_), end in zip(phrase, ends):
+        room = max(end - start, 1)
+        join = min(int(_JOIN * RATE), max((room - glide) // 2, room // 4))
+        glide = max(min(glide, room - 2 * join), 1)
         first = min(max(start + offset - int(_GLIDE_EARLY * glide), earliest), max(n - 1, 0))
-        last = min(first + max(glide, 1), n)
-        out.append((first, last, before, semitones))
+        last = min(first + glide, n)
+        out.append((first, last, before, semitones, join))
         earliest, before = last + 2 * join, semitones
     return out
 
@@ -75,7 +81,7 @@ def phrase_pitch(n: int, phrase: Phrase, offset: int = 0) -> np.ndarray:
     """The pitch of a slurred phrase over its ``n`` samples, in semitones above its first note:
     level on each note, a raised-cosine glide to each further one."""
     pitch = np.zeros(n)
-    for first, last, before, after in _glides(n, phrase, offset):
+    for first, last, before, after, _ in _glides(n, phrase, offset):
         pitch[first:last] = before + (after - before) * raised_cosine(last - first, last - first)
         pitch[last:] = after
     return pitch
@@ -85,11 +91,10 @@ def phrase_tone(n: int, phrase: Phrase, offset: int, tone: Callable[[float, int,
     """A slurred phrase's tone: ``tone(semitones, first, last)`` is the tone of the note that
     many semitones above the first over the samples ``first`` to ``last`` (every note read
     along the same phase, so two of them add harmonic by harmonic). Each note's tone gives way
-    to the next's over 30 ms: before a glide upwards and after a glide downwards, so the
+    to the next's over 30 ms (less in short notes): before a glide upwards and after a glide downwards, so the
     higher note's wave tables (which hold fewer harmonics) sound while the pitch moves and
     nothing is read above the pitch it was made for."""
-    join = int(_JOIN * RATE)
-    windows = [(max(first - join, 0), first) if after > before else (last, min(last + join, n)) for first, last, before, after in _glides(n, phrase, offset)]
+    windows = [(max(first - join, 0), first) if after > before else (last, min(last + join, n)) for first, last, before, after, join in _glides(n, phrase, offset)]
     out = np.zeros(n)
     for k, semitones in enumerate([0.0] + [note[1] for note in phrase]):
         first = windows[k - 1][0] if k else 0
@@ -110,6 +115,12 @@ def phrase_tone(n: int, phrase: Phrase, offset: int, tone: Callable[[float, int,
 def seeded(*parts: object) -> np.random.Generator:
     """A random generator that depends on ``parts`` only (their text, CRC-32)."""
     return np.random.default_rng(zlib.crc32(":".join(str(p) for p in parts).encode("utf-8")))
+
+
+def turns(count: int, takes: int, *parts: object) -> list[int]:
+    """Which of its ``takes`` ways of playing each of ``count`` equal notes in a row gets: never the same twice running
+    (``parts``: the seed, see :func:`seeded`)."""
+    return [int(take) for take in np.cumsum(seeded(*parts).integers(1, takes, count)) % takes]
 
 
 def harmonic_count(freq: float, limit: float = HIGHEST_PARTIAL) -> int:

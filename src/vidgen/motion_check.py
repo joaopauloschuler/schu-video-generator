@@ -24,6 +24,8 @@ those series:
   mean that the video is safe.
 - ``frozen``: frames without visible change for long inside a scene (info).
 - ``cut_jump``: a large change of brightness or of the luma histogram across a cut (info).
+- ``loop_jump``: only for a video that repeats (``loop=``, ``--loop``): its last and first pictures
+  differ more than neighbouring frames do (warning). ``flashing`` is then looked for across the join too.
 
 Dark frames are also decoded at :attr:`Thresholds.detail_width` (640 px) in
 the same ffmpeg run, where star points, a subject, clipped white, flat steps and the stars'
@@ -138,6 +140,10 @@ class Thresholds:
     """A luma step across a cut that is a jump."""
     cut_hist: float = 0.8
     """A luma-histogram distance across a cut (L1 of the 16-bin shares, 0..2) that is a jump."""
+    loop_jump: float = 0.01
+    """With ``--loop``, a mean change from the last picture to the first that is a jump..."""
+    loop_jump_times: float = 3.0
+    """...when it is also more than this many times the change between neighbouring frames near the join."""
     beat_frames: float = 1.5
     """A flash or pulse that starts this many frames or less after a drum hit or a note start follows the music."""
     beat_share: float = 0.7
@@ -362,6 +368,8 @@ class Features:
     shimmer: np.ndarray = field(default_factory=lambda: np.zeros(0, np.float32))
     still: np.ndarray = field(default_factory=lambda: np.zeros(0, bool))
     detail_size: tuple[int, int] = (0, 0)
+    join_mad: float = math.nan
+    """Mean absolute change from the last frame to the first one (as ``mad``), for a video that repeats."""
 
     @property
     def count(self) -> int:
@@ -518,6 +526,7 @@ def measure(frames_by_file: Sequence[Iterator[Any]], th: Thresholds | None = Non
     size = (0, 0)
     detail_size = (0, 0)
     nan_blocks: np.ndarray | None = None
+    first_gray = last_gray = None
     for frames in frames_by_file:
         starts.append(len(cols["luma"]))
         recent: deque[np.ndarray] = deque(maxlen=3)
@@ -539,6 +548,7 @@ def measure(frames_by_file: Sequence[Iterator[Any]], th: Thresholds | None = Non
                 cols[name].append(_blocks(np.abs(gray - recent[-k])).astype(np.float16) if len(recent) >= k else nan_blocks)
             cols["mad"].append(float(np.abs(gray - recent[-1]).mean()) if recent else math.nan)
             recent.append(gray)
+            first_gray, last_gray = gray if first_gray is None else first_gray, gray
             for name in dark:
                 dark[name].append(0.0 if name in ("detail", "still") else math.nan)
             if finer is not None and (gray < th.dark_level).mean() >= th.dark_share:
@@ -556,7 +566,8 @@ def measure(frames_by_file: Sequence[Iterator[Any]], th: Thresholds | None = Non
         raise VidgenError("motion check: the video has no frames")
     arrays = {k: np.array(v, dtype=np.float16 if k in ("blocks", "d1", "d2", "d3", "light") else np.float32) for k, v in cols.items()}
     flags = {k: np.array(v, dtype=bool if k in ("detail", "still") else np.float32) for k, v in dark.items()}
-    return Features(starts=starts, size=size, detail_size=detail_size, **arrays, **flags)
+    join_mad = float(np.abs(first_gray - last_gray).mean()) if first_gray.shape == last_gray.shape else math.nan
+    return Features(starts=starts, size=size, detail_size=detail_size, join_mad=join_mad, **arrays, **flags)
 
 
 # ----- the checks --------------------------------------------------------------------------------------
@@ -564,8 +575,9 @@ def measure(frames_by_file: Sequence[Iterator[Any]], th: Thresholds | None = Non
 
 @dataclass
 class Finding:
-    """One fault: ``kind``, ``severity``, timeline frames ``frame`` to ``end`` (inclusive), the
-    scene, a sentence and the value that tripped it; ``strip`` the contact strip once written."""
+    """One fault: ``kind``, ``severity``, timeline frames ``frame`` to ``end`` (inclusive; past the
+    last frame when it goes on after a loop's join, counted on from there), the scene, a sentence and
+    the value that tripped it; ``strip`` the contact strip once written."""
 
     kind: str
     severity: Severity
@@ -960,38 +972,77 @@ def _window_counts(marks: np.ndarray, window: int) -> np.ndarray:
     return total[window:] - total[:-window]
 
 
-def check_flashing(feats: Features, th: Thresholds, fps: float) -> list[Finding]:
-    """More than ``flashes_per_second`` flashes in a second over ``flashing_area`` of the frame."""
+def _flashing_unmeasured(blocks: int, th: Thresholds, fps: float) -> str | None:
+    """Why flashing cannot be measured, ``None`` when it can."""
+    if fps < _FLASHING_MIN_FPS:
+        return f"not measured at {fps:g} fps ({_FLASHING_MIN_FPS} or more are needed)"
+    if th.flashing_area > 1:
+        return "not measured (flashing_area is over 1)"
+    return None if blocks else f"not measured (the picture is smaller than {BLOCK} x {BLOCK} px)"
+
+
+def check_flashing(feats: Features, th: Thresholds, fps: float, loop: bool = False) -> tuple[list[Finding], float | None]:
+    """More than ``flashes_per_second`` flashes in a second over ``flashing_area`` of the frame, and
+    the most flashes in any second over that area (``None``: not measured). With ``loop`` the seconds
+    that run over the end into the start count too."""
     n, shape = feats.count, feats.light.shape[1:]
     light = feats.light.reshape(n, -1).astype(np.float32)
-    if fps < _FLASHING_MIN_FPS or th.flashing_area > 1 or not light.shape[1]:
-        return []
+    if _flashing_unmeasured(light.shape[1], th, fps):
+        return [], None
+    second = math.floor(fps + 0.01)  # no more than a second at 59.94 fps either
+    if loop:  # one second for the windows across the join, one to see their last swings through
+        light = light[np.arange(n + 2 * second) % n]
     needed = max(1, math.ceil(th.flashing_area * light.shape[1]))
     ups, downs = _together(light, *_swings(light, th), shape, fps, th)
-    window = min(math.floor(fps + 0.01), n)  # no more than a second at 59.94 fps either
+    window = min(second, len(light))
     rises, falls = _window_counts(ups, window), _window_counts(downs, window)
     # each block's swings that pair up, a flash being two; one more of either is half a flash
     paired = 2 * np.minimum(rises, falls) + (rises != falls)
     limit = 2 * th.flashes_per_second
     # in each window, the swings that at least ``flashing_area`` of the blocks reach
-    reached = np.partition(paired, -needed, axis=1)[:, -needed]
+    reached = np.partition(paired[:n], -needed, axis=1)[:, -needed]  # one start for each frame of the video at most
     hot = np.flatnonzero(reached > limit)
     swings = ups | downs
-    mask = np.zeros(n, bool)
+    mask = np.zeros(len(light), bool)
     first_swing = np.zeros(len(hot), int)
     for i, k in enumerate(hot):
         at = k + np.flatnonzero(swings[k : k + window][:, paired[k] > limit].any(axis=1))
         first_swing[i] = at[0]
         mask[at[0] : at[-1] + 1] = True
     out = []
-    for a, b in _stretches(mask, fps, th, 0):
-        inside = hot[(first_swing >= a) & (first_swing <= b)]
+    stretches = [(a, b) for a, b in _stretches(mask, fps, th, 0) if a < n]  # later: the start of the video again
+    if len(stretches) > 1 and stretches[-1][1] >= stretches[0][0] + n:  # it runs on into the start's own flashing: one finding
+        (_, start_end), *stretches = stretches
+        stretches[-1] = (stretches[-1][0], max(stretches[-1][1], start_end + n))
+    for a, b in stretches:
+        inside = hot[(first_swing >= a) & (first_swing <= b) | (first_swing + n >= a) & (first_swing + n <= b)]
         flashing = paired[inside] > limit
         most, area = float(reached[inside].max()) / 2, float(flashing.mean(axis=1).max())
         # a swing is marked at the last frame of the level it leaves: the picture changes one frame later
-        out.append(Finding("flashing", "error", a + 1, b + 1, f"{most:g} flashes in a second over {area:.0%} of the frame: can trigger seizures; "
+        first = min(a + 1, n - 1)
+        end = min(b + 1, first + n - 1)
+        where = " across the loop's join" if end >= n else ""
+        out.append(Finding("flashing", "error", first, end, f"{most:g} flashes in a second over {area:.0%} of the frame{where}: can trigger seizures; "
                            "slow them down, soften them or make the area smaller", most, box=_box(flashing.any(axis=0).reshape(shape))))
-    return out
+    return out, float(reached.max()) / 2
+
+
+def check_loop_jump(feats: Features, cuts: Sequence[int], th: Thresholds, fps: float) -> list[Finding]:
+    """The last picture against the first, for a video that repeats: a jump when they differ by
+    ``loop_jump`` and by more than ``loop_jump_times`` the change between neighbouring frames in the
+    second on each side of the join (its 90th percentile: a cut there does not hide the jump, and an
+    animation drawn on every second or third frame does not look still)."""
+    steps = feats.mad.copy()
+    steps[list(cuts)] = np.nan
+    second = max(1, round(fps))
+    near = np.concatenate([steps[1 : 1 + second], steps[-second:]])
+    near = near[np.isfinite(near)]
+    usual = float(np.percentile(near, 90)) if len(near) else 0.0
+    if not (feats.join_mad >= th.loop_jump and feats.join_mad > th.loop_jump_times * usual):
+        return []
+    last = feats.count - 1
+    return [Finding("loop_jump", "warning", last, last + 1, f"the loop jumps: the last and first pictures differ by {feats.join_mad:.3f}, "
+                    f"neighbouring frames there by about {usual:.3f}; make the end meet the start, or ignore this if the restart is meant as a cut", feats.join_mad)]
 
 
 def check_frozen(feats: Features, cuts: Sequence[int], th: Thresholds, fps: float) -> list[Finding]:
@@ -1090,9 +1141,12 @@ def check_dark(feats: Features, source: Source, th: Thresholds, subject_scenes: 
     return out
 
 
-def find_faults(feats: Features, source: Source, th: Thresholds, subject: Sequence[str] = ()) -> list[Finding]:
-    """Every check's findings, with their scenes and times, most severe first, then by time;
-    ``subject``: the scenes (ids, or ``all``) where a subject is expected (the ``lost`` check)."""
+def find_faults(feats: Features, source: Source, th: Thresholds, subject: Sequence[str] = (),
+                loop: bool = False) -> tuple[list[Finding], float | None]:
+    """Every check's findings, with their scenes and times, most severe first, then by time, and the
+    most flashes in a second (:func:`check_flashing`); ``subject``: the scenes (ids, or ``all``) where
+    a subject is expected (the ``lost`` check); ``loop``: the video repeats, so its end is checked
+    against its start."""
     fps = source.fps
     cuts = _cuts(source, feats)
     hits = np.sort(np.asarray(source.hits, dtype=float))
@@ -1110,19 +1164,24 @@ def find_faults(feats: Features, source: Source, th: Thresholds, subject: Sequen
     for f in strobe:
         cut_skip[f.frame : f.end + 2] = True
     found += flicker + strobe + check_pop(feats, hits, cut_skip, th, fps)
-    found += check_flashing(feats, th, fps)  # on the beat, at cuts and beside other findings too
+    flashing, most_flashing = check_flashing(feats, th, fps, loop)  # on the beat, at cuts and beside other findings too
+    found += flashing
+    if loop:
+        found += check_loop_jump(feats, cuts, th, fps)
     found += check_frozen(feats, cuts, th, fps) + check_cuts(feats, cuts, th) + check_dark(feats, source, th, subject)
     for f in found:
         f.time = f.frame / fps
         f.scene = next((s.id for s in source.scenes if s.start <= f.frame < s.end), None)
     found.sort(key=lambda f: (SEVERITIES.index(f.severity), f.frame))
-    return found
+    return found, most_flashing
 
 
 # ----- contact strips ----------------------------------------------------------------------------------
 
 
 def _strip_frames(f: Finding, count: int) -> list[int]:
+    if f.end >= count:  # across a loop's join: frame ``count`` is the first one again
+        return sorted({k for k in (f.frame - 1, f.frame, count - 2, count - 1, count, count + 1, f.end, f.end + 1) if k >= 0})
     if f.end - f.frame <= 3:
         frames = list(range(f.frame - 2, f.end + 3))
     else:
@@ -1165,9 +1224,11 @@ def write_strip(f: Finding, source: Source, count: int, out: Path, index: int, t
     images: dict[int, np.ndarray] = {}
     starts = [s.first for s in source.segments]
     crop = f.kind in CROP_KINDS  # stars vanish when the frame is scaled down: a crop of its middle at full size
-    for k, seg in enumerate(source.segments):
+    # frames after a loop's join are read on their own: grab_frames decodes all from its first frame to its last
+    passes = sorted({t // count for t in wanted})
+    for k, seg, played in [(k, seg, played * count) for k, seg in enumerate(source.segments) for played in passes]:
         end = starts[k + 1] if k + 1 < len(starts) else count
-        local = [t - seg.first for t in wanted if seg.first <= t < end]
+        local = [t - played - seg.first for t in wanted if seg.first <= t - played < end]
         full = probe(seg.path)[0] if crop else th.strip_width
         for t, img in grab_frames(seg.path, source.fps, local, full).items():
             if crop and img.shape[1] > th.strip_width:
@@ -1175,7 +1236,7 @@ def write_strip(f: Finding, source: Source, count: int, out: Path, index: int, t
                 ch = max(2, round(th.strip_width * h / w))
                 y0, x0 = (h - ch) // 2, (w - th.strip_width) // 2
                 img = img[y0 : y0 + ch, x0 : x0 + th.strip_width]
-            images[t + seg.first] = img
+            images[t + seg.first + played] = img
     tiles = [(t, images[t]) for t in wanted if t in images]
     if not tiles:
         raise VidgenError(f"motion check: could not read the frames around frame {f.frame}")
@@ -1194,7 +1255,7 @@ def write_strip(f: Finding, source: Source, count: int, out: Path, index: int, t
         if f.box is not None and not crop:
             x0, y0, x1, y1 = f.box
             draw.rectangle((x + x0 * w - 1, y + y0 * h - 1, x + x1 * w, y + y1 * h), outline=(250, 210, 40), width=1)
-        draw.text((x, y + h + 4), f"f {t}  {t / source.fps:.2f} s", fill=(200, 200, 200), font=font)
+        draw.text((x, y + h + 4), f"f {t % count}  {t % count / source.fps:.2f} s", fill=(200, 200, 200), font=font)
     out.mkdir(parents=True, exist_ok=True)
     path = out / f"{index:02d}_{f.kind}_{f.time:07.2f}s.png"
     sheet.save(path)
@@ -1219,6 +1280,16 @@ class MotionReport:
     """Frames measured in the finer picture (dark ones)."""
     detail_size: tuple[int, int] = (0, 0)
     subject: tuple[str, ...] = ()
+    loop: bool = False
+    most_flashing: float | None = None
+    """Most flashes in any second over ``flashing_area`` of the frame (``None``: not measured)."""
+
+    def flashing_text(self) -> str:
+        """The most flashing in words, or why it is not measured."""
+        th = self.thresholds
+        if self.most_flashing is None:
+            return _flashing_unmeasured((self.size[0] // BLOCK) * (self.size[1] // BLOCK), th, self.source.fps) or "not measured"
+        return f"{self.most_flashing:g} flash{'' if self.most_flashing == 1 else 'es'} in a second over {th.flashing_area:.0%} of the frame (limit {th.flashes_per_second})"
 
     def counts(self) -> dict[str, int]:
         return {s: sum(1 for f in self.findings if f.severity == s) for s in SEVERITIES}
@@ -1230,10 +1301,11 @@ class MotionReport:
         return any(SEVERITIES.index(f.severity) <= limit for f in self.findings)
 
 
-def run_check(source: Source, th: Thresholds, out: Path | None, subject: Sequence[str] = ()) -> MotionReport:
+def run_check(source: Source, th: Thresholds, out: Path | None, subject: Sequence[str] = (), loop: bool = False) -> MotionReport:
     """Decode ``source``, run the checks and write a contact strip per finding (the
     :attr:`Thresholds.max_strips` most severe) into ``out`` (none when ``None``); ``subject``:
-    scene ids (or ``all``) where a subject is expected, :class:`VidgenError` for an unknown one."""
+    scene ids (or ``all``) where a subject is expected, :class:`VidgenError` for an unknown one;
+    ``loop``: the whole video repeats, so its end is checked against its start too."""
     known = [s.id for s in source.scenes]
     for name in subject:
         if name != "all" and name not in known:
@@ -1248,14 +1320,14 @@ def run_check(source: Source, th: Thresholds, out: Path | None, subject: Sequenc
     if source.clips:
         ends = [*starts[1:], feats.count]
         source.scenes = [SceneSpan(s.id, a, b) for s, a, b in zip(source.scenes, starts, ends)]
-    findings = find_faults(feats, source, th, subject)
+    findings, most_flashing = find_faults(feats, source, th, subject, loop)
     if out is not None:
         for old in out.glob("[0-9][0-9]_*s.png") if out.is_dir() else ():
             old.unlink()
         for k, f in enumerate(findings[: th.max_strips], start=1):
             f.strip = write_strip(f, source, feats.count, out, k, th)
     return MotionReport(source, feats.count, feats.size, time.monotonic() - began, th, findings, out,
-                        int(feats.detail.sum()), feats.detail_size, tuple(subject))
+                        int(feats.detail.sum()), feats.detail_size, tuple(subject), loop, most_flashing)
 
 
 def report_text(report: MotionReport) -> str:
@@ -1276,6 +1348,7 @@ def report_text(report: MotionReport) -> str:
             lines.append(f"        strip: {f.strip}")
     c = report.counts()
     lines.append(f"{c['error']} error(s), {c['warning']} warning(s), {c['info']} info" if report.findings else "no findings")
+    lines.append(f"most flashing: {report.flashing_text()}")
     return "\n".join(lines)
 
 
@@ -1288,6 +1361,9 @@ def report_json(report: MotionReport) -> dict[str, Any]:
         "scenes": [{"id": s.id, "start": round(s.start / src.fps, 3), "end": round(s.end / src.fps, 3)} for s in src.scenes],
         "hits": len(src.hits), "hit_source": src.hit_source, "notes": list(src.notes),
         "dark_frames": report.dark_frames, "detail_size": list(report.detail_size), "subject": list(report.subject),
+        "loop": report.loop,
+        "flashing": {"most": report.most_flashing, "area": report.thresholds.flashing_area, "limit": report.thresholds.flashes_per_second,
+                     "text": report.flashing_text()},
         "counts": report.counts(), "findings": [f.to_json(src.fps) for f in report.findings],
         "out": str(report.out) if report.out else None, "thresholds": report.thresholds.to_json(),
     }

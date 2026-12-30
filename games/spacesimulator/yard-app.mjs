@@ -5,16 +5,9 @@ import { installTrials } from './yard-trials.mjs';
 import { installExpeditions } from './yard-expeditions.mjs';
 import { installCinema } from './yard-cinema.mjs';
 
-export let yard, deck, fleet, trials;
-try {
-  yard = createWorkbench();
-  deck = installFlight(yard);
-  fleet = installOrbit(yard,deck);
-  trials = installTrials(yard,deck);
-  installExpeditions(trials);
-  installCinema(yard,deck);
-} catch (error) {
-  document.getElementById('loading').textContent =
-    'The assembly bay needs WebGL 2. Enable hardware acceleration and reload the page.';
-  console.error(error);
-}
+export const yard = createWorkbench();
+export const deck = installFlight(yard);
+export const fleet = installOrbit(yard,deck);
+export const trials = installTrials(yard,deck);
+installExpeditions(trials);
+installCinema(yard,deck);

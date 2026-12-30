@@ -219,9 +219,9 @@ def test_the_draft_project_validates(tmp_path: Path, capsys: pytest.CaptureFixtu
     assert "created" in printed and "next: vidgen still" in printed
     config = yaml.safe_load((out / "video.yaml").read_text(encoding="utf-8"))
     assert config["music"]["source"] == "assets/music/form.yaml" and (out / "assets" / "music" / "form.yaml").is_file()
-    assert config["transition"] == "cut" and (out / "extensions" / "web_cut.py").is_file()
+    assert config["transition"] == "cut" and not list((out / "extensions").glob("*.py"))
     scenes = config["scenes"]
-    assert [s["type"] for s in scenes] == ["web_cut"] * 6 and [s["duration"] for s in scenes] == [8, 16, 16, 8, 16, 15]
+    assert [s["type"] for s in scenes] == ["web"] * 6 and all(s["params"]["fade"] is False for s in scenes) and [s["duration"] for s in scenes] == [8, 16, 16, 8, 16, 15]
     drop = scenes[4]["params"]
     assert drop["script"] == "extensions/05_drop.js" and drop["music_data"] == {"tracks": ["kick", "clap", "bell", "pad"]}
     assert drop["data"]["look"] == "swarm" and drop["data"]["start"] == 48 and drop["data"]["script"][4]["at"] == 48
@@ -268,12 +268,7 @@ def test_the_film_scores_plans_against_their_real_cuts(example: str, score: str,
 
 @pytest.mark.slow
 @pytest.mark.render
-def test_a_drafted_page_draws_a_still(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    pytest.importorskip("playwright.sync_api")
-    from vidgen.browser import chromium
-
-    if chromium.missing_dependency() is not None:
-        pytest.skip("Chromium for Playwright is not available")
+def test_a_drafted_page_draws_a_still(needs_chromium: None, tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     short = SCORE.replace("tempo: 120", "tempo: 240")
     out = tmp_path / "draft"
     assert main(["music", "plan", str(_score(tmp_path, short)), "--out", str(out), "--min-scene", "2"]) == 0

@@ -8,11 +8,12 @@ function fly(s,seconds,input={}) {
   for (let i=0;i<Math.round(seconds/STEP);i++) stepClouds(s,input,STEP);
 }
 
-test('the Cirrus collectors can climb in a spore column but lose lift in a cold hollow',()=>{
+test('the Cirrus collectors climb faster in a spore column than in a cold hollow',()=>{
   const hot=Object.assign(cloudFlight(),PLUMES[0],{y:47});
   const cold=Object.assign(cloudFlight(),{x:-120,y:47,z:-55});
   for (const s of [hot,cold]) fly(s,.8,{up:1});
-  assert.ok(hot.vy>0 && cold.vy<0);
+  assert.ok(hot.vy>cold.vy && cold.vy>0);
+  assert.ok(hot.flight.readings.contra.availableKW>cold.flight.readings.contra.availableKW);
   assert.ok(hot.air.temperatureK>cold.air.temperatureK);
   assert.ok(hot.flight.readings.contra.outputKW>cold.flight.readings.contra.outputKW);
   assert.equal(hot.flight.readings.thrustN,0);
@@ -51,13 +52,13 @@ test('jets scatter nearby grazers and consume the loaner tank, quiet flight lets
 test('manual flight overrides pursuit, respects the storm wall and can rejoin the herd',()=>{
   const s=cloudFlight();
   s.follow=true;
-  fly(s,13,{right:-1});
+  fly(s,20,{right:-1});
   assert.equal(s.follow,false);
   assert.ok(s.edge && s.x<0);
   assert.ok(Math.hypot(s.x-BASIN.x,s.z-BASIN.z)<=BASIN.radius+.001);
   assert.equal(s.observed.adult,0);
   s.follow=true;
-  fly(s,28);
+  fly(s,38);
   assert.ok(grazerRange(s).range<32);
 });
 

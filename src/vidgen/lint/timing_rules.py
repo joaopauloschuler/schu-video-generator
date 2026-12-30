@@ -282,10 +282,11 @@ def talked_over(ctx: SceneContext, settings: TalkedOverRule) -> Iterator[Issue]:
         if not hidden:
             continue
         said = " ".join(w.text for w in hidden)
+        sooner = hidden[0].start - follower
+        fix = f"start it {sooner:.2f} s later" if beat.get("from_start") else f"shorten the overlap (below {max(beat['overlap'] - sooner, 0.0):.2f} s here)"
         yield Issue(
             f"beat {beat['id']} starts {beat['overlap']:g} s before the line of {before['id']} ends and speaks over "
-            f"its last word{'s' if len(hidden) > 1 else ''} \"{said}\": shorten the overlap (below "
-            f"{max(beat['overlap'] - (hidden[0].start - follower), 0.0):.2f} s here) or use interrupt: true to cut the line",
+            f"its last word{'s' if len(hidden) > 1 else ''} \"{said}\": {fix} or use interrupt: true to cut the line",
             None,
             value=len(hidden),
             limit=0,
@@ -309,11 +310,12 @@ def _cut_words(ctx: SceneContext, before: dict[str, Any], beat: dict[str, Any]) 
     if not hidden:
         return
     said = " ".join(w.text for w in hidden)
-    lead = float(beat["overlap"])
+    lead, sooner = float(beat["overlap"]), hidden[0].start - cut
+    fix = f"start it {sooner:.2f} s later" if beat.get("from_start") else f"start it later (overlap below {max(lead - sooner, 0.0):.2f} s here)"
     yield Issue(
         f"beat {beat['id']} interrupts the line of {before['id']} {lead:g} s before its speech ends and cuts "
         f"its last word{'s' if len(hidden) > 1 else ''} \"{said}\" before {'they start' if len(hidden) > 1 else 'it starts'}: "
-        f"start it later (overlap below {max(lead - (hidden[0].start - cut), 0.0):.2f} s here) so at most the end of the last word is cut",
+        f"{fix} so at most the end of the last word is cut",
         None,
         value=len(hidden),
         limit=0,

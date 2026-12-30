@@ -7,9 +7,11 @@ scene's length is *planned* from what fixes it:
 
 - a narrated beat lasts ``d + narration.pad`` rounded to whole frames, ``d`` being its MP3's
   length (decoded, as the scene measures it) or, without audio, the word-count estimate; one
-  the next beat overlaps or interrupts lasts until that beat starts (:mod:`vidgen.overlap`);
+  the next beat overlaps or interrupts lasts until that beat starts, and a beat with a ``start:``
+  starts there (:mod:`vidgen.overlap`);
 - a narrated scene lasts its beats plus its type's ``outro`` (the fade-out of ``finish()``,
-  Manim plays ``ceil(outro * fps)`` frames);
+  Manim plays ``ceil(outro * fps)`` frames), or its ``duration`` when it has one: the last beat
+  waits until the fade-out;
 - a silent scene lasts its ``duration``;
 - transitions (:mod:`vidgen.transitions`): a scene is held longer when the
   transition out of it needs more silent frames than its end has (``hold``), and a crossfade
@@ -37,7 +39,7 @@ from typing import Any
 from vidgen.chapters import chapter_marks
 from vidgen.config import SceneConfig
 from vidgen.errors import VidgenError
-from vidgen.overlap import beat_lines, beat_windows
+from vidgen.overlap import scene_windows, seconds_before_fade
 from vidgen.project import Project
 from vidgen.text_units import estimated_words
 from vidgen.transitions import effective, has_transitions, requested_frames, silent_tail
@@ -148,7 +150,7 @@ def _decoded_length(path: str, size: int, mtime: int) -> float:
 
 def beat_seconds(project: Project, beat_id: str, text: str) -> float:
     """``d`` of a beat: its MP3's decoded length, else the word-count estimate."""
-    path = project.audio_dir / f"{beat_id}.mp3"
+    path = project.narration_mp3(beat_id)
     try:
         st = path.stat()
     except OSError:
@@ -185,7 +187,7 @@ class VideoPlan:
         self._specs = list(project.config.scenes)
         self._index = {spec.id: i for i, spec in enumerate(self._specs)}
         self._beats: dict[int, tuple[BeatSlot, ...]] = {}
-        self._narrated: dict[int, int] = {}  # frames of a scene's beats (with their pads)
+        self._narrated: dict[int, int] = {}  # frames of a scene's beats (with their pads and the time before them)
         self._own: dict[int, int] = {}  # frames of a scene without a transition's hold
         self._transitions: dict[int, TransitionSlot] = {}
         self._starts: list[int] = [0]  # start frames of scenes 0..k, extended on demand
@@ -198,12 +200,11 @@ class VideoPlan:
 
     def _scene_beats(self, i: int) -> tuple[BeatSlot, ...]:
         if i not in self._beats:
-            pad = self.project.config.narration.pad
-            frames = 0
+            spec = self._specs[i]
+            timed = scene_windows(self.project, spec, lambda b: beat_seconds(self.project, b.id, b.text), self.fps)
+            frames = self._frames(timed.lead)
             slots = []
-            beats = self._specs[i].beats
-            lines = beat_lines(self.project, beats, lambda b: beat_seconds(self.project, b.id, b.text))
-            for beat, window in zip(beats, beat_windows(lines, pad, self.fps)):
+            for beat, window in zip(spec.beats, timed.windows):
                 start = frames / self.fps
                 slots.append(BeatSlot(beat.id, start, start + window.heard, beat.text))
                 frames += self._frames(window.window)
@@ -218,9 +219,7 @@ class VideoPlan:
             outro = scene_outro(spec)
             outro_frames = math.ceil(outro * self.fps - 1e-9) if outro > 0 else 0
             if spec.silent:
-                duration = spec.duration or 0.0
-                # as NarratedScene.timeline / hold round them (whole frames of each part)
-                frames = max(self._frames(duration), self._frames(max(duration - outro, 1 / self.fps)) + outro_frames)
+                frames = self._frames(seconds_before_fade(spec.duration or 0.0, outro, self.fps)) + outro_frames
             else:
                 self._scene_beats(i)
                 frames = self._narrated[i] + outro_frames

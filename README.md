@@ -3,7 +3,7 @@
 **A video and presentation generator built for AI agents.** See the [scene gallery](docs/gallery/README.md).
 
 **Its own music and sound synthesizer: 17 original music beds, music composed for your video,
-41 sound effects, and a music studio where people and AI agents write their own music — all
+44 sound effects, and a music studio where people and AI agents write their own music — all
 generated from code, free to use.** [Listen](docs/music/README.md) ·
 [Studio](docs/CONFIG.md#music-studio-vidgen-studio)
 
@@ -63,15 +63,15 @@ Videos made with schu-video-generator are listed in the gallery's [Videos on You
 - **17 synthesised music beds**: seamless loops from a calm pad to uplifting trance, mixed at
   −28 LUFS, the same music every time; `music: momentum` is all it takes. Three of them,
   `tidewater`, `skyline` and `time_of_flight`, are written in schu-video-generator's own score format.
-- **Music composed for your video** in 8 moods, played with real instruments (the GeneralUser GS
-  SoundFont). It follows the video: a mood per scene, scene changes on bar
+- **Music composed for your video** in 8 moods, played by the built-in synthesizer's
+  instruments. It follows the video: a mood per scene, scene changes on bar
   lines, swells on reveals, a closing cadence.
 - **Mixed like a finished video**: music cues per range of scenes, ducked under the narration only,
   the whole mix normalised to −16 LUFS with a true-peak limiter.
-- **41 synthesised sound effects and cartoon foley**: whooshes, pops, typing, risers and stings;
+- **44 synthesised sound effects and cartoon foley**: whooshes, pops, typing, risers and stings;
   footsteps by surface, doors that knock, unlock and creak, coins and stars picked up, vehicles,
-  thunder, an alarm, crackling energy, a hum, a crystal drone, a slam; and ambience beds (rain,
-  fire, birdsong, city, room tone, crickets, hum, alarm) under cartoon scenes.
+  thunder, an alarm, crackling energy, a hum, a crystal drone, a slam, slide whistles and a referee's whistle;
+  and ambience beds (rain, fire, birdsong, city, room tone, crickets, hum, alarm, crowd) under any scene.
 - **For agents, who cannot listen**: `vidgen list-music` and `vidgen list-sfx` describe every sound
   in words (instruments, key, tempo, chords, mood), `--render-dir` writes them out for a person,
   `vidgen music preview` composes a mood to WAV and MIDI; over MCP: `list_music`, `list_sfx`,
@@ -81,10 +81,10 @@ Videos made with schu-video-generator are listed in the gallery's [Videos on You
   a bed's template (`vidgen music template momentum`), check it in words and a spectrogram
   (`vidgen music check`); over MCP: `music_template`, `music_patches`, `music_render`,
   `music_check` ([reference](docs/CONFIG.md#project-pieces-score-files-in-a-video)).
-- **An orchestra for score files**: brass (`trumpet`, `horn`, `low_brass`), a drawbar `organ`,
+- **An orchestra for score files**: brass (`trumpet`, `horn`, `low_brass`), woodwinds (`clarinet`, `oboe`, `bassoon`, `alto_sax`, `flute`, `piccolo`, `recorder`, `pan_flute`, `ocarina`, `whistle`), an `accordion`, a `reed_organ`, a drawbar `organ`,
   bowed strings (`violins`, `violas`, `cellos`, `double_basses`: sustained, spiccato, tremolo,
-  pizzicato), orchestral percussion (`timpani`, `toms`, `taiko`, `bass_drum`, `frame_drum`,
-  `snare_drum`, `cymbal`, `tam_tam`) and a `choir` on vowels and syllables (`la`, `na`, `mm-ah`...)
+  pizzicato), ready-made names for them (`tuba`, `strings`, `solo_cello`, `upright_bass`...), orchestral percussion (`timpani`, `toms`, `taiko`, `bass_drum`, `frame_drum`,
+  `snare_drum`, `cymbal`, `tam_tam`), a drum kit played by the names of its hits (`kit`, `jazz_kit`, `brush_kit`), pianos (`grand_piano`, `electric_piano`), guitars, harp, harpsichord and plucked strings (`nylon_guitar`, `steel_guitar`, `clean_guitar`, `harp`, `harpsichord`, `pizzicato_strings`), struck bars (`marimba`, `vibraphone`, `xylophone`, `glockenspiel`, `celesta`, `kalimba`, `steel_drums`) and a `choir` on vowels and syllables (`la`, `na`, `mm-ah`...)
   with a soloist and a whisper, beside the synth drums, basses, plucks, leads and pads; all synthesised, no samples ([every instrument in one
   table](docs/COOKBOOK-MUSIC.md#13-every-instrument-at-a-glance)).
 - **Expressive notes**: dynamics (`[pp]` to `[fff]`), hairpins inside a held note or over a phrase,
@@ -222,7 +222,7 @@ ffmpeg.) **Manim**: 0.19 or newer (tested with 0.19, 0.21 and 0.22).
    vidgen --version
    ```
    This installs every Python package schu-video-generator uses: Manim, pydantic, PyYAML, PyAV, Kokoro
-   with PyTorch (Python 3.10–3.12), Playwright, symusic, faster-whisper, fpdf2 and the MCP SDK
+   with PyTorch (Python 3.10–3.12), Playwright, faster-whisper, fpdf2 and the MCP SDK
    (pre-built wheels).
 4. **ElevenLabs API key** (only for `vidgen tts`): `setx ELEVENLABS_API_KEY your_key`, then open
    a new terminal. schu-video-generator reads the key only from this variable and never writes it anywhere.
@@ -242,16 +242,10 @@ ffmpeg.) **Manim**: 0.19 or newer (tested with 0.19, 0.21 and 0.22).
    (`kokoro-v1_0.pth`, 327 MB, plus ~0.5 MB per voice) into `%USERPROFILE%\.cache\huggingface\hub`
    (set `HF_HOME` to move it). If `vidgen tts` says espeak-ng cannot be loaded, reinstall
    schu-video-generator. Japanese voices are not available.
-8. Optional, for composed music played with real instruments: the GeneralUser GS 2.0.3 SoundFont
-   (32.3 MB, free for commercial use) is downloaded on first use into
-   `%LOCALAPPDATA%\vidgen\soundfonts`; `vidgen soundfont fetch` downloads it now, and
-   `soundfont: PATH` in `video.yaml` uses your own `.sf2` / `.sf3` instead.
-   Suggested credit (not required): "Music rendered with the GeneralUser GS SoundFont
-   by S. Christian Collins (https://www.schristiancollins.com/generaluser)."
-9. Optional, only for `3d` and `web` scenes: the headless Chromium browser,
+8. Optional, only for `3d` and `web` scenes: the headless Chromium browser,
    `py -m playwright install chromium` (~150 MB, once).
-10. Optional, for `vidgen readback` with local speech to text: the first run downloads the Whisper
-    model from the Hugging Face Hub (~500 MB for `small`).
+9. Optional, for `vidgen readback` with local speech to text: the first run downloads the Whisper
+   model from the Hugging Face Hub (~500 MB for `small`).
 
 If PowerShell refuses to run `Activate.ps1`, run
 `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` once. To check a new release on Windows
@@ -287,17 +281,13 @@ export OPENROUTER_API_KEY=your_key            # imagegen.provider: openrouter an
 # 6. Optional: free local narration with Kokoro (voice.provider: kokoro); Python 3.10-3.12 only
 sudo apt install espeak-ng                    # only if vidgen tts says espeak-ng cannot be loaded
 
-# 7. Optional: composed music; the GeneralUser GS SoundFont (32.3 MB) goes to ~/.cache/vidgen
-vidgen soundfont fetch                        # or let the first composed render download it
-
-# 8. Optional: 3d and web scenes (headless Chromium through Playwright)
+# 7. Optional: 3d and web scenes (headless Chromium through Playwright)
 python -m playwright install chromium         # add --with-deps if Chromium's system libraries are missing
 ```
 
 Other distributions need the same pieces: Python 3.10–3.13 with venv, ffmpeg, and the Cairo and Pango development packages (Fedora:
 `sudo dnf install python3-devel ffmpeg-free cairo-devel pango-devel pkgconf-pkg-config gcc`). Each new
 terminal needs `source .venv/bin/activate` again before running `vidgen`.
-(macOS keeps the SoundFont in `~/Library/Caches/vidgen`).
 
 **Kokoro on Linux.** The `kokoro` package declares Python 3.10–3.12 (on 3.13 it is left out: use
 `python3.12 -m venv .venv`). PyPI's Linux PyTorch brings the CUDA libraries along, so the plain
@@ -329,6 +319,7 @@ vidgen imagegen --dry-run       # pictures of generate: params still to make, th
 vidgen render                   # final render -> output/my_video.mp4 + .srt (+ my_video_chapters.txt with chapters)
 vidgen thumbnail                # output/my_video_thumbnail.png (also written by render with a thumbnail: section)
 vidgen export gif --scene intro # exports/my_video_intro.gif
+vidgen timings -o film.json     # where every scene, beat and spoken word is, in seconds of the film, for your own scripts
 vidgen at 1:23                  # what the film shows then: scene, beat, YAML lines, word, picture (exports/at/)
 vidgen slides --final --audio   # exports/my_video_slides.html: the video as a narrated slide deck
 vidgen slides --final --format pdf --notes   # exports/my_video_notes.pdf: slides with the narration
@@ -343,7 +334,7 @@ narration.
 
 | command | |
 |---|---|
-| `vidgen init DIR [--example minimal] [--json]` | create a new project (DIR must not exist or be empty) |
+| `vidgen init DIR [--example minimal\|web-short] [--json]` | create a new project (DIR must not exist or be empty); `web-short`: a vertical film drawn by one `web` page, with two voices and a sound script |
 | `vidgen mcp [--root DIR]` | the MCP server (stdio) giving an AI agent's client these commands as tools, inside DIR only (also `vidgen-mcp`) |
 | `vidgen plan INPUT [--output DIR\|FILE] [--title TEXT] [--format 16:9\|9:16] [--preset NAME] [--language TAG] [--force] [--json]` | a draft project from a Markdown outline, a plain-text script or a PowerPoint deck (`.pptx`, its speaker notes as narration), deterministic, no AI: scenes chosen from its headings and cues, narration cut into beats, on-screen texts compressed, a `# plan:` reason and `# TODO:`s per scene; prints scenes, estimated length and TODO count, and validates the draft |
 | `vidgen guide [TOPIC] [--list] [--json]` | the author guide for AI agents: the short entry page ([AGENTS.md](AGENTS.md)), one topic (`workflow`, `pacing`, `social`, `scenes`, `design`, `actions`, `overlays`, `audio`, `examples`, `outputs`, `troubleshooting`, ...) or the list |
@@ -354,15 +345,15 @@ narration.
 | `vidgen list-sfx [PROJECT] [--render-dir DIR] [--json]` | sound effects (built-in and the project's `assets/sfx`) with a description of each sound, length, loudness; `--render-dir` writes them as WAV files |
 | `vidgen list-pronunciation [PROJECT] [--json]` | schu-video-generator's built-in pronunciation entries per TTS engine and language (Kokoro American English: `epoch`, `README`, `JSON`, ...); in a project, the lists its voices use, what the project replaces or removes and the beats each entry changes |
 | `vidgen list-music [PROJECT] [--render-dir DIR] [--json]` | background music beds (built-in, described in words: instruments, key, tempo, chords, mood), the project's pieces (score files in `assets/music`: key, tempo, length, title, description) and its `assets/music` audio files; `--render-dir` writes one loop of each bed as WAV; then the moods and instrument names of composed music (`music: {compose: ...}`) |
-| `vidgen music preview [PROJECT] [--mood M] [--seed S] [--bars N] [--key K] [--tempo T] [--out DIR] [--json]` | composes the project's `compose:` music (or a mood) and writes it as WAV and `.mid` to listen to |
+| `vidgen music preview [PROJECT] [--mood M] [--seed S] [--bars N] [--key K] [--tempo T] [--out DIR] [--score FILE.yaml] [--force] [--json]` | composes the project's `compose:` music (or a mood) and writes it as WAV and `.mid` to listen to, with `--score` also as a score file to make your own |
 | `vidgen music render SCORE.yaml [--out FILE.wav\|FILE.mp3] [--force] [--json]` | plays a score file (music written in YAML: key, tempo, sections, chords, tracks of step patterns, effects such as filter sweeps, ducking, gates, echo and reverb) with schu-video-generator's own instruments and writes a WAV or MP3; also takes a project piece's or a built-in bed's name; an existing file that is not its own unchanged WAV is replaced only with `--force` ([CONFIG](docs/CONFIG.md#score-files-vidgen-music-render)) |
-| `vidgen music patches [--json]` | describes every score-file instrument, setting and effect in words ([CONFIG](docs/CONFIG.md#score-files-vidgen-music-render)) |
+| `vidgen music patches [NAME] [--json]` | describes every score-file instrument and effect in a line, or one with its settings ([CONFIG](docs/CONFIG.md#score-files-vidgen-music-render)) |
 | `vidgen music check SCORE.yaml\|AUDIO\|NAME [--narration FILE] [--compare OTHER] [--out DIR] [--json]` | says how a piece will sit under narration — loudness and steadiness, peaks, tempo, loop seam, voice range, bass, highs, key (also chord by chord), whether the lift lifts — with advice naming the score keys to change, a spectrogram PNG and a demo MP3 under a narration sample; `--compare` puts two versions side by side ([CONFIG](docs/CONFIG.md#checking-a-piece-vidgen-music-check)) |
-| `vidgen music plan SCORE.yaml\|NAME [--out DIR] [--force] [--max-scene S] [--min-scene S] [--style web\|space\|space-air] [--seed N] [--json]` | proposes a music video's scenes from a score file without playing it: a role per section (intro, verse, build, drop, climax, breakdown, outro), cuts on bar lines (long sections split on a phrase line where the material changes), drops, breaths and silent bars, a colour per scene and the tracks each scene follows (drums pulse the light, melodies leave glints, pads set the glow); `--out` writes and validates a draft project of `web_cut` scenes with a starter page each, or with `--style space` of `space` scenes written in YAML alone (a world by the scene's colour, a camera move by its role, sunrise on a section start), with `--style space-air` scenes in the air and beside giant ships ([CONFIG](docs/CONFIG.md#a-music-video-from-a-score-vidgen-music-plan)) |
+| `vidgen music plan SCORE.yaml\|NAME [--out DIR] [--force] [--max-scene S] [--min-scene S] [--style web\|space\|space-air] [--seed N] [--json]` | proposes a music video's scenes from a score file without playing it: a role per section (intro, verse, build, drop, climax, breakdown, outro), cuts on bar lines (long sections split on a phrase line where the material changes), drops, breaths and silent bars, a colour per scene and the tracks each scene follows (drums pulse the light, melodies leave glints, pads set the glow); `--out` writes and validates a draft project of `web` scenes with a starter page each, or with `--style space` of `space` scenes written in YAML alone (a world by the scene's colour, a camera move by its role, sunrise on a section start), with `--style space-air` scenes in the air and beside giant ships ([CONFIG](docs/CONFIG.md#a-music-video-from-a-score-vidgen-music-plan)) |
 | `vidgen music template [BED] [--out FILE.yaml] [--force] [--json]` | lists the built-in beds' score-file templates, or writes one: a close, commented re-creation of the bed to start a piece from ([CONFIG](docs/CONFIG.md#templates-of-the-built-in-beds-vidgen-music-template)) |
 | `vidgen studio [PROJECT] [--port N] [--no-browser] [--clean]` | a local music workstation in the browser (127.0.0.1 only): edit a built-in bed as a score, listen, check, A/B versions, variations, listening notes answered by an agent over MCP, export or save to `assets/music/`; `--clean` removes old renders ([CONFIG](docs/CONFIG.md#music-studio-vidgen-studio)) |
-| `vidgen music page [--out DIR] [--no-composed] [--json]` | writes the Listen page (default `docs/music`, [this repository's](docs/music/README.md)): a 15 s MP3 and a spectrogram of every bed, clips of all the sound effects and ambience beds, and two composed moods when symusic and the SoundFont are there |
-| `vidgen soundfont fetch\|info [PROJECT] [--force]` | the SoundFont composed music is played with: `fetch` downloads GeneralUser GS 2.0.3 into vidgen's cache (SHA-256 checked; `--force` again), `info` shows its path, size, hash, licence and the suggested credit (or the project's `soundfont:` file) |
+| `vidgen music page [--out DIR] [--no-composed] [--json]` | writes the Listen page (default `docs/music`, [this repository's](docs/music/README.md)): a 15 s MP3 and a spectrogram of every bed, clips of all the sound effects and ambience beds, and two composed moods |
+| `vidgen font fetch FAMILY [PROJECT] [--weight N ...] [--italic] [--force] [--json]` | puts a font of Google Fonts and its licence in the project's `fonts/` folder, for the whole video and its web pages: the regular and bold files, or the weights asked for ([CONFIG](docs/CONFIG.md#fonts)) |
 | `vidgen cache [info\|clear]` | vidgen's cache folder: `info` (the default) shows the baked maps of web pages (worlds' surfaces, skies, the ground's height maps; kept so a later page opens faster with the same pixels), their size and limit (`VIDGEN_BAKED_CACHE_MB`, `0` off) and the other folders in it; `clear` removes the baked maps and the ground heights kept for flights |
 | `vidgen schema [PROJECT] [--scene TYPE \| --all] [--json]` | JSON Schema of `video.yaml` (params checked per scene type, the project's extension types included), for editors and AI agents |
 | `vidgen tts [PROJECT] [--dry-run] [--force] [--beat ID ...] [--voice NAME ...] [--variant NAME \| --all-languages] [--json]` | generate missing/stale narration into `audio/` (ElevenLabs, `ELEVENLABS_API_KEY`; or OpenRouter with `voice.provider: openrouter`, `OPENROUTER_API_KEY`); `--dry-run` needs no key (shows each beat's voice and characters per voice; OpenRouter: provider, model, voice and an estimated cost with its basis); `--force` keeps a copy of each take it replaces in `audio/.rejected/` |
@@ -377,13 +368,14 @@ narration.
 | `vidgen storyboard [PROJECT] [--scene ID ...] [--per-beat N] [--variant NAME ... \| --all-variants] [--preview \| --final] [--width PX] [--changes] [--jobs N\|auto] [--force] [--json]` | contact sheets (PNG) of the video's stills with labels and narration, to review a video without watching it; `--changes`: only before/after pairs of the stills that differ from the last storyboard |
 | `vidgen animatic [PROJECT] [--variant NAME] [--no-audio] [--captions \| --no-captions] [--jobs N\|auto] [--output-dir DIR] [--json]` | `<output>_animatic.mp4`: the storyboard's stills held in time with the narration, with the video's audio and the subtitles drawn on; joined by ffmpeg in seconds when the stills are current (see [docs/CONFIG.md](docs/CONFIG.md#animatic-vidgen-animatic)) |
 | `vidgen lint [PROJECT] [--scene ID ...] [--rule NAME ...] [--variant NAME ... \| --all-variants \| --all-languages] [--preview \| --final] [--fail-on SEVERITY] [--jobs N\|auto] [--force] [--readback] [--json]` | check the layout at the end of every beat (text off the frame or in the margins, overlapping or covered text, a callout label touching other text, text too small, low contrast, too many words) and the timing (narration too fast/slow, dead air, animations overrunning their narration or squeezed into a short beat), and the narration heard differently from its text (`readback`, after `vidgen readback`; `--readback`: also transcribe and flag unclear words); exit code 1 on errors |
-| `vidgen still [PROJECT] --scene ID (--at SECONDS \| --frame N \| --count N)... [--size final\|preview\|draft\|WxH] [--variant NAME] [--out FILE\|DIR] [--sheet FILE [--columns N]] [--exact] [--transparent] [--json]` | single frames (PNG) of a `web` scene's page at exact times without rendering the scene: the picture the render draws for that frame; several in one browser, a contact sheet on request (`exports/stills/`) |
-| `vidgen motion check [FILE\|PROJECT] [--source auto\|video\|scenes] [--variant NAME] [--preview \| --draft] [--out DIR] [--no-strips] [--threshold NAME=VALUE ...] [--subject SCENE ...] [--fail-on SEVERITY] [--json]` | watches a rendered video (a file, a project's render, or its scene clips) at 160 px wide without rendering anything: black or blank frames inside a scene, one- and two-frame flashes and drop-outs, flicker, popping regions, strobing, flashing that can trigger seizures (more than three flashes in a second over a quarter of the frame: an error, so exit code 1; no finding does not mean the video is safe), frozen stretches and brightness jumps at cuts, with time, frame, scene and severity (pulses on the score's hits and notes are info) and a contact strip PNG per finding; dark (space) frames also at 640 px: star fields are not blank, over-exposed discs, shimmering stars, banding, empty frames, a subject lost in the dark ([CONFIG](docs/CONFIG.md#motion-check-vidgen-motion-check)) |
+| `vidgen still [PROJECT] --scene ID (--at SECONDS \| --frame N \| --count N)... [--size final\|preview\|draft\|WxH] [--variant NAME] [--out FILE\|DIR] [--sheet FILE [--columns N]] [--exact] [--transparent] [--data KEY=VALUE]... [--json]` | single frames (PNG) of a `web` scene's page at exact times without rendering the scene: the picture the render draws for that frame; several in one browser, a contact sheet on request (`exports/stills/`) |
+| `vidgen motion check [FILE\|PROJECT] [--source auto\|video\|scenes] [--variant NAME] [--preview \| --draft] [--out DIR] [--no-strips] [--threshold NAME=VALUE ...] [--subject SCENE ...] [--loop] [--fail-on SEVERITY] [--json]` | watches a rendered video (a file, a project's render, or its scene clips) at 160 px wide without rendering anything: black or blank frames inside a scene, one- and two-frame flashes and drop-outs, flicker, popping regions, strobing, flashing that can trigger seizures (more than three flashes in a second over a quarter of the frame: an error, so exit code 1; no finding does not mean the video is safe), frozen stretches and brightness jumps at cuts, with time, frame, scene and severity (pulses on the score's hits and notes are info) and a contact strip PNG per finding, and the most flashes in any second; `--loop` also checks the end of a video that repeats against its start; dark (space) frames also at 640 px: star fields are not blank, over-exposed discs, shimmering stars, banding, empty frames, a subject lost in the dark ([CONFIG](docs/CONFIG.md#motion-check-vidgen-motion-check)) |
 | `vidgen parts [NAME ...] [--kind KIND] [--list] [--out FILE] [--size WxH] [--columns N] [--time-limit S] [--json]` | a labelled contact sheet (PNG) of the ready-made three.js parts for `web` scenes, each tile with its name and the one line that uses it, drawn in one browser; `--list` names them without drawing ([CONFIG](docs/CONFIG.md#ready-made-parts-vidgen-parts)) |
 | `vidgen space-page [PROJECT] --scene ID [--out FILE] [--force] [--json]` | writes the page a `space` scene draws as a `web` scene's script (`extensions/<id>.js`) and prints the `web` scene that replaces it: the same picture, to go on in code ([CONFIG](docs/CONFIG.md#space)) |
 | `vidgen thumbnail [PROJECT] [--variant NAME ... \| --all-variants] [--preview] [--scene ID [--beat ID\|N] [--at S] [--no-overlays]] [--jpeg] [--jobs N\|auto] [--output-dir DIR] [--json]` | write `<output>_thumbnail.png` from the `thumbnail:` config (a designed card, or a scene's frame) or the frame `--scene` names, a 320 px copy to look at, and legibility checks |
 | `vidgen publish [PROJECT] [--variant NAME] [--output-dir DIR] [--json]` | write the final video's upload texts for YouTube (title, description with links, chapters, credits and references, tags) to `<output>_publish.txt` and check what is still missing; uploads nothing ([CONFIG](docs/CONFIG.md#upload-texts-publish-vidgen-publish)) |
 | `vidgen export gif\|clip [PROJECT] [--scene ID] [--from TIME] [--to TIME] [--variant NAME] [--preview] [--width PX] [--fps F] [--max-mb MB] [--with-audio] [--output FILE] [--output-dir DIR] [--json]` | a scene or part of the rendered video as a palette GIF (`--max-mb`: lower frame rate / width until it fits) or an MP4 clip, in `exports/` |
+| `vidgen timings [PROJECT] [--variant NAME] [--preview] [--output FILE] [--json]` | where every scene, beat, line and spoken word of the film is, in seconds, before a render: a table, or a JSON file for scripts that time pictures and sounds by the voice ([CONFIG](docs/CONFIG.md#the-films-times-vidgen-timings)) |
 | `vidgen at [PROJECT] TIME [TIME ...] [--around SECONDS [--count N]] [--preview] [--variant NAME] [--output-dir DIR] [--json]` | what the rendered film shows at a time (`83.5`, `1:23.5`): the scene, the beat, the lines of the YAML they are written on, the word being said and the picture in `exports/at/`; `--around` adds a sheet of the frames before and after ([CONFIG](docs/CONFIG.md#a-moment-of-the-film-vidgen-at)) |
 | `vidgen gallery [PROJECT] [--output DIR] [--types T,T] [--formats 16:9,9:16] [--theme PRESET] [--clips \| --no-clips] [--jobs N\|auto] [--force] [--json]` | render every scene type's sample (from the author guide; a project's own types from its `video.yaml`) at 16:9 and 9:16 into a Markdown gallery: an index, a page per type (stills, GIF, YAML, params, targets); the types drawn in a web page (`web`, `3d`, `space`) and the showcases using them go to its `web/` folder, a gallery with its own index; default `docs/gallery` ([this repository's](docs/gallery/README.md), [its web scenes](docs/gallery/web/README.md)) |
 | `vidgen character NAME [PROJECT] [--variant NAME] [--png [FILE]] [--facing right\|left]` | print a character of `characters:` (its `look:` and colours); `--png` writes one still of it (default `exports/character_<name>.png`; never over a file the project uses) |
@@ -662,7 +654,7 @@ my_video/
   air by `vidgen/space-air` over `vidgen/space-sea`, `space-land` and `space-clouds` (a table of
   what is real and what is approximated in its README), Saturn's rings traced from their measured
   radii and depths; a looping D-major score at 90 BPM for vidgen's men's choir, low strings and
-  horns, seven `web_cut` scenes of one page cut on the bar lines, and a script that measures the
+  horns, seven `web` scenes of one page cut on the bar lines, and a script that measures the
   loop's seam in picture and sound (the final render takes about 1 h on 2 cores).
 - [examples/sunrise-on-every-world-long](examples/sunrise-on-every-world-long/README.md) — "Sunrise
   on Every World", the 3-minute landscape (16:9) film grown from that loop, source only: a whole
@@ -670,7 +662,7 @@ my_video/
   Earth, each sky from that world's own air (the science tables in its README, Jupiter's cloud
   tops added), match cuts that keep the Sun in the same place on screen across worlds, a 68-bar
   D-major score at 90 BPM for vidgen's men's choir, low strings, horns and percussion, seven
-  `web_cut` scenes of one page, and a Node script that measures the Sun's place at every cut.
+  `web` scenes of one page, and a Node script that measures the Sun's place at every cut.
 - [examples/climbing-from-saturn](examples/climbing-from-saturn/README.md) — "Climbing from
   Saturn", a 3:00 landscape (16:9) music film, source only: one continuous flight from between
   Saturn's cloud decks, with lightning below, up through the ammonia cloud into a blue hydrogen
@@ -678,7 +670,7 @@ my_video/
   ring's ice, where Saturn rises over its rings; heights and pressures from a derived profile,
   the rings traced from their measured radii and depths (a table of claims, values and sources
   in its README); a 54-bar score at 72 BPM for vidgen's men's choir, low strings, horns and
-  percussion, eight `web_cut` scenes of one page, and a Node script that prints the route.
+  percussion, eight `web` scenes of one page, and a Node script that prints the route.
 - [examples/outbound](examples/outbound/README.md) — "Outbound", a 58 s space film, source only,
   written with the `space` scene type and no JavaScript: a sunrise over an Earth-like world landing
   on a bar line, a ship whose departure burn and fly-by of a ringed giant come from the orbit
@@ -761,8 +753,7 @@ my_video/
   domain), sound effects and music beds may be used in your videos, including commercially. No
   attribution is required in a video (the OFL and ISC notices apply to redistributing the files
   themselves; Natural Earth asks for none, though "Made with Natural Earth" is appreciated).
-  So may composed music played with the default GeneralUser GS SoundFont (no attribution
-  required; suggested credit in step 12 of the Windows install). Details:
+  So may composed music. Details:
   [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
 ## Working on schu-video-generator
@@ -1131,7 +1122,7 @@ remaining rendering tests. No test needs network or keys.
   measured loudness and `vidgen list-music` describes the beds in words ([reference](docs/CONFIG.md#background-music-music)).
   `music: {compose: {mood: calm}}` composes original music in one of eight
   moods (calm, focused, curious, upbeat for explainers; playful, sleepy, tense, triumphant for
-  cartoons), played with real instruments ([reference](docs/CONFIG.md#composed-music-compose)):
+  cartoons), played by the built-in synthesizer's instruments ([reference](docs/CONFIG.md#composed-music-compose)):
   composed for the video's timings, every scene change on a bar line, a mood per scene
   (`music: {mood: tense}`), swells on reveals, a pause before a punchline and a closing cadence
   ([follows the video](docs/CONFIG.md#music-that-follows-the-video)).
@@ -1173,7 +1164,8 @@ remaining rendering tests. No test needs network or keys.
 - `ffmpeg X.Y is too old` (after an ffmpeg error) — install ffmpeg 4.4 or newer (`ffmpeg
   -version` shows which one is first on PATH).
 - Text in a fallback font — a font named in the theme (other than the bundled Inter, Source
-  Serif 4 and JetBrains Mono NL) is not installed (for all users, on Windows).
+  Serif 4 and JetBrains Mono NL) is not installed (for all users, on Windows): `vidgen font fetch
+  "NAME"` puts a font of Google Fonts in the project.
 - `cannot write ...mp4 ... is it open in another program` — close the video player showing the
   previous render; the new video was kept as `<name>.partial.mp4`.
 - Windows paths longer than 260 characters can fail inside Manim: keep projects in a short

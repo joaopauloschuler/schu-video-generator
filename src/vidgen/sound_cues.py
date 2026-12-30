@@ -53,6 +53,8 @@ SOUND_TEXTS: dict[str, str | None] = {
     "crackle": "electricity crackles",
     "drone": "eerie drone",
     "slam": "metal door slams",
+    **dict.fromkeys(("slide_whistle", "slide_whistle_down"), "slide whistle"),
+    "referee_whistle": "referee's whistle blows",
     # voice sounds (gasp, sigh and beep are sounds too)
     "gasp": "gasps",
     "hmm": "hmm",
@@ -70,6 +72,7 @@ SOUND_TEXTS: dict[str, str | None] = {
     "crickets": "crickets chirp",
     "hum": "electronic hum",
     "alarm": "alarm blares",
+    "crowd": "crowd murmurs",
     # music beds
     MUSIC: "music",
     "calm": "calm music",

@@ -4,7 +4,8 @@ import { Box3, Group, PerspectiveCamera, Quaternion, Vector3 } from '../../src/v
 import { edit, PITCH, starter } from './yard-blueprint.mjs';
 import { createFlight, stage, startEVA } from './yard-flight.mjs';
 import { bounds } from './yard-spatial.mjs';
-import { flightCamera } from './yard-camera.mjs';
+import { flightCamera, flightViews, groundInRange } from './yard-camera.mjs';
+import { PAD } from './yard-launch.mjs';
 import { separatedStages } from './yard-separation.mjs';
 
 const phone = {width:390, height:844, top:134, bottom:260, left:8, right:8};
@@ -40,6 +41,88 @@ test('rolling chase, orbit and cinematic cameras keep every starter clear of the
       }
     }
   }
+});
+
+test('the pad chase camera frames an upright ship above the platform', () => {
+  const camera = new PerspectiveCamera(44,1,.08,44000), aim = flightCamera(camera);
+  for (const key of ['tug','explorer']) {
+    const f = createFlight(starter(key),{site:'pad'});
+    for (const layout of [phone,desktop]) {
+      aim(f,'chase',layout.width,layout.height,layout);
+      checkShip(camera,layout,f,new Vector3());
+      assert.ok(camera.position.y>0);
+    }
+  }
+});
+
+test('look and zoom change every 3D view while the ship and flight clock stay still', () => {
+  const camera = new PerspectiveCamera(44,1,.08,44000), aim = flightCamera(camera);
+  const f = createFlight(starter(),{site:'pad'}), saved = JSON.stringify(f);
+  for (const name of flightViews(f)) {
+    if (name==='map') continue;
+    aim(f,name,640,480);
+    const eye = camera.position.clone(), facing = camera.quaternion.clone(), zoom = camera.zoom;
+    aim(f,name,640,480,{yaw:.5,pitch:.2,zoom:2});
+    assert.ok(camera.quaternion.angleTo(facing)>.01,name);
+    assert.ok(Math.abs(camera.zoom-2*zoom)<1e-8,name);
+    if (['pilot','flyby','ground'].includes(name)) assert.ok(camera.position.equals(eye),name);
+    aim(f,name,640,480);
+    assert.ok(camera.position.distanceTo(eye)<1e-8,name);
+    assert.ok(camera.quaternion.angleTo(facing)<1e-7,name);
+  }
+  assert.equal(JSON.stringify(f),saved);
+});
+
+test('the flyby camera stays fixed for a pass and acquires another point ahead', () => {
+  const camera = new PerspectiveCamera(44,1,.08,44000), aim = flightCamera(camera);
+  const f = createFlight(starter(),{site:'orbit'});
+  assert.ok(flightViews(f).includes('map') && !flightViews(f).includes('ground'));
+  f.position[0] = 2e9;
+  function observe(time) {
+    f.elapsed = time;
+    f.position[2] = f.velocity[2]*time;
+    aim(f,'flyby',desktop.width,desktop.height,desktop);
+    checkShip(camera,desktop,f,new Vector3());
+    return camera.position.clone().add(new Vector3(...f.position));
+  }
+  const anchor = observe(0);
+  assert.ok(camera.position.z<0);
+  assert.ok(observe(3).distanceTo(anchor)<1e-6 && camera.position.z>0);
+  assert.ok(observe(8).distanceTo(anchor)>1000 && camera.position.z<0);
+  assert.ok(observe(0).distanceTo(anchor)<1e-6);
+});
+
+test('ground tracking watches liftoff from a fixed point beside each launch site', () => {
+  const camera = new PerspectiveCamera(44,1,.08,44000), aim = flightCamera(camera);
+  for (const site of ['pad','runway']) {
+    const f = createFlight(starter('explorer'),{site});
+    assert.ok(flightViews(f).includes('ground'));
+    const observe = () => {
+      aim(f,'ground',phone.width,phone.height,phone);
+      checkShip(camera,phone,f,new Vector3());
+      return camera.position.clone().add(new Vector3(...f.position));
+    };
+    const anchor = observe();
+    assert.ok(anchor.y>2 && anchor.y<6);
+    f.position[1] += 87;
+    if (site==='runway') f.position[2] -= 630;
+    assert.ok(groundInRange(f));
+    assert.ok(observe().distanceTo(anchor)<1e-6);
+    f.position[1] = 6000;
+    assert.ok(!groundInRange(f));
+    assert.ok(observe().distanceTo(anchor)>5000);
+  }
+});
+
+test('the pad camera separates the service tower from Kite during liftoff', () => {
+  const camera = new PerspectiveCamera(44,1,.08,44000), aim = flightCamera(camera);
+  const f = createFlight(starter('tug'),{site:'pad'});
+  f.position[1] = 16;
+  aim(f,'ground',desktop.width,desktop.height,desktop);
+  const tower = new Vector3(PAD.x-10,PAD.height+16,PAD.z-7).sub(new Vector3(...f.position));
+  const ship = bounds(f.blueprint).getCenter(new Vector3()).applyQuaternion(new Quaternion(...f.quaternion));
+  const gap = ship.project(camera).x-tower.project(camera).x;
+  assert.ok(gap*desktop.width/2>60);
 });
 
 test('camera keeps a sideways deployed canopy inside the phone viewport', () => {

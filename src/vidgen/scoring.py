@@ -30,7 +30,6 @@ pauses).
 
 from __future__ import annotations
 
-import difflib
 import hashlib
 import json
 import math
@@ -42,7 +41,7 @@ from typing import TYPE_CHECKING, Any
 import numpy as np
 
 from vidgen.config import BeatConfig, MotifCue, MusicCue, SceneMusic, ThemeVariation, VideoConfig
-from vidgen.errors import VidgenError
+from vidgen.errors import VidgenError, did_you_mean
 from vidgen.sfx import RATE
 
 if TYPE_CHECKING:
@@ -296,7 +295,7 @@ def variant_score(path: Path, play: ThemePlay) -> MusicScore:
         names = [t.name for t in tracks]
         missing = [n for n in play.tracks if n not in names]
         if missing:
-            raise VidgenError(f"{path.name} has no track {missing[0]!r}{_did_you_mean(missing[0], names)} (tracks: {', '.join(names)})")
+            raise VidgenError(f"{path.name} has no track {missing[0]!r}{did_you_mean(missing[0], names)} (tracks: {', '.join(names)})")
         kept = set(play.tracks)
         tracks = [t for t in tracks if t.name in kept]
         tracks = [replace(t, parts={k: replace(p, duck=None) if p.duck is not None and p.duck.to not in kept | {"beat"} else p
@@ -305,11 +304,6 @@ def variant_score(path: Path, play: ThemePlay) -> MusicScore:
         tracks = [t if t.instrument.kind == "drum" else replace(t, parts={k: replace(p, transpose=p.transpose + play.transpose) for k, p in t.parts.items()})
                   for t in tracks]
     return replace(score, tracks=tuple(tracks))
-
-
-def _did_you_mean(name: str, known: Sequence[str]) -> str:
-    close = difflib.get_close_matches(name, list(known), n=1, cutoff=0.6)
-    return f"; did you mean '{close[0]}'?" if close else ""
 
 
 class ThemeAudio:
@@ -362,7 +356,7 @@ def theme_source(play: ThemePlay, project: Project) -> Any:
     cache = project.build_dir / "music"
     if not _uses_template(play):
         cue = MusicCue(source=play.source, section=play.section, start=play.start, loop=True)
-        source = Source(cue, project.root, project.config.soundfont, cache)
+        source = Source(cue, project.root, cache)
         source.label = play.label
         return source
     path = score_path(play.source, project.root)
@@ -374,7 +368,7 @@ def theme_source(play: ThemePlay, project: Project) -> Any:
         section = next((s for s in score.sections if s.name == play.section), None)
         if section is None:
             names = [s.name for s in score.sections]
-            raise VidgenError(f"theme '{play.name}': {path.name} has no section '{play.section}'{_did_you_mean(play.section, names)} (sections: {', '.join(names)})")
+            raise VidgenError(f"theme '{play.name}': {path.name} has no section '{play.section}'{did_you_mean(play.section, names)} (sections: {', '.join(names)})")
         offset += score.section_start(section) / RATE
     return ThemeAudio(data, round(offset * RATE), score.loop, play.label, "theme")
 
@@ -415,7 +409,7 @@ def theme_problems(config: VideoConfig, root: Path | None) -> list[tuple[str, st
             except VidgenError as exc:
                 found.append((f"score.themes.{name}.source", str(exc)))
         elif not (root / theme.source).is_file():
-            found.append((f"score.themes.{name}.source", f"neither a built-in bed, a project piece nor a file: {theme.source}{_did_you_mean(theme.source, [*BUILTIN_BEDS, *project_pieces(root)])}"))
+            found.append((f"score.themes.{name}.source", f"neither a built-in bed, a project piece nor a file: {theme.source}{did_you_mean(theme.source, [*BUILTIN_BEDS, *project_pieces(root)])}"))
         else:
             _, problem = read_audio(root / theme.source)
             if problem is not None:
@@ -423,7 +417,7 @@ def theme_problems(config: VideoConfig, root: Path | None) -> list[tuple[str, st
     known = [*config.score.themes, *BUILTIN_BEDS, *project_pieces(root)]
     for where, play in _plays(config):
         if play.name not in config.score.themes and not is_bed(play.name) and play.name not in project_pieces(root):
-            found.append((where, f"unknown theme '{play.name}'{_did_you_mean(play.name, known)} (themes: {', '.join(config.score.themes) or 'none'}; or a built-in bed or project piece)"))
+            found.append((where, f"unknown theme '{play.name}'{did_you_mean(play.name, known)} (themes: {', '.join(config.score.themes) or 'none'}; or a built-in bed or project piece)"))
             continue
         if not _uses_template(play) and play.section is None:
             continue
@@ -442,9 +436,9 @@ def theme_problems(config: VideoConfig, root: Path | None) -> list[tuple[str, st
         tracks, sections = [t.name for t in score.tracks], [s.name for s in score.sections]
         for track in play.tracks or ():
             if track not in tracks:
-                found.append((where, f"theme '{play.name}' ({path.name}) has no track '{track}'{_did_you_mean(track, tracks)} (tracks: {', '.join(tracks)})"))
+                found.append((where, f"theme '{play.name}' ({path.name}) has no track '{track}'{did_you_mean(track, tracks)} (tracks: {', '.join(tracks)})"))
         if play.section is not None and play.section not in sections:
-            found.append((where, f"theme '{play.name}' ({path.name}) has no section '{play.section}'{_did_you_mean(play.section, sections)} (sections: {', '.join(sections)})"))
+            found.append((where, f"theme '{play.name}' ({path.name}) has no section '{play.section}'{did_you_mean(play.section, sections)} (sections: {', '.join(sections)})"))
     return found
 
 

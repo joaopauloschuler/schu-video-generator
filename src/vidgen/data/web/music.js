@@ -38,7 +38,7 @@
       const pitch = p === null || p[k] === 255 ? null : p[k];
       const pitches = pitch === null ? [] : [pitch, ...(chords[k] || [])];
       list.push(Object.freeze({
-        track: name, kind: col.kind === 'drum' ? 'hit' : 'note', instrument: col.instruments[ins[k]], index: k,
+        track: name, kind: col.kind === 'drum' ? 'hit' : 'note', instrument: col.instruments[ins[k]], index: k, hits: col.h ? col.h[k] : [],
         time, duration, end: time + duration, pitch, pitches,
         dynamic: v[k], dynamicEnd: e[k], gain: g[k], strength: g[k] * Math.pow(10, v[k] / 20),
         stroke: st[k] === 255 ? null : col.strokes[st[k]], slur: sl[k] === 1,

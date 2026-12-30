@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "schu-video-generator"
-version = "0.3.0"
+version = "0.4.0"
 description = "Configurable generator for narrated animated videos (Manim + ElevenLabs + ffmpeg)"
 license = "MIT"
 license-files = ["LICENSE", "THIRD_PARTY_NOTICES.md"]
@@ -31,8 +31,6 @@ dependencies = [
     # Kokoro's Mandarin voices (pure Python). Japanese (misaki[ja]) is left out: its pyopenjtalk
     # has no wheels, so it would make every install need a C++ compiler.
     "misaki[zh]>=0.9.4; python_version < '3.13'",
-    # composed music (Phase N): 0.6.0's SoundFont render is broken, so the pin is exact.
-    "symusic==0.5.9",
     # 3D scenes (Phase AI): three.js in headless Chromium; vidgen's error message gives the
     # command that downloads the browser (`python -m playwright install chromium`).
     "playwright>=1.40",

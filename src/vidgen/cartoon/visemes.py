@@ -28,7 +28,6 @@ from functools import lru_cache
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, NamedTuple
 
-from vidgen.errors import VidgenError
 from vidgen.fileio import file_stamp, write_text_atomic
 from vidgen.languages import language_rules, primary_language
 from vidgen.speech import audio_digest, audio_duration, beat_word_times, read_alignment
@@ -430,14 +429,19 @@ def _read_visemes(path: Path, stamp: tuple[int, int, int], mp3: Path, mp3_stamp:
     return doc["text"], track
 
 
-def read_visemes(audio_dir: Path, beat_id: str, text: str) -> VisemeTrack | None:
-    """The stored track of a beat when it belongs to its current MP3 and spoken ``text``, else ``None``."""
+def read_stored_visemes(audio_dir: Path, beat_id: str) -> tuple[str, VisemeTrack] | None:
+    """The spoken text and the stored track of a beat when the track belongs to its current MP3, else ``None``."""
     path, mp3 = visemes_path(audio_dir, beat_id), audio_dir / f"{beat_id}.mp3"
     try:
         stamp, mp3_stamp = file_stamp(path), file_stamp(mp3)
     except OSError:
         return None
-    found = _read_visemes(path, stamp, mp3, mp3_stamp)
+    return _read_visemes(path, stamp, mp3, mp3_stamp)
+
+
+def read_visemes(audio_dir: Path, beat_id: str, text: str) -> VisemeTrack | None:
+    """The stored track of a beat when it belongs to its current MP3 and spoken ``text``, else ``None``."""
+    found = read_stored_visemes(audio_dir, beat_id)
     return found[1] if found is not None and found[0] == text else None
 
 
@@ -481,18 +485,14 @@ def beat_visemes(project: Project, beat_id: str, duration: float | None = None) 
     length; default: its MP3's length, else the word-count estimate."""
     from vidgen.voicesounds import VOICE_SOUNDS, beat_sound_spans
 
-    spoken = project.spoken_texts()
-    if beat_id not in spoken:
-        raise VidgenError(f"unknown beat '{beat_id}'")
-    beat = project.beat(beat_id)
-    audio_dir = project.audio_dir
-    track = read_visemes(audio_dir, beat_id, spoken[beat_id])
+    beat, spoken = project.beat(beat_id), project.spoken_texts()
+    mp3 = project.narration_mp3(beat_id)
+    track = read_visemes(mp3.parent, beat_id, spoken[beat_id])
     if track is not None and not beat.voice_sounds:
         return track
     if duration is None:
-        mp3 = audio_dir / f"{beat_id}.mp3"
         duration = audio_duration(mp3) if mp3.is_file() else beat.estimated_duration(project.config.narration.words_per_second)
     if track is None:
-        track = build_visemes(audio_dir, beat_id, spoken[beat_id], duration, project.config.language)
+        track = build_visemes(mp3.parent, beat_id, spoken[beat_id], duration, project.config.language)
     spans = [(s.start, s.end, VOICE_SOUNDS[s.kind].viseme) for s in beat_sound_spans(project, beat, duration) if s.generated]
     return with_cues(track, spans) if spans else track

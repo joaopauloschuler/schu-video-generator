@@ -45,7 +45,7 @@ export function frame() {}
 
 def cache_dir() -> Path:
     """Where definitions are kept: ``ground/`` in vidgen's cache folder (only returns the path)."""
-    from vidgen.soundfont import cache_dir as root
+    from vidgen.fileio import cache_dir as root
 
     return root() / FOLDER
 

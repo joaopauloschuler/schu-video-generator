@@ -35,10 +35,10 @@ From the author guide (`vidgen guide scenes`):
 
 | param | type | default | notes |
 |---|---|---|---|
-| `question` | `str` | required | The question, on top. |
-| `options` | `list[str]` | required | Two to four different answers to choose from, shown as cards A to D. |
-| `answer` | `int \| str` | required | The right option: its number, from 1 (2 is option2, card B), or its exact text. |
-| `explanation` | `str` |  | Optional line under the options, shown with the answer: why it is right. |
+| `question` | `str` | required | The question, on top; $formula$, `code` and **bold** are drawn. |
+| `options` | `list[str]` | required | Two to four different answers to choose from, shown as cards A to D; $formula$, `code` and **bold** are drawn. |
+| `answer` | `int \| str` | required | The right option: its number, from 1 (2 is option2, card B), or its exact text, marks included. |
+| `explanation` | `str` |  | Optional line under the options, shown with the answer: why it is right; $formula$, `code` and **bold** are drawn. |
 | `color` | `color` | `'text'` | Option text color. |
 | `question_color` | `color` | `'text'` | Question color. |
 | `badge_color` | `color` | `'primary'` | Color of the letter badges and of the cards' outlines. |

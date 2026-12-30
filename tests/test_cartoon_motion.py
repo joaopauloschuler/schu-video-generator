@@ -48,7 +48,6 @@ from vidgen.cartoon.motion import (
     motion_strength,
     resolve_motion,
     settle_wobble,
-    smoothstep,
     squash_scale,
     walk_accent,
     walk_motion_seconds,
@@ -56,6 +55,7 @@ from vidgen.cartoon.motion import (
 )
 from vidgen.cartoon.transition import Gesture, Jump, PoseChange, Walk
 from vidgen.config import CharacterEntry
+from vidgen.easing import smoothstep
 from vidgen.errors import VidgenError
 from vidgen.project import Project
 from vidgen.runtime import use_context

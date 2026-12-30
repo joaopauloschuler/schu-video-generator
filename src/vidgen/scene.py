@@ -39,7 +39,7 @@ from vidgen.cartoon.visemes import VisemeTrack, beat_visemes
 from vidgen.layout import BeatSteps, distribute, kept_steps, reveals_mismatch
 from vidgen.generated_layer import GeneratedLayer
 from vidgen.overlay_layer import OverlayLayer
-from vidgen.overlap import BeatWindow, VoiceShape, beat_lines, beat_windows, shape_voice
+from vidgen.overlap import BeatWindow, SceneWindows, VoiceShape, scene_windows, shape_voice
 from vidgen.overlays import Overlay, avoid, mobject_region, scene_overlays, shorts_area
 from vidgen.config import DIRECTED_TRANSITIONS, ID_PATTERN, IRIS_TRANSITIONS, ActionConfig, BeatConfig, SceneConfig, SfxCue, StingCue, TransitionConfig
 from vidgen.errors import VidgenError
@@ -47,6 +47,7 @@ from vidgen.imagegen import GenerateImage, generated_image
 from vidgen.picture_drawing import install_cropped_drawing
 from vidgen.project import Project
 from vidgen.references import draws_overlays
+from vidgen.shorthands import ShorthandModel, one_or_many
 from vidgen.sfx import AUTO_ACTION_SFX, RATE, STING_SOUNDS, SfxEvent, SoundLibrary, decode_audio, repeated, stereo, write_wav
 from vidgen.speech import audio_duration
 from vidgen.staging import VoiceStaging, beat_staging, cue_room, repeat_pans, stage_voice
@@ -66,7 +67,7 @@ LEAD_IN_CAP = 1.2
 STEP_CAP = 1.2
 
 
-class SceneParams(BaseModel):
+class SceneParams(ShorthandModel):
     """Base class for a scene type's ``Params`` model; unknown keys are an error.
 
     A docstring under a field (or ``Field(description=...)``) documents it; ``vidgen
@@ -78,8 +79,6 @@ class SceneParams(BaseModel):
     """
 
     model_config = ConfigDict(extra="forbid", use_attribute_docstrings=True, allow_inf_nan=False)
-    #: Other input types this model is built from (shown by ``vidgen list-scenes``).
-    also_accepts: ClassVar[tuple[type, ...]] = ()
     #: Whether the text in the frame's header band answers to both names, ``heading`` and
     #: ``title`` (with ``_size`` / ``_color``): a model with only one of a pair also accepts the
     #: other (:data:`HEADER_SYNONYMS`). Off for types whose ``title`` is their main text
@@ -184,16 +183,6 @@ IconName = Annotated[str, AfterValidator(_check_icon_name), ThemeToken("icon")]
 #: A ``Params`` / ``Options`` field naming a character of ``characters:``; checked against the
 #: project's characters by ``vidgen validate`` and when the scene is built.
 CharacterName = Annotated[str, Field(pattern=ID_PATTERN), AfterValidator(_check_character_name)]
-
-
-def _as_list(value: Any) -> list[Any]:
-    return value if isinstance(value, list) else [value]
-
-
-def one_or_many(item: Any) -> Any:
-    """A ``Params`` field type for a list that may also be written as a single item
-    (``highlight: Lint`` means ``[Lint]``); the validated value is always a list."""
-    return Annotated[Union[list[item], item], AfterValidator(_as_list)]
 
 
 class BeatTiming(NamedTuple):
@@ -340,12 +329,12 @@ class NarratedScene(MovingCameraScene):
         #: Seconds a silent scene's code took before being held to its ``duration``.
         self.silent_busy: float | None = None
         self._durations: dict[str, float] = {}
-        self._windows: dict[str, BeatWindow] | None = None
+        self._windows: SceneWindows | None = None
         self._has_beat_plan = False   # _distributed was asked: the beats' reveals are followed
         #: Scene time until which the voice of the last beat narrated is heard (it may sound on
         #: under the next beat), and the lip syncs left running meanwhile.
         self._voice_until = 0.0
-        self._lingering: list[tuple[Any, Any]] = []
+        self._lingering: list[tuple[Any, Any, float]] = []   # character, track, when its voice ends
         self._current_beat: str | None = None
         self._beat_start = 0.0  # scene time the current beat's narration started
         self._requested: float | None = None
@@ -373,6 +362,8 @@ class NarratedScene(MovingCameraScene):
         #: its timings, so a later run knows whether its render has them).
         self.guide_passes: tuple[str, ...] = ()
         self.guide_passes_made: tuple[str, ...] = ()
+        #: How many browsers may draw a ``web`` scene with ``split: true`` (set by the render worker).
+        self.browsers = 1
         super().__init__(**scene_kwargs)
         #: The scene's backdrop when it moves (a clip, or a picture with ``motion: drift``), or ``None``.
         self.backdrop_layer: BackdropLayer | None = None
@@ -788,8 +779,8 @@ class NarratedScene(MovingCameraScene):
         raise VidgenError(f"scene '{self.spec.id}': unknown beat {beat!r} (beats: {known})")
 
     def beat_audio(self, beat: str | int | BeatConfig) -> Path | None:
-        """The beat's MP3 in ``project.audio_dir``, or ``None`` if it does not exist."""
-        path = self.project.audio_dir / f"{self.beat(beat).id}.mp3"
+        """The beat's MP3 as it plays (``project.narration_mp3``), or ``None`` if it does not exist."""
+        path = self.project.narration_mp3(self.beat(beat).id)
         return path if path.is_file() else None
 
     def beat_duration(self, beat: str | int | BeatConfig) -> float:
@@ -809,17 +800,24 @@ class NarratedScene(MovingCameraScene):
         (``window``), how long its voice is heard (``heard``) and how it is mixed (``shape``).
         Without ``overlap`` / ``interrupt`` on the next beat: ``d``, ``d + pad``, ``d``, as is
         (``d`` without the MP3's trailing silence with ``narration.pad_from: speech``)."""
-        b = self.beat(beat)
+        ids = [x.id for x in self.beats]
+        return self._timed_beats().windows[ids.index(self.beat(beat).id)]
+
+    def _timed_beats(self) -> SceneWindows:
         if self._windows is None:
-            lines = beat_lines(self.project, self.beats, self.beat_duration)
-            self._windows = {x.id: w for x, w in zip(self.beats, beat_windows(lines, self.pad, config.frame_rate))}
-        return self._windows[b.id]
+            self._windows = scene_windows(self.project, self.spec, self.beat_duration, config.frame_rate)
+        return self._windows
+
+    @property
+    def beats_lead(self) -> float:
+        """Seconds from the scene's start to its first beat (that beat's ``start:``, else 0)."""
+        return self._timed_beats().lead
 
     def beat_starts(self) -> list[float]:
-        """Seconds from the start of the first beat to the start of each beat, then to the end of
+        """Seconds from the scene's start to the start of each beat, then to the end of
         the last (its pad or ``pause:`` included), in whole frames as :meth:`narrate` plays them."""
         fps = config.frame_rate
-        frames = [0]
+        frames = [round(self.beats_lead * fps)]
         for b in self.beats:
             frames.append(frames[-1] + round(self.beat_window(b).window * fps))
         return [frame / fps for frame in frames]
@@ -858,19 +856,20 @@ class NarratedScene(MovingCameraScene):
     def end_lip_sync(self, character: Any, track: Any) -> None:
         """End ``character``'s lip sync of ``track`` (the one a beat started; a later one is
         left alone): now, or, while that beat's voice still sounds under the next beat (an
-        ``overlap``), when the beat narrated now ends."""
+        ``overlap``), at the end of the first beat that voice does not outlast."""
         if character.lip_sync_track is not track:
             return
         if float(self.renderer.time) < self._voice_until - 1e-6:
-            self._lingering.append((character, track))
+            self._lingering.append((character, track, self._voice_until))
         else:
             character.stop_lip_sync()
 
-    def _stop_lingering(self) -> None:
-        for character, track in self._lingering:
-            if character.lip_sync_track is track:
+    def _stop_lingering(self, until: float = math.inf) -> None:
+        """End the lip syncs left running whose voice is over at scene time ``until``."""
+        for character, track, end in self._lingering:
+            if end <= until + 1e-6 and character.lip_sync_track is track:
                 character.stop_lip_sync()
-        self._lingering = []
+        self._lingering = [entry for entry in self._lingering if entry[2] > until + 1e-6]
 
     def speaker_pan(self, beat: BeatConfig) -> float | None:
         """Where ``beat``'s speaker is as its line starts, as a pan (-1 left to 1 right of the
@@ -916,7 +915,9 @@ class NarratedScene(MovingCameraScene):
             return []
         fps = config.frame_rate
         begin = round((float(self.renderer.time) if start is None else start) * fps)
-        starts = {b.id: (begin + round(seconds * fps), self.beat_window(b)) for b, seconds in zip(self.beats, self.beat_starts())}
+        frames = [round(seconds * fps) for seconds in self.beat_starts()]
+        late = max(begin - frames[0], 0)   # the scene is already past its first beat's planned start
+        starts = {b.id: (frame + late, self.beat_window(b)) for b, frame in zip(self.beats, frames)}
         out = []
         for u in self._actions.uses:
             if u.kind.name == name and u.beat in starts:
@@ -932,7 +933,7 @@ class NarratedScene(MovingCameraScene):
         exit waits until ``d + pad`` seconds have passed since entering. Records a
         :class:`BeatTiming` in ``self.beat_log``. When the next beat overlaps or interrupts this
         one it yields and waits the time until the next beat starts instead
-        (:meth:`beat_window`), and the voice is dipped or cut there.
+        (:meth:`beat_window`), and the voice is dipped or cut there. The first beat waits for its ``start:``.
         """
         b = self.beat(beat)
         if any(entry.beat_id == b.id for entry in self.beat_log):
@@ -940,6 +941,8 @@ class NarratedScene(MovingCameraScene):
         d = self.beat_duration(b)
         window = self.beat_window(b)
         path = self.beat_audio(b)
+        if b.id == self.beats[0].id and self.beats_lead > 0:
+            self.wait_seconds(self.beats_lead - float(self.renderer.time))
         if path is not None and self.audio_enabled:
             cfg = self.project.config
             staging = beat_staging(cfg, self.spec, b, self.speaker_pan(b) if cfg.audio.follow_stage else None)
@@ -977,7 +980,7 @@ class NarratedScene(MovingCameraScene):
                 self._actions.end_beat()
         finally:
             self._current_beat = None
-        self._stop_lingering()   # the voice of the beat before has ended by now
+        self._stop_lingering(float(self.renderer.time))
         self._voice_until = start + window.heard
         if host_track is not None:
             self.end_lip_sync(self.host.character, host_track)
@@ -1266,12 +1269,12 @@ class NarratedScene(MovingCameraScene):
         super().wait((frames + 0.5) / fps if frozen else (frames - 0.5) / fps, frozen_frame=frozen)
 
     def hold(self, until: float | None = None) -> None:
-        """Wait until the scene has lasted ``until`` seconds (default: ``spec.duration``).
+        """Wait until the scene has lasted ``until`` seconds (default: a silent scene's ``duration``).
 
         Silent scenes are held automatically at the end; call this to hold earlier. No-op if
         the scene is already that long or no duration applies.
         """
-        target = until if until is not None else self.spec.duration
+        target = until if until is not None else self.spec.duration if self.spec.silent else None
         if target is not None:
             fps = config.frame_rate
             self.wait_seconds((round(target * fps) - round(self.renderer.time * fps)) / fps)

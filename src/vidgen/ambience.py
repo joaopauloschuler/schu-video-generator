@@ -2,7 +2,8 @@
 something on screen lasts: ``rain`` under a stage's rain field and ``fire`` (a crackle) while a
 fireplace burns; and the beds of the set itself (:data:`SET_BEDS`): ``birdsong`` outdoors by day,
 ``room_tone`` in a room (chosen by :func:`set_ambience`), ``crickets`` in the evening and at night outdoors on an iso
-place and ``city`` when a stage names it; all while foley is on (:data:`BEDS`).
+place and ``city`` when a stage names it; all while foley is on (:data:`BEDS`). ``crowd`` plays only where a
+scene's ``ambience:`` names it.
 
 The rain bed is a seamless 8 s stereo loop made with numpy only (no recordings, deterministic):
 a soft hiss (noise band-passed around 2.5 kHz), many small drop ticks (sparse impulses
@@ -26,10 +27,11 @@ import numpy as np
 
 from vidgen.config import DuckConfig
 from vidgen.loudness import integrated_loudness
-from vidgen.sfx import RATE, SIREN_HALF, _band, _highpass, _lowpass, _tone, siren
+from vidgen.music import _circular_add
+from vidgen.sfx import RATE, SIREN_HALF, _band, _circular_filtered, _highpass, _lowpass, _tone, siren
 
 #: The ambience beds a scene's timings may name (``ambience: [{bed, start, end}]``).
-AMBIENCE_BEDS = ("rain", "fire", "birdsong", "city", "room_tone", "crickets", "hum", "alarm")
+AMBIENCE_BEDS = ("rain", "fire", "birdsong", "city", "room_tone", "crickets", "hum", "alarm", "crowd")
 #: The beds of a set: what a stage's ``ambience`` may name.
 SET_BEDS = ("birdsong", "city", "room_tone", "crickets", "hum")
 #: Integrated loudness (LUFS) of the rain bed before ducking: 4 dB under the music's
@@ -80,9 +82,8 @@ def designed_entries(timings: Mapping[str, Any]) -> list[Mapping[str, Any]]:
 
 
 def _circular(x: np.ndarray, gain: Callable[[np.ndarray], np.ndarray]) -> np.ndarray:
-    """``x`` filtered by the magnitude response ``gain(Hz)`` around a circle (one FFT of its
-    length), so the result loops without a seam; RMS 1."""
-    out = np.fft.irfft(np.fft.rfft(x) * gain(np.fft.rfftfreq(len(x), 1 / RATE)), len(x))
+    """``x`` filtered by :func:`~vidgen.sfx._circular_filtered`, at RMS 1."""
+    out = _circular_filtered(x, gain)
     return out / max(float(np.sqrt(np.mean(out**2))), 1e-12)
 
 
@@ -180,12 +181,6 @@ CITY_LOOP_SECONDS = 16.0
 ROOM_TONE_LOOP_SECONDS = 8.0
 
 
-def _placed(out: np.ndarray, sound: np.ndarray, at: int) -> None:
-    """Add ``sound`` into ``out`` from sample ``at``, around a circle (what passes the end goes on
-    at the start), so the result loops without a seam."""
-    out[(at + np.arange(len(sound))) % len(out)] += sound
-
-
 def _chirp(freq: np.ndarray, m: int) -> np.ndarray:
     """A bird's note: a tone of ``freq`` (Hz per sample, ``m`` samples) with a faint octave,
     rising and falling as a sine squared."""
@@ -232,8 +227,8 @@ def birdsong_loop() -> np.ndarray:
         phrase = _bird_phrase(rng) * rng.uniform(0.3, 1.0)
         angle = (rng.uniform(-0.8, 0.8) + 1) * math.pi / 4
         at = int(rng.integers(0, n))
-        _placed(out[:, 0], math.cos(angle) * phrase, at)
-        _placed(out[:, 1], math.sin(angle) * phrase, at)
+        _circular_add(out[:, 0], at, math.cos(angle) * phrase)
+        _circular_add(out[:, 1], at, math.sin(angle) * phrase)
     t = np.arange(n) / n
     for c in range(2):
         rustle = _circular(rng.standard_normal(n), lambda f: _band(f, 3000.0, 1.0) * _lowpass(f, 8000.0))
@@ -328,8 +323,8 @@ def crickets_loop() -> np.ndarray:
         for k in range(count):
             chirp = _cricket_chirp(rng, pitch) * loud
             at = int(start + k * n / count + rng.normal(0, 0.03 * RATE)) % n
-            _placed(out[:, 0], math.cos(angle) * chirp, at)
-            _placed(out[:, 1], math.sin(angle) * chirp, at)
+            _circular_add(out[:, 0], at, math.cos(angle) * chirp)
+            _circular_add(out[:, 1], at, math.sin(angle) * chirp)
     for c in range(2):
         air = _circular(rng.standard_normal(n), lambda f: _lowpass(f, 400.0) * _highpass(f, 40.0))
         out[:, c] += 0.05 * air
@@ -380,6 +375,33 @@ def hum_loop() -> np.ndarray:
         air = _circular(rng.standard_normal(n), lambda f: _band(f, 900.0, 1.2))
         channels.append(tone + 0.6 * second + whine + 0.08 * air)
     return _leveled(np.stack(channels, axis=1), HUM_LEVEL)
+
+
+#: The crowd bed: its level and ducking (as the city's) and its loop's length.
+CROWD_LEVEL = CITY_LEVEL
+CROWD_DUCK = CITY_DUCK
+CROWD_LOOP_SECONDS = 16.0
+#: Its voices: noise bands around these frequencies (Hz), with their loudness.
+CROWD_BANDS = ((270.0, 0.7), (420.0, 0.9), (640.0, 0.9), (960.0, 0.6), (1450.0, 0.4), (2200.0, 0.2))
+
+
+@lru_cache(maxsize=1)
+def crowd_loop() -> np.ndarray:
+    """The crowd bed's seamless loop: float32 ``(n, 2)`` at :data:`RATE`, :data:`CROWD_LEVEL`
+    integrated loudness, read-only. Many people far off, no words: per channel the noise bands of
+    :data:`CROWD_BANDS`, each wandering in loudness on its own about as fast as syllables follow each
+    other, under one slow swell; numpy only, circular (no seam)."""
+    n = int(CROWD_LOOP_SECONDS * RATE)
+    rng = np.random.default_rng(zlib.crc32(b"ambience:crowd"))
+    channels = []
+    for _ in range(2):
+        voices = np.zeros(n)
+        for center, loud in CROWD_BANDS:
+            chatter = _circular(rng.standard_normal(n), lambda f: _highpass(f, 0.5) * _lowpass(f, 4.0))
+            voices += loud * _circular(rng.standard_normal(n), lambda f: _band(f, center, 0.4)) * np.maximum(1 + 0.3 * chatter, 0.1)
+        swell = _circular(rng.standard_normal(n), lambda f: (f > 0) * _lowpass(f, 0.2))
+        channels.append(voices * np.maximum(1 + 0.12 * swell, 0.3))
+    return _leveled(np.stack(channels, axis=1), CROWD_LEVEL)
 
 
 #: The lights (presets) by day, when birds sing outdoors.
@@ -454,6 +476,7 @@ BEDS: dict[str, AmbienceBed] = {
     "crickets": AmbienceBed(crickets_loop, CRICKETS_DUCK, SET_FADE_IN, SET_FADE_OUT),
     "hum": AmbienceBed(hum_loop, HUM_DUCK, SET_FADE_IN, SET_FADE_OUT),
     "alarm": AmbienceBed(alarm_loop, ALARM_DUCK, ALARM_FADE_IN, ALARM_FADE_OUT),
+    "crowd": AmbienceBed(crowd_loop, CROWD_DUCK, SET_FADE_IN, SET_FADE_OUT),
 }
 
 

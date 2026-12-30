@@ -9,17 +9,21 @@ from __future__ import annotations
 
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import ConfigDict, Field, model_validator
+
+from vidgen.shorthands import ShorthandModel
 
 Time = float | str
 
 
-class _Model(BaseModel):
+class _Model(ShorthandModel):
     model_config = ConfigDict(extra="forbid", use_attribute_docstrings=True)
 
 
 class Place(_Model):
     """A place: local metres (x east, z south of the scene's anchor) or latitude and longitude (degrees)."""
+
+    also_accepts = (list,)
 
     x: float | None = None
     """Metres east of the scene's anchor (with z)."""
@@ -142,6 +146,8 @@ class Circle(_Model):
 class Waypoints(_Model):
     """A smooth curve through places (its curvature bounded: the bank it needs is checked)."""
 
+    also_accepts = (list,)
+
     points: list[Place] = Field(min_length=1)
     """The places, in order: [[x, z], ...] or [{lat, lon}, ...]."""
     bank_limit: float | None = Field(default=None, gt=0, lt=85)
@@ -190,6 +196,8 @@ class Follow(_Model):
 
 class Speed(_Model):
     """A change of air speed."""
+
+    also_accepts = (float,)
 
     to: float | None = Field(default=None, gt=0)
     """The new speed, m/s."""

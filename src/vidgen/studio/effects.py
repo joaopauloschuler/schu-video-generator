@@ -222,7 +222,7 @@ EFFECTS: dict[str, Effect] = {
                "highpass: {from: 600, to: 40}", {"value": Field(None, "Hz: a number or a curve", 20.0, 8000.0)}),
         Effect("duck", "side-chain ducking: the track dips at every hit of another track and swells back (the pumping pad)",
                "duck: {to: kick, depth: 0.5, release: 0.15}   (or duck: kick)",
-               {"to": Field("kick", "the track whose hits it ducks under, or beat (every beat)"),
+               {"to": Field("kick", "the track whose hits it ducks under (of a drum kit: its kick), or beat (every beat)"),
                 "depth": Field(0.45, "how far it dips: 0 not at all, 1 to silence", 0.0, 1.0),
                 "release": Field(0.15, "seconds to swell back", 0.03, 1.0),
                 "follow": Field(False, "true: each dip follows the hit's level (a soft o hit dips half as deep, an accent X 1.5 times, "
@@ -325,7 +325,7 @@ def parse_gate(r: Any, value: Any, where: str) -> Gate | None:
     steps = r.attempt(here, parse_steps, f["steps"], here)
     if steps is None:
         return None
-    if any(s.pitched for bar in steps for s in bar):
+    if any(s.pitched or s.drums for bar in steps for s in bar):
         r.add(here, "a gate pattern has no pitch: use x, X, o, '.' and '-'")
         return None
     return Gate(steps, f["duty"], f["floor"])
@@ -424,9 +424,9 @@ def echo(x: np.ndarray, e: Echo, beat: int, wrap: bool) -> np.ndarray:
 
 
 def reverb(x: np.ndarray, rv: Reverb, wrap: bool, seed: str, fast: bool = False) -> np.ndarray:
-    """``x`` plus a reverb tail: each side convolved with its own decaying noise (unit energy,
-    so the tail's level is ``mix`` of the sound's), low-passed at ``tone`` and high-passed at
-    120 Hz (no boom); circular around a loop, else the tail is cut at the buffer's end
+    """``x`` (``(n, 2)``, or ``(n, 1)``: mono) plus a reverb tail: each side convolved with its own
+    decaying noise (unit energy, so the tail's level is ``mix`` of the sound's), low-passed at
+    ``tone`` and high-passed at 120 Hz (no boom); circular around a loop, else the tail is cut at the buffer's end
     (``fast``: see :class:`CircularFFT`)."""
     n = max(int(rv.size * RATE), 1)
     pre = int(rv.predelay * RATE)
@@ -440,7 +440,7 @@ def reverb(x: np.ndarray, rv: Reverb, wrap: bool, seed: str, fast: bool = False)
     shape = _lowpass(freqs, rv.tone, 2) * _highpass(freqs, 120.0, 2)
     rng = np.random.default_rng(zlib.crc32(seed.encode("utf-8")))
     out = x.copy()
-    for c in range(2):
+    for c in range(x.shape[1]):
         tail = rng.standard_normal(n) * envelope
         tail /= math.sqrt(float(np.sum(tail**2)))
         response = np.zeros(total)

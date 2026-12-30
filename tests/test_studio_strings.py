@@ -11,7 +11,7 @@ import pytest
 from vidgen.errors import VidgenError
 from vidgen.sfx import RATE
 from vidgen.studio import INSTRUMENTS, parse_music_score, patch_catalog, render_music_score
-from vidgen.studio.additive import HIGHEST_PARTIAL, read_tables, wavetables
+from vidgen.studio.additive import HIGHEST_PARTIAL, read_tables, remembered, wavetables
 from vidgen.studio.strings import BASS, CELLO, STROKES, VIOLA, VIOLIN, _rosin_room, bowed, response
 
 STRINGS = ("violins", "violas", "cellos", "double_basses")
@@ -321,3 +321,16 @@ def test_an_ostinato_of_sixteenths_repeats_exactly_and_is_made_from_few_notes() 
     step = bar / 16
     energy = [float(np.sum(second[int(k * step) : int((k + 1) * step)] ** 2)) for k in range(16)]
     assert 10 * math.log10(max(energy) / min(energy)) < 3.0  # four pitches, their tails overlapping
+
+
+def test_short_notes_and_the_last_long_one_are_made_once() -> None:
+    made: list[tuple[float, int]] = []
+
+    @remembered
+    def note(freq: float, n: int, s: object, seed: str) -> np.ndarray:
+        made.append((freq, n // RATE))
+        return np.zeros(1)
+
+    for freq, seconds in ((220, 1), (330, 1), (220, 1), (220, 5), (220, 5), (330, 5), (220, 5), (220, 60), (220, 60)):
+        note(float(freq), seconds * RATE, {}, "a")
+    assert made == [(220, 1), (330, 1), (220, 5), (330, 5), (220, 5), (220, 60), (220, 60)]

@@ -600,6 +600,18 @@ def test_render_json_failure_details(render_project_dir: Callable[..., Path], ca
     assert doc["error"]["details"]["rendered"] == []
 
 
+def test_timings_json(make_project: Callable[..., Path], capsys: pytest.CaptureFixture[str]) -> None:
+    root = make_project(minimal_config())
+    output = root / "film.json"
+    code, doc, _ = run_json(["timings", str(root), "--preview", "-o", str(output), "--json"], capsys)
+    assert code == 0 and doc["preview"] is True and doc["variant"] is None and Path(doc["file"]) == output
+    keys = ["fps", "duration", "scenes"]
+    assert {key: doc[key] for key in keys} == json.loads(output.read_text(encoding="utf-8"))
+    beat = doc["scenes"][0]["beats"][0]
+    assert beat["estimated"] is True and set(beat["words"][0]) == {"text", "start", "end"}
+    documented(*keys, *doc["scenes"][0], *beat)
+
+
 def test_docs_mention_every_json_command() -> None:
     for command in cli.JSON_COMMANDS:
         assert f"### `vidgen {command} --json`" in JSON_MD, command

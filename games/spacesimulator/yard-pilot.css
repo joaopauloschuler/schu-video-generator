@@ -70,16 +70,46 @@
   letter-spacing:-.3px;
 }
 #flightDeck #flightSpeed { color:var(--cyan) }
+#flightStability {
+  grid-column:1/-1;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  gap:clamp(6px,1.4vw,16px);
+  padding:6px 6px 0;
+  margin-top:6px;
+  border-top:var(--edge);
+  color:var(--cyan);
+  font:600 13px/1.3 var(--mono);
+}
+#flightStability .load-track {
+  width:100px;
+  min-width:16px;
+  height:5px;
+  border-radius:3px;
+  background:#294157;
+  overflow:hidden;
+}
+#gyroBar { display:block; height:100%; background:currentColor }
+#gyroAction { font:600 13px Arial,sans-serif }
+#gyroAction:empty { display:none }
+#flightStability.error { background:#ff927e12; border-color:#ff927e73 }
 #flightWindow {
   position:relative;
   display:flex;
   min-height:0;
   gap:8px;
 }
-#flightStatus {
+#flightScreen {
   flex:1;
-  align-self:end;
   min-width:0;
+  display:flex;
+  flex-direction:column;
+  justify-content:flex-end;
+}
+#flightDeck:has(#flightMap:not([hidden])) { background:#03101f }
+#flightMap { flex:1; min-height:0; width:100% }
+#flightStatus {
   display:grid;
   justify-items:center;
   gap:4px;
@@ -99,20 +129,33 @@
   padding:14px;
 }
 #flightSystems > .row { justify-content:space-between }
-#flightSystems > :is(button,select) { width:100% }
+.path-panel { display:grid; grid-template-columns:minmax(0,1fr); gap:9px }
+.path-panel .row { justify-content:space-between }
+.path-panel label { font-size:13px }
+.path-panel select { width:46% }
+.path-panel dl { display:grid; grid-template-columns:auto 1fr; gap:5px; font-size:12px }
+.path-panel dt { color:var(--muted) }
+.path-panel dd { font:12px var(--mono); text-align:right }
+#flightPath { width:100%; height:clamp(156px,26vh,242px); border-radius:8px; border:var(--edge) }
+#reactorControls button { flex:auto }
+#reactorControls label, #reactorStatus { font-size:13px }
+#flightSystems > :is(button,select), #solarControls :is(select,button), #thermalHold, #flightGravity, #bypassRecovery { width:100% }
+#solarControls .row { margin:6px 0; font-size:13px; color:var(--muted) }
+#solarDistance { flex:1 }
+#workbench :is(#solarControls,#gravityControls) :is(#solarReadout,#gravityReadout) { color:var(--cyan); font:13px/1.5 var(--mono) }
 #workbench #flightSystems h3 { margin:16px 0 6px }
 #workbench #flightSystems p { margin-top:6px }
 #workbench #flightSystems #flightWarning { color:var(--amber) }
 #flightSystems #flightDrill { margin-top:10px; color:var(--amber) }
-#flightDeck #flightReadings, #pilotGuide dl {
+#flightDeck :is(#flightReadings,#wheelReadings,#reactorReadings,#thermalReadings,#recoveryReadings), #pilotGuide dl {
   display:grid;
   grid-template-columns:auto 1fr;
   gap:6px;
   font-size:13px;
   margin:12px 0;
 }
-:is(#flightReadings,#pilotGuide) dt { color:var(--muted) }
-:is(#flightReadings,#pilotGuide) dd { font:13px var(--mono); text-align:right }
+:is(#flightReadings,#wheelReadings,#reactorReadings,#thermalReadings,#recoveryReadings,#pilotGuide) dt { color:var(--muted) }
+:is(#flightReadings,#wheelReadings,#reactorReadings,#thermalReadings,#recoveryReadings,#pilotGuide) dd { font:13px var(--mono); text-align:right }
 #pilotGuide p { margin:10px 0; font-size:14px }
 #flightBase {
   justify-self:center;
@@ -132,6 +175,9 @@
   font-size:12px;
   padding:4px;
 }
+#flightMove:not(.eva) [data-hold]:not([data-hold=KeyR],[data-hold=KeyF]),
+#flightMove.eva #flightTranslate { display:none }
+#flightMove #flightTranslate { grid-area:1/1/3/3 }
 #flightDeck [data-hold] {
   touch-action:none;
   -webkit-touch-callout:none;
@@ -141,8 +187,14 @@
 #workbench #flightDeck .firing { background:#195966; border-color:var(--cyan) }
 #flightDeck :is(#flightSuit,#flightEngine) { display:grid; grid-template-columns:minmax(0,1fr); gap:5px }
 #flightEngine label { font-size:13px; color:var(--muted) }
+#flightAim { width:56px; text-align:center; font:bold 12px/1.2 Arial,sans-serif; color:var(--muted) }
+@media(max-width:480px) {
+  #flightBase.sailplane #flightVelocity { flex-wrap:wrap }
+  #flightBase.sailplane #flightAim { width:100% }
+  #flightBase.sailplane #flightVelocity button { font-size:11px; padding:1px }
+}
 #flightPercent { display:inline-block; width:4ch; font: bold 14px var(--mono); color:var(--amber); text-align:right }
-#flightDeck :is(#flightThrottle,#flightField) {
+#flightDeck :is(#flightThrottle,#flightField,#reactorLevel) {
   flex:1;
   border:0;
   padding:0;
@@ -166,6 +218,7 @@
 #fieldReadout { display:flex; justify-content:center; gap:10px; flex-wrap:wrap; align-items:baseline; font-size:13px }
 #fieldReadout span { color:var(--muted) }
 #fieldReadout b:last-child { color:var(--cyan) }
+#recoveryReadout { text-align:center; font-size:12px; color:var(--cyan); margin-top:2px }
 @media(max-width:940px), (max-height:570px) {
   #fieldControl { gap:6px; padding-bottom:3px }
   #fieldReadout { font-size:12px; gap:2px 7px }
@@ -176,6 +229,8 @@
 }
 #flightBase :is(#flightEngine,#flightSuit) button:not(#flightCut) { flex:1; padding:4px }
 #flightBase #flightStage { white-space:nowrap }
+#flightDeck #wingReadout { color:var(--cyan); font-variant-numeric:tabular-nums }
+#flightEngine > .row:has(#flightSweep:not([hidden])) { flex-wrap:wrap }
 #flightTether {
   display:grid;
   align-content:center;
@@ -193,6 +248,9 @@
   #flightDeck :is(button,select) { padding:4px 6px; font-size:12px }
   #flightDeck #flightPause { min-width:62px }
   #flightDeck #flightMetrics { padding:4px 0 }
+  #flightStability { margin-top:2px; padding-top:3px; font-size:12px }
+  #flightStability .load-track { width:clamp(18px,10vw,80px) }
+  #gyroAction { font-size:12px }
   #flightBase { padding:6px; gap:6px; grid-template-columns:1fr minmax(245px,1.2fr) 1fr }
   #flightDeck .flight-pad { gap:3px }
   #flightDeck .flight-pad button { padding:1px; min-height:38px }
@@ -204,13 +262,13 @@
 }
 @media(max-width:720px) {
   #workbench .identity { min-width:95px }
-  #workbench #launch svg { display:none }
   #flightDeck .flight-bar { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:5px }
   #flightDeck .flight-views { grid-area:2/1/3/-1 }
   #flightDeck .flight-views > :not(#flightTools) { flex:1 }
+  #flightDeck #flightView { min-width:0 }
   #flightDeck #flightMetrics { grid-template-columns:repeat(4,minmax(0,1fr)); row-gap:5px }
   #flightMetrics > div { font-size:10px; letter-spacing:.5px }
-  #flightMetrics > div:nth-child(5) { border-left:none }
+  #flightMetrics > div:has(#flightPitch) { border-left:none }
   #flightMetrics b { font-size:12px }
   #flightBase { grid-template-columns:1fr 1fr; gap:6px }
   #flightBase :is(#flightSuit,#flightEngine) { grid-area:1/1/2/-1 }
@@ -223,6 +281,7 @@
   #workbench .yard-header .identity { flex-basis:30% }
 }
 @media(max-width:380px) {
+  #flightStability .load-track { display:none }
   #flightDeck .flight-bar button { padding-inline:4px }
   #flightDeck .flight-pad button { font-size:11px }
   #flightDeck .flight-bar { padding:4px }
@@ -236,4 +295,101 @@
 }
 @media(max-height:570px) {
   #flightDeck .flight-pane { position:fixed; top:85px; bottom:8px; right:8px }
+}
+
+#flightDeck #flightBase.sailplane {
+  width:min(100%,820px);
+  grid-template-columns:repeat(2,minmax(0,1fr));
+}
+#flightDeck #flightBase.sailplane #flightEngine { grid-area:auto }
+#flightBase.sailplane #flightPresets button { min-height:40px }
+
+/* The runway guide leaves the same coast chart available beneath the route. */
+#flightDeck .trip-panel {
+  display:grid;
+  gap:10px;
+  align-items:center;
+  grid-template-columns:minmax(0,1fr);
+  padding-bottom:12px;
+}
+#flightDeck .trip-panel strong { flex:1; font-size:15px; line-height:1.2 }
+.trip-panel b { color:var(--amber); font:600 13px var(--mono) }
+.trip-panel progress {
+  width:100%;
+  height:7px;
+  border:none;
+  border-radius:4px;
+  overflow:hidden;
+  accent-color:var(--cyan);
+}
+.trip-panel progress::-webkit-progress-bar { background:#294157 }
+.trip-panel progress::-webkit-progress-value { background:linear-gradient(90deg,#429cd9,var(--cyan)) }
+#flightDeck .trip-panel dl {
+  display:grid;
+  grid-template-columns:auto 1fr;
+  gap:6px;
+  border-block:var(--edge);
+  padding:9px 0;
+  font-size:12px;
+}
+.trip-panel dt { color:var(--muted) }
+.trip-panel dd { font:600 13px var(--mono); text-align:right }
+.trip-panel :is(dt,dd):nth-last-child(-n+4) { color:var(--cyan) }
+#flightDeck #roundTripAbort { border-color:#ffc57780; color:var(--amber) }
+#workbench .trip-panel:not([hidden]) + .path-panel > :not(canvas) { display:none }
+@media(min-width:941px) and (min-height:571px) {
+  #flightContext:has(.trip-panel:not([hidden])) { display:flex; flex-direction:column }
+  .trip-panel:not([hidden]) + .path-panel { flex:1; grid-template-rows:minmax(0,1fr); min-height:112px }
+  .trip-panel:not([hidden]) + .path-panel #flightPath { height:100% }
+}
+@media(max-width:940px) and (min-height:571px) {
+  #flightDeck #flightContext:has(.trip-panel:not([hidden])) {
+    --inset-top:1;
+    width:100%;
+    bottom:auto;
+    max-height:47%;
+    padding:5px 8px;
+  }
+  .trip-panel:not([hidden]) + .path-panel { display:none }
+  #flightDeck .trip-panel { grid-template-columns:minmax(0,1fr) auto; gap:4px 8px; padding:0 }
+  #flightDeck .trip-panel strong { font-size:13px }
+  #flightDeck .trip-panel .row { display:contents }
+  #flightDeck .trip-panel .row button { display:none }
+  #flightDeck .trip-panel b { text-align:right; font-size:12px }
+  #flightDeck .trip-panel p { font-size:11px; line-height:1.25 }
+  #flightDeck .trip-panel progress { grid-column:1/-1; height:5px }
+  #flightDeck .trip-panel dl {
+    grid-column:1/-1;
+    grid-template-columns:repeat(5,auto);
+    border:none;
+    padding:0;
+    font-size:10px;
+    gap:1px 5px;
+    justify-content:space-between;
+  }
+  .trip-panel dt { grid-row:1 }
+  .trip-panel dd { grid-row:2; text-align:left; font-size:clamp(10px,2.8vw,12px); white-space:nowrap }
+  #flightDeck #roundTripAbort { grid-area:3/2 }
+  #flightDeck #roundTripStart { grid-area:1/2/3/3 }
+  #flightDeck .trip-panel:has(#roundTripStart:not([hidden])) b { display:none }
+}
+@media(max-width:480px) and (min-height:571px) {
+  #flightDeck .trip-panel dl { grid-template-columns:repeat(4,auto) }
+  .trip-panel :is(dt,dd):nth-child(n+3):nth-child(-n+4) { display:none }
+  #flightDeck .trip-panel:has(#roundTripAbort[hidden]) :is(dt,dd):nth-child(n+3):nth-child(-n+4) { display:block }
+  #flightDeck .trip-panel:has(#roundTripAbort[hidden]) :is(dt,dd):nth-last-child(-n+4) { display:none }
+  #flightDeck .trip-panel:has(#roundTripAbort[hidden]) p { grid-column:1/-1 }
+  #flightDeck .trip-panel:has(#roundTripStart:not([hidden])) p { grid-column:1 }
+}
+@media(max-height:570px) {
+  #flightDeck #flightContext:has(.trip-panel:not([hidden])) {
+    position:static;
+    width:min(35vw,246px);
+    padding:5px 8px;
+  }
+  #flightDeck .trip-panel { gap:4px; padding-bottom:5px }
+  #flightDeck .trip-panel strong { font-size:12px }
+  #flightDeck .trip-panel dl { gap:2px; font-size:11px; padding:4px 0 }
+  .trip-panel :is(b,dd) { font-size:11px }
+  #flightDeck #roundTripAbort { grid-row:4 }
 }

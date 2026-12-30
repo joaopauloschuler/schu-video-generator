@@ -12,7 +12,6 @@ from pathlib import Path
 
 import pytest
 
-from vidgen.browser import chromium
 from vidgen.errors import VidgenError
 from vidgen.web.entry import WebEntry
 from vidgen.web.inputs import IMPORT_MAP
@@ -79,16 +78,9 @@ def test_the_unshipped_add_on_message() -> None:
     assert "extensions/lib/DRACOLoader.js" in message and "'./lib/DRACOLoader.js'" in message
 
 
-def _chromium_or_skip() -> None:
-    pytest.importorskip("playwright.sync_api")
-    if chromium.missing_dependency() is not None:
-        pytest.skip("Chromium for Playwright is not available")
-
-
 @pytest.mark.slow
 @pytest.mark.render
-def test_every_shipped_add_on_imports_in_chromium(tmp_path: Path) -> None:
-    _chromium_or_skip()
+def test_every_shipped_add_on_imports_in_chromium(needs_chromium: None, tmp_path: Path) -> None:
     entry_points = THREE_ADDONS
     lines = ["import * as THREE from 'three';"]
     lines += [f"import * as m{i} from 'three/addons/{rel}';" for i, rel in enumerate(entry_points)]

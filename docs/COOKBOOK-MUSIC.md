@@ -283,7 +283,7 @@ limit: the pah chords are in octave 3–4; lower them a dB or two under dense di
 | "the lift does not lift" although parts enter there | the new parts are too quiet to count (check the tracks table) | open the pad's filter and raise it 1–2 dB in the lift; `only: [lift]` parts at audible levels |
 | a part at 0–1 % of the whole | default levels are the beds' (a hat is 0.06 of a kick) | raise it 4–8 dB, check again |
 | voice-range share or loudest bar flagged | pad open, figure in octave 4, melody busy | `lowpass: 1500`–`2600` on the pad, the figure an octave down or up, fewer melody notes |
-| highs flagged | open hats, master filter opened, loud ticks | `lowpass: 5000` on the hats, master `lowpass: 4500` (the default), quieter ticks |
+| highs flagged as FIX (a note is fine) | open hats, master filter opened, loud ticks | `lowpass: 5000` on the hats, master `lowpass: 4500` (the default), quieter ticks |
 | unsteady | a near-silent intro before a loud lift | bring the intro up (a pad at −3 dB rather than −12), or make the lift smaller |
 | key: few notes on the key's scale | chords or a melody from another key | Roman numerals in the score's key; a section `key:` for a real modulation |
 | key: a part clashes under one chord | written notes (`F#5`) that fit neither the key nor that chord | degrees (`1 3 5 8`) follow each chord; or fix the notes the advice lists |
@@ -844,8 +844,8 @@ my_video` watches it for black frames, flicker and one-frame flashes ([section
 
 ## 13. Every instrument at a glance
 
-All score-file instruments in one table (`vidgen music patches` prints the same with every
-setting and its range; `--json` as data). *Written range*: the notes the instrument is made for;
+All score-file instruments in one table (`vidgen music patches` prints a line on each, `vidgen music patches
+NAME` one with every setting and its range; `--json` as data). *Written range*: the notes the instrument is made for;
 `vidgen music render`, `vidgen music check` and the studio report notes outside it, and still play
 them. The older instruments have no written range (nothing is reported): the column gives the
 octave their notes sit in by default. Drum instruments (`drum`) play hits, not notes: their pitch is
@@ -853,6 +853,7 @@ a setting. ★: a dynamic mark changes the tone as well as the level; ◡: can s
 
 | family | instrument | kind | written range (or default octave) | settings to reach for first | typical use |
 |---|---|---|---|---|---|
+| drum kit | `kit`, `jazz_kit`, `brush_kit`, `orchestral_kit` | hits by name | — | `kind`, `decay`, `brightness`, `width`, `kick`, `cymbals` (dB) | a real drummer on one track: `"kick . hat? . snare+hat . hat? ."` |
 | drums | `kick` | drum | — | `high`, `low` (Hz of the glide), `decay`, `click` | the beat of electronic beds |
 | drums | `clap` | drum | — | `tone` | backbeat |
 | drums | `hat`, `open_hat` | drum | — | `decay`, `tone` | eighths and sixteenths, an open hat on the off-beat |
@@ -867,14 +868,18 @@ a setting. ★: a dynamic mark changes the tone as well as the level; ◡: can s
 | basses | `analog_bass` | note | octave 2 | `tone`, `closed`, `snap`, `detune` | a plucky filtered bass, synthwave |
 | basses | `sub` | note | octave 1 | `decay`, `second` | a sub bass under a kick |
 | plucks and keys | `pluck`, `fm_pluck`, `square_pluck` | note | octave 4, 4, 5 | `decay`, `tone` (`bright`, `index`) | arpeggios and ostinatos |
-| plucks and keys | `pizzicato` | note | octave 4 | `decay`, `tone` | a light plucked line (`cellos` with `stroke: pizzicato` is the orchestral one) |
+| plucks and keys | `pizzicato` | note | octave 4 | `decay`, `tone` | a light plucked line (`pizzicato_strings` is the orchestral one) |
 | plucks and keys | `music_box`, `bell` | note | octave 5 | `decay`, `ring` | lullabies, a bell melody in a lift |
 | plucks and keys | `woodblock` | note | octave 5 | `tone` | a pitched tock, cartoons |
-| plucks and keys | `piano` | note | octave 4 | `decay`, `ring` | soft chords and melodies |
+| plucks and keys | `grand_piano` ★, `electric_piano` ★ (its `kind`) | note | A0–C8, E1–E7 | `ring` (the pedal), `brightness`, `decay` | a real piano: tune, chords and bass; soul, jazz, late evenings |
+| plucks and keys | `piano` | note | octave 4 | `decay`, `ring` | a simple, soft piano-like note for quiet beds |
 | leads | `soft_lead` ◡ | note | octave 5 | `attack`, `vibrato`, `vibrato_speed`, `glide`, `tone` | a mellow synth melody |
 | brass | `trumpet` ★◡ | note | E3–C6 | `attack`, `brightness`, `vibrato`, `mute`, `players` | a solo line, fanfares |
 | brass | `horn` ★◡ | note | B1–F5 | `players: 4`, `attack`, `brightness` | warm held notes, the horn line of film scores |
 | brass | `low_brass` ★◡ | note | E1–F4 | `attack` (long: a swell), `brightness`, `tuba`, `players` | low chords, the swell into a hit |
+| woodwinds | `clarinet` ★◡, `oboe` ★◡, `bassoon` ★◡, `alto_sax` ★◡ (`woodwind` by `kind`) | note | D3–G6, A#3–G6, A#1–D#5, C#3–A5 | `attack`, `brightness`, `vibrato`, `breath` | a playful or gentle tune; longing; comic low notes; jazz |
+| woodwinds | `flute` ★◡, `piccolo` ★◡, `recorder` ★◡, `pan_flute` ★◡, `ocarina` ★◡, `whistle` ★◡ (`woodwind` by `kind`) | note | C4–C7, D5–C8, C4–C7, C4–C7, C4–G6, C4–C7 | `breath`, `attack`, `vibrato`, `glide` | an airy melody; chirps on top; a child's tune; wind and mountains; a small round voice; a carefree stroll |
+| organ | `accordion` ★◡, `reed_organ` ★◡ (`woodwind` by `kind`) | note | F2–B6, C2–C7 | `detune`, `players`, `brightness`, `attack` | a street café, folk, the sea; a harmonium's chords, a drone |
 | organ | `organ` | note | C1–C7 | `registration` (`cathedral`, `principal`, `flute`, `reed`, `drawbar`, `full`), `drawbars`, `tone` | chorales, held chords, a pedal |
 | strings | `violins` ★◡ | note | G3–C7 | `stroke` (`sustain`, `spiccato`, `tremolo`, `pizzicato`), `players` (1: solo), `attack`, `brightness`, `vibrato` | the melody, high held chords, tremolo beds |
 | strings | `violas` ★◡ | note | C3–E6 | as the violins | inner parts, a middle ostinato |
@@ -882,6 +887,11 @@ a setting. ★: a dynamic mark changes the tone as well as the level; ◡: can s
 | strings | `double_basses` ★◡ | note | C1–G4 | as the violins | the floor of the orchestra, bowed or plucked |
 | percussion | `timpani` ★ | note | D2–A3 | `stroke` (`hit`, `roll`), `mallet`, `ring`, `speed` | roots and fifths under the brass, a roll into the hit |
 | percussion | `toms` ★ | note | G1–C5 | `stroke`, `mallet`, `drop`, `shell` | fills from high to low |
+| plucks and keys | `nylon_guitar` ★, `steel_guitar` ★, `clean_guitar` ★ (`plucked` by `kind`) | note | E2–B5, E2–D6, E2–E6 | `strum`, `brightness`, `damp`, `ring` | picked patterns, strummed chords; `damp: 0.6` for muted funk |
+| plucks and keys | `harp` ★, `harpsichord` (`plucked` by `kind`) | note | C1–G7, F1–F6 | `ring`, `decay` | arpeggios and glissandos; baroque, quirky, haunted |
+| plucks and keys | `pizzicato_strings` ★ (`plucked` by `kind`) | note | C1–C7 | `decay`, `ring`, `brightness` | off-beats, tiptoes, a sly bass: comic, light |
+| percussion | `marimba` ★, `vibraphone` ★, `xylophone` ★ (`mallets` by `kind`) | note | C2–C7, F3–F6, F4–C8 | `mallet`, `ring`, `tremolo` (vibraphone) | off-beat chords and ostinatos; slow night chords; comic runs |
+| percussion | `glockenspiel` ★, `celesta` ★, `kalimba` ★, `steel_drums` ★ (`mallets` by `kind`) | note | F5–C8, C4–C8, C3–C7, C3–C6 | `mallet`, `decay`, `ring` | a sparkle over the tune; magic, snow; an intimate, playful line; the beach |
 | percussion | `taiko` ★ | drum | `pitch` 36–130 Hz | `players` (an ensemble), `mallet`, `pitch` | the big film-score hit |
 | percussion | `bass_drum` ★ | drum | `pitch` 26–75 Hz | `mallet`, `decay` | a deep bloom under a hit |
 | percussion | `frame_drum` ★ | drum | `pitch` 55–280 Hz | `edge` (middle to rim), `mallet` | hand-drum patterns |
@@ -891,7 +901,11 @@ a setting. ★: a dynamic mark changes the tone as well as the level; ◡: can s
 | choir | `choir` ★◡ | note | E2–C6 | `vowel` (`ooh`, `aah`, `eeh`, `mm`, `oh`, `ee`), `syllable` (`la`, `na`, `ma`, `da`, `mm-ah`, `ah-oh` ...), `voices`, `singers`, `soloist`, `whisper`, `morph`, `attack` | held vowels, a pad of voices; syllables, a soloist, a whispered texture (no words) |
 | pads | `pad`, `supersaw`, `saw_pad`, `glass` | pad | octave 3 (`glass` 5) | `tone`, `attack`, `release`, `detune`, `air`, `sub` | chords (`play: chords`), the bed under everything |
 
-Not in the table: `touch` (on every ★ instrument, 0 by default: how much the old accents `X`,
+Presets, names for one of these with other defaults: `upright_bass`, `electric_bass`, `trombone`, `tuba`, `muted_trumpet`, `brass_section`,
+`strings`, `slow_strings`, `tremolo_strings`, `solo_violin`, `solo_viola`, `solo_cello`, `contrabass`
+([CONFIG](CONFIG.md#score-files-vidgen-music-render)).
+
+Not in the table: `touch` (on every ★ instrument, 0 by default, 1 on the kits, `mallets`, pianos, `plucked` and woodwinds: how much the old accents `X`,
 `o` change the tone) and `glide`, `vibrato_speed`, `vibrato_delay` (on every ◡ instrument).
 The choir's written range is the whole choir's; a part for one kind of voice (`voices:
 sopranos`) is reported only outside E2–C6, so keep it in that voice's own range yourself

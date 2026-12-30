@@ -174,11 +174,13 @@ def test_planned_still_frames_follow_the_capture() -> None:
 
     fps = int(config.frame_rate)
     windows = {"b1": 1.0, "b2": 0.5}
-    scene = SimpleNamespace(beats=[SimpleNamespace(id="b1"), SimpleNamespace(id="b2")], capture=None,
+    scene = SimpleNamespace(beats=[SimpleNamespace(id="b1"), SimpleNamespace(id="b2")], beats_lead=0.0, capture=None,
                             beat_window=lambda beat: SimpleNamespace(window=windows[beat.id]))
     assert planned_still_frames(scene) == [fps - 1, fps + round(0.5 * fps) - 1]
     scene.capture = SimpleNamespace(per_beat=2)
     assert planned_still_frames(scene) == sorted({round(0.5 * fps) - 1, fps - 1, fps + round(0.25 * fps) - 1, fps + round(0.5 * fps) - 1})
+    scene.beats_lead, scene.capture = 2.0, None   # a first beat with start: 2
+    assert planned_still_frames(scene) == [3 * fps - 1, 3 * fps + round(0.5 * fps) - 1]
     silent = SimpleNamespace(beats=[], capture=None, spec=SimpleNamespace(duration=2.0), outro=0.5)
     assert planned_still_frames(silent) == [round(1.5 * fps) - 1]
 
@@ -208,13 +210,9 @@ html, body { margin: 0; font: 20px sans-serif; color: #fff; }
 
 @pytest.mark.slow
 @pytest.mark.render
-def test_layout_reader_in_chromium(tmp_path: Path) -> None:
-    pytest.importorskip("playwright")
-    from vidgen.browser.chromium import missing_dependency
+def test_layout_reader_in_chromium(needs_chromium: None, tmp_path: Path) -> None:
     from vidgen.web.clip import layout_record_path, make_web_clip, web_page_layouts
 
-    if missing_dependency() is not None:
-        pytest.skip("no Chromium")
     (tmp_path / "p.html").write_text(PAGE, encoding="utf-8")
     theme = {"background": "#000000", "colors": {}, "palette": [], "fonts": {}, "sizes": {}}
     args = {"size": (480, 270), "fps": 10, "frames": 4, "theme": theme}

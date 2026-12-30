@@ -10,11 +10,10 @@ from __future__ import annotations
 
 import json
 import re
-import shutil
-import subprocess
 from pathlib import Path
 
 import pytest
+from conftest import run_in_node
 
 from vidgen.scenes.space_params import camera_look, look_merge
 from vidgen.web.inputs import IMPORT_MAP
@@ -83,36 +82,17 @@ def test_the_python_merge_and_the_scenes_own_options_win() -> None:
     assert base == {"noise": {"amount": 0.01}}      # the look is not changed
 
 
-def _run_in_node(tmp_path: Path, body: str) -> list:
-    """Import camera-looks as ``L``, three-finish as ``F`` and space-camera-air as ``A`` in Node; print ``out``."""
-    node = shutil.which("node")
-    if node is None:
-        pytest.skip("Node.js is not installed")
-    three = tmp_path / "node_modules" / "three"
-    three.mkdir(parents=True)
-    for name in ("three.module.js", "three.core.js"):
-        (three / name).symlink_to(DATA / "three" / name)
-    (three / "addons").symlink_to(DATA / "three" / "addons")
-    (three / "package.json").write_text(json.dumps({"name": "three", "type": "module", "exports": {".": "./three.module.js", "./addons/*": "./addons/*"}}),
-                                        encoding="utf-8")
-    names = ("camera-looks", "three-finish", "music-time", "space-camera", "space-scene", "space-camera-air")
-    ours = tmp_path / "node_modules" / "vidgen"
-    ours.mkdir(parents=True)
-    for name in names:
-        (ours / f"{name}.js").symlink_to(MODULES / f"{name}.js")
-    (ours / "package.json").write_text(json.dumps({"name": "vidgen", "type": "module", "exports": {f"./{n}": f"./{n}.js" for n in names}}), encoding="utf-8")
-    (tmp_path / "t.mjs").write_text(
-        "import * as L from 'vidgen/camera-looks';\nimport * as F from 'vidgen/three-finish';\nimport * as A from 'vidgen/space-camera-air';\n"
-        "const out = [];\nconst err = (f) => { try { f(); return null; } catch (e) { return e.message; } };\n"
-        f"{body}\nconsole.log(JSON.stringify(out));\n", encoding="utf-8")
-    done = subprocess.run([node, "--preserve-symlinks", "t.mjs"], cwd=tmp_path, capture_output=True, text=True, timeout=60, check=False)
-    assert done.returncode == 0, done.stderr[-2000:]
-    return json.loads(done.stdout)
+#: The start of every script here.
+SETUP = """\
+import * as L from 'vidgen/camera-looks';
+import * as F from 'vidgen/three-finish';
+import * as A from 'vidgen/space-camera-air';
+"""
 
 
 def test_every_look_is_a_valid_finish_and_operator_and_the_merges_agree_in_node(tmp_path: Path) -> None:
     cases = json.dumps(CASES)
-    table, main, checked, merged, unknown, other, metered, none = _run_in_node(tmp_path, f"""
+    table, main, checked, merged, unknown, other, metered, none = run_in_node(tmp_path, SETUP + f"""
 out.push(L.CAMERA_LOOKS, L.LOOK_MAIN);
 const shot = (t) => ({{from: [0, 100, 0], forward: [0, 0, -1], up: [0, 1, 0], right: [1, 0, 0], fov: 40, ev: 0}});
 out.push(Object.fromEntries(Object.keys(L.CAMERA_LOOKS).map((name) => {{

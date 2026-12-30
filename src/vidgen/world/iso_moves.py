@@ -26,6 +26,7 @@ import zlib
 from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, field
 
+from vidgen.easing import smoothstep
 from vidgen.errors import VidgenError
 from vidgen.world.iso import BLOCK, DOOR, PATH, VOID, WALLS, WATER, IsoPlace
 
@@ -54,11 +55,6 @@ WANDER_STOPS = 3
 EDGE_SIDES: dict[str, tuple[Cell, ...]] = {"left": ((0, 1), (-1, 0)), "right": ((1, 0), (0, -1))}
 _EDGE_ORDER: tuple[Cell, ...] = ((0, 1), (1, 0), (-1, 0), (0, -1))
 _SIDE_WORDS: dict[Cell, str] = {(0, 1): "front-left", (1, 0): "front-right", (-1, 0): "back-left", (0, -1): "back-right"}
-
-
-def _smoothstep(x: float) -> float:
-    x = min(max(x, 0.0), 1.0)
-    return x * x * (3.0 - 2.0 * x)
 
 
 @dataclass(frozen=True)
@@ -98,9 +94,9 @@ class IsoRoute:
             if distance <= leg + 1e-9 or k == len(self.points) - 2:
                 share = min(max(distance / leg, 0.0), 1.0) if leg > 0 else 1.0
                 if b[2] > a[2]:
-                    rise = _smoothstep((share - (0.5 - STEP_EASE)) / STEP_EASE)
+                    rise = smoothstep((share - (0.5 - STEP_EASE)) / STEP_EASE)
                 elif b[2] < a[2]:
-                    rise = _smoothstep((share - 0.5) / STEP_EASE)
+                    rise = smoothstep((share - 0.5) / STEP_EASE)
                 else:
                     rise = 0.0
                 return (a[0] + (b[0] - a[0]) * share, a[1] + (b[1] - a[1]) * share, a[2] + (b[2] - a[2]) * rise), k

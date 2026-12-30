@@ -14,7 +14,7 @@ no samples, no audio or image files. The code and the score were written by an A
 ## Form
 
 90 beats a minute: a beat is 20 frames, a bar 80 frames (2.667 s); 15 bars = 40.0 s = 1200 frames.
-Seven `web_cut` scenes, one per world, cut on the bar lines: each world two bars (160 frames), the Earth three
+Seven `web` scenes, one per world, cut on the bar lines: each world two bars (160 frames), the Earth three
 (240). Every scene runs the same page, `extensions/sunrise.js`; `data.world` picks the world and `data.bar` is the
 bar the scene starts on (from 0).
 
@@ -151,9 +151,8 @@ the score's sections, 2,2,2,2,1,2,2,2 bars). On Windows use `py` for `python`.
 
 | File | What it is |
 |---|---|
-| [video.yaml](video.yaml) | seven `web_cut` scenes (one per world), the looping cue, −14 LUFS, the `seam` and `clean` variants |
+| [video.yaml](video.yaml) | seven `web` scenes with `fade: false` (one per world), the looping cue, −14 LUFS, the `seam` and `clean` variants |
 | [extensions/sunrise.js](extensions/sunrise.js) | the whole picture (one three.js module on vidgen's `vidgen/space-air`, `space-sea`, `space-land`, `space-clouds`, `space-bodies`, `space-sky`, `three-finish` and `music-time`): the airs, the shots, Saturn's rings, the words (each world's name large, a rule in the colour of its light, one line) |
-| [extensions/webcut.py](extensions/webcut.py) | `web_cut`: a `web` scene without the 0.5 s fade-out, so the cuts land on the bar |
 | [assets/music/sunrise_worlds.yaml](assets/music/sunrise_worlds.yaml) | the score: 90 BPM, D major, 15 bars, `loop: true`, played by vidgen's synthesizer and choir |
 | [tools/loopcheck.py](tools/loopcheck.py) | the seam's numbers, picture and sound |
 | [.gitignore](.gitignore) | keeps `build/`, `output/`, `exports/` and rendered audio and video out of version control |

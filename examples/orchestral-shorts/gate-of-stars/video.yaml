@@ -1,6 +1,6 @@
 # Gate of Stars: a portrait orchestral music video.
 # Music: assets/music/gate_of_stars.yaml, an original score for vidgen's own orchestra (80.0 BPM, Eb major; one bar = 3.0000 s).
-# Pictures: ../shared/orch.js (vidgen/three-kit, music-time, three-finish, title-cards), one web_cut shot per 1-2 bars.
+# Pictures: ../shared/orch.js (vidgen/three-kit, music-time, three-finish, title-cards), one hard-cut shot per 1-2 bars.
 # Written by ../tools/gen.py from shots.yaml.
 title: Gate of Stars
 output: gate_of_stars
@@ -11,14 +11,14 @@ transition: cut
 render: {intermediate: compact, keep_intermediates: false}
 music: {source: gate_of_stars, volume: 0, start: 0, loop: false, fade_in: 0, fade_out: 1.5, duck: false}
 audio: {normalize: true, target_lufs: -14, true_peak: -1.5, bitrate: 256k}
-extensions: [../shared]
 web_root: ..
 scenes:
 - id: 01_portal
-  type: web_cut
+  type: web
   duration: 6.0
   params:
     script: ../shared/orch.js
+    fade: false
     data:
       mode: portal
       seed: 100
@@ -33,10 +33,11 @@ scenes:
     music_data: &id002
       tracks: [bass_drum, choir, crash, gong, horns, organ, snares, sopranos, taiko, timpani, trumpet, violins]
 - id: 02_crystal
-  type: web_cut
+  type: web
   duration: 3.0
   params:
     script: ../shared/orch.js
+    fade: false
     data:
       mode: crystal
       seed: 117
@@ -50,10 +51,11 @@ scenes:
       note: bars 3-3 (procession, verse)
     music_data: *id002
 - id: 03_tesseract
-  type: web_cut
+  type: web
   duration: 3.0
   params:
     script: ../shared/orch.js
+    fade: false
     data:
       mode: tesseract
       seed: 134
@@ -66,10 +68,11 @@ scenes:
       note: bars 4-4 (procession, verse)
     music_data: *id002
 - id: 04_drift
-  type: web_cut
+  type: web
   duration: 3.0
   params:
     script: ../shared/orch.js
+    fade: false
     data:
       mode: drift
       seed: 151
@@ -83,10 +86,11 @@ scenes:
       note: bars 5-5 (procession, verse)
     music_data: *id002
 - id: 05_tunnel
-  type: web_cut
+  type: web
   duration: 3.0
   params:
     script: ../shared/orch.js
+    fade: false
     data:
       mode: tunnel
       seed: 168
@@ -99,10 +103,11 @@ scenes:
       note: bars 6-6 (procession, verse)
     music_data: *id002
 - id: 06_rings
-  type: web_cut
+  type: web
   duration: 3.0
   params:
     script: ../shared/orch.js
+    fade: false
     data:
       mode: rings
       seed: 185
@@ -115,10 +120,11 @@ scenes:
       note: bars 7-7 (open, climax)
     music_data: *id002
 - id: 07_swarm
-  type: web_cut
+  type: web
   duration: 3.0
   params:
     script: ../shared/orch.js
+    fade: false
     data:
       mode: swarm
       seed: 202
@@ -131,10 +137,11 @@ scenes:
       note: bars 8-8 (open, climax)
     music_data: *id002
 - id: 08_portal
-  type: web_cut
+  type: web
   duration: 3.0
   params:
     script: ../shared/orch.js
+    fade: false
     data:
       mode: portal
       seed: 321
@@ -146,10 +153,11 @@ scenes:
       note: bars 9-9 (open, climax)
     music_data: *id002
 - id: 09_ribbon
-  type: web_cut
+  type: web
   duration: 6.5
   params:
     script: ../shared/orch.js
+    fade: false
     data:
       mode: ribbon
       seed: 236

@@ -31,11 +31,11 @@ from vidgen.cartoon.motion import (
     jump_stretch,
     motion_strength,
     settle_wobble,
-    smoothstep,
     squash_scale,
 )
 from vidgen.cartoon.poses import kind_parts
 from vidgen.cartoon.transition import Jump, Walk, accented_state, blend_poses
+from vidgen.easing import smoothstep
 from vidgen.world import Level, surface_under
 from vidgen.world.moves import CLIMB, JumpPlan, Route
 

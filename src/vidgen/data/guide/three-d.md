@@ -8,6 +8,7 @@ explaining where things are and what moves where, not for realism. Every param: 
 the craft in full: `docs/COOKBOOK-3D.md` in the schu-video-generator repository; a whole example:
 `examples/3d-short` (a 9:16 Short of about 15 s: two stand-ins, a ball, four camera moves, captions,
 guide passes).
+For a soft body of your own (an animal, a figure of clay) write a `web` scene with `vidgen/sculpt`, whose `Tube` bends arms and tails (`vidgen guide web`).
 
 **Building a set.** Scene units, y up, `floor: true` at y 0; a shape is centred on its
 `position`, so a box of height 1 stands at `y: 0.5`, a stand-in of height 1.6 at `y: 0.8`. Short,

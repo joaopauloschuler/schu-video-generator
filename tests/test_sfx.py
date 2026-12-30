@@ -147,6 +147,14 @@ def test_decode_errors(tmp_path: Path) -> None:
 # ----- the track -----------------------------------------------------------------------------------
 
 
+def test_circular_filtered_treats_the_end_and_the_start_as_neighbours() -> None:
+    loop = np.random.default_rng(1).standard_normal((4801, 2))
+    filtered = sfx._circular_filtered(loop, lambda f: sfx._lowpass(f, 500))
+    turned = sfx._circular_filtered(np.roll(loop, 700, axis=0), lambda f: sfx._lowpass(f, 500))
+    assert np.allclose(turned, np.roll(filtered, 700, axis=0))
+    assert np.allclose(filtered[:, 1], sfx._circular_filtered(loop[:, 1], lambda f: sfx._lowpass(f, 500)))
+
+
 def test_stereo_pan_law() -> None:
     x = np.ones(4, dtype=np.float32)
     assert np.allclose(sfx.stereo(x), 1.0)  # centre: full level on both channels

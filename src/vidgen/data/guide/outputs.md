@@ -28,6 +28,9 @@
   writes it with the video, `vidgen thumbnail` alone; open the small copy it names
   (`build/.../thumbnail/<name>_small.png`, YouTube's 320 px) and fix the checks it prints. A
   frame of a scene works too: `vidgen thumbnail --scene results --beat 2`.
+  A `web` page can draw its own cover: `thumbnail: {scene: film, at: 0.4, data: {cover: true}}` lays
+  `data` over the scene's `data:` and draws one still of the page (no title, backdrop, overlays or
+  fade by vidgen), so no second project is needed. Try values with `vidgen still --data cover=true`.
   `image: FILE, layout: behind` fills the card with a picture behind the title: pick one whose
   subject is on the right (9:16: at the top), keep it in the crop with `focus: [x, y]`, raise `shade`
   (0.75) on a `contrast` warning. `highlight: ["77%"]` colours words of the title; translate
@@ -76,7 +79,7 @@
 - **Sound design** (audio dramas; opt-in, videos too): `ambience: rain` (or a list, or `{beds:
   {room_tone: 4, rain: -14}, gain, width}`) on a scene or section plays beds under it that
   cross-fade at the change (`audio.ambience_crossfade: 3`); beds: rain, fire, birdsong, city,
-  room_tone, crickets, hum, alarm. A beat's `ambience: {stop: rain, at: "@stopped", fade: 2.5}`
+  room_tone, crickets, hum, alarm, crowd. A beat's `ambience: {stop: rain, at: "@stopped", fade: 2.5}`
   (or `start:`) changes them on a word. Cues on words: `actions: [{sfx: step_wood, at:
   "@crossed", repeat: 7, every: 0.48, pan: {from: far_left, to: far_right}}]`; `room: phone` (or
   `true`, or `audio.sfx_room: true` for all) puts a cue in a room like a voice.
@@ -150,7 +153,8 @@ scenes:
 - **Translated subtitles only**: `vidgen subtitles --variant pt` writes `<output>.pt-BR.srt` and
   `.vtt` for the rendered base video from the variant's beat texts: no narration, no second render.
   Captions burned into the video stay in the source language. A later render of the base writes both
-  files again; one you edited is kept, with a warning when its times are old.
+  files again; one you edited is kept, with a warning when its times are old. A `subtitles: {file: ...}`
+  in the variant is added, or used alone when no beat is translated; the base's file is not.
 - **An audio track in another language** (YouTube's extra audio languages on one video): render the
   base, voice the variant (`vidgen tts --variant pt`), then `vidgen dub-track --variant pt` writes
   `<output>.pt-BR.m4a`, as long as the base video, with its music and effects. A line too long for its
@@ -669,7 +673,5 @@ a timing table (step, wall time, GPU time).
 - The built-in fonts (SIL OFL), Lucide icons (ISC), Natural Earth map data, sound effects and
   music beds may be used in your videos, including commercially, with no attribution required
   in the video (Natural Earth asks for none; the OFL and ISC notices concern redistributing the
-  files themselves). So may composed music played with the default GeneralUser GS SoundFont (no
-  attribution required; a credit in the description is welcome: `vidgen soundfont info` prints
-  one); with your own `soundfont:` its licence applies.
+  files themselves). So may composed music.
 

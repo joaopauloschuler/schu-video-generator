@@ -4,9 +4,9 @@ Every clip on it is made by schu-video-generator itself: a 15 s MP3 and a spectr
 (:data:`vidgen.music.BUILTIN_BEDS`), the pieces made with the score format that became beds
 (:data:`SCORE_PIECES`, Steps 189 and 192: how they were made, linking the bed's clip), rows of the
 built-in sound effects
-(:data:`vidgen.sfx.BUILTIN_SOUNDS`, every one of them) and of the ambience beds, and composed music
-in two moods when the ``music`` extra and the SoundFont are there. Deterministic: the same schu-video-generator,
-ffmpeg (libmp3lame), Pillow and symusic give the same files, so regenerating changes nothing.
+(:data:`vidgen.sfx.BUILTIN_SOUNDS`) and of the ambience beds, and composed music
+in two moods. Deterministic: the same schu-video-generator,
+ffmpeg (libmp3lame) and Pillow give the same files, so regenerating changes nothing.
 """
 
 from __future__ import annotations
@@ -120,7 +120,7 @@ def _steps(start: float) -> tuple[tuple[float, str, float, float | None], ...]:
     return tuple((round(start + k * 2.3 + j * 0.45, 2), name, 0.0, None) for k, name in enumerate(surfaces) for j in range(4))
 
 
-#: The sound-effect clips, in page order; together they play every built-in sound.
+#: The sound-effect clips, in page order; together they play every built-in sound but :data:`SOUNDS_WITHOUT_CLIP`.
 SOUND_ROWS: tuple[SoundRow, ...] = (
     SoundRow(
         "sfx-screen", "On-screen moments", 13.4,
@@ -157,6 +157,9 @@ SOUND_ROWS: tuple[SoundRow, ...] = (
         ((0.3, "hum", 0.0, 1.6), (2.1, "alarm", 0.0, 1.8), (4.1, "slam", 0.0, None), (5.1, "crackle", 0.0, 1.2), (6.5, "drone", 0.0, 3.8)),
     ),
 )
+#: The sounds and beds that no committed clip plays: the page names them and says how to hear them.
+SOUNDS_WITHOUT_CLIP = ("slide_whistle", "slide_whistle_down", "referee_whistle")
+BEDS_WITHOUT_CLIP = ("crowd",)
 #: The ambience clip: each bed for this long (s), cross-faded into the next.
 AMBIENCE_PART_SECONDS = 3.5
 AMBIENCE_FADE_SECONDS = 0.5
@@ -225,10 +228,15 @@ def sound_row_clip(row: SoundRow) -> np.ndarray:
     return _gained(out[:, None], SOUND_GAIN_DB)
 
 
+def _clip_beds() -> list[str]:
+    """The beds of the ambience clip, in order."""
+    return [bed for bed in ambience.AMBIENCE_BEDS if bed not in BEDS_WITHOUT_CLIP]
+
+
 def ambience_clip() -> np.ndarray:
-    """``(n, 2)``: every ambience bed for :data:`AMBIENCE_PART_SECONDS`, cross-faded (equal power)."""
+    """``(n, 2)``: every bed of :func:`_clip_beds` for :data:`AMBIENCE_PART_SECONDS`, cross-faded (equal power)."""
     part, fade = round(AMBIENCE_PART_SECONDS * RATE), round(AMBIENCE_FADE_SECONDS * RATE)
-    beds = ambience.AMBIENCE_BEDS
+    beds = _clip_beds()
     out = np.zeros((part * len(beds) + fade, 2))
     ramp = np.sin(0.5 * np.pi * np.arange(fade) / fade)[:, None]
     for k, name in enumerate(beds):
@@ -240,26 +248,13 @@ def ambience_clip() -> np.ndarray:
     return _gained(out, AMBIENCE_GAIN_DB)
 
 
-def composed_available() -> str:
-    """``""`` when composed clips can be made here (symusic and the cached default SoundFont,
-    never downloaded by this page), else why not."""
-    from vidgen import soundfont, synth
-    from vidgen.errors import REINSTALL
-
-    if synth.symusic_version() is None:
-        return f"symusic is not installed ({REINSTALL})"
-    if not soundfont.default_path().is_file():
-        return "the SoundFont is not downloaded (`vidgen soundfont fetch`)"
-    return ""
-
-
 def composed_clip(mood: str) -> tuple[np.ndarray, composer.Piece]:
     """``(n, 2)``: the first :data:`CLIP_SECONDS` of the mood's piece (default settings), faded,
-    raised; and the piece. Needs :func:`composed_available`."""
-    from vidgen import soundfont, synth
+    raised; and the piece."""
+    from vidgen import synth
 
     piece = composer.compose_piece(mood)
-    audio = synth.render_score(piece.score, soundfont.resolve(None, Path.cwd(), download=False))
+    audio = synth.render_score(piece.score)
     return _gained(faded(audio[: round(CLIP_SECONDS * RATE)], FADE_IN_SECONDS / 4, FADE_OUT_SECONDS), MUSIC_GAIN_DB), piece
 
 
@@ -389,6 +384,10 @@ def _piece_row(piece: ScorePiece) -> str:
     )
 
 
+def _names(names: Sequence[str]) -> str:
+    return ", ".join(f"`{name}`" for name in names)
+
+
 def page_text(composed_pieces: Sequence[composer.Piece], composed_note: str) -> str:
     """The Listen page's Markdown (no dates, no paths: the same inputs give the same text)."""
     beds = list(music.BUILTIN_BEDS)
@@ -435,7 +434,7 @@ def page_text(composed_pieces: Sequence[composer.Piece], composed_note: str) -> 
         "",
         "Every sound on this page was made by schu-video-generator from code. The music beds, sound effects and",
         "ambience are synthesised (no recordings, no samples); composed music is written note by note",
-        "and played with the instruments of the GeneralUser GS SoundFont. Use them in your videos, also",
+        "and played by the instruments of the built-in Synthesizer. Use them in your videos, also",
         "commercially; no attribution needed. GitHub cannot play audio inside a page: a **▶ listen**",
         "link opens the MP3 in GitHub's player (or downloads it).",
         "",
@@ -468,7 +467,8 @@ def page_text(composed_pieces: Sequence[composer.Piece], composed_note: str) -> 
         f"{len(sfx.BUILTIN_SOUNDS)} sounds, synthesised when the video is joined: `- sfx: whoosh` in a beat, a scene's `sfx:` list, or",
         "played by cartoon actions (foley: footsteps by surface, doors, pickups, rides). Each clip",
         f"plays several sounds at the times listed, {SOUND_GAIN_DB:g} dB louder than in a mix; together they",
-        "play every built-in sound.",
+        f"play every built-in sound but {_names(SOUNDS_WITHOUT_CLIP)}: `vidgen list-sfx --render-dir DIR`",
+        "writes every sound as a WAV file.",
         "",
         "| clip | sounds (seconds into the clip) | spectrogram | listen |",
         "|---|---|---|---|",
@@ -480,17 +480,18 @@ def page_text(composed_pieces: Sequence[composer.Piece], composed_note: str) -> 
         "## Ambience beds",
         "",
         f"{len(ambience.AMBIENCE_BEDS)} beds, played under cartoon scenes while the rain falls, a fire burns, or a set calls for them",
-        "(birds by day, crickets at night, a city street, a room's tone). The clip plays each for",
-        f"{AMBIENCE_PART_SECONDS:g} s, in this order: {', '.join(f'`{b}`' for b in ambience.AMBIENCE_BEDS)}.",
+        "(birds by day, crickets at night, a city street, a room's tone), or where a scene's `ambience:` names them. The clip plays each for",
+        f"{AMBIENCE_PART_SECONDS:g} s, in this order: {_names(_clip_beds())}.",
+        f"Not in the clip: {_names(BEDS_WITHOUT_CLIP)}; `vidgen.api.ambience_bed` gives its samples.",
         "",
-        f"{_spectrogram_img('ambience', 'the six ambience beds in turn', 480)}",
+        f"{_spectrogram_img('ambience', 'the ambience beds in turn', 480)}",
         "",
-        _clip_link("ambience", round(AMBIENCE_PART_SECONDS * len(ambience.AMBIENCE_BEDS) + AMBIENCE_FADE_SECONDS, 2)),
+        _clip_link("ambience", round(AMBIENCE_PART_SECONDS * len(_clip_beds()) + AMBIENCE_FADE_SECONDS, 2)),
         "",
         "## Composed music",
         "",
         "`music: {compose: {mood: curious}}` writes original music for the",
-        "video and plays it with real instruments: every scene change on a bar line, a mood per",
+        "video and plays it with the built-in instruments: every scene change on a bar line, a mood per",
         "scene, swells on reveals and a closing cadence. Eight moods:",
         "",
         "| mood | for | key, tempo |",
@@ -518,14 +519,14 @@ def page_text(composed_pieces: Sequence[composer.Piece], composed_note: str) -> 
 
 def make_listen_page(output: Path, composed: bool = True) -> ListenResult:
     """Write the Listen page and its clips and spectrograms into ``output`` (``media/`` beside the
-    page). ``composed``: also the composed moods' clips when :func:`composed_available`."""
+    page). ``composed``: also the composed moods' clips."""
     output.mkdir(parents=True, exist_ok=True)
     result = ListenResult(output=output, page=output / PAGE_NAME)
     clips: list[tuple[str, np.ndarray]] = [("bed-" + name, bed_clip(name)) for name in music.BUILTIN_BEDS]
     clips += [(row.name, sound_row_clip(row)) for row in SOUND_ROWS]
     clips.append(("ambience", ambience_clip()))
     pieces: list[composer.Piece] = []
-    result.composed_note = composed_available() if composed else "composed clips were turned off"
+    result.composed_note = "" if composed else "composed clips were turned off"
     if not result.composed_note:
         for mood in COMPOSED_MOODS:
             audio, piece = composed_clip(mood)

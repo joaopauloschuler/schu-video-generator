@@ -7,20 +7,17 @@ from __future__ import annotations
 
 import json
 import re
-import shutil
-import subprocess
 from pathlib import Path
 
 import numpy as np
 import pytest
+from conftest import run_in_node
 
 from vidgen import cli
 from vidgen.errors import VidgenError
 from vidgen.web import parts as P
 from vidgen.web.inputs import IMPORT_MAP
 from vidgen.web.loaded import VIDGEN_MODULES, vidgen_file
-
-DATA = Path(P.__file__).resolve().parent.parent / "data"
 
 
 def test_every_shipped_part_is_described_and_served() -> None:
@@ -85,23 +82,9 @@ def test_the_list_needs_no_browser(capsys: pytest.CaptureFixture[str]) -> None:
     assert doc["parts"][0]["import"] == 'import "vidgen/parts/three-kit.js"' and doc["parts"][0]["module"] == "vidgen/three-kit"
 
 
-def _node() -> str:
-    node = shutil.which("node")
-    if node is None:
-        pytest.skip("Node.js is not installed")
-    return node
-
-
 def test_the_registry_checks_what_is_defined(tmp_path: Path) -> None:
-    three = tmp_path / "node_modules" / "three"
-    three.mkdir(parents=True)
-    for name in ("three.module.js", "three.core.js"):
-        (three / name).symlink_to(DATA / "three" / name)
-    (three / "package.json").write_text(json.dumps({"name": "three", "type": "module", "exports": {".": "./three.module.js"}}), encoding="utf-8")
-    (tmp_path / "parts.mjs").symlink_to(P.REGISTRY_FILE)
-    body = """
-import * as R from './parts.mjs';
-const out = [], err = (f) => { try { f(); return null; } catch (e) { return e.message; } };
+    out = run_in_node(tmp_path, """
+import * as R from 'vidgen/parts';
 const info = {name: "a-sky", kind: "sky", module: "m", label: "l", use: "u", options: {gain: 1, size: 2}, seed: 4};
 R.definePart(info, (s) => ({got: [s.options, s.seed, s.scene]}));
 out.push(R.parts().map((p) => [p.name, p.at, p.seed]), R.parts({kind: "body"}).length, R.parts({name: "sk"}).length);
@@ -111,11 +94,7 @@ out.push(err(() => R.definePart({...info, name: "b", kind: "skye"}, () => 0)), e
 out.push(err(() => R.definePart({...info, name: "d", use: ""}, () => 0)), Object.isFrozen(R.part("a-sky")));
 const st = R.defaultStage(320, 180);
 out.push([st.camera.aspect, st.camera.position.z, st.scene.children.length]);
-console.log(JSON.stringify(out));
-"""
-    (tmp_path / "t.mjs").write_text(body, encoding="utf-8")
-    done = subprocess.run([_node(), "--preserve-symlinks", "t.mjs"], cwd=tmp_path, capture_output=True, text=True, timeout=30, check=True)
-    out = json.loads(done.stdout)
+""")
     assert out[0] == [["a-sky", 2, 4]] and out[1] == 0 and out[2] == 1
     assert out[3] == [{"gain": 1, "size": 5}, 4, "S"] and out[4] == 9
     assert out[5] == 'vidgen/parts: no part "a-skye" (did you mean "a-sky"?); import its file ("vidgen/parts/<module>.js") first'

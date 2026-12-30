@@ -17,50 +17,50 @@ music: {source: escapement, volume: 0, start: 0, loop: false, fade_in: 0, fade_o
 audio: {normalize: true, target_lufs: -14, true_peak: -1.5, bitrate: 192k}
 scenes:
   - id: 01_winding
-    type: web_cut
+    type: web
     duration: 16
-    params: {script: extensions/escapement.js, music_data: &music {tracks: [tick, tock, ratchet, boom, taiko, tom, three, hat, chime, box, horn, lead, cell, twinkle, pend, counter]}, data: {mode: winding}}
+    params: {script: extensions/escapement.js, fade: false, music_data: &music {tracks: [tick, tock, ratchet, boom, taiko, tom, three, hat, chime, box, horn, lead, cell, twinkle, pend, counter]}, data: {mode: winding}}
   - id: 02_dial
-    type: web_cut
+    type: web
     duration: 16
-    params: {script: extensions/escapement.js, music_data: *music, data: {mode: dial}}
+    params: {script: extensions/escapement.js, fade: false, music_data: *music, data: {mode: dial}}
   - id: 03_through
-    type: web_cut
+    type: web
     duration: 16
-    params: {script: extensions/escapement.js, music_data: *music, data: {mode: through}}
+    params: {script: extensions/escapement.js, fade: false, music_data: *music, data: {mode: through}}
   - id: 04_escapement
-    type: web_cut
+    type: web
     duration: 16
-    params: {script: extensions/escapement.js, music_data: *music, data: {mode: escapement}}
+    params: {script: extensions/escapement.js, fade: false, music_data: *music, data: {mode: escapement}}
   - id: 05_cathedral
-    type: web_cut
+    type: web
     duration: 16
-    params: {script: extensions/escapement.js, music_data: *music, data: {mode: cathedral}}
+    params: {script: extensions/escapement.js, fade: false, music_data: *music, data: {mode: cathedral}}
   - id: 06_threefour
-    type: web_cut
+    type: web
     duration: 16
-    params: {script: extensions/escapement.js, music_data: *music, data: {mode: threefour}}
+    params: {script: extensions/escapement.js, fade: false, music_data: *music, data: {mode: threefour}}
   - id: 07_orrery
-    type: web_cut
+    type: web
     duration: 16
-    params: {script: extensions/escapement.js, music_data: *music, data: {mode: orrery}}
+    params: {script: extensions/escapement.js, fade: false, music_data: *music, data: {mode: orrery}}
   - id: 08_falter
-    type: web_cut
+    type: web
     duration: 8
-    params: {script: extensions/escapement.js, music_data: *music, data: {mode: falter}}
+    params: {script: extensions/escapement.js, fade: false, music_data: *music, data: {mode: falter}}
   - id: 09_build
-    type: web_cut
+    type: web
     duration: 16
-    params: {script: extensions/escapement.js, music_data: *music, data: {mode: build}}
+    params: {script: extensions/escapement.js, fade: false, music_data: *music, data: {mode: build}}
   - id: 10_climax1
-    type: web_cut
+    type: web
     duration: 16
-    params: {script: extensions/escapement.js, music_data: *music, data: {mode: climax1}}
+    params: {script: extensions/escapement.js, fade: false, music_data: *music, data: {mode: climax1}}
   - id: 11_climax2
-    type: web_cut
+    type: web
     duration: 16
-    params: {script: extensions/escapement.js, music_data: *music, data: {mode: climax2}}
+    params: {script: extensions/escapement.js, fade: false, music_data: *music, data: {mode: climax2}}
   - id: 12_coda
-    type: web_cut
+    type: web
     duration: 23
-    params: {script: extensions/escapement.js, music_data: *music, data: {mode: coda}}
+    params: {script: extensions/escapement.js, fade: false, music_data: *music, data: {mode: coda}}

@@ -121,6 +121,34 @@ def test_boomy_harsh_and_out_of_key_scores_are_flagged() -> None:
     assert _levels(off)["key"] == ["fix"] and "C major" in next(f.text for f in off.findings if f.topic == "key")
 
 
+@pytest.mark.parametrize(("key", "progression", "leading"), [
+    ("D minor", "i bII V i", {1}), ("D minor", "i VI III VII", set()), ("D minor", "i F#m v i", set()),
+    ("A dorian", "i IV V7 i", {8}), ("D minor", "i #vii° i i", {1}), ("C major", "I IV E7 I", set()),
+    ("D minor", "D A7 D A7", set()), ("D minor", "F#m A7 D A", set()), ("D minor", "i C# i i", set()), ("D minor", "i iv V7 D", {1}),
+])
+def test_the_leading_tone_of_a_dominant_in_minor_is_no_clash(key: str, progression: str, leading: set[int]) -> None:
+    score = parse_music_score(_score(key=key, progression=progression), "t.yaml")
+    assert set().union(*chk._leading_tones(score).values()) == leading
+
+
+@pytest.mark.slow
+def test_a_minor_piece_with_a_dominant_every_other_bar_is_in_key() -> None:
+    pads = {"pad": {"instrument": "pad", "play": "chords"}, "tune": {"instrument": "pad", "steps": "3 - - -", "volume": 3}}
+    assert _levels(_check(_score(key="D minor", progression="V7 i V V7", tracks=pads)))["key"] == ["ok"]
+    assert _levels(_check(_score(key="D minor", progression="F#m C#m D#m G#", tracks=pads)))["key"] == ["fix"]
+    assert _levels(_check(_score(key="D minor", progression="D A7 D A7", tracks=pads)))["key"] == ["fix"]   # D major
+
+
+@pytest.mark.parametrize(("highs_db", "level"), [(-35, "ok"), (-21, "note"), (-16, "fix")])
+def test_highs_as_bright_as_acoustic_music_need_no_fixing(highs_db: float, level: str) -> None:
+    t = np.arange(4 * RATE) / RATE
+    wave = np.sin(2 * np.pi * 200 * t) + 10 ** (highs_db / 20) * np.sin(2 * np.pi * 8000 * t)
+    report = check_music_audio(np.stack([0.1 * wave] * 2, axis=1), "tone", loop=False)
+    found = next(f for f in report.findings if f.topic == "highs")
+    assert found.level == level
+    assert level != "note" or "nothing to fix" in found.text and all(line.startswith("only for a softer") for line in found.fixes)
+
+
 @pytest.mark.slow
 def test_a_quiet_intro_under_a_loud_lift_is_unsteady() -> None:
     tracks = {

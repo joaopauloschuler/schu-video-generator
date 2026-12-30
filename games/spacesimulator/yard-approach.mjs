@@ -9,6 +9,12 @@ export function portDirection(port) {
   return axes[axis+(vector[axis]<0 ? 3 : 0)];
 }
 
+export function closeHint(port,translate) {
+  const direction = portDirection(port);
+  if (!translate && direction!=='Up' && direction!=='Down') return 'Select Translate (Z), then tap '+direction+'.';
+  return 'Tap '+direction+' to close.';
+}
+
 function gauge(label,units,limit) {
   const box = node('div'), value = node('b');
   box.append(node('small',label),value);
@@ -55,7 +61,6 @@ export function approachPanel(session,ship,host,convoy,manage,cancel) {
   panel.append(title,meters,auto,hint,nav);
   const constraints = 'Capture within '+CAPTURE.rangeM+' m at ≤ '+CAPTURE.speedMps+
     ' m/s, offset ≤ '+CAPTURE.offsetM+' m and angle ≤ '+CAPTURE.angleDeg+'°.';
-  const manual = 'Tap '+portDirection(port)+' to close. Brake early. '+constraints;
   return info => {
     for (const [key,field] of Object.entries(fields)) field.write(info[key]);
     const issue = !info.working ? 'Damaged port · repair before docking.' :
@@ -69,6 +74,7 @@ export function approachPanel(session,ship,host,convoy,manage,cancel) {
       auto.setAttribute('aria-label',text);
       auto.lastChild.textContent = text;
     }
+    const manual = closeHint(port,session.controls.translate)+' Brake early. '+constraints;
     hint.textContent = issue || (convoy.assisted ? 'RCS guiding · '+constraints : manual);
     hint.className = issue ? 'warn' : '';
   };

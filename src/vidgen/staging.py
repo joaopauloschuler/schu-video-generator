@@ -23,7 +23,6 @@ step is deterministic numpy.
 
 from __future__ import annotations
 
-import math
 from collections.abc import Mapping
 from dataclasses import dataclass
 from functools import lru_cache
@@ -31,7 +30,7 @@ from typing import TYPE_CHECKING, Any
 
 import numpy as np
 
-from vidgen.sfx import RATE
+from vidgen.sfx import RATE, pan_gains
 
 if TYPE_CHECKING:
     from vidgen.config import BeatConfig, SceneConfig, VideoConfig
@@ -243,12 +242,6 @@ def uses_staging(config: VideoConfig) -> bool:
 # ----- signal --------------------------------------------------------------------------------------
 
 
-def pan_gains(pan: np.ndarray | float) -> tuple[np.ndarray, np.ndarray]:
-    """Left and right gains of the equal-power law (:func:`vidgen.sfx.stereo`: 1 and 1 at 0)."""
-    angle = (np.asarray(pan, dtype=np.float64) + 1) * math.pi / 4
-    return math.sqrt(2) * np.cos(angle), math.sqrt(2) * np.sin(angle)
-
-
 def _band_gain(freqs: np.ndarray, lo: float, hi: float) -> np.ndarray:
     """A second-order (Butterworth-like) band-pass magnitude between ``lo`` and ``hi`` Hz."""
     f = np.maximum(freqs, 1e-3)
@@ -355,7 +348,6 @@ __all__ = [
     "VoiceStaging",
     "beat_staging",
     "cue_room",
-    "pan_gains",
     "pan_value",
     "repeat_pans",
     "params_stage_pan",

@@ -158,6 +158,8 @@ class Open(SceneParams):
 class SkySpec(Open):
     """``sky:``: the sky of vidgen/space-sky. Also any of its options (``milky_way``, ``density``, ``brightness``, ``glare``, ``dust``, ``limit``...)."""
 
+    also_accepts = (str,)
+
     seed: int | None = Field(default=None, ge=0)
     """Another sky for every seed (default: the scene's seed)."""
     look: str = "natural"
@@ -200,6 +202,8 @@ class SkySpec(Open):
 class SunSpec(Open):
     """``sun:``: the star of vidgen/space-light. Also any of its options (``glare``, ``spikes``, ``flare``, ``corona``, ``spots``...)."""
 
+    also_accepts = (str,)
+
     kind: str = "sun"
     """red-dwarf, orange, sun, white or blue-giant (a star by temperature)."""
     temperature: float | None = Field(default=None, gt=1000, lt=60000)
@@ -238,6 +242,8 @@ class SunSpec(Open):
 
 class ScaleSpec(SceneParams):
     """``scale:`` of a scene with orbits (vidgen/space-scale): true (default), enlarged bodies, or log distances."""
+
+    also_accepts = (bool, float, str)
 
     header_synonyms = False
     mode: Literal["true", "enlarged", "log"] = "true"
@@ -1014,6 +1020,9 @@ class ReactionSpec(SceneParams):
 
 class CardSpec(Open):
     """``title:`` or ``end_card:`` through vidgen/title-cards (Escapement's look). Also its options (``side``, ``start``, ``hold``, ``fade_in``, ``fade_out``, ``size``, ``color``, ``accent``, ``link``...)."""
+
+    also_accepts = (str,)
+    text_shorthand = {str: ("field", "title")}
 
     title: TranslatableStr
     """The card's title."""

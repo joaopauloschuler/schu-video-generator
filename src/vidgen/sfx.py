@@ -39,7 +39,6 @@ from typing import TYPE_CHECKING, Any
 
 import numpy as np
 
-from vidgen.config import SOUND_NAME_PATTERN
 from vidgen.errors import VidgenError
 
 if TYPE_CHECKING:
@@ -64,8 +63,6 @@ PITCH_RANGE = (-24.0, 24.0)
 PROJECT_SFX_DIR = Path("assets") / "sfx"
 #: Suffixes of project sounds, in the order a name's file is picked when several exist.
 SFX_SUFFIXES = (".wav", ".flac", ".ogg", ".mp3")
-#: A sound name: letters, digits, ``_`` and ``-``.
-SOUND_NAME = re.compile(SOUND_NAME_PATTERN)
 #: With ``sfx: {auto: true}``: ``(sound, gain dB, params)`` played when a built-in beat action
 #: of that name starts animating (not in beats that have their own ``sfx`` actions).
 AUTO_ACTION_SFX: dict[str, tuple[str, float, dict[str, float]]] = {
@@ -92,6 +89,13 @@ def _filtered(x: np.ndarray, gain: Callable[[np.ndarray], np.ndarray]) -> np.nda
     spectrum = np.fft.rfft(x, size)
     freqs = np.fft.rfftfreq(size, 1 / RATE)
     return np.fft.irfft(spectrum * gain(freqs), size)[:n]
+
+
+def _circular_filtered(x: np.ndarray, gain: Callable[[np.ndarray], np.ndarray]) -> np.ndarray:
+    """:func:`_filtered` around a circle, for a loop: the end and the start of ``x`` (``(n,)`` or ``(n, 2)``) are
+    filtered as neighbours, so it repeats without a seam."""
+    response = gain(np.fft.rfftfreq(len(x), 1 / RATE)).reshape(-1, *[1] * (x.ndim - 1))
+    return np.fft.irfft(np.fft.rfft(x, axis=0) * response, len(x), axis=0)
 
 
 def _band(freqs: np.ndarray, center: np.ndarray | float, width: float) -> np.ndarray:
@@ -730,7 +734,7 @@ def siren(n: int, ratio: float = 1.0, brightness: float = 0.5, *, circular: bool
     gate = np.clip(into / edge, 0.0, 1.0) * np.clip((1.0 - into) / edge, 0.0, 1.0)
     raw = tone * (0.25 + 0.75 * gate)
     if circular:
-        return np.fft.irfft(np.fft.rfft(raw) * _lowpass(np.fft.rfftfreq(n, 1 / RATE), 4500 * ratio, 2), n)
+        return _circular_filtered(raw, lambda f: _lowpass(f, 4500 * ratio, 2))
     return _filtered(raw, lambda f: _lowpass(f, 4500 * ratio, 2))
 
 
@@ -803,6 +807,36 @@ def _slam(s: Synth) -> np.ndarray:
         m = n - a
         rattle[a:] += (0.8 - 0.1 * k) * _normalized(_filtered(s.rng.standard_normal(m), lambda f: _band(f, 2600 * s.ratio, 0.7))) * _decay(np.arange(m) / RATE, 0.0005, 0.012)
     return 1.1 * impact + 0.55 * _normalized(clang) + (0.2 + 0.25 * s.intensity) * rattle
+
+
+def _slide_whistle(s: Synth, rising: bool = True) -> np.ndarray:
+    # a slide whistle: a nearly pure tone gliding an octave and a fifth (262 to 784 Hz), slow at both
+    # ends, with a 7 Hz wobble of the hand, two weak overtones and a little breath
+    low, high = 262.0 * s.ratio, 784.0 * s.ratio
+    start, end = (low, high) if rising else (high, low)
+    glide = s.u**2 * (3 - 2 * s.u)
+    phase = _tone(start * (end / start) ** glide * (1 + 0.012 * np.sin(2 * np.pi * 7 * s.t)), s.n)
+    tone = np.sin(phase) + (0.08 + 0.16 * s.intensity) * np.sin(2 * phase) + (0.03 + 0.08 * s.intensity) * np.sin(3 * phase)
+    breath = _normalized(_filtered(s.rng.standard_normal(s.n), lambda f: _band(f, 3000 * s.ratio, 0.6)))
+    return (tone + 0.12 * breath) * _fades(s.n, min(0.03, s.duration / 6), min(0.06, s.duration / 4))
+
+
+def _slide_whistle_down(s: Synth) -> np.ndarray:
+    return _slide_whistle(s, rising=False)
+
+
+def _referee_whistle(s: Synth) -> np.ndarray:
+    # a referee's pea whistle: two close, piercing tones (~2780 and ~3120 Hz) that the pea chops 34
+    # times a second (loudness and a little pitch), a burst of breath; the pitch jumps up and sags at the end
+    t = s.t
+    pea = np.sin(2 * np.pi * 34 * t)
+    bend = 1 + 0.035 * np.clip(t / 0.05, 0, 1) - 0.04 * np.clip((t - s.duration + 0.07) / 0.07, 0, 1)
+    phase = _tone(bend * (1 + 0.012 * pea) * s.ratio, s.n)
+    tone = np.sin(2780 * phase) + 0.8 * np.sin(3120 * phase) + 0.12 * np.sin(5560 * phase)
+    breath = _filtered(s.rng.standard_normal(s.n), lambda f: _highpass(f, 2200 * s.ratio) * _lowpass(f, 9000 * s.ratio))
+    breath /= max(float(np.std(breath)), 1e-9)
+    chop = 0.55 + 0.45 * np.tanh(4 * pea) * np.clip(t / 0.03, 0, 1)
+    return (tone + (0.1 + 0.2 * s.intensity) * breath) * chop * _fades(s.n, 0.006, min(0.03, s.duration / 4))
 
 
 @dataclass(frozen=True)
@@ -1088,6 +1122,23 @@ BUILTIN_SOUNDS: dict[str, BuiltinSound] = {
             "~0.3 s and a short rattle of slats.",
             "shutters or a metal door slamming (a stage's shutters action plays it: foley), a heavy impact",
         ),
+        BuiltinSound(
+            "slide_whistle", _slide_whistle, 0.7, (0.2, 3.0),
+            "A slide whistle going up, 'fweeep': one smooth, nearly pure tone gliding an octave and a fifth "
+            "(262 to 784 Hz) with a slight 7 Hz wobble and a little breath.",
+            "something or someone shooting up, an eyebrow or a hat rising, for laughs",
+        ),
+        BuiltinSound(
+            "slide_whistle_down", _slide_whistle_down, 0.7, (0.2, 3.0),
+            "The reverse of slide_whistle, 'fweeeoo': the same smooth whistle gliding down from 784 to 262 Hz.",
+            "a comic fall, something dropping, sagging or losing heart (a thud or a splash where it lands)",
+        ),
+        BuiltinSound(
+            "referee_whistle", _referee_whistle, 0.6, (0.15, 3.0),
+            "A referee's pea whistle, 'frrreeet': two close, piercing tones (~2.8 and ~3.1 kHz) that a rattling "
+            "pea chops 34 times a second, with a burst of breath; it starts and stops sharply.",
+            "a referee or a coach, a foul, kick-off or time up, 'stop right there' (0.2 s: a short peep; 1.5 s: full time)",
+        ),
     )
 }
 #: The music stings of a beat's ``sting:``: kind -> built-in sound.
@@ -1128,12 +1179,14 @@ def project_sounds(root: Path | None) -> dict[str, Path]:
     folder = None if root is None else root / PROJECT_SFX_DIR
     if folder is None or not folder.is_dir():
         return {}
+    from vidgen.config import SOUND_NAME_PATTERN  # here: the Synthesizer imports this module without the video's config
+
     found: dict[str, Path] = {}
     for suffix in SFX_SUFFIXES:
         for path in sorted(folder.iterdir()):
             if path.suffix.lower() != suffix or not path.is_file():
                 continue
-            if not SOUND_NAME.match(path.stem):
+            if not re.match(SOUND_NAME_PATTERN, path.stem):
                 log.warning("%s: not a valid sound name (letters, digits, _ and -); skipped", path.name)
                 continue
             found.setdefault(path.stem, path)
@@ -1364,16 +1417,21 @@ def repeated(sound: str, at: float, repeat: int, every: float, params: Mapping[s
     return out
 
 
-def stereo(samples: np.ndarray, gain_db: float = 0.0, pan: float = 0.0) -> np.ndarray:
-    """``(n, 2)`` float32: mono samples on both channels (pan 0: each at full level; equal-power
-    pan law, hard left/right +3 dB on one side), or a stereo file balanced by ``pan``."""
-    gain = 10 ** (gain_db / 20)
+def pan_gains(pan: float | np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """Left and right gains of the equal-power pan law, for sound effects, voices and an instrument's own players:
+    1 and 1 at ``pan`` 0, 0 and √2 (+3 dB) at 1. Tracks of music use the linear law (:func:`vidgen.music._add_panned`)."""
     angle = (pan + 1) * math.pi / 4
-    left, right = math.sqrt(2) * math.cos(angle), math.sqrt(2) * math.sin(angle)
+    return math.sqrt(2) * np.cos(angle), math.sqrt(2) * np.sin(angle)
+
+
+def stereo(samples: np.ndarray, gain_db: float = 0.0, pan: float | np.ndarray = 0.0) -> np.ndarray:
+    """``(n, 2)`` float32: mono samples on both channels (panned by :func:`pan_gains`), or a stereo
+    file balanced by ``pan``. An array gives each of the ``n`` samples its pan."""
+    gain = 10 ** (gain_db / 20)
     x = samples.reshape(len(samples), -1)
     if x.shape[1] == 1:
-        return (x * np.array([left, right], dtype=np.float32) * gain).astype(np.float32)
-    balance = np.array([min(1.0, 1 - pan), min(1.0, 1 + pan)], dtype=np.float32)
+        return (x * np.stack(pan_gains(pan), axis=-1).astype(np.float32) * gain).astype(np.float32)
+    balance = np.stack([np.minimum(1.0, 1 - pan), np.minimum(1.0, 1 + pan)], axis=-1).astype(np.float32)
     return (x[:, :2] * balance * gain).astype(np.float32)
 
 

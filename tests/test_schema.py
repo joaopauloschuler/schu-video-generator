@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import copy
 import json
+import typing
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
@@ -11,8 +12,9 @@ from typing import Any
 import jsonschema
 import pytest
 import yaml
+from pydantic import BaseModel, ValidationError
 
-from conftest import minimal_config, write_files
+from conftest import minimal_config, write_files, yaml_as_json
 from vidgen import extensions, registry, schema
 from vidgen.cli import main, project_problems
 from vidgen.errors import VidgenError
@@ -21,7 +23,7 @@ from vidgen.theme import Theme
 
 ROOT = Path(__file__).resolve().parents[1]
 EXAMPLES = sorted(p for p in (ROOT / "examples").iterdir() if (p / "video.yaml").is_file())
-TEMPLATE = ROOT / "src" / "vidgen" / "templates" / "minimal" / "video.yaml"
+TEMPLATES = sorted((ROOT / "src" / "vidgen" / "templates").glob("*/video.yaml"))
 Validator = jsonschema.Draft202012Validator
 
 
@@ -50,10 +52,6 @@ def builtin_schema() -> dict[str, Any]:
         return schema.config_schema(registry.all(), [Theme()])
 
 
-def load_yaml(path: Path) -> Any:
-    return yaml.safe_load(path.read_text(encoding="utf-8"))
-
-
 # ----- the examples validate ---------------------------------------------------------------------
 
 
@@ -61,15 +59,16 @@ def load_yaml(path: Path) -> Any:
 @pytest.mark.slow
 def test_examples_validate_against_their_schema(example: Path, capsys: pytest.CaptureFixture[str]) -> None:
     doc = cli_schema([str(example)], capsys)
-    data = load_yaml(example / "video.yaml")
+    data = yaml_as_json(example / "video.yaml")
     assert errors(doc, data) == []
     for name, override in data.get("variants", {}).items():
         assert errors(doc, deep_merge(data, override)) == [], name
 
 
+@pytest.mark.parametrize("template", TEMPLATES, ids=lambda p: p.parent.name)
 @pytest.mark.slow
-def test_template_validates_against_builtin_schema(builtin_schema: dict[str, Any]) -> None:
-    data = yaml.safe_load(TEMPLATE.read_text(encoding="utf-8").replace("__TITLE__", '"T"'))
+def test_template_validates_against_builtin_schema(template: Path, builtin_schema: dict[str, Any]) -> None:
+    data = yaml.safe_load(template.read_text(encoding="utf-8").replace("__TITLE__", '"T"'))
     assert errors(builtin_schema, data) == []
 
 
@@ -87,7 +86,7 @@ def test_shot_mapping_may_name_one_character(builtin_schema: dict[str, Any]) -> 
 
 
 def test_extension_types_are_not_in_builtin_schema(builtin_schema: dict[str, Any]) -> None:
-    data = load_yaml(ROOT / "examples" / "kphi3" / "video.yaml")
+    data = yaml_as_json(ROOT / "examples" / "kphi3" / "video.yaml")
     assert any("is not one of" in e for e in errors(builtin_schema, data))
 
 
@@ -120,7 +119,6 @@ INVALID: dict[str, dict[str, Any]] = {
     ),
     "odd width": minimal_config(format={"width": 1919}),
     "silent scene without duration": minimal_config(scenes=[scene(beats=[])]),
-    "narrated scene with duration": minimal_config(scenes=[scene(duration=2)]),
     "unknown top-level key": minimal_config(titel="x"),
     "bad beat id": minimal_config(scenes=[scene(beats=[{"id": "a-b", "text": "x"}])]),
     "bad theme color key": minimal_config(theme={"colors": {"my-color": "#fff"}}),
@@ -141,6 +139,7 @@ VALID: dict[str, dict[str, Any]] = {
     "beat ids omitted or null": minimal_config(scenes=[scene(beats=[{"text": "a"}, {"id": None, "text": "b"}])]),
     "silent scene": minimal_config(scenes=[scene(beats=[], duration=2)]),
     "silent scene, beats omitted": minimal_config(scenes=[{"id": "s", "type": "text_card", "params": {"text": "x"}, "duration": 1}]),
+    "narrated scene with duration": minimal_config(scenes=[scene(duration=2)]),
     "narrated, duration null": minimal_config(scenes=[scene(duration=None)]),
     "theme tokens and hex": minimal_config(scenes=[scene(params={"text": "x", "color": "#FFAA00", "size": 40})]),
     "project theme color": minimal_config(
@@ -181,6 +180,73 @@ def test_a_chart_gives_its_lists_or_a_data_file(builtin_schema: dict[str, Any]) 
         assert errors(builtin_schema, minimal_config(scenes=[scene(type=kind, params={"labels": ["a"], "values": [1]})])) == []
         assert errors(builtin_schema, minimal_config(scenes=[scene(type=kind, params={"title": "T"})]))
         assert errors(builtin_schema, minimal_config(scenes=[scene(type=kind, params={"data": {**data, "lables": "a"}})]))
+
+
+def params_errors(scene_type: str, params: dict[str, Any]) -> list[str]:
+    """What the schema of one scene type says of ``params``, once the scene type itself has taken them."""
+    extensions.load_builtins()
+    entry = registry.get(scene_type)
+    entry.cls.validate_params(copy.deepcopy(params))
+    return errors(schema.params_schema(entry, [Theme()]), params)
+
+
+@pytest.mark.parametrize("extra", [
+    {"camera": {"move": "arc", "subject": "Mars"}},
+    {"bodies": {"name": "Mars", "world": "mars"}, "flash": {"at": 1}},
+    {"flash": 1.5}, {"flash": ["bar 2", 3]}, {"sky": "rich", "sun": "orange", "title": "Mars"},
+])
+def test_a_space_scene_takes_the_short_forms(extra: dict[str, Any]) -> None:
+    params = {"bodies": [{"name": "Mars", "world": "mars"}], "camera": [{"move": "arc", "subject": "Mars"}], **extra}
+    if "bar" in str(extra):
+        params["music_data"] = True
+    assert params_errors("space", params) == []
+
+
+def test_params_accept_what_their_model_says_it_also_accepts() -> None:
+    assert params_errors("image", {"generate": "a lighthouse at dawn"}) == []
+    assert params_errors("molecule", {"molecules": ["atp"]}) == []
+    extensions.load_builtins()
+    space = schema.params_schema(registry.get("space"), [Theme()])
+    assert errors(space, {"camera": "hold"}) and errors(space, {"sun": 5})
+
+
+def test_every_plain_value_a_model_takes_is_declared() -> None:
+    """``also_accepts`` (what the schema and ``list-scenes`` say) keeps up with the models' ``before`` validators."""
+    samples: dict[type, list[Any]] = {
+        str: ["a", "rich", "orange", "fair", "breeze", "alpine", "log", "earth_moon", "a -> b", "2-4", "a: b"],
+        int: [3], float: [2.5], list: [[1, 2], ["a", "b"], [[1, 2], [3, 4]], [{"at": 1}]],
+    }   # not true / false: such a field says ``bool | Model`` itself
+    models: set[type[BaseModel]] = set()
+
+    def walk(kind: Any) -> None:
+        if isinstance(kind, type) and issubclass(kind, BaseModel) and kind not in models:
+            models.add(kind)
+            for field in kind.model_fields.values():
+                walk(field.annotation)
+        for part in typing.get_args(kind):
+            walk(part)
+
+    def takes(model: type[BaseModel], value: Any) -> bool:
+        try:
+            model.model_validate(value)
+        except ValidationError as exc:
+            return any(error["loc"] for error in exc.errors())   # turned into a mapping, whose fields are then wrong
+        return True
+
+    extensions.load_builtins()
+    for entry in registry.all():
+        walk(entry.cls.Params)
+    undeclared = {
+        f"{model.__name__}: {kind.__name__}" for model in models for kind, values in samples.items()
+        if not {kind, float if kind is int else kind} & set(getattr(model, "also_accepts", ())) and any(takes(model, v) for v in values)
+    }
+    assert len(models) > 200 and undeclared == set()
+
+
+def test_a_date_without_quotes_is_text_in_json(tmp_path: Path) -> None:
+    file = tmp_path / "rows.yaml"
+    file.write_text('rows: [{label: Script, from: 2026-03-02, to: 2026-03-04}, {label: Cut, from: 2026-03-05, to: 2026-03-06}]', encoding="utf-8")
+    assert params_errors("ranges", yaml_as_json(file)) == []
 
 
 def test_a_variable_may_be_a_cell_of_a_file(builtin_schema: dict[str, Any]) -> None:

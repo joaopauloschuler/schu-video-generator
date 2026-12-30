@@ -10,6 +10,7 @@ then a ``ClipMobject`` covering that box, so what the page leaves transparent sh
 background.
 """
 
+from collections.abc import Mapping
 from pathlib import Path
 from typing import Any, Literal
 
@@ -42,7 +43,7 @@ class Web(NarratedScene):
     the page leaves transparent (a page without a background, the bare page of a script) shows
     the video's background (or its ``backdrop:``). A page built in fixed pixels needs no rewrite: ``design_width: 1280``
     lays it out in a window that wide and draws it at the video's size. Nothing is fetched from the internet. The page is on screen from the
-    first frame, beat 1 fades the title in, the scene fades out at the end. Drawn in headless
+    first frame, beat 1 fades the title in, the scene fades out at the end (``fade: false``: a hard cut). Drawn in headless
     Chromium (once: ``python -m playwright install chromium``).
 
     Action targets: ``view`` (the page), ``title`` (if any).
@@ -52,6 +53,11 @@ class Web(NarratedScene):
     takes_reveals = False   # its page draws every beat
     target_patterns = ("view", "title")
     drawn_in_browser = True
+
+    @classmethod
+    def outro_seconds(cls, params: Mapping[str, Any]) -> float:
+        """No fade-out with ``fade: false`` (a hard cut)."""
+        return 0.0 if params.get("fade") is False else float(cls.outro)
 
     @classmethod
     def target_names(cls, params: Any) -> list[str]:
@@ -85,8 +91,20 @@ class Web(NarratedScene):
         flight_data: FlightData | None = None
         """Flights through the air for the page as ``ctx.flight``: ``{ground: {land: alpine}, flights: [{name: Plane, start: {x: -20000, z: 0, above_ground: 800, heading: 90, speed: 120}, legs: [{straight: 20}, {turn: {to: 180, bank: 30}}, {follow: {clearance: 300}, for: 60}]}]}``. Per frame of the scene: each flight's position, velocity and attitude (the scene's local frame: m, x east, y up, z south), speed, Mach number, heights over sea level and over the ground, load factor, bank, pitch, heading, angle of attack, a heating indicator; never under the ground (an error naming the time and place, or ``lift: true``); a start from ``orbit_data`` and a re-entry. See CONFIG "Flight data"."""
 
+        film_data: bool = False
+        """true: the film's planned times for the page as ``ctx.film``: ``scene_start`` (this scene's place in the film, so ``ctx.film.scene_start + t`` is the film second), ``fps``, ``duration`` and ``scenes`` with their beats, speech and words, as ``vidgen timings --json`` gives them. A change to any beat's words or length then draws the scene again."""
+
+        voice_data: bool = Field(default=False, strict=True)
+        """true: how loud the scene's lines are, for the page as ``ctx.voice``: ``level(t)`` is 0 to 1, the loudest line sounding at second ``t`` of the scene (``level(t, "ana")``: of that voice or beat id), each line against its own loud moments; ``talking(t)`` lists the ids of the beats sounding. For a mouth that moves with the voice; before ``vidgen tts`` it follows the estimated words."""
+
         design_width: int | None = None
         """For a page built in fixed pixels: the window width it was designed for, in CSS pixels (1280). The page is laid out in a window that wide (as high as its region's shape gives) and drawn at the video's size at every quality, so nothing in it needs rewriting; ``window.devicePixelRatio`` is output pixels per CSS pixel."""
+
+        fade: bool = Field(default=True, strict=True)
+        """false: a hard cut, no 0.5 s fade-out at the end (scenes on bar lines cut straight into each other)."""
+
+        split: bool = Field(default=False, strict=True)
+        """true: the page draws each frame from t alone, so several browsers may draw it at once, each a part of the frames (as many as --jobs). Not for a page that adds up values from frame to frame."""
 
         @field_validator("design_width", mode="before")
         @classmethod
@@ -178,8 +196,8 @@ class Web(NarratedScene):
     def page_clip_args(self, box: Region | None = None) -> dict[str, Any]:
         """What the page's frames are drawn from, as the arguments of ``make_web_clip``: the
         project folder, the clip's folder, the size of ``box`` in pixels (default: the box the
-        scene gives its page, :meth:`_page_box`), the frame rate, how many frames, the theme,
-        the beats, the video's shape and, with ``music_data:``, ``music``, with ``orbit_data:``, ``orbits`` (with ``flight_data:`` it carries ``flights``). ``vidgen still`` draws single frames from the same
+        scene gives its page, :meth:`_page_box`), the frame rate, how many frames, ``end`` (the second the scene ends, without the spare frames), the theme,
+        the beats, the video's shape and, with ``music_data:``, ``music``, with ``orbit_data:``, ``orbits`` (with ``flight_data:`` it carries ``flights``), with ``film_data:``, ``film``, with ``voice_data:``, ``voice``. ``vidgen still`` draws single frames from the same
         arguments."""
         if box is None:
             box = self._page_box(self._title())
@@ -199,24 +217,30 @@ class Web(NarratedScene):
             flights = web_scene_flights(self.project, self.params.flight_data, int(config.frame_rate), frames, frames - SPARE_FRAMES,
                                         music=extra.get("music"), orbits=extra.get("orbits"))
             extra["orbits"] = web_with_flights(extra.get("orbits"), flights)
+        if self.params.film_data:
+            film = film_timings(self.project, int(config.frame_rate))
+            extra["film"] = {**film, "scene_start": next(s["start"] for s in film["scenes"] if s["id"] == self.spec.id)}
+        if self.params.voice_data:
+            extra["voice"] = web_scene_voice(self, beats, int(config.frame_rate), frames)
         return {**extra,
             "root": web_served_root(self.project), "folder": self.project.render_dir(self.is_preview) / "web", "scene_id": self.spec.id,
-            "params": web_served_params(self.project, self.params), "size": size, "fps": int(config.frame_rate), "frames": frames, "theme": theme,
-            "beats": beats, "shape": web_page_shape(frame, self.params.region),
+            "params": web_served_params(self.project, self.params), "size": size, "fps": int(config.frame_rate), "frames": frames,
+            "end": (frames - SPARE_FRAMES) / int(config.frame_rate), "theme": theme, "beats": beats, "shape": web_page_shape(frame, self.params.region),
         }
 
     def _draw_view(self, box: Region) -> Path:
         """The clip of the page's frames at the size of ``box`` (drawn now, or reused while its
-        inputs are unchanged); drawing it also reads the page's text at the stills' frames. With
+        inputs are unchanged; for a frame without overlays also the film's own clip); drawing it also reads the page's text at the stills' frames. With
         ``depth`` among the guide passes asked for (``vidgen render --guide-passes``, a shot's
         ``guide: depth``), the page's depth pass too, beside it."""
         self._clip_args: dict[str, Any] = self.page_clip_args(box)
         self._still_frames = planned_still_frames(self)
         self._layouts: dict[int, dict[str, Any]] = {}
-        clip = make_web_clip(**self._clip_args, layout_frames=self._still_frames, intermediate=self.project.config.render.intermediate)
+        clip = make_web_clip(**self._clip_args, layout_frames=self._still_frames, intermediate=self.project.config.render.intermediate,
+                             browsers=self.browsers, other_folder=self.project.film_render_dir(self.is_preview) / "web" if self.project.bare else None)
         passes = tuple(p for p in WEB_GUIDE_PASSES if p in self.guide_passes)
         for mode in passes:
-            make_web_clip(**self._clip_args, draw_mode=mode)
+            make_web_clip(**self._clip_args, draw_mode=mode, browsers=self.browsers)
         self.guide_passes_made = passes
         return clip
 

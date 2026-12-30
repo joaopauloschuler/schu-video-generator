@@ -3,8 +3,8 @@
 Usage: python tools/gen.py FILM_DIR  (reads FILM_DIR/shots.yaml, writes FILM_DIR/video.yaml)
 
 Bar timing, colours and reactions come from `vidgen music plan --json` (the section a shot starts
-in) unless a shot sets them. Every film draws with ../shared/orch.js and cuts with the `web_cut`
-scene type of ../shared/web_cut.py.
+in) unless a shot sets them. Every film draws with ../shared/orch.js, one `web` scene per shot with
+`fade: false` (a hard cut).
 """
 
 from __future__ import annotations
@@ -59,8 +59,8 @@ def video_text(spec: dict, plan: dict) -> str:
         if last:
             data.setdefault("fadeOut", spec.get("fade_out", 1.8))
         data["note"] = f"bars {b}-{b + n - 1} ({ps['section']}, {ps['role']})"
-        scenes.append({"id": f"{i + 1:02d}_{data['mode']}", "type": "web_cut", "duration": round(frames / FPS, 7),
-                       "params": {"script": SCRIPT, "data": data}})
+        scenes.append({"id": f"{i + 1:02d}_{data['mode']}", "type": "web", "duration": round(frames / FPS, 7),
+                       "params": {"script": SCRIPT, "fade": False, "data": data}})
         b += n
     if b - 1 > plan["bars"]:
         raise SystemExit(f"shots cover {b - 1} bars, the score has {plan['bars']}")
@@ -69,7 +69,7 @@ def video_text(spec: dict, plan: dict) -> str:
         s["params"]["music_data"] = music_data
     header = [f"# {spec['title']}: a portrait orchestral music video.",
               f"# Music: assets/music/{score}.yaml, an original score for vidgen's own orchestra ({plan['tempo']} BPM, {plan['key']}; one bar = {bar:.4f} s).",
-              f"# Pictures: {SCRIPT} (vidgen/three-kit, music-time, three-finish, title-cards), one web_cut shot per 1-2 bars.",
+              f"# Pictures: {SCRIPT} (vidgen/three-kit, music-time, three-finish, title-cards), one hard-cut shot per 1-2 bars.",
               "# Written by ../tools/gen.py from shots.yaml.", ""]
     config = {"title": spec["title"], "output": spec["output"],
               "format": {"width": spec.get("width", 1080), "height": spec.get("height", 1920), "fps": FPS},
@@ -78,7 +78,7 @@ def video_text(spec: dict, plan: dict) -> str:
               "render": {"intermediate": "compact", "keep_intermediates": False},
               "music": {"source": score, "volume": 0, "start": 0, "loop": False, "fade_in": 0, "fade_out": spec.get("music_fade", 1.5), "duck": False},
               "audio": {"normalize": True, "target_lufs": -14, "true_peak": -1.5, "bitrate": "256k"},
-              "extensions": ["../shared"], "web_root": "..", "scenes": scenes}
+              "web_root": "..", "scenes": scenes}
     return "\n".join(header) + yaml.safe_dump(config, sort_keys=False, width=220, default_flow_style=None)
 
 

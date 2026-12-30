@@ -133,6 +133,14 @@ def test_multiple_dirs_share_one_package(ext_project) -> None:
         assert registry.get("loss_panel").origin == "scenes_ext/panel.py"
 
 
+def test_projects_side_by_side_share_a_type_from_a_folder_outside_them(ext_project) -> None:
+    source = 'from vidgen.api import scene\nfrom vidgen.scenes.web import Web\n\n\n@scene("web_slow_fade")\nclass WebSlowFade(Web):\n    outro = 1.5\n'
+    for folder in ("one", "two"):
+        project = ext_project({"../shared/slow_fade.py": source}, minimal_config(extensions=["../shared"]), folder=folder)
+        with extensions.project_session(project):
+            assert registry.get("web_slow_fade").cls.outro == 1.5
+
+
 def test_same_module_in_two_dirs_errors(ext_project) -> None:
     project = ext_project({"a/x.py": "", "b/x.py": ""}, config_with(scene("s", "text_card", text="t"), extensions=["a", "b"]))
     with pytest.raises(VidgenError, match="'x' exists in two extension directories"):

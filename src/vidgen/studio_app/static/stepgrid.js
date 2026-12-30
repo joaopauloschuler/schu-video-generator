@@ -6,8 +6,9 @@ import { escapeHtml } from "./yaml_view.js";
 
 // The step symbols of vidgen.studio.patterns (one regex, tried at each position). Marks `[...]`
 // and slur parentheses are passed over like spaces: the grid shows the steps
-// without them, and a cell's edit leaves them in the text.
-const TOKEN = /(\|)|([A-G][#b]?\d[!?]?)|([1-9][',]*[!?]?)|(v[1-9][',]*[!?]?)|([xXo*.\-][',]*[!?]?)|(\+)|(\s+|\[[^\[\]]*\]|[()])/y;
+// without them, and a cell's edit leaves them in the text. A word is a drum kit's hit (kick, hat).
+const HIT = "(?![xov]+(?:[^a-z_]|$))[a-z][a-z_]{2,}[!?]?";
+const TOKEN = new RegExp(String.raw`(\|)|([A-G][#b]?\d[!?]?|${HIT})|([1-9][',]*[!?]?)|(v[1-9][',]*[!?]?)|([xXo*.\-][',]*[!?]?)|(\+)|(\s+|\[[^\[\]]*\]|[()])`, "y");
 
 // `text` as bars of cells {start, end, text}; {error, at} when a symbol is unknown.
 export function readSteps(text) {
@@ -49,6 +50,7 @@ export function cellKind(token) {
   if (t === ".") return { kind: "rest", label: "" };
   if (t === "-") return { kind: "hold", label: "" };
   if (t.startsWith("*")) return { kind: "chord", label: "✱" };
+  if (new RegExp(`^${HIT}`).test(t)) return { kind: /\?$/.test(token) ? "soft" : /!$/.test(token) ? "accent" : "hit", label: t.split("+").map((name) => name[0]).join("") };
   if (/^[xXo]/.test(t)) return { kind: t[0] === "X" ? "accent" : t[0] === "o" ? "soft" : "hit", label: t.length > 1 ? t.slice(1) : "" };
   if (t.includes("+")) return { kind: "stack", label: t.split("+").length + "♪" };
   if (/^[A-G]/.test(t)) return { kind: "note", label: t };

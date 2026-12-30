@@ -1,4 +1,4 @@
-// Morning Drive v2, draft E: "First Light" (choir). Scene code for web_cut.
+// Morning Drive v2, draft E: "First Light" (choir). Scene code for the web scenes.
 // 13 scenes x 4 bars at 69.2307692 BPM. Deterministic per frame; all objects exist from frame 0.
 // Flight model, gas sprites and cards are adapted from examples/deep-space-flight/extensions/flight.js.
 import * as THREE from "three";

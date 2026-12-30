@@ -1,12 +1,13 @@
-import { CATALOG, SCALES, sockets } from './yard-blueprint.mjs';
+import { CATALOG, SCALES, isSailplane, sockets } from './yard-blueprint.mjs';
 import { createDraft } from './yard-draft.mjs';
+import { isRoundTripDesign } from './yard-roundtrip.mjs';
 import { createLibrary } from './yard-library.mjs';
 import { canInspect, createHangar } from './yard-hangar.mjs';
 import { populateCatalog } from './yard-catalog-view.mjs';
 import { showPart, showReport } from './yard-dashboard.mjs';
 import { bindShelf } from './yard-shelf.mjs';
 import { bindPointers, bindKeys } from './yard-input.mjs';
-import { el, icon, label, number } from './yard-ui.mjs';
+import { el, icon, label, number, torqueLegend } from './yard-ui.mjs';
 
 function pressed(id,value) {
   el(id).setAttribute('aria-pressed',String(value));
@@ -17,7 +18,7 @@ export function createWorkbench() {
   const library = createLibrary(), draft = createDraft(library);
   const h = createHangar(canvas,draft.bp);
   let active = true, inspecting = false, symmetry = false, balance = false;
-  let drawn = draft.bp, target, timer;
+  let drawn = draft.bp, shownReport, target, timer;
   const shelf = bindShelf({ draft, library, refresh, change, notice });
   const tabs = [...document.querySelectorAll('button[data-sheet]')];
   const axes = [...document.querySelectorAll('[data-axis]')];
@@ -41,44 +42,84 @@ export function createWorkbench() {
   }
 
   function report(data = draft.report) {
+    shownReport = data;
     showReport(data,draft.options.mode,data !== draft.report);
+    el('thrustLegend').hidden = !data.thrustN;
+    el('liftLegend').hidden = !data.wing;
+    el('torqueLegend').textContent = torqueLegend(data);
     if (balance) h.overlay(data);
   }
 
-  function preview(at) {
-    if (!at && !target || at && at.join() === target?.join()) return;
+  function preview(at, force = false) {
+    if (!force && (!at && !target || at && at.join() === target?.join())) return;
     target = at;
     el('socket').value = at?.join() || '';
     el('place').disabled = !at;
-    if (!at) {
+    const lifted = draft.section?.lifted;
+    if (!at && !lifted) {
       h.ghost(null);
       report();
       return notice('');
     }
-    const result = draft.preview(at,symmetry);
+    const result = draft.preview(at ?? draft.selected.at,symmetry);
     h.ghost(result.part,!result.error);
     report(result.report);
+    if (lifted && result.error) el('place').disabled = true;
+    if (!at) return notice('');
     if (result.error) return notice(result.error,true,0);
     const r = result.report;
     const state = r.errors[0] || r.warnings[0] || 'Ready';
     notice('XYZ '+at.join(' ')+ ' · '+number(r.massKg)+' kg · '+number(r.cost)+' cr · '+state, !!r.errors.length,0);
   }
 
+  function sectionAction() {
+    el('toggleSection').textContent = draft.section.ids.includes(el('sectionBlock').value) ? 'Remove' : 'Include';
+  }
+
+  function showSection(group) {
+    const { parts, choices, ids, lifted } = group;
+    el('sectionCount').textContent = parts.length+(parts.length === 1 ? ' block' : ' blocks')+
+      (lifted ? ' lifted · Pivot '+group.id : ' selected');
+    const hint = !lifted ? 'Tap neighbours to include or remove them. The amber block is the pivot.' :
+      group.sockets.length ? 'Tap a cyan + or choose a cell for the pivot.' : 'No free fit. Rotate or change the pivot.';
+    el('sectionHint').textContent = hint+' Symmetry paused.';
+    el('liftSection').hidden = lifted;
+    el('sectionChoices').hidden = lifted || !choices.length;
+    if (!lifted) {
+      const list = el('sectionBlock'), previous = list.value;
+      list.replaceChildren(...choices.map(p => new Option(
+        (ids.includes(p.id) ? '✓ ' : '+ ')+CATALOG[p.type].name+' · '+p.id,p.id)));
+      if (choices.some(p => p.id === previous)) list.value = previous;
+      sectionAction();
+    }
+  }
+
   function populateEdit(part) {
-    const { bp, placing } = draft;
-    el('installed').replaceChildren(...bp.parts.map(block =>
+    const { bp, placing, section } = draft;
+    const choosing = section && !section.lifted;
+    el('edit').classList.toggle('moving',!!section);
+    el('installed').replaceChildren(...(section?.parts ?? bp.parts).map(block =>
       new Option(CATALOG[block.type].name+' · '+block.id,block.id)));
     el('installed').value = part.id ?? '';
-    el('installed').hidden = placing === 'add';
+    el('installed').setAttribute('aria-label',choosing ? 'Section pivot' : 'Select installed part');
+    el('installed').hidden = placing === 'add' || !!section?.lifted;
     el('cancel').hidden = !!placing;
+    el('pivotLabel').hidden = !choosing;
+    el('sectionTool').hidden = el('adjustSection').hidden = !section;
+    el('stop').hidden = !placing;
+    el('stop').textContent = section ? 'Cancel section move' : 'Cancel placement';
+    el('moveSection').hidden = !!placing;
+    el('partInfo').hidden = !!section;
+    el('editFields').hidden = !!choosing;
     el('look').hidden = el('modify').hidden = !!placing;
-    el('placement').hidden = !placing;
-    showPart(part,bp.root);
-    if (placing) {
-      const keys = new Set(sockets(bp).map(s => s.at.join()));
+    el('placement').hidden = !placing || !!choosing;
+    if (section) showSection(section);
+    else showPart(part,bp.root);
+    if (placing && !choosing) {
+      const keys = new Set((section?.sockets ?? sockets(bp)).map(s => s.at.join()));
       el('socket').replaceChildren(new Option('Choose cell',''),...[...keys].map(key => new Option(key.replaceAll(',','  '),key)));
       el('place').disabled = true;
-      el('place').textContent = placing === 'move' ? 'Move' : 'Place';
+      el('place').textContent = section ? 'Attach' : placing === 'move' ? 'Move' : 'Place';
     }
     label(el('inspect'),inspecting ? 'Return' : canInspect(part.type) ? 'Inside' : 'Inspect');
     el('focus').disabled = inspecting;
@@ -89,36 +130,46 @@ export function createWorkbench() {
     axes.forEach((button,i) => {
       const axis = button.dataset.axis.toUpperCase();
       button.title = 'Rotate around '+axis+' (Shift to reverse)';
-      label(button,axis+' '+part.rotation[i]+'°');
+      label(button,axis+' '+(section?.rotation ?? part.rotation)[i]+'°');
     });
   }
 
   function render() {
-    const { bp, part, placing } = draft;
-    preview(null);
-    if (bp !== drawn) {
-      h.setBlueprint(bp);
-      drawn = bp;
+    const { bp, part, placing, section } = draft;
+    const lifted = section?.lifted ? section : undefined;
+    const visible = lifted?.remainder ?? bp;
+    if (visible !== drawn) {
+      h.setBlueprint(visible);
+      drawn = visible;
     }
-    h.placement(!!placing);
-    h.select(draft.selected?.id ?? null);
-    report();
+    const wing = placing && !section && CATALOG[part.type].pressure ? part : null;
+    h.placement(!!placing && (!section || !!lifted),lifted,wing);
+    h.select(draft.selected?.id ?? null,lifted ? null : section);
     el('legend').hidden = inspecting || !balance;
     el('count').textContent = bp.parts.length;
     el('undo').disabled = !draft.canUndo;
     el('redo').disabled = !draft.canRedo;
     el('balance').disabled = inspecting;
-    el('symmetry').disabled = inspecting;
+    el('symmetry').disabled = inspecting || !!section;
+    pressed('symmetry',symmetry && !section);
+    el('yardCinema').disabled = !!lifted;
     el('mode').value = draft.options.mode;
     el('environment').value = draft.options.environment;
+    el('checkEnvironment').textContent = draft.options.environment==='air' ? 'Air checks' : 'Orbit checks';
+    el('ionTrial').hidden = !bp.parts.some(p => p.type==='ion') || !draft.report.contra;
+    el('roundTripLaunch').hidden = !isRoundTripDesign(bp);
+    el('spaceTrial').hidden = !isSailplane(bp) ||
+      !(draft.report.solar || draft.report.thermalReactor) || !draft.report.contra;
     const inside = draft.selected ?? bp.parts.find(block => block.id === bp.root);
     const view = canInspect(inside.type) ? 'Interior' : 'Inspect';
     label(el('interior'),inspecting ? 'Back to ship' : placing ? 'Cancel' : view);
     el('interior').title = inspecting || placing ? 'Return to ship (Esc)' : 'Inspect '+CATALOG[inside.type].name+' (I)';
     el('hint').textContent = inspecting ? CATALOG[inside.type].name :
+      section && !lifted ? 'Tap to adjust section' :
       placing ? 'Tap a cyan + to attach' : 'Drag to orbit · Tap a part to edit';
     canvas.classList.toggle('placing',!!placing);
     if (part) populateEdit(part);
+    preview(null,true);
     shelf.sync();
   }
 
@@ -135,11 +186,24 @@ export function createWorkbench() {
   }
 
   function select(id) {
+    if (draft.section) return editSection(() => draft.toggleSection(id));
     leaveInterior();
     draft.select(id);
     sheet('edit');
     render();
     el('edit').scrollTop = 0;
+  }
+
+  function editSection(action) {
+    try {
+      action();
+      leaveInterior();
+      sheet('edit');
+      render();
+      el('edit').scrollTop = 0;
+    } catch (error) {
+      notice(error.message,true);
+    }
   }
 
   function cancel() {
@@ -185,9 +249,10 @@ export function createWorkbench() {
 
   function commit(at) {
     try {
+      const section = draft.section;
       draft.place(at,symmetry);
       select(draft.selected.id);
-      notice(CATALOG[draft.part.type].name+' attached');
+      notice(section ? 'Section attached' : CATALOG[draft.part.type].name+' attached');
     } catch (error) {
       sheet('edit');
       notice(error.message,true);
@@ -216,7 +281,13 @@ export function createWorkbench() {
       sheet(key);
     }
   };
-  el('installed').onchange = event => select(event.target.value);
+  el('installed').onchange = event => draft.section ?
+    editSection(() => draft.pivot(event.target.value)) : select(event.target.value);
+  el('moveSection').onclick = () => editSection(() => draft.moveSection());
+  el('sectionBlock').onchange = sectionAction;
+  el('toggleSection').onclick = () => select(el('sectionBlock').value);
+  el('liftSection').onclick = () => editSection(() => draft.liftSection());
+  el('adjustSection').onclick = () => editSection(() => draft.adjustSection());
   el('cancel').onclick = el('stop').onclick = cancel;
   el('move').onclick = () => {
     leaveInterior();
@@ -246,10 +317,9 @@ export function createWorkbench() {
     } else notice(symmetry ? 'Symmetry on · Matching sides edit together' : 'Symmetry off');
   };
   el('balance').onclick = () => {
-    preview(null);
     balance = !balance;
     pressed('balance',balance);
-    h.overlay(balance ? draft.report : null);
+    h.overlay(balance ? shownReport : null);
     el('legend').hidden = !balance;
   };
   el('help').onclick = () => el('guide').showModal();

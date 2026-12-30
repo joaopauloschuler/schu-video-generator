@@ -22,7 +22,8 @@ AI agent can check a config before running ``vidgen validate``:
 
 What JSON Schema cannot say is left to ``vidgen validate``: unique scene/beat ids, asset files,
 ``validate_project`` checks, action targets and ``until`` beats, and validators written in
-Python. Dialect: draft 2020-12.
+Python. A date is a string in JSON: give it unquoted in YAML and an editor reads it so, but PyYAML makes it a
+``datetime.date``, to be turned into text before a check in Python. Dialect: draft 2020-12.
 """
 
 from __future__ import annotations
@@ -272,9 +273,8 @@ def _scene_schema(
     props["beats"]["items"] = {"$ref": _REF_PREFIX + "BeatConfig"}
     rules: list[dict[str, Any]] = [
         {
-            # A narrated scene has no duration; a silent scene (no beats) needs one.
+            # A silent scene (no beats) needs a duration.
             "if": {"required": ["beats"], "properties": {"beats": {"minItems": 1}}},
-            "then": {"properties": {"duration": {"type": "null"}}},
             "else": {"required": ["duration"], "properties": {"duration": {"type": "number", "exclusiveMinimum": 0}}},
         }
     ]

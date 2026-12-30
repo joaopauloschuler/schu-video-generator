@@ -2,7 +2,7 @@ import { Quaternion, Vector3 } from '../../src/vidgen/data/three/three.core.js';
 import { LIMITS, coastProjection } from './flight.mjs';
 import { missionTime } from './missions.mjs';
 import { CAPTURE } from './yard-docking.mjs';
-import { portDirection } from './yard-approach.mjs';
+import { closeHint } from './yard-approach.mjs';
 import { button, node } from './yard-ui.mjs';
 
 const advice = {
@@ -26,13 +26,14 @@ function correction({flight,info}) {
   return directions.join(' · ')+' m';
 }
 
-function hint(course,auto,paused) {
+function hint(course,auto,paused,translate) {
   const {flight,info,port} = course;
   if (flight.result) return advice[flight.result] ?? 'Kestrel capture complete in '+missionTime(flight).toFixed(2)+' s.';
   if (flight.eva) return 'Board to steer. The ship is coasting.';
   if (!info.accel) return 'RCS unavailable. Check fuel, controls and damage.';
   if (auto) return 'Auto-fly uses RCS fuel. Move or turn to take control.';
-  if (paused) return 'Resume to fly manually or choose Auto-fly.';
+  if (paused) return translate ? 'Resume to use thrusters, or choose Auto-fly.' :
+    'Resume and select Translate (Z) for thrusters, or choose Auto-fly.';
   if (info.angle>CAPTURE.angleDeg) return 'Restore the starting attitude or use Auto-fly to realign.';
   const {gate,offset,radius,drift,closing,target,stopping} = info;
   const miss = coastProjection(target).offset>radius;
@@ -41,7 +42,7 @@ function hint(course,auto,paused) {
   }
   if (offset>radius*.8 && miss) return 'To centre · '+correction(course);
   if (!gate && drift>LIMITS.drift) return 'Brake to cancel sideways drift.';
-  if (closing<.08) return 'Pulse '+portDirection(port)+' to close. Release to coast.';
+  if (closing<.08) return closeHint(port,translate)+' Release to coast.';
   if (miss) return 'Brake to stop drifting past the target.';
   return !gate && closing>LIMITS.closing ? 'On axis · Brake below '+LIMITS.closing+' m/s.' : 'On course · Coast through.';
 }
@@ -101,7 +102,7 @@ export function coursePanel(s,course,back) {
     assist.title = assist.textContent = text;
     assist.setAttribute('aria-label',text);
     menu.classList.toggle('primary',!!flight.result);
-    guide.textContent = hint(course,auto,s.paused);
+    guide.textContent = hint(course,auto,s.paused,s.controls.translate);
     guide.className = flight.result && flight.result!=='Docked' ? 'error' : 'ready';
     limits.textContent = gate ? 'Pass the port centre through the lit ring · Radius '+radius+' m.' :
       'Offset ≤ '+LIMITS.offset+' m · Angle ≤ '+CAPTURE.angleDeg+'° · Closing ≤ '+LIMITS.closing+' m/s · Drift ≤ '+LIMITS.drift+' m/s';

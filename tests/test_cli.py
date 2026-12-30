@@ -2,15 +2,22 @@
 
 from __future__ import annotations
 
+import json
+import runpy
+import shutil
 from pathlib import Path
 
+import numpy as np
 import pytest
 import yaml
+from PIL import Image
 
 from conftest import minimal_config
-from vidgen import __version__
+from vidgen import __version__, cli
+from vidgen.api import decode_audio, film_timings
 from vidgen.cli import main
 from vidgen.config import parse_config
+from vidgen.project import Project
 
 
 @pytest.mark.slow
@@ -82,6 +89,47 @@ def test_init_scaffold_validates(tmp_path: Path) -> None:
     assert main(["validate", str(target)]) == 0
 
 
+def test_init_web_short_is_valid_before_and_after_its_sound(tmp_path: Path) -> None:
+    target = tmp_path / "film"
+    assert main(["init", str(target), "--example", "web-short"]) == 0
+    assert main(["validate", str(target)]) == 0
+    runpy.run_path(str(target / "assets" / "make_sound.py"))
+    config = target / "video.yaml"
+    text = config.read_text(encoding="utf-8")
+    assert text.count("\n# music:") == 1
+    config.write_text(text.replace("\n# music:", "\nmusic:"), encoding="utf-8")
+    assert main(["validate", str(target)]) == 0
+    project = Project.load(target)
+    assert project.config.music.source == "assets/soundtrack.wav"
+    samples = decode_audio(target / "assets" / "soundtrack.wav")
+    assert len(samples) == round(film_timings(project)["duration"] * 48000)
+
+
+@pytest.mark.render
+@pytest.mark.slow
+def test_init_web_short_draws_a_box_that_jumps(tmp_path: Path) -> None:
+    target = tmp_path / "film"
+    assert main(["init", str(target), "--example", "web-short"]) == 0
+    cues = json.loads((target / "extensions" / "cues.json").read_text(encoding="utf-8"))
+    tops = []
+    for name, at in (("down", cues["jump"]), ("up", (cues["jump"] + cues["land"]) / 2)):
+        still = tmp_path / f"{name}.png"
+        assert main(["still", str(target), "--scene", "film", "--at", str(at), "--size", "90x160", "--out", str(still)]) == 0
+        beside_mouth = np.asarray(Image.open(still).convert("L"))[:, 33:36]
+        tops.append(int(np.flatnonzero((beside_mouth > 90).all(axis=1))[0]))
+    assert tops[1] < tops[0] - 10
+
+
+def test_init_leaves_out_what_pip_compiled(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    shutil.copytree(cli.TEMPLATES_DIR, tmp_path / "templates")
+    compiled = tmp_path / "templates" / "web-short" / "assets" / "__pycache__"
+    compiled.mkdir(exist_ok=True)
+    (compiled / "make_sound.cpython-312.pyc").write_bytes(b"x")
+    monkeypatch.setattr(cli, "TEMPLATES_DIR", tmp_path / "templates")
+    cli.scaffold_project(tmp_path / "film", "web-short")
+    assert [p.name for p in (tmp_path / "film" / "assets").iterdir()] == ["make_sound.py"]
+
+
 def test_init_into_empty_existing_dir(tmp_path: Path) -> None:
     assert main(["init", str(tmp_path)]) == 0
     assert (tmp_path / "video.yaml").is_file()
@@ -92,3 +140,14 @@ def test_init_refuses_non_empty_dir(tmp_path: Path, capsys: pytest.CaptureFixtur
     assert main(["init", str(tmp_path)]) == 1
     assert "not an empty directory" in capsys.readouterr().err
     assert not (tmp_path / "video.yaml").exists()
+
+
+def test_a_setting_and_a_command_that_are_gone(make_project, capsys: pytest.CaptureFixture[str]) -> None:
+    root = make_project(minimal_config(soundfont="gone.sf2", variants={"short": {"soundfont": None}, "plain": {}}))
+    project = Project.load(root)   # it loads, and so does a variant
+    assert not hasattr(project.config, "soundfont") and Project.load(root, variant="short").variant == "short"
+    note = "this setting does nothing now and can be deleted (all music plays through the Synthesizer)"
+    assert cli.obsolete_key_warnings(project) == [f"soundfont: {note}", f"variants.short.soundfont: {note}"]
+    assert set(cli.obsolete_key_warnings(project)) <= set(cli.validate_warnings(project))
+    assert main(["soundfont", "info"]) == 2
+    assert capsys.readouterr().err == "error: `vidgen soundfont` is gone: all music plays through the Synthesizer, which needs no SoundFont\n"

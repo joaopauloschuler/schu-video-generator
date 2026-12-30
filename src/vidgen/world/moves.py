@@ -19,6 +19,7 @@ import math
 from collections.abc import Iterator, Sequence
 from dataclasses import dataclass, replace
 
+from vidgen.easing import smoothstep
 from vidgen.errors import VidgenError
 from vidgen.world.items import COLLECTIBLES, Item
 from vidgen.world.level import CLOUD, GROUND, LADDER, PLATFORM, STANDABLE, Level
@@ -61,12 +62,6 @@ _OPEN_SKY_ROWS = 1000
 
 Point = tuple[float, float]
 _State = tuple[int, int]   # (column, the height its feet stand at)
-
-
-def smoothstep(x: float) -> float:
-    """3x² − 2x³ on 0..1 (clamped)."""
-    x = min(max(x, 0.0), 1.0)
-    return x * x * (3.0 - 2.0 * x)
 
 
 @dataclass(frozen=True)

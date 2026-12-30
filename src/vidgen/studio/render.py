@@ -13,18 +13,22 @@ from __future__ import annotations
 import bisect
 import math
 import zlib
-from collections.abc import Callable, Iterable, Iterator, Mapping
-from dataclasses import dataclass, field
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
+from dataclasses import dataclass, field, replace
+from functools import partial
+from itertools import cycle
+from typing import Any
 
 import numpy as np
 
 from vidgen.music import _add_panned, _circular_add, _finish, _hz, _level_gain, _pad_wave, _tone_filter, _xfade_window
 from vidgen.sfx import RATE, _highpass, _lowpass
 from vidgen.studio import effects as fx
-from vidgen.studio.additive import Phrase
+from vidgen.studio.additive import Phrase, turns
 from vidgen.studio.instruments import AIRY_HARMONICS, AIRY_WIDTH_CENTS, INSTRUMENTS, Instrument
+from vidgen.studio.kit import stopped_by, take_order
 from vidgen.studio.patterns import ACCENT_GAIN, Pattern, Step, accent_steps
-from vidgen.studio.score_file import ChordSlot, MusicScore, Section, Track, TrackPart
+from vidgen.studio.score_file import ChordSlot, MusicScore, Section, Track, TrackPart, placed_track
 from vidgen.studio.theory import degree_interval, led_voicing, note_name, note_number
 
 #: Seconds a one-shot keeps after its last bar for the notes' tails (cut where it falls silent).
@@ -215,14 +219,20 @@ class _Skipped:
     def warnings(self) -> list[str]:
         out = []
         for (track, section), notes in self.notes.items():
-            low, high = min(notes), max(notes)
-            which = note_name(low) if low == high else f"{note_name(low)} to {note_name(high)}"
-            out.append(
-                f"tracks.{track}: {len(notes)} note{'s' if len(notes) != 1 else ''} in section '{section}' left out ({which}, "
-                f"{_hz(low):.0f}{'' if low == high else f'-{_hz(high):.0f}'} Hz; schu-video-generator plays {LOWEST_HZ:.0f} Hz to {HIGHEST_HZ / 1000:.0f} kHz): "
-                "change the track's octave or transpose"
-            )
+            out.append(f"tracks.{track}: {_counted(notes)} in section '{section}' left out {self.why(notes)}: change the track's octave or transpose")
         return out
+
+    @staticmethod
+    def why(notes: Sequence[int]) -> str:
+        """Which notes were left out and what is played, in parentheses."""
+        low, high = min(notes), max(notes)
+        which = note_name(low) if low == high else f"{note_name(low)} to {note_name(high)}"
+        return (f"({which}, {_hz(low):.0f}{'' if low == high else f'-{_hz(high):.0f}'} Hz; schu-video-generator plays {LOWEST_HZ:.0f} Hz to "
+                f"{HIGHEST_HZ / 1000:.0f} kHz)")
+
+
+def _counted(notes: Sequence[object]) -> str:
+    return f"{len(notes)} note{'s' if len(notes) != 1 else ''}"
 
 
 def range_warnings(score: MusicScore) -> list[str]:
@@ -247,17 +257,22 @@ def range_warnings(score: MusicScore) -> list[str]:
                         if instrument.range is not None and not low <= pitch <= high:  # no written range: the 20 Hz-12 kHz limit alone
                             outside.setdefault((instrument.name, pitch < low), []).append((pitch, section.name))
         for (name, below), notes in outside.items():
-            pitch, where = min(notes) if below else max(notes)
+            _, where = min(notes) if below else max(notes)
             sections = list(dict.fromkeys(s for _, s in notes))
-            written = INSTRUMENTS[name].range
-            assert written is not None  # only instruments with a written range are collected
             out.append(
-                f"tracks.{track.name}: {len(notes)} note{'s' if len(notes) != 1 else ''} {'below' if below else 'above'} the written range of {name} "
-                f"({written[0]} to {written[1]}): the {'lowest' if below else 'highest'} is {note_name(pitch)} in section '{where}'"
+                f"tracks.{track.name}: {_outside_words(name, below, [p for p, _ in notes])} in section '{where}'"
                 f"{'' if len(sections) == 1 else f' ({len(sections)} sections)'}; they are played, but the instrument is not made for them: "
                 "change the notes, the octave, or the instrument"
             )
     return out
+
+
+def _outside_words(name: str, below: bool, pitches: Sequence[int]) -> str:
+    """``2 notes below the written range of tuba (E1 to F4): the lowest is C1``."""
+    written = INSTRUMENTS[name].range
+    assert written is not None  # only instruments with a written range are asked about
+    return (f"{_counted(pitches)} {'below' if below else 'above'} the written range of {name} ({written[0]} to {written[1]}): "
+            f"the {'lowest' if below else 'highest'} is {note_name(min(pitches) if below else max(pitches))}")
 
 
 CanvasFor = Callable[[str], _Canvas]
@@ -340,11 +355,20 @@ def _stretched(curve: np.ndarray, size: int) -> np.ndarray:
 
 
 def _render_hits(canvas_for: CanvasFor, score: MusicScore, track: Track, skipped: _Skipped) -> None:
-    """A drum or note track: each event synthesised alone and added at its time. An event
-    without marks is played as before Step 346; one with marks through :func:`_expressive`."""
+    """A drum or note track: its steps' notes, played."""
+    _play_events(canvas_for, score, track, _track_events(score, track), skipped)
+
+
+def _play_events(canvas_for: CanvasFor, score: MusicScore, track: Track, placed: Iterable[tuple[Section, TrackPart, list[_Event]]], skipped: _Skipped) -> None:
+    """The notes and hits of ``placed`` (per section, with the track's part there): each event
+    synthesised alone and added at its time. An event without marks is played as before Step 346;
+    one with marks through :func:`_expressive`."""
     voicer = _Voicer()
     drums: dict[tuple[object, ...], np.ndarray] = {}
-    for section, part, events in _track_events(score, track):
+    placed = list(placed)
+    turn_of = _turns(sum(len(events) for _, _, events in placed))
+    kit = _kit_hits([event for _, part, events in placed if track.instrument_of(part).hits for event in events], score)
+    for section, part, events in placed:
         instrument = track.instrument_of(part)
         canvas = canvas_for(section.name)
         level = instrument.level * _db(part.volume_db)
@@ -353,6 +377,11 @@ def _render_hits(canvas_for: CanvasFor, score: MusicScore, track: Track, skipped
             pan = float(np.clip(part.pan + (part.spread if event.index % 2 else -part.spread), -1, 1))
             plain = event.plain and not (part.settings.get("touch") and event.gain != 1.0)
             settings = part.settings if not event.step.changes else {**part.settings, **dict(event.step.changes)}
+            if instrument.hits:
+                for name, take, stop in kit[id(event)]:
+                    sound = _expressive(instrument, settings, event, event.length, partial(instrument.make, name=name, take=take, stop=stop))
+                    canvas.add(event.start, sound * (level * event.gain), pan)
+                continue
             if instrument.kind == "drum":
                 assert instrument.make is not None
 
@@ -378,15 +407,58 @@ def _render_hits(canvas_for: CanvasFor, score: MusicScore, track: Track, skipped
             scale = level * event.gain / math.sqrt(len(pitches))
             seed = (f"studio:{score.seed}:{track.name}",) if instrument.seeded else ()
             phrase = _phrase(section, part, event, voicer, pitches[0], settings, instrument)
+            late = _strummed(pitches, settings)
             for p in pitches:
+                if instrument.takes > 1:
+                    seed = (f"studio:{score.seed}:{track.name}:{turn_of(instrument, p)}",)
                 if plain:
-                    canvas.add(event.start, instrument.make(_hz(p), n, settings, *seed) * scale, pan)
+                    canvas.add(event.start + late[p], instrument.make(_hz(p), n, settings, *seed) * scale, pan)
                     continue
 
                 def note(played: Mapping[str, float]) -> np.ndarray:
                     return instrument.make(_hz(p), n, played, *seed, phrase=phrase) if phrase else instrument.make(_hz(p), n, played, *seed)
 
-                canvas.add(event.start, _expressive(instrument, settings, event, n, note) * scale, pan)
+                canvas.add(event.start + late[p], _expressive(instrument, settings, event, n, note) * scale, pan)
+
+
+def _strummed(pitches: Iterable[int], settings: Mapping[str, float]) -> dict[int, int]:
+    """How many samples after the chord's start each of its ``pitches`` sounds: the ``strum`` setting's seconds from string to
+    string, from the lowest up or, under 0, from the highest down (none for an instrument without it)."""
+    strum = settings.get("strum", 0.0)
+    return {p: round(abs(strum) * RATE * k) for k, p in enumerate(sorted(set(pitches), reverse=strum < 0))}
+
+
+def _turns(count: int) -> Callable[[Instrument, int], int]:
+    """``turn(instrument, pitch)``: which of its ways of playing the next note of that pitch gets (:attr:`Instrument.takes`),
+    for a track of ``count`` events."""
+    orders: dict[tuple[str, int], Iterator[int]] = {}
+
+    def turn(instrument: Instrument, pitch: int) -> int:
+        key = (instrument.preset_of or instrument.name, pitch)
+        if key not in orders:
+            orders[key] = cycle(turns(count, instrument.takes, "takes", *key))
+        return next(orders[key])
+
+    return turn
+
+
+def _kit_hits(events: Sequence[_Event], score: MusicScore) -> dict[int, list[tuple[str, int, int | None]]]:
+    """The drum kit's hits of each event (by its ``id``): the name, which of the hit's takes plays (never the same
+    twice in a row) and the samples until another hit stops its ring (the hat closes; ``None``: it rings out)."""
+    hits = sorted(((event.start, name) for event in events for name in event.step.drums))
+    starts: dict[str, list[int]] = {}
+    for start, name in hits:
+        starts.setdefault(name, []).append(start)
+    takes = {name: take_order(name, len(found)) for name, found in starts.items()}
+    out: dict[int, list[tuple[str, int, int | None]]] = {}
+    for event in events:
+        out[id(event)] = found = []
+        for name in event.step.drums:
+            later = [starts[by][k] for by in stopped_by(name) if by in starts for k in [bisect.bisect_right(starts[by], event.start)] if k < len(starts[by])]
+            if score.loop:
+                later += [starts[by][0] + score.samples for by in stopped_by(name) if by in starts]
+            found.append((name, takes[name][bisect.bisect_left(starts[name], event.start)], min(later) - event.start if later else None))
+    return out
 
 
 def _phrase(section: Section, part: TrackPart, event: _Event, voicer: _Voicer, first: int, settings: Mapping[str, float],
@@ -573,7 +645,7 @@ def _start_gain(event: _Event) -> float:
 def _hit_times(score: MusicScore, tracks: Mapping[str, Track], name: str) -> list[tuple[int, float]]:
     """When track ``name`` sounds (its hits and notes; its chords for ``play: chords``), or
     every beat for ``beat``, with each hit's level (1 a plain hit, 1.5 an accent, 0.5 soft;
-    times its dynamic mark's gain)."""
+    times its dynamic mark's gain). Of a drum kit only the kick counts."""
     if name == "beat":
         return [(t, 1.0) for t in range(0, score.samples, score.beat)]
     track = tracks[name]
@@ -585,7 +657,8 @@ def _hit_times(score: MusicScore, tracks: Mapping[str, Track], name: str) -> lis
         if part.steps is None:
             times.extend((s.start, 1.0) for s in section.chords)
         else:
-            times.extend((e.start, e.gain * _start_gain(e)) for e in _events(score, section, part.steps, part.accent))
+            times.extend((e.start, e.gain * _start_gain(e)) for e in _events(score, section, part.steps, part.accent)
+                         if not e.step.drums or "kick" in e.step.drums)
     return times
 
 
@@ -681,6 +754,69 @@ def _render_bus(score: MusicScore, track: Track, tracks: Mapping[str, Track], sk
     bus *= gain[:, None]
     width = _piece_curve(score, track, lambda p: p.width, 1.0)
     return fx.widen(bus, shape.stretch(width)) if width is not None else bus
+
+
+# ----- notes at free times ----------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class PlacedNote:
+    """A note or hit that no step pattern holds: ``start`` and ``length`` in samples, its ``pitch`` (a MIDI number; a drum
+    kit's hit by name; ``None``: another drum's hit) and its dynamic in ``db`` (0: an unmarked note)."""
+
+    start: int
+    length: int
+    pitch: int | str | None = None
+    db: float = 0.0
+
+
+def render_placed_notes(
+    instrument: Instrument, notes: Sequence[PlacedNote], settings: Mapping[str, Any] | None = None, pan: float = 0.0, reverb: Any = None,
+    name: str = "", warnings: list[str] | None = None,
+) -> tuple[int, np.ndarray]:
+    """``notes`` as a score file's track of ``instrument`` plays them (its ``settings``, ``pan`` and ``reverb``, with
+    the same checks; ``name``: the track's, which seeds the players), without a master filter or level: ``(the first
+    sample, (n, 2) samples)`` from the first sound to the end of the last tail. ``warnings`` gets the notes left out
+    and those outside the instrument's written range."""
+    first = min(n.start for n in notes)
+    score, track = placed_track(name or instrument.name, instrument, max(n.start + n.length for n in notes) - first, settings or {}, pan, reverb)
+    section = score.sections[0]
+    part = track.parts[section.name]
+    if part.settings.get("strum"):  # the notes of a chord are those with one start
+        chords: dict[int, list[int]] = {}
+        for note in notes:
+            chords.setdefault(note.start, []).append(note.pitch)
+        late = {start: _strummed(pitches, part.settings) for start, pitches in chords.items()}
+        notes = [replace(note, start=note.start + late[note.start][note.pitch]) for note in notes]
+    events = [
+        _Event(n.start - first, n.length, Step("note", n.pitch) if isinstance(n.pitch, int) else Step("hit", drum=n.pitch or ""), 1.0, 0, n.length, [(0, n.db, n.db)])
+        # equal notes one after the other, so an instrument that remembers its last notes makes each once; in time where they take turns
+        for n in sorted(notes, key=lambda n: (n.pitch or 0, n.start) if instrument.takes > 1 else (n.pitch or 0, n.length, n.db, n.start))
+    ]
+    canvas, skipped = _Canvas(score), _Skipped()
+    _play_events(lambda _: canvas, score, track, [(section, part, events)], skipped)
+    sound = canvas.data
+    if part.reverb is not None:
+        sound = fx.reverb(sound, part.reverb, False, f"studio:{score.seed}:{track.name}:reverb0", fast=True)
+    if warnings is not None:
+        warnings.extend(_placed_warnings(instrument, notes, [p for left in skipped.notes.values() for p in left]))
+    heard = np.flatnonzero(np.abs(sound).max(axis=1) > 1e-6 * np.abs(sound).max())
+    a, b = (int(heard[0]), int(heard[-1]) + 1) if len(heard) else (canvas.before, canvas.before)
+    return first - canvas.before + a, sound[a:b]
+
+
+def _placed_warnings(instrument: Instrument, notes: Sequence[PlacedNote], left_out: Sequence[int]) -> list[str]:
+    out = [f"{_counted(left_out)} left out {_Skipped.why(left_out)}"] if left_out else []
+    if instrument.range is None:
+        return out
+    low, high = (note_number(n) for n in instrument.range)
+    for below in (True, False):
+        outside = [n for n in notes if n.pitch is not None and (n.pitch < low if below else n.pitch > high)]
+        if outside:
+            far = (min if below else max)(outside, key=lambda n: n.pitch or 0)
+            out.append(f"{_outside_words(instrument.name, below, [n.pitch or 0 for n in outside])} at {far.start / RATE:.2f} s; they are played, but the "
+                       "instrument is not made for them: change the notes or the instrument")
+    return out
 
 
 # ----- the piece -------------------------------------------------------------------------------

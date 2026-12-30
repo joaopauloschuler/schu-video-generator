@@ -107,7 +107,8 @@ def fit_lines(base: Project, timings: Mapping[str, Any], needed: Mapping[str, fl
         until_next = beats[k + 1][1]["start"] - start if k + 1 < len(beats) else math.inf
         follower = followers.get(beat["id"])
         interrupted = follower is not None and follower.interrupt
-        overlapped = follower is not None and not interrupted and follower.overlap is not None
+        goes_on = follower is not None and beat["end"] > start + until_next + 1e-3   # under a next beat with a start:
+        overlapped = follower is not None and not interrupted and (follower.overlap is not None or goes_on)
         if overlapped:
             end = min(end, beat["end"])
         else:
@@ -140,7 +141,7 @@ def _refuse_too_long(too_long: Sequence[Mapping[str, Any]], max_speed: float) ->
 
 
 def _narration(variant: Project) -> dict[str, Path]:
-    """Beat id -> the MP3 of ``variant`` for each beat with something to say; a
+    """Beat id -> the MP3 of ``variant``, as it plays, for each beat with something to say; a
     :class:`VidgenError` with the commands that make them when one is missing or outdated."""
     silent = {beat.id for _, beat in variant.beats() if variant.says_nothing(beat)}
     voiced = [status for status in tts.audio_status(variant) if status.beat_id not in silent or status.state == "own"]
@@ -152,7 +153,7 @@ def _narration(variant: Project) -> dict[str, Path]:
         raise VidgenError(f"variant '{variant.variant}' has {' and '.join(reasons)}; run {commands}")
     for message in tts.recording_warnings(variant, voiced):
         log.warning("%s", message)
-    return {status.beat_id: status.mp3 for status in voiced}
+    return {status.beat_id: variant.narration_mp3(status.beat_id) for status in voiced}
 
 
 def _voice_clip(mp3: Path, line: FittedLine, variant: Project, limit: int, folder: Path) -> Path:

@@ -4,6 +4,6 @@ The project and its pip distribution are called ``schu-video-generator``; the co
 Python package are ``vidgen``.
 """
 
-__version__ = "0.3.0"
+__version__ = "0.4.0"
 #: The distribution name (``pip install schu-video-generator``).
 DIST_NAME = "schu-video-generator"

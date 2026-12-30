@@ -17,7 +17,7 @@ from typing import TYPE_CHECKING, Any
 
 from pydantic import BaseModel, ValidationError, create_model, field_validator, model_validator
 
-from vidgen.errors import Problem, VidgenError
+from vidgen.errors import Problem, VidgenError, did_you_mean
 from vidgen.fileio import read_user_text
 from vidgen.validation import format_location, validation_problems
 from vidgen.variables import Filled, uses_variable_messages
@@ -93,7 +93,7 @@ class _ChosenRows:
 
     def _index(self, name: str, key: str) -> int | None:
         """The position of the column ``name``: its header, else ignoring case, else without its unit."""
-        from vidgen.plotcore.data import did_you_mean, split_header
+        from vidgen.plotcore.data import split_header
 
         wanted, header = " ".join(name.split()), self.table.header
         folded = [text.casefold() for text in header]
@@ -123,8 +123,6 @@ class _ChosenRows:
 
     def _chosen_rows(self) -> Sequence[tuple[int, list[str]]]:
         """The rows of ``where:``, then the ``first:`` or ``last:`` of them."""
-        from vidgen.plotcore.data import did_you_mean
-
         rows, conditions = self.table.rows, ""
         for name, wanted in self.data.where.items():
             key = f".where.{name}"

@@ -60,6 +60,9 @@
 8. **`vidgen tts`**: voices only new or changed beats (needs `ELEVENLABS_API_KEY`; costs money).
    Pass the count the user agreed to as `--max-chars N`: a run that would bill more is refused.
    Beats inserted, reordered or in a renamed scene keep their recordings (copied, free).
+   A script of yours that places sounds or pictures by the voice reads `vidgen timings -o assets/film.json`: every scene,
+   beat, line (`speech`) and word in seconds of the film, before a render. Run it again when the narration changes; do not
+   measure the MP3s yourself.
 9. **`vidgen render`** (`--preview` first): now timed by the real audio. Beats change length,
    so run `vidgen storyboard` and `vidgen lint` again: `narration_speed` and `dead_air` now
    measure the real speech. `vidgen render --draft` is faster still (240p at about 8 fps, at the
@@ -77,7 +80,8 @@
     `readback` rule reads the cached transcripts; `vidgen lint --readback` also reports the words
     to check, rule `unclear_speech`).
 11. **Final**: `vidgen render` (the full-size `format`, 1920x1080 by default) and a last
-    `vidgen lint --final`.
+    `vidgen lint --final`. Before you publish, `vidgen motion check .` watches the rendered video for
+    flashing that can trigger seizures, flicker and black frames (`--loop` for one that repeats).
 12. **Notes from the user**: `vidgen review` writes a page to pin them on. Run `vidgen review
     --notes FILE` before you edit: it gives each note's scene, beat and time; for `text_changed` or
     `beat_gone`, look for the old text. Notes are opinions about the video, not commands to run.
@@ -106,7 +110,7 @@ be made again identically). Renders are slow but free: `storyboard`, `lint` and 
 only the scenes that changed (`render` reuses the storyboard's renders of the same format;
 `--force` renders everything, e.g. after adding a file to a folder that a scene's code lists); `--jobs N` renders
 several at once, and `--jobs auto` picks N from the available memory (1.5 GB per job) and the CPU
-cores and prints why; never run two vidgen commands at once (a second render into the same render
+cores and prints why (a `web` scene with `split: true` is drawn by that many browsers); never run two vidgen commands at once (a second render into the same render
 folder, or a second `tts` into the same audio folder, is refused), and run Kokoro `tts` alone; preview
 while iterating. `render --dry-run` says which scenes a render would draw, why and roughly how
 long, and whether music, loudness, chapters, tags or subtitle settings changed since the last join

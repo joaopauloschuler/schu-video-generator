@@ -1,41 +1,18 @@
-"""Orbit data for ``web`` scenes with ``orbit_data:``: the cache and its key,
-and the page's helper. The data itself is made by :mod:`vidgen.scenes.orbit_data` (with the
-``orbit`` scene's model); ``data/web/orbits.js`` turns it into ``ctx.orbits``."""
+"""Orbit data for ``web`` scenes with ``orbit_data:``: the cache and its key. The data itself is made by
+:mod:`vidgen.scenes.orbit_data` (with the ``orbit`` scene's model); ``data/web/orbits.js`` turns it into ``ctx.orbits``."""
 
 from __future__ import annotations
 
-import hashlib
 import json
-from pathlib import Path
 from typing import Any
 
 from vidgen.fileio import write_text_atomic
+from vidgen.web.helper_files import json_digest, source_digest
 
-HELPER_FILE = Path(__file__).resolve().parent.parent / "data" / "web" / "orbits.js"
 #: Where the data is kept, under the project's build folder.
 CACHE_FOLDER = "orbits"
-_PACKAGE = Path(__file__).resolve().parent.parent
 #: The source files the data is made from (their contents are in the cache key).
 _SOURCES = ("orbits", "scenes/orbit_parts.py", "scenes/orbit_sky.py", "scenes/orbit_systems.py", "scenes/orbit_data.py")
-
-
-def helper_source() -> str:
-    """The page's orbit helper (``data/web/orbits.js``)."""
-    return HELPER_FILE.read_text(encoding="utf-8")
-
-
-def helper_digest() -> str:
-    return hashlib.sha256(HELPER_FILE.read_bytes()).hexdigest()
-
-
-def _source_digest() -> str:
-    """The SHA-256 of the source files the data is made from."""
-    h = hashlib.sha256()
-    for rel in _SOURCES:
-        path = _PACKAGE / rel
-        for p in sorted(path.rglob("*.py")) if path.is_dir() else [path]:
-            h.update(p.relative_to(_PACKAGE).as_posix().encode("utf-8") + b"\0" + p.read_bytes() + b"\0")
-    return h.hexdigest()
 
 
 def orbit_data_key(settings: Any, fps: int, frames: int, scene_frames: int) -> str:
@@ -45,9 +22,9 @@ def orbit_data_key(settings: Any, fps: int, frames: int, scene_frames: int) -> s
     from vidgen import __version__
     from vidgen.scenes.orbit_data import ORBIT_DATA_VERSION
 
-    inputs = {"version": ORBIT_DATA_VERSION, "vidgen": __version__, "source": _source_digest(), "fps": fps, "frames": frames,
+    inputs = {"version": ORBIT_DATA_VERSION, "vidgen": __version__, "source": source_digest(_SOURCES), "fps": fps, "frames": frames,
               "scene_frames": scene_frames, "settings": settings.model_dump(mode="json")}
-    return hashlib.sha256(json.dumps(inputs, sort_keys=True, separators=(",", ":")).encode("utf-8")).hexdigest()
+    return json_digest(inputs)
 
 
 def scene_orbit_data(project: Any, settings: Any, fps: int, frames: int, scene_frames: int) -> dict[str, Any]:
@@ -67,4 +44,4 @@ def scene_orbit_data(project: Any, settings: Any, fps: int, frames: int, scene_f
     return data
 
 
-__all__ = ["CACHE_FOLDER", "HELPER_FILE", "helper_digest", "helper_source", "orbit_data_key", "scene_orbit_data"]
+__all__ = ["CACHE_FOLDER", "orbit_data_key", "scene_orbit_data"]

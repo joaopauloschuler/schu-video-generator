@@ -1,9 +1,11 @@
 import * as THREE from 'three';
 import { flicker } from 'vidgen/space-craft';
-import { links, stats } from './yard-blueprint.mjs';
-import { placeBlock } from './yard-spatial.mjs';
+import { CATALOG, links, stats } from './yard-blueprint.mjs';
+import { centrelineX, placeBlock } from './yard-spatial.mjs';
 import { partsKit } from './yard-parts.mjs';
+import { surfaceMotion } from './yard-sailplane.mjs';
 import { rotorMotion } from './yard-rotor.mjs';
+import { SUN_DIRECTION } from './yard-solar.mjs';
 import { canInspect } from './yard-rooms.mjs';
 
 let shared, users = 0;
@@ -54,13 +56,17 @@ function attachment(kit, a, b) {
   // Broad pressure tunnels join axial modules. Across arrays and beneath
   // accessories use narrower exposed spars.
   const axial = group => Math.abs(direction.dot(axis.clone().applyQuaternion(group.quaternion))) > .99;
-  const thin = [a,b].some(node =>
-    ['solar','radiator','sail','wing','fin','gear','rcs','contra'].includes(node.name));
+  const thin = [a,b].some(node => CATALOG[node.name].pressure ||
+    ['solar','solarThermal','radiator','sail','wing','fin','gear','rcs','contra','reactionWheel','cmg'].includes(node.name));
   const link = kit.get(thin ? 'spar' : axial(a) && axial(b) ? 'joint' : 'brace').clone();
   const radius = Math.min(a.scale.x,b.scale.x);
-  link.position.lerpVectors(a.position,b.position,.5);
+  // End the spar at the wheel housing so it clears the spinning hardware.
+  const inset = node => CATALOG[node.name].gyroNm ?
+    node.scale.x * (node.name==='reactionWheel' && axial(node) ? .24 : .73) : 0;
+  const start = inset(a), end = inset(b);
+  link.position.lerpVectors(a.position,b.position,.5).addScaledVector(direction,(start-end)/2);
   link.quaternion.setFromUnitVectors(axis,direction);
-  link.scale.set(radius,radius,1);
+  link.scale.set(radius,radius,1-(start+end)/2);
   return link;
 }
 
@@ -68,12 +74,22 @@ function instrument(part, group, kit) {
   const spec = stats(part);
   const jets = [], glow = [], originals = new Map();
   const wreck = kit.get('wreck');
-  let status = 1, debris, chute;
+  let status = 1, debris, chute, heatLight;
   const shell = group.children[0];
-  const rotor = spec.intakeKW ? rotorMotion(shell) : null;
+  const surfaces = spec.group==='Sailplane' || spec.pressure ? surfaceMotion(shell) : null;
+  const rotor = part.type==='contra' ? rotorMotion(shell) : null;
+  const wheel = spec.gyroNm && shell.getObjectByName('flywheel');
+  const cradle = wheel && shell.getObjectByName('cradle');
+  let wheelTime;
+  const blanket = spec.solarM2 && shell.getObjectByName('blanket');
+  const pivot = blanket || (spec.solarM2 && shell.getObjectByName('gimbal'));
+  let panelTime;
   shell.traverse(mesh => {
     if (!mesh.isMesh || (rotor && mesh.material.isMeshBasicMaterial)) return;
-    if (mesh.userData.plume) {
+    if ((spec.thermalKW || part.type==='thermalBattery') && mesh.material.isMeshBasicMaterial) {
+      heatLight ??= mesh.material.clone();
+      mesh.material = heatLight;
+    } else if (mesh.userData.plume) {
       mesh.material = mesh.material.clone();
       const exhaust = new THREE.Vector3(0,-1,0).applyQuaternion(mesh.quaternion)
         .applyQuaternion(mesh.parent.quaternion).applyQuaternion(group.quaternion);
@@ -85,7 +101,7 @@ function instrument(part, group, kit) {
   });
   return {
     part, group, spec,
-    update(f, damageSkin, fraction, force) {
+    update(f, damageSkin, fraction, force, controls) {
       const health = f.health[part.id];
       const now = !health ? 0 : health < .999 ? .5 : 1;
       if (now !== status) {
@@ -98,9 +114,45 @@ function instrument(part, group, kit) {
         shell.visible = !!status;
         for (const [mesh,skin] of originals) mesh.material = status===.5 ? damageSkin : skin;
       }
+      surfaces?.(controls,f.sweep);
       if (rotor) {
         const c = f.readings?.contra;
         rotor.update(f.elapsed,c?.intakeKW ? health * c.heatDrawKW / c.intakeKW : 0);
+      }
+      if (wheel) {
+        // Limit apparent speed in time warp and freeze on pause or power loss.
+        const dt = THREE.MathUtils.clamp(f.elapsed-(wheelTime ?? f.elapsed),0,.1);
+        wheelTime = f.elapsed;
+        const power = health * (f.readings?.allocation?.systems ?? 0);
+        const load = f.readings?.wheelDuty ?? 0;
+        wheel.rotation.z += dt * power * (cradle ? 8 : 3+6*load);
+        if (cradle) cradle.rotation.x += (.69+.63*load-cradle.rotation.x)*dt*power*8;
+      }
+      if (heatLight && spec.thermalKWh) {
+        const stored = f.thermalKWh?.[part.id] ?? 0;
+        heatLight.color.setScalar(.05 + 1.4 * stored / spec.thermalKWh);
+      } else if (heatLight) {
+        const level = f.thermalReactor?.status==='running' ? f.thermalReactor.level * health : 0;
+        heatLight.color.setScalar(.035 + level * (1.2 + .08*Math.sin(f.elapsed*3)));
+      }
+      if (pivot) {
+        const mode = f.sun?.mode ?? 'tracking';
+        if (mode==='tracking') {
+          const local = new THREE.Quaternion(...f.quaternion).multiply(group.quaternion).invert();
+          const sun = SUN_DIRECTION.clone().applyQuaternion(local);
+          sun.x *= shell.scale.x;
+          pivot.quaternion.setFromUnitVectors(pivot.up,sun);
+        } else pivot.quaternion.identity();
+        if (blanket) {
+          // Wind the absorber into the trailing edge. Replays may seek backwards.
+          const target = mode==='stowed' ? 0 : 1;
+          const step = panelTime==null || f.elapsed<panelTime ? 1 : (f.elapsed-panelTime)*1.4;
+          panelTime = f.elapsed;
+          blanket.scale.z += THREE.MathUtils.clamp(target-blanket.scale.z,-step,step);
+          blanket.visible = blanket.scale.z>0;
+        } else for (const leaf of pivot.children) {
+          if (leaf.name==='bank') leaf.rotation.z = mode==='stowed' ? -leaf.scale.x*Math.PI/2 : 0;
+        }
       }
       if (part.type==='parachute') {
         if (f.chute && !chute) {
@@ -123,6 +175,7 @@ function instrument(part, group, kit) {
     },
     release() {
       rotor?.release();
+      heatLight?.dispose();
       for (const {mesh} of jets) mesh.material.dispose();
       for (const mesh of glow) mesh.material.dispose();
       chute?.traverse(node => {
@@ -142,7 +195,7 @@ export function createShip(initial) {
   const light = new THREE.PointLight(0x79f2ff, .52, 2.6);
   const damaged = new THREE.MeshStandardMaterial({color:0x9c361d,emissive:0x3f0900,roughness:.86,vertexColors:true});
   object.add(structure,inspection,marker,light);
-  let blueprint, selected, demo, gearDown = false;
+  let blueprint, centreline, selected, demo, gearDown = false;
 
   function select(id) {
     selected = id;
@@ -161,11 +214,14 @@ export function createShip(initial) {
     structure.visible = !entry;
     if (entry) {
       const part = entry.part;
-      const section = kit.get(part.type,canInspect(part.type)).clone();
+      // Expose the machinery only in isolation. The flight mesh is a sealed skin.
+      const section = kit.get(entry.spec.intakeKW ? 'contra' : part.type,canInspect(part.type)).clone();
       section.position.copy(entry.group.position);
       section.scale.copy(entry.group.scale);
+      if (entry.spec.pressure) section.quaternion.copy(entry.group.quaternion);
+      if (!entry.spec.intakeKW) fitPanel(section, part);
       inspection.add(section);
-      if (part.type==='contra') demo = rotorMotion(section);
+      if (entry.spec.intakeKW) demo = rotorMotion(section);
       light.position.copy(section.position).add(new THREE.Vector3(0,.48,.42).multiplyScalar(part.scale));
     } else {
       const root = parts.get(blueprint.root);
@@ -175,8 +231,15 @@ export function createShip(initial) {
     return demo;
   }
 
+  function fitPanel(shell, part) {
+    const spec = CATALOG[part.type];
+    if (spec.group !== 'Sailplane' && !spec.pressure) return;
+    shell.scale.x = Math.abs(shell.scale.x) * (part.side ?? (part.at[0] < centreline ? -1 : 1));
+  }
+
   function setBlueprint(bp, deployGear = false) {
     blueprint = bp;
+    centreline = centrelineX(bp);
     structure.clear();
     parts.clear();
     const previous = new Map(state);
@@ -191,13 +254,17 @@ export function createShip(initial) {
         group.add(kit.get(deployGear && part.type==='gear' ? 'gear-down' : part.type).clone());
         entry = instrument(part,group,kit);
       }
+      fitPanel(entry.group.children[0],part);
       parts.set(part.id,entry.group);
       state.set(part.id,entry);
       structure.add(entry.group);
     }
     gearDown = deployGear;
     for (const item of previous.values()) item.release();
-    for (const [a,b] of links(bp)) structure.add(attachment(kit,parts.get(a.id),parts.get(b.id)));
+    for (const [a,b] of links(bp)) {
+      if (CATALOG[a.type].group === 'Sailplane' && CATALOG[b.type].group === 'Sailplane') continue;
+      structure.add(attachment(kit,parts.get(a.id),parts.get(b.id)));
+    }
     inspect(null);
   }
   setBlueprint(initial);
@@ -226,12 +293,12 @@ export function createShip(initial) {
     const burn = thrust ? (f.readings?.thrustN??0)/thrust : 0;
     const puff = rcs ? (f.readings?.rcsN??0)/rcs : 0;
     for (const item of state.values()) {
-      item.update(f,damaged,ready(item.spec) ? item.spec.rcsN ? puff : burn : 0,force);
+      item.update(f,damaged,ready(item.spec) ? item.spec.rcsN ? puff : burn : 0,force,controls);
     }
     light.intensity = f.health[blueprint.root] * (.52+.08*Math.sin(f.elapsed*3));
   }
 
-  return { object, parts, update, select, setBlueprint, inspect, marker,
+  return { object, parts, update, select, setBlueprint, inspect, marker, fitPanel,
     preview(type) { return kit.get(type).clone(); },
     dispose() {
       object.removeFromParent();

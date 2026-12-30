@@ -9,14 +9,12 @@ the same with the baked maps from the cache, baked cold and without the cache.""
 
 from __future__ import annotations
 
-import json
 import re
-import shutil
-import subprocess
 from pathlib import Path
 
 import numpy as np
 import pytest
+from conftest import run_in_node
 
 from vidgen.web import baked as B
 from vidgen.web import parts as P
@@ -30,7 +28,6 @@ MODULES = DATA / "web" / "modules"
 MODULE = MODULES / "space-descent.js"
 STATIC_IMPORT = re.compile(r"^import\b[^;]*?\bfrom\s*['\"]([^'\"]+)['\"]", re.M | re.S)
 PART_NAMES = {"joined-ocean-orbit", "joined-ocean-handover", "joined-desert", "camera-descend"}
-NODE_MODULES = ("music-time", "baked", "space-bodies", "space-air", "space-sea", "space-clouds", "space-land", "space-descent", "space-camera", "space-scene", "space-camera-air")
 
 
 def test_the_module_is_served_by_its_import_name() -> None:
@@ -54,32 +51,15 @@ def test_the_parts_are_registered() -> None:
     assert "Math.random" not in (P.PARTS_DIR / "space-descent.js").read_text(encoding="utf-8")
 
 
-def _run_in_node(tmp_path: Path, body: str) -> list:
-    """Import the modules in Node (``D``: the world's, ``A``: the camera's) and print ``out`` as JSON."""
-    node = shutil.which("node")
-    if node is None:
-        pytest.skip("Node.js is not installed")
-    three = tmp_path / "node_modules" / "three"
-    three.mkdir(parents=True)
-    for name in ("three.module.js", "three.core.js"):
-        (three / name).symlink_to(DATA / "three" / name)
-    (three / "package.json").write_text(json.dumps({"name": "three", "type": "module", "exports": {".": "./three.module.js"}}), encoding="utf-8")
-    ours = tmp_path / "node_modules" / "vidgen"
-    ours.mkdir()
-    for name in NODE_MODULES:
-        (ours / f"{name}.js").symlink_to(MODULES / f"{name}.js")
-    (ours / "package.json").write_text(json.dumps({"name": "vidgen", "type": "module", "exports": {f"./{n}": f"./{n}.js" for n in NODE_MODULES}}), encoding="utf-8")
-    (tmp_path / "t.mjs").write_text(
-        "import * as D from 'vidgen/space-descent';\nimport * as A from 'vidgen/space-camera-air';\nconst out = [];\n"
-        "const err = (f) => { try { f(); return null; } catch (e) { return e.message; } };\n"
-        f"{body}\nconsole.log(JSON.stringify(out));\n", encoding="utf-8")
-    done = subprocess.run([node, "--preserve-symlinks", "t.mjs"], cwd=tmp_path, capture_output=True, text=True, timeout=120, check=False)
-    assert done.returncode == 0, done.stderr[-2000:]
-    return json.loads(done.stdout)
+#: The start of every script here.
+SETUP = """\
+import * as D from 'vidgen/space-descent';
+import * as A from 'vidgen/space-camera-air';
+"""
 
 
 def test_the_handover_the_stages_and_the_descent_in_node(tmp_path: Path) -> None:
-    hand, stages, geo, options, fall, join, wrong = _run_in_node(tmp_path, """
+    hand, stages, geo, options, fall, join, wrong = run_in_node(tmp_path, SETUP + """
 const H = D.HANDOVERS.low, hs = Array.from({length: 121}, (_, i) => 100 * Math.pow(10, i / 30)), ds = Array.from({length: 61}, (_, i) => 1000 * Math.pow(10, i / 20));
 const mono = (v) => v.every((x, i) => i === 0 || x >= v[i - 1] - 1e-12), step = (v) => Math.max(...v.map((x, i) => (i === 0 ? 0 : Math.abs(x - v[i - 1]))));
 out.push({inRange: hs.every((h) => ds.every((d) => { const w = D.globeWeight(h, d, H); return w >= 0 && w <= 1; })),
@@ -160,14 +140,10 @@ HEIGHTS = [400e3, 150e3] + [100e3 * 10 ** (-k / 6) for k in range(11)] + [1000.0
 
 @pytest.mark.slow
 @pytest.mark.render
-def test_the_joined_world_draws_from_orbit_to_the_surface_in_chromium(tmp_path: Path) -> None:
-    pytest.importorskip("playwright.sync_api")
-    from vidgen.browser import chromium
+def test_the_joined_world_draws_from_orbit_to_the_surface_in_chromium(needs_chromium: None, tmp_path: Path) -> None:
     from vidgen.web.entry import WebEntry
     from vidgen.web.page import WebPage
 
-    if chromium.missing_dependency() is not None:
-        pytest.skip("Chromium for Playwright is not available")
     (tmp_path / "world.js").write_text(PAGE, encoding="utf-8")
     store = B.BakedStore(tmp_path / "baked", 10**9)
     n = len(HEIGHTS)

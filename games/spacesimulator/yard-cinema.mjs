@@ -1,6 +1,10 @@
 import { download, el } from './yard-ui.mjs';
 import { flightTape } from './yard-replay.mjs';
 import { movieFormat, startMovie } from './yard-movie.mjs';
+import { VIEW_NAMES } from './yard-camera.mjs';
+import { flightReport } from './yard-hud.mjs';
+import { flightPath } from './yard-trajectory.mjs';
+import { drawFlightPath } from './yard-path-map.mjs';
 
 const TURN_SECONDS = 12;
 const unavailable = 'Video recording is unavailable in this browser. Save a PNG instead.';
@@ -14,8 +18,11 @@ export function installCinema(yard,deck) {
   const status = el('cinemaStatus'), format = movieFormat(screen);
   let tape, session, turn, name, position, duration, animation, movie;
 
-  deck.addEventListener('start',e => { tape = flightTape(e.detail); });
-  deck.addEventListener('frame',() => tape.record());
+  deck.addEventListener('start',e => {
+    tape = e.detail.options.replay===false ? null : flightTape(e.detail);
+    el('flightCinema').hidden = !tape;
+  });
+  deck.addEventListener('frame',() => tape?.record());
   deck.addEventListener('exit',() => {
     if (dialog.open) dialog.close();
     tape = null;
@@ -48,6 +55,12 @@ export function installCinema(yard,deck) {
     el('cinemaTime').textContent = seconds.toFixed(1)+' / '+duration.toFixed(1)+' s';
     if (session) {
       const frame = tape.at(seconds);
+      if (view.value==='map') {
+        const f = frame.flight;
+        drawFlightPath(screen,flightPath(f,flightReport(f)),{output:true});
+        movie?.frame();
+        return;
+      }
       session.scenery?.replay(frame.flight,frame.scenery);
       session.view.draw(frame.flight,frame.input,frame.nearby,{
         output:screen,view:view.value,selected:frame.selected,top:0,bottom:0,
@@ -72,6 +85,7 @@ export function installCinema(yard,deck) {
       session.pause();
       tape.record(true);
       session.reviewing = true;
+      session.view.resetReplay?.();
     } else {
       yard.setActive(false);
       turn = yard.h.turntable(screen);
@@ -79,10 +93,9 @@ export function installCinema(yard,deck) {
     duration = session ? tape.duration : TURN_SECONDS;
     position = session ? duration : 0;
     name = (session?.flight.blueprint ?? yard.bp).name+(session ? '-flight' : '-studio');
-    const cameras = !session ? ['turntable','high'] : session.view.view==='expedition' ? ['expedition'] :
-      ['cinematic','chase','formation','pilot','orbit'];
-    view.replaceChildren(...cameras.map(key => new Option(key[0].toUpperCase()+key.slice(1),key)));
-    if (session?.view.view==='formation') view.value = 'formation';
+    const cameras = !session ? ['turntable','high'] : session.view.views ?? ['expedition'];
+    view.replaceChildren(...cameras.map(key => new Option(VIEW_NAMES[key] ?? key[0].toUpperCase()+key.slice(1),key)));
+    if (session) view.value = session.view.view==='chase' ? 'cinematic' : session.view.view;
     seek.max = duration;
     el('cinemaTitle').textContent = session ? 'Flight replay' : 'Hangar studio';
     message(!format ? unavailable : duration<.2 ? 'Fly a little longer to record a movie. PNG is ready.' :

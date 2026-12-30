@@ -14,12 +14,11 @@ from __future__ import annotations
 
 import json
 import re
-import shutil
-import subprocess
 from pathlib import Path
 
 import numpy as np
 import pytest
+from conftest import run_in_node
 
 from vidgen.scenes import orbit_data as od
 from vidgen.web import baked as B
@@ -55,30 +54,12 @@ def test_the_parts_are_registered() -> None:
     assert "Math.random" not in (P.PARTS_DIR / "space-hull-detail.js").read_text(encoding="utf-8")
 
 
-def _run_in_node(tmp_path: Path, body: str) -> list:
-    """Import the module in Node as ``D`` (and the hulls as ``A``) and print ``out`` as JSON."""
-    node = shutil.which("node")
-    if node is None:
-        pytest.skip("Node.js is not installed")
-    three = tmp_path / "node_modules" / "three"
-    three.mkdir(parents=True)
-    for name in ("three.module.js", "three.core.js", "addons"):
-        (three / name).symlink_to(DATA / "three" / name)
-    (three / "package.json").write_text(json.dumps({"name": "three", "type": "module", "exports": {".": "./three.module.js", "./addons/*": "./addons/*"}}), encoding="utf-8")
-    ours = tmp_path / "node_modules" / "vidgen"
-    ours.mkdir()
-    names = ("music-time", "baked", "space-craft", "space-hull", "space-hull-detail")
-    for name in names:
-        (ours / f"{name}.js").symlink_to(MODULES / f"{name}.js")
-    (ours / "package.json").write_text(json.dumps({"name": "vidgen", "type": "module", "exports": {f"./{n}": f"./{n}.js" for n in names}}), encoding="utf-8")
-    (tmp_path / "t.mjs").write_text(
-        "import * as A from 'vidgen/space-hull';\nimport * as D from 'vidgen/space-hull-detail';\nconst out = [];\n"
-        "const err = (f) => { try { f(); return null; } catch (e) { return e.message; } };\n"
-        "const sum = (a) => { let s = 0; for (let i = 0; i < a.length; i += 7) s = (s * 31 + a[i]) % 1000003; return s; };\n"
-        f"{body}\nconsole.log(JSON.stringify(out));\n", encoding="utf-8")
-    done = subprocess.run([node, "--preserve-symlinks", "t.mjs"], cwd=tmp_path, capture_output=True, text=True, timeout=240, check=False)
-    assert done.returncode == 0, done.stderr[-2000:]
-    return json.loads(done.stdout)
+#: The start of every script here.
+SETUP = """\
+import * as A from 'vidgen/space-hull';
+import * as D from 'vidgen/space-hull-detail';
+const sum = (a) => { let s = 0; for (let i = 0; i < a.length; i += 7) s = (s * 31 + a[i]) % 1000003; return s; };
+"""
 
 
 @pytest.mark.slow
@@ -97,7 +78,7 @@ def test_windows_scales_and_maps_as_numbers(tmp_path: Path) -> None:
     out.push(map("plating", "mid")[4] === map("plating", "mid")[4]);
     out.push([err(() => D.detailMap("platting", "mid")), err(() => D.detailMap("plating", "fin")), err(() => D.fade("mud", 1)), D.SCALES, D.PLUME_MODES]);
     """
-    walls, round_, shares, cells, fades, maps, same, errors = _run_in_node(tmp_path, body)
+    walls, round_, shares, cells, fades, maps, same, errors = run_in_node(tmp_path, SETUP + body)
     a, up, along, bow, deck, ceiling = walls
     assert a[2] == 1 and up[1] - a[1] == pytest.approx(3.5) and up[0] == pytest.approx(a[0])    # one floor up: the next row, the same place along it
     assert abs(along[0] - a[0]) == pytest.approx(3.2) and along[1] == a[1]                      # along the wall: the same row
@@ -145,7 +126,7 @@ def test_the_detail_of_real_hulls_as_numbers(tmp_path: Path) -> None:
     const g = A.hull("carrier", {seed: 1}).object; let withChart = 0, meshes = 0; g.traverse((m) => { if (m.isMesh && m.geometry.attributes.uv1) { meshes++; if (m.geometry.attributes.chart && m.geometry.attributes.chart.count === m.geometry.attributes.position.count) withChart++; } });
     out.push([meshes, withChart]);
     """
-    unique, plans, way, others, fleets, charts = _run_in_node(tmp_path, body)
+    unique, plans, way, others, fleets, charts = run_in_node(tmp_path, SETUP + body)
     same, differs, spare, bay_light, tower_light, stern_hot, tower_hot, marks, lit = unique
     assert same and differs and spare == [128, 0, 0, 0]                           # the texel faces without a chart read changes nothing
     assert len(bay_light) >= 2 and min(bay_light) > 90                            # the inside of a bay is lit on every face
@@ -209,14 +190,10 @@ export function frame(t) {
 
 
 @pytest.mark.slow
-def test_a_dressed_hull_draws_in_chromium(tmp_path: Path) -> None:
-    pytest.importorskip("playwright.sync_api")
-    from vidgen.browser import chromium
+def test_a_dressed_hull_draws_in_chromium(needs_chromium: None, tmp_path: Path) -> None:
     from vidgen.web.entry import WebEntry
     from vidgen.web.page import WebPage
 
-    if chromium.missing_dependency() is not None:
-        pytest.skip("Chromium for Playwright is not available")
     (tmp_path / "hull.js").write_text(PAGE, encoding="utf-8")
     settings = od.OrbitData.model_validate({"central": "earth", "speedup": 1, "bodies": [{"name": "Ship", "altitude": "900 km"}]})
     orbits = json.loads(json.dumps(od.make_orbit_data(settings, 10, 2, 2)))

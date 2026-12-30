@@ -17,10 +17,10 @@ from pathlib import Path
 from typing import Any
 
 from vidgen.errors import VidgenError
+from vidgen.fileio import file_sha256
 from vidgen.fonts import PROJECT_FONTS_FOLDER
 from vidgen.includes import project_relative
 from vidgen.project import CONFIG_SUFFIXES, DEFAULT_OUTPUT_DIR, Project, is_project_config, read_config_file
-from vidgen.soundfont import file_sha256
 
 _PACKAGE_DIR = Path(__file__).resolve().parent.parent
 #: The flags of an ``open`` that may change the file.

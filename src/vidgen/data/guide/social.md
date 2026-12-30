@@ -18,9 +18,17 @@ scenes:
 
 - **Captions on**: most people watch muted. `captions` with `style: karaoke` shows a few big
   words with the spoken one highlighted; `voice: {timestamps: true}` makes the word timing
-  exact (same TTS price). For a song as the music: `lyrics` with `style: karaoke` (`vidgen guide overlays`).
+  exact (same TTS price). Words your own picture already shows: `skip: [beat ids]`; captions that
+  should not hang over a pause: `stay: 0.3`. For a song as the music: `lyrics` with `style: karaoke` (`vidgen guide overlays`).
+- **A film without beats** (its voices are in one soundtrack) gets an empty `.srt`: give its words as
+  `subtitles: {file: assets/film.srt}`, in seconds of the film (`vidgen guide audio`: `write_subtitles`).
 - **Bigger type** comes automatically: the `auto` type scale is `large` in portrait. Keep
   texts even shorter than in 16:9 (labels of 1–2 words).
+- **Upload limits**: `render: {max_mb: 16}` makes the file fit, `render: {crf: 25}` makes it smaller
+  at a set quality (`vidgen guide outputs`). The MP4 in `output/` is ready to upload: it starts playing before
+  it is all loaded (faststart) and its colours are tagged, so it needs no `ffmpeg` command.
+- **Time at the end**: give the last beat a `pause: 1.5`, or the scene a `duration:`; do not add a tail to the MP4.
+- **Pictures of your own** (a `web` scene): `vidgen init my_film --example web-short` starts a 9:16 film with two voices and a sound script; move them with `vidgen/motion` (`vidgen guide web`).
 - **Faster cuts**: 30–60 s in total, beats of 6–10 words, a new scene every 5–10 s.
 - **The first frame matters**: feeds show it before anything plays. Open with big text at once
   (`stat`, `text_card`), never a silent card, and set a designed `thumbnail:` (the cover).
@@ -108,6 +116,11 @@ variants:
 - `vidgen storyboard --variant short1 --per-beat 2` and `vidgen lint --variant short1`, then
   `vidgen render --variant short1` (`--max-scenes` keeps each run short; a change in `cut.beats`
   re-renders only that scene, a new hook every scene).
+- **Before you publish**: `vidgen motion check . --variant short1 --loop` on the final render. Players
+  repeat a Short, so `--loop` also checks its end against its start: `flashing` across the join (error)
+  and `loop_jump`, last and first pictures that do not meet (warning; ignore it when the restart is meant
+  as a cut). The last line says how close the video comes to the limit: `most flashing: 1.5 flashes in a second
+  over 25% of the frame (limit 3)`. No finding does not mean that the video is safe.
 - **Which windows?** `vidgen shorts suggest [--count 3] [--min 30 --max 60] [--teaser]` (MCP
   `shorts_suggest`) times the beats (audio, else words), scores every 30–60 s window between beat
   boundaries (dialogue, questions, exclamations, emotional and action words, variety, a clean start,

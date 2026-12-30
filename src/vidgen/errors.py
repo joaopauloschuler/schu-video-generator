@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Mapping
+import difflib
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from typing import Any
 
@@ -15,6 +16,15 @@ REINSTALL = f"reinstall {DIST_NAME} with pip in this Python environment (pip ins
 def incomplete_install(package: str) -> str:
     """The message for a missing ``package``: a plain install brings it, so vidgen is what to reinstall."""
     return f"this installation of {DIST_NAME} is incomplete ({package} is missing): {REINSTALL}"
+
+
+def did_you_mean(word: str, options: Sequence[str]) -> str:
+    """``"; did you mean 'x'?"`` for the closest of ``options``, else ``""``: for the message of an error."""
+    close = difflib.get_close_matches(word, list(options), n=1, cutoff=0.6)
+    if not close:
+        lower = {o.lower(): o for o in options}
+        close = [lower[c] for c in difflib.get_close_matches(word.lower(), list(lower), n=1, cutoff=0.6)]
+    return f"; did you mean '{close[0]}'?" if close else ""
 
 
 @dataclass(frozen=True)

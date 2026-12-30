@@ -5,14 +5,12 @@ rows of text (:func:`read_text_table`)."""
 from __future__ import annotations
 
 import csv
-import difflib
 import io
 import math
 import re
-from collections.abc import Sequence
 from dataclasses import dataclass
 
-from vidgen.errors import VidgenError
+from vidgen.errors import VidgenError, did_you_mean
 
 from .numbers import MINUS
 
@@ -85,15 +83,6 @@ class Table:
                 return c
         prefix = f"{where}: " if where else ""
         raise VidgenError(f"{prefix}{self.source} has no column '{name}' (columns: {', '.join(self.names())})" + did_you_mean(wanted, self.names()))
-
-
-def did_you_mean(word: str, options: Sequence[str]) -> str:
-    """``"; did you mean 'x'?"`` for the closest of ``options``, else ``""``."""
-    close = difflib.get_close_matches(word, list(options), n=1, cutoff=0.6)
-    if not close:
-        lower = {o.lower(): o for o in options}
-        close = [lower[c] for c in difflib.get_close_matches(word.lower(), list(lower), n=1, cutoff=0.6)]
-    return f"; did you mean '{close[0]}'?" if close else ""
 
 
 def _delimiter(head: str) -> str:

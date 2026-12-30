@@ -51,7 +51,7 @@ from typing import Any
 
 import numpy as np
 
-from vidgen.errors import VidgenError
+from vidgen.errors import VidgenError, did_you_mean
 from vidgen.plotcore import SplitMix64, fit_curve, make_model, register_model
 
 from .data import PARTICLES
@@ -254,8 +254,6 @@ def channel_spec(channel: str, seed: int = 1, **overrides: Any) -> SpectrumSpec:
     """The :class:`SpectrumSpec` of a preset (:data:`CHANNELS`) with ``overrides`` (``None``
     values ignored)."""
     if channel not in CHANNELS:
-        from vidgen.plotcore.data import did_you_mean
-
         raise VidgenError(f"channel '{channel}' is not one of {', '.join(CHANNELS)}" + did_you_mean(channel, list(CHANNELS)))
     c = CHANNELS[channel]
     spec = SpectrumSpec(c.mass, c.width, c.resolution, c.lo, c.hi, c.events, c.signal, c.shape, c.slope or 30.0, c.index or 4.0, seed)

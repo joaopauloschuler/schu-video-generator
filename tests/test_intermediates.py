@@ -104,6 +104,26 @@ def test_a_web_clip_is_reused_across_intermediates_as_far_as_it_serves(tmp_path:
     assert len(drawn) == 4
 
 
+def test_a_web_clip_of_another_render_is_reused_but_never_written(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    drawn: list[str] = []
+    monkeypatch.setattr(web_clip, "WebPage", _fake_page(drawn, {"p.html": ""}))
+    (tmp_path / "p.html").write_text("<p>", encoding="utf-8")
+    film, bare = tmp_path / "film", tmp_path / "bare"
+
+    def make(folder: Path, frames: int = 2, other: Path | None = None) -> Path:
+        return web_clip.make_web_clip(tmp_path, folder, "p", {"page": "p.html"}, size=(16, 16), fps=5, frames=frames, other_folder=other)
+
+    make(bare, frames=3)
+    make(film)
+    kept = {p.name: p.read_bytes() for p in film.iterdir()}
+    assert make(bare, other=film) == film / "p.mkv" and len(drawn) == 2   # the same key: read there
+    assert not (bare / "p.mkv").exists() and (bare / "p.json").read_bytes() == kept["p.json"]   # its old clip is not the record's
+    assert make(bare, frames=3, other=film) == bare / "p.mkv" and len(drawn) == 3   # another page: drawn in its own folder
+    (film / "p.mkv").unlink()   # keep_intermediates: false
+    assert make(bare, other=film) == bare / "p.mkv" and len(drawn) == 4
+    assert {p.name: p.read_bytes() for p in film.iterdir()} == {n: b for n, b in kept.items() if n != "p.mkv"}
+
+
 # ----- disk: estimate, warning, deleting, report --------------------------------------------------------
 
 
@@ -226,13 +246,10 @@ def test_audio_only_refuses_the_frames_options(make_project: Any) -> None:
 
 @pytest.mark.slow
 @pytest.mark.render
-def test_a_compact_render_that_deletes_its_frames_clip_still_notices_edits(make_project: Any) -> None:
+def test_a_compact_render_that_deletes_its_frames_clip_still_notices_edits(needs_chromium: None, make_project: Any) -> None:
     """A web scene rendered with compact frames that are deleted after the scene: the video is
     joined, the frames clip is gone, the record stays; rendering again reuses the scene, and an
     edit to the script renders it again (its frames drawn again)."""
-    from test_web_extension_cache import _chromium_or_skip
-
-    _chromium_or_skip()
     project = _web_project(make_project, intermediate="compact", keep_intermediates=False)
     (project.root / "x.js").write_text(
         "export function frame(t, ctx) { const g = ctx.canvas.getContext('2d'); g.clearRect(0, 0, 999, 999);"

@@ -16,7 +16,7 @@ from dataclasses import replace
 from typing import Any
 from urllib.parse import quote
 
-from vidgen.fonts import BUILTIN_ROLES, BUNDLED_FAMILIES, ProjectFont
+from vidgen.fonts import BUILTIN_ROLES, BUNDLED_FAMILIES, ProjectFont, named_with_weight
 from vidgen.scales import frame_orientation
 from vidgen.web.libs import LIB_FOLDER, NOT_SHIPPED, WEB_LIBS
 from vidgen.web.loaded import ADDONS_FOLDER, MODULES_FOLDER, PARTS_FOLDER, VIDGEN_MODULES, VIDGEN_PREFIX
@@ -90,10 +90,16 @@ def page_theme(theme: Any, px_per_point: float, project_fonts: Sequence[ProjectF
     height over 72 times its height in Manim units, so a size draws text as tall as vidgen's)
     and ``font_files`` (the project's own fonts, :func:`vidgen.fonts.project_fonts`: per file
     its ``family``, ``weight`` (``"400"``; a variable font's range ``"300 700"``), ``style`` and
-    ``url``, as declared to the page in an ``@font-face``)."""
+    ``url``, as declared to the page in an ``@font-face``; a file the theme names with its weight,
+    ``Lato Black``, is there under that name too, for every weight; a variable font's default
+    style, ``Figtree Light``, with ``variation``, the settings that hold it at that weight)."""
     roles = sorted({*BUILTIN_ROLES, *theme.fonts})
     fonts = {role: theme.font_for(role) for role in roles}
     fonts.update({"sans": theme.font, "serif": theme.font_serif, "mono": theme.font_mono})
+
+    def font_file(font: ProjectFont, family: str, weight: str) -> dict[str, str]:
+        return {"family": family, "weight": weight, "style": "italic" if font.italic else "normal", "url": "/" + quote(font.rel)}
+
     return {
         "preset": theme.preset,
         "background": theme.background,
@@ -102,9 +108,9 @@ def page_theme(theme: Any, px_per_point: float, project_fonts: Sequence[ProjectF
         "fonts": fonts,
         "sizes": {name: round(float(value) * px_per_point, 3) for name, value in theme.sizes.items()},
         "font_files": [
-            {"family": font.family, "weight": " ".join(str(w) for w in dict.fromkeys(font.weight)),
-             "style": "italic" if font.italic else "normal", "url": "/" + quote(font.rel)}
-            for font in project_fonts
+            *(font_file(font, font.family, " ".join(str(w) for w in dict.fromkeys(font.weight))) for font in project_fonts),
+            *(font_file(font, font.style_family, "1 1000") | ({"variation": f'"wght" {font.default_weight}'} if font.default_weight is not None else {})
+              for font in named_with_weight(fonts.values(), project_fonts)),
         ],
     }
 
@@ -181,7 +187,8 @@ def project_font_faces(font_files: Sequence[Mapping[str, str]]) -> list[str]:
     """One ``@font-face`` rule per font file of the project (``ctx.theme.font_files``), so a
     page's ``font-family: "<family>"`` finds it with no rule of its own."""
     return [f'@font-face {{ font-family: {json.dumps(font["family"])}; src: url("{font["url"]}"); '
-            f'font-weight: {font["weight"]}; font-style: {font["style"]}; }}' for font in font_files]
+            f'font-weight: {font["weight"]}; font-style: {font["style"]};'
+            + (f' font-variation-settings: {font["variation"]};' if "variation" in font else "") + " }" for font in font_files]
 
 
 def declared_families(theme: Mapping[str, Any]) -> set[str]:
@@ -246,13 +253,21 @@ def json_problem(value: Any, path: str = "data") -> str | None:
             "(use text, numbers, true/false, null, lists and mappings; quote a date)")
 
 
-def page_beats(spans: Sequence[Any], beats: Sequence[Any], words: Sequence[Sequence[Any]]) -> list[dict[str, Any]]:
+def page_beats(spans: Sequence[Any], beats: Sequence[Any], words: Sequence[Sequence[Any]],
+               units: Mapping[str, Sequence[Any]] | None = None) -> list[dict[str, Any]]:
     """``ctx.beats``: per beat its ``id``, ``index``, ``start`` and ``end`` (seconds on the scene's
-    clock: when its narration starts and ends), ``text`` and ``words`` (``{text, start, end}``)."""
+    clock: when its narration starts and ends), ``text`` and ``words`` (``{text, start, end}``).
+    ``units``: by beat id, the times of the :func:`~vidgen.text_units.timing_units` of a text where they
+    are not its words (Chinese, Japanese, words joined by a dash); that beat gets them as ``units``,
+    which ``ctx.word`` then searches. Other beats have no ``units``."""
+    def timed(items: Sequence[Any]) -> list[dict[str, Any]]:
+        return [{"text": w.text, "start": round(w.start, 6), "end": round(w.end, 6)} for w in items]
+
+    units = units or {}
     return [
         {"id": span.id, "index": i, "start": round(span.start, 6), "end": round(span.end, 6), "text": beat.text,
-         "words": [{"text": w.text, "start": round(w.start, 6), "end": round(w.end, 6)} for w in timed]}
-        for i, (span, beat, timed) in enumerate(zip(spans, beats, words))
+         "words": timed(said), **({"units": timed(units[span.id])} if span.id in units else {})}
+        for i, (span, beat, said) in enumerate(zip(spans, beats, words))
     ]
 
 
@@ -270,22 +285,26 @@ def scene_page_inputs(scene: Any, spans: Sequence[Any], css_scale: float = 1.0) 
     from vidgen.fonts import project_fonts
     from vidgen.render.fingerprint import missing_theme_fonts
     from vidgen.speech import beat_word_times
+    from vidgen.text_units import timing_units
     from vidgen.web.entry import served_prefix
 
     project = scene.project
     interrupted = project.interrupted_lines()
-    words = [
-        beat_word_times(project.audio_dir, beat.id, beat.text, span.start, max(span.end, span.start + interrupted.get(beat.id, 0.0)),
-                        project.spoken(beat), project.config.language)
-        for beat, span in zip(scene.beats, spans)
-    ]
+    narration_dir = project.narration_dir
+
+    def times(beat: Any, span: Any, units: bool = False) -> list[Any]:
+        return beat_word_times(narration_dir, beat.id, beat.text, span.start, max(span.end, span.start + interrupted.get(beat.id, 0.0)),
+                               project.spoken(beat), project.config.language, units)
+
+    words = [times(beat, span) for beat, span in zip(scene.beats, spans)]
+    units = {beat.id: times(beat, span, units=True) for beat, span in zip(scene.beats, spans) if timing_units(beat.text) != beat.text.split()}
     prefix = served_prefix(project)   # the project folder's place on the page (web_root:)
     fonts = [replace(font, rel=prefix + font.rel) for font in project_fonts(project.root)]
     theme = page_theme(scene.theme, float(config.pixel_height) / (72 * float(config.frame_height) * css_scale), fonts)
     missing = missing_theme_fonts(project)
     if missing:
         theme["missing_fonts"] = missing
-    return theme, page_beats(spans, scene.beats, words)
+    return theme, page_beats(spans, scene.beats, words, units)
 
 
 __all__ = ["ASPECT_TOLERANCE", "DESIGN_WIDTH_MAX", "DESIGN_WIDTH_MIN", "IMPORT_MAP", "NAMED_ASPECTS", "THEME_STYLE_ID", "aspect_name",

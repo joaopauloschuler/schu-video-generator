@@ -40,9 +40,8 @@ from pathlib import Path
 from typing import Any
 
 from vidgen.errors import VidgenError
-from vidgen.fileio import write_text_atomic
+from vidgen.fileio import file_sha256, write_text_atomic
 from vidgen.project import Project
-from vidgen.soundfont import file_sha256
 from vidgen.videogen.shots import INPUTS_DIR, RESTYLED_NAME, Shot, ShotInput, inputs_command
 
 #: The record of a shot's cut inputs, in the shot's folder.
@@ -198,7 +197,7 @@ class InputSources:
     _outdated_voices: set[str] | None = None
 
     def _mp3(self, shot: Shot) -> Path:
-        return self.project.audio_dir / f"{shot.beat.id}.mp3"
+        return self.project.narration_mp3(shot.beat.id)
 
     def render(self, shot: Shot, kind: str, fingerprint: str | None = None) -> dict[str, Any]:
         """The current source of a render input of ``shot``: a guide of ``kind`` or the first frame

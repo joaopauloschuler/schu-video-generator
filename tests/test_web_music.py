@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import base64
 import json
-from pathlib import Path
 from typing import Any
 
 import numpy as np
@@ -22,6 +21,7 @@ from vidgen.sfx import RATE, write_wav
 from vidgen.studio import parse_music_score
 from vidgen.studio.events import score_events, score_facts
 from vidgen.web import music as wm
+from vidgen.web.helper_files import helper_digest, json_digest
 
 FPS = 10
 #: A loop of two bars at 120 BPM (4 s): a kick on every beat, an accented clap, notes with marks, chords.
@@ -292,7 +292,7 @@ def test_only_scenes_with_music_data_get_a_music_key(make_project: Any) -> None:
         assert "music" not in plain
         data = wm.scene_music(project, "s3", FPS, wm.MusicDataSettings())
         with_music = clip_inputs(project.root, entry, scene_id="s3", size=(160, 90), fps=FPS, frames=20, music=data)
-        assert with_music["music"] == {"data": wm.payload_digest(data), "helper": wm.helper_digest()}
+        assert with_music["music"] == {"data": json_digest(data), "helper": helper_digest("music")}
 
 
 def test_preparing_makes_only_the_scenes_with_music_data(make_project: Any, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -320,7 +320,7 @@ def _digests(make_project: Any, cue: dict[str, Any] | None = None, lengths: tupl
     project = _project(make_project, {"source": "tune", "volume": -5, "fade_in": 0, "fade_out": 3, **(cue or {})}, scenes, score)
     try:
         with extensions.project_session(project):
-            return {sid: wm.payload_digest(wm.scene_music(project, sid, FPS, wm.MusicDataSettings())) for sid in ("s1", "s2", "s3")}
+            return {sid: json_digest(wm.scene_music(project, sid, FPS, wm.MusicDataSettings())) for sid in ("s1", "s2", "s3")}
     finally:
         (project.root / "video.yaml").unlink()
 
@@ -453,14 +453,10 @@ export function frame(t, ctx) {
 
 @pytest.mark.slow
 @pytest.mark.render
-def test_the_page_reads_ctx_music(make_project: Any) -> None:
-    from vidgen.browser import chromium
+def test_the_page_reads_ctx_music(needs_chromium: None, make_project: Any) -> None:
     from vidgen.web.entry import entry_of
     from vidgen.web.page import WebPage
 
-    pytest.importorskip("playwright.sync_api")
-    if chromium.missing_dependency() is not None:
-        pytest.skip("Chromium for Playwright is not available")
     project = _project(make_project, {"source": "tune", "start": 1.0, "fade_in": 0, "fade_out": 0}, score=SCORE)
     (project.root / "x.js").write_text(PAGE, encoding="utf-8")
     with extensions.project_session(project):

@@ -92,7 +92,7 @@ Timing rules:
   `d + narration.pad` seconds have passed. If your animations take longer, nothing is cut.
 - `for beat, d in self.narrate_all():` narrates every beat in order.
 - Without audio (before `vidgen tts`), `d` is estimated from the word count. With `narration.pad_from: speech`
-  it ends with the speech, without the silence at the MP3's end.
+  it ends with the speech, without the silence at the MP3's end. With `narration.trim` it is the trimmed line's length.
 - A **silent scene** (no beats, `duration: 3` in the config) is held to its duration
   automatically; `self.hold()` holds earlier.
 - If you override `tear_down`, call `super().tear_down()`.
@@ -350,7 +350,8 @@ Params can nest: use another `SceneParams` class as a field type (also in lists)
 are checked inside nested models too, and `vidgen list-scenes` prints the nested fields. A nested
 model that also takes a shorthand (the built-in `bullets` items are a string or `{text, icon}`:
 a `model_validator(mode="before")` turns the string into `{text: ...}`) sets `also_accepts =
-(str,)` on the class, so `list-scenes` shows `list[str | BulletItem]`. NaN and infinity are
+(str,)` on the class, so `list-scenes` shows `list[str | BulletItem]`
+and `vidgen schema` accepts both. NaN and infinity are
 errors in every number; a model that needs them sets `model_config = {"allow_inf_nan": True}`
 (for its own fields; nested models set their own).
 
@@ -1027,6 +1028,7 @@ colour per pair, `shorten=` starts them at the rim of the dots), `dense_pairs`, 
 groups, m=None)` (blocks connected block to block, also between layers of different sizes),
 `sparse_pairs(n, m, ratio, seed)` (a reproducible share of the pairs, every unit keeping one),
 `group_bounds`, `counter` (text redrawn from a `ValueTracker`), `resolve_color`,
+`smooth_window(t, a, b)` (0 before `a`, 1 after `b`, eased between: for an updater),
 and the layout/timing helpers of section 2 (`fit_text`, `distribute`, `nice_ticks`, ...).
 Sizes and colors take theme token names (`"body"`, `"accent"`) or literals (`32`, `"#FF0000"`).
 
@@ -1457,11 +1459,67 @@ starts at 0:00 — with a chapter titled `chapters.intro` (`intro=True` on that 
 first scene) before a later first chapter, or that chapter moved to 0:00 with `intro: false` —
 and `index` / `count` are positions in that list.
 
+**The film's times.** `film_timings(project, fps=None)` returns where every scene, beat, line and spoken word is, in
+seconds of the film (planned, at `fps`, default the final format's), as a dictionary: docs/CONFIG.md "The film's times".
+It needs no render, so a project's own script can place sounds by it:
+`film_timings(Project.load(folder))` with `from vidgen.project import Project`.
+
+**A soundtrack written by a script.** `SoundTrack(seconds, loop=False)` is a silent stereo track at 48 kHz.
+`.put(at, samples, gain=1.0, pan=0.0, db=0.0)` adds a numpy sound at a second, with a linear gain, `db` on top of it
+and the pan of `sfx:`; `pan=(from, to)` moves evenly over the whole sound. What runs over the end is cut, or wraps to
+the start with `loop=True`, where a negative `at` counts from the end. `.samples` is the `(n, 2)` array, for an effect
+over the whole track. `.save(path)` writes a 16-bit WAV file and warns when the peaks clip; `.save(path, ceiling=-1)`
+turns the loud moments down smoothly instead, so that the true peak stays at -1 dBTP (across the join of a loop too).
+`.play(instrument, notes, db=-20, pan=0.0, reverb=None, settings=None)` plays notes on an instrument of score files
+(`vidgen music patches`), made, panned and put in a room as a score file's track is. `notes` holds `(at, length, pitch)` or
+`(at, length, pitch, loudness)`: seconds of the track; `"G2"` or a MIDI number; 1 to 127 (80 is an unmarked note) or a
+dynamic mark (`"pp"` to `"fff"`). A drum's hit is `(at, length)` or `(at, length, None, loudness)`; on a drum kit (`kit`, `jazz_kit`, `brush_kit`,
+`orchestral_kit`) it is `(at, length, "snare", 80)`, with the hit's name or its General MIDI key (38). The part is set to `db` LUFS,
+measured while it plays; `reverb` is `0.2` or `{"mix": 0.2, "size": 2.5}`. The same calls give the same samples, and two parts
+for one instrument are two players. A note outside the instrument's range is played, with a warning.
+`decode_audio(path)` reads an audio file for `put`: float32 at 48 kHz, `(n,)` for a mono file, else `(n, 2)`
+(multiply that by `envelope[:, None]`).
+`ambience_bed(name, seconds)` is a bed of `ambience:` (`"rain"`, `"crowd"`, ...) as `(n, 2)` float32 samples, repeated without
+a click as long as you ask, at its own quiet level (−31 to −46 LUFS) and without fades.
+`band_noise(seconds, low, high, seed=1)` is noise between two frequencies (Hz) with an RMS of 1, the start of
+wind, steps and whooshes. The pieces to shape it with, all numpy at 48 kHz (a sound is `(n,)` or `(n, 2)`):
+
+- `band_pass(samples, low=None, high=None)`: only what lies between two frequencies (12 dB per octave, as scipy's
+  `sosfilt(butter(2, ...))`); one of them alone cuts on one side.
+- `strike_envelope(seconds, rate, attack=0.002)`: something struck, falling as `exp(-rate * t)` (`rate=7`: by 60 dB in a
+  second), 0 at its end.
+- `swell_envelope(seconds, peak=0.5)`: from 0 to 1 at `peak`, a share of the length, and back to 0; `** 0.5` makes its
+  sides straight.
+- `sine_tone(frequency, seconds)`: a sine of one frequency or of a curve spread over the sound (`[400, 90]` slides down).
+- `add_room(samples, seconds, wet)`: the sound in a room that rings for `seconds`, `wet` times as loud as the sound
+  itself for a click or white noise, about twice that for a sound between 300 and 4000 Hz; the result is `seconds` longer.
+  It is the `reverb` of score files; a mono sound stays mono.
+
+One strike and one swell made of them are in [COOKBOOK-AUDIO](COOKBOOK-AUDIO.md#6-sounds-of-your-own). Play the file with `music: {source: assets/soundtrack.wav, level: file}`; a whole
+script is in `vidgen guide audio`.
+
+**Speech made by a script.** `save_line(project, beat_id, samples, rate, words=None)` stores numpy samples (floats, full
+scale 1.0, mono or stereo, any rate) as [your own recording](CONFIG.md#your-own-recordings-vidgen-narration-import) of a
+beat, which `vidgen tts` leaves alone, and returns the MP3. `words` is `[("text", start, end), ...]` in seconds of the
+samples (also `WordTime`s): all the words as the voice says them (`project.spoken(beat).spoken`: a `pronunciation:` entry's
+spoken form), without which their times are estimated. Capitals and punctuation do not count, a voice sound (`[laugh]`)
+may be left out, and a word may start before the one before it has ended (two speakers). A replaced recording is
+[kept](CONFIG.md#your-own-recordings-vidgen-narration-import), except an earlier `save_line` of the same text, which your script can make again. The same
+samples again leave the MP3 as it is, so nothing is rendered again. Voice the line with `vidgen tts --beat ID` to go back.
+
+**Subtitles written by a script.** `write_subtitles(path, rows)` writes an `.srt` file for `subtitles: {file: ...}`.
+A row is `{"at": 12.4, "text": "It was in!", "end": 13.5, "who": "Man 1"}`: `at` and `end` are seconds of the film and
+`who` goes before the text (`Man 1: It was in!`); only `at` and `text` are needed. The rows may come in any order and are shown one at a time:
+each ends where the next begins, at its `end`, or without one after its reading time (15 characters a second, at
+least 1 s), whichever is first. Rows with the same `at` become one subtitle with a line for each (`- Yes!` / `- No!`).
+A text is written as it is: put `\n` where a long one goes to its second line.
+
 **Narration text and word times** (what the `captions` overlay is built from, for an overlay or a
 scene that shows the narration its own way):
 - `beat_word_times(audio_dir, beat_id, text, start, end) -> [WordTime(text, start, end)]`: when
   each word of a beat is spoken, `start`..`end` being its narration (e.g. a `BeatSlot`'s, from
-  `self.context.scene.beats`; audio folder `self.context.project.audio_dir`): from the stored
+  `self.context.scene.beats`; audio folder `self.context.project.narration_dir`, the lines as they are played;
+  `project.audio_dir` has the recordings, which `narration.trim` plays shorter and `narration.level_lines` at another level): from the stored
   ElevenLabs alignment (`voice.timestamps`), else estimated within the MP3's speech, else over the
   beat. `estimate_word_times(words, start, end)` is the estimate alone (by `syllables(word)`,
   with pauses after punctuation); `speech_bounds(path)` finds the speech in an audio file;
@@ -1576,8 +1634,9 @@ vidgen's own; choose `web` for a one-off picture that is easier to write as a pa
 animation, SVG, a canvas, your own three.js), or when you already have web code to show.
 
 **What the page is given** (CONFIG.md `web`): `ctx` (`width`, `height`, `aspect`, `orientation`,
-`fps`, `duration`, `canvas`, `theme`, `data`, `beats`; with `music_data:` also `music`, the
-video's music measured per frame and the score's hits and notes), the theme as CSS variables
+`fps`, `duration`, `end`, `canvas`, `theme`, `data`, `beats`, `word()`; with `music_data:` also `music`, the
+video's music measured per frame and the score's hits and notes; with `film_data:` also `film`, the
+film's planned times; with `voice_data:` also `voice`, how loud each line is), the theme as CSS variables
 (`var(--vidgen-primary)`, `var(--vidgen-font-heading)`, `var(--vidgen-size-body)`) with vidgen's
 fonts, `data-beat` on `<body>` and `data-aspect` / `data-orientation` on `<html>`, and
 `import * as THREE from "three"`. Optional hooks: `load(ctx)`, `frame(t, ctx)` and, for text
@@ -1589,18 +1648,19 @@ uses) with its own params as `data`, as the `web` type does; `web_scene_music(pr
 fps, WebMusicData(...))` gives its `music=` (Step 347). `WEB_GUIDE_PASSES` names the guide passes
 a page can draw (`("depth",)`): call `make_web_clip` again with `draw_mode=` each of them that is
 in `self.guide_passes`, and set `self.guide_passes_made` to those drawn, as the `web` type does.
+With `split` among the params, pass `browsers=self.browsers`.
 
 **A variant of the `web` type.** A scene type of your own may subclass the built-in class, for
-example to cut instead of fading out:
+example to fade out over 1.5 s instead of 0.5 s (a hard cut needs no type: `params: {fade: false}`):
 
 ```python
 from vidgen.api import scene
 from vidgen.scenes.web import Web
 
 
-@scene("web_cut")
-class WebCut(Web):
-    outro = 0.0
+@scene("web_slow_fade")
+class WebSlowFade(Web):
+    outro = 1.5
 ```
 
 Its scenes take the same params and are cached like `web` scenes: an edit to the script, or to a
@@ -1612,4 +1672,4 @@ a folder next to the projects and write, in each project's `video.yaml`, `extens
 [../shared]` (the type) and `web_root: ..` (pages are served from the folder that holds the
 projects, so `script: ../shared/orch.js` is allowed; CONFIG, "Top-level keys"). The seven films
 of [examples/orchestral-shorts](../examples/orchestral-shorts/README.md) share their scene module
-and their `web_cut` type this way.
+this way; they need only `web_root`, because they have no type of their own.

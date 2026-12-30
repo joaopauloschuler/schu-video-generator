@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { craftKit } from 'vidgen/space-craft';
 import { CATALOG } from './yard-blueprint.mjs';
+import { airframe, wideWing } from './yard-sailplane.mjs';
 import { rotor } from './yard-rotor.mjs';
 import { cabin } from './yard-rooms.mjs';
 
@@ -21,11 +22,11 @@ function around(count, build) {
 
 // A block uses a few merged meshes, independently of its detail count.
 // The kit supplies the shared plate maps, cells, engine bells and fittings.
-function tools(kit) {
+function tools(kit, paint = 'skin') {
   const bins = kit.bins(), extras = new THREE.Group();
   function add(color, geometry, where = [0,0,0], angle = [0,0,0], uv = 'box') {
     const at = new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(...angle)).setPosition(...where);
-    const skin = typeof color === 'string' ? color : lit.has(color) ? 'lights' : 'skin';
+    const skin = typeof color === 'string' ? color : lit.has(color) ? 'lights' : paint;
     bins.add(skin, geometry, { at, uv, tint: typeof color === 'string' ? null : tint(color) });
   }
   function box(color, size, where, angle) {
@@ -46,7 +47,7 @@ function tools(kit) {
     group.position.z = z;
     extras.add(group);
   }
-  return { kit, add, box, rod, disk, ring, mount, finish(type) {
+  return { kit, add, box, rod, disk, ring, mount, extras, section:() => tools(kit,paint), finish(type) {
     const group = bins.group(type);
     if (extras.children.length) group.add(...extras.children.slice());
     return group;
@@ -86,6 +87,56 @@ function capsule({ add, box, disk, ring, rod, kit, mount }, bridge) {
     box(white,[.16,.25,.93],[s*.668,-.12,.075]);
     box(ink,[.17,.11,.63],[s*.674,-.115,.09]);
     box(s>0 ? ice : red,[.175,.055,.26],[s*.68,-.115,-.075]);
+  }
+}
+
+// A compact fixed race or a tilting cradle on two opposed trunnions.
+function flywheel({ add, box, rod, ring, extras, section }, gimballed) {
+  const rotor = section(), radius = gimballed ? .414 : .56;
+  const accent = gimballed ? gold : ice;
+  rotor.ring(gimballed ? orange : blue,radius,0,.1);
+  rotor.disk(trim,.158,-.146,.146,.158,12);
+  for (const s of both) {
+    rotor.ring(accent,radius,s*.086,.024);
+    rotor.ring(ink,.122,s*.147,.038);
+  }
+  around(6,(a,x,y,i) => {
+    rotor.rod(i%2 ? shell : ink,[x*.12,y*.12,0],[x*radius,y*radius,0],.062);
+    rotor.box(i===0 ? accent : white,[.104,.135,.216],[x*radius,y*radius,0],[0,0,a]);
+  });
+  const wheel = rotor.finish('flywheel');
+  if (gimballed) {
+    ring(white,.737,0,.06);
+    add(trim,new THREE.TorusGeometry(.737,.044,6,40),[0,0,0],[QUARTER,0,0],'keep');
+    for (const s of both) {
+      rod(ink,[s*.529,0,0],[s*.793,0,0],.121);
+      rod(gold,[s*.656,0,0],[s*.72,0,0],.145);
+      box(ink,[.34,.126,.23],[0,s*.73,0]);
+      box(lamp,[.211,.135,.107],[0,s*.73,0]);
+    }
+    const cradle = section();
+    cradle.ring(orange,.578,0,.049);
+    for (const s of both) {
+      cradle.rod(shell,[0,0,s*.213],[0,s*.545,s*.159],.044);
+      cradle.rod(trim,[0,s*.545,s*.159],[0,s*.578,0],.059);
+    }
+    cradle.disk(ink,.073,-.248,.248);
+    const pivot = cradle.finish('cradle');
+    pivot.rotation.x = .69;
+    pivot.add(wheel);
+    extras.add(pivot);
+  } else {
+    for (const s of both) {
+      ring(white,.696,s*.21,.074);
+      ring(blue,.7,s*.272,.031);
+      rod(trim,[-.682,0,s*.235],[.682,0,s*.235],.045);
+      rod(ink,[0,0,s*.136],[0,0,s*.284],.078);
+    }
+    around(8,(a,x,y) => {
+      box(ink,[.117,.18,.446],[x*.731,y*.731,0],[0,0,a]);
+      box(ice,[.053,.08,.283],[x*.773,y*.773,0],[0,0,a]);
+    });
+    extras.add(wheel);
   }
 }
 
@@ -147,6 +198,88 @@ function engine({ kit, mount, disk, ring, rod, box }, type) {
   }
   const kind = ion ? 'ion' : jet ? 'air' : type === 'chemical' ? 'chemical' : 'vacuum';
   mount(kit.engine({exit, length, kind}), .773-length);
+}
+
+// Twin folding absorber banks with copper headers, return pipes and a central gimbal.
+function thermalPanel({ kit, box, add, extras }) {
+  box(ink,[.34,.15,.54],[0,-.1,0]);
+  add(trim,new THREE.SphereGeometry(.18,16,10));
+  const carrier = tools(kit);
+  carrier.box(shell,[.34,.085,1.44],[0,.14,0]);
+  carrier.box(ink,[.16,.1,1.53],[0,.15,0]);
+  const pivot = carrier.finish('gimbal');
+  extras.add(pivot);
+  for (const side of both) {
+    const bank = tools(kit), copper = 0xe48848;
+    bank.box(ink,[.62,.065,1.5],[.31,0,0]);
+    for (let i=0;i<6;i++) {
+      const x = .055+.1*i;
+      bank.box('absorber',[.095,.046,1.38],[x,.042,0]);
+      bank.rod(copper,[x,-.032,-.7],[x,-.032,.7],.014);
+    }
+    for (const s of both) {
+      bank.rod(copper,[0,.026,s*.72],[.62,.026,s*.72],.036);
+      bank.box(gold,[.067,.1,.09],[0,.012,s*.72]);
+      bank.box(trim,[.62,.03,.035],[.31,-.058,s*.48]);
+    }
+    bank.box(shell,[.035,.11,1.52],[.62,0,0]);
+    const leaf = bank.finish('bank');
+    leaf.position.set(side*.16,.14,0);
+    leaf.scale.x = side;
+    pivot.add(leaf);
+  }
+}
+
+// A luminous drum behind bowed copper ribs, with matching hexagonal end shields.
+function thermalReactor({ disk, ring, rod, box }) {
+  const copper = 0xd67439, ceramic = 0xf8dfbf;
+  disk(ink,.42,-.78,.78,.42,12);
+  disk(red,.43,-.45,.45);
+  for (const z of [-.32,-.16,0,.16,.32]) {
+    ring(copper,.465,z,.054);
+    ring(lamp,.515,z,.019);
+  }
+  for (const s of both) {
+    const cap = s*.55;
+    disk(ink,.76,cap-.11,cap+.11,.76,6);
+    disk(orange,.775,cap-.062,cap+.062,.775,6);
+    disk(ceramic,.63,s*.69-.04,s*.69+.04,.63,6);
+    ring(copper,.47,s*.735,.04);
+    ring(lamp,.35,s*.782,.016);
+  }
+  around(6,(a,x,y) => {
+    const at = (r,z) => [x*r,y*r,z];
+    for (const s of both) {
+      rod(copper,at(.565,s*.55),at(.735,s*.2),.052);
+      box(ceramic,[.16,.17,.185],at(.655,s*.55),[0,0,a]);
+      box(ink,[.045,.095,.117],at(.721,s*.55),[0,0,a]);
+    }
+    rod(copper,at(.735,-.2),at(.735,.2),.052);
+    box(ink,[.127,.143,.19],at(.735,0),[0,0,a]);
+    box(lamp,[.023,.079,.1],at(.789,0),[0,0,a]);
+  });
+}
+
+// Two insulated salt tanks, exposed copper coils and a luminous sight glass.
+function thermalBattery({ add, rod, box }) {
+  const copper = 0xde733f, enamel = 0x1e626c;
+  box(ink,[.32,1.32,1.06]);
+  for (const s of both) {
+    const x = s*.4;
+    add(enamel,new THREE.CylinderGeometry(.328,.328,1.28,20),[x,0,0]);
+    for (let i=-3;i<=3;i++) {
+      add(copper,new THREE.TorusGeometry(.346,.036,6,28),[x,i*.14,0],[QUARTER,0,0],'keep');
+    }
+    for (const end of both) {
+      add(white,new THREE.CylinderGeometry(.378,.378,.18,10),[x,end*.595,0]);
+      add(ink,new THREE.CylinderGeometry(.25,.25,.06,10),[x,end*.71,0]);
+      rod(gold,[x,end*.743,0],[0,end*.743,0],.048);
+    }
+    box(shell,[.27,1.36,.09],[0,0,s*.54]);
+    box(ink,[.19,1.18,.095],[0,0,s*.555]);
+    box(lamp,[.105,1.04,.025],[0,0,s*.607]);
+    for (let i=-2;i<=2;i++) box(trim,[.15,.025,.04],[0,i*.18,s*.609]);
+  }
 }
 
 function power({ box, disk, ring, add }, type) {
@@ -352,6 +485,10 @@ function build(b, type) {
     return;
   }
   if (type === 'cockpit' || type === 'bridge') return capsule(b,type==='bridge');
+  if (type === 'reactionWheel' || type === 'cmg') return flywheel(b,type==='cmg');
+  if (type === 'solarThermal') return thermalPanel(b);
+  if (type === 'thermalReactor') return thermalReactor(b);
+  if (type === 'thermalBattery') return thermalBattery(b);
   if (type === 'contra') return mount(rotor(tools(kit),tools(kit),tools(kit),around));
   if (type === 'gear-down') return atmosphere(b,type);
   if (type === 'computer') {
@@ -406,6 +543,8 @@ export function partsKit() {
   m.glass.metalness = .25;
   m.glass.roughness = .34;
   m.lights = new THREE.MeshBasicMaterial({ vertexColors:true, toneMapped:false });
+  m.absorber = new THREE.MeshStandardMaterial({ color:0x0d1014, roughness:1, metalness:0 });
+  m.enamel = new THREE.MeshStandardMaterial({ vertexColors:true, roughness:.31, metalness:.09 });
   m.skin = m.paint.clone();
   m.skin.color.setHex(0xffffff);
   m.skin.roughness = .64;
@@ -415,14 +554,18 @@ export function partsKit() {
     get(type, inside = false) {
       const key = inside ? 'inside-' + type : type;
       if (!cache.has(key)) {
-        const b = tools(kit);
-        if (inside) cabin(b,type);
+        const sail = CATALOG[type]?.group === 'Sailplane';
+        const wide = CATALOG[type]?.pressure;
+        const b = tools(kit, sail || wide ? 'enamel' : 'skin');
+        if (wide) wideWing(b,type);
+        else if (sail) airframe(b,type,CATALOG[type]);
+        else if (inside) cabin(b,type);
         else build(b,type);
         const group = b.finish(key);
         group.traverse(node => {
-          // Kit's part metadata can refer to sibling nodes. Only plumes need
-          // runtime data here, all other nodes are static.
-          node.userData = node.userData.plume ? { plume:node.userData.plume } : {};
+          // Drop kit metadata pointing to siblings. Preserve animation data for clones.
+          const {plume, hinge} = node.userData;
+          node.userData = plume ? {plume} : hinge ? {hinge} : {};
           if (node.isMesh && !node.userData.plume) node.geometry.computeBoundingSphere();
         });
         cache.set(key,group);

@@ -268,3 +268,11 @@ def test_scenes_use_font_roles(make_project, tmp_path: Path, monkeypatch: pytest
     plain = make_project(minimal_config(scenes=scenes), folder="plain")
     _, used = _render(plain, "intro", tmp_path, monkeypatch)
     assert SERIF_FAMILY not in used
+
+
+def test_a_test_run_draws_texts_in_its_own_folder() -> None:
+    from manim import Text, config
+
+    Text("A folder of its own")
+    texts = config.get_dir("text_dir").resolve()
+    assert list(texts.glob("*.svg")) and Path.cwd().resolve() not in texts.parents

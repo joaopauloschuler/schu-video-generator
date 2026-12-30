@@ -73,6 +73,7 @@ def analyse_progression(raw: Any, key: Any) -> dict[str, Any] | None:
     name}]}`` — ``text`` the numerals to edit (the string itself when written as one),
     ``written`` ``"text"``, ``"names"`` or ``"voicings"`` (``{chord, notes}`` items, which typing
     replaces); ``None`` when there is none or it does not read."""
+    from vidgen.studio.score_file import chord_beats
     from vidgen.studio.theory import parse_chord
 
     items = _progression_items(raw)
@@ -80,16 +81,17 @@ def analyse_progression(raw: Any, key: Any) -> dict[str, Any] | None:
         return None
     chords = []
     try:
-        for symbol in items:
+        for item in items:
+            symbol, beats = chord_beats(item)
             chord = parse_chord(symbol, key)
-            chords.append({"symbol": symbol, "numeral": roman_numeral(chord, key), "name": chord.name})
+            chords.append({"symbol": symbol, "numeral": roman_numeral(chord, key), "name": chord.name, **({"beats": beats} if beats else {})})
     except VidgenError:
         return None
     if isinstance(raw, str):
         written, text = "text", raw
     else:
         written = "voicings" if any(isinstance(item, Mapping) for item in raw) else "names"
-        text = " ".join(c["numeral"] for c in chords)
+        text = " ".join(c["numeral"] + (f":{c['beats']}" if "beats" in c else "") for c in chords)
     return {"text": text, "written": written, "chords": chords}
 
 
@@ -186,6 +188,8 @@ def steps_per_bar(time: tuple[int, int]) -> int:
 def default_steps(instrument: str, kind: str, time: tuple[int, int]) -> str | None:
     """A sensible first pattern for a new track of ``instrument`` (``None``: a pad holds the
     chords): one bar of sixteenths in groups of a beat."""
+    from vidgen.studio.instruments import INSTRUMENTS
+
     beats, per = time[0], max(16 // time[1], 1)  # steps per beat: 4 in x/4, 2 in x/8
 
     def beat_cells(make: Any) -> str:
@@ -206,6 +210,8 @@ def default_steps(instrument: str, kind: str, time: tuple[int, int]) -> str | No
         "clap": lambda b: ("x" if b % 2 else ".") + rest,
         "gated_snare": lambda b: ("x" if b % 2 else ".") + rest,
         "snap": lambda b: ("x" if b % 2 else ".") + rest,
+        **dict.fromkeys((name for name, i in INSTRUMENTS.items() if i.hits), lambda b: " ".join(
+            [("snare+hat" if b % 2 else "kick+hat")] + (["."] * (per // 2 - 1) + ["hat?"] + ["."] * (per // 2 - 1) if per >= 2 else []))),
         "hat": lambda b: (".." + "x" + "." * (per - 3)) if per >= 4 else "x" + rest,
         "open_hat": lambda b: (".." + ("x" if b % 2 else ".") + "." * (per - 3)) if per >= 4 else "x" + rest,
         "tick": lambda b: ("o." * (per // 2)) or "o",
@@ -216,6 +222,7 @@ def default_steps(instrument: str, kind: str, time: tuple[int, int]) -> str | No
         "sub": lambda b: ("1" if b == 0 else "-") + hold,
         "synth_bass": lambda b: ("1" if b % 2 == 0 else ".") + rest,
         "analog_bass": lambda b: ("1" if b % 2 == 0 else ".") + rest,
+        **dict.fromkeys(("electric_bass", "upright_bass", "tuba"), lambda b: ("1" if b % 2 == 0 else ".") + rest),
         "piano": lambda b: ("*" if b % 2 == 0 else "-") + hold,
         "soft_lead": lambda b: ("531-"[b % 4] if b < beats - 1 else "-") + hold,
         "music_box": lambda b: "5385"[b % 4] + rest,
@@ -223,7 +230,7 @@ def default_steps(instrument: str, kind: str, time: tuple[int, int]) -> str | No
         "woodblock": lambda b: "1" + rest,
         "frame_drum": lambda b: "x" + rest,
         "snare_drum": lambda b: ("x" if b % 2 else ".") + rest,
-        "choir": lambda b: ("*" if b == 0 else "-") + hold,
+        **dict.fromkeys(("choir", "strings", "slow_strings", "tremolo_strings", "brass_section"), lambda b: ("*" if b == 0 else "-") + hold),
     }
 
     def first_beat(b: int) -> str:  # a drum without a pattern of its own (taiko, bass drum, cymbal, tam-tam): one hit a bar
@@ -245,15 +252,12 @@ def free_name(base: str, taken: set[str]) -> str:
 def add_track(data: Mapping[str, Any], score: Any, instrument: str, name: str | None = None) -> tuple[list[dict[str, Any]], str]:
     """The edits that add a track of ``instrument`` at the end of the tracks, with a default
     pattern (a pad holds the chords; a riser plays only in the last section), and its label."""
-    from vidgen.studio import INSTRUMENTS
+    from vidgen.studio.instruments import find_instrument
 
-    found = INSTRUMENTS.get(instrument)
-    if found is None:
-        import difflib
-
-        close = difflib.get_close_matches(instrument, list(INSTRUMENTS), n=1, cutoff=0.6)
-        hint = f"; did you mean '{close[0]}'?" if close else ""
-        raise VidgenError(f"add track: unknown instrument '{instrument}'{hint} (instruments: {', '.join(INSTRUMENTS)})")
+    try:
+        found = find_instrument(instrument)
+    except VidgenError as error:
+        raise VidgenError(f"add track: {error}") from None
     taken = set((data.get("tracks") or {}).keys())
     if name is not None and (not NAME.match(name) or name in taken):
         raise VidgenError(f"add track: {name!r} is taken or not a name (lower-case letters, digits and _)")

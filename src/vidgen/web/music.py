@@ -39,6 +39,8 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from vidgen.errors import VidgenError
 from vidgen.fileio import write_text_atomic
+from vidgen.film_timings import planned_timings
+from vidgen.web.helper_files import json_digest
 
 log = logging.getLogger("vidgen.web")
 
@@ -64,9 +66,8 @@ DEFAULT_BANDS, MAX_BANDS = 16, 64
 #: Seconds of analysis a page gets before its scene's start and after its end, and the seconds
 #: after its end that a looping score's events reach at least.
 PAGE_MARGIN_SECONDS = 5.0
-#: Where the data is kept (under the project's build folder) and the helper the page gets.
+#: Where the data is kept, under the project's build folder.
 CACHE_FOLDER = "music"
-HELPER_FILE = Path(__file__).resolve().parent.parent / "data" / "web" / "music.js"
 
 
 class MusicDataSettings(BaseModel):
@@ -225,21 +226,6 @@ def _packed(values: Sequence[float] | np.ndarray, dtype: str) -> str:
 # ----- the video's music ---------------------------------------------------------------------------
 
 
-def planned_timings(project: Any, fps: int) -> dict[str, Any]:
-    """The video's timings as planned before anything is rendered (:class:`vidgen.videoplan.VideoPlan`),
-    in the shape the join's mix reads: scenes with ``id``, ``type``, ``start``, ``duration`` and
-    ``beats`` (``id``, ``text``, ``start``, ``end``; video seconds), and ``duration``."""
-    from vidgen.videoplan import VideoPlan
-
-    plan = VideoPlan(project, fps)
-    scenes = [
-        {"id": s.id, "type": s.type, "start": s.start, "duration": s.duration,
-         "beats": [{"id": b.id, "text": b.text, "start": s.start + b.start, "end": s.start + b.end} for b in s.beats]}
-        for s in plan.scenes
-    ]
-    return {"scenes": scenes, "duration": plan.duration}
-
-
 def has_music(config: Any) -> bool:
     """Whether the video plays music: a ``music:`` cue or a scene theme or beat motif."""
     from vidgen import scoring
@@ -272,8 +258,6 @@ def _planning_inputs(project: Any) -> dict[str, Any]:
         data["fitted"] = [s.model_dump(mode="json") for s in cfg.scenes]
     if fitted or motifs:
         data["words"] = [[b.id, b.text, _file_digest(project.audio_dir / f"{b.id}.align.json")] for _, b in project.beats()]
-    if cfg.soundfont:
-        data["soundfont_file"] = _file_digest(project.root / cfg.soundfont)
     return data
 
 
@@ -290,9 +274,9 @@ def _file_digest(path: Path) -> Any:
 def music_inputs(project: Any, fps: int) -> dict[str, Any]:
     """What the video's music data is made from, without making it: the version, vidgen's
     version (a piece's render depends on it), the frame rate, the music settings (``music:``,
-    ``score:``, ``soundfont``, every scene's ``music:`` and beats' motifs), the music files (score
+    ``score:``, every scene's ``music:`` and beats' motifs), the music files (score
     files by contents, others by size and time), the planned timeline, when the music ducks the
-    narration files' sizes and times, and :func:`_planning_inputs`."""
+    narration files' sizes and times (and how they are trimmed), and :func:`_planning_inputs`."""
     from vidgen import __version__
     from vidgen.music import PROJECT_MUSIC_DIR
 
@@ -311,9 +295,8 @@ def music_inputs(project: Any, fps: int) -> dict[str, Any]:
     timings = planned_timings(project, fps)
     data: dict[str, Any] = {
         "version": MUSIC_DATA_VERSION, "vidgen": __version__, "fps": fps,
-        "music": [cue.model_dump(mode="json") for cue in cfg.music_cues],
+        "music": [cue.recorded_settings() for cue in cfg.music_cues],
         "score": cfg.score.model_dump(mode="json") if cfg.score is not None else None,
-        "soundfont": cfg.soundfont,
         "scenes": [[s.id, s.music if isinstance(s.music, bool) else s.music.model_dump(mode="json"), [b.motif for b in s.beats]]
                    for s in cfg.scenes],
         "files": files,
@@ -322,6 +305,10 @@ def music_inputs(project: Any, fps: int) -> dict[str, Any]:
     }
     if _ducks(cfg):
         data["speech"] = {b.id: _file_digest(project.audio_dir / f"{b.id}.mp3") for _, b in project.beats()}
+    if cfg.narration.trim:   # the recordings above are played without the silence around the speech
+        data["trim"] = cfg.narration.model_dump(mode="json", include={"trim"})["trim"]
+    if cfg.narration.level_lines:
+        data["level_lines"] = cfg.narration.level_lines
     return {**data, **_planning_inputs(project)}
 
 
@@ -329,7 +316,7 @@ def music_data_key(project: Any, fps: int, bands: int = DEFAULT_BANDS) -> str:
     """The cache key (SHA-256 hex) of what the whole video's music is made
     from, at ``fps`` with ``bands`` bands."""
     inputs = {**music_inputs(project, fps), "bands": bands}
-    return hashlib.sha256(json.dumps(inputs, sort_keys=True, separators=(",", ":")).encode("utf-8")).hexdigest()
+    return json_digest(inputs)
 
 
 def _cue_entry(project: Any, placement: Any) -> dict[str, Any]:
@@ -362,7 +349,7 @@ def _cue_entry(project: Any, placement: Any) -> dict[str, Any]:
 def _track_columns(events: Sequence[Any], kind: str) -> dict[str, Any]:
     """One track's events as columns (base64 typed arrays; default columns left out): ``t`` /
     ``d`` start and length in 48 kHz samples (uint32: exact, and a third of the text of decimal
-    seconds), ``p`` the first pitch (uint8), ``c`` the other pitches of chords, ``v`` / ``e`` dynamic in dB at start
+    seconds), ``p`` the first pitch (uint8), ``c`` the other pitches of chords, ``h`` the names of a drum kit's hits, ``v`` / ``e`` dynamic in dB at start
     and end, ``g`` the step's gain, ``i`` the instrument, ``s`` the stroke, ``l`` slurred."""
     from vidgen.sfx import RATE
 
@@ -376,6 +363,8 @@ def _track_columns(events: Sequence[Any], kind: str) -> dict[str, Any]:
         chords = {str(k): list(e.pitches[1:]) for k, e in enumerate(events) if len(e.pitches) > 1}
         if chords:
             out["c"] = chords
+    if any(e.hits for e in events):
+        out["h"] = [list(e.hits) for e in events]
     if any(e.dynamic for e in events):
         out["v"] = _packed([e.dynamic for e in events], "<f4")
     if any(e.dynamic_end != e.dynamic for e in events):
@@ -568,20 +557,6 @@ def scene_music(project: Any, scene_id: str, fps: int, settings: MusicDataSettin
             "source": source, "score": score}
 
 
-def payload_digest(music: Mapping[str, Any]) -> str:
-    """The SHA-256 of a scene's music data (for its clip's key)."""
-    return hashlib.sha256(json.dumps(music, sort_keys=True, separators=(",", ":")).encode("utf-8")).hexdigest()
-
-
-def helper_source() -> str:
-    """The page's music helper (``data/web/music.js``)."""
-    return HELPER_FILE.read_text(encoding="utf-8")
-
-
-def helper_digest() -> str:
-    return hashlib.sha256(HELPER_FILE.read_bytes()).hexdigest()
-
-
 def prepare_music_data(project: Any, preview: bool, scene_ids: Sequence[str]) -> None:
     """Make the music data of the ``web`` scenes among ``scene_ids`` that use it, before their
     workers start (so two workers never render the music at once); nothing for other scenes."""
@@ -603,5 +578,5 @@ def _settings_or_none(params: Any) -> MusicDataSettings | None:
 
 
 __all__ = ["DEFAULT_BANDS", "MAX_BANDS", "MUSIC_DATA_VERSION", "MusicDataSettings", "MusicScale", "PlacedMusic", "band_edges", "has_music",
-           "helper_digest", "helper_source", "measure", "music_data_key", "music_inputs", "music_scale", "music_settings", "payload_digest",
+           "measure", "music_data_key", "music_inputs", "music_scale", "music_settings",
            "planned_timings", "prepare_music_data", "quantised", "released", "scaled", "scene_music", "scene_music_data", "scene_music_settings"]

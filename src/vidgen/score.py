@@ -1,6 +1,6 @@
-"""Composed music as notes: a :class:`Score` of parts played by General MIDI
-instruments, timed in beats. Pure data and arithmetic; :mod:`vidgen.synth` plays it, and
-:func:`write_midi` exports it as a Standard MIDI File (both need the ``music`` extra).
+"""Composed music as notes: a :class:`Score` of parts, each an instrument of the Synthesizer
+(:mod:`vidgen.studio.instruments`), timed in beats. Pure data and arithmetic; :mod:`vidgen.synth` plays it, and
+:func:`write_midi` exports it as a Standard MIDI File.
 
 A *beat* is a quarter note throughout (MIDI's convention, whatever the time signature):
 ``tempo`` is in quarter notes per minute and a bar of 6/8 lasts 3 beats.
@@ -17,16 +17,18 @@ from pathlib import Path
 from typing import Any
 
 from vidgen.errors import VidgenError
+from vidgen.fileio import write_bytes_atomic
+from vidgen.studio.instruments import find_instrument, midi_program
+from vidgen.studio.theory import pitch_class
 
 #: Ticks per beat of the exported MIDI file.
 TICKS_PER_BEAT = 480
 #: Bumped when the meaning of a score's fields changes, so cached renders are not reused.
-FORMAT_VERSION = 1
+FORMAT_VERSION = 2
 #: Tonic names of the key signatures, by sharps (negative: flats) from -7 to 7.
 _MAJOR_KEYS = ("Cb", "Gb", "Db", "Ab", "Eb", "Bb", "F", "C", "G", "D", "A", "E", "B", "F#", "C#")
 _MINOR_KEYS = ("Ab", "Eb", "Bb", "F", "C", "G", "D", "A", "E", "B", "F#", "C#", "G#", "D#", "A#")
 _KEY = re.compile(r"^([A-G][#b]?) (major|minor)$")
-_PITCH_CLASSES = {"C": 0, "D": 2, "E": 4, "F": 5, "G": 7, "A": 9, "B": 11}
 
 
 def _check(ok: bool, message: str) -> None:
@@ -63,15 +65,14 @@ class Note:
 
 @dataclass(frozen=True)
 class Part:
-    """One instrument's notes. ``program``: the General MIDI program 0-127 (0 piano, 24 nylon
-    guitar, 48 strings, 73 flute...) or, for ``drums``, the drum kit (0 standard, 8 room,
-    16 power, 24 electronic, 25 analogue, 32 jazz, 40 brushes, 48 orchestral). ``volume`` in dB,
-    ``pan`` -1 (left) to 1 (right), ``reverb`` the share sent to the reverb, 0-1."""
+    """One instrument's notes. ``instrument``: its name in the Synthesizer, with ``settings`` as ``(name, value)``
+    pairs. ``volume``: its loudness in dB against the other parts, whatever the instrument and its notes; ``pan`` -1 (left)
+    to 1 (right); ``reverb`` the level of its reverb, 0-1."""
 
     name: str
     notes: tuple[Note, ...]
-    program: int = 0
-    drums: bool = False
+    instrument: str = "grand_piano"
+    settings: tuple[tuple[str, float | str], ...] = ()
     volume: float = 0.0
     pan: float = 0.0
     reverb: float = 0.2
@@ -79,10 +80,14 @@ class Part:
     def __post_init__(self) -> None:
         object.__setattr__(self, "notes", tuple(self.notes))
         _check(bool(self.name), "a part needs a name")
-        _check(0 <= self.program <= 127, f"part {self.name!r}: program {self.program} must be 0-127")
         _check(-60 <= self.volume <= 12, f"part {self.name!r}: volume {self.volume} dB must be -60 to 12")
         _check(-1 <= self.pan <= 1, f"part {self.name!r}: pan {self.pan} must be -1 to 1")
         _check(0 <= self.reverb <= 1, f"part {self.name!r}: reverb {self.reverb} must be 0 to 1")
+
+    @property
+    def drums(self) -> bool:
+        """Whether it is a drum kit: its notes' pitches are General MIDI drum keys."""
+        return bool(find_instrument(self.instrument).hits)
 
     @property
     def end(self) -> float:
@@ -118,9 +123,7 @@ class Score:
     """A piece of music: ``tempo`` (quarter notes per minute), ``time_signature`` (numerator,
     denominator), ``key`` (``"<tonic> major|minor"``, e.g. ``"F# minor"``, ``"Bb major"``), its
     parts and sections, and its ``length`` in beats (default: the last note's end rounded up
-    to a whole bar). ``balance``: the renderer first sets every part to the same loudness, so a
-    part's ``volume`` is its level against the others whatever its instrument's own level in the
-    SoundFont (a SoundFont's instruments differ by up to ~40 dB)."""
+    to a whole bar)."""
 
     tempo: float
     parts: tuple[Part, ...]
@@ -128,7 +131,6 @@ class Score:
     key: str = "C major"
     sections: tuple[Section, ...] = field(default=())
     length: float | None = None
-    balance: bool = False
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "parts", tuple(self.parts))
@@ -192,7 +194,7 @@ class Score:
     @property
     def tonic(self) -> int:
         """The key's tonic as a pitch class (0 = C ... 11 = B)."""
-        return tonic_pitch_class(self.key.split()[0])
+        return pitch_class(self.key.split()[0])
 
     def to_dict(self) -> dict[str, Any]:
         """The score as plain JSON data (what :meth:`fingerprint` hashes)."""
@@ -216,12 +218,6 @@ def key_signature(key: str) -> tuple[int, bool]:
     return names.index(tonic) - 7, mode == "minor"
 
 
-def tonic_pitch_class(name: str) -> int:
-    """A note name (``C``, ``F#``, ``Bb``) as a pitch class (0 = C ... 11 = B)."""
-    offset = {"#": 1, "b": -1}.get(name[1:], 0)
-    return (_PITCH_CLASSES[name[0]] + offset) % 12
-
-
 def _ticks(beat: float) -> int:
     return round(beat * TICKS_PER_BEAT)
 
@@ -237,44 +233,80 @@ def midi_pan(pan: float) -> int:
     return max(0, min(127, round(64 + 63.5 * pan)))
 
 
-def to_symusic(score: Score, parts: tuple[Part, ...] | None = None, controls: bool = True) -> Any:
-    """A ``symusic.Score`` (ticks, :data:`TICKS_PER_BEAT` per beat) of ``score`` with ``parts``
-    (default all): tempo changes, time and key signatures (the score's, then each section's
-    changes), section markers, one track per part.
-    ``controls`` adds each part's volume, pan and reverb send as MIDI controllers 7, 10 and 91
-    (symusic's own render ignores them; :mod:`vidgen.synth` applies them itself)."""
-    from vidgen.synth import require_symusic
+def _varlen(number: int) -> bytes:
+    """``number`` as MIDI writes a time or a length: 7 bits per byte, the highest first, all but the last with bit 7 set."""
+    out = [number & 0x7F]
+    while number := number >> 7:
+        out.append(0x80 | number & 0x7F)
+    return bytes(reversed(out))
 
-    symusic = require_symusic()
-    out = symusic.Score(TICKS_PER_BEAT)
-    for beat, tempo in score.tempo_changes():
-        out.tempos.append(symusic.Tempo(_ticks(beat), qpm=tempo))
+
+def _meta(kind: int, data: bytes) -> bytes:
+    return bytes((0xFF, kind)) + _varlen(len(data)) + data
+
+
+def _track(events: list[tuple[int, bytes]]) -> bytes:
+    """A track chunk of ``(tick, message)``; those of one tick keep their order."""
+    data, now = bytearray(), 0
+    for tick, message in sorted(events, key=lambda event: event[0]):
+        data += _varlen(tick - now) + message
+        now = tick
+    data += _varlen(0) + _meta(0x2F, b"")
+    return b"MTrk" + len(data).to_bytes(4, "big") + data
+
+
+def _conductor(score: Score) -> bytes:
+    """The first track: the tempo changes, the time and key signatures (the score's, then each section's changes) and a
+    marker per section."""
     meters, keys = [(0, score.time_signature)], [(0, score.key)]
+    events = [(_ticks(beat), _meta(0x51, round(60e6 / tempo).to_bytes(3, "big"))) for beat, tempo in score.tempo_changes()]
     for section in score.sections:
         tick = _ticks(section.start)
-        out.markers.append(symusic.TextMeta(tick, section.name))
+        events.append((tick, _meta(0x06, section.name.encode("utf-8"))))
         for changes, value in ((meters, section.time_signature), (keys, section.key)):
             if value is not None and value != changes[-1][1]:
                 changes[:] = [c for c in changes if c[0] != tick] + [(tick, value)]
-    for tick, (numerator, denominator) in meters:
-        out.time_signatures.append(symusic.TimeSignature(tick, numerator, denominator))
+    events += [(tick, _meta(0x58, bytes((numerator, denominator.bit_length() - 1, 24, 8)))) for tick, (numerator, denominator) in meters]
     for tick, key in keys:
         sharps, minor = key_signature(key)
-        out.key_signatures.append(symusic.KeySignature(tick, sharps, int(minor)))
-    for part in score.parts if parts is None else parts:
-        track = symusic.Track(part.name, program=part.program, is_drum=part.drums)
-        if controls:
-            for number, value in ((7, midi_volume(part.volume)), (10, midi_pan(part.pan)), (91, round(127 * part.reverb))):
-                track.controls.append(symusic.ControlChange(0, number, value))
-        for note in part.notes:
-            track.notes.append(symusic.Note(_ticks(note.start), max(1, _ticks(note.length)), note.pitch, note.velocity))
-        out.tracks.append(track)
-    return out
+        events.append((tick, _meta(0x59, bytes((sharps % 256, minor)))))
+    return _track(events)
+
+
+def _part_track(part: Part, channel: int, port: int) -> bytes:
+    """A part's track: its name, program, volume, pan and reverb (controllers 7, 10 and 91), then its notes."""
+    events = [(0, _meta(0x03, part.name.encode("utf-8")))]
+    if port:
+        events.append((0, _meta(0x21, bytes((port,)))))
+    events.append((0, bytes((0xC0 | channel, midi_program(part.instrument)))))
+    for number, value in ((7, midi_volume(part.volume)), (10, midi_pan(part.pan)), (91, round(127 * part.reverb))):
+        events.append((0, bytes((0xB0 | channel, number, value))))
+    keys: dict[int, list[tuple[int, int, int]]] = {}   # per pitch: when it starts and ends, and its velocity
+    for note in sorted(part.notes, key=lambda n: (n.start, n.end)):
+        start, played = _ticks(note.start), keys.setdefault(note.pitch, [])
+        if played and played[-1][1] > start:   # one key cannot sound twice: the earlier note ends here (struck together: the longer stays)
+            before = played.pop()
+            played += [(before[0], start, before[2])] if before[0] < start else []
+        played.append((start, max(start + 1, _ticks(note.end)), note.velocity))
+    notes = [(pitch, *times) for pitch, played in keys.items() for times in played]
+    offs = [(end, bytes((0x80 | channel, pitch, 0))) for pitch, _, end, _ in notes]
+    ons = [(start, bytes((0x90 | channel, pitch, velocity))) for pitch, start, _, velocity in notes]
+    return _track(events + offs + ons)   # a note ends before the next one on its key starts
+
+
+def midi_bytes(score: Score) -> bytes:
+    """``score`` as a Standard MIDI File (type 1): a track of tempos, signatures and section markers, then one per part.
+    Drum kits play on channel 10, the other parts on a channel each; past the 15 there are, on those of the next port."""
+    tracks, counts = [_conductor(score)], {True: 0, False: 0}
+    for part in score.parts:
+        port, channel = (counts[True], 9) if part.drums else divmod(counts[False], 15)
+        counts[part.drums] += 1
+        tracks.append(_part_track(part, channel + (channel >= 9 and not part.drums), port))
+    header = b"".join(number.to_bytes(2, "big") for number in (1, len(tracks), TICKS_PER_BEAT))
+    return b"MThd" + len(header).to_bytes(4, "big") + header + b"".join(tracks)
 
 
 def write_midi(score: Score, path: Path) -> Path:
-    """Write ``score`` as a Standard MIDI File (type 1) to ``path``; returns ``path``. Needs the
-    ``music`` extra."""
-    path.parent.mkdir(parents=True, exist_ok=True)
-    to_symusic(score).dump_midi(str(path))
+    """Write ``score`` as a Standard MIDI File (:func:`midi_bytes`) to ``path``; returns ``path``."""
+    write_bytes_atomic(path, midi_bytes(score))
     return path

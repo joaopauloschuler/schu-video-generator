@@ -213,6 +213,7 @@ class FakeScene:
     mid_still_actions: frozenset[str] = frozenset()
 
     def __init__(self, **mobs: Any) -> None:
+        extensions.load_builtins()
         self.mobs = mobs
         self.params = registry.get("stage").cls.validate_params({"marks": {"door": 0.9}})
         self.spoken: list[str] = []

@@ -312,6 +312,12 @@ def character_times(text: str, take: Take, words: Sequence[TranscriptWord], span
             until = max(now, min(matched[following][0] - span[0], length)) if following in matched else length
             times += [(timed.start, timed.end) for timed in estimate_word_times(units_of_text[number:following], now, until, language)]
         now = times[-1][1]
+    return spread_over_characters(text, spans, times)
+
+
+def spread_over_characters(text: str, spans: Sequence[tuple[int, int]], times: Sequence[tuple[float, float]]) -> dict[str, Any]:
+    """The times of the characters of ``text`` for :func:`vidgen.speech.write_alignment`, from the ``times`` (start, end)
+    of its pieces ``text[a:b]`` at ``spans``, in order: even within a piece, the end of the piece before between two."""
     starts, ends = np.zeros(len(text)), np.zeros(len(text))
     position, now = 0, 0.0
     for (a, b), (start, end) in zip(spans, times):

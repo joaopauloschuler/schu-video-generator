@@ -39,13 +39,13 @@ def u8(frames: list[np.ndarray]) -> Iterator[np.ndarray]:
 
 
 def check(frames: list[np.ndarray], cuts: tuple[int, ...] = (), hits: list[float] | None = None,
-          th: mc.Thresholds = TH, fps: float = FPS) -> list[mc.Finding]:
+          th: mc.Thresholds = TH, fps: float = FPS, loop: bool = False) -> list[mc.Finding]:
     """The findings of ``frames`` (0..1 floats) as one video, scenes cut at ``cuts``."""
     feats = mc.measure([u8(frames)])
     edges = [0, *cuts, len(frames)]
     scenes = [mc.SceneSpan(f"s{k}", a, b) for k, (a, b) in enumerate(zip(edges, edges[1:]))]
     source = mc.Source("test", [mc.Segment(Path("x.mp4"))], fps, scenes, np.array(hits or [], float))
-    return mc.find_faults(feats, source, th)
+    return mc.find_faults(feats, source, th, loop=loop)[0]
 
 
 def kinds(found: list[mc.Finding]) -> list[tuple[str, str, int]]:
@@ -284,7 +284,7 @@ def test_flashing_follows_its_thresholds_and_needs_enough_frames() -> None:
     assert len(flashing(frames[:27])) == 1  # a video shorter than a second
     assert flashing(frames[:15]) == [] and flashing(frames[:1]) == []
     assert flashing([np.full((H, W, 3), 0.7 * (t % 2)) for t in range(14)], fps=7) == []
-    assert mc.check_flashing(mc.measure([u8([f[:8] for f in frames])]), TH, FPS) == []  # lower than one block
+    assert mc.check_flashing(mc.measure([u8([f[:8] for f in frames])]), TH, FPS) == ([], None)  # lower than one block
 
 
 def test_a_threshold_that_is_not_a_number_is_refused() -> None:
@@ -299,6 +299,69 @@ def test_two_bursts_of_flashes_are_two_findings_with_their_own_place() -> None:
     dark = flash_over(0, 5, seconds=1)
     found = flashing([*flash_over(1, 5), *dark, *flash_over(right, 10)])
     assert [(f.value, f.box) for f in found] == [(5, (0, 0, 1, 1)), (10, (0.5, 0, 1, 1))]
+
+
+def most_flashing(frames: list[np.ndarray], fps: float = FPS, loop: bool = False) -> float | None:
+    return mc.check_flashing(mc.measure([u8(frames)]), TH, fps, loop)[1]
+
+
+def test_the_most_flashing_is_measured_under_the_limit_too() -> None:
+    assert most_flashing(flash_over(1, 5)) == 5 and most_flashing(flash_over(1, 2)) == 2
+    assert most_flashing(clean()) == 0 and most_flashing(clean(1)) == 0
+    assert most_flashing(flash_over(1, 2, fps=7), fps=7) is None
+
+
+def test_flashes_that_only_add_up_across_a_loops_join_are_found_with_loop() -> None:
+    dark = flash_over(0, 5, seconds=2)
+    lamp = flash_over(1, 5, seconds=0.4)  # two flashes: on for 3 frames, off for 3
+    frames = [*lamp, *dark, *lamp]
+    assert flashing(frames) == [] and most_flashing(frames) == 2
+    (found,) = flashing(frames, loop=True)
+    # from the first flash of the end (frame 72) to the last fall of the start (frame 9, after the 84 frames)
+    assert (found.value, found.frame, found.end, found.severity) == (4, 72, 84 + 9, "error") and "across the loop's join" in found.message
+    assert found.time == pytest.approx(72 / FPS)
+    assert most_flashing(frames, loop=True) == 4
+
+
+def test_flashing_at_the_start_is_not_found_again_at_the_end_of_a_loop() -> None:
+    frames = [*flash_over(0, 5, seconds=0.2), *flash_over(1, 5), *flash_over(0, 5)]
+    assert flashing(frames, loop=True) == flashing(frames) and len(flashing(frames)) == 1
+
+
+def test_flashing_that_runs_over_the_join_into_the_start_is_one_finding() -> None:
+    dark, half = flash_over(0, 5), np.repeat([[1.0, 0.0]], W // 2, axis=1)
+    frames = [*flash_over(1, 5, seconds=3), *dark, *flash_over(half, 5, seconds=0.4)]
+    n = len(frames)
+    (alone,) = flashing(frames)
+    (found,) = flashing(frames, loop=True)
+    assert (found.frame, found.end, found.value, found.box) == (150, n + alone.end, 5, (0, 0, 1, 1))
+    # a burst of its own in the middle stays apart
+    frames = [*flash_over(1, 5), *dark, *flash_over(1, 10), *dark, *flash_over(1, 5, seconds=0.4)]
+    assert [(f.frame, f.value) for f in flashing(frames, loop=True)] == [(120, 10), (240, 5)]
+
+
+def test_a_loop_shorter_than_a_second_flashes_as_often_as_it_repeats() -> None:
+    frames = flash_over(1, 5, seconds=0.4)
+    assert flashing(frames) == [] and most_flashing(frames, loop=True) == 5
+    (found,) = flashing(frames, loop=True)
+    assert 0 <= found.frame < 12 and found.end == found.frame + 11
+
+
+def test_a_loop_jumps_when_its_ends_do_not_meet() -> None:
+    def wave(t: int, period: int) -> np.ndarray:
+        x = np.arange(W, dtype=np.float32) + W * t / period
+        return np.broadcast_to((0.5 + 0.3 * np.sin(2 * np.pi * x / W))[None, :, None], (H, W, 3))
+
+    even = [wave(t, 90) for t in range(90)]
+    assert check(even, loop=True) == []
+    cut_short = even[:60]
+    assert check(cut_short) == []
+    (found,) = check(cut_short, loop=True)
+    assert (found.kind, found.severity, found.frame, found.end, found.scene) == ("loop_jump", "warning", 59, 60, "s0")
+    # a cut near the join does not count as the usual change
+    assert "loop_jump" in {f.kind for f in check([*cut_short, *clean(10)], cuts=(60,), loop=True)}
+    assert check(cut_short, th=TH.with_overrides(["loop_jump=0.9"]), loop=True) == []
+    assert check(even[:1], loop=True) == []
 
 
 def test_frozen_stretches_are_info_and_a_cut_splits_them() -> None:
@@ -364,7 +427,7 @@ def check_fine(frames: list[np.ndarray] | mc.Features, cuts: tuple[int, ...] = (
     feats = frames if isinstance(frames, mc.Features) else mc.measure([iter([pair(f)[0] if plain else pair(f) for f in frames])], th)
     edges = [0, *cuts, feats.count]
     scenes = [mc.SceneSpan(f"s{k}", a, b) for k, (a, b) in enumerate(zip(edges, edges[1:]))]
-    return mc.find_faults(feats, mc.Source("test", [mc.Segment(Path("x.mp4"))], FPS, scenes), th, subject)
+    return mc.find_faults(feats, mc.Source("test", [mc.Segment(Path("x.mp4"))], FPS, scenes), th, subject)[0]
 
 
 def test_a_star_field_is_not_blank_and_black_frames_in_it_are() -> None:
@@ -548,6 +611,27 @@ def test_the_command_reports_a_file_with_strips(tmp_path: Path, capsys: pytest.C
     assert cli.main(["motion", "check", str(video), "--no-strips", "--fail-on", "never"]) == 0
     out = capsys.readouterr().out
     assert "error       1.00 s  frame     30  blank: 6 black frames inside the scene" in out and "strip:" not in out
+
+
+def test_a_loops_strip_shows_the_last_and_the_first_frames(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    frames = [np.full((H, W, 3), 0.2 + 0.01 * t, np.float32) for t in range(40)]
+    for f in frames:
+        f[:, : W // 2] *= 0.5  # not a flat picture
+    video = encode(tmp_path / "v.mp4", frames)
+    command = ["motion", "check", str(video), "--out", str(tmp_path / "strips")]
+    assert cli.main([*command, "--loop", "--json", "--fail-on", "warning"]) == 1
+    doc = json.loads(capsys.readouterr().out)
+    assert doc["loop"] is True and doc["flashing"] == {
+        "most": 1, "area": 0.25, "limit": 3, "text": "1 flash in a second over 25% of the frame (limit 3)"}
+    (found,) = doc["findings"]
+    assert (found["kind"], found["frame"], found["end_frame"]) == ("loop_jump", 39, 40)
+    from PIL import Image
+
+    image = np.asarray(Image.open(found["strip"]).convert("L"), dtype=float)
+    tiles = [image[30:55, 4 + k * 84 + 50 : 4 + k * 84 + 70].mean() / 255 for k in range(4)]  # frames 38, 39, 0, 1
+    assert tiles == pytest.approx([0.58, 0.59, 0.20, 0.21], abs=0.02)
+    assert cli.main(command) == 0
+    assert capsys.readouterr().out.rstrip().endswith("no findings\nmost flashing: 0.5 flashes in a second over 25% of the frame (limit 3)")
 
 
 @pytest.mark.slow

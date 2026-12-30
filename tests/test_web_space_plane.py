@@ -14,14 +14,12 @@ picture (a plane keeps no baked maps: there is no cached and uncached picture to
 
 from __future__ import annotations
 
-import json
 import re
-import shutil
-import subprocess
 from pathlib import Path
 
 import numpy as np
 import pytest
+from conftest import run_in_node
 
 from vidgen.scenes import flight_data as fd
 from vidgen.web import flights as wf
@@ -62,35 +60,17 @@ def test_the_parts_are_registered() -> None:
     assert "Math.random" not in (P.PARTS_DIR / "space-plane.js").read_text(encoding="utf-8")
 
 
-def _run_in_node(tmp_path: Path, body: str) -> list:
-    """Import the module in Node as ``A`` (``three`` and vidgen's modules from the package) and print ``out`` as JSON."""
-    node = shutil.which("node")
-    if node is None:
-        pytest.skip("Node.js is not installed")
-    three = tmp_path / "node_modules" / "three"
-    three.mkdir(parents=True)
-    for name in ("three.module.js", "three.core.js", "addons"):
-        (three / name).symlink_to(DATA / "three" / name)
-    (three / "package.json").write_text(json.dumps({"name": "three", "type": "module", "exports": {".": "./three.module.js", "./addons/*": "./addons/*"}}), encoding="utf-8")
-    ours = tmp_path / "node_modules" / "vidgen"
-    ours.mkdir()
-    names = ("music-time", "space-craft", "space-plane")
-    for name in names:
-        (ours / f"{name}.js").symlink_to(MODULES / f"{name}.js")
-    (ours / "package.json").write_text(json.dumps({"name": "vidgen", "type": "module", "exports": {f"./{n}": f"./{n}.js" for n in names}}), encoding="utf-8")
-    (tmp_path / "t.mjs").write_text(
-        "import * as THREE from 'three';\nimport * as A from 'vidgen/space-plane';\nconst out = [];\n"
-        "const err = (f) => { try { f(); return null; } catch (e) { return e.message; } };\n"
-        "const r4 = (x) => Math.round(x * 1e4) / 1e4;\n"
-        "const sig = (c) => { let n = 0, s = 0; c.object.traverse((m) => { if (m.isMesh) { const p = m.geometry.attributes.position; n += p.count; for (let i = 0; i < p.count; i += 97) s += p.getX(i) + 2 * p.getY(i) + 3 * p.getZ(i); } }); return [n, r4(s)]; };\n"
-        f"{body}\nconsole.log(JSON.stringify(out));\n", encoding="utf-8")
-    done = subprocess.run([node, "--preserve-symlinks", "t.mjs"], cwd=tmp_path, capture_output=True, text=True, timeout=180, check=False)
-    assert done.returncode == 0, done.stderr[-2000:]
-    return json.loads(done.stdout)
+#: The start of every script here.
+SETUP = """\
+import * as THREE from 'three';
+import * as A from 'vidgen/space-plane';
+const r4 = (x) => Math.round(x * 1e4) / 1e4;
+const sig = (c) => { let n = 0, s = 0; c.object.traverse((m) => { if (m.isMesh) { const p = m.geometry.attributes.position; n += p.count; for (let i = 0; i < p.count; i += 97) s += p.getX(i) + 2 * p.getY(i) + 3 * p.getZ(i); } }); return [n, r4(s)]; };
+"""
 
 
 def test_wings_and_bodies_are_numbers(tmp_path: Path) -> None:
-    out = _run_in_node(tmp_path, r"""
+    out = run_in_node(tmp_path, SETUP + r"""
 const w = A.wingPlanform({span: 20, rootChord: 8, tipChord: 2, sweep: 30});
 out.push([w.semi, r4(w.area), r4(w.aspect), w.taper, r4(w.sweepAt(0.5)), r4(w.le(1)), r4(w.chord(0)), r4(w.chord(1))]);
 // every preset is a wing: a positive chord all along, the span the one given, its area between a sliver's and a square's
@@ -135,7 +115,7 @@ out.push([JSON.stringify(A.planeSpec("lifter", {seed: 4})) === JSON.stringify(A.
 
 @pytest.mark.slow
 def test_every_plane_builds_from_its_seed(tmp_path: Path) -> None:
-    out = _run_in_node(tmp_path, r"""
+    out = run_in_node(tmp_path, SETUP + r"""
 for (const kind of Object.keys(A.PLANES)) {
   const rows = [];
   for (let seed = 1; seed <= 5; seed++) {
@@ -165,7 +145,7 @@ for (const kind of Object.keys(A.PLANES)) {
 
 @pytest.mark.slow
 def test_surfaces_move_and_problems_are_named(tmp_path: Path) -> None:
-    out = _run_in_node(tmp_path, r"""
+    out = run_in_node(tmp_path, SETUP + r"""
 const p = A.plane("glider", {seed: 1, detail: "far"});
 const angle = (s) => r4(2 * Math.acos(Math.min(1, Math.abs(s.quaternion.w))) * 180 / Math.PI), by = (role, side) => p.surfaces.filter((s) => s.userData.control.role === role && (side === undefined || s.userData.control.side === side));
 // where a surface's trailing edge goes: the rotation's effect on a point one metre behind the hinge, in the plane's axes
@@ -265,14 +245,10 @@ export function frame(t) {
 
 @pytest.mark.slow
 @pytest.mark.render
-def test_a_plane_draws_banked_the_way_it_turns_in_chromium(tmp_path: Path) -> None:
-    pytest.importorskip("playwright.sync_api")
-    from vidgen.browser import chromium
+def test_a_plane_draws_banked_the_way_it_turns_in_chromium(needs_chromium: None, tmp_path: Path) -> None:
     from vidgen.web.entry import WebEntry
     from vidgen.web.page import WebPage
 
-    if chromium.missing_dependency() is not None:
-        pytest.skip("Chromium for Playwright is not available")
     (tmp_path / "plane.js").write_text(PAGE, encoding="utf-8")
     fps, seconds = 10, 32
     data = fd.make_flight_data(fd.FlightData.model_validate(SETTINGS), fps, fps * seconds, fps * seconds)

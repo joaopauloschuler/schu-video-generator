@@ -84,10 +84,10 @@ export function bindShelf({ draft, library, refresh, change, notice }) {
     report(library.saved ? message || 'Export downloads the open draft as a JSON blueprint.' : storageWarning,!library.saved);
   }
 
-  for (const key of ['blank','tug','station','explorer','carrier','cirrus']) {
+  for (const key of ['blank','tug','station','explorer','falcon','carrier','cirrus','albatross','dragonfly','condor','blackSwan','ionSwan']) {
     const blank = key === 'blank';
     const make = () => blank ? newBlueprint() : starter(key);
-    const settings = key === 'cirrus' ? {environment:'air'} : undefined;
+    const settings = key === 'cirrus' || key === 'falcon' ? {environment:'air'} : undefined;
     const item = button(blank ? 'Blank · Pilot capsule' : make().name,action(() => open(make,true,settings)),blank ? 'plus' : 'box');
     item.dataset.starter = key;
     el('starters').append(item);

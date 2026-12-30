@@ -28,7 +28,7 @@ LOOP_BARS = 15
 def test_the_example_is_source_only_and_validates() -> None:
     files = sorted(p.relative_to(EXAMPLE).as_posix() for p in EXAMPLE.rglob("*") if p.is_file() and "__pycache__" not in p.parts)
     assert files == [".gitignore", "README.md", "assets/music/sunrise_worlds.yaml", "extensions/sunrise.js",
-                     "extensions/webcut.py", "tools/loopcheck.py", "video.yaml"]
+                     "tools/loopcheck.py", "video.yaml"]
     ignored = (EXAMPLE / ".gitignore").read_text(encoding="utf-8").split()
     assert {"build/", "output/", "exports/", "*.wav", "*.mp4"} <= set(ignored)
     project = Project.load(EXAMPLE)
@@ -40,7 +40,7 @@ def test_the_scenes_follow_the_bar_grid_round_the_loop() -> None:
     project = Project.load(EXAMPLE)
     with extensions.project_session(project):
         scenes = project.config.scenes
-        assert [s.type for s in scenes] == ["web_cut"] * 7
+        assert [(s.type, s.params["fade"]) for s in scenes] == [("web", False)] * 7
         assert project.config.music.loop is True
         start = Fraction(0)
         for scene in scenes:

@@ -210,10 +210,13 @@ def test_the_video_and_its_files(make_project: MakeProject, monkeypatch: pytest.
     assert [statuses(missing, name) for name in ("video", "subtitles", "thumbnail")] == [["error"], ["warning"], ["warning"]]
 
     write_recorded_join(project, "film")
-    project.srt_path().write_text("1", encoding="utf-8")
+    project.srt_path().write_text("1\n00:00:00,000 --> 00:00:01,000\nA\n", encoding="utf-8")
     project.thumbnail_path().write_bytes(b"x" * 11)
     current = write_publish(project)
     assert [statuses(current, name) for name in ("video", "subtitles", "thumbnail")] == [["ok"]] * 3 and not current.failed
+    project.srt_path().write_text("", encoding="utf-8")   # a film without beats
+    silent = write_publish(project)
+    assert statuses(silent, "subtitles") == ["warning"] and "subtitles: {file: assets/film.srt}" in message(silent, "subtitles") and not silent.failed
 
     monkeypatch.setattr(publish, "MAX_THUMBNAIL_BYTES", 10)
     assert statuses(write_publish(project), "thumbnail") == ["error"]
@@ -232,7 +235,7 @@ def test_a_film_joined_in_another_folder(make_project: MakeProject, tmp_path: Pa
     root = make_project(config(TEXTS))
     elsewhere = Project.load(root, output_dir=tmp_path / "films")
     write_recorded_join(elsewhere, "film")
-    elsewhere.srt_path().write_text("1", encoding="utf-8")
+    elsewhere.srt_path().write_text("1\n00:00:00,000 --> 00:00:01,000\nA\n", encoding="utf-8")
     result = write_publish(Project.load(root))
     assert statuses(result, "video") == ["warning"] and statuses(result, "subtitles") == ["ok"]
     assert result.path.parent == root / "output"

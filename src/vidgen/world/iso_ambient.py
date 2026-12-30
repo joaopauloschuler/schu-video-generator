@@ -20,6 +20,7 @@ import zlib
 from collections.abc import Callable, Collection, Iterable, Sequence
 from dataclasses import dataclass
 
+from vidgen.easing import smoothstep
 from vidgen.world.iso import BLOCK, FLOOR, PATH, VOID, WALLS, WATER, OBJECT_KINDS, IsoPlace
 from vidgen.world.iso_moves import NEIGHBOURS, can_step
 
@@ -173,11 +174,6 @@ def _along(points: Sequence[Point3], distance: float) -> tuple[Point3, int]:
             return (a[0] + (b[0] - a[0]) * s, a[1] + (b[1] - a[1]) * s, a[2] + (b[2] - a[2]) * s), k
         distance -= leg
     return points[-1], 0
-
-
-def _ease(s: float) -> float:
-    s = min(max(s, 0.0), 1.0)
-    return s * s * (3.0 - 2.0 * s)
 
 
 def cell_route(ok: Collection[Cell], start: Cell, goal: Cell, *, place: IsoPlace | None = None,
@@ -502,7 +498,7 @@ class AmbientPlan:
             a, b = move.points[leg], move.points[leg + 1]
             return AmbientPose(point, picture_facing(a, b, move.facing), move.action, distance, shown)
         a, b = move.points[0], move.points[-1]
-        s = _ease(share) if move.action in ("fly", "flutter") and not move.fade else share
+        s = smoothstep(share) if move.action in ("fly", "flutter") and not move.fade else share
         point = (a[0] + (b[0] - a[0]) * s, a[1] + (b[1] - a[1]) * s, a[2] + (b[2] - a[2]) * s + move.arc * 4 * s * (1 - s))
         if move.action == "flutter":   # a butterfly's wavering way
             w = self.waves

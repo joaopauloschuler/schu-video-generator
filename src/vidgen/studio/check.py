@@ -43,8 +43,8 @@ DEMO_LUFS, DEMO_TRUE_PEAK = -16.0, -1.5
 #: Frequency bands (Hz) measured per frame.
 BANDS = {"bass": (20.0, 150.0), "voice": (300.0, 3000.0), "bright": (2000.0, 20000.0), "highs": (5000.0, 20000.0), "all": (20.0, 20000.0)}
 #: Bumped when the check's measures, limits or words change (cached reports of project pieces,
-#: ``vidgen.music_pieces.piece_check``, are then made again). 2: Step 191 (per-chord fit, lifts).
-CHECK_VERSION = 2
+#: ``vidgen.music_pieces.piece_check``, are then made again).
+CHECK_VERSION = 5
 #: Block length (s) standing in for bars when an audio file is checked.
 BLOCK_SECONDS = 2.0
 #: Section names that are meant to lift / to build.
@@ -65,8 +65,11 @@ LIMITS = {
     "voice_share": 0.72,  # the whole piece's 300 Hz-3 kHz share of the power (beds 7-63 %)
     "bass_share_high": 0.85,  # share under 150 Hz (beds 23-78 %); over: boomy
     "bass_share_low": 0.05,  # under: thin (a note only)
-    "highs_db": -30.0,  # level above 5 kHz against the whole (beds -94 .. -34.8, bright); over: hiss and sizzle
+    "highs_db": -30.0,  # level above 5 kHz against the whole (beds -94 .. -34.8, bright); over: brighter than a bed (a note only)
     "highs_bar_db": -24.0,  # the same in the brightest bar (beds up to -28.6)
+    "harsh_db": -17.5,  # the same level where it is hiss and sizzle (composed pieces with a shaker, cymbals or steel strings
+                        # -23 .. -18.6, their notes played by recorded instruments -25 .. -21, a voice alone -15.6)
+    "harsh_bar_db": -14.0,  # ... in the brightest bar (composed up to -16, recorded instruments up to -14.7)
     "in_key": 0.75,  # share of the pitched sound on the key's notes (templates 0.90-1.00)
     "in_chord": 0.25,  # under each chord, each audible pitched part's share on the key's or the chord's notes (templates 0.39-0.99, a wrong line 0.01-0.04)
     "lift_db": 0.5,  # a lift's loudness over the section before it, or
@@ -522,11 +525,18 @@ def _analyse(
                                 ["for more weight add a `sub` or a bass track, or a pad's `settings: {sub: 0.3}`"] if kind == "score" else []))
     else:
         findings.append(Finding("bass", "ok", f"{100 * bass_share:.0f} % of the power under 150 Hz"))
-    if highs_db > LIMITS["highs_db"] or float(bar_highs.max()) > LIMITS["highs_bar_db"]:
-        findings.append(Finding("highs", "fix", f"the highs (above 5 kHz) are {highs_db:.1f} dB under the whole, {bar_highs.max():.1f} dB in the brightest "
-                                f"{'bar' if unit == 'bars' else 'stretch'} (limits {LIMITS['highs_db']:g} / {LIMITS['highs_bar_db']:g}): hiss and sizzle that tire "
-                                "the ear under a voice",
-                                _band_fixes(score, stems, "highs", max(highs_db - LIMITS["highs_db"], float(bar_highs.max()) - LIMITS["highs_bar_db"]) + 0.5)))
+    bright_bar = float(bar_highs.max())
+    harsh = highs_db > LIMITS["harsh_db"] or bright_bar > LIMITS["harsh_bar_db"]
+    if harsh or highs_db > LIMITS["highs_db"] or bright_bar > LIMITS["highs_bar_db"]:
+        whole, single = ("harsh_db", "harsh_bar_db") if harsh else ("highs_db", "highs_bar_db")
+        found = (f"the highs (above 5 kHz) are {highs_db:.1f} dB under the whole, {bright_bar:.1f} dB in the brightest {'bar' if unit == 'bars' else 'stretch'} "
+                 f"({'limits' if harsh else 'the built-in beds stay under'} {LIMITS[whole]:g} / {LIMITS[single]:g}): ")
+        advice = _band_fixes(score, stems, "highs", max(highs_db - LIMITS[whole], bright_bar - LIMITS[single]) + 0.5)
+        if harsh:
+            findings.append(Finding("highs", "fix", found + "hiss and sizzle that tire the ear under a voice", advice))
+        else:
+            findings.append(Finding("highs", "note", found + "as bright as acoustic music with a shaker, cymbals or steel strings; fine under a voice, "
+                                    "nothing to fix", [Fix(f"only for a softer, darker bed: {line}", getattr(line, "edits", ())) for line in advice]))
     else:
         findings.append(Finding("highs", "ok", f"the highs (above 5 kHz) {highs_db:.1f} dB under the whole: smooth"))
 
@@ -539,10 +549,11 @@ def _analyse(
     facts.update(key_heard=best, key_fit=round(fits[best], 3))
     if key is not None:
         shares = []
+        leading = _leading_tones(score)
         for sname, first, count, skey in sections or [("", 0, bars, key)]:
             part = chroma_source[first * bar : (first + count) * bar]
             prof = measure.chroma(part) if len(part) > _FFT else profile
-            shares.append((sname, skey, float(sum(prof[p] for p in skey.scale)), count))
+            shares.append((sname, skey, float(sum(prof[p] for p in {*skey.scale, *leading.get(first, ())})), count))
         in_key = sum(s * c for _, _, s, c in shares) / max(sum(c for *_, c in shares), 1)
         facts["in_key"] = round(in_key, 3)
         worst = min(shares, key=lambda s: s[2])
@@ -625,6 +636,28 @@ def _analyse(
 CHORD_MIN_SECONDS = 0.5
 #: A pitched track counts under a chord when it holds this share of the pitched power there.
 CHORD_TRACK_SHARE = 0.05
+
+
+def _leading_tones(score: MusicScore | None) -> dict[int, set[int]]:
+    """By a section's first bar: the raised seventh of its minor key while a dominant chord (V, V7,
+    #vii°) of the section has it (C# over A7 in D minor); the harmonic minor's own note, no clash.
+    None in a section whose chords hold the key's major third longer than its minor one (D and A7:
+    that is D major), so that a score in the wrong key is still found."""
+    out: dict[int, set[int]] = {}
+    for section in score.sections if score is not None else ():
+        minor_third = 0
+        tones = set()
+        for slot in section.chords:
+            tonic, notes = slot.key.tonic, slot.chord.pitch_classes
+            minor_third += slot.length * (((tonic + 3) % 12 in notes) - ((tonic + 4) % 12 in notes))
+            tone = (tonic + 11) % 12
+            on_five = slot.chord.root == (tonic + 7) % 12 and tone in notes
+            on_seven = slot.chord.root == tone and {(tone + 3) % 12, (tone + 6) % 12} <= set(notes)
+            if slot.key.minor and (on_five or on_seven):
+                tones.add(tone)
+        if tones and minor_third >= 0:
+            out[section.first_bar] = tones
+    return out
 
 
 def _chord_slots(score: MusicScore) -> list[tuple[Section, ChordSlot]]:

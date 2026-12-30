@@ -59,10 +59,9 @@ durations in `video.yaml` and the bar numbers in `drive.js` to match.
 
 | File | What it is |
 |---|---|
-| [video.yaml](video.yaml) | the project: 4K format, a 640×360 preview size, music, and the thirteen scenes (`web_cut`, one script; `data.mode` picks the scene; `music_data` names the score's tracks the page reads) |
+| [video.yaml](video.yaml) | the project: 4K format, a 640×360 preview size, music, and the thirteen scenes (`web` with `fade: false`, so the cuts land on the bar; one script; `data.mode` picks the scene; `music_data` names the score's tracks the page reads) |
 | [assets/music/summer_drive.yaml](assets/music/summer_drive.yaml) | the score: 19 tracks, 104 bars, played by vidgen's synthesizer |
 | [extensions/drive.js](extensions/drive.js) | every scene, the opening title and the end card (one three.js module, built from vidgen's `vidgen/three-kit`, `vidgen/three-finish`, `vidgen/space-sky`, `vidgen/space-phenomena`, `vidgen/music-time` and `vidgen/title-cards`) |
-| [extensions/webcut.py](extensions/webcut.py) | `web_cut`: a `web` scene with no 0.5 s fade-out, so the cuts land on the bar |
 | [.gitignore](.gitignore) | keeps `build/`, `output/` and rendered audio and video out of version control |
 
 ## Render

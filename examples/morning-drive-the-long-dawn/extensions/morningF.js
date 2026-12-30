@@ -1,5 +1,5 @@
 // The Long Dawn: Morning Drive video for music draft F (G minor, 69.23 BPM, 52 bars).
-// web_cut three.js script, one page per scene (ctx.data = {mode, t0}).
+// three.js script of the web scenes, one page per scene (ctx.data = {mode, t0}).
 // Rules kept: rigid sky (far stars follow camera position), fixed FOV, zero yaw input (bank-coordinated
 // turn only), quintic roll/pitch inputs, every object exists from frame 1, all geometry seeded and
 // static (no per-frame randomness), no grain/noise/flash. Own linear HDR pass + ACES + static dither.

@@ -4,13 +4,17 @@ default, a range and a sentence saying what they change (``vidgen music patches`
 
 from __future__ import annotations
 
+import difflib
+import math
+import unicodedata
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field, replace
-from functools import lru_cache
+from functools import lru_cache, partial
 from typing import Any
 
 import numpy as np
 
+from vidgen.errors import VidgenError
 from vidgen.music import (
     _AIRY,
     _SAW,
@@ -39,9 +43,11 @@ from vidgen.music import (
 )
 from vidgen.sfx import RATE, _band, _filtered, _lowpass, _tone
 from vidgen.studio.additive import Phrase, phrase_pitch, phrase_tone
-from vidgen.studio.brass import horn_note, low_brass_note, trumpet_note
+from vidgen.studio.brass import MUTED_BLARE, horn_note, low_brass_note, trumpet_note
 from vidgen.studio.choir import MORPHS, VOICES, VOWELS
 from vidgen.studio.singing import SYLLABLES, choir_note, read_yes_no
+from vidgen.studio.kit import HIT_NAMES, KIT_KINDS, kit_sound
+from vidgen.studio.mallets import MALLET_KINDS, mallets_note
 from vidgen.studio.organ import REGISTRATION_NAMES, REGISTRATIONS, organ_note, read_drawbars
 from vidgen.studio.percussion import (
     bass_drum_sound,
@@ -53,7 +59,11 @@ from vidgen.studio.percussion import (
     timpani_note,
     toms_note,
 )
+from vidgen.studio.piano import PIANO_KINDS, piano_note
+from vidgen.studio.plucked import HARPSICHORD, PLUCKED_KINDS, plucked_note
 from vidgen.studio.strings import STROKES, basses_note, cellos_note, violas_note, violins_note
+from vidgen.studio.theory import note_number
+from vidgen.studio.woodwind import WOODWIND_KINDS, woodwind_note
 
 #: Instrument kinds: ``drum`` (no pitch: hits), ``note`` (one sound per note, a chord is its
 #: notes together), ``pad`` (sustained chords, cross-faded; can also play held notes).
@@ -108,6 +118,14 @@ class Instrument:
     #: note: ``(settings) -> bool``, whether it can slur with these settings; its ``make`` then
     #: takes ``phrase=`` (:data:`vidgen.studio.additive.Phrase`). ``None``: it cannot slur.
     slurs: Callable[[Mapping[str, float]], bool] | None = None
+    #: A preset (:data:`PRESETS`): the instrument it is, with other defaults. ``""``: not a preset.
+    preset_of: str = ""
+    #: A drum kit: the names of its hits, written in its steps (``kick . hat .``); ``make`` is then
+    #: :func:`vidgen.studio.kit.kit_sound`.
+    hits: tuple[str, ...] = ()
+    #: note: how many ways it plays the same note, so that a repeated one does not sound like a machine: the renderer
+    #: adds the turn to the seed (never the same twice in a row). 1: every time the same.
+    takes: int = 1
 
 
 _DECAY = "seconds for the sound to fall to about a third"
@@ -323,13 +341,33 @@ def _bowed(settings: Mapping[str, float]) -> bool:
     return STROKES[int(settings["stroke"])] in ("sustain", "tremolo")
 
 
+def _kit_respond(s: Mapping[str, float], db: float) -> Mapping[str, float]:
+    """Hit harder, drums and cymbals are brighter: 0.015 of ``brightness`` per dB (at ``touch`` 1)."""
+    return _moved(s, brightness=float(np.clip(s["brightness"] + 0.015 * db, 0.0, 1.0)))
+
+
 def _moved(settings: Mapping[str, float], **to: float) -> Mapping[str, float]:
     return {**settings, **to}
 
 
-def _brass_respond(s: Mapping[str, float], db: float) -> Mapping[str, float]:
-    """Blown harder, brass is brighter: 0.03 of ``brightness`` per dB (pp: -0.45, ff: +0.2)."""
-    return _moved(s, brightness=float(np.clip(s["brightness"] + 0.03 * db, 0.0, 1.15)))
+def _blown_respond(s: Mapping[str, float], db: float, brighter: float = 0.03, most: float = 1.15) -> Mapping[str, float]:
+    """Blown harder, a wind is brighter: brass by 0.03 of ``brightness`` per dB (pp: -0.45, ff: +0.2), up to ``most``."""
+    return _moved(s, brightness=float(np.clip(s["brightness"] + brighter * db, 0.0, most)))
+
+
+def _trumpet_respond(s: Mapping[str, float], db: float) -> Mapping[str, float]:
+    """A trumpet's mute hides most of the change."""
+    return _blown_respond(s, db, 0.03 * (1 - MUTED_BLARE * s["mute"]))
+
+
+def _plucked_respond(s: Mapping[str, float], db: float) -> Mapping[str, float]:
+    """Plucked harder, a string is a little brighter; a harpsichord's is not."""
+    return s if int(s["kind"]) == HARPSICHORD else _blown_respond(s, db, 0.012, 1.0)
+
+
+def _piano_respond(s: Mapping[str, float], db: float) -> Mapping[str, float]:
+    """Struck harder, a grand is a little brighter and an electric piano's tines bark."""
+    return _blown_respond(s, db, 0.015 if PIANO_KINDS[int(s["kind"])] == "grand" else 0.03, 1.0)
 
 
 def _string_respond(s: Mapping[str, float], db: float) -> Mapping[str, float]:
@@ -342,17 +380,17 @@ def _choir_respond(s: Mapping[str, float], db: float) -> Mapping[str, float]:
     return _moved(s, brightness=float(np.clip(s["brightness"] + 0.035 * db, 0.0, 1.0)))
 
 
-def _struck_respond(s: Mapping[str, float], db: float) -> Mapping[str, float]:
-    """Struck harder: a harder blow (``mallet``), and the head stretched further where it has a ``drop``."""
-    moved = _moved(s, mallet=float(np.clip(s["mallet"] + 0.025 * db, 0.0, 1.0)))
+def _struck_respond(s: Mapping[str, float], db: float, harder: float = 0.025) -> Mapping[str, float]:
+    """Struck harder: a harder blow (``mallet``, by ``harder`` per dB), and the head stretched further where it has a ``drop``."""
+    moved = _moved(s, mallet=float(np.clip(s["mallet"] + harder * db, 0.0, 1.0)))
     return _moved(moved, drop=float(np.clip(s["drop"] * 10 ** (db / 40), 0.0, 4.0))) if "drop" in s else moved
 
 
-def _brass_settings(attack: float, brightness: float, vibrato: float, ring: float, **more: tuple[Any, ...]) -> dict[str, Setting]:
+def _blown_settings(attack: float, brightness: float, vibrato: float, ring: float, **more: tuple[Any, ...]) -> dict[str, Setting]:
     return _settings(
         attack=(attack, 0.01, 4.0, "seconds to reach full level: 0.02-0.06 tongued (hard, with a short accent), 0.15-0.4 soft, 1 and more a swell "
                 "that opens as it grows"),
-        brightness=(brightness, 0.0, 1.0, "how hard it is blown: 0 round and dark (pianissimo), 1 blaring (fortissimo); the level stays, the "
+        brightness=(brightness, 0.0, 1.0, "how hard it is blown: 0 round and dark (pianissimo), 1 fortissimo (brass blares); the level stays, the "
                     "harmonics change"),
         vibrato=(vibrato, 0.0, 40.0, "vibrato depth in cents; it begins `vibrato_delay` s into a note, so short notes have none"),
         **_vibrato(5.3, 0.28),
@@ -364,7 +402,7 @@ def _brass_settings(attack: float, brightness: float, vibrato: float, ring: floa
     )
 
 
-_MUTE = (0.0, 0.0, 1.0, "a straight mute: 0 open, 1 muted (thin, nasal, a little quieter)")
+_MUTE = (0.0, 0.0, 1.0, "a mute in the bell: 0 open, 1 muted (thin, nasal, far away; the level stays)")
 _PLAYERS = "players in unison: 1 a solo (mono), more a section spread from left to right"
 _SECTION_DETUNE = "cents the players of a section are apart"
 
@@ -428,10 +466,20 @@ def _pad(name: str, words: str, level: float, octave: int, harmonics: tuple[floa
     return Instrument(name, "pad", words, level, octave, settings, harmonics=harmonics, group="pads")
 
 
-#: The instrument library by name, in catalogue order (drums, noises, basses, plucks and keys, leads, brass, organ, strings, percussion, choir, pads).
+#: The instrument library by name, in catalogue order (drums, noises, basses, plucks and keys, leads, brass, woodwinds, organ, strings, percussion, choir, pads).
 INSTRUMENTS: dict[str, Instrument] = {
     i.name: i
     for i in (
+        replace(_drum("kit", "an acoustic drum kit with hand percussion: one track plays every drum, each hit by its name in the steps: "
+              "\"kick . hat? . snare+hat . hat? open_hat\"; a closed hat stops an open one, a repeated hit is never twice the same (stereo)", 0.38,
+              _settings(kind=(0.0, 0.0, float(len(KIT_KINDS) - 1), "acoustic: a standard kit; jazz: a round, ringing kick and a lighter snare; brushes: a brush on the "
+                              "snare; orchestral: concert bass drum, snare drum and cymbals (timpani are an instrument of their own)", KIT_KINDS),
+                        brightness=(0.5, 0.0, 1.0, "0 dark and soft (felt, far away), 0.5 natural, 1 bright and hard (the level stays)"),
+                        decay=(1.0, 0.2, 3.0, "how long the hits ring, times their natural time (0.5 dry and tight)"),
+                        width=(1.0, 0.0, 1.0, "how far the hits are spread from left to right (0: all in the middle)"),
+                        kick=(0.0, -24.0, 12.0, "level of the kick in dB against its usual place in the kit (-6: a lighter beat)"),
+                        cymbals=(0.0, -24.0, 12.0, "level of the hi-hats and cymbals in dB against their usual place (6: a clear pulse of the hat)"),
+                        touch=(1.0, *_TOUCH[1:])), kit_sound, "drums"), respond=_kit_respond, hits=HIT_NAMES),
         _drum("kick", "a soft electronic kick: a sine gliding from `high` to `low` Hz, a faint click", 0.75,
               _settings(high=(92.0, 60.0, 160.0, "start pitch in Hz"), low=(47.0, 35.0, 70.0, "end pitch in Hz"),
                         decay=(0.16, 0.05, 0.6, _DECAY), click=(0.06, 0.0, 0.3, "level of the click")), _kick_sound, "drums"),
@@ -485,24 +533,58 @@ INSTRUMENTS: dict[str, Instrument] = {
                _settings(tone=(3000.0, 800.0, 6000.0, _TONE)), _woodblock_note, "plucks and keys"),
         _voice("bell", "a soft glockenspiel-like bell", 0.22, 5,
                _settings(decay=(0.5, 0.1, 3.0, _DECAY), tone=(3000.0, 1000.0, 6000.0, _TONE), ring=(1.6, 0.0, 6.0, _RING)), _bell_note, "plucks and keys"),
-        _voice("piano", "a soft piano-like note with slightly stretched harmonics", 0.26, 4,
+        _voice("piano", "a soft, simple piano-like synth note with slightly stretched harmonics, for a gentle bed; for a real piano take `grand_piano`", 0.26, 4,
                _settings(decay=(0.7, 0.1, 3.0, _DECAY), tone=(2400.0, 800.0, 6000.0, _TONE), ring=(2.2, 0.0, 6.0, _RING)), _piano_note, "plucks and keys"),
+        replace(_orchestral("grand_piano", "a concert grand: melody, chords and bass together, clear and warm; each note stops when its key is let go unless `ring` holds the "
+                            "pedal; `kind: electric` (or `electric_piano`) is the electric one", 0.42, 4, "A0", "C8",
+                            _settings(
+                                kind=(0.0, 0.0, float(len(PIANO_KINDS) - 1), "grand: a concert grand; electric: an electric piano, round and bell-like (soul, jazz, night)", PIANO_KINDS),
+                                brightness=(0.5, 0.0, 1.0, "how hard the hammer is: 0.2 felt (intimate, veiled), 0.5 natural, 0.8 bright (the level stays)"),
+                                decay=(1.0, 0.2, 3.0, "how long the strings ring, times their natural time (low strings ring longer)"),
+                                ring=(0.25, 0.05, 8.0, "seconds a note sounds on after its held steps: 0.25 the damper falls as the key is let go, 1-4 the pedal is down (lower it "
+                                      "where chords change fast)"),
+                                touch=(1.0, *_TOUCH[1:]),
+                            ), piano_note, "plucks and keys", _piano_respond), takes=4),
+        replace(_orchestral("plucked", "plucked strings: `kind` picks " + ", ".join(k.replace("_", " ") for k in PLUCKED_KINDS) + ", each also an instrument by its own name with "
+                            "the range and settings that suit it; `strum` rolls the notes of a chord", 0.42, 4, "C1", "G7",
+                            _settings(
+                                kind=(0.0, 0.0, float(len(PLUCKED_KINDS) - 1), "nylon_guitar: a classical guitar, soft and warm; steel_guitar: a folk guitar, clear and silvery; "
+                                      "clean_guitar: an electric guitar without distortion; harp: a concert harp; harpsichord: bright and wiry, as bright when soft; "
+                                      "pizzicato_strings: a string orchestra plucked with the finger",
+                                      PLUCKED_KINDS),
+                                brightness=(0.5, 0.0, 1.0, "what plucks it: 0.2 the flesh of a thumb (round, dull), 0.5 the usual one, 0.9 a nail or a hard pick near the bridge "
+                                            "(the level stays)"),
+                                decay=(1.0, 0.2, 3.0, "how long the strings ring, times their natural time (low strings ring longer)"),
+                                damp=(0.0, 0.0, 1.0, "the palm on the strings: 0 open, 0.5 half muted, 1 a short, dull thud (palm mute)"),
+                                ring=(3.0, 0.03, 8.0, "seconds a string rings on over the next notes before a hand stops it: 3 lets it ring out, 0.05-0.2 stops each note"),
+                                strum=(0.0, -0.1, 0.1, "seconds from string to string of a chord, the lowest first (0.01-0.02 a quick strum, 0.03-0.06 a slow roll); under 0: "
+                                       "the highest first (an up-stroke); 0: together"),
+                                touch=(1.0, *_TOUCH[1:]),
+                            ), plucked_note, "plucks and keys", _plucked_respond), takes=4),
         replace(_voice("soft_lead", "a soft, mellow lead for melodies: a saw-like tone with a gentle vibrato; it sustains while held", 0.15, 5,
                _settings(attack=(0.03, 0.003, 1.0, "seconds to fade in"), vibrato=(12.0, 0.0, 50.0, "vibrato depth in cents"), **_vibrato(5.0, 0.0),
                          tone=(2400.0, 600.0, 6000.0, _TONE), ring=(0.25, 0.02, 3.0, "seconds of the release after its held steps"),
                          glide=(0.05, 0.01, 1.0, _GLIDE)), _lead_note, "leads"), slurs=_always),
         _orchestral("trumpet", "a solo trumpet: bright and singing; the tone opens as each note speaks, vibrato comes in on held notes", 0.1, 4, "E3", "C6",
-                    _brass_settings(0.05, 0.6, 9.0, 0.12, mute=_MUTE, players=(1.0, 1.0, 6.0, _PLAYERS), detune=(6.0, 0.0, 25.0, _SECTION_DETUNE)),
-                    trumpet_note, "brass", _brass_respond, _always),
+                    _blown_settings(0.05, 0.6, 9.0, 0.12, mute=_MUTE, players=(1.0, 1.0, 6.0, _PLAYERS), detune=(6.0, 0.0, 25.0, _SECTION_DETUNE)),
+                    trumpet_note, "brass", _trumpet_respond, _always),
         _orchestral("horn", "a horn (French horn): round, warm and distant, darker than the trumpet; `players: 4` is the film-score horn section", 0.113, 3,
                     "B1", "F5",
-                    _brass_settings(0.09, 0.4, 0.0, 0.18, mute=_MUTE, players=(1.0, 1.0, 8.0, _PLAYERS), detune=(6.0, 0.0, 25.0, _SECTION_DETUNE)),
-                    horn_note, "brass", _brass_respond, _always),
+                    _blown_settings(0.09, 0.4, 0.0, 0.18, mute=_MUTE, players=(1.0, 1.0, 8.0, _PLAYERS), detune=(6.0, 0.0, 25.0, _SECTION_DETUNE)),
+                    horn_note, "brass", _blown_respond, _always),
         _orchestral("low_brass", "a low brass section (trombones, with `tuba` a tuba an octave under them): sustained chords, and with a long "
                     "`attack` the low swell (\"braam\") of film scores", 0.12, 2, "E1", "F4",
-                    _brass_settings(0.07, 0.55, 0.0, 0.25, players=(4.0, 1.0, 8.0, _PLAYERS), detune=(7.0, 0.0, 25.0, _SECTION_DETUNE),
+                    _blown_settings(0.07, 0.55, 0.0, 0.25, players=(4.0, 1.0, 8.0, _PLAYERS), detune=(7.0, 0.0, 25.0, _SECTION_DETUNE),
                                     tuba=(0.0, 0.0, 1.5, "level of a tuba doubling each note an octave lower (0 none)")),
-                    low_brass_note, "brass", _brass_respond, _always),
+                    low_brass_note, "brass", _blown_respond, _always),
+        replace(_orchestral("woodwind", "a woodwind player: `kind` picks " + ", ".join(k.replace("_", " ") for k in WOODWIND_KINDS) + ", each also an instrument by its own name "
+                    "with the range and settings that suit it; the tone brightens as it is blown harder", 0.115, 4, "A#1", "C8",
+                    {**_settings(kind=(0.0, 0.0, float(len(WOODWIND_KINDS) - 1), "clarinet: hollow and woody low, clear high; oboe: reedy, nasal; bassoon: a low, dry reed; alto_sax: "
+                                       "full and jazzy; flute: airy; piccolo: a small, piercing flute; recorder: plain and pure; pan_flute: breathy pipes; ocarina: "
+                                       "round, nearly a sine; whistle: a person whistling; accordion, reed_organ: reeds blown by bellows", WOODWIND_KINDS)),
+                     **_blown_settings(0.07, 0.5, 0.0, 0.1, players=(1.0, 1.0, 6.0, _PLAYERS), detune=(6.0, 0.0, 25.0, _SECTION_DETUNE)),
+                     **_settings(touch=(1.0, *_TOUCH[1:]))},
+                    woodwind_note, "woodwinds", partial(_blown_respond, brighter=0.012, most=1.0), _always), takes=4),
         _orchestral("organ", "a drawbar organ: nine ranks at the organ footages; `registration` picks a named one (" + ", ".join(REGISTRATION_NAMES)
                     + "), `drawbars` sets the nine bars yourself; hold chords with \"* | - | - | -\" and give it a long reverb", 0.14, 3, "C1", "C7",
                     _settings(
@@ -545,6 +627,19 @@ INSTRUMENTS: dict[str, Instrument] = {
                               ring=(1.5, 0.05, 6.0, "seconds it rings on after its held steps before it is damped"),
                               touch=_TOUCH),
                     toms_note, "percussion", _struck_respond),
+        replace(_orchestral("mallets", "struck bars, tongues and pans: `kind` picks " + ", ".join(k.replace("_", " ") for k in MALLET_KINDS) + ", each also an instrument by its "
+                            "own name with the settings that suit it", 0.42, 4, "C2", "C8",
+                            _settings(
+                                kind=(0.0, 0.0, float(len(MALLET_KINDS) - 1), "marimba: warm rosewood bars over tubes; vibraphone: metal bars that ring for seconds, `tremolo` its "
+                                      "motor; xylophone: hard, dry and bright; glockenspiel: small steel bars, bell-like; celesta: soft little bells "
+                                      "from a keyboard; kalimba: thumb-plucked tongues on a wooden box; steel_drums: Caribbean pans", MALLET_KINDS),
+                                mallet=(0.5, 0.0, 1.0, _MALLET + ": 0.2 soft yarn (round), 0.5 the usual one, 0.9 hard plastic or brass"),
+                                decay=(1.0, 0.2, 3.0, "how long the bars ring, times their natural time (low bars ring longer)"),
+                                ring=(3.0, 0.05, 8.0, "seconds it rings on after its held steps before it is damped: 3 lets it ring out, 0.05-0.2 is a stopped (dead) note"),
+                                tremolo=(0.0, 0.0, 1.0, "the vibraphone's motor: how far it closes the tubes, a slow pulse of the level (0 off, 0.35 usual, 0.7 strong)"),
+                                tremolo_speed=(5.0, 0.5, 10.0, "the motor's pulses per second (2-3 slow and dreamy, 5-6 usual)"),
+                                touch=(1.0, *_TOUCH[1:]),
+                            ), mallets_note, "percussion", partial(_struck_respond, harder=0.012)), takes=4),
         _struck_drum("taiko", "a taiko, the big drum of film-score hits: a hard stick on a thick head over a barrel, a crack and a long low tail; `players` "
               "makes it an ensemble", 0.3,
               _settings(pitch=(62.0, 36.0, 130.0, "the head's lowest note in Hz (45 huge, 62 big, 100 a smaller drum answering)"),
@@ -625,7 +720,215 @@ INSTRUMENTS: dict[str, Instrument] = {
     )
 }
 
+
+# ----- presets ------------------------------------------------------------------------------------
+
+
+def _preset(name: str, of: str, words: str, octave: int | None = None, range: tuple[str, str] | None = None, group: str = "",
+            by_pitch: tuple[tuple[str, str], ...] = (), shared: float = 0.0, **settings: float | str) -> Instrument:
+    """The instrument ``of`` under another name, with other defaults for some of its settings (a
+    named value by its name). ``octave``, ``range``, ``group``: its own where they differ.
+    ``by_pitch``: ``(lowest note, instrument)`` pairs from low to high, each note played by the
+    last one that reaches down to it (all with the settings of ``of``), and by two within ``shared``
+    semitones around a border: for neighbours whose tones differ, so that a line has no step in it."""
+    base = INSTRUMENTS[of]
+    defaults = {k: float(base.settings[k].choices.index(v) if isinstance(v, str) else v) for k, v in settings.items()}
+    return replace(
+        base, name=name, words=words, preset_of=of, group=group or base.group, range=range or base.range,
+        octave=base.octave if octave is None else octave, make=_by_pitch(by_pitch, base.level, shared) if by_pitch else base.make,
+        settings={k: replace(s, default=defaults[k]) if k in defaults else s for k, s in base.settings.items()},
+    )
+
+
+def _by_pitch(players: tuple[tuple[str, str], ...], level: float, shared: float) -> Callable[..., np.ndarray]:
+    """A ``make`` that hands each note to one of several instruments (:func:`_preset`'s ``by_pitch``), at the instrument's
+    own level (``level``: the preset's). Within ``shared`` semitones around a border the two neighbours play it together,
+    one fading into the other."""
+    makers = [(note_number(lowest) - 0.5, INSTRUMENTS[name].make, INSTRUMENTS[name].level / level) for lowest, name in players]
+
+    def make(freq: float, *args: Any, **phrase: Any) -> np.ndarray:
+        pitch = 69 + 12 * math.log2(freq / 440)
+        # how far the hand-over to each section has come: 0 not begun, 1 complete (to the power 0.75 as a gain: the sum is as loud)
+        come = [1.0, *(min(max((pitch - lowest) / shared + 0.5, 0.0), 1.0) if shared else float(pitch >= lowest) for lowest, _, _ in makers[1:]), 0.0]
+        shares = [(play, gain * (here - after) ** 0.75) for (_, play, gain), here, after in zip(makers, come, come[1:]) if here > after]
+        notes = [note if gain == 1 else note * gain for note, gain in ((play(freq, *args, **phrase), gain) for play, gain in shares)]
+        return notes[0] if len(notes) == 1 else notes[0] + notes[1]
+
+    return make
+
+
+_ORCHESTRA = (("C1", "double_basses"), ("C2", "cellos"), ("E3", "violas"), ("C4", "violins"))
+_STRINGS_RANGE = ("C1", "C7")
+
+#: Names for an instrument of the library with other defaults: data, no sound code. A preset is an
+#: entry of :data:`INSTRUMENTS` like the others and takes every setting of its instrument.
+#: A singular name is one player, a plural or ``section`` several.
+PRESETS: dict[str, Instrument] = {
+    i.name: i
+    for i in (
+        _preset("jazz_kit", "kit", "a jazz drum kit: a round, ringing kick, a lighter snare", kind="jazz"),
+        _preset("brush_kit", "kit", "a drum kit played with brushes: soft and gentle", kind="brushes"),
+        _preset("orchestral_kit", "kit", "orchestral percussion by name: concert bass drum (kick), snare drum, cymbals (crash), and the hand percussion", kind="orchestral"),
+        _preset("upright_bass", "double_basses", "a plucked upright bass (jazz, a walking line, oom-pah): round and woody", 2, ("E1", "G4"), "basses",
+                stroke="pizzicato", players=1.0),
+        _preset("electric_bass", "synth_bass", "an electric bass played with the fingers: firm and smooth", 2, ("E1", "G4"), decay=1.0),
+        _preset("trombone", "low_brass", "a solo trombone: broad and round, singing or comic", 3, ("E2", "B4"), players=1.0, brightness=0.7),
+        _preset("tuba", "low_brass", "a solo tuba: big, low and round (oom-pah)", 2, ("E1", "F4"), players=1.0, brightness=0.2),
+        _preset("muted_trumpet", "trumpet", "a trumpet with a mute: thin, nasal and sly; night jazz, comic wah lines, distance", mute=1.0),
+        _preset("brass_section", "trumpet", "a brass section over its whole range: trombones below, trumpets above A3, both around it; bold chords and stabs", 3, ("E1", "C6"),
+                by_pitch=(("E1", "low_brass"), ("A#3", "trumpet")), shared=6.0, players=4.0, brightness=0.75),
+        _preset("clarinet", "woodwind", "a clarinet: smooth, woody and agile; playful staccato or a gentle line", 4, ("D3", "G6"), kind="clarinet"),
+        _preset("oboe", "woodwind", "an oboe: reedy and plaintive (pastoral, longing)", 4, ("A#3", "G6"), kind="oboe", attack=0.08, vibrato=7.0, ring=0.08),
+        _preset("bassoon", "woodwind", "a bassoon: a low, dry reed, comic in staccato, tender when high", 2, ("A#1", "D#5"), kind="bassoon", attack=0.05, vibrato=6.0,
+                ring=0.06),
+        _preset("alto_sax", "woodwind", "an alto saxophone: full, smooth and jazzy", 4, ("C#3", "A5"), kind="alto_sax", attack=0.04, vibrato=10.0, ring=0.08),
+        _preset("flute", "woodwind", "a flute: airy, light and gentle, its vibrato a pulse of the breath", 5, ("C4", "C7"), kind="flute", attack=0.08, vibrato=12.0,
+                ring=0.08),
+        _preset("piccolo", "woodwind", "a piccolo: very high, bright and chirpy", 6, ("D5", "C8"), kind="piccolo", attack=0.06, vibrato=9.0),
+        _preset("recorder", "woodwind", "a recorder: plain, pure and childlike", 5, ("C4", "C7"), kind="recorder", attack=0.05, vibrato=3.0, ring=0.05),
+        _preset("pan_flute", "woodwind", "a pan flute: pipes with a puff of air at every note", 5, ("C4", "C7"), kind="pan_flute", attack=0.07, vibrato=4.0),
+        _preset("ocarina", "woodwind", "an ocarina: round and pure, a small clay whistle", 5, ("C4", "G6"), kind="ocarina", attack=0.03, ring=0.06),
+        _preset("whistle", "woodwind", "a person whistling a tune: nearly a sine, sliding up into its notes, with vibrato", 5, ("C4", "C7"), kind="whistle", attack=0.12,
+                vibrato=14.0, glide=0.09),
+        _preset("accordion", "woodwind", "an accordion: two reeds a little apart for each note, a lively shimmer (street café, folk, sea shanties); tune and chords", 4,
+                ("F2", "B6"), "organ", kind="accordion", attack=0.05, ring=0.06, players=2.0, detune=5.0),
+        _preset("reed_organ", "woodwind", "a reed organ (harmonium): plain, nasal and homely; held chords, a hymn, a drone", 3, ("C2", "C7"), "organ", kind="reed_organ",
+                attack=0.05, ring=0.07),
+        _preset("strings", "violins", "a string orchestra over its whole range: each note by the double basses, cellos, violas (from E3) or violins (from C4); "
+                "chords and lines anywhere", 3, _STRINGS_RANGE, by_pitch=_ORCHESTRA),
+        _preset("slow_strings", "violins", "the string orchestra with a slow bow: every note swells in and fades, for soft held chords", 3, _STRINGS_RANGE,
+                by_pitch=_ORCHESTRA, attack=0.4, ring=0.8, accent=0.0),
+        _preset("tremolo_strings", "violins", "the string orchestra in tremolo: a nervous, shimmering hush (suspense)", 3, _STRINGS_RANGE,
+                by_pitch=_ORCHESTRA, stroke="tremolo"),
+        _preset("solo_violin", "violins", "a solo violin: singing, expressive", players=1.0, brightness=0.7, vibrato=18.0),
+        _preset("solo_viola", "violas", "a solo viola: darker and warmer than the violin", players=1.0, vibrato=18.0),
+        _preset("solo_cello", "cellos", "a solo cello: warm, deep and singing", players=1.0, vibrato=18.0),
+        _preset("contrabass", "double_basses", "a solo double bass, bowed: dark, low, held (`upright_bass` is the plucked one)", players=1.0),
+        _preset("electric_piano", "grand_piano", "an electric piano (Rhodes-like): mellow and bell-like, barking when loud; soul, jazz, late evenings", 4, ("E1", "E7"),
+                kind="electric", ring=0.12),
+        _preset("nylon_guitar", "plucked", "a classical guitar with nylon strings: soft, warm, intimate; picked patterns, slow chords with `strum`", 3, ("E2", "B5"),
+                kind="nylon_guitar", ring=1.5),
+        _preset("steel_guitar", "plucked", "an acoustic guitar with steel strings: clear and silvery (folk, country, the open road)", 3, ("E2", "D6"), kind="steel_guitar",
+                ring=1.5),
+        _preset("clean_guitar", "plucked", "a clean electric guitar: smooth and even; `damp: 0.6` for muted funk notes", 3, ("E2", "E6"), kind="clean_guitar", ring=0.8),
+        _preset("harp", "plucked", "a concert harp: glassy and flowing; arpeggios and glissandos ring into each other (lower `ring` where chords change fast)", 4, ("C1", "G7"),
+                kind="harp"),
+        _preset("harpsichord", "plucked", "a harpsichord: bright, wiry and old-fashioned; loud and soft notes have the same tone", 4, ("F1", "F6"), kind="harpsichord",
+                ring=0.12),
+        _preset("pizzicato_strings", "plucked", "the string orchestra plucked, over its whole range: short and light, comic or sly (`pizzicato` is an older, simpler synth "
+                "pluck)", 3, _STRINGS_RANGE, kind="pizzicato_strings", ring=1.0),
+        _preset("marimba", "mallets", "a marimba: warm wooden bars that bloom after the knock; bouncy off-beat chords, ostinatos", 3, ("C2", "C7"), kind="marimba"),
+        _preset("vibraphone", "mallets", "a vibraphone: mellow metal bars with the slow shimmer of its motor (jazz, dreams, night); each note rings on, so lower "
+                "`ring` to 0.2 where chords change fast", 4, ("F3", "F6"), kind="vibraphone", tremolo=0.35, ring=1.2),
+        _preset("xylophone", "mallets", "a xylophone: hard, dry, bright wooden bars (comic runs, skeletons, tiptoes)", 5, ("F4", "C8"), kind="xylophone"),
+        _preset("glockenspiel", "mallets", "a glockenspiel: small steel bars, a bright, clear ring on top of a tune (`bell` is a softer, simpler one)", 6, ("F5", "C8"),
+                kind="glockenspiel"),
+        _preset("celesta", "mallets", "a celesta: soft, magical little bells from a keyboard (fairy tales, snow, a lullaby)", 5, ("C4", "C8"), kind="celesta", ring=1.5),
+        _preset("kalimba", "mallets", "a kalimba (thumb piano): plucked metal tongues on a wooden box, intimate and playful", 4, ("C3", "C7"), kind="kalimba"),
+        _preset("steel_drums", "mallets", "steel drums (steel pan): bright, sunny, Caribbean", 4, ("C3", "C6"), kind="steel_drums"),
+    )
+}
+INSTRUMENTS.update(PRESETS)
+
+#: General MIDI programs, counted from 0, and the instrument that plays each, or comes nearest to it: for the error
+#: that names it (:func:`find_instrument`) and for MIDI files (:func:`midi_program`).
+GENERAL_MIDI: dict[int, str] = {
+    0: "grand_piano", 1: "grand_piano", 2: "electric_piano", 3: "grand_piano", 4: "electric_piano", 5: "electric_piano", 6: "harpsichord", 8: "celesta", 9: "glockenspiel", 10: "music_box", 11: "vibraphone", 12: "marimba", 13: "xylophone", 16: "organ", 17: "organ", 18: "organ", 19: "organ",
+    20: "reed_organ", 21: "accordion", 22: "accordion", 23: "accordion",
+    24: "nylon_guitar", 25: "steel_guitar", 26: "clean_guitar", 27: "clean_guitar", 28: "clean_guitar",
+    32: "upright_bass", 33: "electric_bass", 38: "synth_bass", 40: "solo_violin", 41: "solo_viola",
+    42: "solo_cello", 43: "contrabass", 44: "tremolo_strings", 45: "pizzicato_strings", 46: "harp", 47: "timpani", 48: "strings", 49: "slow_strings", 52: "choir",
+    56: "trumpet", 57: "trombone", 58: "tuba", 59: "muted_trumpet", 60: "horn", 61: "brass_section",
+    64: "alto_sax", 65: "alto_sax", 66: "alto_sax", 67: "alto_sax", 68: "oboe", 69: "oboe", 70: "bassoon", 71: "clarinet",
+    72: "piccolo", 73: "flute", 74: "recorder", 75: "pan_flute", 76: "pan_flute", 77: "pan_flute", 78: "whistle", 79: "ocarina",
+    89: "pad", 108: "kalimba", 114: "steel_drums", 115: "woodblock",
+}
+#: The programs for a MIDI file where :data:`GENERAL_MIDI` has several, or none: a drum kit's is its kit number.
+_OWN_PROGRAM = {"electric_piano": 4, "clean_guitar": 27, "alto_sax": 65, "piano": 0, "kit": 0, "jazz_kit": 32, "brush_kit": 40, "orchestral_kit": 48}
+
+
+def midi_program(name: str) -> int:
+    """The General MIDI program (a drum kit's: its number) for the instrument ``name`` in a MIDI file: its own, else that of
+    a preset of it, else that of the first of its family."""
+    if name in _OWN_PROGRAM:
+        return _OWN_PROGRAM[name]
+    group = INSTRUMENTS[name].group
+    alike = (lambda n: n == name, lambda n: INSTRUMENTS[n].preset_of == name, lambda n: INSTRUMENTS[n].group == group, lambda n: True)
+    return next(number for is_like in alike for number, n in GENERAL_MIDI.items() if is_like(n))
+
+
+#: Other names that people and scripts use, by the instrument to suggest for them (several: the likeliest first; a hit of
+#: the kit: that hit). Only for the error of :func:`find_instrument`: none of them is a name in a score. Plurals, misspellings
+#: and longer names (solo_flute, rock_guitar) find these by themselves (:func:`_nearest`).
+NICKNAMES: dict[str, tuple[str, ...]] = {
+    nickname: tuple(meant.split()) for meant, nicknames in {
+        "kit": "drum drums drum_kit drum_set percussion beat swing room_drums standard_kit",
+        "jazz_kit": "jazz_drums", "brush_kit": "soft_drums brush brushes", "orchestral_kit": "orchestral_drums", "shaker": "shake",
+        "kit hat": "hi_hat", "claves": "castanet", "frame_drum": "conga bongo djembe tabla bodhran", "timpani": "tympani timp kettle_drum pauke",
+        "bass_drum": "big_drum gran_cassa", "tam_tam": "gong", "toms": "tom tom_tom", "tick": "clock", "kick sub": "808", "kick": "kick_drum", "clap": "hand_clap", "music_box": "box spieldose",
+        "grand_piano": "grand acoustic_piano upright_piano pianoforte keyboard keys klavier flugel honky_tonk", "electric_piano": "rhodes wurlitzer e_piano dx7",
+        "harpsichord": "cembalo clavecin clavichord clavinet clav zither dulcimer", "organ": "church_organ pipe_organ hammond orgel orgue", "reed_organ": "harmonium melodica",
+        "accordion": "bandoneon concertina squeezebox harmonica fisarmonica bagpipe", "celesta": "celeste",
+        "upright_bass electric_bass": "bass", "upright_bass": "double_bass acoustic_bass string_bass jazz_bass", "electric_bass": "bass_guitar slap_bass fretless_bass finger_bass e_bass",
+        "sub": "sub_bass", "nylon_guitar steel_guitar clean_guitar": "guitar guitarra gitarre", "nylon_guitar": "classical_guitar spanish_guitar uke ukulele lute violao",
+        "steel_guitar": "acoustic_guitar folk_guitar western_guitar banjo mandolin", "clean_guitar": "electric_guitar e_guitar jazz_guitar lead_guitar",
+        "harp": "lyre koto harfe harpe arpa", "pizzicato_strings": "pizz pizzicati",
+        "vibraphone": "vibes vibe vibraharp", "glockenspiel": "glock triangle", "glockenspiel bell": "bells chime handbell church_bell tubular_bell sleigh_bell", "xylophone": "xylo",
+        "kalimba": "thumb_piano mbira", "steel_drums": "steel_pan handpan hang", "woodblock": "block wood",
+        "solo_violin violins": "violin violon geige", "solo_violin": "fiddle", "solo_viola violas": "viola bratsche", "solo_cello cellos": "cello violoncello celli",
+        "strings": "orchestra string_section string_orchestra string_ensemble string_quartet", "slow_strings pad": "synth_strings",
+        "trumpet": "cornet flugelhorn bugle", "horn": "french_horn waldhorn corno cor", "trombone": "posaune tromba bone", "tuba": "euphonium sousaphone",
+        "brass_section low_brass": "brass", "brass_section": "synth_brass",
+        "alto_sax": "sax saxes saxophone alto_saxophone tenor_sax tenor_saxophone soprano_sax baritone_sax bari_sax", "bassoon": "fagott fagotto contrabassoon low_reed", "clarinet": "bass_clarinet",
+        "clarinet reed_organ": "reed", "oboe": "english_horn cor_anglais hautbois", "pan_flute": "pan_pipe shakuhachi", "recorder": "blockflote", "piccolo recorder": "tin_whistle penny_whistle fife",
+        "choir": "voice vocal singer aah ooh hum humming soprano tenor baritone", "soft_lead": "lead theremin synth_lead", "pluck": "arp arpeggio",
+        "pad": "warm_pad warm synth_pad drone", "pad soft_lead": "synth synthesizer",
+    }.items() for nickname in nicknames.split()
+}
+
+
+@lru_cache(maxsize=1)
+def _known() -> dict[str, tuple[str, ...]]:
+    """What every name, nickname and hit of the kit means, by the word without its underscores."""
+    named = {name: (name,) for name in (*HIT_NAMES, *INSTRUMENTS)}
+    return {word.replace("_", ""): meant for word, meant in {**named, **NICKNAMES}.items()}
+
+
+def _nearest(word: str) -> tuple[str, ...]:
+    """The instruments, or the hit of the kit, that ``word`` may mean: itself or a plural of it, a name with a word that
+    begins so, a part of it (``solo_flute``), or the nearest spelling."""
+    known, joined = _known(), word.replace("_", "").rstrip("0123456789") or word
+
+    def meant(text: str) -> tuple[str, ...]:
+        return known.get(text) or known.get(text.removesuffix("s")) or ()
+
+    inside = tuple(n for n in INSTRUMENTS if len(word) > 2 and f"_{word.removesuffix('s')}" in f"_{n}")
+    parts = [found for part in word.split("_") if (found := meant(part))]
+    close = difflib.get_close_matches(joined, list(known), n=1, cutoff=0.74) or [w for w in known if sorted(w) == sorted(joined)]  # pda
+    return meant(joined) or inside or (parts[0] if parts else ()) or (known[close[0]] if close else ())
+
+
+def find_instrument(name: object) -> Instrument:
+    """The instrument called ``name``; a :class:`VidgenError` that gives the nearest names, or
+    the name for a General MIDI number."""
+    found = INSTRUMENTS.get(name) if isinstance(name, str) else None
+    if found is not None:
+        return found
+    names = f" (instruments: {', '.join(INSTRUMENTS)})"
+    if str(name).isdecimal() and int(str(name)) < 128:
+        known = GENERAL_MIDI.get(int(str(name)))
+        raise VidgenError(f"instruments have names, not General MIDI numbers: {name} is '{known}'" if known else
+                          f"instruments have names, not General MIDI numbers, and {name} has no instrument of its own here{names}")
+    word = "".join(c for c in unicodedata.normalize("NFKD", str(name).lower()) if not unicodedata.combining(c)).replace(" ", "_").replace("-", "_")
+    near = _nearest(word)
+    if near and near[0] not in INSTRUMENTS:
+        raise VidgenError(f"unknown instrument '{name}'; '{near[0]}' is a hit of the drum kit: instrument kit plays it by name{names}")
+    quoted = [f"'{n}'" for n in near]
+    hint = f"; did you mean {', '.join(quoted[:-1]) + ' or ' if quoted[1:] else ''}{quoted[-1]}?" if quoted else ""
+    raise VidgenError(f"unknown instrument '{name}'{hint}{names}")
+
+
 #: The airy layer of the pads (an octave up, wider).
 AIRY_HARMONICS, AIRY_WIDTH_CENTS = _AIRY, 30.0
 #: The catalogue's families in order.
-GROUPS = ("drums", "noises", "basses", "plucks and keys", "leads", "brass", "organ", "strings", "percussion", "choir", "pads")
+GROUPS = ("drums", "noises", "basses", "plucks and keys", "leads", "brass", "woodwinds", "organ", "strings", "percussion", "choir", "pads")

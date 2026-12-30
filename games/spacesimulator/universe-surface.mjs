@@ -109,7 +109,7 @@ export function surfaceField(plan,at) {
   function air(x,y,z) {
     const altitude=Math.max(y,0);
     const plume=Math.exp(-Math.hypot(x-VENT.x,z-VENT.z)/23-altitude/81);
-    const temperatureK=Math.max(150,273.15+temperature(x,z)+plume*126-altitude*.084);
+    const temperatureK=Math.max(150,273.15+temperature(x,z)+plume*(world==='mars'?160:126)-altitude*.084);
     const densityKgM3=((world==='mars'?.31:.51)+.8*growth+plume*.24)*Math.exp(-altitude/1880);
     const irrigated=reservoir && altitude<140 && Math.hypot(x-INLET.x,z-INLET.z)<100;
     const dry=(phase%3===2 && !irrigated) || altitude>1800;

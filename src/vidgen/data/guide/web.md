@@ -5,7 +5,8 @@ A `web` scene is a page you write. vidgen opens it in headless Chromium, takes a
 frame and shows it like any other scene: under the captions and overlays, with transitions,
 narration and lint. JavaScript in your project runs as written, as the Python in `extensions/`
 does. A whole example to copy from: `examples/web` (a CSS page revealed on beats, a canvas drawing,
-a three.js planet; 16:9 and 9:16). Every param and detail: `docs/CONFIG.md`, section `web`.
+a three.js planet; 16:9 and 9:16). To start a vertical film that one script draws, with two voices, a list
+of times and a sound script: `vidgen init my_film --example web-short`. Every param and detail: `docs/CONFIG.md`, section `web`.
 
 **When to use it.** A built-in scene type is still the first choice when one fits (`vidgen guide
 scenes`): it is laid out, revealed, timed and linted for you, and it is much faster to render.
@@ -78,6 +79,60 @@ export function frame(t, ctx) {
 }
 ```
 
+**All motion: `vidgen/motion`.** The one import for easing and moves, also in a music video. Do not
+write `clamp`, `ramp` or `pop` again in each script; import them (in a `page:`,
+from a `<script type="module">`). **The range comes first, the value last**: `ramp(from, to, t)`, not `ramp(t, from, to)`.
+
+```js
+// extensions/easing.js
+import {clamp, mix, ramp, smooth, smoother, pop, hump, hash, rng, curve} from "vidgen/motion";
+export function frame(t, ctx) {
+  const u = ramp(1, 1.5, t);                 // 0 until 1 s, a straight line to 1 at 1.5 s, then 1
+  const x = mix(100, 400, smooth(1, 2, t));  // from 100 to 400 with a soft start and stop (smoother: softer still)
+  const size = pop(ramp(1, 1.3, t));         // appears: 0, a little too large (1.1), then 1
+  const glow = hump(2, 3, t);                // 0 at 2 s, 1 at 2.5 s, 0 again at 3 s
+  const height = curve([[0, 0], [2, 5], [3, 5], [6, 1]])(t);   // through every [t, value], never beyond them
+  const tilt = hash(7) - 0.5;                // a number in [0, 1) that is always the same for 7
+}
+```
+
+`clamp(x, a = 0, b = 1)` limits; `rng(seed)` makes a function that gives the next number in [0, 1):
+use it in `load`, and `hash` in `frame`. (The animation library Motion is another module, `"motion"`.)
+
+**Poses over time: `track`, `ring`, `kick`.** `track(keys)` makes a function of time from
+`[time, value, ease]` keys: each value is reached at its time, with its own ease (`line`, `smooth`, the
+default, `smoother`, `in`, `out`, `pop`, `cut`). A value is a number, a list or an object; text switches at
+its time. Make a constant track once, outside `frame`. `ring(from, to, t, hz)` is a shake that
+dies away, starting at 0; `kick` starts at 1.
+
+**One list of times for the page and a script.** Keep the film's moments in a JSON file beside the script
+and import it; a page's `<script type="module">` can too. An edit of the file draws the scene again.
+
+```json
+{"open": 0.2, "bell": 0.5}
+```
+
+```js
+// extensions/bell.js, beside extensions/cues.json (above)
+import cues from "./cues.json" with {type: "json"};
+import {track, ring, kick} from "vidgen/motion";
+const pose = track([[0, {y: 20, lids: [0, 0]}], [cues.open, {y: 30, lids: [1, 1]}, "pop"], [cues.bell, {y: 26, lids: [1, 0]}, "in"]]);
+export function frame(t, ctx) {
+  const g = ctx.canvas.getContext("2d"), u = ctx.width / 100, {y, lids} = pose(t);
+  const swing = 6 * ring(cues.bell, cues.bell + 1.5, t, 3);        // the bell swings for 1.5 s
+  const flash = Math.max(0, kick(cues.bell, cues.bell + 0.3, t));  // bright at the stroke
+  g.clearRect(0, 0, ctx.width, ctx.height);
+  g.fillStyle = ctx.theme.colors.primary;
+  g.globalAlpha = 1;                         // the canvas keeps it from the frame drawn before
+  lids.forEach((lid, i) => g.fillRect((44 + 8 * i) * u, y * u, 4 * u, (0.5 + 3 * lid) * u));
+  g.globalAlpha = 0.5 + 0.5 * flash;
+  g.fillRect((48 + swing) * u, 40 * u, 4 * u, 4 * u);
+}
+```
+
+The script that makes the sound (`vidgen guide audio`) reads the same file:
+`json.loads((project / "extensions" / "cues.json").read_text(encoding="utf-8"))`.
+
 **Time belongs to vidgen.** Write ordinary web code: CSS animations and transitions, the Web
 Animations API (`element.animate`), SVG `<animate>`, `requestAnimationFrame` loops, `setTimeout`
 and `setInterval`, `Date.now()`, `performance.now()` and a `<video>` all follow the video's time,
@@ -86,7 +141,7 @@ seeded from the scene id, so every render gives the same frames. A loop that add
 `requestAnimationFrame` works; a picture computed from `t` alone is simpler to get right. Not
 controlled (avoid them, or drive them from `frame`): `<audio>` (the scene has no sound of its
 own), animated GIF / WebP, web workers, iframes, `XMLHttpRequest` and dynamic `import()` (not
-waited for: load data with `await fetch("data.json")` in `load`; a relative path is relative to
+waited for: import a JSON file as above, or `await fetch("data.json")` in `load`; a relative path is relative to
 the page, or to the script of a `script:`), and `ResizeObserver` /
 `IntersectionObserver` callbacks. Ordinary timer, `requestAnimationFrame`, CSS and Web Animations
 code was measured frame-exact. anime.js, Motion, D3, Chart.js and lottie-web ship with vidgen and
@@ -101,12 +156,15 @@ own code with it. `vidgen render` tells you instead (below, "Render cost").
 |---|---|
 | `width`, `height` | the page's size in CSS pixels (the whole frame, or the body region with `region: body`): the frame's own pixels, or with `design_width` the design window's ("Porting a page built in fixed pixels" below) |
 | `aspect`, `orientation` | the video's shape: `"16:9"`, `"9:16"`, `"1:1"`…; `landscape`, `portrait`, `square` |
-| `fps`, `frames`, `duration` | frame rate, frames drawn, their length in seconds (the beats, the 0.5 s fade-out) |
+| `fps`, `frames`, `duration` | frame rate, frames drawn, their length in seconds (the beats, the 0.5 s fade-out unless `fade: false`, and 2 spare frames the video normally does not show) |
+| `end` | the second the scene ends (`duration` without the spare frames): time a last move or a loop to it. A transition that holds the scene longer shows the spare frames, then the last of them standing still |
 | `canvas` | the bare page's canvas (`script:`), else `null` |
 | `theme` | `colors` (name → hex: `text`, `dim`, `primary`, `secondary`, `tertiary`, `accent`, `highlight`, `surface`…), `background`, `palette` (list), `fonts` (`heading`, `body`, `mono`… → family), `font_files` (the files in the project's `fonts/` folder: `[{family, weight, style, url}]`), `sizes` (`title`, `heading`, `body`, `caption`, `small` → CSS px for this frame) |
 | `data` | the scene's `data:` (`{}` without one) |
 | `beats` | `[{id, index, start, end, text, words: [{text, start, end}]}]`, seconds from the scene's start (`[]` without narration) |
+| `word(beat, words, {nth, edge})` | when a word is said, in seconds from the scene's start ("Revealing on the narration" below) |
 | `scene`, `frame`, `region` | the scene id, the video frame's `{width, height}`, `bleed` or `body` |
+| `voice` | with `voice_data: true` only: how loud each line is ("A mouth that talks" below) |
 | `music` | with `music_data:` only: the video's music ("Pictures that follow the music" below) |
 | `orbits` | with `orbit_data:` only: planets, moons and spacecraft on their orbits ("Orbits on a page" below) |
 | `flight` | with `flight_data:` only: planes and space planes through the air ("Flight paths" below) |
@@ -128,16 +186,91 @@ your beats ids) and `data-beat-index` (from 0), changed exactly when the beat st
 a word's time reveals a thing on the word that names it:
 
 ```js
-// in frame(t, ctx): the time "shower" is said in the second beat (else that beat's start)
-const beat = ctx.beats[1];
-const word = beat ? beat.words.find((w) => w.text.toLowerCase().startsWith("shower")) : undefined;
-const at = word ? word.start : beat ? beat.start : 0;
-const shown = Math.min(1, Math.max(0, (t - at) / 0.6));   // 0 → 1 over 0.6 s from that word
+// in frame(t, ctx): from the moment beat "peak" says "shower"
+const at = ctx.word("peak", "shower");
+const shown = ramp(at, at + 0.6, t);   // 0 → 1 over 0.6 s from that word (vidgen/motion)
 ```
+
+`ctx.word("peak", "meteor shower", {nth: 2, edge: "end"})` is when beat `peak` has said both words for the
+second time (default: `nth: 1`, `edge: "start"`). It finds whole words, without case, accents or
+punctuation, as an action's `at: "@shower"` does; a word the beat does not say, or a beat the scene
+does not have, stops the render with a message. In a translated video the beat says other words: use
+`ctx.beats` there, or give the words in `data:`.
 
 Words are timed like the captions (the voice's own timings once `vidgen tts` ran; before that,
 estimated from the word count, so the reveal moves a little when the voice arrives). A
 `vidgen-beat` event (`detail: {beat, index, previous, t}`) is also dispatched on each new beat.
+
+**A mouth that talks.** With `voice_data: true` the page knows how loud the voices are.
+`ctx.voice.level(t)` is 0 to 1 for the loudest line sounding at `t`; `ctx.voice.level(t, "ana")` is that of one
+voice of `voices:` (`default` is the base `voice:`) or of one beat id. Each line counts against its own loud
+moments, so a whisper opens the mouth too:
+
+```js
+// params: {script: extensions/talk.js, voice_data: true}
+export function frame(t, ctx) {
+  const g = ctx.canvas.getContext("2d"), u = ctx.width / 100;
+  const open = ctx.voice.level(t, "ana");                  // 0: shut, 1: wide open
+  g.clearRect(0, 0, ctx.width, ctx.height);
+  g.fillStyle = ctx.theme.colors.primary;
+  g.beginPath();
+  g.ellipse(50 * u, 28 * u, (8 - 2 * open) * u, (0.5 + 5 * open) * u, 0, 0, 2 * Math.PI);
+  g.fill();
+}
+```
+
+`ctx.voice.talking(t)` lists the ids of the beats sounding, for a nod or a turned head. Use the level of `t` as
+it is: a value the page smooths from frame to frame breaks `split: true`. Before `vidgen tts` the mouth opens on
+the estimated words, so previews move.
+
+**A figure drawn your own way.** Keep its poses in one `track` (an object of numbers and points) and let
+`joint(root, target, upper, lower, side)` bend each arm and leg: from the shoulder and the place for the hand
+it gives `mid`, the elbow, and `end`, the hand. Both parts keep their length; a target too far away gives a straight
+limb, and `end` stops short of it. Let a move end at 95 % of the full length or less: when the hand moves on
+past full length, the elbow snaps straight, two to four times faster than the hand.
+
+```js
+// extensions/figure.js
+import {track, joint, hump} from "vidgen/motion";
+const pose = track([[0, {shoulder: [40, 24], hand: [44, 50]}], [0.4, {shoulder: [40, 22], hand: [62, 14]}], [0.8, {shoulder: [40, 24], hand: [58, 34]}]]);
+const blinks = [0.3, 0.7];
+export function frame(t, ctx) {
+  const g = ctx.canvas.getContext("2d"), u = ctx.width / 100, {shoulder, hand} = pose(t);
+  const {mid, end} = joint(shoulder, hand, 15, 14, 1);     // the elbow to the right, seen from the shoulder to the hand
+  const shut = Math.max(...blinks.map((b) => hump(b, b + 0.15, t)));   // 0: eye open, 1: shut
+  g.setTransform(u, 0, 0, u, 0, 0);                        // 100 units across the page
+  g.clearRect(0, 0, 100, 100);
+  g.strokeStyle = g.fillStyle = "#888";
+  g.lineWidth = 3;
+  g.lineCap = g.lineJoin = "round";
+  g.beginPath();
+  for (const point of [shoulder, mid, end]) g.lineTo(...point);
+  g.stroke();
+  g.fillRect(shoulder[0], shoulder[1] - 12, 2, 0.3 + 2 * (1 - shut));
+}
+```
+
+On a page `side` is 1 or -1 (-1: the elbow to the left of that line); a change of `side` jumps unless the limb is straight. In three.js give points as `[x, y, z]`
+(`v.toArray()`) and `side` as the direction the elbow or knee points towards, such as `[0, 0, 1]` for a knee
+that bends forward, to +z. Choose a direction the limb itself never points along: the elbow flips over as the
+limb swings through it. The mouth is `ctx.voice.level(t)`, as above.
+
+**One page for several scenes.** A page that draws the whole film (each scene shows its part) needs the
+film's time: give every scene that uses it `film_data: true` (`params: {script: extensions/film.js, film_data: true}`).
+
+```js
+// sketch: one script, named by several scenes
+export function frame(t, ctx) {
+  const T = ctx.film.scene_start + t;                      // seconds of the film
+  const scene = ctx.film.scenes.find((s) => s.id === "calf");
+  const beat = scene.beats.find((b) => b.id === "afraid"); // beat.speech = [start, end], beat.words, also of another scene
+  draw(T, T >= beat.speech[0]);
+}
+```
+
+`ctx.film` has `duration`, `fps` and `scenes`, as `vidgen timings --json` prints them, so the page needs no
+file of times. The price: changing any line of the film draws all these scenes again, so leave
+`film_data` out where `ctx.beats` and `ctx.word()` (this scene's own times) are enough.
 
 **Values from the YAML.** `params: {data: {moons: 3, label: "Moons", color: tertiary}}` is
 `ctx.data` (text, numbers, true / false, lists and mappings). A theme colour name in it is not
@@ -186,7 +319,7 @@ export function frame(t, ctx) {
   (the others), `events(...)`, `last(track, T?)`, `sounding(track, T?)`, `pulse(track, decay?, T?)`,
   `section(T?)`. An event has `time`, `duration`, `end`, `pitch` (MIDI; `pitches` for a chord),
   `instrument`, `dynamic` (dB of its mark, 0 unmarked), `gain` (1.5 an accent, 0.5 soft),
-  `strength` (both together), `stroke` (`pizzicato`...), `slur`. A slurred note is a note of its
+  `strength` (both together), `hits` (a drum kit's hits by name: `e.hits.includes("kick")`), `stroke` (`pizzicato`...), `slur`. A slurred note is a note of its
   own with `slur: true`. `tracks: [kick, melody]` sends only those (a smaller page).
 - **Music that is not a score** (a music file, a bed made in code, composed music): the
   measurements only; `ctx.music.score` is `null`. A scene where no music plays reads silence and
@@ -902,6 +1035,97 @@ shipped with vidgen …`. To use one anyway, copy that file from three.js 0.186.
 `three`, `examples/jsm/…`) into the project and import it by a relative path
 (`import {X} from "./lib/X.js"`); its `import … from "three"` keeps working.
 
+**Soft shapes joined into one skin: `vidgen/sculpt`.** For an animal, a figure, a fruit or a lump of clay, do not
+push spheres into each other (every seam shows): describe the shape and let `sculpt` make one mesh of it.
+
+```js
+// extensions/sculpted.js
+import * as THREE from "three";
+import {ball, rod, join, cut, mirror, sculpt} from "vidgen/sculpt";
+let renderer, scene, camera, body;
+export function load(ctx) {
+  renderer = new THREE.WebGLRenderer({canvas: ctx.canvas, antialias: true, alpha: true});
+  renderer.setSize(ctx.width, ctx.height, false);
+  scene = new THREE.Scene();
+  camera = new THREE.PerspectiveCamera(30, ctx.width / ctx.height, 0.1, 50);
+  camera.position.set(0, 1, 5);
+  camera.lookAt(0, 0.8, 0);
+  const trunk = join(0.15, ball([0, 0.6, 0], [0.5, 0.6, 0.4]), ball([0, 1.35, 0], 0.32));
+  const limbs = mirror(join(0.1, rod([0.35, 0.9, 0], [0.8, 0.6, 0.2], 0.12, 0.08), ball([0.3, 0.05, 0.1], [0.16, 0.12, 0.24])));
+  const shape = cut(0.05, join(0.12, trunk, limbs), ball([0, 1.28, 0.36], [0.12, 0.05, 0.1]));   // a mouth, cut out
+  const geometry = sculpt(shape, {box: [[-1, -0.2, -0.6], [1, 1.8, 0.6]], cell: 0.03});           // once, in load
+  const material = new THREE.MeshStandardMaterial({color: "#999", roughness: 0.8});
+  material.onBeforeCompile = (s) => {                      // your material, darker where the shape folds
+    s.vertexShader = s.vertexShader.replace("void main() {", "attribute float shade; varying float vShade;\nvoid main() { vShade = shade;");
+    s.fragmentShader = s.fragmentShader.replace("void main() {", "varying float vShade;\nvoid main() {")
+      .replace("#include <color_fragment>", "#include <color_fragment>\ndiffuseColor.rgb *= vShade;");
+  };
+  body = new THREE.Mesh(geometry, material);
+  const sun = new THREE.DirectionalLight(0xffffff, 2);
+  sun.position.set(2, 3, 4);
+  scene.add(body, sun, new THREE.HemisphereLight(0xffffff, 0x666666, 1.5));
+}
+export function frame(t) {
+  body.rotation.y = 0.5 * Math.sin(t);
+  renderer.render(scene, camera);
+}
+```
+
+- **Shapes**: `ball(center, radii)` (one radius or three), `rod(from, to, r0, r1)` (round ends), `block(center, half, round)`
+  (half its sizes, the radius of its edges), `ring(center, radius, thick)` (lies flat; `vidgen/motion`
+  has a `ring` too: with both, `import {ring as hoop}`). Each is a function `(x, y, z)` → distance to
+  the surface, negative inside.
+- **Combining**: `join(soft, ...shapes)`, `cut(soft, shape, away)`, `both(soft, a, b)` (the overlap), `mirror(shape)` (the half at
+  x > 0 on both sides: draw an arm at x > 0), `place(shape, {at, turn})` (turned about the origin, then moved; `turn` in radians).
+  `soft` is how wide they melt into each other; 0 is a sharp edge, which looks ragged at the size of a cell: prefer twice `cell`.
+- **`sculpt(shape, {box, cell})`**: the shape must stay inside `box`; `cell` at most half the thinnest part, or that part gets
+  gaps. Options: `color: (x, y, z, normal) => [r, g, b]` (linear, for `vertexColors: true`), `attributes: {hair: (x, y, z) => number}`,
+  `folds`: how far `shade` looks for something in the way (default an eighth of the longest side of the box; 0: `shade` is 1 everywhere).
+  The geometry has `position`, `normal`, `shade` (1 open, 0 hidden) and `rest`, a copy of `position` that a texture can use after you bend the mesh.
+- **Your own bumps**: `(x, y, z) => body(x, y, z) + 0.02 * Math.sin(40 * x)` is a shape too. `sculpt` leaves out the blocks of the box that are
+  far from the surface; if a loose piece of a very uneven function is missing, add `skip: false` (about three times slower).
+- **Time**: ten parts at 7,000 vertices take 0.1 s, at 40,000 0.4 s, at 80,000 1 s; half the `cell` is four times the vertices. Build it in
+  `load`, never in `frame`; move, turn and scale the mesh there. An arm that swings is a mesh of its own; one that bends is a `Tube`.
+
+**A roll that bends in every frame: `Tube`.** For arms, legs, tails, sleeves and hoses: `bend(points)` lays one mesh
+along a smooth curve through the points, in 0.04 ms (0.1 ms with 64 rings and 32 sides). An arm with the elbow from `joint`:
+
+```js
+// extensions/arm.js
+import * as THREE from "three";
+import {track, joint} from "vidgen/motion";
+import {Tube, roundEnds} from "vidgen/sculpt";
+const shoulder = [0, 0, 0], hand = track([[0, [0.85, 0.1, 0]], [0.5, [0.4, 0.55, 0.2]], [1, [0.2, 0.2, 0.1]]]);
+const between = (a, b, u) => a.map((v, i) => v + (b[i] - v) * u);
+const round = roundEnds(1);                                // the shape of the ends; the arm narrows towards the hand
+let renderer, scene, camera, arm;
+export function load(ctx) {
+  renderer = new THREE.WebGLRenderer({canvas: ctx.canvas, antialias: true, alpha: true});
+  renderer.setSize(ctx.width, ctx.height, false);
+  scene = new THREE.Scene();
+  camera = new THREE.PerspectiveCamera(30, ctx.width / ctx.height, 0.1, 50);
+  camera.position.set(0.4, 0.2, 3);
+  arm = new Tube({thick: (u) => round(u) * (0.12 - 0.04 * u)});            // once, in load
+  const sun = new THREE.DirectionalLight(0xffffff, 2);
+  sun.position.set(2, 3, 4);
+  scene.add(new THREE.Mesh(arm.geometry, new THREE.MeshStandardMaterial({color: "#999"})), sun, new THREE.HemisphereLight(0xffffff, 0x666666, 1.5));
+}
+export function frame(t) {
+  const {mid, end} = joint(shoulder, hand(t), 0.5, 0.45, [0, -1, 0]);      // the elbow points down
+  arm.bend([shoulder, between(mid, shoulder, 0.25), between(mid, end, 0.25), end]);
+  renderer.render(scene, camera);
+}
+```
+
+- **A round elbow**: give a point on each side of `mid` instead of `mid` itself, which makes an edge when the arm folds. For
+  straight bones and a shorter bend use six points: also one halfway along each bone, and the near ones at 0.2. Where the
+  curve is tighter than the roll is thick, its inner side folds into itself: move the near points away from `mid`.
+- **`thick(u)`** is the radius at 0 to 1 of the length. `roundEnds(radius, share)` closes both ends over `share` of the length
+  (0.12; a half ball when that is `radius` long); an end that is not 0 stays open. `bend(points, {fat: 1.2})` thickens the whole roll.
+- **`up`**: `bend(points, {up: [0, 0, 1]})` is where angle 0 of `color(u, angle)`, `attributes` and `uv` lies at the first point.
+  Only a pattern shows it; choose a direction in which the roll never sets out, or the pattern spins round it.
+- **The material of a `sculpt` body** that reads `shade` draws a tube black: give it `attributes: {shade: () => 1}`.
+
 **Finishing three.js scenes: `vidgen/three-finish`.** A look like a film's — depth of field, motion
 blur, bloom on the highlights, a tone curve, a colour grade, vignette, grain, smoothed edges —
 comes ready-made with vidgen, as a module you import by name. It draws your scene into linear
@@ -1017,8 +1241,8 @@ mapSize})` and `focusDistance(camera, object)`.
 you import by name. `vidgen/music-time` reads the music: the score's tracks as arrays
 (`trackArrays(ctx.music, ...)`), a drum's light (`hitEnvelope`), a note's glint or level
 (`noteEnvelope`, `noteLevel`), the melody's gliding pitch (`melody`), how strongly a track sounds
-(`signalLevel`), bar lengths (`barClock`, `count`), seeded numbers (`rng`, `hash`), easing and
-camera keyframes (`smoothstep`, `smootherstep`, `keyframes`, `glide`). `vidgen/three-kit` draws
+(`signalLevel`), bar lengths (`barClock`, `count`) and camera paths (`orbit`, `flyThrough`). Easing,
+moves through keys (`track`) and seeded numbers come from `vidgen/motion`. `vidgen/three-kit` draws
 light on black: glowing strokes (`Glow`), glass crystals, a tesseract, a nebula sky lit from
 inside (`SkyDome`), portals onto another sky, star fields you fly through, flares, shock rings from
 hits, the melody as a ribbon, the spectrum as rays, tunnels, a corridor, great rings, swarms, dust,
@@ -1037,15 +1261,17 @@ scenes:
 ```js
 // extensions/kit.js: a tesseract in a nebula; the kick lights it, every note of the melody leaves a glint
 import * as THREE from "three";
-import {trackArrays, hitEnvelope, smootherstep} from "vidgen/music-time";
+import {trackArrays, hitEnvelope} from "vidgen/music-time";
+import {track} from "vidgen/motion";
 import {setStage, color, SkyDome, Glow, makeTesseract, updateTesseract, tesseractAngles,
         makeStarField, updateStarField, updateGlints, aimCamera} from "vidgen/three-kit";
 import {Finish} from "vidgen/three-finish";
 const ICE = color(0x9fdcff), GOLD = color(0xffd166);
+const distance = track([[0, 20], [10, 14, "smoother"]]);   // the camera comes closer for 10 s
 let M, song, camera, sky, tes, stars, glints, finish;
 function update(t) {                       // everything from song time T: no state, so cuts do not show
   const T = M.time(t), kick = hitEnvelope(song.hits.kick, T, 0.12);
-  aimCamera(Math.sin(T * 0.1) * 3, 1, 20 - 6 * smootherstep(t / 10), 0, 0, 0, 0.05 * Math.sin(T * 0.2), 50);
+  aimCamera(Math.sin(T * 0.1) * 3, 1, distance(t), 0, 0, 0, 0.05 * Math.sin(T * 0.2), 50);
   sky.turn(T); sky.follow(camera);
   sky.colors(color(0x010308), color(0x06203a), color(0x2a7fa0), 0.4 + 0.3 * M.level(T));
   updateStarField(stars, T, 4 * T);
@@ -1080,7 +1306,7 @@ export function frame(t) {
   dynamics and hairpins). `ctx.music.pulse` and `last` stay available too.
 - Every name and its options: `docs/CONFIG.md`, "Building blocks for music videos". A whole
   film built on them: `examples/parallel-space`; smaller uses: `examples/escapement` (envelopes,
-  keyframes, dust) and `examples/signal-fire` (`signalLevel`).
+  dust) and `examples/signal-fire` (`signalLevel`).
 
 **Opening titles and end cards: `vidgen/title-cards`.** A film watched from the start (a music
 video, a short film) can open as a cinema film does: the picture comes up from black and a small
@@ -1125,11 +1351,10 @@ section over 16 s split on a phrase line where the material changes, one under 5
 one before), drops, breaths and silent bars, a colour per scene (cool at the start, warm at the
 peak) and the tracks each scene follows (low drums pulse the light, accents send rings, melodies
 leave glints, pads set the glow). `--out my_video` writes and validates a draft: `video.yaml`
-with the score as `music:`, a `web_cut` scene per cut (the `web` scene without its fade-out, in
-`extensions/web_cut.py`) whose `duration` is whole frames between two bar lines, `music_data`
-with its tracks, `data:` with its plan, and a starter page per scene (`extensions/<id>.js`, one
+with the score as `music:`, a `web` scene per cut (`fade: false`: a hard cut, no fade-out) whose
+`duration` is whole frames between two bar lines, `music_data` with its tracks, `data:` with its plan, and a starter page per scene (`extensions/<id>.js`, one
 look per role, on the kit above: `reactions(ctx.music, ctx.data.react)`, `colourScript`, `orbit`,
-`flyThrough`). Look at a still of each scene, then make the pages your own; keep each scene on
+`flyThrough`). A hard cut needs no scene type of your own: `fade: false` is enough. Look at a still of each scene, then make the pages your own; keep each scene on
 bar lines when you join or split them. `--json` gives the plan as data. The plan reads notes,
 not sound or words: check its roles against what you hear described (`vidgen music check`).
 Over MCP: `music_plan` (`score`, `out`).
@@ -1244,33 +1469,23 @@ relatively (`<script src="lib/x.js">`, `import {x} from "./lib/x.js"`); a font g
 table above need nothing.
 
 **Using another font.** A page that links Google Fonts draws its text in a fallback font, with one
-warning per family: `scene 'x': the page asks Google Fonts for "Space Grotesk", but the internet is
-off during a render, so that text is drawn in a fallback font. Put the font's .ttf, .otf or .woff
-file in the project's fonts/ folder and remove the link to Google Fonts (…)`. The font has to be a
-file in the project before the render:
+warning per family: ``scene 'x': the page asks Google Fonts for "Space Grotesk", but the internet is
+off during a render, so that text is drawn in a fallback font. Run `vidgen font fetch "Space
+Grotesk"`, which puts the font in the project's fonts/ folder, and remove the link to Google Fonts
+(…).`` The font has to be a file in the project before the render:
 
-1. **Get the font's files and its licence**, once, with a browser or a download tool. Two ways,
-   both tried with Space Grotesk (SIL Open Font License) on 2026-11-12:
-   - the font's own release: `SpaceGrotesk-2.0.0.zip` from the releases of
-     `github.com/floriankarsten/space-grotesk` holds `ttf/static/SpaceGrotesk-Regular.ttf`,
-     `-Bold.ttf`…, a variable `ttf/SpaceGrotesk[wght].ttf` and `OFL.txt`. (Google Fonts gives a
-     zip from its page in a browser; its address `fonts.google.com/download?family=…` answered a
-     download tool with a web page, not the zip.)
-   - the npm package `@fontsource/<name>`: the file
-     `registry.npmjs.org/@fontsource/space-grotesk/-/space-grotesk-5.3.0.tgz` (check it against the
-     `dist.integrity` the registry gives for that version) holds
-     `package/files/space-grotesk-latin-400-normal.woff`, `…-700-normal.woff`… and
-     `package/LICENSE`. Take the `.woff` files, not the `.woff2` ones.
-2. **Copy them into the project's `fonts/` folder** (sub-folders are fine): the regular and the
-   bold file, the italic one if you use it, and the licence file beside them. A variable font is
-   one file for every weight.
-3. **Name the family**, as the font names itself (`Space Grotesk`): for the whole video
+1. **Fetch it**, once, in the project folder: `vidgen font fetch "Space Grotesk"` downloads the
+   regular and the bold file and the licence from Google Fonts into `fonts/` and prints the family's
+   name. `--weight 900` (repeatable) asks for other weights, `--italic` for the italic files too; a
+   variable font is one file for every weight. A font that Google Fonts does not have: copy its
+   `.ttf`, `.otf` or `.woff` files and its licence into `fonts/` yourself (sub-folders are fine).
+2. **Name the family**, as the font names itself (`Space Grotesk`): for the whole video
    `theme: {font: "Space Grotesk"}` or one role `theme: {fonts: {heading: "Space Grotesk"}}`
    (titles, captions and every built-in scene; in a page `var(--vidgen-font-body)` /
    `-heading`); or only in a page, `font-family: "Space Grotesk", sans-serif`. vidgen has already
    declared an `@font-face` per file, with the family, weight and style it read from the file:
    write none yourself.
-4. **Remove the link** to Google Fonts (`<link href="https://fonts.googleapis.com/…">` or an
+3. **Remove the link** to Google Fonts (`<link href="https://fonts.googleapis.com/…">` or an
    `@import` of it).
 
 Formats: `.ttf` and `.otf`; `.woff` too (for its own text vidgen writes a `.ttf` copy in
@@ -1279,6 +1494,28 @@ only by a page whose own `@font-face` names it (`src: url("../fonts/x.woff2")`).
 `fonts/` renders every scene again. Checked on Linux by looking at frames (a `title` scene, the
 captions, a page's CSS and theme variable, the designed thumbnail; static `.ttf`, `.woff` and a
 variable `.ttf`); not tried on Windows or macOS.
+
+**A font or weight the page does not get.** While vidgen draws a page it compares the fonts the
+page asks for (canvas text, and visible elements about once a second) with those the page has,
+and warns once per family or weight:
+
+- `the page asks for Inter 900, but the heaviest Inter there is 700: ask for 700, or, if Google
+  Fonts has a heavier one, vidgen font fetch "Inter" --weight 900`. vidgen ships regular and bold only;
+  without the file, 800 and 900 look like 700. Many display fonts have one weight (`Titan One`: 400), and
+  a heavier one is then only smeared: ask for 400. A `<b>` in bold text counts as bold, not as the 900
+  CSS makes of it. A family only the page declares (`@font-face`, `new FontFace`) has the weight written
+  there, 400 without one: write the weight of the file.
+- `the page asks for "Rubik", which is not in the project's fonts/ …`: fetch it, also when it is
+  installed on your computer: another computer draws another font. Fonts of an operating system
+  (`Arial Black`, `Georgia`) are not on Google Fonts: ask for another.
+- `the page asks for "Lato Black", but this project has it as "Lato" 900`: write
+  `font: 900 48px Lato`. A theme may name it either way (`theme: {font: "Lato Black"}`), and a page
+  can then use that name too.
+
+vidgen loads every declared font before it calls `load(ctx)`, so `document.fonts.load(…)` is not
+needed. A canvas filled at the top level of a script, before `load`, is too early: draw its text in
+`load` or `frame`. Iframes and workers are not looked at, and a clip that is reused gives the
+warnings of when it was drawn.
 
 **Looking at single frames: `vidgen still`.** To see what the page shows at one moment, do not
 render the scene: `vidgen still . --scene gears --at 2.5` writes that frame as a PNG
@@ -1291,6 +1528,7 @@ vidgen still . --scene gears --at 2.5                         # one frame, final
 vidgen still . --scene gears --at 0,4,8,12 --sheet look.png   # four frames in one browser + a contact sheet
 vidgen still . --scene gears --count 12 --size preview --sheet look.png --out /tmp/gears
 vidgen still . --scene gears --frame 75 --size 640x360 --out one.png
+vidgen still . --scene gears --at 0.4 --data cover=true       # with a value laid over the scene's data:
 ```
 
 - `--at` counts **seconds from the scene's start** (the `t` your `frame(t, ctx)` gets), not the
@@ -1355,7 +1593,8 @@ the text (here the video's background, since the canvas is transparent).
 | `scene 'x': the page imports the three.js add-on '…', which is not shipped with vidgen …` | an add-on vidgen does not ship (list above): copy the file into the project |
 | `scene 'x': the page imports 'gsap', which is not shipped with vidgen. GSAP's licence …` | `import … from "gsap"`: copy GSAP into the project and load it from there (table above) |
 | `warning: scene 'x': refused https://… (a web scene cannot reach the internet; …)` | a CDN script or API: copy the file into the project |
-| `warning: scene 'x': the page asks Google Fonts for "…", but the internet is off during a render …` | a `<link>` to Google Fonts: put the font's file in `fonts/` and remove the link ("Using another font" above) |
+| `warning: scene 'x': the page asks Google Fonts for "…", but the internet is off during a render …` | a `<link>` to Google Fonts: run `vidgen font fetch "…"` and remove the link ("Using another font" above) |
+| `warning: scene 'x': the page asks for Inter 900, but the heaviest Inter there is 700 …`, or `… asks for "…", which is not in the project's fonts/ …` | ask for a weight or family there is, or run the `vidgen font fetch` command it names ("A font or weight the page does not get" above) |
 | `fonts/x.ttf: not a font file …` | a damaged or mislabelled file in `fonts/`: replace or remove it |
 | `scene 'x': frame(t=0.500) in extensions/x.js did not return within 10 s: a loop that never ends or a promise that never settles …` | an endless loop, or waiting for something that never comes (a timer in `load`: time stands still there). The first frame may take 30 s (shaders are compiled then) |
 | `scene 'x': extensions/x.html did not become ready within 30 s …` | the page's load event never came (a module that never finishes) |
@@ -1387,7 +1626,7 @@ move (240 px on the shorter side at the video's shape: 240x426 at 9:16, 240x240 
 `draft: {width: 480, height: 270, fps: 12}` in the config for a larger one), `--preview` and
 `vidgen lint` when the timing is right, the final render once. To look at one moment, `vidgen still` (above)
 draws single frames without rendering the scene. Keep `web` scenes short (a few
-beats each).
+beats each), or give a long one `split: true` (below).
 
 - **Progress and where the time goes.** While a scene's frames are drawn, `vidgen render` prints
   a line about every 10 s, and a summary after the last frame:
@@ -1405,6 +1644,24 @@ beats each).
 - **No shader warm-up needed.** three.js compiles its shaders in the first frame it draws; that
   frame may take 30 s (the others 10 s). Rendering a frame in `load` and reading a pixel back
   only moves that time into `load`.
+- **One long scene, several browsers.** `params: {script: extensions/film.js, split: true}` with
+  `--jobs auto` (or `--jobs N`) lets several browsers draw the scene at once: a three.js page took
+  half the time with 4 browsers on 4 cores. Only for a page that draws each frame from `t` and `ctx` alone: no
+  value added up from frame to frame, no `Math.random()` inside `frame`. vidgen stops with an
+  error when the picture jumps where two browsers' frames meet. A scene under 80 frames keeps one browser.
+  So a film drawn by one page is one scene, with every line at its second; do not cut it into scenes
+  to render faster:
+
+  ```yaml
+  - id: film
+    type: web
+    duration: 32.8                 # the film's length, whatever the last line's
+    params: {script: extensions/film.js, split: true, fade: false}
+    beats:
+      - {text: "There is no ball.", start: 0.04}
+      - {text: "There is! Look at my nose.", start: 1.38}
+      - {text: "Nobody we know.", start: 31.32}
+  ```
 - **Two scenes at once.** `--jobs 2` drew a two-scene WebGL test about 10 % faster than one job
   on 2 cores (one scene's software GL already uses about 1.4 cores); `--jobs auto` decides by
   memory.
@@ -1431,6 +1688,6 @@ scene is rendered (a scene rendered again later draws its frames again). See CON
   never replaces a preview. An unchanged scene is not drawn again: the frames are kept with every
   file the page loaded, and editing any of them (or its `data:`, the theme or the narration) draws
   that scene again.
-  This also holds for a scene of your own type that subclasses `Web` (for example a `web_cut`
-  without the fade-out).
+  This also holds for a scene of your own type that subclasses `Web` (for example one
+  with a longer fade-out).
 

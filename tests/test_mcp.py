@@ -604,7 +604,9 @@ def test_server_music_tools(tmp_path: Path) -> None:
         assert (tmp_path / "themes" / "tide.yaml").read_text(encoding="utf-8").startswith("# Tidewater: a score-file template")
 
         doc = doc_of(await client.call_tool("music_patches", {}))
-        assert doc["action"] == "patches" and any(i["name"] == "supersaw" for i in doc["instruments"])
+        assert doc["action"] == "patches" and any(i["name"] == "supersaw" and "settings" not in i for i in doc["instruments"])
+        doc = doc_of(await client.call_tool("music_patches", {"name": "duck"}))
+        assert not doc["instruments"] and [e["name"] for e in doc["effects"]] == ["duck"]
 
         doc = doc_of(await client.call_tool("music_render", {"score": "assets/music/tiny.yaml"}))
         assert Path(doc["wav"]) == (tmp_path / "build" / "mcp" / "music" / "tiny.mp3").resolve() and Path(doc["wav"]).is_file()

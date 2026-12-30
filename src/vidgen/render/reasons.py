@@ -32,6 +32,7 @@ _SECTIONS = {
     "transcripts": "transcript files changed",
     "generated": "generated takes changed",
     "web": "the music data of its page changed",
+    "film_times": "the film's times on its page changed",
     "config": "config changed",
     "readable": _LINT,
     "caption_contrast": _LINT,
@@ -43,6 +44,7 @@ _SECTIONS = {
     "from_scenes": "the scenes it takes values from changed",
     "carry_from": _CONTINUES,
     "match_previous": _CONTINUES,
+    "line_gains": "how loud its lines play for their emotion changed",
     "staging": "where its voices sound from changed",
     "effect_rooms": "the room its sound effects play in changed",
     "name_tags": "the voices its name tags show changed",
@@ -56,7 +58,7 @@ _SECTIONS = {
 }
 _NAMED = {"params", "beats", "audio", "scene", "files", "transcripts", "config", "from_scenes"}
 #: Sections a scene has only with a param or setting that is told by name when it comes or goes.
-_WITH_SETTING = {"carry_from", "incoming", "match_previous"}
+_WITH_SETTING = {"carry_from", "film_times", "incoming", "match_previous"}
 
 
 def _changed(before: Mapping[str, Any], now: Mapping[str, Any]) -> list[str]:

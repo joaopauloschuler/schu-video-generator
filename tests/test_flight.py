@@ -16,6 +16,7 @@ from typing import Any
 
 import numpy as np
 import pytest
+from conftest import run_in_node
 
 from vidgen import extensions, flight as F
 from vidgen.errors import VidgenError
@@ -411,15 +412,14 @@ def test_the_cache_and_its_key(make_project: Any, monkeypatch: pytest.MonkeyPatc
 def test_only_scenes_with_flights_get_the_flight_helper_in_their_clip_key(make_project: Any) -> None:
     from vidgen.web.clip import clip_inputs
     from vidgen.web.entry import entry_of
-    from vidgen.web.music import payload_digest
-    from vidgen.web.orbits import helper_digest
+    from vidgen.web.helper_files import helper_digest, json_digest
 
     project = _project(make_project, SETTINGS)
     entry = entry_of({"script": "x.js"})
     flights = fd.make_flight_data(fd.FlightData.model_validate(SETTINGS), 10, 22, 20)
     payload = wf.with_flights(None, flights)
     inputs = clip_inputs(project.root, entry, scene_id="fly", size=(160, 90), fps=10, frames=20, orbits=payload)
-    assert inputs["orbits"] == {"data": payload_digest(payload), "helper": helper_digest(), "flight_helper": wf.helper_digest()}
+    assert inputs["orbits"] == {"data": json_digest(payload), "helper": helper_digest("orbits"), "flight_helper": helper_digest("flights")}
     plain = clip_inputs(project.root, entry, scene_id="fly", size=(160, 90), fps=10, frames=20, orbits={"bodies": []})
     assert "flight_helper" not in plain["orbits"]
 
@@ -467,10 +467,9 @@ def test_validation_with_did_you_mean(make_project: Any) -> None:
 
 
 def test_the_numpy_heights_are_the_javascript_recipes(tmp_path: Path) -> None:
-    from test_web_space_land import _run_in_node
-
-    out = _run_in_node(tmp_path, """
-const B = await import('vidgen/space-bodies');
+    out = run_in_node(tmp_path, """
+import * as L from 'vidgen/space-land';
+import * as B from 'vidgen/space-bodies';
 const rnd = (i) => { const x = Math.sin(i * 12.9898) * 43758.5453; return x - Math.floor(x); };
 for (const [name, p] of Object.entries(L.PRESETS)) {
   const world = B.resolveOptions(p.world), changes = {};
@@ -523,14 +522,10 @@ export function frame(t, ctx) {
 
 @pytest.mark.slow
 @pytest.mark.render
-def test_the_page_receives_the_numbers_python_computed(tmp_path: Path) -> None:
-    pytest.importorskip("playwright.sync_api")
-    from vidgen.browser import chromium
+def test_the_page_receives_the_numbers_python_computed(needs_chromium: None, tmp_path: Path) -> None:
     from vidgen.web.entry import WebEntry
     from vidgen.web.page import WebPage
 
-    if chromium.missing_dependency() is not None:
-        pytest.skip("Chromium for Playwright is not available")
     (tmp_path / "x.js").write_text(PAGE, encoding="utf-8")
     data = fd.make_flight_data(fd.FlightData.model_validate(SETTINGS), 10, 22, 20)
     frames = [0, 7, 21]
@@ -552,14 +547,10 @@ def test_the_page_receives_the_numbers_python_computed(tmp_path: Path) -> None:
 
 @pytest.mark.slow
 @pytest.mark.render
-def test_the_pages_heights_are_the_numpy_ports_for_every_preset() -> None:
-    pytest.importorskip("playwright.sync_api")
-    from vidgen.browser import chromium
+def test_the_pages_heights_are_the_numpy_ports_for_every_preset(needs_chromium: None) -> None:
     from vidgen.web.land import page_heights
     from vidgen.web.space_names import constant_keys
 
-    if chromium.missing_dependency() is not None:
-        pytest.skip("Chromium for Playwright is not available")
     rng = np.random.default_rng(385)
     worst = 0.0
     for preset in constant_keys("vidgen/space-land", "PRESETS"):

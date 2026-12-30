@@ -9,15 +9,13 @@ twice is the same, and the picture is the same baked, from the cache and without
 
 from __future__ import annotations
 
-import json
 import math
 import re
-import shutil
-import subprocess
 from pathlib import Path
 
 import numpy as np
 import pytest
+from conftest import run_in_node
 
 from vidgen.web import baked as B
 from vidgen.web import parts as P
@@ -56,33 +54,14 @@ def test_the_parts_are_registered_under_their_own_kind() -> None:
     assert "Math.random" not in (P.PARTS_DIR / "space-sea.js").read_text(encoding="utf-8")
 
 
-def _run_in_node(tmp_path: Path, body: str) -> list:
-    """Import the module in Node as ``S`` (``three`` and vidgen's modules from the package) and print ``out`` as JSON."""
-    node = shutil.which("node")
-    if node is None:
-        pytest.skip("Node.js is not installed")
-    three = tmp_path / "node_modules" / "three"
-    three.mkdir(parents=True)
-    for name in ("three.module.js", "three.core.js"):
-        (three / name).symlink_to(DATA / "three" / name)
-    (three / "package.json").write_text(json.dumps({"name": "three", "type": "module", "exports": {".": "./three.module.js"}}), encoding="utf-8")
-    ours = tmp_path / "node_modules" / "vidgen"
-    ours.mkdir()
-    names = ("music-time", "baked", "space-bodies", "space-air", "space-clouds", "space-sea")
-    for name in names:
-        (ours / f"{name}.js").symlink_to(MODULES / f"{name}.js")
-    (ours / "package.json").write_text(json.dumps({"name": "vidgen", "type": "module", "exports": {f"./{n}": f"./{n}.js" for n in names}}), encoding="utf-8")
-    (tmp_path / "t.mjs").write_text(
-        "import * as S from 'vidgen/space-sea';\nconst out = [];\n"
-        "const err = (f) => { try { f(); return null; } catch (e) { return e.message; } };\n"
-        f"{body}\nconsole.log(JSON.stringify(out));\n", encoding="utf-8")
-    done = subprocess.run([node, "--preserve-symlinks", "t.mjs"], cwd=tmp_path, capture_output=True, text=True, timeout=120, check=False)
-    assert done.returncode == 0, done.stderr[-2000:]
-    return json.loads(done.stdout)
+#: The start of every script here.
+SETUP = """\
+import * as S from 'vidgen/space-sea';
+"""
 
 
 def test_the_horizon_the_mirror_and_the_wind(tmp_path: Path) -> None:
-    out = _run_in_node(tmp_path, """
+    out = run_in_node(tmp_path, SETUP + """
 out.push([50, 2000, 20000, 100000].map((h) => [S.horizonDip(6.371e6, h), S.horizonDistance(6.371e6, h)]));
 out.push([S.horizonDip(3.39e6, 2000), S.horizonDistance(3.39e6, 2000), S.horizonDip(6.371e6, 0), S.horizonDistance(6.371e6, -5)]);
 out.push([1, 0.8, 0.5, 0.2, 0.05, 0].map((c) => S.fresnel(c)));
@@ -117,7 +96,7 @@ out.push([S.seaState("breeze", {wind: 10}).height, S.seaState({wind: 10}).height
 
 
 def test_the_waves_come_from_the_seed_and_the_lookup_is_their_sum(tmp_path: Path) -> None:
-    out = _run_in_node(tmp_path, """
+    out = run_in_node(tmp_path, SETUP + """
 const a = S.waveList("breeze", {seed: 3}), b = S.waveList("breeze", {seed: 3}), c = S.waveList("breeze", {seed: 4});
 out.push([JSON.stringify(a) === JSON.stringify(b), JSON.stringify(a) === JSON.stringify(c), a.waves.length, a.lifted, a.gusts.length, a.bends.length, Object.isFrozen(a.waves[0])]);
 out.push(a.waves.map((w) => [w.length, w.amplitude, w.omega * w.omega / w.k, Math.hypot(w.kx, w.kz) / w.k, w.sharp, w.ruffled, w.swell ? 1 : 0]));
@@ -168,7 +147,7 @@ out.push(Object.keys(S.STATES).map((n) => { const l = S.waveList(n, {seed: 3});
 @pytest.mark.slow
 def test_the_short_waves_do_not_weave_and_the_gusts_do_not_repeat(tmp_path: Path) -> None:
     """Step 396: the short waves' phases are warped by endless noise and the gusts are endless noise (no lattice of sines)."""
-    out = _run_in_node(tmp_path, """
+    out = run_in_node(tmp_path, SETUP + """
 const corr = (a, b) => { const n = a.length, ma = a.reduce((s, x) => s + x, 0) / n, mb = b.reduce((s, x) => s + x, 0) / n;
   let ab = 0, aa = 0, bb = 0; for (let i = 0; i < n; i++) { const da = a[i] - ma, db = b[i] - mb; ab += da * db; aa += da * da; bb += db * db; } return ab / Math.sqrt(aa * bb); };
 // the largest correlation after it first fell under zero, along a direction, over lags (a lattice comes back to itself)
@@ -263,14 +242,10 @@ SHOTS = [
 
 @pytest.mark.slow
 @pytest.mark.render
-def test_the_sea_draws_in_chromium(tmp_path: Path) -> None:
-    pytest.importorskip("playwright.sync_api")
-    from vidgen.browser import chromium
+def test_the_sea_draws_in_chromium(needs_chromium: None, tmp_path: Path) -> None:
     from vidgen.web.entry import WebEntry
     from vidgen.web.page import WebPage
 
-    if chromium.missing_dependency() is not None:
-        pytest.skip("Chromium for Playwright is not available")
     (tmp_path / "sea.js").write_text(PAGE, encoding="utf-8")
     store = B.BakedStore(tmp_path / "baked", 10**9)
 

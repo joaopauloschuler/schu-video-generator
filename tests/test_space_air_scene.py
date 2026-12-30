@@ -23,7 +23,7 @@ from pydantic import ValidationError
 from vidgen import extensions, registry
 from vidgen.cli import main, validate_all
 from vidgen.project import Project
-from conftest import minimal_config
+from conftest import minimal_config, run_in_node
 
 ROOT = Path(__file__).resolve().parents[1]
 MODULES = ROOT / "src" / "vidgen" / "data" / "web" / "modules"
@@ -416,29 +416,17 @@ def test_a_descent_with_a_skim_runs_in_node(space: Any, tmp_path: Path) -> None:
 
 
 def test_the_helper_module_in_node(tmp_path: Path) -> None:
-    node = shutil.which("node")
-    if node is None:
-        pytest.skip("Node.js is not installed")
-    ours = tmp_path / "node_modules" / "vidgen"
-    ours.mkdir(parents=True)
-    names = ("music-time", "space-camera", "space-scene-air")
-    for name in names:
-        (ours / f"{name}.js").symlink_to(MODULES / f"{name}.js")
-    (ours / "package.json").write_text(json.dumps({"name": "vidgen", "type": "module", "exports": {f"./{n}": f"./{n}.js" for n in names}}), encoding="utf-8")
-    (tmp_path / "t.mjs").write_text("""
+    [got] = run_in_node(tmp_path, """
 import * as A from 'vidgen/space-scene-air';
-const out = {};
-out.ramp = [A.ramp(0, {over: [1, 3]}), A.ramp(2, {over: [1, 3]}), A.ramp(5, {over: [1, 3], from: 2, to: 4})];
-out.flash = [A.flashes(-1, [{at: 0}]), A.flashes(0, [{at: 0, amount: 3}]), A.flashes(10, [{at: 0}])];
+const got = {};
+got.ramp = [A.ramp(0, {over: [1, 3]}), A.ramp(2, {over: [1, 3]}), A.ramp(5, {over: [1, 3], from: 2, to: 4})];
+got.flash = [A.flashes(-1, [{at: 0}]), A.flashes(0, [{at: 0, amount: 3}]), A.flashes(10, [{at: 0}])];
 const music = {t0: 4, events: (n) => n === 'kick' ? [{time: 5, gain: 1}, {time: 6.5, gain: 0.5}] : []};
-out.hits = A.hitTimes(music, 'kick');
-let n = 0; const f = A.once(() => ++n); f(); f(); out.once = n;
-try { A.ramp(0, {over: [3, 1]}); } catch (e) { out.bad = e.message; }
-console.log(JSON.stringify(out));
-""", encoding="utf-8")
-    done = subprocess.run([node, "--preserve-symlinks", "t.mjs"], cwd=tmp_path, capture_output=True, text=True, timeout=60, check=False)
-    assert done.returncode == 0, done.stderr[-2000:]
-    got = json.loads(done.stdout)
+got.hits = A.hitTimes(music, 'kick');
+let n = 0; const f = A.once(() => ++n); f(); f(); got.once = n;
+try { A.ramp(0, {over: [3, 1]}); } catch (e) { got.bad = e.message; }
+out.push(got);
+""")
     assert got["ramp"] == [0, 0.5, 4] and got["flash"] == [0, 3, 0] and got["hits"] == [1, 2.5] and got["once"] == 1 and "end after start" in got["bad"]
 
 

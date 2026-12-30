@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import json
 import math
+import re
 import shutil
 from pathlib import Path
 from typing import Any
@@ -15,10 +16,13 @@ import pytest
 import yaml
 
 from vidgen import cli, loudness, music
+from vidgen.composer import INSTRUMENTS as COMPOSED
 from vidgen.errors import VidgenError
 from vidgen.sfx import RATE, decode_audio, is_own_render, read_wav, wav_bytes, write_wav
 from vidgen.studio import INSTRUMENTS, load_music_score, parse_music_score, render_music_score, score_outline
 from vidgen.studio.patterns import ACCENT_GAIN, SOFT_GAIN, accent_steps, parse_accent, parse_steps
+from vidgen.studio.instruments import NICKNAMES, find_instrument
+from vidgen.studio.kit import HIT_NAMES
 from vidgen.studio.theory import close_voicing, degree_interval, led_voicing, note_name, note_number, parse_chord, parse_key
 
 DEMO = Path(__file__).parent / "data" / "studio" / "tidewater.yaml"
@@ -60,6 +64,7 @@ def test_notes_and_keys() -> None:
     assert parse_key("E minor").scale == (4, 6, 7, 9, 11, 0, 2)
     with pytest.raises(VidgenError, match="did you mean 'A minor'"):
         parse_key("A minr")
+    assert parse_key("E", "minor").name == "E minor" and parse_key("D dorian").minor and not parse_key("D").minor
     assert parse_key("D minor").flats and parse_key("F major").flats and not parse_key("E minor").flats
 
 
@@ -72,6 +77,7 @@ def test_roman_numerals_and_chord_names() -> None:
     assert chords["V7"].pitch_classes == (4, 8, 11, 2)  # E7: the raised leading tone
     assert chords["ii°"].intervals == (0, 3, 6) and chords["Vsus4"].intervals == (0, 5, 7)
     assert chords["VI/3"].bass == 9  # F/A
+    assert (chords["iv7"].degree, chords["iv7"].quality) == (3, "m7") and parse_chord("Fmaj7", a_minor).degree is None
     names = {s: parse_chord(s, a_minor) for s in ("Dm(add9)", "G7sus4", "C/E", "Bdim", "Bm7b5", "C6/9", "Fmaj7", "Gmaj9", "Cmaj7(#11)", "A5")}
     assert names["Dm(add9)"].intervals == (0, 2, 3, 7)
     assert names["G7sus4"].intervals == (0, 5, 7, 10)
@@ -169,6 +175,24 @@ def test_every_problem_is_reported_with_a_suggestion() -> None:
     assert text.count("'Q7' is not a chord") == 1  # reported once, not per section
 
 
+def test_chords_with_beats_of_their_own() -> None:
+    from vidgen.studio_app.song import analyse_progression
+
+    data = _score(progression="i VI:2 VII/3:2 V", chord_bars=2)
+    score = parse_music_score(data)
+    beats = [round(c.length / score.beat, 6) for s in score.sections for c in s.chords]
+    written = [8, 2, 2, 8]
+    expected: list[float] = []
+    for section in score.sections:
+        left, k = 4 * section.bars, 0
+        while left:
+            expected.append(min(written[k % 4], left))
+            left, k = left - expected[-1], k + 1
+    assert beats == expected
+    facts = analyse_progression(["i", "VI:2"], score.key)   # the studio page: the beats stay when the chords are edited
+    assert facts is not None and facts["text"] == "i VI:2" and [c["numeral"] for c in facts["chords"]] == ["i", "VI"]
+
+
 @pytest.mark.parametrize(
     ("change", "message"),
     [
@@ -178,6 +202,8 @@ def test_every_problem_is_reported_with_a_suggestion() -> None:
         ({"sections": [{"name": "a", "bars": 4}, {"name": "a", "bars": 4}]}, "section 'a' is already used"),
         ({"progression": None}, "progression: missing: tracks pad, bass play notes"),
         ({"chord_bars": 0.3}, "not a whole number of beats"),
+        ({"progression": "i V7:0"}, "progression[1]: 'V7:0': write a chord's length as a whole number of beats"),
+        ({"progression": "i:1.5 V7"}, "progression[0]: 'i:1.5': write a chord's length as a whole number of beats"),
         ({"tracks": {}}, "at least one track"),
         ({"tracks": {"k": {"instrument": "kick"}}}, "no steps for section 'a'"),
         ({"tracks": {"k": {"instrument": "kick", "steps": "x", "settings": {"decy": 0.1}}}}, "did you mean 'decay'"),
@@ -267,13 +293,13 @@ def test_demo_renders_with_its_lift() -> None:
 def test_every_instrument_plays() -> None:
     tracks = {}
     for name, inst in INSTRUMENTS.items():
-        tracks[name] = {"instrument": name, "play": "chords"} if inst.kind == "pad" else {"instrument": name, "steps": "x.x." if inst.kind == "drum" else "1 3 5 *"}
+        steps = " ".join(inst.hits) if inst.hits else "x.x." if inst.kind == "drum" else "1 3 5 *"
+        tracks[name] = {"instrument": name, "play": "chords"} if inst.kind == "pad" else {"instrument": name, "steps": steps}
     score = parse_music_score({"key": "D minor", "tempo": 110, "bars": 1, "progression": "i", "tracks": tracks})
     audio = render_music_score(score)
     assert np.isfinite(audio).all() and np.abs(audio).max() > 0
 
 
-@pytest.mark.slow
 def test_studio_imports_no_video_code() -> None:
     import subprocess
     import sys
@@ -286,11 +312,9 @@ def test_studio_imports_no_video_code() -> None:
     )
     loaded = subprocess.run([sys.executable, "-c", code], check=True, capture_output=True, text=True).stdout.split()
     assert "manim" not in loaded and "vidgen.studio.check" in loaded and "vidgen.studio.templates" in loaded
-    # an allow-list (Step 191): the building blocks it imports (music, sfx, loudness, errors) and
-    # what those import (music reads cue settings from config; config its language rules and, since
-    # Step 209, the DOI / ISBN / URL checks of vidgen.references, which imports only the standard library)
-    allowed = {"vidgen", "vidgen.music", "vidgen.sfx", "vidgen.loudness", "vidgen.errors", "vidgen.config", "vidgen.languages",
-               "vidgen.references", "vidgen.textnorm", "vidgen.voicesounds", "vidgen.word_anchors"}
+    # the sound building blocks, and the two readers of the user's files that a score file needs:
+    # fileio and yamlload import only the standard library, PyYAML and vidgen.errors
+    allowed = {"vidgen", "vidgen.music", "vidgen.sfx", "vidgen.loudness", "vidgen.errors", "vidgen.fileio", "vidgen.yamlload"}
     assert sorted(m for m in loaded if m.startswith("vidgen") and not m.startswith("vidgen.studio") and m not in allowed) == []
 
 
@@ -575,7 +599,19 @@ def test_patches_describe_every_instrument_and_effect(capsys: pytest.CaptureFixt
         assert f"  {name} (" in text or f"  {name}: " in text, name
     assert cli.main(["music", "patches", "--json"]) == 0
     doc = json.loads(capsys.readouterr().out)
-    assert doc["action"] == "patches" and [i["name"] for i in doc["instruments"]] == [n for g in ("drums", "noises", "basses", "plucks and keys", "leads", "brass", "organ", "strings", "percussion", "choir", "pads") for n, i in INSTRUMENTS.items() if i.group == g]
+    names = [i["name"] for i in doc["instruments"]]
+    assert doc["action"] == "patches" and sorted(names) == sorted(INSTRUMENTS)
+    assert list(dict.fromkeys(i["group"] for i in doc["instruments"])) == [
+        "drums", "noises", "basses", "plucks and keys", "leads", "brass", "woodwinds", "organ", "strings", "percussion", "choir", "pads"]
+    assert names.index("electric_piano") == names.index("grand_piano") + 1  # a preset follows its instrument
+    assert len(text) < 20000  # short enough to read whole; the settings are asked for by name
+    assert cli.main(["music", "patches", "electric_piano"]) == 0
+    text = capsys.readouterr().out
+    assert "takes the settings of grand_piano, by default kind electric, ring 0.12" in text and "      brightness " in text and "kalimba" not in text
+    assert cli.main(["music", "patches", "duck"]) == 0
+    assert capsys.readouterr().out.startswith("  duck: ")
+    assert cli.main(["music", "patches", "vibes"]) == 1
+    assert "did you mean 'vibraphone'" in capsys.readouterr().err
     assert set(INSTRUMENTS) >= {"kick", "clap", "hat", "gated_snare", "synth_bass", "analog_bass", "sub", "supersaw", "pad", "saw_pad", "glass", "pluck",
                                 "bell", "piano", "soft_lead", "pulsar", "static", "riser"}
     for i in doc["instruments"]:
@@ -610,3 +646,65 @@ def test_effects_demo_lifts_and_loops() -> None:
     x = render_music_score(score).astype(np.float64)
     levels = {s.name: loudness.integrated_loudness(x[score.section_start(s) : score.section_start(s) + s.bars * score.bar]) for s in score.sections}
     assert max(levels["intro"], levels["build"], levels["outro"]) + 2 < levels["lift"] and _seamless(x)
+
+
+def test_a_preset_is_its_instrument_with_other_defaults() -> None:
+    from vidgen.studio.instruments import GENERAL_MIDI, PRESETS
+
+    assert set(PRESETS) >= {"tuba", "trombone", "brass_section", "solo_cello", "contrabass", "upright_bass", "electric_bass", "strings", "tremolo_strings", "slow_strings"}
+    assert set(GENERAL_MIDI.values()) <= set(INSTRUMENTS)
+
+    def audio(name: str, settings: dict[str, Any]) -> np.ndarray:
+        return render_music_score(parse_music_score(
+            {"key": "C", "tempo": 120, "bars": 1, "progression": "I", "tracks": {"t": {"instrument": name, "steps": "G2 . C3 .", "settings": settings}}}))
+
+    assert np.array_equal(audio("tuba", {}), audio("low_brass", {"players": 1, "brightness": 0.2}))
+    assert np.array_equal(audio("tuba", {"brightness": 0.6}), audio("low_brass", {"players": 1, "brightness": 0.6}))
+
+
+@pytest.mark.parametrize("name", ["strings", "brass_section"])
+def test_a_section_for_every_pitch_is_as_loud_over_its_whole_range(name: str) -> None:
+    from vidgen.sfx import loudness
+    from vidgen.studio.render import PlacedNote, render_placed_notes
+
+    instrument = INSTRUMENTS[name]
+    low, high = (note_number(n) for n in instrument.range)
+    around = {"strings": (35, 36, 51, 52, 59, 60), "brass_section": (55, 57, 58, 60)}[name]   # where one section takes over from the next
+    levels = [loudness(render_placed_notes(instrument, [PlacedNote(0, RATE // 2, p)])[1]) for p in (low, *around, high)]
+    assert max(levels) - min(levels) < 2.5
+
+
+def test_a_line_from_the_trombones_to_the_trumpets_brightens_step_by_step() -> None:
+    from vidgen.studio.render import PlacedNote, render_placed_notes
+
+    def centre(pitch: int) -> float:
+        x = render_placed_notes(INSTRUMENTS["brass_section"], [PlacedNote(0, RATE // 2, pitch)])[1].mean(axis=1)
+        power = np.abs(np.fft.rfft(x)) ** 2
+        return float((power * np.fft.rfftfreq(len(x), 1 / RATE)).sum() / power.sum())
+
+    centres = [centre(p) for p in range(54, 63)]
+    assert centres[-1] > 1.6 * centres[0]   # another tone, but nowhere at once
+    assert max(b / a for a, b in zip(centres, centres[1:])) < 1.35
+
+
+def test_a_general_midi_number_is_answered_with_the_instruments_name() -> None:
+    with pytest.raises(VidgenError, match="tracks.t.instrument: instruments have names, not General MIDI numbers: 58 is 'tuba'"):
+        parse_music_score(_score(tracks={"t": {"instrument": 58, "steps": "C3"}}))
+
+
+def test_everyday_and_older_names_are_suggestions_that_lead_somewhere() -> None:
+    assert not set(NICKNAMES) & set(INSTRUMENTS)
+    assert {name for meant in NICKNAMES.values() for name in meant} <= {*INSTRUMENTS, *HIT_NAMES}
+    for name, meant in {"vibes": "'vibraphone'", "saxophone": "'alto_sax'", "cello": "'solo_cello' or 'cellos'", "French horn": "'horn'", "harps": "'harp'",
+                        "electric_guitar": "'clean_guitar'", "drums": "'kit'", "guitars": "'nylon_guitar', 'steel_guitar' or 'clean_guitar'",
+                        "saxophon": "'alto_sax'", "solo_flute": "'flute'", "violín": "'solo_violin' or 'violins'", "drumset": "'kit'", "piano2": "'piano'", "pda": "'pad'"}.items():
+        with pytest.raises(VidgenError, match=re.escape(f"unknown instrument '{name}'; did you mean {meant}?")):
+            find_instrument(name)
+    for name in ("shake", "shakers"):
+        with pytest.raises(VidgenError, match="'shaker' is a hit of the drum kit"):
+            find_instrument(name)
+    for name in ("melody", "test", "staccato"):
+        with pytest.raises(VidgenError, match=re.escape(f"unknown instrument '{name}' (instruments: ")):
+            find_instrument(name)
+    for name in COMPOSED:  # every instrument of `music: {compose: ...}` is one of the Synthesizer's, by the same or another name
+        assert name in INSTRUMENTS or name in NICKNAMES, name

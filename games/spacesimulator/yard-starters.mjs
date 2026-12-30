@@ -49,6 +49,18 @@ function explorer() {
   return ship;
 }
 
+function falcon() {
+  const ship = layout('Falcon • Swing-wing jet', [
+    'dock','cockpit','gear','kerosene','reactionWheel','radiator','turbine',
+  ]);
+  ship.pair('rcs',1,1,{ scale:.5 });
+  ship.pair('gear',1,2);
+  ship.pair('swingWing',2,2);
+  ship.pair('solar',1,3,{ scale:.5 });
+  ship.pair('fin',1,4,{ rotation:[0,0,90] });
+  return ship;
+}
+
 function cirrus() {
   const ship = layout('Cirrus • Antigravity skiff', ['dock','bridge','airlock','tank','chemical']);
   ship.pair('rcs', 1, 0);
@@ -56,6 +68,49 @@ function cirrus() {
   ship.pair('gear', 1, 2);
   ship.pair('radiator', 1, 3);
   ship.pair('contra', 2, 1, { scale: 1.25 });
+  return ship;
+}
+
+function sailplane(name, spine, panels, cockpit = 'sailCockpit') {
+  const ship = layout(name, [cockpit, ...spine]);
+  panels.forEach((type, i) => ship.pair(type, i + 1, 0));
+  return ship;
+}
+
+function albatross() {
+  return sailplane('Albatross • Long-wing sailplane', ['fieldKeel','sailBoom','sailT'],
+    ['longRoot','longPanel','longOuter','longTip']);
+}
+
+function dragonfly() {
+  const ship = sailplane('Dragonfly • Twin-boom sailplane', ['fieldKeel','sailCap'],
+    ['swiftRoot','swiftPanel','swiftTip']);
+  ship.pair('twinBoom', 1, 1);
+  ship.pair('twinFin', 1, 2);
+  ship.mount('twinBridge', 0, 0, 2);
+  return ship;
+}
+
+function condor() {
+  return sailplane('Condor • Gull-wing sailplane', ['sailKeel','sailBoom','sailV'],
+    ['gullRoot','gullPanel','gullOuter','gullTip']);
+}
+
+function blackSwan() {
+  return sailplane('Black Swan • Solar sailplane', ['swanKeel','swanBoom','swanTail'],
+    ['swanRoot','swanInner','swanMid','swanOuter','swanSweep','swanWrist','swanTip'], 'swanCanopy');
+}
+
+function ionSwan() {
+  const ship = blackSwan();
+  ship.name = 'Ion Swan • Xenon demonstrator';
+  const half = { scale:.5 };
+  Object.assign(ship.parts.find(p => p.type==='swanTail'), { type:'thermalReactor', ...half });
+  ship.mount('xenon',0,0,3,{ scale:1.25 });
+  ship.mount('ion',0,0,4);
+  for (const [type,x,z] of [['reactor',1,3],['thermalReactor',2,3],['contra',3,3],['cooler',1,4],['cooler',2,4]]) {
+    for (const side of [1,-1]) ship.mount(type,side*x,0,z,half);
+  }
   return ship;
 }
 
@@ -97,4 +152,4 @@ function flagship() {
   return ship;
 }
 
-export const STARTERS = Object.freeze({ tug, station, explorer, cirrus, carrier, flagship });
+export const STARTERS = Object.freeze({ tug, station, explorer, falcon, cirrus, albatross, dragonfly, condor, blackSwan, ionSwan, carrier, flagship });

@@ -1,4 +1,4 @@
-import { button, el, node } from './yard-ui.mjs';
+import { button, el, kW, node, reading } from './yard-ui.mjs';
 import { discovery, evolution } from './universe-journal.mjs';
 import { cloudFlight, grazerRange, LINEAGE, plumeBearing, OBSERVE_SECONDS, steerClouds, stepClouds } from './universe-cloud-flight.mjs';
 import { cloudView } from './universe-cloud-view.mjs';
@@ -80,7 +80,7 @@ function cloudHUD(app,visit) {
     const c=s.flight.readings.contra;
     drive.textContent=s.jets?'Cirrus  /  Methalox':'Cirrus  /  Contraentropic';
     field.textContent=s.jets?'Jets · '+Math.ceil(s.flight.fuelKg[s.tank])+' kg left':
-      'Silent · '+Math.round(c.outputKW)+' kW · '+Math.round(100*c.relief)+'% lift';
+      'Silent · '+kW(c.outputKW,0)+' · '+reading(100*c.relief)+'% lift';
     const band=s.air.heat>.44?'Updraft':s.air.temperatureK<267?'Cool hollow':'Cloud belt';
     air.textContent=band+' · '+Math.round(s.air.temperatureK)+' K · '+Math.round(Math.hypot(s.vx,s.vy,s.vz))+' m/s';
     for (const [key,value] of [[follow,s.follow],[jets,s.jets],[look,s.close]]) {

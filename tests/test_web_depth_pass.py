@@ -17,7 +17,6 @@ import numpy as np
 import pytest
 from conftest import minimal_config, write_clip
 
-from vidgen.browser import chromium
 from vidgen.errors import VidgenError
 from vidgen.project import Project
 from vidgen.render.ffmpeg import find_ffmpeg, probe
@@ -151,20 +150,13 @@ export function frame(t) { if (finish) finish.render(t); else renderer.render(sc
 """
 
 
-def _chromium_or_skip() -> None:
-    pytest.importorskip("playwright.sync_api")
-    if chromium.missing_dependency() is not None:
-        pytest.skip("Chromium for Playwright is not available")
-
-
 @pytest.mark.slow
 @pytest.mark.render
-def test_the_page_packs_the_exact_distances_and_keeps_vertex_shaders(tmp_path: Path) -> None:
+def test_the_page_packs_the_exact_distances_and_keeps_vertex_shaders(needs_chromium: None, tmp_path: Path) -> None:
     from vidgen.web.clip import make_web_clip
     from vidgen.web.entry import WebEntry
     from vidgen.web.page import WebPage
 
-    _chromium_or_skip()
     (tmp_path / "depth.js").write_text(PAGE, encoding="utf-8")
     with WebPage(tmp_path, WebEntry("script", "depth.js"), scene_id="d", size=(160, 90), fps=10, frames=2, draw_mode="depth") as page:
         z = unpack(page.frame(0))
@@ -200,11 +192,10 @@ export function frame(t, ctx) {
 
 @pytest.mark.slow
 @pytest.mark.render
-def test_a_page_with_its_own_picture_draws_its_depth_through_finish(tmp_path: Path) -> None:
+def test_a_page_with_its_own_picture_draws_its_depth_through_finish(needs_chromium: None, tmp_path: Path) -> None:
     from vidgen.web.entry import WebEntry
     from vidgen.web.page import WebPage
 
-    _chromium_or_skip()
     (tmp_path / "own.js").write_text(OWN_PICTURE_PAGE, encoding="utf-8")
     with WebPage(tmp_path, WebEntry("script", "own.js"), scene_id="o", size=(160, 90), fps=10, frames=2) as page:
         assert page.frame(0)[45, 80][:3].tolist() == [255, 0, 0]

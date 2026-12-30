@@ -1,5 +1,7 @@
 const paths = {
   pen:'M4 20l5-1L21 7l-4-4L5 15zM14 6l4 4',
+  orbit:'M18 12a6 6 0 1 1-12 0 6 6 0 1 1 12 0ZM6 12Q0 18 2 20C6 23 25 7 22 4Q21 2 15 6',
+  runway:'M3 21 8 3h8l5 18M12 4v2m0 4v3m0 4v4',
   up:'M4 16v4h16v-4M12 16V3m-6 6 6-6 6 6',
   down:'M4 16v4h16v-4M12 3v13m-6-6 6 6 6-6',
   close:'M5 5l14 14M5 19 19 5',
@@ -27,6 +29,42 @@ const paths = {
 
 export const el = id => document.getElementById(id);
 export const number = (n, digits = 0) => n.toLocaleString('en-US',{ maximumFractionDigits:digits });
+export const antigravityHint = 'Antigravity lift directly opposes local gravity and scales with it.';
+
+/** Preserve small nonzero instrument readings without adding decimals to normal values. */
+export function reading(n,digits=0) {
+  return n && Math.abs(n)<10**-digits ? String(Number(n.toPrecision(3))) : number(n,digits);
+}
+
+export function force(n) {
+  if (n>0 && n<1) return reading(n*1000,2)+' mN';
+  return n>=1000 ? number(n/1000,2)+' kN' : number(n,2)+' N';
+}
+
+export const kW = (n,digits=1) => reading(n,digits)+' kW';
+export const heatPower = kw => kw>=1000 ? reading(kw/1000,2)+' MW' : kW(kw,2);
+
+/** Ignore subtraction noise from earlier draws, but keep even tiny untouched gas flows. */
+export function exhaustReadingKW({contra,recovery}) {
+  const {engineGasKW,engineExhaustKW} = recovery;
+  const roundoff = 4 * Number.EPSILON * contra.externalDrawKW;
+  return engineExhaustKW<engineGasKW && engineExhaustKW<=roundoff ? 0 : engineExhaustKW;
+}
+
+export const torque = n => reading(n/1000,2)+' kN·m';
+export const momentum = n => reading(Math.abs(n)<1e-6 ? 0 : n/1000,2)+' kN·m·s';
+
+export function torqueLegend({ grossThrustN, torqueNm, turnAxis }) {
+  if (!turnAxis) return 'Torque 0 N·m · '+(grossThrustN ? 'Balanced' : 'No main thrust');
+  const components = turnAxis.map(Math.abs);
+  const axis = components.indexOf(Math.max(...components));
+  const positive = turnAxis[axis] > 0;
+  // In the cockpit +X is right, +Y is up and the nose points along −Z.
+  const action = positive ? ['Nose up','Yaw left','Bank left'] : ['Nose down','Yaw right','Bank right'];
+  const magnitude = Math.hypot(...torqueNm);
+  const amount = magnitude >= 1000 ? torque(magnitude) : force(magnitude)+'·m';
+  return 'Torque '+amount+' · '+action[axis]+' ('+(positive ? '+' : '−')+'XYZ'[axis]+')';
+}
 
 export function node(tag, text = '', className = '') {
   const item = document.createElement(tag);

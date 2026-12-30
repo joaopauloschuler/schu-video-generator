@@ -17,7 +17,7 @@ def clip_plan(scene: Any, spare_frames: int) -> tuple[list[BeatSpan], int]:
 
     fps = int(config.frame_rate)
     spans: list[BeatSpan] = []
-    frames = 0
+    frames = round(scene.beats_lead * fps)
     if scene.beats:
         for beat in scene.beats:
             window = scene.beat_window(beat)
@@ -43,7 +43,7 @@ def planned_still_frames(scene: Any) -> list[int]:
     per_beat = int(capture.per_beat) if capture is not None else 1
     out: set[int] = set()
     if scene.beats:
-        start = 0
+        start = round(scene.beats_lead * fps)
         for beat in scene.beats:
             count = round(scene.beat_window(beat).window * fps)
             out.update(index for _, index in plan_targets(start, count, per_beat, include_end=False))

@@ -1,11 +1,15 @@
 import { missionFlight } from './missions.mjs';
 import { COURSES, startCourse } from './yard-course.mjs';
-import { courseView } from './yard-course-view.mjs';
+import { starter } from './yard-blueprint.mjs';
+import { startSoaring } from './yard-soaring.mjs';
+import { soaringPanel } from './yard-soaring-panel.mjs';
+import { courseView, soaringView } from './yard-course-view.mjs';
 import { coursePanel } from './yard-course-panel.mjs';
 import { button, el, node } from './yard-ui.mjs';
 
 function flyCourse(deck,bp,id,options,open) {
-  const course = startCourse(bp,id,options);
+  const soaring = id==='silent-flight';
+  const course = soaring ? startSoaring(bp,options) : startCourse(bp,id,options);
   const {flight,mission} = course;
   let scenery, panel, next = 0, ended = false;
   function refresh(s) {
@@ -19,13 +23,14 @@ function flyCourse(deck,bp,id,options,open) {
     next = flight.elapsed+.08;
   }
   return deck.start(flight,{
-    title:mission.name, label:'Trial', context:'Course', view:'formation', paused:true,
+    title:soaring ? 'Silent Flight · '+bp.name : mission.name, label:'Trial',
+    context:soaring ? 'Lesson' : 'Course', view:soaring ? 'chase' : 'formation', paused:!soaring,
     start(s) {
-      s.scenery = scenery = courseView(s.view,course);
-      panel = coursePanel(s,course,() => { deck.exit(); open(); });
+      s.scenery = scenery = (soaring ? soaringView : courseView)(s.view,course);
+      panel = (soaring ? soaringPanel : coursePanel)(s,course,() => { deck.exit(); open(); });
     },
     step(s,input) { panel.step(input); },
-    action(s) { course.sample(); refresh(s); },
+    action(s) { course.sample?.(); refresh(s); },
     frame(s) {
       scenery.update();
       if (flight.elapsed>=next || flight.result && !ended || s.paused!==s.wasPaused) refresh(s);
@@ -33,6 +38,7 @@ function flyCourse(deck,bp,id,options,open) {
     },
     exit(s) {
       scenery?.dispose();
+      panel?.dispose?.();
       s.panel.classList.remove('course-panel');
     },
     retry() { deck.exit(); flyCourse(deck,bp,id,options,open); },
@@ -71,6 +77,15 @@ export function installTrials(yard,deck) {
   action.id = 'yardMissions';
   action.setAttribute('aria-haspopup','dialog');
   el('fleet').after(action);
+  addGroup('Silent Flight · Runway 36','Rise, hover, then glide through two rings and land between the amber lines. Auto-fly can show you how.',
+    [null,'albatross','dragonfly','condor'].map(key => {
+      const loaner = key && starter(key);
+      const [name,shape] = loaner ? loaner.name.split(' • ') : ['Your draft','Requires a sailplane with field lift'];
+      return {
+        id:key ? 'silent-flight-'+key : 'silent-flight',name,objective:shape,detail:key ? 'Borrow' : '',
+        launch:(yard,deck,open) => flyCourse(deck,loaner ?? yard.bp,'silent-flight',yard.options,open),
+      };
+    }));
   addGroup('Kestrel · Earth orbit','Fit an outward docking port and RCS clusters. Try the orbital tug for a guided start.',
     COURSES.map(mission => ({
       id:mission.id, name:mission.name, objective:mission.objective,

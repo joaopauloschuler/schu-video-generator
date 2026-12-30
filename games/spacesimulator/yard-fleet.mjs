@@ -177,9 +177,9 @@ export function createFleet(storage = () => globalThis.localStorage) {
     }
     const { host, port, socket } = match;
     const target = host.flight;
-    const before = { position:f.position, quaternion:f.quaternion };
+    const before = { position:f.position, quaternion:f.quaternion, sweep:f.sweep };
     const others = [host, ...children(host.id).filter(c => c.mount.kind === 'dock')].map(({ id,flight:body }) =>
-      ({ id, body, prior:{ position:body.position, quaternion:body.quaternion } }));
+      ({ id, body, prior:{ position:body.position, quaternion:body.quaternion, sweep:body.sweep } }));
     const command = controls.autoDock && !f.eva ? guidance(f,target,port,socket).controls : controls;
     stepFlight(f,command);
     stepFlight(target);
@@ -254,7 +254,9 @@ export function createFleet(storage = () => globalThis.localStorage) {
       const host = get(id);
       free(host);
       const existing = typeof source === 'string';
-      const guest = existing ? get(source) : build(source,{ name, mode:host.flight.mode, location:host.location });
+      const guest = existing ? get(source) : build(source,{
+        name, mode:host.flight.mode, environment:host.flight.environment, location:host.location,
+      });
       if (existing) {
         check(guest.mount?.hostId === id && guest.mount.kind === 'dock', 'Dock with the carrier before stowing.');
         check(!children(guest.id).length, 'Unload this vessel before stowing.');

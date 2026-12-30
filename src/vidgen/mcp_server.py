@@ -41,6 +41,7 @@ from vidgen.mcp_tools import (
     RootPolicy,
     cli_args,
     cost_refusal,
+    flow_yaml,
     page_of,
     prepare_picture,
 )
@@ -361,7 +362,7 @@ def build_server(root: Path) -> Any:
     async def init(
         ctx: Context,
         dir: Annotated[str, Field(description="folder to create (must not exist or be empty), relative to the root")],
-        example: Annotated[str, Field(description="template name")] = "minimal",
+        example: Annotated[str, Field(description="template: minimal, or web-short (a vertical film drawn by one web page)")] = "minimal",
     ) -> Any:
         return answer(await call(ctx, args_of(["init"], [str(where(dir, "dir"))], {"example": example})))
 
@@ -609,6 +610,7 @@ def build_server(root: Path) -> Any:
         exact: Annotated[bool, Field(description="step the page through every frame before each still, as the render does: "
                                                  "for a page that keeps state from frame to frame (slower)")] = False,
         transparent: Annotated[bool, Field(description="keep the page's transparency instead of the video's background colour")] = False,
+        data: Annotated[dict[str, Any] | None, Field(description="values laid over the scene's data: for these stills (the page's ctx.data)")] = None,
         images: Images = DEFAULT_IMAGES,
         image_offset: Offset = 0,
     ) -> Any:
@@ -617,6 +619,7 @@ def build_server(root: Path) -> Any:
         options = {
             "scene": scene, "at": at, "frame": frame, "count": count, "size": size, "variant": variant, "out": str(folder),
             "sheet": str(folder / "contact_sheet.png") if sheet else None, "columns": columns, "exact": exact, "transparent": transparent,
+            "data": [f"{key}={flow_yaml(value)}" for key, value in (data or {}).items()],
         }
         doc = await call(ctx, args_of(["still"], [str(root)], options), heavy=True)
         paths = ([doc["sheet"]] if doc.get("sheet") else []) + [s["path"] for s in doc.get("stills", [])]
@@ -720,13 +723,14 @@ def build_server(root: Path) -> Any:
 
     @tool("Background music: the built-in beds and the project's assets/music files, and composed music's moods "
           "(music: {compose: MOOD}; explainers: calm, focused, curious, upbeat; cartoons: playful, sleepy, tense, "
-          "triumphant) and instrument names, each described in words, with whether symusic is installed.", read_only)
+          "triumphant) and instrument names, each described in words.", read_only)
     async def list_music(ctx: Context, project: OptionalProject = None) -> Any:
         return answer(await call(ctx, args_of(["list-music"], [str(where(project))] if project else [])))
 
     @tool("Compose a piece of music in a mood (the project's first compose: cue, changed by the options, or mood "
-          "alone) and write it as a WAV and a MIDI file to listen to; returns its key, tempo, parts, chords per "
-          "phrase and loudness. Downloads the SoundFont (32 MB) on first use.", writes)
+          "alone) and write it as a WAV to listen to and as a MIDI file, and with score=FILE.yaml as an editable score file "
+          "to make a piece of your own from; returns its key, tempo, parts, chords per "
+          "phrase and loudness.", writes)
     async def music_preview(
         ctx: Context,
         project: OptionalProject = None,
@@ -736,8 +740,11 @@ def build_server(root: Path) -> Any:
         key: Annotated[str | None, Field(description="e.g. E, 'Eb major', 'F# minor' (default: the mood's)")] = None,
         tempo: Annotated[float | None, Field(ge=40, le=200, description="quarter notes per minute (default: the mood's)")] = None,
         out: Annotated[str, Field(description="folder for <mood>-seed<N>.wav and .mid, relative to the root")] = str(WORK_DIR / "music"),
+        score: Annotated[str | None, Field(description="also write the piece as this score file, relative to the root (e.g. assets/music/my_theme.yaml)")] = None,
+        force: Annotated[bool, Field(description="overwrite the score file if it exists")] = False,
     ) -> Any:
-        options = {"mood": mood, "seed": seed, "bars": bars, "key": key, "tempo": tempo, "out": str(where(out, "out"))}
+        options = {"mood": mood, "seed": seed, "bars": bars, "key": key, "tempo": tempo, "out": str(where(out, "out")),
+                   "score": str(where(score, "score")) if score else None, "force": force}
         positionals = ["preview", *([str(where(project))] if project else [])]
         return answer(await call(ctx, args_of(["music"], positionals, options), heavy=True))
 
@@ -756,10 +763,15 @@ def build_server(root: Path) -> Any:
         target = out or (Path("assets") / "music" / f"{bed}.yaml").as_posix()
         return answer(await call(ctx, args_of(["music"], ["template", bed], {"out": str(where(target, "out")), "force": force})))
 
-    @tool("Every score-file instrument (drums, noises, basses, plucks and keys, leads, brass, organ, strings, percussion, choir, pads) with its settings, ranges "
-          "and level, and every track effect (sweeps, ducking, gate, echo, reverb, width, volume curves), in words.", read_only)
-    async def music_patches(ctx: Context) -> Any:
-        return answer(await call(ctx, args_of(["music"], ["patches"])))
+    @tool("Every score-file instrument (drums, noises, basses, plucks and keys, leads, brass, woodwinds, organ, strings, percussion, choir, pads) in words, "
+          "and every track effect (sweeps, ducking, gate, echo, reverb, width, volume curves); name=NAME gives one instrument or effect with its settings and their ranges.", read_only)
+    async def music_patches(
+        ctx: Context, name: Annotated[str | None, Field(description="only this instrument or effect, with its settings, e.g. grand_piano")] = None,
+    ) -> Any:
+        doc = await call(ctx, args_of(["music"], ["patches"] + ([name] if name else [])))
+        if name is None and "instruments" in doc:
+            doc["instruments"] = [{k: v for k, v in i.items() if k != "settings"} for i in doc["instruments"]]
+        return answer(doc)
 
     @tool("Play a score file (YAML) to an MP3 or WAV for a human to listen to; returns its sections (start, bars, key, "
           "chords), tracks, length, loudness and warnings. Problems in the file come back all at once as "
@@ -800,7 +812,7 @@ def build_server(root: Path) -> Any:
 
     @tool("A music video's storyboard from a score file (nothing synthesised): cuts on bar lines (a scene per section, "
           "long ones split on phrase lines, short ones joined), a colour per section, the moments (drops, breaths, risers) "
-          "and the tracks each scene should react to. out=DIR also writes a draft project there: video.yaml of web_cut "
+          "and the tracks each scene should react to. out=DIR also writes a draft project there: video.yaml of web "
           "scenes on those bars, the score, a starter page per scene on vidgen/three-kit and vidgen/music-time (validated).", writes)
     async def music_plan(
         ctx: Context,
@@ -811,7 +823,7 @@ def build_server(root: Path) -> Any:
         max_scene: Annotated[float, Field(gt=0, description="split a section longer than this many seconds on a phrase line")] = 16.0,
         min_scene: Annotated[float, Field(gt=0, description="join a section shorter than this many seconds to the one before")] = 5.0,
         style: Annotated[Literal["web", "space", "space-air"], Field(
-            description="the draft's scenes: web_cut scenes with starter pages (web), space scenes in YAML (space), or space scenes in the "
+            description="the draft's scenes: web scenes with starter pages (web), space scenes in YAML (space), or space scenes in the "
                         "air and beside giant ships (space-air: a skim at sunset, a descent, a chase over a range, a hull pass, into a bay)")] = "web",
         seed: Annotated[int | None, Field(ge=0, description="space and space-air: other choices of worlds, planes and hulls (default 1)")] = None,
     ) -> Any:
@@ -840,7 +852,7 @@ def build_server(root: Path) -> Any:
           "on the beat too; no finding does not mean the video is safe), frozen stretches and brightness jumps at cuts, and in dark (space) "
           "pictures over-exposed discs, shimmering "
           "stars, banding and empty frames (a star field is not a blank frame), each with time, frame, scene and severity (pulses on the "
-          "score's hits and notes are info). Returns the findings' contact strips as pictures (the finding's frames framed in red).", writes)
+          "score's hits and notes are info). Returns the findings' contact strips as pictures (the finding's frames framed in red) and the most flashes in any second (`flashing`).", writes)
     async def motion_check(
         ctx: Context,
         target: Annotated[str, Field(description="a video file or a project folder (its rendered video, else its scene clips), relative to the root")] = ".",
@@ -851,6 +863,7 @@ def build_server(root: Path) -> Any:
         threshold: Annotated[list[str] | None, Field(description="NAME=VALUE changes, e.g. flash=0.12 (docs/CONFIG.md lists them)")] = None,
         subject: Annotated[list[str] | None, Field(description="scenes where a subject should stay in view: dark stretches with "
                                                    "only stars or black are reported as 'lost' (all = the whole video)")] = None,
+        loop: Annotated[bool, Field(description="the video repeats: also check its end against its start (flashing across the join, a jump)")] = False,
         fail_on: Annotated[Literal["error", "warning", "info", "never"], Field(
             description="lowest severity that makes ok false (default never: the strips come back whatever is found)")] = "never",
         images: Images = DEFAULT_IMAGES,
@@ -861,7 +874,7 @@ def build_server(root: Path) -> Any:
         path = where(target, "target")
         video_file = path.is_file() and path.suffix.lower() not in (".yaml", ".yml")
         strips = where(out, "out") if out else where(str(WORK_DIR / "motion"), "out") if video_file else None
-        options = {"source": source, "variant": variant, "preview": preview, "draft": draft, "threshold": threshold, "subject": subject, "fail-on": fail_on,
+        options = {"source": source, "variant": variant, "preview": preview, "draft": draft, "threshold": threshold, "subject": subject, "loop": loop, "fail-on": fail_on,
                    "out": str(strips) if strips else None}
         doc = await call(ctx, args_of(["motion"], ["check", str(path)], options), heavy=True)
         return paged(doc, [Path(f["strip"]) for f in doc.get("findings", []) if f.get("strip")], image_offset, images)

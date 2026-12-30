@@ -7,7 +7,7 @@
 #                                   track it reads comes from ctx.music (music_data), and the picture is
 #                                   finished by vidgen/three-finish (bloom, ACES, grade, vignette, grain,
 #                                   depth of field, a flash on the crash)
-#   extensions/web_cut.py           the web scene without its fade-out: the three scenes cut on bar lines
+# The three scenes are web scenes with fade: false, so they cut straight on the bar lines.
 # Needs Chromium, once: python -m playwright install chromium (Windows: py -m playwright install chromium)
 #
 #   vidgen validate examples/signal-fire
@@ -31,16 +31,17 @@ audio: {normalize: true}
 # the scene's start: 0, 8, 16) is worked out by vidgen; the last scene holds while the chord rings.
 scenes:
   - id: embers
-    type: web_cut
+    type: web
     duration: 8
     params: &page
       script: extensions/signal_fire.js
+      fade: false
       music_data: {tracks: [solo, cellos, choir, timpani, taiko, horns, trumpet, low, crash, gong]}
   - id: gather
-    type: web_cut
+    type: web
     duration: 8
     params: *page
   - id: fire
-    type: web_cut
+    type: web
     duration: 11
     params: *page

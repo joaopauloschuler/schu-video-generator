@@ -39,6 +39,7 @@ from pydantic import (
 from vidgen.errors import Problem, VidgenError
 from vidgen.languages import LANGUAGE_TAG_PATTERN, normalize_language
 from vidgen.references import cite_index, normal_doi, normal_isbn, normal_pmid, normal_url
+from vidgen.shorthands import ShorthandModel, one_or_many
 from vidgen.text_units import estimated_words, text_columns, timing_units
 from vidgen.validation import format_location, found_errors
 from vidgen.voicesounds import VoiceSound, take_out_sounds
@@ -324,14 +325,14 @@ class PanMove(_Strict):
 RoomName = Literal["none", "small_office", "corridor", "hall", "outdoors", "car", "phone"]
 #: The ambience beds a scene, a section or a beat may name (:data:`vidgen.ambience.AMBIENCE_BEDS`;
 #: a test keeps the two equal).
-AmbienceBedName = Literal["rain", "fire", "birdsong", "city", "room_tone", "crickets", "hum", "alarm"]
+AmbienceBedName = Literal["rain", "fire", "birdsong", "city", "room_tone", "crickets", "hum", "alarm", "crowd"]
 
 
 class AmbienceConfig(_Strict):
     """A scene's ``ambience:`` as a mapping."""
 
     beds: list[AmbienceBedName] | dict[AmbienceBedName, Annotated[float, Field(ge=-30, le=12)]] = Field(min_length=1)
-    """The beds: rain, fire, birdsong, city, room_tone, crickets, hum (a lab, a ship), alarm; or bed -> level change in dB ({hum: 0, rain: -10}: rain heard through the walls)."""
+    """The beds: rain, fire, birdsong, city, room_tone, crickets, hum (a lab, a ship), alarm, crowd (many people far off); or bed -> level change in dB ({hum: 0, rain: -10}: rain heard through the walls)."""
     gain: float = Field(default=0.0, ge=-30, le=12)
     """Level change of all the beds in dB (0: their own level, well under the voices)."""
     width: float | None = Field(default=None, ge=0, le=2)
@@ -577,6 +578,10 @@ class SubtitlesConfig(_Strict):
     """true: describe the sounds and the music in brackets ([thunder rumbles], [calm music]) for viewers who do not hear them; in the SRT and WebVTT files only."""
     sound_names: dict[str, SoundDescription | None] = Field(default_factory=dict)
     """What sounds: true calls a sound, voice sound, ambience or music bed, mood, theme or music file ({thunder: "thunder rumbles"}); null: not described; music: music files and project pieces."""
+    file: str | None = Field(default=None, min_length=1)
+    """An .srt file (relative to the project, times in seconds of the film) whose subtitles are added to those of the beats; vidgen.api.write_subtitles writes one from a script. A variant in another language and a cut do not use the base's."""
+    one_at_a_time: bool = False
+    """true: each subtitle ends where the next one begins, and those that start together become one, a line each ("- Yes!" / "- No!")."""
 
 
 #: Default outline and feature colour of a character: a dark ink that reads on light and dark themes.
@@ -1079,17 +1084,44 @@ PronunciationMap = dict[Annotated[str, Field(min_length=1)], PronunciationValue]
 DEFAULT_WORDS_PER_SECOND = 2.6
 
 
+class NarrationTrim(_Strict):
+    """The silence ``narration.trim`` keeps around the speech of each line."""
+
+    lead: float = Field(default=0.03, ge=0, allow_inf_nan=False)
+    """Seconds kept before the speech."""
+    tail: float = Field(default=0.05, ge=0, allow_inf_nan=False)
+    """Seconds kept after the speech."""
+
+
+#: LUFS of ``narration.level_lines: true``: about what ElevenLabs lines measure in a film, the voice that ``music.MUSIC_LEVEL`` is set against.
+DEFAULT_LINE_LUFS = -21.0
+
+
 class NarrationConfig(_Strict):
-    """Timing of narrated beats."""
+    """Timing and level of narrated beats."""
 
     pad: float = Field(default=0.35, ge=0)
     """Seconds of silence after each beat."""
     pad_from: Literal["file", "speech"] = "file"
     """What pad and a beat's pause: count from: the end of the beat's MP3 (file), or the end of its speech (speech), so the silence each MP3 ends and starts with does not add to the pause."""
+    trim: Annotated[bool, Field(strict=True)] | NarrationTrim = False
+    """Play each line without the silence its MP3 starts and ends with: true, or the seconds to keep as {lead: 0.03, tail: 0.05}. The files in audio/ stay as they are."""
+    level_lines: Annotated[bool, Field(strict=True)] | Annotated[float, Field(ge=-40, le=-10)] = False
+    """Play every line equally loud: true (-21), or the loudness of a line in LUFS; an emotion's gain is added to it. The files in audio/ stay as they are."""
     words_per_second: PositiveFloat = DEFAULT_WORDS_PER_SECOND
     """Speech rate used to estimate a beat's duration when it has no audio yet."""
     max_paid_chars: int | None = Field(default=None, ge=0)
     """`vidgen tts` refuses a run that would bill more characters than this, before it sends anything (Kokoro is free and does not count); --max-chars replaces it for one run; default: no limit."""
+
+    @field_validator("trim")
+    @classmethod
+    def _default_margins(cls, value: bool | NarrationTrim) -> bool | NarrationTrim:
+        return NarrationTrim() if value is True else value
+
+    @field_validator("level_lines")
+    @classmethod
+    def _default_loudness(cls, value: bool | float) -> bool | float:
+        return DEFAULT_LINE_LUFS if value is True else value
 
 
 class SttConfig(_Strict):
@@ -2647,13 +2679,6 @@ ShotKind = Literal["wide", "two_shot", "medium", "over_shoulder", "closeup"]
 SHOT_NAMES: dict[str, tuple[int, int]] = {"wide": (0, 0), "two_shot": (0, 2), "medium": (1, 3), "over_shoulder": (1, 2), "closeup": (1, 3)}
 
 
-def _name_or_names_schema(schema: dict[str, Any]) -> None:
-    """JSON Schema of a list of names that may also be written as one name (``of: kit``), which a
-    model's ``before`` validator turns into a list."""
-    names = {key: schema.pop(key) for key in ("type", "items") if key in schema}
-    schema["anyOf"] = [names["items"], names]
-
-
 class ShotConfig(_Strict):
     """A beat's camera framing on a stage (``shot:``): ``closeup kit`` or ``{kind, of, move,
     run_time}``. It cuts to the framing as the beat starts (eases with ``move: true``) and holds
@@ -2661,7 +2686,7 @@ class ShotConfig(_Strict):
 
     kind: ShotKind
     """wide (everyone, no zoom), two_shot (two characters, whole), medium (one from the hips up), over_shoulder (one seen past another, who stands cut by the frame's edge) or closeup (head and shoulders)."""
-    of: list[Identifier] = Field(default_factory=list, json_schema_extra=_name_or_names_schema)
+    of: one_or_many(Identifier) = Field(default_factory=list)
     """The characters it frames: none for wide; two_shot two (default: the speaker and the one nearest it); medium and closeup one, or two or three framed together (all their faces, with room above the highest head); over_shoulder the one seen, then the near one (default: the one it looks at, else the nearest)."""
     move: bool = False
     """true: the camera eases to the framing (and back after the beat) instead of cutting."""
@@ -2673,12 +2698,10 @@ class ShotConfig(_Strict):
     @model_validator(mode="before")
     @classmethod
     def _from_words(cls, data: Any) -> Any:
-        """``"over_shoulder kit pip"`` -> ``{kind: over_shoulder, of: [kit, pip]}``; ``of`` may be one name."""
+        """``"over_shoulder kit pip"`` -> ``{kind: over_shoulder, of: [kit, pip]}``."""
         if isinstance(data, str):
             kind, *names = data.split()
             return {"kind": kind, "of": names}
-        if isinstance(data, dict) and isinstance(data.get("of"), str):
-            return {**data, "of": [data["of"]]}
         return data
 
     @model_validator(mode="after")
@@ -2851,8 +2874,8 @@ def _mood_name_schema(schema: dict[str, Any]) -> None:
 
 
 class ComposeConfig(_Strict):
-    """Music composed for the video from a mood (``compose:``), played with real
-    instruments (needs the ``music`` extra; without it a built-in bed plays)."""
+    """Music composed for the video from a mood (``compose:``), played by the
+    Synthesizer's instruments."""
 
     mood: str
     """calm, focused, curious, upbeat (explainers), playful, sleepy, tense, triumphant (cartoons); vidgen list-music."""
@@ -2892,7 +2915,9 @@ class MusicCue(_Strict):
     compose: Annotated[ComposeConfig | None, BeforeValidator(_compose_shorthand)] = Field(default=None, json_schema_extra=_mood_name_schema)
     """Music composed from a mood instead of a source: a mood name or {mood, key, tempo, instruments, seed, bars}."""
     volume: float = Field(default=0.0, ge=-60, le=12)
-    """Level change in dB (0: -28 LUFS, about 7 dB under typical narration before ducking)."""
+    """Level change in dB (0: -28 LUFS, about 7 dB under typical narration before ducking; with level: file, the file's own level)."""
+    level: Literal["bed", "file"] = "bed"
+    """What volume counts from: bed (the music is set to -28 LUFS) or file (an audio file only: a finished soundtrack at its own level; loop, fade_in and fade_out are then false, 0 and 0 unless given)."""
     start: float = Field(default=0.0, ge=0)
     """Seconds into the source where the music starts (a loop restarts there too)."""
     section: Identifier | None = None
@@ -2917,6 +2942,19 @@ class MusicCue(_Strict):
         if (self.source is None) == (self.compose is None):
             raise ValueError("give either source (a bed or a file) or compose (a mood), not both" if self.source else "give source (a bed or a file) or compose (a mood)")
         return self
+
+    @model_validator(mode="after")
+    def _finished_soundtrack(self) -> MusicCue:
+        """``level: file`` plays the file once, without fades, unless the cue gives those keys."""
+        if self.level == "file":
+            for key, value in (("loop", False), ("fade_in", 0.0), ("fade_out", 0.0)):
+                if key not in self.model_fields_set:
+                    setattr(self, key, value)
+        return self
+
+    def recorded_settings(self) -> dict[str, Any]:
+        """The cue as digests record it: ``level`` only when it is not the default, so that a record made before the key existed still matches."""
+        return self.model_dump(mode="json", exclude={"level"} if self.level == "bed" else None)
 
     @property
     def label(self) -> str:
@@ -3346,13 +3384,13 @@ class PublishConfig(_Strict):
 
 
 #: Keys of a thumbnail grabbed from a scene's frame, and of a designed one.
-THUMBNAIL_FRAME_KEYS = ("scene", "beat", "at", "overlays")
+THUMBNAIL_FRAME_KEYS = ("scene", "beat", "at", "overlays", "data")
 THUMBNAIL_DESIGN_KEYS = ("title", "subtitle", "icon", "image", "layout", "focus", "shade", "highlight", "preset", "background")
 
 
 class ThumbnailConfig(_Strict):
     """The video's thumbnail: a frame of a scene (``scene``, ``beat``, ``at``,
-    ``overlays``) or a designed title card (``title``, ``subtitle``, ``icon`` / ``image``, ``layout``,
+    ``overlays``, ``data``) or a designed title card (``title``, ``subtitle``, ``icon`` / ``image``, ``layout``,
     ``focus``, ``shade``, ``highlight``, ``preset`` / ``background``); without either, a designed card of the video's title."""
 
     scene: Identifier | None = None
@@ -3363,6 +3401,8 @@ class ThumbnailConfig(_Strict):
     """Frame thumbnail: seconds into the beat (or into the scene without beat); default: the beat's last frame."""
     overlays: bool | None = None
     """Frame thumbnail: draw the video's overlays (captions, watermark...) on the frame; default true (false renders the scene once more without them)."""
+    data: dict[str, Any] | None = None
+    """Frame thumbnail of a web scene: values laid over the scene's data: for this one picture ({cover: true}). The page is drawn once, alone: no title, overlays or fade, and the scene is not rendered."""
     title: str | None = Field(default=None, min_length=1)
     """Designed thumbnail: the big title (a few words); default: the video's title."""
     subtitle: str | None = Field(default=None, min_length=1)
@@ -3388,6 +3428,16 @@ class ThumbnailConfig(_Strict):
     auto: bool = True
     """Write the thumbnail at the end of every `vidgen render` (false: only with `vidgen thumbnail`)."""
 
+    @field_validator("data", mode="before")
+    @classmethod
+    def _json_data(cls, value: Any) -> Any:
+        from vidgen.web.inputs import json_problem
+
+        problem = json_problem(value)
+        if problem is not None:
+            raise ValueError(problem)
+        return value
+
     @model_validator(mode="after")
     def _one_kind(self) -> ThumbnailConfig:
         frame = [k for k in THUMBNAIL_FRAME_KEYS if getattr(self, k) is not None]
@@ -3398,6 +3448,8 @@ class ThumbnailConfig(_Strict):
             )
         if frame and self.scene is None:
             raise ValueError(f"{', '.join(frame)} need scene: the scene whose frame becomes the thumbnail")
+        if self.data is not None and self.overlays:
+            raise ValueError("data draws the scene's page alone, so overlays: true cannot go with it; remove one of them")
         if self.icon is not None and self.image is not None:
             raise ValueError("a designed thumbnail shows an icon or an image, not both")
         if self.layout == "behind" and self.image is None:
@@ -3605,9 +3657,11 @@ class ReferenceConfig(_SourceIds):
         return self
 
 
-class FigureCreditConfig(_SourceIds):
+class FigureCreditConfig(_SourceIds, ShorthandModel):
     """Who made a real image the scene shows (a micrograph, a structure): ``{text, license,
     doi | pmid | isbn | url}`` or the text alone."""
+
+    also_accepts = (str,)
 
     text: str = Field(min_length=1, max_length=160)
     """The credit as shown (Micrograph: J. Smith, Example Institute)."""
@@ -4059,7 +4113,9 @@ class BeatConfig(_Strict):
     overlap: float | None = Field(default=None, ge=0)
     """Seconds this beat starts before the previous beat's speech ends: both lines are heard (the earlier a little lower) and both mouths move; not on a scene's first beat."""
     interrupt: bool = False
-    """This beat cuts the previous beat's line where it starts (a short fade; its mouth stops); starts overlap seconds (default 0.5) before that line's speech ends; not on a scene's first beat."""
+    """This beat cuts the previous beat's line where it starts (a short fade; its mouth stops); starts overlap seconds (default 0.5) before that line's speech ends, or at its start:; not on a scene's first beat."""
+    start: float | None = Field(default=None, ge=0, allow_inf_nan=False)
+    """Seconds from the scene's start at which this beat starts, instead of after the line before: the time between is silence, or both lines are heard (with interrupt: true the line before is cut there); on a scene's first beat, the time before any line. Not with overlap, nor after a beat with pause."""
     pause: float | None = Field(default=None, ge=0, le=60)
     """Seconds of silence after this beat's line, instead of narration.pad (or, in an audio-only render, the pacing gap); an item `- pause: 1.5` of a beats list adds it to the beat before."""
     pan: PanSetting | PanMove | None = None
@@ -4102,6 +4158,8 @@ class BeatConfig(_Strict):
     def _check_interrupt(self) -> BeatConfig:
         if self.interrupt and self.overlap == 0:
             raise ValueError("interrupt: true with overlap: 0 cuts nothing; give the seconds it starts before the line ends (or leave overlap out: 0.5)")
+        if self.start is not None and self.overlap is not None:
+            raise ValueError("start with overlap: both say when this beat starts; remove one")
         return self
 
     @model_validator(mode="after")
@@ -4215,8 +4273,8 @@ class SceneConfig(_Strict):
     """A scene: a registered scene ``type`` plus its params and narrated beats.
 
     A scene normally has at least one beat. A *silent* scene has ``beats: []`` (or no ``beats``
-    key) and must then give ``duration`` in seconds; ``duration`` is not allowed on narrated
-    scenes, whose length comes from their audio.
+    key) and must then give ``duration`` in seconds. A narrated scene lasts as long as its audio,
+    or its ``duration`` when it gives one: its last beat waits until then.
     """
 
     id: Identifier
@@ -4228,7 +4286,7 @@ class SceneConfig(_Strict):
     beats: list[BeatConfig] = Field(default_factory=list)
     """Narrated beats in order; each animation lasts as long as its audio plus narration.pad."""
     duration: PositiveFloat | None = None
-    """Seconds; required on a silent scene (no beats), not allowed on a scene with beats."""
+    """Seconds the whole scene lasts, its fade-out included; required on a silent scene (no beats). With beats: the last one waits until then (default: its audio plus narration.pad)."""
     lint_ignore: list[RuleName | Literal["all"] | LintIgnore] = Field(default_factory=list)
     """`vidgen lint` findings to skip in this scene: rule names, or {rule, object, beat} filters."""
     overlays: SceneOverlays = True
@@ -4242,7 +4300,7 @@ class SceneConfig(_Strict):
     room: RoomSetting | None = None
     """The room this scene's voices sound in: small_office, corridor, hall, outdoors, car, phone, none, or {use, amount, narrator}; default audio.room."""
     ambience: AmbienceSetting | None = None
-    """Sound beds under this scene: rain, fire, birdsong, city, room_tone, crickets, hum, alarm, a list, or {beds, gain, width}; they cross-fade into the next scene's (audio.ambience_crossfade); false or none: no bed (a stage's own foley beds still play)."""
+    """Sound beds under this scene: rain, fire, birdsong, city, room_tone, crickets, hum, alarm, crowd, a list, or {beds, gain, width}; they cross-fade into the next scene's (audio.ambience_crossfade); false or none: no bed (a stage's own foley beds still play)."""
     music: bool | SceneMusic = Field(default=True, json_schema_extra=_mood_name_schema)
     """Background music during this scene: false for none (it fades out before the scene and back in after it; a theme stops), or {volume: dB} to change its level here; under composed music also {mood, key, tempo, instruments, seed} from this scene's first bar; a theme's name (music: tension) or {theme, variation, volume}: that theme plays from here on (score:)."""
     transition: TransitionSetting | None = None
@@ -4318,13 +4376,12 @@ class SceneConfig(_Strict):
     def _check_duration(self) -> SceneConfig:
         if not self.beats and self.duration is None:
             raise ValueError("a scene without beats (silent scene) needs a 'duration' in seconds")
-        if self.beats and self.duration is not None:
-            raise ValueError("'duration' is only allowed on silent scenes (scenes without beats)")
         beat_ids = {beat.id for beat in self.beats}
         order = [beat.id for beat in self.beats]
         if self.beats and (self.beats[0].overlap is not None or self.beats[0].interrupt):
             key = "overlap" if self.beats[0].overlap is not None else "interrupt"
             raise ValueError(f"beats[0] {key}: the first beat of scene '{self.id}' has no beat before it to overlap or interrupt (a scene's lines overlap only within the scene)")
+        self._check_starts()
         for j, beat in enumerate(self.beats):
             for action in beat.actions:
                 if action.until is not None and action.until not in order[j + 1 :]:
@@ -4339,6 +4396,32 @@ class SceneConfig(_Strict):
             if isinstance(entry, LintIgnore) and entry.beat is not None and entry.beat not in beat_ids:
                 raise ValueError(f"lint_ignore: scene '{self.id}' has no beat '{entry.beat}'")
         return self
+
+    def _check_starts(self) -> None:
+        """Each beat's ``start``, and the ``duration`` after the last, against the ``pause`` and the ``start``
+        of the beats before it."""
+        from vidgen.overlap import MIN_WINDOW
+
+        known, known_at = 0, self.beats[0].start or 0.0 if self.beats else 0.0
+        for j, beat in enumerate(self.beats):
+            if j == 0 or beat.start is None:
+                continue
+            before = self.beats[j - 1]
+            if before.pause is not None:
+                raise ValueError(f"beats[{j}] start: '{beat.id}' starts at a second of the scene, so the pause of '{before.id}' says nothing; remove one of them")
+            if beat.start < known_at + MIN_WINDOW * (j - known) - 1e-9:
+                raise ValueError(f"beats[{j}] start: {beat.start:g} is too early: '{self.beats[known].id}' starts at {known_at:g} s "
+                                 f"and every beat after it at least {MIN_WINDOW:g} s after the one before")
+            known, known_at = j, beat.start
+        if self.duration is None or not self.beats:
+            return
+        last = self.beats[-1]
+        if last.pause is not None:
+            raise ValueError(f"beats[{len(self.beats) - 1}] pause: '{last.id}' is the last beat of a scene with duration: {self.duration:g} and waits until then, "
+                             "so its pause says nothing; remove one of them")
+        if self.duration < known_at + MIN_WINDOW * (len(self.beats) - known) - 1e-9:
+            raise ValueError(f"duration: {self.duration:g} is too short: '{self.beats[known].id}' starts at {known_at:g} s "
+                             f"and every beat lasts at least {MIN_WINDOW:g} s")
 
     def lint_ignores(self) -> list[LintIgnore]:
         """``lint_ignore`` with plain rule names turned into :class:`LintIgnore` entries."""
@@ -4560,6 +4643,10 @@ class _OrVariableFile:
         return {**schema, "anyOf": [*schema["anyOf"], handler(VariableFile.__pydantic_core_schema__)]}
 
 
+#: Keys of older projects that do nothing any more: a config with one still loads, and `vidgen validate` says this of it.
+OBSOLETE_KEYS: dict[str, str] = {"soundfont": "this setting does nothing now and can be deleted (all music plays through the Synthesizer)"}
+
+
 class VideoConfig(_Strict):
     """The whole ``video.yaml``."""
 
@@ -4629,8 +4716,6 @@ class VideoConfig(_Strict):
     """Background music: a bed name or file, {source | compose, volume, start, loop, crossfade, fade_in, fade_out, duck}, or a list of such cues with from / to scene ids; compose: {mood, ...} composes music."""
     score: ScoreConfig = Field(default_factory=ScoreConfig)
     """Music for dramas: named themes {themes, crossfade, curve, duck, fade_in, fade_out, motif_dip, sting_dip, check, dense_lu} that scenes and sections play with music: NAME (cross-fading at the changes) and beats briefly with motif: NAME."""
-    soundfont: str | None = Field(default=None, min_length=1)
-    """SoundFont (an .sf2 or .sf3 file, relative to the project) that composed music is played with; default: GeneralUser GS 2.0.3, downloaded once into vidgen's cache (`vidgen soundfont fetch`)."""
     audio: AudioConfig = Field(default_factory=AudioConfig)
     """The final mix: loudness normalisation {normalize, target_lufs, true_peak}."""
     audio_only: bool = False
@@ -4654,7 +4739,7 @@ class VideoConfig(_Strict):
     publish: PublishConfig = Field(default_factory=PublishConfig)
     """The upload texts `vidgen publish` writes into <output>_publish.txt {title, description, links, hashtags, tags, credits}; credits: here are written, the top-level ones spoken; no_voice: true for a film meant without a voice."""
     thumbnail: ThumbnailConfig | None = None
-    """The thumbnail <output>_thumbnail.png: a scene's frame {scene, beat, at, overlays} or a designed card {title, subtitle, icon, image, layout, focus, shade, highlight, preset, background}, + {jpeg, auto}."""
+    """The thumbnail <output>_thumbnail.png: a scene's frame {scene, beat, at, overlays, data} or a designed card {title, subtitle, icon, image, layout, focus, shade, highlight, preset, background}, + {jpeg, auto}."""
     stt: SttConfig = Field(default_factory=SttConfig)
     """Speech to text for `vidgen readback` (the narration transcribed and compared with the text): {provider, model, language, device}."""
     imagegen: ImagegenConfig = Field(default_factory=ImagegenConfig)
@@ -4735,6 +4820,11 @@ class VideoConfig(_Strict):
                 raise ValueError(f"duplicate character name '{entry.name}' (characters[{seen[entry.name]}] and characters[{k}])")
             seen[entry.name] = k
         return value
+
+    @model_validator(mode="before")
+    @classmethod
+    def _without_obsolete_keys(cls, data: Any) -> Any:
+        return {key: value for key, value in data.items() if key not in OBSOLETE_KEYS} if isinstance(data, dict) else data
 
     @field_validator("pronunciation", mode="before")
     @classmethod

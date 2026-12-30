@@ -248,19 +248,9 @@ def test_a_clip_open_elsewhere_is_a_message(tmp_path: Path, monkeypatch: pytest.
 # ----- renders (Chromium) -----------------------------------------------------------------------
 
 
-def _chromium_or_skip() -> None:
-    pytest.importorskip("playwright.sync_api")
-    try:
-        with browser.PageRenderer(describe(params(), width=16, height=16, frames=1)) as page:
-            page.frame(0)
-    except VidgenError as exc:
-        pytest.skip(f"Chromium for Playwright is not available: {exc}")
-
-
 @pytest.mark.slow
 @pytest.mark.render
-def test_page_frames_are_deterministic_and_follow_time() -> None:
-    _chromium_or_skip()
+def test_page_frames_are_deterministic_and_follow_time(needs_chromium: None) -> None:
     d = describe(params(objects=[{"id": "crate", "color": "#e04040", "spin": [0, 60, 0]}], background="#000000"), frames=6)
     with browser.PageRenderer(d) as page:
         first = [page.frame(n) for n in (0, 3)]
@@ -275,11 +265,10 @@ def test_page_frames_are_deterministic_and_follow_time() -> None:
 
 @pytest.mark.slow
 @pytest.mark.render
-def test_the_clip_holds_the_pages_frames_and_reports_progress(tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:
+def test_the_clip_holds_the_pages_frames_and_reports_progress(needs_chromium: None, tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:
     """Step 351: the clip is written beside the drawing (the PNGs decoded in the writer's thread,
     as a ``web`` scene's) and holds exactly the frames the page draws one by one; a ``3d frames``
     summary line is logged on ``vidgen.progress``."""
-    _chromium_or_skip()
     d = describe(params(objects=[{"id": "crate", "color": "#e04040", "spin": [0, 60, 0]}], background="#000000"), frames=6)
     with browser.PageRenderer(d) as page:
         one_by_one = [page.frame(n) for n in range(6)]
@@ -294,8 +283,7 @@ def test_the_clip_holds_the_pages_frames_and_reports_progress(tmp_path: Path, ca
 
 @pytest.mark.slow
 @pytest.mark.render
-def test_page_reports_a_bad_description() -> None:
-    _chromium_or_skip()
+def test_page_reports_a_bad_description(needs_chromium: None) -> None:
     d = describe(params())
     d["objects"] = [{"id": "x", "shape": "teapot", "size": [1, 1, 1], "color": "#ffffff", "position": [0, 0, 0], "rotation": [0, 0, 0]}]
     with pytest.raises(VidgenError, match="unknown shape 'teapot'"):
@@ -310,8 +298,7 @@ def _frames(path: Path) -> list[np.ndarray]:
 
 @pytest.mark.render
 @pytest.mark.slow
-def test_render_landscape_and_portrait_with_captions_and_cache(make_project) -> None:
-    _chromium_or_skip()
+def test_render_landscape_and_portrait_with_captions_and_cache(needs_chromium: None, make_project) -> None:
     from vidgen.render.pipeline import render_project
 
     root = make_project({

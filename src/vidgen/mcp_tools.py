@@ -89,6 +89,13 @@ def cli_args(command: Sequence[str], positionals: Sequence[str] = (), options: M
     return args
 
 
+def flow_yaml(value: Any) -> str:
+    """``value`` as YAML on one line, for an option read as YAML."""
+    import yaml
+
+    return yaml.safe_dump([value], default_flow_style=True, allow_unicode=True, width=float("inf")).strip()[1:-1]
+
+
 def cost_refusal(tool: str, what: str) -> str:
     """The message of a paid call made without ``confirm_cost=True``."""
     return (

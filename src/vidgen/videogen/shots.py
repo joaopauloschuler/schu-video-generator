@@ -886,11 +886,11 @@ def _first_frame_with_references_problem(shot: Shot, models: dict[str, Any]) -> 
 
 def _windows(project: Project, scene: SceneConfig, fps: int) -> list[float]:
     """Each beat's window (seconds from its start to the next beat's start, whole frames)."""
-    from vidgen.overlap import beat_lines, beat_windows
+    from vidgen.overlap import scene_windows
     from vidgen.videoplan import beat_seconds
 
-    lines = beat_lines(project, scene.beats, lambda b: beat_seconds(project, b.id, b.text))
-    return [round(w.window * fps) / fps for w in beat_windows(lines, project.config.narration.pad, fps)]
+    timed = scene_windows(project, scene, lambda b: beat_seconds(project, b.id, b.text), fps)
+    return [round(w.window * fps) / fps for w in timed.windows]
 
 
 def project_sheet_map(project: Project) -> dict[str, Sheet | None]:

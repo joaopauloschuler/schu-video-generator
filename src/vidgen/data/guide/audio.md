@@ -140,6 +140,13 @@ A voice may read Markdown (`**fast**`), URLs, `[pause]`, `[warmly]`, `<b>` and T
 `vidgen validate` and `vidgen tts` warn. Use the beat's `pause:` and `emotion:`, or a `pronunciation:` entry.
 `vidgen tts` refuses a beat with nothing to say (`...`, `♪`): for a silence, set `pause: S` on the beat before it instead.
 Pauses that sound uneven come from the silence at the ends of the MP3s: `narration: {pad_from: speech}` counts `pad` and `pause:` between the speech.
+Lines that must fit a picture's own times (a `web` page, a clip): `start: 12.4` on a beat starts it 12.4 s after its scene starts, with silence before it, so never
+work out `pause:` values by script. On the first beat it is the time before any word. `vidgen validate` says when the line before is too long (`b3 starts 0.42 s before b2 ends`);
+with another voice both are heard, with `interrupt: true` the line before is cut there. `duration: 36` on that scene makes it last 36 s in all, whatever its last line's length.
+Short beats that sound slow, mostly with Kokoro (about 1 s of silence around each line): `narration: {trim: true}` plays every line without it and moves the word
+times along. The files in `audio/` stay as they are, so never cut them yourself.
+Lines that are louder or quieter than the others, or two voices at different levels: `narration: {level_lines: true}` plays every line at −21 LUFS (or `level_lines: -18`);
+an `emotion:` keeps its gain, so a whisper stays quiet. The loudness of the finished film is `audio: {target_lufs: ...}`.
 
 ```yaml
 pronunciation:
@@ -173,12 +180,109 @@ scenes:
           - {sfx: thud, at: 0.2}
 ```
 
+Names that do not say what they are for:
+
+| You want | Sound |
+|---|---|
+| a referee, a coach, "stop!" | `referee_whistle` (`params: {duration: 0.2}`: a short peep) |
+| a comic fall / something shoots up | `slide_whistle_down` / `slide_whistle` |
+| a door: opens or closes, someone at it, unlocked | `creak`, `knock`, `unlock` |
+| a metal door or a shutter slams | `slam` |
+| a bicycle bell | `bell` |
+| a joke lands / a plan fails | `sting_comic` / `sting_sad` |
+| a jump, a bounce | `boing` |
+| right / wrong answer | `success` / `error` |
+| a clock, a counter | `tick` |
+| money, a point scored | `coin` |
+| magic / another world | `twinkle` / `drone` |
+| sparks, a short circuit | `crackle` |
+| a robot | `beep` |
+
+**A place you can hear, without a file.** `ambience: rain` on any scene plays a quiet, endless bed under it, lower
+under the voice; `ambience: [rain, city]` plays two. The beds: `rain`, `fire`, `birdsong`, `city` (traffic), `room_tone`,
+`crickets`, `hum` (a lab, a ship), `alarm`, `crowd`: many people far off (a stadium, a full hall), without words or cheers.
+Louder, in dB: `ambience: {beds: {crowd: 6}}`. Changes on a word: `vidgen guide outputs`.
+
 **Music** (`vidgen list-music`): `calm` (serious, long narration), `pulse` (tech, data,
 walkthroughs), `bright` (launches, upbeat social), `cartoon` (playful pizzicato: cartoons,
 comic scenes), `lullaby` (music box: bedtime stories, soft endings). It is ducked under the
 voice automatically and the mix is normalised to −16 LUFS. Leave the defaults; turn it off over
 clips with their own sound (`music: false` on the scene). A song's words can show as they are sung:
 the `lyrics` overlay (`vidgen guide overlays`).
+
+**A finished soundtrack** (one file your own script writes for the whole video, music and effects):
+`music: {source: assets/soundtrack.wav, level: file}` plays it once at its own level, without
+fades; do not compute a `volume` from its loudness. It still ducks under the voice (`duck: false`:
+never), and the whole mix is still normalised (`audio: {normalize: false}`: not). Such a script, placed by the
+voice, so that running it again follows a changed narration:
+
+```python
+# assets/make_sounds.py
+from pathlib import Path
+import numpy as np
+from vidgen.api import SoundTrack, band_noise, film_timings, synthesize
+from vidgen.project import Project
+
+project = Path(__file__).resolve().parent.parent
+film = film_timings(Project.load(project))
+track = SoundTrack(film["duration"])   # loop=True: what runs over the end comes in again at the start
+track.put(0, band_noise(film["duration"], 120, 700), gain=0.01)   # air under everything
+gust = band_noise(0.6, 400, 2600) * np.hanning(round(0.6 * 48000))
+for scene in film["scenes"]:
+    track.put(scene["start"], gust, gain=0.05, pan=-0.4)
+    for beat in scene["beats"]:
+        track.put(beat["speech"][1], synthesize("pop"), db=-2)   # where the line ends
+start = film["scenes"][0]["start"]
+tune = [(0, 0.4, "G2", 90), (0.5, 0.4, "D2"), (1.0, 0.4, "G2", 90), (1.5, 0.2, "B2"), (1.75, 0.2, "A2"), (2.0, 0.8, "G2", 100)]
+track.play("tuba", [(start + at, *note) for at, *note in tune], db=-24, pan=0.1)
+track.save(project / "assets" / "soundtrack.wav", ceiling=-1)   # loud moments are turned down to -1 dBTP, not clipped
+```
+
+Samples are numpy arrays at 48 kHz (mono, or two columns), `gain` is linear, `db` is in decibels, `pan` goes from -1 to 1
+and `pan=(-0.8, 0.8)` moves across. On a `loop=True` track `at=-0.5` is half a second before the end. `decode_audio(path)`
+reads a recording of yours for the track; a mono one is `(n,)`, a stereo one `(n, 2)` (times `envelope[:, None]`).
+
+**Notes in a script**: `track.play(instrument, notes, db=-20, pan=0, reverb=0.2, settings={"attack": 0.3})` plays any instrument of
+score files (`vidgen music patches`: `tuba`, `strings`, `upright_bass`, `grand_piano`, `solo_cello`, `clarinet`, `flute`, `marimba`, `harp`, `nylon_guitar`, ...). A note is `(at, length, pitch)` in
+seconds, with a name (`"G2"`) or a MIDI number, and, if you like, how hard it is played: 1 to 127 (80 is normal) or a
+mark (`"p"`, `"ff"`). A drum's hit is `(at, length)`; on a drum kit (`kit`,
+`jazz_kit`, `brush_kit`, `orchestral_kit`) it has a name: `(at, 0.1, "snare", 80)`. `db` is how loud the whole part is while it plays, in LUFS, so give each part
+its notes in one call. Music that must stop dead: play it on a `SoundTrack` of its own, fade that one's `samples` out there
+(`tune.samples[n:] *= np.exp(-np.arange(len(tune.samples) - n) / 1500)[:, None]`), then `track.put(0, tune.samples)`. For music in bars and chords, and for slurred notes, write a score file.
+
+`ambience_bed("crowd", 12.5)` is 12.5 s of a bed of `ambience:`, in stereo, at its own quiet level and without fades.
+`band_noise` has an RMS of 1, so give it a small gain, and another `seed` for another take. `band_pass`, `strike_envelope`,
+`swell_envelope`, `sine_tone` and `add_room` build knocks, bells and whooshes: `docs/COOKBOOK-AUDIO.md`. For a few built-in
+effects at beats, `sfx:` needs no script.
+
+**Speech made by a script** (two voices in one line, a voice model you direct yourself, a line paced again) becomes the
+beat's own recording, which `vidgen tts` leaves alone:
+
+```python
+from vidgen.api import save_line
+
+save_line(Project.load(project), "sign_b1", samples, 24000,   # numpy floats up to 1.0; mono, or two columns
+          words=[("This", 0.1, 0.3), ("sign", 0.3, 0.7), ("is", 0.7, 0.8), ("lying.", 0.8, 1.4)])
+```
+
+`words` are all the words of the beat as the voice says them, in seconds of the samples: captions, `at: "@word"` and
+`ctx.beats` use them. Without `words` the times are estimated.
+
+**Words that no beat says** (they are in the soundtrack, or a noise tells the story) need subtitles too. The
+same script can write them, in seconds of the film:
+
+```python
+from vidgen.api import write_subtitles
+
+write_subtitles("assets/film.srt", [
+    {"at": 7.45, "who": "Man 1", "text": "What a goal!"},
+    {"at": 8.15, "who": "Man 2", "text": "It was wide!", "end": 8.8},
+    {"at": 12.75, "text": "[thump]"},
+])
+```
+
+`subtitles: {file: assets/film.srt}` adds them to the beats' subtitles. Without `end` a row lasts for its reading time;
+none runs into the next. `subtitles: {one_at_a_time: true}` does the same for the beats' subtitles.
 
 Five documentary beds add a soft kick and a synth bass under the chords. **For presentations and
 documentaries, suggest `momentum` first** (`music: {source: momentum, volume: -2}`); the others
@@ -217,8 +321,8 @@ scenes:
     beats: [{text: "A calm bed sits under the voice."}]
 ```
 
-**Composed music** (`music: {compose: MOOD}`) is written as notes for this video and played with
-real instruments: an original piece in a mood, the same piece for the same settings. Prefer it to
+**Composed music** (`music: {compose: MOOD}`) is written as notes for this video and played by
+the Synthesizer's instruments: an original piece in a mood, the same piece for the same settings. Prefer it to
 a bed when the music should follow the video. Moods for explainers: `calm` (piano and harp, no
 drums: serious topics, long narration), `focused` (vibraphone, guitar, brushes: tech, data,
 walkthroughs), `curious` (staccato flute, harp: science, "how does it work"), `upbeat` (marimba,
@@ -238,13 +342,9 @@ win). `vidgen list-music` describes each mood and instrument in words.
   before a short last line (≤ 8 words), whose closing chord then lands as the line ends.
   `music_pause: false` turns either off.
 - **Stings** (`sting: reveal | comic | sad`) are played by the music's own instruments, in its key.
-- **Without symusic.** symusic comes with a plain install; the first
-  render downloads the SoundFont (32 MB, once; `vidgen soundfont fetch` does it now). Without
-  symusic `vidgen validate` warns and the mood's built-in bed plays instead (`calm` → calm,
-  `focused` / `tense` → pulse, `curious` / `upbeat` / `triumphant` → bright, `playful` → cartoon,
-  `sleepy` → lullaby), so the video still renders. `vidgen music preview --mood M` writes a piece
-  as WAV and MIDI to listen to (MCP `music_preview`). Drafts and animatics play it too; storyboards
-  have no sound.
+- `vidgen music preview --mood M` writes a piece as a WAV to listen to and a `.mid` for a notation program (MCP `music_preview`);
+  `--score assets/music/my_theme.yaml` also writes it as a score file to change (see **Making music**).
+  Drafts and animatics play it too; storyboards have no sound.
 
 ```yaml
 music: {compose: playful, volume: -2}
@@ -265,11 +365,15 @@ plays like a bed: `music: NAME`, `{source: NAME, volume: -2}`, in a cue list wit
 again only when the file changes). You cannot hear it, so work from measurements:
 1. **Start from a template**, not from nothing: `vidgen music template momentum --out
    assets/music/my_theme.yaml` (for documentaries keep `momentum` the first suggestion; `vidgen
-   music template` lists all 17). Give it a `title:` and a `description:` (list-music shows them).
+   music template` lists all 17). Or start from a mood: `vidgen music preview --mood playful --key D
+   --seed 3 --score assets/music/my_theme.yaml` writes the composed piece as a score file: a section per
+   phrase with its chords as Roman numerals, a track per part, the tune in note names, the rest in chord
+   degrees. Give it a `title:` and a `description:` (list-music shows them).
    A template writes its chords out (`{chord, notes, bass}` in the bed's key): to change the key,
    replace the whole `progression:` with Roman numerals (`"i v VImaj7 iv9"`) in the same step.
 2. **Change one thing at a time** — the key and chords, the sections, one track's steps, an
-   instrument or a setting (`vidgen music patches` describes every instrument and effect) — and
+   instrument or a setting (`vidgen music patches` has a line on every instrument and effect, `vidgen music
+   patches violins` one's settings) — and
    keep each version (copy the file to `my_theme_v1.yaml`, `_v2`... outside `assets/music`, or
    under another name, before each change). Name sections `intro`, `build`, `lift`, `settle`:
    the check judges whether a `build` rises through its second half and whether a `lift` is
@@ -283,21 +387,24 @@ again only when the file changes). You cannot hear it, so work from measurements
    voice's 300 Hz–3 kHz), no red bars in the lane under it. Compare the last version with the
    template too: the piece should be clearly your own.
 4. **Keep room for the voice**: the melody sparse or out of the voice's core, pads soft there, no
-   bright highs; the check's demo MP3 plays the piece under a narration sample. Craft notes and
-   genre sketches (documentary, trance, synthwave, cosmic, cartoon): `docs/COOKBOOK-MUSIC.md`; a
+   harsh highs (the check's `note` on them is fine, a `FIX` is not); the check's demo MP3 plays the
+   piece under a narration sample. Craft notes and genre sketches (documentary, trance, synthwave, cosmic, cartoon): `docs/COOKBOOK-MUSIC.md`; a
    worked example with its log: `examples/gps-time-of-flight` (its piece is now the bed
    `time_of_flight`).
    **Orchestral colours**: `trumpet`, `horn`, `low_brass` and `organ` are synthesised
    instruments like the others (no samples); `low_brass` is a trombone section, and its `tuba`
-   setting adds a tuba underneath. Hold notes with `-`, as in `"A4 - - - . ."`. On brass two
+   setting adds a tuba underneath. `tuba`, `trombone`, `muted_trumpet` and `brass_section` are ready-made. Hold notes with `-`, as in `"A4 - - - . ."`. On brass two
    settings shape the note: `brightness`, from 0 (soft and dark) to 1 (blaring), and `attack`
    in seconds: 0.02 is tongued, 0.3 soft, 1 to 4 a swell that opens; `players: 4` makes a
-   section. The organ takes `registration: cathedral | principal | flute | reed | drawbar | full`
+   section. **Woodwinds**: `clarinet`, `oboe`, `bassoon`, `alto_sax`, `flute`, `piccolo`, `recorder`, `pan_flute`, `ocarina`, `whistle` take the
+   same settings, and `breath`: 0 none, 2 airy. Short notes and `attack: 0.03` make a clarinet or bassoon comic, slurs
+   `(A4 - C5 -)` and `attack: 0.15` make it sing. `accordion` and the harmonium-like `reed_organ` play tunes and chords. The organ takes `registration: cathedral | principal | flute | reed | drawbar | full`
    or your own `drawbars: "00 8400 000"` (in quotes) and wants a long `reverb`. Under a voice
    keep brass soft, with `brightness` up to 0.4, and prefer the horn. Recipes:
    `docs/COOKBOOK-MUSIC.md`, section 8.
    **Bowed strings**: `violins`, `violas`, `cellos` and `double_basses` are sections (`players: 1`
-   makes a solo instrument). The setting `stroke` picks how they play. `stroke: sustain` bows
+   makes a solo instrument, as `solo_violin`, `solo_viola`, `solo_cello` and `contrabass` are). `strings`, `slow_strings` and
+   `tremolo_strings` play their whole range, each note by the section it suits. The setting `stroke` picks how they play. `stroke: sustain` bows
    a note while its steps hold it; write a phrase without rests and the notes join.
    `stroke: spiccato` plays one short stroke per note: use it for ostinatos in sixteenths, every
    stroke is the same and equally loud (do not play a `pad` note by note for that, its level
@@ -308,6 +415,18 @@ again only when the file changes). You cannot hear it, so work from measurements
    more is a swell. A section of the piece can change the stroke:
    `sections: {drop: {settings: {stroke: spiccato}}}`. Recipes: `docs/COOKBOOK-MUSIC.md`,
    section 9.
+   **Drum kit**: `kit` plays a whole acoustic kit and hand percussion on one track, each step a hit by name:
+   `"kick . hat? . snare+hat . hat? open_hat"` (`+` together, `!` accented, `?` soft; the names are in `vidgen music
+   patches kit`). `jazz_kit`, `brush_kit` and `orchestral_kit` are its other kinds. `duck: drums` on a pad follows the kick of
+   the kit on track `drums`.
+   **Pianos**: `grand_piano` plays tune, chords and bass on one track or two (it stops a note when its steps end; `ring: 2` holds the
+   pedal down), `electric_piano` is its mellow, bell-like sister. `piano` is a simple soft synth note, not a real piano.
+   **Guitars and harp**: `nylon_guitar`, `steel_guitar`, `clean_guitar`, `harp` and `harpsichord` play notes and chords.
+   `strum: 0.03` rolls a chord from its lowest string up (`-0.02`: an up-stroke), `ring` is how long the strings sound over
+   the next notes, `damp: 0.6` the palm on the strings, `brightness` thumb to pick. `pizzicato_strings` is the plucked orchestra.
+   **Struck bars**: `marimba`, `vibraphone`, `xylophone`, `glockenspiel`, `celesta`, `kalimba` and `steel_drums` play notes and
+   chords. `mallet` sets the brightness (0 soft to 1 hard), `ring: 0.1` stops each note, `tremolo` and `tremolo_speed` are the
+   vibraphone's motor.
    **Orchestral percussion**: `timpani` and `toms` are written as notes (`"D2 . . . A2 . . ."`;
    timpani D2–A3, toms from a floor tom G1 to a high tom C5), the big drums as drum steps:
    `taiko`, `bass_drum`, `frame_drum`, `snare_drum`, and the metal `cymbal` and `tam_tam`.

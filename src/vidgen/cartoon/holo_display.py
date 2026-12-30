@@ -17,6 +17,7 @@ import math
 from dataclasses import dataclass
 
 from vidgen.cartoon.living import _noise, _unit
+from vidgen.easing import smoothstep
 
 #: The patterns a display shows.
 DISPLAY_PATTERNS: tuple[str, ...] = ("fractal", "data", "text", "equations", "timelines")
@@ -89,8 +90,7 @@ def display_frame(pattern: str, since: float | None, now: float, seed: int = 0) 
     if since is None:
         return None
     age = now - since
-    grow = min(max(age / GROW_SECONDS, 0.0), 1.0)
-    grow = grow * grow * (3.0 - 2.0 * grow)
+    grow = smoothstep(age / GROW_SECONDS)
     level = 0.88 + 0.12 * _noise(now, seed, "display")
     if age < GROW_SECONDS * 1.5:
         level *= 0.6 + 0.4 * abs(math.sin(31.0 * age))
@@ -255,7 +255,7 @@ def _timelines(now: float, age: float, grow: float, seed: int) -> tuple[tuple[tu
         points = []
         for j in range(6):
             s = share * j / 5
-            u = a[0] + (b[0] - a[0]) * (s * s * (3.0 - 2.0 * s))
+            u = a[0] + (b[0] - a[0]) * smoothstep(s)
             points.append(_panel_point(u, a[1] + (b[1] - a[1]) * s, grow))
         return tuple(points)
 
@@ -278,8 +278,7 @@ def _timelines(now: float, age: float, grow: float, seed: int) -> tuple[tuple[tu
             x1, y1 = _panel_point(u + 0.05, v + 0.04 + 0.26 * shown, grow)
             boxes.append((x0, y0, x1, y1))
             phase = (now / MEETING_SECONDS + index * 0.37 + 0.2 * _unit(seed, "meet", index)) % 1.0
-            close = phase / 0.55 if phase < 0.55 else 1.0
-            close = close * close * (3.0 - 2.0 * close)
+            close = smoothstep(phase / 0.55)
             pulse = 1.0 + (0.35 * math.sin(math.pi * (phase - 0.55) / 0.45) if phase >= 0.55 else 0.0)
             r = 0.016 * shown * pulse
             mid, low = (x0 + x1) / 2, y0 + (y1 - y0) * 0.45

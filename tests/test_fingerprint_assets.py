@@ -388,6 +388,7 @@ def test_an_overlay_that_may_follow_the_video_makes_every_scene_stale(make_proje
 
 @pytest.mark.parametrize(("reads", "scenes"), [
     ("video_chapters(self.project)", {"a", "b", "c"}),
+    ("film_timings(self.project)", {"a", "b", "c"}),
     ("self.project.config.scenes", {"a", "b", "c"}),
     ("self.project.voice_names()", {"a", "b", "c"}),
     ("self.project.config.theme", {"a"}),
@@ -473,6 +474,7 @@ def test_an_interrupted_line_may_shorten_the_transition_before_its_scene(make_pr
 @pytest.mark.parametrize(("code", "changes"), [
     ("from vidgen.api import beat_word_times\n", True),
     ("from vidgen.api import locate_word_anchor\n", True),
+    ("from vidgen.api import film_timings\n", True),
     ("def mouth(scene):\n    return scene.beat_visemes(0)\n", True),
     ("WORDS = 3\n", False),
 ])

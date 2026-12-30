@@ -6,14 +6,12 @@ shows only while it should, and the text is HTML over the canvas."""
 
 from __future__ import annotations
 
-import json
 import re
-import shutil
-import subprocess
 from pathlib import Path
 
 import numpy as np
 import pytest
+from conftest import run_in_node
 
 from vidgen.web.inputs import IMPORT_MAP
 from vidgen.web.loaded import VIDGEN_MODULES, current_loaded, vidgen_file
@@ -35,21 +33,14 @@ def test_the_module_is_served_by_its_import_name_and_imports_nothing() -> None:
     assert len(current_loaded(Path("."), [rel])[rel] or "") == 64
 
 
-def _run_in_node(tmp_path: Path, body: str) -> list:
-    """Import the module in Node as ``C`` and print ``body``'s ``out`` as JSON."""
-    node = shutil.which("node")
-    if node is None:
-        pytest.skip("Node.js is not installed")
-    (tmp_path / "title-cards.mjs").symlink_to(MODULE)
-    (tmp_path / "t.mjs").write_text("import * as C from './title-cards.mjs';\nconst out = [];\n"
-                                    "const err = (f) => { try { f(); return null; } catch (e) { return e.message; } };\n"
-                                    f"{body}\nconsole.log(JSON.stringify(out));\n", encoding="utf-8")
-    done = subprocess.run([node, "t.mjs"], cwd=tmp_path, capture_output=True, text=True, timeout=30, check=True)
-    return json.loads(done.stdout)
+#: The start of every script here.
+SETUP = """\
+import * as C from 'vidgen/title-cards';
+"""
 
 
 def test_options_are_checked_with_a_did_you_mean(tmp_path: Path) -> None:
-    out = _run_in_node(tmp_path, """
+    out = run_in_node(tmp_path, SETUP + """
 out.push(err(() => C.cardOptions("title", {title: "A", fadein: 2})));
 out.push(err(() => C.cardOptions("end", {title: "A", line: ["x"]})));
 out.push(err(() => C.cardOptions("title", {subtitle: "no title"})));
@@ -73,7 +64,7 @@ out.push([e.side, e.hold === Infinity, e.size, e.shade, e.id, e.lines]);
 
 
 def test_timing_and_layout_in_landscape_and_portrait(tmp_path: Path) -> None:
-    out = _run_in_node(tmp_path, """
+    out = run_in_node(tmp_path, SETUP + """
 const o = {start: 2, fadeIn: 2, hold: 8, fadeOut: 2};
 out.push([0, 2, 3, 4, 10, 13, 14, 20].map((t) => +C.cardAlpha(t, o).toFixed(3)));
 out.push([0, 2.25, 100].map((t) => +C.cardAlpha(t, {start: 1, fadeIn: 2.5, hold: Infinity, fadeOut: 0}).toFixed(3)));
@@ -106,14 +97,10 @@ export function frame(t) { document.title = JSON.stringify([opening.update(t), e
 
 @pytest.mark.slow
 @pytest.mark.render
-def test_cards_draw_the_same_frames_every_time_in_both_shapes(tmp_path: Path) -> None:
-    pytest.importorskip("playwright.sync_api")
-    from vidgen.browser import chromium
+def test_cards_draw_the_same_frames_every_time_in_both_shapes(needs_chromium: None, tmp_path: Path) -> None:
     from vidgen.web.entry import WebEntry
     from vidgen.web.page import WebPage
 
-    if chromium.missing_dependency() is not None:
-        pytest.skip("Chromium for Playwright is not available")
     (tmp_path / "cards.js").write_text(PAGE, encoding="utf-8")
 
     def draw(size: tuple[int, int]) -> tuple[list[np.ndarray], dict]:

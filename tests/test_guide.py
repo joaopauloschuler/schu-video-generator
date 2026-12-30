@@ -15,6 +15,7 @@ import pytest
 import yaml
 
 from vidgen import cli, config, extensions, registry
+from vidgen.ambience import AMBIENCE_BEDS
 from vidgen.composer import MOODS
 from vidgen.errors import VidgenError
 from vidgen.gallery import sample_asset
@@ -211,7 +212,7 @@ def test_the_web_topic_covers_web_scenes() -> None:
 def web_topic_files() -> dict[str, str]:
     """The files the web topic's code blocks write (a block starting with a comment naming
     ``extensions/<file>``; ``in extensions/<file>`` adds to that file; ``in frame(t, ctx)`` is the
-    body of a ``frame`` hook, written as ``extensions/fragment.js``; a ``// sketch`` block is parts of a
+    body of a ``frame`` hook, written with its import as ``extensions/fragment.js``; a ``// sketch`` block is parts of a
     page, not a file)."""
     files: dict[str, str] = {}
     for lang, body in FENCE.findall(topic_text("web")):
@@ -222,7 +223,7 @@ def web_topic_files() -> dict[str, str]:
         if first.startswith("// sketch"):   # parts of a page shown together (the space modules), not a file
             continue
         if first.startswith("// in frame(t, ctx)"):
-            files["extensions/fragment.js"] = f"export function frame(t, ctx) {{\n{body}}}\n"
+            files["extensions/fragment.js"] = f'import {{ramp}} from "vidgen/motion";\nexport function frame(t, ctx) {{\n{body}}}\n'
         elif first.startswith("// in extensions/") and name:
             files[name[0]] += "\n" + body
         else:
@@ -260,20 +261,19 @@ def _guide_music(root: Path, settings: Any) -> dict[str, Any]:
 
 @pytest.mark.slow
 @pytest.mark.render
-def test_the_web_topics_code_runs_in_chromium(tmp_path: Path) -> None:
+def test_the_web_topics_code_runs_in_chromium(needs_chromium: None, tmp_path: Path) -> None:
     """Every page and script of the web topic loads and draws without a JavaScript error, with
     the YAML snippet's data and beats; the declared canvas text is read."""
-    pytest.importorskip("playwright")
-    from vidgen.browser.chromium import missing_dependency
     from vidgen.theme import Theme
     from vidgen.web.clip import make_web_clip, web_page_layouts
     from vidgen.web.inputs import page_theme
 
-    if missing_dependency() is not None:
-        pytest.skip("no Chromium")
     files = web_topic_files()
-    assert set(files) == {"extensions/hello.html", "extensions/orbit.js", "extensions/cube.js", "extensions/studio.js", "extensions/finished.js",
-                          "extensions/space.js", "extensions/kit.js", "extensions/opening.js", "extensions/fragment.js"}
+    assert set(files) == {"extensions/hello.html", "extensions/easing.js", "extensions/orbit.js", "extensions/cube.js", "extensions/studio.js", "extensions/finished.js",
+                          "extensions/space.js", "extensions/kit.js", "extensions/opening.js", "extensions/fragment.js", "extensions/talk.js", "extensions/bell.js",
+                          "extensions/figure.js", "extensions/sculpted.js", "extensions/arm.js"}
+    [cues] = [body for lang, body in FENCE.findall(topic_text("web")) if lang == "json"]
+    files["extensions/cues.json"] = cues
     for rel, body in files.items():
         (tmp_path / rel).parent.mkdir(parents=True, exist_ok=True)
         (tmp_path / rel).write_text(body, encoding="utf-8")
@@ -287,12 +287,14 @@ def test_the_web_topics_code_runs_in_chromium(tmp_path: Path) -> None:
         return [{"id": b.get("id", f"b{i}"), "index": i, "start": i * 0.3, "end": i * 0.3 + 0.25, "text": b["text"],
                  "words": words(b["text"], i * 0.3)} for i, b in enumerate(scene.get("beats", []))]
 
-    for rel in files:
-        scene = scenes.get(rel, {"params": {}, "beats": [{"text": "a"}, {"text": "the shower starts"}]})
+    for rel in files.keys() - {"extensions/cues.json"}:
+        scene = scenes.get(rel, {"params": {}, "beats": [{"text": "a"}, {"id": "peak", "text": "the shower starts"}]})
         params = {"script" if rel.endswith(".js") else "page": rel, "data": scene["params"].get("data", {})}
         args = {"size": (160, 90), "fps": 10, "frames": 10, "theme": theme, "beats": beats(scene)}
         if scene["params"].get("music_data"):
             args["music"] = _guide_music(tmp_path / "music" / Path(rel).stem, scene["params"]["music_data"])
+        if rel == "extensions/talk.js":
+            args["voice"] = {"fps": 10, "voices": ["default", "ana"], "beats": [{"id": "b0", "voice": "ana", "first": 0, "levels": [0.5] * 10}]}
         clip = make_web_clip(tmp_path, tmp_path / "web", Path(rel).stem, params, **args, layout_frames=[9])
         assert clip.stat().st_size > 0, rel
         reading = web_page_layouts(tmp_path, tmp_path / "web", Path(rel).stem, params, **args, at=[9])[9]
@@ -473,12 +475,12 @@ def test_presets_actions_rules_and_sounds_are_real_and_complete() -> None:
     audio = topic_text("audio")
     for sound in BUILTIN_SOUNDS:
         assert f"`{sound}`" in audio, sound
-    for bed in BEDS:
+    for bed in (*BEDS, *AMBIENCE_BEDS):
         assert f"`{bed}`" in audio, bed
     for mood in MOODS:
         assert f"`{mood}` (" in audio, mood
     for name in re.findall(r"`(\w+)` \(", audio):   # "`whoosh` (something moves in)"
-        assert name in BUILTIN_SOUNDS or name in BEDS or name in MOODS, name
+        assert name in {*BUILTIN_SOUNDS, *BEDS, *AMBIENCE_BEDS, *MOODS}, name
     # Step 180: momentum is the bed the guide suggests for presentations and documentaries.
     assert re.search(r"For presentations and\s+documentaries, suggest `momentum` first", audio)
 

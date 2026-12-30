@@ -236,11 +236,12 @@ class Quiz(NarratedScene):
 
     def _thinking_beat(self) -> int | None:
         """The index of the beat that ends in thinking time: the one before the answer in the full
-        video, with the answer right after it, when a written ``pause`` leaves at least
+        video, with the answer right after it, when a written ``pause`` or the answer's ``start`` leaves at least
         :data:`MIN_COUNTDOWN` of it (nothing is left when the last beat overlaps it)."""
         for index, beat in enumerate(self.beats[:-1]):
             if self._answers(index + 1) and self.beat_place(index) == self.full_beats - 2:
-                return index if beat.pause is not None and self.beat_window(beat).rest >= MIN_COUNTDOWN - 1e-9 else None
+                is_written = beat.pause is not None or self.beats[index + 1].start is not None
+                return index if is_written and self.beat_window(beat).rest >= MIN_COUNTDOWN - 1e-9 else None
         return None
 
     # ----- layout --------------------------------------------------------------------------------
