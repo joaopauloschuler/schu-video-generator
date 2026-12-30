@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { texture } from './airfield.mjs';
+import { lampTexture } from 'vidgen/space-fittings';
 import { CHIMNEYS, PING_SECONDS, VENT, sonarPulses } from './europa-ocean.mjs';
 import { subEcho } from './europa-sub.mjs';
 import { subCamera } from './europa-sub-camera.mjs';
@@ -111,16 +111,7 @@ function contact(scene, glow) {
   };
 }
 
-export function lampTexture() {
-  return texture(96, 96, ctx => {
-    const gradient = ctx.createRadialGradient(48, 48, 0, 48, 48, 48);
-    for (const [offset, color] of [[0, '#fff'], [0.09, '#ffffffae'], [0.39, '#ffffff34'], [1, '#ffffff00']]) {
-      gradient.addColorStop(offset, color);
-    }
-    ctx.fillStyle = gradient;
-    ctx.fillRect(0, 0, 96, 96);
-  });
-}
+export { lampTexture };
 
 export function frameSub(camera, pose, width, height) {
   const { eye, focus, focal, centerX, centerY } = pose;

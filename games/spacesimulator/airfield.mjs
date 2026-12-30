@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { texture } from 'vidgen/space-fittings';
 import { effects } from 'vidgen/space-effects';
 import { plane } from 'vidgen/space-plane';
 import { rng } from 'vidgen/music-time';
@@ -7,16 +8,7 @@ import { chaseFrame } from './sights.mjs';
 
 const { smoothstep, degToRad } = THREE.MathUtils;
 
-export function texture(width, height, paint) {
-  const canvas = document.createElement('canvas');
-  canvas.width = width;
-  canvas.height = height;
-  paint(canvas.getContext('2d'));
-  const map = new THREE.CanvasTexture(canvas);
-  map.colorSpace = THREE.SRGBColorSpace;
-  map.anisotropy = 4;
-  return map;
-}
+export { texture };
 
 export function runway({ terrain = true } = {}) {
   const ground = new THREE.Group();

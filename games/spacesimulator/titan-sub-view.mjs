@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { rng } from 'vidgen/music-time';
-import { createSurveyROV } from './europa-rov.mjs';
+import { createDiveROV } from './europa-rov.mjs';
 import { frameSub, lampTexture, wavefront } from './europa-sub-view.mjs';
 import { marineSnow, waterOptics } from './europa-water.mjs';
 import { createTitanSeabed } from './titan-seabed.mjs';
@@ -47,7 +47,7 @@ export function createTitanSubView(renderer, orbitCanvas) {
   scene.add(key, rim, new THREE.HemisphereLight(0xffedcd, 0x4d83a4, 1.6));
   const chart = createTitanSonar(orbitCanvas);
   const glow = lampTexture();
-  const rov = createSurveyROV(scene, glow, 'T–01');
+  const rov = createDiveROV(scene, glow, 'T–01');
   const optics = waterOptics(rov.lamps, rov.axes);
   const seabed = createTitanSeabed(scene, optics.uniforms);
   marineSnow(scene, optics.uniforms, rng(1379));

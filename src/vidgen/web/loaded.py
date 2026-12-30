@@ -56,6 +56,8 @@ MODULES_FOLDER = "modules"
 #: of ready-made parts; ``vidgen/space-sky``: the sky of a space scene, and
 #: ``vidgen/space-sky-stars``, the star file its real sky reads; ``vidgen/space-bodies``:
 #: planets, moons and rings from a seed; ``vidgen/space-craft``: the spacecraft kit;
+#: ``vidgen/space-rover`` and ``vidgen/space-rov``: the rover and survey submersible, with
+#: shared parts in ``vidgen/space-cabin`` and ``vidgen/space-fittings``;
 #: ``vidgen/space-camera``: camera moves for space scenes; ``vidgen/space-scene``: what the page of a
 #: declarative ``space`` scene needs besides the parts; ``vidgen/baked``: pictures baked once and kept
 #: between pages in vidgen's cache; ``vidgen/space-air``: the sky seen from inside an
@@ -79,6 +81,8 @@ VIDGEN_MODULES: dict[str, str] = {"vidgen/motion": "motion.js",
                                   "vidgen/space-sky": "space-sky.js", "vidgen/space-sky-stars": "space-sky-stars.js",
                                   "vidgen/space-bodies": "space-bodies.js", "vidgen/space-light": "space-light.js",
                                   "vidgen/space-phenomena": "space-phenomena.js", "vidgen/space-craft": "space-craft.js",
+                                  "vidgen/space-cabin": "space-cabin.js", "vidgen/space-fittings": "space-fittings.js",
+                                  "vidgen/space-rover": "space-rover.js", "vidgen/space-rov": "space-rov.js",
                                   "vidgen/space-camera": "space-camera.js",
                                   "vidgen/space-scene": "space-scene.js", "vidgen/baked": "baked.js",
                                   "vidgen/space-air": "space-air.js", "vidgen/space-sea": "space-sea.js",

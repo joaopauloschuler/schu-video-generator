@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { rng } from 'vidgen/music-time';
-import { createSurveyROV } from './europa-rov.mjs';
+import { createSurveyROV } from 'vidgen/space-rov';
 import { lighting,marineSnow,shaft } from './europa-water.mjs';
 import { seaCity } from './universe-sea-city.mjs';
 import { aimDive,seaLife } from './universe-sea-life.mjs';
@@ -65,8 +65,9 @@ function cavern(scene,uniforms) {
 export function seaView(app,site,sea) {
   const scene=new THREE.Scene(),camera=new THREE.PerspectiveCamera(57,1,.09,250);
   scene.fog=new THREE.FogExp2(0x063b58,.023);
-  const rov=createSurveyROV(scene,site.glow,'L-02');
-  const {lamps,axes,hull}=rov;
+  const rov=createSurveyROV({glow:site.glow,serial:'L-02'});
+  const {lamps,axes,object:hull}=rov;
+  scene.add(hull);
   const uniforms={
     field:site.sky.uniforms.field,lamps:{value:lamps},axes:{value:axes},
     ping:{value:new THREE.Vector4(0,0,0,-10)},focal:{value:0},t:{value:0},
@@ -97,8 +98,7 @@ export function seaView(app,site,sea) {
       aimDive(c,camera,aspect);
       frame.target=c.watch;
       hull.visible=!c.watch;
-      rov.update({subX:c.x,subDepth:-c.y,subY:-c.z,subVx:c.vx,subVy:c.vz,subSink:c.vy,elapsed:t},
-        {yaw:-c.yaw,pitch:-c.pitch});
+      rov.update(t,c);
       uniforms.t.value=t;
       uniforms.focal.value=app.view.canvas.height/(2*Math.tan(camera.fov*Math.PI/360));
       uniforms.survey.value=Number(!!c.watch);
