@@ -16,6 +16,7 @@ import zlib
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from functools import partial
+from itertools import cycle
 from typing import Any
 
 import numpy as np
@@ -23,7 +24,7 @@ import numpy as np
 from vidgen.music import _add_panned, _circular_add, _finish, _hz, _level_gain, _pad_wave, _tone_filter, _xfade_window
 from vidgen.sfx import RATE, _highpass, _lowpass
 from vidgen.studio import effects as fx
-from vidgen.studio.additive import Phrase
+from vidgen.studio.additive import Phrase, turns
 from vidgen.studio.instruments import AIRY_HARMONICS, AIRY_WIDTH_CENTS, INSTRUMENTS, Instrument
 from vidgen.studio.kit import stopped_by, take_order
 from vidgen.studio.patterns import ACCENT_GAIN, Pattern, Step, accent_steps
@@ -365,6 +366,7 @@ def _play_events(canvas_for: CanvasFor, score: MusicScore, track: Track, placed:
     voicer = _Voicer()
     drums: dict[tuple[object, ...], np.ndarray] = {}
     placed = list(placed)
+    turn_of = _turns(sum(len(events) for _, _, events in placed))
     kit = _kit_hits([event for _, part, events in placed if track.instrument_of(part).hits for event in events], score)
     for section, part, events in placed:
         instrument = track.instrument_of(part)
@@ -406,6 +408,8 @@ def _play_events(canvas_for: CanvasFor, score: MusicScore, track: Track, placed:
             seed = (f"studio:{score.seed}:{track.name}",) if instrument.seeded else ()
             phrase = _phrase(section, part, event, voicer, pitches[0], settings, instrument)
             for p in pitches:
+                if instrument.takes > 1:
+                    seed = (f"studio:{score.seed}:{track.name}:{turn_of(instrument, p)}",)
                 if plain:
                     canvas.add(event.start, instrument.make(_hz(p), n, settings, *seed) * scale, pan)
                     continue
@@ -414,6 +418,20 @@ def _play_events(canvas_for: CanvasFor, score: MusicScore, track: Track, placed:
                     return instrument.make(_hz(p), n, played, *seed, phrase=phrase) if phrase else instrument.make(_hz(p), n, played, *seed)
 
                 canvas.add(event.start, _expressive(instrument, settings, event, n, note) * scale, pan)
+
+
+def _turns(count: int) -> Callable[[Instrument, int], int]:
+    """``turn(instrument, pitch)``: which of its ways of playing the next note of that pitch gets (:attr:`Instrument.takes`),
+    for a track of ``count`` events."""
+    orders: dict[tuple[str, int], Iterator[int]] = {}
+
+    def turn(instrument: Instrument, pitch: int) -> int:
+        key = (instrument.preset_of or instrument.name, pitch)
+        if key not in orders:
+            orders[key] = cycle(turns(count, instrument.takes, "takes", *key))
+        return next(orders[key])
+
+    return turn
 
 
 def _kit_hits(events: Sequence[_Event], score: MusicScore) -> dict[int, list[tuple[str, int, int | None]]]:
@@ -758,8 +776,8 @@ def render_placed_notes(
     part = track.parts[section.name]
     events = [
         _Event(n.start - first, n.length, Step("note", n.pitch) if isinstance(n.pitch, int) else Step("hit", drum=n.pitch or ""), 1.0, 0, n.length, [(0, n.db, n.db)])
-        # equal notes one after the other, so an instrument that remembers its last notes makes each once
-        for n in sorted(notes, key=lambda n: (n.pitch or 0, n.length, n.db, n.start))
+        # equal notes one after the other, so an instrument that remembers its last notes makes each once; in time where they take turns
+        for n in sorted(notes, key=lambda n: (n.pitch or 0, n.start) if instrument.takes > 1 else (n.pitch or 0, n.length, n.db, n.start))
     ]
     canvas, skipped = _Canvas(score), _Skipped()
     _play_events(lambda _: canvas, score, track, [(section, part, events)], skipped)

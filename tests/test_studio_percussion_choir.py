@@ -298,7 +298,7 @@ def test_names_are_read_in_a_score_and_the_catalogue_lists_the_families() -> Non
         parse_music_score(_score({"instrument": "taiko", "steps": "A2"}))
     by_name = {i["name"]: i for i in patch_catalog()["instruments"]}
     percussion = ("timpani", "toms", "taiko", "bass_drum", "frame_drum", "snare_drum", "cymbal", "tam_tam")
-    assert [i["name"] for i in patch_catalog()["instruments"] if i["group"] == "percussion"] == list(percussion)
+    assert [i["name"] for i in patch_catalog()["instruments"] if i["group"] == "percussion" and "mallets" not in (i["name"], i.get("preset_of"))] == list(percussion)
     assert [by_name[n]["kind"] for n in percussion] == ["note", "note"] + ["drum"] * 6 and by_name["choir"]["group"] == "choir"
     assert by_name["timpani"]["range"] == ["D2", "A3"] and by_name["toms"]["range"] == ["G1", "C5"] and by_name["choir"]["range"] == ["E2", "C6"]
     assert by_name["choir"]["settings"]["vowel"]["choices"] == list(VOWELS) and by_name["kick"]["settings"]["high"]["high"] == 160  # the old kick stays

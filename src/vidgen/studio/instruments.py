@@ -46,6 +46,7 @@ from vidgen.studio.brass import horn_note, low_brass_note, trumpet_note
 from vidgen.studio.choir import MORPHS, VOICES, VOWELS
 from vidgen.studio.singing import SYLLABLES, choir_note, read_yes_no
 from vidgen.studio.kit import HIT_NAMES, KIT_KINDS, kit_sound
+from vidgen.studio.mallets import MALLET_KINDS, mallets_note
 from vidgen.studio.organ import REGISTRATION_NAMES, REGISTRATIONS, organ_note, read_drawbars
 from vidgen.studio.percussion import (
     bass_drum_sound,
@@ -118,6 +119,9 @@ class Instrument:
     #: A drum kit: the names of its hits, written in its steps (``kick . hat .``); ``make`` is then
     #: :func:`vidgen.studio.kit.kit_sound`.
     hits: tuple[str, ...] = ()
+    #: note: how many ways it plays the same note, so that a repeated one does not sound like a machine: the renderer
+    #: adds the turn to the seed (never the same twice in a row). 1: every time the same.
+    takes: int = 1
 
 
 _DECAY = "seconds for the sound to fall to about a third"
@@ -568,6 +572,19 @@ INSTRUMENTS: dict[str, Instrument] = {
                               ring=(1.5, 0.05, 6.0, "seconds it rings on after its held steps before it is damped"),
                               touch=_TOUCH),
                     toms_note, "percussion", _struck_respond),
+        replace(_orchestral("mallets", "struck bars, tongues and pans: `kind` picks " + ", ".join(k.replace("_", " ") for k in MALLET_KINDS) + ", each also an instrument by its "
+                            "own name with the settings that suit it", 0.42, 4, "C2", "C8",
+                            _settings(
+                                kind=(0.0, 0.0, float(len(MALLET_KINDS) - 1), "marimba: warm rosewood bars over tubes; vibraphone: metal bars that ring for seconds, `tremolo` its "
+                                      "motor; xylophone: hard, dry and bright; glockenspiel: small steel bars, bell-like; celesta: soft little bells "
+                                      "from a keyboard; kalimba: thumb-plucked tongues on a wooden box; steel_drums: Caribbean pans", MALLET_KINDS),
+                                mallet=(0.5, 0.0, 1.0, _MALLET + ": 0.2 soft yarn (round), 0.5 the usual one, 0.9 hard plastic or brass"),
+                                decay=(1.0, 0.2, 3.0, "how long the bars ring, times their natural time (low bars ring longer)"),
+                                ring=(3.0, 0.05, 8.0, "seconds it rings on after its held steps before it is damped: 3 lets it ring out, 0.05-0.2 is a stopped (dead) note"),
+                                tremolo=(0.0, 0.0, 1.0, "the vibraphone's motor: how far it closes the tubes, a slow pulse of the level (0 off, 0.35 usual, 0.7 strong)"),
+                                tremolo_speed=(5.0, 0.5, 10.0, "the motor's pulses per second (2-3 slow and dreamy, 5-6 usual)"),
+                                touch=(1.0, *_TOUCH[1:]),
+                            ), mallets_note, "percussion", _struck_respond), takes=4),
         _struck_drum("taiko", "a taiko, the big drum of film-score hits: a hard stick on a thick head over a barrel, a crack and a long low tail; `players` "
               "makes it an ensemble", 0.3,
               _settings(pitch=(62.0, 36.0, 130.0, "the head's lowest note in Hz (45 huge, 62 big, 100 a smaller drum answering)"),
@@ -714,6 +731,15 @@ PRESETS: dict[str, Instrument] = {
         _preset("solo_viola", "violas", "a solo viola: darker and warmer than the violin", players=1.0, vibrato=18.0),
         _preset("solo_cello", "cellos", "a solo cello: warm, deep and singing", players=1.0, vibrato=18.0),
         _preset("contrabass", "double_basses", "a solo double bass, bowed: dark, low, held (`upright_bass` is the plucked one)", players=1.0),
+        _preset("marimba", "mallets", "a marimba: warm wooden bars that bloom after the knock; bouncy off-beat chords, ostinatos", 3, ("C2", "C7"), kind="marimba"),
+        _preset("vibraphone", "mallets", "a vibraphone: mellow metal bars with the slow shimmer of its motor (jazz, dreams, night); it rings over, so change the `ring` "
+                "for fast chord changes", 4, ("F3", "F6"), kind="vibraphone", tremolo=0.35, ring=1.2),
+        _preset("xylophone", "mallets", "a xylophone: hard, dry, bright wooden bars (comic runs, skeletons, tiptoes)", 5, ("F4", "C8"), kind="xylophone"),
+        _preset("glockenspiel", "mallets", "a glockenspiel: small steel bars, a bright, clear ring on top of a tune (`bell` is a softer, simpler one)", 6, ("F5", "C8"),
+                kind="glockenspiel"),
+        _preset("celesta", "mallets", "a celesta: soft, magical little bells from a keyboard (fairy tales, snow, a lullaby)", 5, ("C4", "C8"), kind="celesta", ring=1.5),
+        _preset("kalimba", "mallets", "a kalimba (thumb piano): plucked metal tongues on a wooden box, intimate and playful", 4, ("C3", "C7"), kind="kalimba"),
+        _preset("steel_drums", "mallets", "steel drums (steel pan): bright, sunny, Caribbean", 4, ("C3", "C6"), kind="steel_drums"),
     )
 }
 INSTRUMENTS.update(PRESETS)
@@ -721,9 +747,9 @@ INSTRUMENTS.update(PRESETS)
 #: General MIDI programs, counted from 0, and the instrument that plays each: only for the error
 #: that names it (:func:`find_instrument`).
 GENERAL_MIDI: dict[int, str] = {
-    0: "piano", 10: "music_box", 16: "organ", 19: "organ", 32: "upright_bass", 33: "electric_bass", 38: "synth_bass", 40: "solo_violin", 41: "solo_viola",
+    0: "piano", 8: "celesta", 9: "glockenspiel", 10: "music_box", 11: "vibraphone", 12: "marimba", 13: "xylophone", 16: "organ", 19: "organ", 32: "upright_bass", 33: "electric_bass", 38: "synth_bass", 40: "solo_violin", 41: "solo_viola",
     42: "solo_cello", 43: "contrabass", 44: "tremolo_strings", 45: "pizzicato", 47: "timpani", 48: "strings", 49: "slow_strings", 52: "choir",
-    56: "trumpet", 57: "trombone", 58: "tuba", 60: "horn", 61: "brass_section", 89: "pad", 115: "woodblock",
+    56: "trumpet", 57: "trombone", 58: "tuba", 60: "horn", 61: "brass_section", 89: "pad", 108: "kalimba", 114: "steel_drums", 115: "woodblock",
 }
 
 

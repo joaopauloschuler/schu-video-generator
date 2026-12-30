@@ -5530,6 +5530,7 @@ does):
 | organ | `organ` (C1–C7): registration (`cathedral`, `principal`, `flute`, `reed`, `drawbar`, `full`), drawbars (`"00 8400 000"`: your own nine bars), tone, chiff, attack, chorus, detune, click, ring |
 | strings | `violins` (G3–C7), `violas` (C3–E6), `cellos` (C2–A5), `double_basses` (C1–G4), each a section (`players: 1` a solo): stroke (`sustain`, `spiccato`, `tremolo`, `pizzicato`), players, attack (sustain and tremolo: 0.03–0.06 firm, 0.1–0.3 smooth, 0.5 and more a swell), brightness (0 over the fingerboard: dark; 0.5 ordinary; 1 at the bridge: glassy), vibrato (cents), vibrato_speed (5.8 Hz), vibrato_delay (0.16 s into a note), accent (the bite of a stroke, 0–2), length (spiccato: seconds the bow is on the string), speed (tremolo: strokes a second), decay (how long short strokes ring), bow (rosin noise), mute (con sordino), detune (cents between the players), ring (the release), glide (slurs), touch |
 | percussion | played by note name: `timpani` (D2–A3; modes at the kettledrum's 1 : 1.5 : 2 : 2.44 : 2.9) and `toms` (concert toms, G1–C5): stroke (`hit`, `roll`), speed (roll: blows a second), mallet (0 soft felt to 1 hard wood: brightness, not level), decay, ring (seconds before a hand damps it), toms also drop (semitones the pitch falls after the blow) and shell. Played as drum steps: `taiko` (pitch 36–130 Hz, mallet, decay, drop, players, apart), `bass_drum` (a gran cassa: pitch 26–75 Hz, mallet, decay, players, apart), `frame_drum` (pitch 55–280 Hz, mallet, edge: 0 the middle to 1 the rim, decay, players, apart), `snare_drum` (stroke `hit` / `roll`, speed, pitch, mallet, snares, decay, players, apart), `cymbal` (a suspended cymbal: stroke `hit` / `swell`, speed, pitch: the size, mallet, decay), `tam_tam` (stroke `hit` / `swell`, speed, pitch, mallet, bloom, decay); every one also touch |
+| struck bars | `mallets` (C2–C8), or a kind by its own name (below): kind (`marimba`, `vibraphone`, `xylophone`, `glockenspiel`, `celesta`, `kalimba`, `steel_drums`), mallet (0 soft yarn to 1 hard plastic: brightness, not level), decay, ring (seconds before it is damped: 0.05–0.2 a stopped note), tremolo (the vibraphone's motor, 0–1) and tremolo_speed (pulses a second), touch (1: accents are brighter too). A repeated note is played four ways in turn |
 | choir | `choir` (E2–C6; vowels and syllables, no words): vowel (`ooh`, `aah`, `eeh`, `mm`, `oh`, `ee`), voices (`mixed`, `men`, `women`, `basses`, `tenors`, `altos`, `sopranos`), singers (8; 1–16), attack, brightness (0 soft to 1 full voice), vibrato (cents), vibrato_speed (5.5 Hz), vibrato_delay (0.3 s), breath, detune, morph (the vowel a held note turns into), ring, glide (slurs), touch, syllable (`vowel`, `la` … `dee`, `mm-ah`, `ah-oh`, `oo-ah` …), turn (0.5), soloist (`false`/`true`), whisper (0–1) |
 | pads | `pad`, `supersaw`, `saw_pad` (softer synthwave saws), `glass` (a high, wide shimmer): tone, air, swell (bars over which the airy layer swells in and out, from the piece's start; 0 steady), sub (on the written bass, else the chord's bass in octave 2; centred), sub_width (0 centred, the default; 1 its own phases on each side: wider, thinner in mono, as scores rendered before Step 186 and the `skyline` bed), attack, release, detune (cents of spread), fade (seconds between chords for `play: chords`) |
 
@@ -5544,6 +5545,7 @@ Presets are names for one of these with other defaults; each takes all the setti
 | `brass_section` | `trumpet`, 4 players; trombones below, trumpets above A3, both around it | E1–C6 |
 | `strings`, `slow_strings`, `tremolo_strings` | `violins`; each note by double basses, cellos (from C2), violas (from E3) or violins (from C4) | C1–C7 |
 | `solo_violin`, `solo_viola`, `solo_cello`, `contrabass` | `violins`, `violas`, `cellos`, `double_basses`, 1 player | as those |
+| `marimba`, `vibraphone`, `xylophone`, `glockenspiel`, `celesta`, `kalimba`, `steel_drums` | `mallets` of that `kind`; the vibraphone with its motor on (`tremolo: 0.35`) | C2–C7, F3–F6, F4–C8, F5–C8, C4–C8, C3–C7, C3–C6 |
 
 **A drum kit**: `kit` and its presets play hits by name, one word per step, `+` for hits together,
 `!` accented, `?` soft (`x` is not a hit of a kit):
@@ -5785,7 +5787,7 @@ stands and the nearest word (`[spicato]: unknown mark; did you mean 'spiccato'?`
   of a quarter second or more the level and the tone move smoothly (a cross-fade between the
   note played at its softest and at its loudest level); shorter notes take the level at their
   start.
-- **`touch`** (0 to 1; 0 by default so older scores do not change): how much `X`, `o`, `!`, `?`
+- **`touch`** (0 to 1; 0 by default so older scores do not change, 1 on `kit` and `mallets`): how much `X`, `o`, `!`, `?`
   and the `accent:` groups change the tone as well as the level; at 1 an accent bites as a
   dynamic mark of the same level would.
 - **Marks compose** with `accent:`, `X` / `o`, `volume` (a number or a curve) and a duck that

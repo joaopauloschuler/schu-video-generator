@@ -19,7 +19,7 @@ import numpy as np
 
 from vidgen.errors import VidgenError
 from vidgen.sfx import RATE, loudness, pan_gains
-from vidgen.studio.additive import raised_cosine, seeded
+from vidgen.studio.additive import raised_cosine, seeded, turns
 from vidgen.studio.percussion import _dying, clanged, noise_bands
 
 
@@ -241,9 +241,8 @@ def hit_catalog() -> dict[str, tuple[tuple[int, ...], str]]:
 
 
 def take_order(name: str, count: int) -> list[int]:
-    """Which take each of ``count`` hits of ``name`` plays, one after the other: never the same twice in a row."""
-    steps = seeded("kit takes", name).integers(1, _TAKES, count)
-    return [int(take) for take in np.cumsum(steps) % _TAKES]
+    """Which take each of ``count`` hits of ``name`` plays (:func:`~vidgen.studio.additive.turns`)."""
+    return turns(count, _TAKES, "kit takes", name)
 
 
 def _without_push(x: np.ndarray) -> np.ndarray:

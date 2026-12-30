@@ -112,6 +112,12 @@ def seeded(*parts: object) -> np.random.Generator:
     return np.random.default_rng(zlib.crc32(":".join(str(p) for p in parts).encode("utf-8")))
 
 
+def turns(count: int, takes: int, *parts: object) -> list[int]:
+    """Which of its ``takes`` ways of playing each of ``count`` equal notes in a row gets: never the same twice running
+    (``parts``: the seed, see :func:`seeded`)."""
+    return [int(take) for take in np.cumsum(seeded(*parts).integers(1, takes, count)) % takes]
+
+
 def harmonic_count(freq: float, limit: float = HIGHEST_PARTIAL) -> int:
     """How many harmonics of ``freq`` lie at or under ``limit`` Hz (at least 1)."""
     return max(int(limit / freq), 1)
