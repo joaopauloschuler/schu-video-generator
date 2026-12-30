@@ -67,66 +67,80 @@ function storageLimits(cells,state,dt) {
 }
 
 /** Preview one heat budget without spending any flight inventory. */
-export function allocateHeat(report,thermal,state,dt=STEP,engineKW=0,reentryKW=0,equipmentKW=thermal.passiveKW ?? 0) {
+export function allocateHeat(report,thermal,state,dt=STEP,{
+  engineWallKW=0,engineGasKW=0,reentryKW=0,equipmentKW=thermal.passiveKW ?? 0,
+}={}) {
   const { solar,thermalReactor } = report;
   const { intake,cells,generationKW } = thermal;
   const bank = cells && storageLimits(cells,state,dt);
-  const wasteKW = engineKW + reentryKW;
-  // Main engines and reentry share first claim on the collectors. Field
-  // regulates conversion, so surplus can still charge a bank with Field off.
-  let spareKW = state.bypassRecovery ? 0 : intake?.intakeKW ?? 0;
+  // Engine walls and intercepted reentry heat share first claim on the collectors.
+  const interceptedKW = RECOVERY_FRACTION*reentryKW;
+  const wasteKW = engineWallKW + interceptedKW;
+  const engineShare = wasteKW ? engineWallKW/wasteKW : 0;
+  const reentryShare = wasteKW ? interceptedKW/wasteKW : 0;
+  const capacityKW = state.bypassRecovery ? 0 : intake?.intakeKW ?? 0;
+  let spareKW = capacityKW;
   function collect(kw) {
-    const heatKW = Math.min(spareKW,RECOVERY_FRACTION*kw);
+    const heatKW = Math.min(spareKW,kw);
     spareKW -= heatKW;
     return { heatKW,storedKW:0 };
   }
   const recovered = intake && collect(wasteKW);
-  const equipment = intake && collect(equipmentKW);
+  const equipment = intake && collect(RECOVERY_FRACTION*equipmentKW);
   // Taper transfer towards a cold hull. Draw only stored heat from the
   // start of the interval so new waste cannot be recovered twice.
   const heat = state.heat ?? 0;
-  const hull = intake && {
-    heatKW:Math.min(spareKW,heat*intake.intakeKW,heat*hullCapacityKJ(report)/dt),
-  };
+  const hull = intake && collect(Math.min(heat*intake.intakeKW,heat*hullCapacityKJ(report)/dt));
+  // Spare intake can tap hot gas before it leaves the nozzle. The bank's
+  // independent exchanger can use the rest even at full Field.
+  const gas = intake && { heatKW:capacityKW ? engineGasKW : 0, storedKW:0, chargeLossKW:0 };
   if (intake) {
+    // Use the exact rating when full. Summing the shares can leave a false reserve demand.
+    const recoveredKW = gas.heatKW>=spareKW ? capacityKW :
+      recovered.heatKW + equipment.heatKW + hull.heatKW + gas.heatKW;
     report.contra = contraPerformance({
-      ...intake, recoveredKW:recovered.heatKW + equipment.heatKW + hull.heatKW,
+      ...intake, recoveredKW,
       externalKW:(solar?.heatKW ?? 0) + (thermalReactor?.heatKW ?? 0),
       reserveKW:bank?.outputLimitKW, reserveRatingKW:bank?.ratingKW,
     });
     report.outputKW = generationKW + report.contra.outputKW;
   }
   let remaining = report.contra?.externalDrawKW ?? 0;
-  for (const source of [recovered,equipment,hull,solar,thermalReactor]) {
+  for (const source of [recovered,equipment,hull,solar,thermalReactor,gas]) {
     if (!source) continue;
     source.drawKW = Math.min(remaining,source.heatKW);
     source.unusedKW = source.heatKW - source.drawKW;
     remaining -= source.drawKW;
   }
-  const engineShare = wasteKW ? engineKW/wasteKW : 0;
-  // The bank's own exchanger can catch the other 20% of the engine heat
-  // handled by working collectors. It cannot feed the field directly.
-  const exchanger = bank && recovered && {
-    unusedKW:recovered.heatKW * engineShare / RECOVERY_FRACTION * (1-RECOVERY_FRACTION),
+  const exchanger = bank && capacityKW && {
+    unusedKW:Math.max(0,engineWallKW-recovered.heatKW*engineShare),
   };
-  if (bank) chargeBattery(report,bank,[recovered,exchanger,equipment,thermalReactor,solar]);
+  if (bank) chargeBattery(report,bank,recovered,exchanger,equipment,gas);
   if (recovered) {
     const exchangerStoredKW = exchanger?.storedKW ?? 0;
-    const engineDrawKW = recovered.drawKW * engineShare;
-    const engineStoredKW = recovered.storedKW * engineShare + exchangerStoredKW;
+    const wallDrawKW = recovered.drawKW * engineShare;
+    const wallStoredKW = recovered.storedKW * engineShare + exchangerStoredKW;
+    const engineWallRecoveredKW = Math.min(engineWallKW,wallDrawKW+wallStoredKW);
+    const engineDrawKW = wallDrawKW + gas.drawKW;
+    const engineStoredKW = wallStoredKW + gas.storedKW;
     report.recovery = {
-      engineKW, reentryKW, engineDrawKW, engineStoredKW, engineRecoveredKW:engineDrawKW+engineStoredKW,
-      reentryRecoveredKW:wasteKW ? (recovered.drawKW+recovered.storedKW)*reentryKW/wasteKW : 0,
+      engineKW:engineWallKW+engineGasKW, engineWallKW, engineGasKW, engineWallRecoveredKW,
+      engineDrawKW, engineChargeKW:engineStoredKW/STORAGE_EFFICIENCY, engineStoredKW,
+      engineRecoveredKW:engineDrawKW+engineStoredKW, gasChargeLossKW:gas.chargeLossKW,
+      engineExhaustKW:capacityKW ? gas.unusedKW : engineGasKW,
+      engineHullKW:engineWallKW-engineWallRecoveredKW+gas.chargeLossKW,
+      reentryKW, reentryRecoveredKW:(recovered.drawKW+recovered.storedKW)*reentryShare,
       equipmentKW, equipmentDrawKW:equipment.drawKW, equipmentStoredKW:equipment.storedKW,
       equipmentRecoveredKW:equipment.drawKW+equipment.storedKW,
-      drawKW:recovered.drawKW+equipment.drawKW, storedKW:recovered.storedKW+exchangerStoredKW+equipment.storedKW,
+      drawKW:recovered.drawKW+equipment.drawKW+gas.drawKW,
+      storedKW:recovered.storedKW+exchangerStoredKW+equipment.storedKW+gas.storedKW,
       hullDrawKW:hull.drawKW,
     };
   }
   thermal.dt = dt;
 }
 
-function chargeBattery(report,bank,sources) {
+function chargeBattery(report,bank,recovered,exchanger,equipment,gas) {
   // Even an empty reserve stays in discharge mode during a shortfall.
   // Hold charge sets the discharge rating (and hence demand) to zero.
   const demandKW = report.contra?.reserveDemandKW ?? 0;
@@ -135,12 +149,12 @@ function chargeBattery(report,bank,sources) {
   bank.dischargeKW = Math.min(bank.outputLimitKW,demandKW);
   bank.enduranceS = batteryEnduranceS(bank);
   bank.chargeKW = 0;
-  // Capture heat that would warm the hull first. Panels reject only uncollected sunlight.
-  for (const source of sources) {
+  // Catch onboard heat first. Uncollected sunlight and exhaust leave the ship.
+  for (const source of [recovered,exchanger,equipment,report.thermalReactor,report.solar,gas]) {
     if (!source) continue;
     const input = demandKW ? 0 : Math.min(source.unusedKW,bank.inputLimitKW-bank.chargeKW);
     source.storedKW = input * STORAGE_EFFICIENCY;
-    if (source===report.solar) {
+    if (source===report.solar || source===gas) {
       source.chargeLossKW = input - source.storedKW;
       source.unusedKW -= input;
     } else source.unusedKW -= source.storedKW;

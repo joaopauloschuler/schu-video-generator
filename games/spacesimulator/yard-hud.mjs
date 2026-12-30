@@ -8,7 +8,7 @@ import { fieldLift } from './yard-contra.mjs';
 import { flightStability, loadPercent } from './yard-stability.mjs';
 import { REACH, evaDistance, inspectFlight, worldDirection } from './yard-flight.mjs';
 import { TRIP_HEAT, RESTART_HEAT, STORAGE_EFFICIENCY, batteryEnduranceS } from './yard-thermal.mjs';
-import { el, force, kW, momentum, node, number, reading, torque } from './yard-ui.mjs';
+import { el, exhaustReadingKW, force, heatPower, kW, momentum, node, number, reading, torque } from './yard-ui.mjs';
 
 const percent = x => Math.round(100*x)+'%';
 const metres = n => Math.abs(n)>=10000 ? number(n/1000,1)+' km' : number(n,1)+' m';
@@ -161,34 +161,38 @@ function recoveryControls(f,report,locked) {
   panel.hidden = el('recoveryReadout').hidden = !report.contra;
   if (panel.hidden) return;
   const r = report.heatReadings;
-  const {engineRecoveredKW,engineDrawKW,engineStoredKW,reentryRecoveredKW,
+  const {engineKW,engineRecoveredKW,engineDrawKW,engineStoredKW,engineGasKW,reentryRecoveredKW,
     equipmentRecoveredKW,equipmentDrawKW,equipmentStoredKW,hullDrawKW} = report.recovery;
   const summary = [
-    engineRecoveredKW && 'Engine '+kW(engineRecoveredKW),
-    reentryRecoveredKW && 'Reentry '+kW(reentryRecoveredKW),
-    equipmentRecoveredKW && 'Equipment '+kW(equipmentRecoveredKW),
-    hullDrawKW && 'Hull '+kW(hullDrawKW),
+    engineKW && 'Engine recovered '+heatPower(engineRecoveredKW)+' of '+heatPower(engineKW),
+    reentryRecoveredKW && 'Reentry '+heatPower(reentryRecoveredKW),
+    equipmentRecoveredKW && 'Equipment '+heatPower(equipmentRecoveredKW),
+    hullDrawKW && 'Hull '+heatPower(hullDrawKW),
   ].filter(Boolean);
   el('recoveryReadout').hidden = !f.bypassRecovery && !summary.length;
   write('recoveryReadout',f.bypassRecovery ? 'Recovery bypassed' : summary.join(' · '));
   if (el('flightSystems').hidden) return;
   panel.inert = locked || !!f.eva;
-  write('engineRecovered',kW(engineRecoveredKW,2));
-  write('reentryRecovered',kW(reentryRecoveredKW,2));
-  write('recoveryDraw',kW(engineDrawKW,2));
+  write('engineHeat',heatPower(engineKW));
+  write('engineRecovered',heatPower(engineRecoveredKW));
+  write('recoveryDraw',heatPower(engineDrawKW));
   el('recoveryStoredLabel').hidden = el('recoveryStored').hidden = !report.thermalBattery;
-  write('recoveryStored',kW(engineStoredKW,2));
-  write('equipmentDraw',kW(equipmentDrawKW,2));
+  write('recoveryStored',heatPower(engineStoredKW));
+  el('engineExhaustLabel').hidden = el('engineExhaust').hidden = !engineGasKW;
+  write('engineExhaust',heatPower(exhaustReadingKW(report)));
+  write('reentryRecovered',heatPower(reentryRecoveredKW));
+  write('equipmentDraw',heatPower(equipmentDrawKW));
   el('equipmentStoredLabel').hidden = el('equipmentStored').hidden = !report.thermalBattery;
-  write('equipmentStored',kW(equipmentStoredKW,2));
-  write('hullHeat',r ? kW(r.heatKW,2) : '—');
-  write('hullDraw',kW(hullDrawKW,2));
-  write('hullCooling',r ? kW(r.coolingKW,2) : '—');
+  write('equipmentStored',heatPower(equipmentStoredKW));
+  write('hullHeat',r ? heatPower(r.heatKW) : '—');
+  write('hullDraw',heatPower(hullDrawKW));
+  write('hullCooling',r ? heatPower(r.coolingKW) : '—');
   el('bypassRecovery').setAttribute('aria-pressed',f.bypassRecovery);
   write('bypassRecovery',f.bypassRecovery ? 'Resume recovery' : 'Bypass recovery');
   write('recoveryHint',!report.contra.intakeKW ? 'Offline · Repair the device.' :
     f.bypassRecovery ? 'Resume recovery to collect heat and cool the hull.' :
     !f.field && !f.ion ? 'Raise Field to draw heat from the hull.' :
+    engineGasKW ? 'The device cools the hull before tapping hot gas. Unused gas escapes with the exhaust.' :
     'Equipment includes RCS, fission and powered blocks. Cooling includes hull draw and radiators.');
 }
 

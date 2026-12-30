@@ -261,12 +261,14 @@
           <section id="recoveryControls" hidden>
             <h3>Heat recovery</h3>
             <dl id="recoveryReadings">
+              <dt>Total engine heat</dt><dd id="engineHeat"></dd>
               <dt>Engine recovered</dt><dd id="engineRecovered"></dd>
               <dt>Engine → device</dt><dd id="recoveryDraw"></dd>
-              <dt id="recoveryStoredLabel">Engine → battery</dt><dd id="recoveryStored"></dd>
+              <dt id="recoveryStoredLabel">Engine stored (net)</dt><dd id="recoveryStored"></dd>
+              <dt id="engineExhaustLabel">Lost in exhaust</dt><dd id="engineExhaust"></dd>
               <dt>Reentry recovered</dt><dd id="reentryRecovered"></dd>
               <dt>Equipment → device</dt><dd id="equipmentDraw"></dd>
-              <dt id="equipmentStoredLabel">Equipment → battery</dt><dd id="equipmentStored"></dd>
+              <dt id="equipmentStoredLabel">Equipment stored (net)</dt><dd id="equipmentStored"></dd>
               <dt>Heat to hull</dt><dd id="hullHeat"></dd>
               <dt>Hull draw</dt><dd id="hullDraw"></dd>
               <dt>Total cooling</dt><dd id="hullCooling"></dd>
@@ -510,8 +512,9 @@
     <p>Try Cirrus on the runway. Its fictional Contraentropic Devices harvest heat from the air. At standard Earth gravity, each watt of absorbed heat gives 1 N of lift. Adjust Field with [ and ] or choose Hover (G) to steady your altitude. Above 100% of weight the field lifts you. Thin air limits intake. In vacuum, use onboard heat, solar thermal panels or a Nuclear Thermal Reactor. In Systems, track the Sun or adjust reactor output. Unused reactor heat warms the hull.</p>
     <p>Test in orbit starts at 200 km with the field and engines off. Choose the initial speed in Assembly. Open Flight path to see your projected coast. Lower the orbit with Brake (B) or a retrograde burn. Steering, thrust or entering the atmosphere returns coast speed to 1×.</p>
     <p>In an Orbit test flight, choose Systems → Test gravity to compare lift from the same heat. Lift opposes gravity and scales with it. In zero gravity the device still generates electricity.</p>
-    <p>Raise Field to use recovered heat and cool a hot hull, even in vacuum. Each device adds intake capacity. Systems → Bypass recovery stops collection and hull draw. Choose Resume recovery to restore both.</p>
-    <p>The device can draw up to 80% of waste heat directly. Main engines (including ion) and reentry come first, then RCS, fission and powered equipment. A Thermal Battery can catch the remaining engine heat and stores 90% of its input. If Field or Hover keeps the reserve empty, choose Hold charge. Choose Allow discharge to use it again.</p>
+    <p>In Systems, Total engine heat shows the heat left in the walls and hot gas after the fuel powers the jet. Ion drives contribute electrical waste heat. Engine recovered combines direct device draw and net battery storage. Unused gas escapes with the exhaust.</p>
+    <p>Raise Field or add devices to draw more heat. Engine walls and reentry come first, then equipment including RCS and fission. The 80% collection limit applies only to reentry and equipment. The device cools a hot hull before tapping hot gas, even in vacuum. Bypass recovery stops collection and hull draw. Resume recovery restores both.</p>
+    <p>A Thermal Battery can take surplus heat even with Field off. It stores 90% of its input. The other 10% warms the hull. If Field or Hover keeps the reserve empty, choose Hold charge. Choose Allow discharge to use it again.</p>
     <p>Tap a block or open Systems to inspect damage and change power priority. In an orbital test, simulate an impact, then choose EVA. Move with WASD and R/F. Get within 2.4 m of the block to repair. Board near the hatch or hold Reel in (T).</p>
   </dialog>
 

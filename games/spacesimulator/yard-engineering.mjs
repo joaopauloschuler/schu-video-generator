@@ -160,6 +160,7 @@ export function vehicle(bp, state, ambient) {
     body.bus = b.rcsN ? 'rcs' : 'drive';
     body.rated = (b.rcsN || b.thrustN) * h * inlet;
     body.flow = body.rated / (G * b.ispS);
+    body.wallKW = b.heatKW * h * inlet;
     if (!b.rcsN) demand.drive += b.powerKW * h;
     if (b.rcsN) report.rcsN += body.rated;
     drives.push(body);
@@ -337,11 +338,11 @@ export function analyze(blueprint, options = {}) {
   const centre = new Vector3();
   let grossThrustN = 0, heatKW = 0;
   for (const { b,h } of bodies) if (!b.thrustN && !b.rcsN) heatKW += b.heatKW * h;
-  for (const { b,h,rated,force } of drives) {
+  for (const { b,wallKW,rated,force } of drives) {
     if (b.rcsN) continue;
     grossThrustN += rated;
     centre.addScaledVector(b.at, rated);
-    heatKW += b.heatKW * h;
+    heatKW += wallKW;
     force.addScaledVector(b.forward, rated);
   }
   // Launch checks use independent power. The idle and full-throttle

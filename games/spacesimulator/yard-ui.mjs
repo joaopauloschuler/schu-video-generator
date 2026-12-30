@@ -41,6 +41,15 @@ export function force(n) {
 }
 
 export const kW = (n,digits=1) => reading(n,digits)+' kW';
+export const heatPower = kw => kw>=1000 ? reading(kw/1000,2)+' MW' : kW(kw,2);
+
+/** Ignore subtraction noise from earlier draws, but keep even tiny untouched gas flows. */
+export function exhaustReadingKW({contra,recovery}) {
+  const {engineGasKW,engineExhaustKW} = recovery;
+  const roundoff = 4 * Number.EPSILON * contra.externalDrawKW;
+  return engineExhaustKW<engineGasKW && engineExhaustKW<=roundoff ? 0 : engineExhaustKW;
+}
+
 export const torque = n => reading(n/1000,2)+' kN·m';
 export const momentum = n => reading(Math.abs(n)<1e-6 ? 0 : n/1000,2)+' kN·m·s';
 

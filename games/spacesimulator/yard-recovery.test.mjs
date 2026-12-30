@@ -1,11 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Vector3 } from '../../src/vidgen/data/three/three.core.js';
-import { edit, newBlueprint, starter } from './yard-blueprint.mjs';
+import { edit, newBlueprint, starter, stats } from './yard-blueprint.mjs';
 import { analyze, createFlight, impact, inspectFlight, restoreFlight, stage, STEP, stepFlight } from './yard-flight.mjs';
 import { G, vehicle } from './yard-engineering.mjs';
 import { createIonFlight, stepIonFlight } from './yard-ion.mjs';
 import { createHud, flightReport } from './yard-hud.mjs';
+import { showReport } from './yard-dashboard.mjs';
 import { runSystems, stress } from './yard-systems.mjs';
 
 const near = (a,b) => assert.ok(Math.abs(a-b)<1e-8,a+' != '+b);
@@ -15,6 +16,109 @@ const craft = add(rocket,'contra',[-1,0,0],{stage:1});
 const bank = add(craft,'thermalBattery',[1,0,0]);
 const fourDevices = [[0,1,0],[0,-1,0],[0,0,-1]].reduce((bp,at)=>add(bp,'contra',at),bank);
 const id = (bp,type) => bp.parts.find(p=>p.type===type).id;
+const methaloxKW = 220000/(G*368)*(10020-(G*368)**2/2000);
+
+function engineBalance(r) {
+  near(r.engineKW,r.engineWallKW+r.engineGasKW);
+  near(r.engineKW,r.engineRecoveredKW+r.engineExhaustKW+r.engineHullKW);
+  near(r.engineRecoveredKW,r.engineDrawKW+r.engineStoredKW);
+  near(r.engineStoredKW,.9*r.engineChargeKW);
+  assert.ok(r.engineExhaustKW>=0 && r.engineHullKW>=0);
+}
+
+function halfSizeRocket() {
+  let bp = fourDevices;
+  for (const {type,id} of bp.parts) if (type==='chemical' || type==='contra') {
+    bp = edit(bp,{op:'resize',id,scale:type==='chemical' ? .5 : 1.25});
+  }
+  return bp;
+}
+
+test('a half-size Methalox engine sustains four large devices and a separate exchanger in vacuum',()=>{
+  const bp = halfSizeRocket();
+  const f = createFlight(bp,{gravity:G});
+  const preview = inspectFlight(f).burn;
+  near(preview.recovery.engineKW,methaloxKW/4);
+  near(preview.contra.heatDrawKW,937.5);
+  near(preview.thermalBattery.chargeKW,150);
+  const initialKg = f.fuelKg[id(bp,'tank')];
+  for (let i=0;i<1/STEP;i++) {
+    stepFlight(f,{throttle:1});
+    const { recovery:r, contra,thermalBattery,heatKW } = f.readings;
+    engineBalance(r);
+    near(r.engineKW,methaloxKW/4);
+    near(r.engineWallKW,3.5);
+    near(r.engineDrawKW+r.hullDrawKW+r.equipmentDrawKW,937.5);
+    near(contra.heatDrawKW,937.5);
+    near(contra.liftN,937500);
+    near(contra.outputKW,375);
+    near(thermalBattery.dischargeKW,0);
+    near(r.engineChargeKW,150);
+    near(r.engineStoredKW,135);
+    near(heatKW,15.2);
+  }
+  near(initialKg-f.fuelKg[id(bp,'tank')],55000/(G*368));
+  near(f.readings.thermalBattery.storedKWh,135/3600);
+});
+
+test('the booster and both hot nonchemical drives conserve the post-jet budget',()=>{
+  for (const [type,tank] of [['booster','tank'],['nuclear','hydrogen'],['fusion','deuterium']]) {
+    const bp = add(add(add(add(newBlueprint(),tank,[0,0,1]),type,[0,0,2]),'contra',[1,0,0]),'battery',[-1,0,0]);
+    const f = createFlight(bp);
+    const { thrustN,ispS,heatKW } = stats({type});
+    const flow = thrustN/(G*ispS);
+    const jetKW = .5*flow*(G*ispS)**2/1000;
+    const inputKW = type==='booster' ? flow*10020 : jetKW/.9;
+    stepFlight(f,{throttle:1});
+    const r = f.readings.recovery;
+    engineBalance(r);
+    near(r.engineKW+jetKW,inputKW);
+    near(r.engineWallKW,heatKW);
+    near(f.readings.heatKW,Math.max(0,heatKW-150)+(heatKW>=150 ? 1 : .2));
+  }
+});
+
+test('turbine fuel and wall heat follow the inlet in flight and Engineering up to vacuum',()=>{
+  const jet = add(add(newBlueprint(),'kerosene',[0,0,1]),'turbine',[0,0,2]);
+  const { thrustN,ispS } = stats({type:'turbine'});
+  for (const bp of [jet,add(jet,'contra',[1,0,0])]) for (const altitude of [100,99000,100001]) {
+    const f = createFlight(bp,{site:'orbit',position:[0,altitude,0],velocity:[0,0,0]});
+    f.field = 1;
+    const preview = inspectFlight(f);
+    stepFlight(f,{throttle:1});
+    const { recovery:r,heatKW,thrustN:delivered } = f.readings;
+    const wallKW = 9*delivered/thrustN;
+    near(heatKW,preview.heatKW);
+    near(delivered,preview.thrustN);
+    if (altitude===99000) assert.ok(delivered>.006 && delivered<.008);
+    if (!r) near(heatKW,1+wallKW);
+    else {
+      const fuelKgS = delivered/(G*ispS);
+      const jetKW = delivered*(G*ispS/51)/2000;
+      near(r.engineKW+jetKW,fuelKgS*43000);
+      near(r.engineWallKW,wallKW);
+      near(r.engineKW,preview.burn?.recovery.engineKW ?? 0);
+      near(r.engineDrawKW,Math.min(r.engineKW,150-.8));
+      engineBalance(r);
+      if (altitude===99000) assert.ok(r.engineKW<.01);
+      if (altitude>100000) near(r.engineKW,0);
+    }
+  }
+});
+
+test('hot gas leaves room for hull cooling and thermal reactor output',()=>{
+  const f = createFlight(add(bank,'thermalReactor',[0,1,0]),{
+    thermalReactor:{status:'running',level:.25},
+  });
+  f.heat = .5;
+  stepFlight(f,{throttle:1});
+  const {recovery:r,thermalReactor:t,contra} = f.readings;
+  near(t.drawKW,37.5);
+  near(r.hullDrawKW,75);
+  near(r.engineDrawKW,150-75-.8-37.5);
+  near(contra.heatDrawKW,150);
+  assert.ok(f.heat<.5);
+});
 
 test('a cold pad burn charges at full Field without diverting any device power or lift',()=>{
   const f = createFlight(bank,{site:'pad',gravity:9.81});
@@ -25,17 +129,22 @@ test('a cold pad burn charges at full Field without diverting any device power o
   stepFlight(bare,controls);
   stepFlight(bypass,{...controls,bypassRecovery:true});
   const {recovery:r,thermalBattery:b,contra,heatKW} = f.readings;
-  near(r.engineDrawKW,11.2);
+  engineBalance(r);
+  near(r.engineKW,methaloxKW);
+  near(r.engineDrawKW,150-.8);
   near(r.engineDrawKW,bare.readings.recovery.engineRecoveredKW);
   near(contra.outputKW,bare.readings.contra.outputKW);
   near(contra.liftN,bare.readings.contra.liftN);
-  near(r.engineDrawKW+b.chargeKW,r.engineKW);
-  near(r.engineStoredKW,2.52);
+  near(r.engineDrawKW+b.chargeKW+r.engineExhaustKW,r.engineKW);
+  near(b.chargeKW,150);
+  near(r.engineStoredKW,135);
   near(b.storedKWh,r.engineStoredKW*STEP/3600);
   near(r.hullDrawKW+b.dischargeKW,0);
   near(r.equipmentDrawKW,.8);
-  near(heatKW,.2+.28);
-  near(bare.readings.heatKW,heatKW+r.engineStoredKW);
+  near(heatKW,.2+15);
+  near(bare.readings.heatKW,.2);
+  engineBalance(bypass.readings.recovery);
+  near(bypass.readings.recovery.engineExhaustKW,r.engineGasKW);
   near(bypass.readings.heatKW,15);
   near(bypass.readings.thermalBattery.storedKWh,0);
 });
@@ -51,15 +160,15 @@ for (const site of ['pad','985 m']) test('four devices cool the hull and charge 
   const {contra,recovery:r,heatKW,coolingKW,thrustN} = f.readings;
   assert.ok(thrustN>0 && (site==='pad' ? contra.ambientKW>599 : contra.ambientKW<599));
   near(contra.wasteKW,0);
-  near(r.engineDrawKW,14*.8);
-  near(r.engineStoredKW,14*.2*.9);
-  near(r.engineRecoveredKW,r.engineDrawKW+r.engineStoredKW);
+  engineBalance(r);
+  near(r.engineDrawKW,14);
+  near(r.engineStoredKW,135);
   near(r.drawKW+r.storedKW,r.engineRecoveredKW+r.equipmentRecoveredKW);
   near(r.hullDrawKW,600-r.drawKW);
   near(contra.externalDrawKW,r.drawKW+r.hullDrawKW);
-  near(heatKW,1+14-r.engineRecoveredKW-r.equipmentRecoveredKW);
+  near(heatKW,1-r.equipmentRecoveredKW+r.engineHullKW);
   near(preview.heatKW,heatKW);
-  near(preview.burn.thermalBattery.chargeKW,14*.2);
+  near(preview.burn.thermalBattery.chargeKW,150);
   near(preview.burn.recovery.engineStoredKW,r.engineStoredKW);
   near(preview.burn.recovery.hullDrawKW,r.hullDrawKW);
   near(preview.coolingKW,coolingKW);
@@ -70,12 +179,8 @@ for (const site of ['pad','985 m']) test('four devices cool the hull and charge 
   near(bypass.readings.coolingKW,0);
   near(bypass.readings.thermalBattery.chargeKW,0);
   assert.ok(f.heat<1.2 && bypass.heat>1.2);
-  // Overheat damages the main engine as the hull cools.
-  let expected = 2.52*STEP/3600;
-  for (let i=1;i<2/STEP;i++) {
-    expected += 2.52*f.health[id(fourDevices,'chemical')]*STEP/3600;
-    stepFlight(f,{throttle:1});
-  }
+  const expected = 135*2/3600;
+  for (let i=1;i<2/STEP;i++) stepFlight(f,{throttle:1});
   near(f.thermalKWh[id(fourDevices,'thermalBattery')],expected);
   near(f.readings.thermalBattery.storedKWh,expected);
   assert.ok(f.heat<1);
@@ -87,11 +192,11 @@ test('only remaining field draw can cool the hull, including on a damaged ship i
   f.health[id(bank,'contra')] = .5;
   stepFlight(f,{throttle:1,field:.5});
   const {contra,recovery:r,thermalBattery:b,liftN} = f.readings;
-  near(r.drawKW,15*.8);
+  near(r.drawKW,14+.8);
   near(r.hullDrawKW,150*.5*.5-r.drawKW);
   near(contra.outputKW,.4*(r.drawKW+r.hullDrawKW));
   near(liftN+b.dischargeKW,0);
-  near(b.chargeKW,14*.2);
+  near(b.chargeKW,150);
   stepFlight(f,{field:0});
   near(f.readings.recovery.hullDrawKW+f.readings.coolingKW,0);
   f.health[id(bank,'contra')] = 0;
@@ -107,8 +212,22 @@ test('roundoff from filling a damaged collector with hull heat cannot block engi
   const {contra,recovery:r,thermalBattery:b} = f.readings;
   near(r.drawKW+r.hullDrawKW,contra.intakeKW);
   assert.equal(contra.reserveDemandKW,0);
-  near(b.chargeKW,14*.99*.2);
+  near(b.chargeKW,150);
   near(b.storedKWh,b.chargeKW*.9*STEP/3600);
+});
+
+test('hot gas filling a damaged collector cannot cause a false discharge in preview or flight',()=>{
+  const f = createFlight(bank,{field:1});
+  f.health[id(bank,'contra')] = .08;
+  f.health[id(bank,'chemical')] = .08;
+  f.heat = .08;
+  const preview = inspectFlight(f).burn;
+  stepFlight(f,{throttle:1});
+  for (const {contra,thermalBattery} of [preview,f.readings]) {
+    assert.equal(contra.reserveDemandKW,0);
+    assert.equal(contra.heatDrawKW,12);
+    near(thermalBattery.chargeKW,150);
+  }
 });
 
 test('the engine exchanger obeys cell rate, remaining capacity and damaged collector limits',()=>{
@@ -118,20 +237,22 @@ test('the engine exchanger obeys cell rate, remaining capacity and damaged colle
   stepFlight(f,{throttle:1,field:1});
   near(f.readings.thermalBattery.chargeKW,1.5);
   near(f.readings.recovery.engineStoredKW,1.5*.9);
-  near(f.readings.heatKW,.2+2.8-1.5*.9);
+  near(f.readings.heatKW,.2+1.5*.1);
   f.thermalKWh[cell] = .12-.3*STEP/3600;
   stepFlight(f,{throttle:1});
   near(f.thermalKWh[cell],.12);
   near(f.readings.recovery.engineStoredKW,.3);
+  f.heat = 0;
   stepFlight(f,{throttle:1});
   near(f.readings.thermalBattery.chargeKW,0);
-  near(f.readings.recovery.engineRecoveredKW,11.2);
+  near(f.readings.recovery.engineRecoveredKW,150-.8);
   f.thermalKWh[cell] = 0;
   f.health[id(bank,'contra')] = .02;
   stepFlight(f,{throttle:1});
   near(f.readings.recovery.engineDrawKW,3);
-  near(f.readings.thermalBattery.chargeKW,3*.2/.8);
-  near(f.readings.heatKW,1+14-3-3*.2/.8*.9);
+  engineBalance(f.readings.recovery);
+  near(f.readings.thermalBattery.chargeKW,1.5);
+  near(f.readings.heatKW,1+14-3-1.5*.9);
 });
 
 test('Field off banks engine heat once, including the portion outside direct conversion',()=>{
@@ -139,21 +260,23 @@ test('Field off banks engine heat once, including the portion outside direct con
   stepFlight(f,{throttle:1});
   const {recovery:r,thermalBattery:b,contra,heatKW} = f.readings;
   near(r.engineDrawKW+contra.heatDrawKW+b.dischargeKW,0);
-  near(b.chargeKW,14+.8);
-  near(r.engineStoredKW,14*.9);
+  engineBalance(r);
+  near(b.chargeKW,150);
+  near(r.engineStoredKW,(150-.8)*.9);
   near(r.equipmentStoredKW,.8*.9);
-  near(heatKW+r.engineStoredKW+r.equipmentStoredKW,15);
+  near(heatKW+r.engineStoredKW+r.equipmentStoredKW+r.engineExhaustKW,1+r.engineKW);
 });
 
-test('only Hold charge banks engine heat during a persistent Field or hover shortfall',()=>{
+test('a small burn draws all engine heat before discharging the reserve unless held',()=>{
   for (const field of [1,.5,'hover']) {
     const f = createFlight(bank,{field});
-    const burn = {throttle:1};
+    const burn = {throttle:8/methaloxKW};
+    f.thermalKWh[id(bank,'thermalBattery')] = 5*STEP/3600;
     stepFlight(f,{...burn,holdHeat:true});
-    const stored = f.readings.thermalBattery.storedKWh;
-    const directKW = field===.5 ? 6 : 12;
-    near(stored,(14+.8-directKW)*.9*STEP/3600);
-    near(f.readings.recovery.engineDrawKW,Math.min(11.2,directKW));
+    const excess = field===.5 ? 4.4 : 0;
+    const stored = (5+excess*.9)*STEP/3600;
+    near(f.readings.thermalBattery.storedKWh,stored);
+    near(f.readings.recovery.engineDrawKW,8-excess);
     stepFlight(f,{...burn,holdHeat:false});
     const {recovery:r,thermalBattery:b,contra} = f.readings;
     near(b.dischargeKW,stored*3600/STEP);
@@ -164,9 +287,21 @@ test('only Hold charge banks engine heat during a persistent Field or hover shor
       const {thermalBattery,contra,recovery} = f.readings;
       assert.ok(contra.reserveDemandKW>0);
       near(thermalBattery.chargeKW+thermalBattery.dischargeKW+thermalBattery.storedKWh,0);
-      near(recovery.engineRecoveredKW,11.2);
+      near(recovery.engineRecoveredKW,8);
     }
   }
+});
+
+test('a marginal burn sends only the post-conversion surplus to the battery',()=>{
+  const f = createFlight(bank);
+  stepFlight(f,{throttle:180/methaloxKW});
+  const { recovery:r,thermalBattery:b,heatKW } = f.readings;
+  engineBalance(r);
+  near(r.engineKW,180);
+  near(r.engineDrawKW,149.2);
+  near(b.chargeKW,30.8);
+  near(r.engineExhaustKW,0);
+  near(heatKW,.2+.1*30.8);
 });
 
 test('long vacuum steps convert no more than the heat initially stored in the hull',()=>{
@@ -202,8 +337,8 @@ test('a vacuum burn cools the engine and generates power without subsidizing its
   assert.ok(forecast.errors.some(e=>e.includes('idle power')));
   near(forecast.startKW,0);
   near(forecast.outputKW,.4*.8);
-  near(forecast.burn.outputKW,.4*.8*15);
-  near(forecast.heatKW,15*.2);
+  near(forecast.burn.outputKW,.4*150);
+  near(forecast.heatKW,.2);
   const f = createFlight(craft,{gravity:0});
   f.batteryKWh = 0;
   stepFlight(f,{throttle:1});
@@ -213,7 +348,7 @@ test('a vacuum burn cools the engine and generates power without subsidizing its
   const {heatKW,liftN,outputKW,powerKW,recovery} = f.readings;
   near(heatKW,forecast.heatKW);
   near(f.heat,heatKW*STEP/(.5*forecast.dryMassKg));
-  near(recovery.engineRecoveredKW,11.2);
+  near(recovery.engineRecoveredKW,150-.8);
   near(outputKW,forecast.burn.outputKW);
   near(liftN,0);
   near(f.batteryKWh,1+(outputKW-powerKW)*STEP/3600);
@@ -233,13 +368,13 @@ test('a hot burn keeps measured flows when joint stress damages the device mid-s
   assert.ok(f.health[device]<1 && f.health[device]>0 && r.thrustN>0);
   near(report.contra.intakeKW,150*f.health[device]);
   assert.equal(report.heatReadings,r);
-  near(report.recovery.engineDrawKW,11.2);
-  near(report.recovery.engineStoredKW,2.52);
-  near(report.thermalBattery.chargeKW,2.8);
+  near(report.recovery.engineDrawKW,14);
+  near(report.recovery.engineStoredKW,135);
+  near(report.thermalBattery.chargeKW,150);
   near(report.contra.heatDrawKW,150);
   near(report.outputKW,r.outputKW);
-  near(report.heatReadings.heatKW,.48);
-  near(report.heatReadings.coolingKW,150-12);
+  near(report.heatReadings.heatKW,15.2);
+  near(report.heatReadings.coolingKW,150-14.8);
   impact(f,device,20);
   assert.equal(flightReport(f).heatReadings,undefined);
   near(flightReport(f).contra.heatDrawKW,0);
@@ -255,10 +390,10 @@ test('a reactor trip and an exhausted reserve keep the last metered transfer',()
   assert.equal(f.readings.thermalReactor.status,'running');
   assert.equal(trip.thermalReactor.status,'tripped');
   near(trip.thermalReactor.heatKW,0);
-  near(trip.heatReadings.recovery.engineDrawKW,11.2);
+  near(trip.heatReadings.recovery.engineDrawKW,14);
   const g = createFlight(bank);
   g.thermalKWh[id(bank,'thermalBattery')] = 5*STEP/3600;
-  stepFlight(g,{throttle:1});
+  stepFlight(g,{throttle:11.2/methaloxKW});
   const empty = flightReport(g);
   near(empty.thermalBattery.storedKWh,0);
   near(empty.thermalBattery.outputLimitKW,0);
@@ -283,20 +418,67 @@ test('time left reflects the reserve surviving a joint failure during discharge'
 
 function hudElements(t) {
   const nodes = {};
-  const element = () => ({style:{},parentElement:{},classList:{contains(){},toggle(){}},
-    setAttribute(){},getAttribute(){},querySelectorAll(){return [];},replaceChildren(){}});
+  const element = () => ({style:{},parentElement:{},dataset:{},classList:{contains(){},toggle(){},add(){}},
+    setAttribute(){},getAttribute(){},querySelectorAll(){return [];},textContent:'',
+    append(...children){this.textContent += children.map(child=>child.textContent).join(' ');},
+    replaceChildren(...children){this.textContent=''; this.append(...children);}});
   const get = id => nodes[id] ??= element();
-  globalThis.document = {getElementById:get,createElement:element};
+  globalThis.document = {getElementById:get,createElement:element,querySelector:get};
   globalThis.Option = class {};
   t.after(()=>{delete globalThis.document; delete globalThis.Option;});
   return get;
 }
 
+test('Engineering and paused Systems separate engine heat from device draw, net storage and exhaust',t=>{
+  const get = hudElements(t);
+  const f = createFlight(halfSizeRocket());
+  showReport(inspectFlight(f),'engineering');
+  const preview = get('metrics').textContent;
+  assert.ok(preview.includes('Full throttle · 53.46 MW engine heat'));
+  assert.ok(preview.includes('936.7 kW to device · 150 kW to battery (135 kW net) · 52.38 MW lost in exhaust'));
+  assert.ok(preview.includes('Hull heat / cooling 15.2 / 0 kW'));
+  stepFlight(f,{throttle:1});
+  const show = createHud({flight:f,paused:true,throttle:1,controls:{},input:{},options:{}});
+  show();
+  assert.equal(get('engineHeat').textContent,'53.46 MW');
+  assert.equal(get('engineRecovered').textContent,'1.07 MW');
+  assert.equal(get('recoveryDraw').textContent,'936.7 kW');
+  assert.equal(get('recoveryStored').textContent,'135 kW');
+  assert.equal(get('engineExhaust').hidden,false);
+  assert.equal(get('engineExhaust').textContent,'52.38 MW');
+  assert.ok(get('recoveryReadout').textContent.includes('Engine recovered 1.07 MW of 53.46 MW'));
+  stepFlight(f,{throttle:1,bypassRecovery:true});
+  show();
+  assert.equal(get('engineHeat').textContent,'53.46 MW');
+  assert.equal(get('engineRecovered').textContent,'0 kW');
+  assert.equal(get('engineExhaust').textContent,'53.46 MW');
+  assert.equal(get('hullHeat').textContent,'4.5 kW');
+  stepFlight(f,{throttle:.001/(methaloxKW/4),bypassRecovery:false});
+  show();
+  assert.equal(get('engineHeat').textContent,'0.001 kW');
+});
+
+test('Engineering and Systems ignore exhaust roundoff but keep tiny bypassed gas flows',t=>{
+  const get = hudElements(t);
+  const jet = add(add(newBlueprint(),'kerosene',[0,0,1]),'turbine',[0,0,2]);
+  const f = createFlight(add(jet,'contra',[1,0,0]),{site:'orbit',position:[0,92000,0],velocity:[0,0,0]});
+  f.field = 1;
+  showReport(inspectFlight(f),'engineering');
+  assert.doesNotMatch(get('metrics').textContent,/lost in exhaust/);
+  const show = createHud({flight:f,throttle:1,controls:{},input:{},options:{}});
+  stepFlight(f,{throttle:1});
+  show();
+  assert.equal(get('engineExhaust').textContent,'0 kW');
+  stepFlight(f,{throttle:1e-16,bypassRecovery:true});
+  show();
+  assert.match(get('engineExhaust').textContent,/e-17 kW$/);
+});
+
 test('Systems distinguishes gross heat from net charge, small reserves and total cooling',t=>{
   const get = hudElements(t);
   const f = createFlight(bank);
   const update = createHud({flight:f,throttle:1,controls:{},input:{},options:{}});
-  stepFlight(f,{throttle:1});
+  stepFlight(f);
   update();
   assert.match(get('thermalHint').textContent,/Hold charge/);
   f.heat = .9;
@@ -304,14 +486,14 @@ test('Systems distinguishes gross heat from net charge, small reserves and total
   f.heat = 1.2;
   stepFlight(f,{throttle:1});
   update();
-  assert.equal(get('recoveryDraw').textContent,'11.2 kW');
-  assert.equal(get('recoveryStored').textContent,'2.52 kW');
+  assert.equal(get('recoveryDraw').textContent,'14 kW');
+  assert.equal(get('recoveryStored').textContent,'135 kW');
   assert.equal(get('equipmentDraw').textContent,'0.8 kW');
   assert.equal(get('equipmentStored').textContent,'0 kW');
-  assert.equal(get('thermalInput').textContent,'2.8 kW');
-  assert.equal(get('thermalNet').textContent,'2.52 kW');
-  assert.equal(get('thermalStored').textContent,'0.175 Wh / 12 kWh');
-  assert.equal(get('hullHeat').textContent,f.readings.heatKW.toFixed(2)+' kW');
+  assert.equal(get('thermalInput').textContent,'150 kW');
+  assert.equal(get('thermalNet').textContent,'135 kW');
+  assert.equal(get('thermalStored').textContent,'9.375 Wh / 12 kWh');
+  assert.equal(get('hullHeat').textContent,'15.2 kW');
   assert.equal(get('hullDraw').textContent,get('hullCooling').textContent);
   assert.equal(get('flightState').textContent,'Overheated · Cooling');
   const coast = createFlight(add(newBlueprint(),'contra',[1,0,0]));
@@ -383,7 +565,7 @@ test('paused instruments retain measured heat across gravity changes and clear i
   const paused = flightReport(f);
   near(paused.contra.liftN,0);
   near(paused.contra.outputKW,f.readings.contra.outputKW);
-  near(paused.heatReadings.recovery.drawKW,12);
+  near(paused.heatReadings.recovery.drawKW,150-paused.heatReadings.solar.drawKW);
   for (const setting of [{bypassRecovery:true},{holdHeat:true},{field:0},{sun:{...f.sun,eclipse:true}}]) {
     assert.equal(flightReport({...f,...setting}).heatReadings,undefined);
   }
@@ -397,17 +579,19 @@ test('recovery follows delivered duty through throttle, damage, power and fuel l
   const f = createFlight(craft);
   f.health[id(craft,'chemical')]=.5;
   stepFlight(f,{throttle:.5});
-  near(f.readings.recovery.engineKW,14*.25);
+  near(f.readings.recovery.engineKW,methaloxKW*.25);
+  near(f.readings.recovery.engineWallKW,14*.25);
   f.heat = 0;
   f.batteryKWh = 2.25*STEP/3600;
   stepFlight(f,{throttle:1});
   near(f.readings.allocation.drive,.25);
-  near(f.readings.recovery.engineRecoveredKW,14*.5*.25*.8);
+  near(f.readings.recovery.engineKW,methaloxKW*.5*.25);
   f.batteryKWh=1;
   f.fuelKg[id(craft,'tank')]=.01;
   stepFlight(f,{throttle:1});
   assert.ok(f.readings.thrustN>0 && f.readings.thrustN<110000);
-  near(f.readings.recovery.engineRecoveredKW,14*.8*f.readings.thrustN/220000);
+  near(f.readings.recovery.engineKW,methaloxKW*f.readings.thrustN/220000);
+  near(f.readings.recovery.engineWallKW,14*f.readings.thrustN/220000);
   stepFlight(f,{throttle:1});
   near(f.readings.recovery.engineRecoveredKW,0);
 });
@@ -423,23 +607,30 @@ test('drag and engine waste share healthy collectors ahead of air, with losses l
   const {recovery:r,contra,thermalBattery:b,heatKW} = f.readings;
   const drag = .5*contra.densityKgM3*450**3*report.dragM2*.000003;
   near(r.reentryKW,drag);
-  near(r.engineKW,14);
+  near(r.engineWallKW,14);
   near(r.drawKW,contra.intakeKW*.25);
   near(contra.externalDrawKW,contra.heatDrawKW);
-  const engineShare = 14/(14+drag);
-  const exchangerKW = contra.intakeKW*engineShare*.2/.8;
-  near(b.chargeKW+r.drawKW-exchangerKW,150*.25);
+  const engineShare = 14/(14+.8*drag);
+  near(b.chargeKW,150);
   near(r.storedKW,b.chargeKW*.9);
   near(b.storedKWh,r.storedKW*STEP/3600);
   near(r.engineDrawKW,r.drawKW*engineShare);
-  near(r.engineStoredKW,(b.chargeKW-exchangerKW)*engineShare*.9+exchangerKW*.9);
-  near((r.engineRecoveredKW-exchangerKW*.9)/14,r.reentryRecoveredKW/drag);
+  near(r.reentryRecoveredKW,(1-engineShare)*(r.drawKW+.9*(contra.intakeKW-r.drawKW)));
+  engineBalance(r);
   near(r.engineRecoveredKW+r.reentryRecoveredKW,r.drawKW+r.storedKW);
-  near(heatKW,1+14+drag-r.drawKW-r.storedKW);
+  near(heatKW,1+r.engineHullKW+drag-r.reentryRecoveredKW);
   near(bypass.readings.heatKW,1+14+drag);
   near(bypass.readings.thermalBattery.chargeKW,0);
   assert.ok(f.heat<bypass.heat);
   near(f.readings.dragN,bypass.readings.dragN);
+});
+
+test('a slow burn only recovers the intercepted fraction of tiny drag heat',()=>{
+  const f = createFlight(bank,{environment:'air',position:[0,1200,0],velocity:[0,0,-.001],field:1});
+  stepFlight(f,{throttle:1});
+  const {reentryKW,reentryRecoveredKW} = f.readings.recovery;
+  assert.ok(reentryKW>0 && reentryKW<1e-14);
+  near(reentryRecoveredKW/reentryKW,.8);
 });
 
 test('Black Swan can bank actual drag heat while gliding, until the reserve fills',()=>{
@@ -470,7 +661,7 @@ test('forecasts and save/restore conserve inventory, long burns meter available 
   const result = runSystems(f,ship,{throttle:1},new Vector3(),new Vector3(),60);
   near(f.thermalKWh[cell],12);
   near(ship.report.recovery.storedKW,.01*3600/60);
-  near(result.heatKW,1+ship.report.recovery.engineKW-.6);
+  near(result.heatKW,1+ship.report.recovery.engineWallKW-.6);
   stepFlight(f,{bypassRecovery:true});
   const copy = restoreFlight(JSON.parse(JSON.stringify(f)));
   assert.equal(copy.bypassRecovery,true);
@@ -508,13 +699,15 @@ test('ion, RCS, fission and controls share a vacuum collector and the bank witho
   const {recovery:r,heatKW,contra,thermalBattery:b,thrustN,rcsN} = f.readings;
   near(thrustN,3);
   near(rcsN,3250);
-  near(r.engineDrawKW,24*.8);
-  near(r.engineStoredKW,24*.2*.9);
+  engineBalance(r);
+  near(r.engineGasKW,0);
+  near(r.engineDrawKW,24);
+  near(r.engineStoredKW,0);
   near(r.equipmentKW,155+1+.1);
   near(r.equipmentDrawKW,r.equipmentKW*.8);
   near(r.drawKW,contra.heatDrawKW);
   near(contra.outputKW,.4*r.drawKW);
-  near(b.chargeKW,24*.2);
+  near(b.chargeKW,0);
   near(heatKW+r.drawKW+r.storedKW,24+155+1+.1);
   near(bypass.readings.heatKW,24+155+1+.1);
   near(bypass.readings.contra.outputKW+bypass.readings.thermalBattery.chargeKW,0);
@@ -559,7 +752,7 @@ test('power-starved ion and gyro heat track delivered duty in previews and fligh
   near(allocation.systems,.25);
   near(r.engineKW,24*.25);
   near(r.equipmentKW,1+6*.5*.25);
-  near(heatKW,(r.engineKW+r.equipmentKW)*.2);
+  near(heatKW,r.equipmentKW*.2);
   near(heatKW,forecast.heatKW);
   near(outputKW,forecast.burn.outputKW);
   near(f.batteryKWh,outputKW*STEP/3600);
@@ -596,7 +789,9 @@ test('Ion flight shows measured engine and equipment transfers in Systems',t=>{
   const show = createHud({flight:f,throttle:.5,controls:{},input:{},options:{}});
   show();
   assert.equal(get('recoveryControls').hidden,false);
-  assert.equal(get('recoveryDraw').textContent,'9.6 kW');
-  assert.equal(get('recoveryStored').textContent,'2.16 kW');
-  assert.equal(get('equipmentDraw').textContent,'15.29 kW');
+  assert.equal(get('engineHeat').textContent,'12 kW');
+  assert.equal(get('engineExhaust').hidden,true);
+  assert.equal(get('recoveryDraw').textContent,'12 kW');
+  assert.equal(get('recoveryStored').textContent,'0 kW');
+  assert.equal(get('equipmentDraw').textContent,'12.89 kW');
 });

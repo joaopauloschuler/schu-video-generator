@@ -227,11 +227,14 @@ test('welding remaps each battery and staging removes only its own heat', () => 
 });
 
 test('the transit quote leaves the battery intact and departure meters exactly one second', () => {
-  const v = createVoyage(add(add(starter('tug'),'thermalBattery',[0,1,0]),'contra',[0,-1,0]));
-  const f = v.flight;
-  f.thermalKWh[Object.keys(f.thermalKWh)[0]] = .01;
-  assert.equal(course(v,'mars').drive,'main');
-  near(charge(f),.01);
-  performVoyage(v,{op:'depart',to:'mars'});
-  near(charge(f),0);
+  const bp = add(add(starter('tug'),'thermalBattery',[0,1,0]),'contra',[0,-1,0]);
+  for (const bypass of [false,true]) {
+    const v = createVoyage(bp), f = v.flight;
+    f.bypassRecovery = bypass;
+    f.thermalKWh[Object.keys(f.thermalKWh)[0]] = .01;
+    assert.equal(course(v,'mars').drive,'main');
+    near(charge(f),.01);
+    performVoyage(v,{op:'depart',to:'mars'});
+    near(charge(f),bypass ? 0 : .01+150*.9/3600);
+  }
 });
