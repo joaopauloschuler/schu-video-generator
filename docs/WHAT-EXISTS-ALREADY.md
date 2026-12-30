@@ -86,7 +86,7 @@ never write a second one.** A new instrument is an entry in `INSTRUMENTS`, a new
 | run ffmpeg | `find_ffmpeg`, `run_ffmpeg` | `render/ffmpeg.py` |
 | **Test helpers** | | |
 | a config, a project folder, files, a small clip | `minimal_config`, `make_project`, `write_files`, `write_clip` | `tests/conftest.py` |
-| run JavaScript that imports page modules or three.js in Node: `run_in_node(tmp_path, script, data)` returns its list `out` | `run_in_node` | `tests/conftest.py` |
+| run JavaScript that imports page modules or three.js in Node: `run_in_node(tmp_path, script, data)` returns its list `out`; NaN and Infinity in it fail the test | `run_in_node` | `tests/conftest.py` |
 | a recorded line with known word times, on request with mouth shapes | `record_line` | `tests/conftest.py` |
 | skip a test without Chromium: a fixture, named first in the test's arguments | `needs_chromium` | `tests/conftest.py` |
 | a small project to render; a tone as MP3 | `write_project`, `make_tone` | `tests/test_render.py` |

@@ -69,7 +69,7 @@ out.push([3, 6, 12].map((r) => [P.discShift(r, 0), P.discShift(r, 3), P.discShif
 out.push([P.lensRadius(10), P.lensRadius(38), P.lensRadius(200), P.lensRadius(1e6), P.lensRadius(38, 30)]);
 // a camera 30 radii out: far from the hole a ray is all but straight; nearer it comes from the far side; inside the shadow it is caught
 const th = (b) => Math.asin(b * Math.sqrt(1 - 1 / 30) / 30);
-out.push([20, 9, 4, 2.7, 2.5].map((b) => { const p = P.lightPath(30, b); return [p.beta, th(b)]; }));
+out.push([20, 9, 4, 2.7, 2.5].map((b) => { const p = P.lightPath(30, b); return [Number.isNaN(p.beta) ? 'caught' : p.beta, th(b)]; }));
 const t = P.lensTables(30, 20);
 out.push([t.betaMax, th(t.top), Array.from(t.first).filter((_, i) => i % 2 === 0), Array.from(t.first).filter((_, i) => i % 2 === 1), Array.from(t.second).filter((_, i) => i % 2 === 0), Array.from(t.second).filter((_, i) => i % 2 === 1)]);
 out.push([t.rows, t.columns, t.paths.length, t.paths[0], Math.max(...t.paths), Math.min(...t.paths)]);
@@ -89,7 +89,7 @@ out.push([0, 13, 18, 63].map((i) => Array.from(heat.slice(i * 4, i * 4 + 3))));
     assert lens[0] == 20 and 22 < lens[1] < 23.5 and lens[2] == 52 and lens[3] == 64 and lens[4] == 30
     (far, far_th), (mid, mid_th), (near, _), (grazing, _), (inside, _) = paths
     assert 0 < far < far_th and far_th - far < 0.13 and 0 < mid < mid_th           # outside the ring: the star stands nearer the hole than it looks
-    assert near < 0 and grazing < near and inside is None                          # inside it: light from the far side; in the shadow: none
+    assert near < 0 and grazing < near and inside == 'caught'                      # inside it: light from the far side; in the shadow: none (NaN)
     beta_max, top, first_b, first_gain, second_b, second_gain = tables
     assert abs(beta_max - top) < 1e-6                                              # at the lens's edge the bending is eased out: the sky joins
     assert all(a <= b + 1e-9 for a, b in zip(first_b, first_b[1:])) and all(a >= b - 1e-9 for a, b in zip(second_b, second_b[1:]))

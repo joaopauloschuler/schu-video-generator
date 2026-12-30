@@ -18,7 +18,6 @@ from vidgen.web.entry import WebEntry
 from vidgen.web.inputs import page_viewport
 
 
-
 @pytest.mark.parametrize(("video", "design", "size", "window"), [
     ((1920, 1080), 1280, (426, 240), (1280, 722)),    # 721.13 CSS px high: rounded up
     ((1080, 1920), 390, (240, 426), (390, 693)),      # a phone page in a vertical video

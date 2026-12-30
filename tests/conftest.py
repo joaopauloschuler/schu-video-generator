@@ -187,41 +187,63 @@ def _node_error(stderr: str) -> str:
     return "\n".join(lines).strip()[:3000]
 
 
+def _link(link: Path, target: Path) -> None:
+    """``link`` leads to the file or folder ``target``; a copy where links are not allowed (Windows without its developer mode)."""
+    if link.exists():
+        return
+    try:
+        link.symlink_to(target)
+    except OSError:
+        (shutil.copytree if target.is_dir() else shutil.copyfile)(target, link)
+
+
+#: The end of every script :func:`run_in_node` runs: ``out`` as JSON, which would turn NaN and Infinity into null.
+_PRINT_OUT = """\
+console.log("[" + out.map((value, i) => JSON.stringify(value, (key, v) => {
+  if (typeof v === "number" && !Number.isFinite(v)) throw new Error(`out[${i}] holds ${v}, which Python would read as None: push Number.isNaN(x) or x === Infinity instead`);
+  return ArrayBuffer.isView(v) ? Array.from(v) : v;
+}) ?? "null").join(",") + "]");
+"""
+
+
 def run_in_node(tmp_path: Path, script: str, data: Any = None) -> Any:
     """Run ``script``, an ES module, in Node.js and return the list ``out`` it filled; skip without Node.js.
 
-    It imports by name what a ``web`` page can: ``three``, ``three/addons/...`` and every ``vidgen/...`` module, in
-    ``tmp_path``, whose files it can read. Given: ``out`` (push results that JSON can hold), ``err(f)`` (the message
+    It imports by name what a ``web`` page can: ``three``, ``three/addons/...`` and every ``vidgen/...`` module (not
+    the other shipped libraries), in ``tmp_path``, whose files it can read. Given: ``out`` (push results that JSON can
+    hold; a typed array becomes a list, NaN and Infinity fail the test, undefined is ``None``), ``err(f)`` (the message
     of the error ``f()`` throws, or null) and, when it is not ``None``, ``data``. A script that fails fails the test
     with Node's message; its line numbers are those of ``script``::
 
         out = run_in_node(tmp_path, "import * as M from 'vidgen/motion'; out.push(M.ramp(0, 2, 1));")
     """
-    from vidgen.web.loaded import ADDONS_FOLDER, MODULES_FOLDER, THREE_FILES, VIDGEN_MODULES, vidgen_file
+    from vidgen.web.loaded import ADDONS_FOLDER, MODULES_FOLDER, PARTS_FOLDER, THREE_FILES, VIDGEN_MODULES, vidgen_file
 
     __tracebackhide__ = True
     node = shutil.which("node")
     if node is None:
         pytest.skip("Node.js is not installed")
     three = vidgen_file(f"three/{THREE_FILES[0]}")
+    modules = [vidgen_file(f"{MODULES_FOLDER}/{file}") for file in VIDGEN_MODULES.values()]
     packages = {
         "three": ([*(three.with_name(name) for name in THREE_FILES), three.with_name(ADDONS_FOLDER)],
-                  {".": f"./{THREE_FILES[0]}", f"./{ADDONS_FOLDER}/*": f"./{ADDONS_FOLDER}/*"}),
-        "vidgen": ([vidgen_file(f"{MODULES_FOLDER}/{file}") for file in VIDGEN_MODULES.values()],
-                   {name.replace("vidgen", ".", 1): f"./{file}" for name, file in VIDGEN_MODULES.items()}),
+                  {".": f"./{THREE_FILES[0]}", f"./{ADDONS_FOLDER}/*": f"./{ADDONS_FOLDER}/*",
+                   "./examples/jsm/*": f"./{ADDONS_FOLDER}/*"}),
+        "vidgen": ([*modules, modules[0].parents[1] / PARTS_FOLDER],
+                   {f"./{PARTS_FOLDER}/*": f"./{PARTS_FOLDER}/*",
+                    **{name.replace("vidgen", ".", 1): f"./{file}" for name, file in VIDGEN_MODULES.items()}}),
     }
     for name, (paths, exports) in packages.items():
         package = tmp_path / "node_modules" / name
         package.mkdir(parents=True, exist_ok=True)
         for path in paths:
-            if not (package / path.name).exists():
-                (package / path.name).symlink_to(path)
+            _link(package / path.name, path)
         (package / "package.json").write_text(json.dumps({"name": name, "type": "module", "exports": exports}), encoding="utf-8")
     given = "const out = [], err = (f) => { try { f(); return null; } catch (e) { return e.message; } };"
     if data is not None:
         given += f" const data = {json.dumps(data)};"
     # on the first line of the script, so that its lines keep their numbers
-    (tmp_path / "script.mjs").write_text(f"{given} {script}\nconsole.log(JSON.stringify(out));\n", encoding="utf-8")
+    (tmp_path / "script.mjs").write_text(f"{given} {script}\n{_PRINT_OUT}", encoding="utf-8")
     try:
         done = subprocess.run([node, "--preserve-symlinks", "script.mjs"], cwd=tmp_path, capture_output=True, encoding="utf-8", timeout=240, check=False)
     except subprocess.TimeoutExpired:
