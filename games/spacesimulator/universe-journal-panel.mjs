@@ -140,7 +140,9 @@ function research(app,entry,a,b,refresh) {
     study.className='primary';
     section.append(node('small',fieldLab?'Field lab · '+v.genesis.colonies[v.here].name:room.name+' · '+(room.id===hull.root?'Bridge console':'Science lab')),study);
   }
-  if (app.survey.leave) {
+  if (app.glassLake) {
+    section.append(button('Resume survey',app.close));
+  } else if (app.survey.leave) {
     const ship=button('Return to ship',()=>{
       app.survey.leave();
       app.open('journal',{lineage});
@@ -231,6 +233,6 @@ function journal(app,body,{lineage,first=false}={}) {
 export function installJournal(app) {
   installSurvey(app);
   const station=app.panel('journal','Field journal',(body,data)=>journal(app,body,data),
-    {wide:true,nav:'Journal',icon:'folder'});
-  el('stations').querySelector('[data-station=navigation]').after(station);
+    {wide:true,nav:!app.glassLake && 'Journal',icon:'folder'});
+  if (station) el('stations').querySelector('[data-station=navigation]').after(station);
 }

@@ -1,6 +1,6 @@
 import { el } from './yard-ui.mjs';
 import { pilotControls } from './yard-controls.mjs';
-import { createVoyage, createVoyageStore, performVoyage, stepVoyage, STEP, DESTINATIONS } from './universe-voyage.mjs';
+import { createVoyage, createVoyageStore, glassLakeVoyage, performVoyage, stepVoyage, STEP, DESTINATIONS } from './universe-voyage.mjs';
 import { createView } from './universe-view.mjs';
 import { installPanels } from './universe-panels.mjs';
 import { installPilot } from './universe-pilot.mjs';
@@ -16,14 +16,15 @@ import { installClouds } from './universe-clouds.mjs';
 import { installAboard } from './universe-aboard.mjs';
 
 function createBridge() {
-  const root=el('universe'), store=createVoyageStore();
+  const glassLake=new URLSearchParams(location.search).get('trip')==='glass-lake';
+  const root=el('universe'), store=createVoyageStore(undefined,{glassLake});
   const events = new EventTarget(), modes = new Map();
-  let v=store.voyage ?? createVoyage();
+  let v=store.voyage ?? (glassLake ? glassLakeVoyage() : createVoyage());
   const view=createView(el('vista'),v);
   let mode, controls, pilot, input={}, paused=false, lastSave=0, lastHUD=0;
   const emit=(name,detail) => events.dispatchEvent(new CustomEvent(name,{detail}));
   const app = {
-    root,store,view,
+    root,store,view,glassLake,
     get v() { return v; },
     get mode() { return mode; },
     get controls() { return controls; },
@@ -40,17 +41,18 @@ function createBridge() {
     render(scene,camera,options) { view.render(v,scene,camera,options); },
   };
   function save(replace=false) {
-    const ok=store.save(v,{replace});
+    const data=glassLake && !replace && mode==='surface' ? {...v,trip:app.city.pose} : v;
+    const ok=store.save(data,{replace});
     const status=el('storage');
     status.hidden=ok;
     status.textContent=store.reason;
     el('voyage').toggleAttribute('data-unsaved',!ok);
-    el('voyage').title=ok ? 'Voyage · Saved locally' : store.reason;
+    el('voyage').title=ok ? (glassLake?'Restart Glass Lake · Saved separately':'Voyage · Saved locally') : store.reason;
     lastSave=v.flight.elapsed;
     return ok;
   }
   function replace(blueprint) {
-    const next=createVoyage(blueprint);
+    const next=glassLake ? glassLakeVoyage() : createVoyage(blueprint);
     const prior=v;
     v=next;
     const saved=save(true);
@@ -64,10 +66,10 @@ function createBridge() {
     mode=null;
     controls=pilotControls(v.flight,tick);
     pilot.reset();
-    setMode('flight');
+    setMode(glassLake?'surface':'flight');
     pause(false);
     emit('replace',prior);
-    app.notice('New voyage · '+v.flight.blueprint.name);
+    app.notice(glassLake?'Glass Lake · North gate':'New voyage · '+v.flight.blueprint.name);
   }
   function clear() {
     input={};
@@ -148,15 +150,17 @@ function createBridge() {
       view.draw(v,width,height,floor,el('mast').offsetHeight);
     }});
     setMode('flight');
-    if (store.voyage) app.notice('Resumed · '+v.flight.blueprint.name,false,2400);
-    save();
+    if (!glassLake) {
+      if (store.voyage) app.notice('Resumed · '+v.flight.blueprint.name,false,2400);
+      save();
+    }
     window.addEventListener('blur',clear);
     window.addEventListener('pagehide',() => { clear(); save(); });
     document.addEventListener('visibilitychange',() => {
       clear();
       if (document.hidden) save();
     });
-    if (location.hash==='#voyage') {
+    if (!glassLake && location.hash==='#voyage') {
       history.replaceState(null,'',location.pathname+location.search);
       // Restoring an unseated player switches modes and closes open panels.
       // Show the Shipyard picker after all mode installers have run.
@@ -171,16 +175,23 @@ function createBridge() {
 export let app;
 try {
   app=createBridge();
-  installAboard(app);
-  installCrew(app);
-  installColonies(app);
-  installPorts(app);
-  installStellar(app);
+  if (!app.glassLake) {
+    installAboard(app);
+    installCrew(app);
+    installColonies(app);
+    installPorts(app);
+    installStellar(app);
+  }
   installCities(app);
-  installContact(app);
-  installArchive(app);
-  installJournal(app);
-  installClouds(app);
+  if (app.glassLake) {
+    installJournal(app);
+    app.setMode('surface');
+  } else {
+    installContact(app);
+    installArchive(app);
+    installJournal(app);
+    installClouds(app);
+  }
 } catch (error) {
   el('loading').querySelector('span').textContent='Unable to open Universe. Check WebGL 2 and reload.';
   console.error(error);

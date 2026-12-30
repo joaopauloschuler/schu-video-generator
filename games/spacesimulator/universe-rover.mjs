@@ -1,12 +1,15 @@
 import { MathUtils } from '../../src/vidgen/data/three/three.core.js';
+import { driver,park,reboard } from '../shared/vehicle-transfer.mjs';
 import { STOPS,FORK,garage,range } from './universe-surface.mjs';
 
 const {clamp,lerp}=MathUtils;
 const angle=x=>Math.atan2(Math.sin(x),Math.cos(x));
 export const bearing=(a,b)=>Math.atan2(a.x-b.x,a.z-b.z);
+export const parkingPose=({x,z,yaw})=>({x,z,yaw});
+export const BOARD_RANGE=5;
 
 export function roverPose(plan) {
-  return {...garage(plan),view:'rover',yaw:0,pitch:-.19,zoom:1,orbit:0,look:0,
+  return {...driver('explorer','rover'),...garage(plan),view:'rover',yaw:0,pitch:-.19,zoom:1,orbit:0,look:0,
     speed:0,slip:0,travel:0,steer:0,stop:'lake',route:[],message:''};
 }
 
@@ -34,17 +37,16 @@ function barrier(x,z,field,plan,radius) {
 export function switchSeat(c,field,plan) {
   delete c.watch;
   if (c.parked) {
-    if (range(c,c.parked)>5) return;
-    Object.assign(c,c.parked,{view:'rover',pitch:-.19,orbit:0,message:''});
-    delete c.parked;
+    const seat=reboard(c,range(c,c.parked),BOARD_RANGE);
+    if (!seat) return;
+    Object.assign(c,seat,{view:'rover',pitch:-.19,orbit:0,message:''});
   } else {
     halt(c);
-    const parked={x:c.x,z:c.z,yaw:c.yaw};
     for (const side of [1,-1,0,2]) {
       const direction=c.yaw+side*Math.PI/2;
       const x=c.x+3.6*Math.sin(direction),z=c.z+3.6*Math.cos(direction);
       if (barrier(x,z,field,plan,.4)) continue;
-      Object.assign(c,{view:'hike',x,z,pitch:-.085,parked});
+      Object.assign(c,park(c,parkingPose(c)),{view:'hike',x,z,pitch:-.085});
       return;
     }
     c.message='No room · Move to a clearing';
@@ -55,7 +57,6 @@ export function switchSeat(c,field,plan) {
 export function checkGround(c,field,plan) {
   if (barrier(c.x,c.z,field,plan,c.parked ? .4 : 1.55) ||
     c.parked && barrier(c.parked.x,c.parked.z,field,plan,1.55)) {
-    delete c.parked;
     delete c.watch;
     Object.assign(c,roverPose(plan),{stop:c.stop,message:'Recovered to north gate'});
   }

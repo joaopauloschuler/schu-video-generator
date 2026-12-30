@@ -84,7 +84,6 @@ export function seaControls(app,visit,hud,tools,foot,hint,setView) {
   }
   function enter() {
     const shore=visit.pose;
-    delete shore.watch;
     return divePose(shore,habitat(),app.v.greetings[visit.plan.world]);
   }
   function detach() {

@@ -2,7 +2,7 @@ import { button,node } from './yard-ui.mjs';
 import { forestControls } from './universe-forest-controls.mjs';
 import { calendar } from './universe-bearing.mjs';
 import { STOPS,garage,range } from './universe-surface.mjs';
-import { bearing,checkGround,guideRover,switchSeat } from './universe-rover.mjs';
+import { BOARD_RANGE,bearing,checkGround,guideRover,switchSeat } from './universe-rover.mjs';
 
 function write(el,text) {
   if (el.textContent!==text) el.textContent=text;
@@ -44,7 +44,8 @@ export function roverControls(app,visit,hud,tools,foot,hint,setView) {
   const seat=button('',()=>{
     if (app.blocked) return;
     switchSeat(visit.pose,visit.view.field,visit.plan);
-    app.controls.clear();
+    app.clear();
+    app.save();
     update();
   });
   seat.id='roverExit';
@@ -56,6 +57,7 @@ export function roverControls(app,visit,hud,tools,foot,hint,setView) {
     Object.assign(visit.pose,{x:dock.x,z:dock.z+6,yaw:0,pitch:-.1});
   },'undo','Return to the north gate');
   home.id='roverHome';
+  home.hidden=app.glassLake;
   const month=button('+1 mo',()=>{
     if (!app.blocked) app.act('genesis',{command:{op:'advance',months:1}});
   },null,'Change seasons by advancing all settlements one month');
@@ -89,7 +91,7 @@ export function roverControls(app,visit,hud,tools,foot,hint,setView) {
     if (hud.dataset.view!==c.view) hud.dataset.view=c.view;
     if (stop.value!==c.stop) stop.value=c.stop;
     stop.hidden=guide.hidden=walking;
-    seat.disabled=walking && distance>5;
+    seat.disabled=walking && distance>BOARD_RANGE;
     label(seat,walking?'Board':'Get out',walking?'Board the rover within 5 m (E)':'Park and explore on foot (E)');
     label(guide,auto?'Stop guide':'Guide',auto?'Stop automatic driving':'Drive to the selected destination');
     write(date,calendar(visit.plan.month)+' · '+air.season);

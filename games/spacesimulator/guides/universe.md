@@ -6,6 +6,17 @@ Choose **Missions → Universe** to start at Saturn aboard Solstice or resume yo
 From [Shipyard](shipyard.md), choose **Universe → Continue** to keep your progress.
 You can borrow Cirrus with any ship.
 
+## Drive and dive at Glass Lake
+
+Choose **Missions → Glass Lake** for a trip on Mars with its own local save. Drive north
+with **W** or tap **Guide**. Stop near the water and choose **Dive** (**B**) from the
+rover or **Get out** (**E**) and walk to the shore. Follow the lights to the lamp court.
+Choose **Shore** (**B**) to return. On foot, use **Board** (**E**) within 5 m of the rover.
+
+Reopen **Glass Lake** to resume, even underwater. **Restart trip** takes you back to the
+north gate and clears this trip’s journal and greeting. **Missions** (**Esc**) returns to
+the board. Your regular **Universe** voyage saves separately.
+
 ## Photograph Saturn’s grazers
 
 1. In Saturn orbit, choose **Expedition → Follow** (**G**) to fly the Cirrus skiff.

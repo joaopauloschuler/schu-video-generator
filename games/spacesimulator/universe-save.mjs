@@ -1,4 +1,5 @@
 import { restoreGreetings } from './universe-sea.mjs';
+import { tripCheckpoint } from './universe-trip.mjs';
 import { restoreJournal } from './universe-journal.mjs';
 import { restoreContact } from './universe-signal.mjs';
 import { restoreArchive } from './universe-vault.mjs';
@@ -122,19 +123,29 @@ export function restoreVoyage(raw) {
 }
 
 /** Guard the last observed contents, including a deliberate replacement after a failed restore. */
-export function createVoyageStore(storage = () => globalThis.localStorage) {
+export function createVoyageStore(storage = () => globalThis.localStorage,{glassLake=false}={}) {
+  const key=glassLake ? KEY+'/glass-lake' : KEY;
+  function restore(raw) {
+    const v=restoreVoyage(raw);
+    if (glassLake) {
+      check(v.here==='mars' && v.genesis.colonies.mars && !v.transit && !v.incident && !v.flight.eva);
+      v.trip=tripCheckpoint(raw.trip);
+    }
+    return v;
+  }
   let voyage = null, previous = null, saved = false, invalid = false, reason = '';
   try {
-    previous = storage().getItem(KEY);
+    previous = storage().getItem(key);
     if (previous !== null) {
       invalid = true;
       check(previous.length <= MAX_LENGTH);
-      voyage = restoreVoyage(JSON.parse(previous));
+      voyage = restore(JSON.parse(previous));
       saved = true;
       invalid = false;
     }
   } catch {
-    reason = invalid ? 'Could not read this voyage. Start a new voyage to replace it.' : 'Local storage unavailable.';
+    reason = !invalid ? 'Local storage unavailable.' : glassLake ? 'Unreadable trip. Restart trip to replace it.' :
+      'Could not read this voyage. Start a new voyage to replace it.';
   }
 
   function save(v, { replace = false } = {}) {
@@ -142,13 +153,13 @@ export function createVoyageStore(storage = () => globalThis.localStorage) {
     if (invalid && !replace) return false;
     try {
       const target = storage();
-      if (target.getItem(KEY) !== previous) {
+      if (target.getItem(key) !== previous) {
         reason = 'Voyage changed in another tab. Reload to resume.';
         return false;
       }
-      const text = JSON.stringify(restoreVoyage(v));
+      const text = JSON.stringify(restore(v));
       check(text.length <= MAX_LENGTH);
-      if (text !== previous) target.setItem(KEY,text);
+      if (text !== previous) target.setItem(key,text);
       previous = text;
       voyage = v;
       reason = '';

@@ -15,13 +15,15 @@ import { ascentView } from './universe-ascent-view.mjs';
 import { elevatorControls } from './universe-elevator-controls.mjs';
 import { elevatorView } from './universe-elevator-view.mjs';
 import { ENDINGS } from './universe-council.mjs';
+import { resumeTrip } from './universe-trip.mjs';
 
 function cityHUD(app,visit,controls) {
   const hud=node('section'),title=node('div','','cityTitle'),head=node('div','','cityHead');
   hud.id='cityHUD';
   const location=node('div','','overline'),name=node('h1'),facts=node('span'),climate=node('span');
   title.append(location,name,facts,climate);
-  const leave=button('Ship',()=>visit.leave(),'undo','Return to the ship (Esc)');
+  const leave=button(app.glassLake?'Missions':'Ship',()=>visit.leave(),'undo',
+    app.glassLake?'Return to mission board (Esc)':'Return to the ship (Esc)');
   leave.id='leaveCity';
   const focus=node('select');
   focus.id='cityFocus';
@@ -48,9 +50,15 @@ function cityHUD(app,visit,controls) {
   const doors=cityDoors(app,visit,focus,setView);
   function setView(view,site) {
     if (visit.pose?.view==='sea') sea.detach();
-    if (view==='sea' || view==='shore') {
+    if (view==='resume') {
+      const {plan,view:scene}=visit;
+      visit.pose=resumeTrip(app.v.trip,plan,scene.field,scene.forest.response,app.v.greetings[plan.world]);
+      view=visit.pose.view;
+      app.save();
+    } else if (view==='sea' || view==='shore') {
       app.clear();
       visit.pose=view==='sea'?sea.enter():visit.pose.shore;
+      app.save();
       view=visit.pose.view;
       focus.value='';
     } else if (view==='elevator') {
@@ -215,7 +223,7 @@ function cityHUD(app,visit,controls) {
 
 export function installCities(app) {
   const visit={
-    leave:()=>app.setMode(app.v.player.seated?'flight':'aboard'),
+    leave:()=>app.glassLake ? location.assign('index.html#missions') : app.setMode(app.v.player.seated?'flight':'aboard'),
     board() { visit.setView('flight'); },
     get view() { return view; },
   };
@@ -266,8 +274,9 @@ export function installCities(app) {
       el('modeHUD').append(ui.hud);
       const homecoming=app.v.here==='proxima' && app.v.genesis.accord!=='none' && !app.v.archive.visited;
       ui.setView(homecoming?'deck':'skyline');
-      ui.setLight('sunset');
+      ui.setLight(app.glassLake?'day':'sunset');
       rebuild();
+      if (app.glassLake) ui.setView('resume');
       if (homecoming) app.act('homecoming');
     },
     clear:controls.clear,

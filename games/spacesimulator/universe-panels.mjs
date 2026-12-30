@@ -212,6 +212,24 @@ export function installPanels(app) {
   el('close').onclick=close;
   el('voyage').onclick=() => open('voyage');
   el('help').onclick=() => open('help');
+  if (app.glassLake) {
+    document.title='Glass Lake · Universe';
+    el('stations').setAttribute('aria-label','Current trip');
+    el('stations').append(node('strong','Glass Lake'));
+    el('voyage').textContent='Restart trip';
+    el('resume').textContent='Resume trip';
+    panel('voyage','Restart Glass Lake?',body=>{
+      body.append(node('p','Return to the north gate and clear this trip’s journal and greeting. Your regular Universe voyage stays separate.'),
+        button('Cancel',close),button('Restart trip',()=>app.replace()));
+    });
+    panel('help','Glass Lake · Mars',body=>{
+      body.append(node('p','Drive with WASD or tap Guide. At the lake, choose Dive (B) from the rover or Get out (E) and walk to the shore.'),
+        node('p','Follow the lights or steer with WASD and drag to dive. Match the lit pearls and send a greeting. Shore (B) brings you back. On foot, Board (E) within 5 m of the rover.'),
+        node('p','This trip saves separately on this device. Missions (Esc) returns to the board.'),
+        Object.assign(node('a','Open regular Universe','link'),{href:'universe.html'}));
+    });
+    return;
+  }
   panel('voyage','Voyage',body => voyage(app,body));
   panel('help','Flight guide',body => help(app,body));
   const nav=panel('navigation','Navigation',(body,request) => routes(app,body,request),{nav:true});

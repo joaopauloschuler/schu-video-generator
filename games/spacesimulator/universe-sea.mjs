@@ -1,4 +1,6 @@
 import { MathUtils } from '../../src/vidgen/data/three/three.core.js';
+import { park } from '../shared/vehicle-transfer.mjs';
+import { parkingPose } from './universe-rover.mjs';
 import { check,integer,WORLDS } from './universe-industry.mjs';
 import { evolution } from './universe-journal.mjs';
 import { stellarHeat } from './universe-stellar.mjs';
@@ -42,8 +44,11 @@ export function rememberGreeting(v,{dive,pulses}) {
 }
 
 export function divePose(shore,sea,greeting) {
+  // A slow rolling launch must leave the vehicle still when the player returns.
+  shore.speed=shore.slip=shore.steer=0;
+  delete shore.watch;
   return {
-    view:'sea',shore,sea,x:0,y:-13,z:42,vx:0,vy:0,vz:0,yaw:0,pitch:-.33,
+    ...park(shore,parkingPose(shore),'sub'),view:'sea',shore,sea,x:0,y:-13,z:42,vx:0,vy:0,vz:0,yaw:0,pitch:-.33,
     guide:true,seconds:0,matched:0,miss:0,sent:0,litAt:greeting?0:null,
   };
 }
