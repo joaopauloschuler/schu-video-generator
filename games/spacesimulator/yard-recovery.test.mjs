@@ -93,6 +93,18 @@ test('only remaining field draw can cool the hull, including on a damaged ship i
   near(f.readings.recovery.hullDrawKW+f.readings.coolingKW,0);
 });
 
+test('roundoff from filling a damaged collector with hull heat cannot block engine charging',()=>{
+  const f = createFlight(bank,{field:1});
+  f.health[id(bank,'contra')] = .82;
+  f.heat = 1;
+  stepFlight(f,{throttle:.99});
+  const {contra,recovery:r,thermalBattery:b} = f.readings;
+  near(r.engineDrawKW+r.hullDrawKW,contra.intakeKW);
+  assert.equal(contra.reserveDemandKW,0);
+  near(b.chargeKW,14*.99*.2);
+  near(b.storedKWh,b.chargeKW*.9*STEP/3600);
+});
+
 test('the engine exchanger obeys cell rate, remaining capacity and damaged collector limits',()=>{
   const f = createFlight(bank,{holdHeat:true});
   const cell = id(bank,'thermalBattery');

@@ -40,10 +40,14 @@ export function contraPerformance({
     level = Math.min(1,Math.max(0,field));
     requestedKW = targetKW * level;
   }
-  const heatDrawKW = Math.min(availableKW,requestedKW);
+  const directKW = supply(0);
+  const shortfallKW = Math.min(targetKW,requestedKW) - directKW;
+  // Ignore rounding when engine and hull heat fill the intake. Even a
+  // tiny apparent shortfall would put a charging bank in discharge mode.
+  const reserveDemandKW = shortfallKW > Number.EPSILON * directKW ? shortfallKW : 0;
+  const heatDrawKW = Math.min(reserveDemandKW ? availableKW : directKW,requestedKW);
   return {
-    intakeKW, temperatureK, densityKgM3, ambientKW, availableKW, targetKW, level, heatDrawKW,
-    reserveDemandKW: Math.max(0,Math.min(targetKW,requestedKW)-supply(0)),
+    intakeKW, temperatureK, densityKgM3, ambientKW, availableKW, targetKW, level, heatDrawKW, reserveDemandKW,
     externalDrawKW: Math.max(Math.min(heatDrawKW,recoveredKW),heatDrawKW - ambientKW),
     outputKW: heatDrawKW * .4, wasteKW: 0,
     ...fieldLift(heatDrawKW,massKg,gravity),
