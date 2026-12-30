@@ -22,7 +22,6 @@ a slur: the notes inside after the first are not attacked again.
 
 from __future__ import annotations
 
-import difflib
 import re
 from dataclasses import dataclass, replace
 from numbers import Real
@@ -31,7 +30,7 @@ from typing import Any
 import numpy as np
 
 from vidgen.errors import VidgenError
-from vidgen.studio.kit import HIT_NAMES
+from vidgen.studio.kit import HIT_NAMES, near_hits
 from vidgen.studio.theory import note_number
 
 #: Gain of an accented and a soft hit against a normal one (+3.5 dB, -6 dB).
@@ -77,7 +76,7 @@ _TOKEN = re.compile(
 )
 #: Step kinds that ``+`` can join.
 _JOINABLE = ("note", "degree", "voice", "stack")
-_WORD = re.compile(r"[a-z][a-z_]*[a-z]")
+_WORD = re.compile(r"[A-Za-z][A-Za-z_]*[A-Za-z]")
 
 
 @dataclass(frozen=True)
@@ -248,10 +247,11 @@ def parse_steps(value: str | list[str], where: str, lead_hold: bool = False, exp
         if match is None:
             bad = text[pos]
             word = next((m[0] for m in _WORD.finditer(text) if m.start() <= pos < m.end()), "")
-            near = difflib.get_close_matches(word, HIT_NAMES, n=1) if len(word) > 2 else []
+            near = near_hits(word.lower() if word.lower() in HIT_NAMES else word)
             if near:
-                raise VidgenError(f"{where}: unknown hit '{word}' in {text!r}; did you mean '{near[0]}'? (a drum kit's hits: {', '.join(HIT_NAMES)})")
-            hint = " (notes start with a capital letter: A4, not a4)" if bad in "abcdefg" else ""
+                raise VidgenError(f"{where}: unknown hit '{word}' in {text!r}; did you mean {' or '.join(map(repr, near))}? (a drum kit's hits: {', '.join(HIT_NAMES)})")
+            hint = f" (a drum kit's hits are {', '.join(HIT_NAMES)})" if len(word) > 2 and word.islower() and not set(word) <= set("abcdefg") else ""
+            hint = hint or (" (notes start with a capital letter: A4, not a4)" if bad in "abcdefg" else "")
             hint = hint or (" (a degree is one digit, 1 to 9; write 3' for the tenth)" if bad == "0" else "")
             hint = hint or (" (a voicing note is v and one digit, v1 the lowest: v1 to v9)" if bad == "v" else "")
             hint = hint or (" (a mark is closed by ']' and holds no brackets: [p], [ff stroke=spiccato])" if bad in "[]" else "")

@@ -415,8 +415,8 @@ again only when the file changes). You cannot hear it, so work from measurements
    section 9.
    **Drum kit**: `kit` plays a whole acoustic kit and hand percussion on one track, each step a hit by name:
    `"kick . hat? . snare+hat . hat? open_hat"` (`+` together, `!` accented, `?` soft; the names are in `vidgen music
-   patches`). `jazz_kit`, `brush_kit` and `orchestral_kit` are its other kinds. Put a kick that `duck:` follows on a
-   track of its own.
+   patches`). `jazz_kit`, `brush_kit` and `orchestral_kit` are its other kinds. `duck: drums` on a pad follows the kick of
+   the kit on track `drums`.
    **Orchestral percussion**: `timpani` and `toms` are written as notes (`"D2 . . . A2 . . ."`;
    timpani D2–A3, toms from a floor tom G1 to a high tom C5), the big drums as drum steps:
    `taiko`, `bass_drum`, `frame_drum`, `snare_drum`, and the metal `cymbal` and `tam_tam`.

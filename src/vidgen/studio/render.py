@@ -619,7 +619,7 @@ def _start_gain(event: _Event) -> float:
 def _hit_times(score: MusicScore, tracks: Mapping[str, Track], name: str) -> list[tuple[int, float]]:
     """When track ``name`` sounds (its hits and notes; its chords for ``play: chords``), or
     every beat for ``beat``, with each hit's level (1 a plain hit, 1.5 an accent, 0.5 soft;
-    times its dynamic mark's gain)."""
+    times its dynamic mark's gain). Of a drum kit only the kick counts."""
     if name == "beat":
         return [(t, 1.0) for t in range(0, score.samples, score.beat)]
     track = tracks[name]
@@ -631,7 +631,8 @@ def _hit_times(score: MusicScore, tracks: Mapping[str, Track], name: str) -> lis
         if part.steps is None:
             times.extend((s.start, 1.0) for s in section.chords)
         else:
-            times.extend((e.start, e.gain * _start_gain(e)) for e in _events(score, section, part.steps, part.accent))
+            times.extend((e.start, e.gain * _start_gain(e)) for e in _events(score, section, part.steps, part.accent)
+                         if not e.step.drums or "kick" in e.step.drums)
     return times
 
 

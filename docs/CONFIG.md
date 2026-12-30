@@ -5558,8 +5558,8 @@ The hits: `kick`, `snare`, `side_stick`, `hat`, `pedal_hat`, `open_hat` (the nex
 `shaker`, `maracas`, `cabasa`, `claves`, `high_woodblock`, `low_woodblock`, `high_agogo`, `low_agogo`,
 `muted_cuica`, `open_cuica`, `muted_surdo`, `surdo`, `short_whistle`, `long_whistle`. `vidgen music patches`
 adds their General MIDI keys, which a script may use instead. A louder hit is brighter, a repeated one
-never exactly the same. A track of its own is needed for a drum with effects of its own, and for a
-kick that `duck:` follows. The single drums (`kick`, `hat`, `clap`...) are the electronic ones.
+never exactly the same. `duck: drums` on another track follows the kit's kick. A drum with effects of
+its own needs a track of its own. The single drums (`kick`, `hat`, `clap`...) are the electronic ones.
 
 A script plays the same instruments at any second: [`SoundTrack.play`](EXTENDING.md).
 
@@ -5838,7 +5838,7 @@ hat: {instrument: hat, steps: "o.x. o.x. o.x. o.xo", spread: 0.3}
 | `spread` | 0 to 1 | odd steps this far right of `pan`, even steps as far left |
 | `width` | 0 to 2, or a curve | stereo width: 0 mono, 1 as it is, 2 extra wide |
 | `lowpass`, `highpass` | Hz, or a curve | gentle filters on the track; a curve is a filter sweep |
-| `duck` | `{to, depth, release, follow}` or a track name | side-chain ducking: dips by `depth` (0.45) at every hit of track `to` (or `beat`: every beat), back in `release` s (0.15); `follow: true` scales each dip by the hit's level (`o` half as deep, `X` 1.5 times, and the dynamic mark at its start: `[p]` 10 dB less; default `false`: every hit as deep, so a muted kick still pumps) |
+| `duck` | `{to, depth, release, follow}` or a track name | side-chain ducking: dips by `depth` (0.45) at every hit of track `to` (of a drum kit: its kick; or `beat`: every beat), back in `release` s (0.15); `follow: true` scales each dip by the hit's level (`o` half as deep, `X` 1.5 times, and the dynamic mark at its start: `[p]` 10 dB less; default `false`: every hit as deep, so a muted kick still pumps) |
 | `gate` | `{steps, duty, floor}` or a pattern | open on the pattern's hits (`x` fully, `o` to 0.4, `-` longer) for `duty` (0.55) of the step, `floor` (0.08) between |
 | `echo` | `{delay, feedback, repeats, pingpong}` or `true` | echoes `delay` beats apart (0.75), each `feedback` (0.35) quieter, `repeats` (2), alternating sides (`pingpong: true`) |
 | `reverb` | `{size, mix, tone, predelay}` or `true` | a room: a tail of `size` s (1.8) at `mix` (0.2), low-passed at `tone` Hz (4000), after `predelay` s (0.02) |

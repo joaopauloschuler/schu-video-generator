@@ -202,6 +202,8 @@ _STOP = 0.03
 _TILT = 12.0
 #: The loudness (LUFS) of a kick at 0 dB.
 _KICK_LOUDNESS = -12.0
+#: Nothing sounds below this (Hz): a slow push no speaker plays, which only takes headroom.
+_LOWEST = 28.0
 
 
 def hit_name(hit: Any) -> str:
@@ -215,9 +217,17 @@ def hit_name(hit: Any) -> str:
     word = str(hit).lower().replace(" ", "_").replace("-", "_")
     if word in _ACOUSTIC:
         return word
-    near = [name for name in HIT_NAMES if len(word) > 2 and word in name][:3] or difflib.get_close_matches(word, HIT_NAMES, n=1)
+    near = near_hits(word)
     hint = f"; did you mean {' or '.join(repr(name) for name in near)}?" if near else ""
     raise VidgenError(f"unknown hit {hit!r}{hint} (hits: {', '.join(HIT_NAMES)})")
+
+
+def near_hits(word: str) -> list[str]:
+    """The hits that ``word``, which is none, may mean (``tom``: three of them; ``crash_cymbal``: ``crash``)."""
+    if len(word) < 3:
+        return []
+    return ([name for name in HIT_NAMES if word in name][:3] or [name for name in HIT_NAMES if name in word][-1:]
+            or difflib.get_close_matches(word, HIT_NAMES, n=1))
 
 
 def stopped_by(name: str) -> tuple[str, ...]:
@@ -234,6 +244,13 @@ def take_order(name: str, count: int) -> list[int]:
     """Which take each of ``count`` hits of ``name`` plays, one after the other: never the same twice in a row."""
     steps = seeded("kit takes", name).integers(1, _TAKES, count)
     return [int(take) for take in np.cumsum(steps) % _TAKES]
+
+
+def _without_push(x: np.ndarray) -> np.ndarray:
+    """``x`` (``(n, channels)``) without what is under :data:`_LOWEST`, 0.1 s longer; its start stays its start."""
+    n = len(x) + RATE // 10
+    f = 1j * np.fft.rfftfreq(n, 1 / RATE)[:, None] / _LOWEST
+    return np.fft.irfft(np.fft.rfft(x, n, axis=0) * (f * f / (f * f + math.sqrt(2) * f + 1)), n, axis=0)
 
 
 @lru_cache(maxsize=160)
@@ -254,6 +271,7 @@ def _hit_sound(kind: str, name: str, take: int, brightness: float, decay: float)
         ringing[: len(plate)] = plate
         ringing[: len(out)] += out
         out = ringing
+    out = _without_push(out)
     # equally loud whatever its brightness: the level is the note's; the takes differ by up to 0.7 dB
     heard = loudness(np.broadcast_to(out[:RATE], (min(len(out), RATE), 2)))
     out *= 10 ** ((_KICK_LOUDNESS + hit.level + rng.uniform(-0.7, 0.7) - heard) / 20)

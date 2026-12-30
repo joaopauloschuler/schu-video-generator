@@ -429,12 +429,16 @@ def _tracks(r: _Reader, raw: Mapping[str, Any], sections: list[Section], unchord
         if track is not None:
             tracks.append(track)
     track_names = [str(n) for n in raw]
+    kits = {t.name: any("kick" in s.drums for p in t.parts.values() for bar in p.steps or () for s in bar) for t in tracks if t.instrument.hits}
     for t in tracks:
         for to in sorted({p.duck.to for p in t.parts.values() if p.duck is not None}):
             if to == t.name:
                 r.add(f"tracks.{t.name}.duck", "a track cannot duck under itself; name the kick (duck: kick) or beat")
             elif to != "beat" and to not in track_names:
-                r.add(f"tracks.{t.name}.duck", f"no track '{to}'{_close(to, track_names + ['beat'])} (tracks: {', '.join(track_names)}; or beat: every beat)")
+                kick = next((f"; duck: {name} follows the kick of that drum kit" for name, has in kits.items() if has and to == "kick"), "")
+                r.add(f"tracks.{t.name}.duck", f"no track '{to}'{kick or _close(to, track_names + ['beat'])} (tracks: {', '.join(track_names)}; or beat: every beat)")
+            elif not kits.get(to, True):
+                r.add(f"tracks.{t.name}.duck", f"'{to}' is a drum kit without a kick, and only the kick of a kit makes others duck; write one in its steps, or duck: beat")
     pitched = [t.name for t in tracks if t.instrument.kind != "drum" and set(t.parts) & set(unchorded)]
     if pitched:
         r.add("progression", f"missing: tracks {', '.join(pitched)} play notes of the chords; give a progression (e.g. progression: \"i VI III VII\") "

@@ -23,6 +23,7 @@ from vidgen.studio.patches import patch_catalog, patch_text
 from vidgen.studio.render import render_track_stem
 from vidgen.studio_app import inspector
 from vidgen.studio_app.song import default_steps
+from vidgen.web.music import _track_columns
 
 SETTINGS = {name: setting.default for name, setting in INSTRUMENTS["kit"].settings.items()}
 
@@ -101,6 +102,8 @@ def test_steps_name_hits_together_accented_and_soft() -> None:
     events = score_events(score("kick+crash! hat? . snare+hat - ."))["drums"]
     assert [event.hits for event in events] == [("kick", "crash"), ("hat",), ("snare", "hat")]
     assert [event.gain for event in events] == [1.5, 0.5, 1.0] and all(event.pitches == () for event in events)
+    assert _track_columns(events, "drum")["h"] == [["kick", "crash"], ["hat"], ["snare", "hat"]]   # what a page reads as e.hits
+    assert "h" not in _track_columns(score_events(score("x . x .", "hat"))["drums"], "drum")   # the data of other scores stays as it was
 
 
 def test_a_louder_hit_is_brighter() -> None:
@@ -112,6 +115,9 @@ def test_a_louder_hit_is_brighter() -> None:
     ("x . x .", "kit", {}, "low_woodblock"),
     ("C4 . . .", "kit", {}, "kick"),
     ("kick . snair .", "kit", {}, "unknown hit 'snair'.*did you mean 'snare'"),
+    ("KICK . crash_cymbal .", "kit", {}, "unknown hit 'KICK'.*did you mean 'kick'"),
+    ("kick . crash_cymbal .", "kit", {}, "did you mean 'crash'"),
+    ("bass_drum . . .", "kit", {}, "unknown symbol 'b'.*hits are kick, snare"),
     ("kick . . .", "hat", {}, "kit"),
     ("kick . . .", "piano", {}, "kit"),
     ("x . . .", "drum_kit", {}, "kit"),
@@ -120,6 +126,25 @@ def test_a_louder_hit_is_brighter() -> None:
 def test_mistakes_say_what_to_write(steps: str, instrument: str, options: dict, message: str) -> None:
     with pytest.raises(VidgenError, match=message):
         score(steps, instrument, **options)
+
+
+def test_a_kit_is_followed_by_its_kick_when_another_track_ducks() -> None:
+    def pad(steps: str, to: str = "drums") -> np.ndarray:
+        data = {"key": "C", "tempo": 120, "bars": 1, "progression": "I", "tracks": {
+            "drums": {"instrument": "hat" if "x" in steps else "kit", "steps": steps}, "pad": {"instrument": "pad", "play": "chords", "duck": to}}}
+        return render_track_stem(parse_music_score(data), "pad").data
+
+    assert np.array_equal(pad("kick+hat hat snare hat"), pad("x . . ."))
+    with pytest.raises(VidgenError, match="'drums' is a drum kit without a kick"):
+        pad("hat . snare .")
+    with pytest.raises(VidgenError, match="no track 'kick'; duck: drums follows the kick"):
+        pad("kick . snare .", "kick")
+
+
+def test_a_kick_leaves_no_slow_push() -> None:
+    for kind in range(4):
+        power = np.abs(np.fft.rfft(kit_sound({**SETTINGS, "kind": kind}, "kick").sum(axis=1), 1 << 17)) ** 2
+        assert power[: 20 * (1 << 17) // RATE].sum() < 0.003 * power.sum()
 
 
 def test_a_section_with_another_drum_needs_its_own_steps() -> None:
