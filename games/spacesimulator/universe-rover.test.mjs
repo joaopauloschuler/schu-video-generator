@@ -30,8 +30,8 @@ test('rendered triangle, wheels and walking share a surface as the ice thaws',()
   assert.equal(range(rover,garage(plan)),0);
 });
 
-test('guided drives link all four stops, brakes park and dismount returns to the same vehicle',()=>{
-  const c=roverPose(plan);
+for (const id of ['rover','racer']) test(id+' follows all four guided trails and waits for the driver',()=>{
+  const c=roverPose(plan,id);
   for (const stop of Object.keys(STOPS)) {
     c.stop=stop;
     guideRover(c);
@@ -48,6 +48,7 @@ test('guided drives link all four stops, brakes park and dismount returns to the
     for (let i=0;i<5;i++) step(c,summer,1);
     switchSeat(c,summer,plan);
     assert.equal(c.view,'rover');
+    assert.equal(c.vehicleId,id);
     assert.equal(range(parked,c),0);
   }
 });

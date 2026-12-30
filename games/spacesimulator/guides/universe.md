@@ -8,13 +8,20 @@ You can borrow Cirrus with any ship.
 
 ## Drive and dive at Glass Lake
 
-Choose **Missions → Glass Lake** for a trip on Mars with its own local save. Drive north
-with **W** or tap **Guide**. Stop near the water and choose **Dive** (**B**) from the
-rover or **Get out** (**E**) and walk to the shore. Follow the lights to the lamp court.
-Choose **Shore** (**B**) to return. On foot, use **Board** (**E**) within 5 m of the rover.
+Choose **Missions → Glass Lake** for a trip on Mars with its own local save. At the
+north gate, keep the rover or choose **Race car** while stopped.
+
+- **Sprint.** In the car, hold **W** (↑ on the pad) to start. Steer with **A/D**. At
+  the brake cue, release **W** and hold **S** (↓) to stop between the flags. **Retry**
+  returns you to the gate and keeps your best time. Switch back to the rover there.
+- **Explore.** Drive either vehicle or tap **Guide** for an untimed trip. Choosing
+  another trail, leaving the vehicle or using Guide cancels a running sprint.
+- **Dive.** Stop by the lake and choose **Dive** (**B**) or **Get out** (**E**) and
+  walk to the shore. Follow the lights to the lamp court. Choose **Shore** (**B**) to
+  return. On foot, use **Board** (**E**) within 5 m of your parked vehicle.
 
 Reopen **Glass Lake** to resume, even underwater. **Restart trip** takes you back to the
-north gate and clears this trip’s journal and greeting. **Missions** (**Esc**) returns to
+north gate and clears this trip’s times, journal and greeting. **Missions** (**Esc**) returns to
 the board. Your regular **Universe** voyage saves separately.
 
 ## Photograph Saturn’s grazers

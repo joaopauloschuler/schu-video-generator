@@ -8,12 +8,41 @@ export const bearing=(a,b)=>Math.atan2(a.x-b.x,a.z-b.z);
 export const parkingPose=({x,z,yaw})=>({x,z,yaw});
 export const BOARD_RANGE=5;
 
-export function roverPose(plan) {
-  return {...driver('explorer','rover'),...garage(plan),view:'rover',yaw:0,pitch:-.19,zoom:1,orbit:0,look:0,
-    speed:0,slip:0,travel:0,steer:0,stop:'lake',route:[],message:''};
+export const SPRINT_BOX={x:STOPS.lake.x,z:STOPS.lake.z+4,halfWidth:5,halfLength:6};
+const handling={
+  rover:{speed:29,accel:11,brake:18,coast:9,turn:1.91,fade:.033},
+  racer:{speed:46,accel:19,brake:25,coast:7,turn:2.23,fade:.032},
+};
+export const maxSpeed=id=>handling[id].speed;
+export const atGate=(c,plan)=>c.view==='rover' && !c.route.length &&
+  !c.speed && Math.abs(c.slip)<.01 && range(c,garage(plan))<3;
+
+export function roverPose(plan,vehicleId='rover') {
+  return {...driver('explorer',vehicleId),...garage(plan),view:'rover',yaw:0,pitch:-.19,zoom:1,
+    orbit:vehicleId==='racer'?.62:0,look:0,
+    speed:0,slip:0,travel:0,steer:0,stop:'lake',route:[],message:'',
+    sprint:vehicleId==='racer'?{seconds:0,finished:false}:null,best:null};
+}
+
+export function returnToGate(c,plan) {
+  if (c.view!=='rover') return;
+  delete c.watch;
+  delete c.braking;
+  Object.assign(c,roverPose(plan,c.vehicleId),{best:c.best});
+}
+
+export function changeVehicle(c,plan) {
+  if (!atGate(c,plan)) return;
+  c.vehicleId=c.vehicleId==='rover'?'racer':'rover';
+  returnToGate(c,plan);
+}
+
+export function cancelSprint(c) {
+  if (!c.sprint?.finished) c.sprint=null;
 }
 
 export function guideRover(c) {
+  cancelSprint(c);
   delete c.watch;
   const goal=STOPS[c.stop];
   const pastFork=c.z<FORK.z && Math.abs(angle(bearing(FORK,c)-bearing(FORK,goal)))<.16;
@@ -41,6 +70,7 @@ export function switchSeat(c,field,plan) {
     if (!seat) return;
     Object.assign(c,seat,{view:'rover',pitch:-.19,orbit:0,message:''});
   } else {
+    cancelSprint(c);
     halt(c);
     for (const side of [1,-1,0,2]) {
       const direction=c.yaw+side*Math.PI/2;
@@ -58,11 +88,48 @@ export function checkGround(c,field,plan) {
   if (barrier(c.x,c.z,field,plan,c.parked ? .4 : 1.55) ||
     c.parked && barrier(c.parked.x,c.parked.z,field,plan,1.55)) {
     delete c.watch;
-    Object.assign(c,roverPose(plan),{stop:c.stop,message:'Recovered to north gate'});
+    const id=c.parked?.vehicleId??c.vehicleId;
+    Object.assign(c,roverPose(plan,id),{stop:id==='rover'?c.stop:'lake',best:c.best,message:'Recovered to north gate'});
   }
 }
 
+function traction(ice,air) {
+  return ice?.32:air.weather==='Clear'?1:.78;
+}
+
+export function sprintCue(c,ice,air) {
+  const {x,z,halfWidth,halfLength}=SPRINT_BOX;
+  if (!c.sprint.seconds) return 'W / ↑ to start';
+  if (c.z<z-halfLength) return 'Past finish · Reverse';
+  if (Math.abs(c.x-x)>halfWidth) return c.x<x?'Steer right →':'← Steer left';
+  const distance=c.z-z;
+  if (c.braking && c.speed>0) return 'Hold brake · S / ↓';
+  if (distance<=halfLength) return 'Stop here · S / ↓';
+  const stop=c.speed**2/(2*handling.racer.brake*traction(ice,air));
+  // Leave a fifth of a second to lift off the accelerator and press the brake.
+  const margin=distance-stop-.2*c.speed;
+  if (margin<=0) return 'Brake · S / ↓';
+  return c.speed>15?'Brake in '+Math.ceil(margin)+' m':'Park in '+Math.round(distance)+' m';
+}
+
 export function stepRover(c,field,plan,input,dt) {
+  drive(c,field,plan,input,dt);
+  const race=c.sprint;
+  if (!race || (!race.seconds && !c.speed)) return;
+  if (race.finished) {
+    if (c.speed) c.sprint=null;
+    return;
+  }
+  race.seconds+=dt;
+  const {x,z,halfWidth,halfLength}=SPRINT_BOX;
+  if (Math.abs(c.z-z)>halfLength || Math.abs(c.x-x)>halfWidth ||
+      Math.hypot(c.speed,c.slip)>=.4 || input.forward>0) return;
+  halt(c);
+  race.finished=true;
+  c.best=Math.min(c.best??Infinity,race.seconds);
+}
+
+function drive(c,field,plan,input,dt) {
   let {forward,right}=input;
   if (forward||right) {
     delete c.watch;
@@ -81,9 +148,11 @@ export function stepRover(c,field,plan,input,dt) {
   const guided=c.route.length>0;
   const ice=field.wet(c.x,c.z);
   const air=field.air(c.x,field.height(c.x,c.z),c.z);
-  const grip=ice?.32:air.weather==='Clear'?1:.78;
+  const grip=traction(ice,air),profile=handling[c.vehicleId];
   const target=c.route[0];
-  let desired=forward*(forward>0?29:11);
+  // Keep the brake engaged until release so a long press won't reverse through the finish.
+  c.braking=c.vehicleId==='racer' && forward<0 && (c.speed>0 || !!c.braking);
+  let desired=c.braking?0:forward*(forward>0?profile.speed:11);
   if (guided) {
     const d=range(c,target);
     if (d<1.8) {
@@ -98,13 +167,13 @@ export function stepRover(c,field,plan,input,dt) {
     c.message='';
   }
   c.steer=lerp(c.steer,right,1-Math.exp(-11*dt));
-  const yawRate=c.steer*(1.91-.033*Math.abs(c.speed))*(.67+.33*grip);
+  const yawRate=c.steer*(profile.turn-profile.fade*Math.abs(c.speed))*(.67+.33*grip);
   c.yaw-=yawRate*dt;
   c.look=Math.max(0,c.look-dt);
   if (!c.look && (Math.abs(c.speed)>1||right)) c.orbit*=Math.exp(-dt*3.8);
   // A low friction surface retains lateral momentum after a hard turn.
   const braking=desired*c.speed<0 || Math.abs(desired)<Math.abs(c.speed);
-  const accel=dt*(braking?(forward||guided?18:9):11)*grip;
+  const accel=dt*(braking?(forward||guided?profile.brake:profile.coast):profile.accel)*grip;
   c.speed+=clamp(desired-c.speed,-accel,accel);
   c.slip=(c.slip-yawRate*c.speed*dt)*Math.exp(-dt*(ice?2:18*grip));
   if (!c.speed && !c.slip) return;
@@ -121,9 +190,10 @@ export function aimRover(c,camera,aspect,field) {
   const narrow=clamp(1.32-aspect,0,.95),yaw=c.yaw+(c.parked?0:c.orbit);
   if (c.parked) camera.position.set(c.x,field.height(c.x,c.z)+1.77,c.z);
   else {
-    const range=(7.8+narrow*3.2)*c.zoom;
+    const racing=c.vehicleId==='racer';
+    const range=(racing?6.9+narrow*2.8:7.8+narrow*3.2)*c.zoom;
     const x=c.x+Math.sin(yaw)*range,z=c.z+Math.cos(yaw)*range;
-    const y=Math.max(field.height(x,z)+1.12,field.height(c.x,c.z)+1.2+range*(.16-Math.tan(c.pitch)));
+    const y=Math.max(field.height(x,z)+1.12,field.height(c.x,c.z)+(racing?.57:1.2)+range*(.16-Math.tan(c.pitch)));
     camera.position.set(x,y,z);
   }
   camera.aspect=aspect;

@@ -54,35 +54,41 @@ function tire({part,box}) {
  * pose. Yaw in radians, steering -1..1, signed travel in metres (default speed in m/s × time).
  */
 export function createRover({height=()=>0,glow,serial='NORTH • 06'}={}) {
-  const kit=cabinArt(),body=kit.build('Trail cabin',parts=>cabin(parts,serial)),root=new THREE.Group();
+  return chassis({height,glow,bodyName:'Trail cabin',bodyParts:parts=>cabin(parts,serial),
+    wheelName:'Cleated wheel',tire,axles:[-1.47,0,1.47],halfTrack:1.36,radius:.61,ride:1.25,
+    turn:z=>z*.266,lean:.00145});
+}
+
+function chassis({height,glow,bodyName,bodyParts,wheelName,tire,axles,halfTrack,radius,ride,turn,lean}) {
+  const kit=cabinArt(),body=kit.build(bodyName,bodyParts),root=new THREE.Group();
   root.add(body);
   const axle=new THREE.Mesh(new THREE.CylinderGeometry(.125,.125,1,8),new THREE.MeshPhongMaterial({color:steel}));
   const shade=new THREE.Mesh(new THREE.PlaneGeometry(5.6,8).rotateX(-Math.PI/2),
     new THREE.MeshBasicMaterial({map:glow??lampTexture(),color:0x000000,depthWrite:false,transparent:true}));
   root.add(shade);
   const wheels=[];
-  for (const s of both) for (const z of [-1.47,0,1.47]) {
-    const wheel=kit.build('Cleated wheel',tire),arm=axle.clone();
+  for (const s of both) for (const z of axles) {
+    const wheel=kit.build(wheelName,tire),arm=axle.clone();
     root.add(wheel,arm);
-    wheels.push({wheel,arm,x:1.36*s,z});
+    wheels.push({wheel,arm,x:halfTrack*s,z});
   }
   const link=new THREE.Vector3();
   function update(t=0,{x=0,z=0,yaw=0,steer=0,speed=0,travel=speed*t}={}) {
     const sin=Math.sin(yaw),cos=Math.cos(yaw);
     root.position.set(x,0,z);
     root.rotation.y=yaw;
-    // Six independent hub heights determine the pitch and roll of the cabin.
+    // Fit a plane to the tyre contacts, keeping each wheel on the actual terrain.
     let y=0,pitch=0,roll=0;
     for (const w of wheels) {
       const h=height(x+w.x*cos+w.z*sin,z+w.z*cos-w.x*sin);
-      y+=h/6;
-      pitch-=Math.sign(w.z)*h/(4*1.47);
-      roll+=Math.sign(w.x)*h/(6*1.36);
-      w.wheel.position.set(w.x,h+.61,w.z);
-      w.wheel.rotation.set(-travel/.61,steer*w.z*.266,0,'YXZ');
+      y+=h/wheels.length;
+      pitch-=Math.sign(w.z)*h/(4*axles.at(-1));
+      roll+=Math.sign(w.x)*h/(wheels.length*halfTrack);
+      w.wheel.position.set(w.x,h+radius,w.z);
+      w.wheel.rotation.set(-travel/radius,steer*turn(w.z),0,'YXZ');
     }
-    body.position.y=y+1.25;
-    body.rotation.set(Math.atan(pitch),0,Math.atan(roll)+steer*speed*.00145);
+    body.position.y=y+ride;
+    body.rotation.set(Math.atan(pitch),0,Math.atan(roll)+steer*speed*lean);
     shade.position.y=y+.066;
     shade.rotation.set(Math.atan(pitch),0,Math.atan(roll));
     for (const {x,z,arm,wheel} of wheels) {
@@ -100,4 +106,81 @@ export function createRover({height=()=>0,glow,serial='NORTH • 06'}={}) {
   }
   update();
   return {object:root,update,dispose};
+}
+
+const vermilion=0xff3819,ivory=0xfff6e2;
+
+// Join bevelled cross sections from nose to tail. Each row gives z, half width, floor and roof.
+function shell(sections) {
+  const points=[],faces=[];
+  for (const [z,w,lo,hi] of sections) {
+    const i=points.length/3,mid=lo+.51*(hi-lo);
+    points.push(-w,lo,z,w,lo,z,w,mid,z,.72*w,hi,z,-.72*w,hi,z,-w,mid,z);
+    if (!i) continue;
+    for (let j=0;j<6;j++) {
+      const a=i+j,b=i+(j+1)%6;
+      faces.push(a-6,b-6,b,b,a,a-6);
+    }
+  }
+  const end=points.length/3-6;
+  for (let i=1;i<=4;i++) faces.push(0,i+1,i,end,end+i,end+i+1);
+  const geometry=new THREE.BufferGeometry();
+  geometry.setAttribute('position',new THREE.Float32BufferAttribute(points,3));
+  const skin=geometry.setIndex(faces).toNonIndexed();
+  skin.computeVertexNormals();
+  return skin;
+}
+
+function racerBody({part,box,rod,sign},serial) {
+  const spine=[[-2.49,.74,-.23,.03],[-1.35,.82,-.28,.33],[-.69,1,-.28,.36],
+    [.6,1.01,-.28,.39],[1.42,.79,-.24,.39],[2.25,.95,-.14,.27]];
+  part(vermilion,shell(spine),[0,0,0]);
+  part(ivory,shell(spine.map(([z,,lo,hi])=>[z,.15,lo,hi+.009])),[0,0,-.006]);
+  part(0x153348,shell([[-1.28,.63,.31,.35],[-.46,.68,.32,.87],[.28,.65,.34,.89],
+    [1.45,.52,.34,.42]]),[0,0,0]);
+  box(ink,[1.72,.14,3.96],[0,-.29,-.23]);
+  box(seam,[2.72,.09,.43],[0,-.245,-2.37]);
+  box(ink,[1.94,.45,.12],[0,.036,2.25]);
+  sign(serial,1.03,.185,[0,.03,2.315]);
+  box(seam,[2.17,.12,.71],[0,-.21,2.02],[-.18,0,0]);
+  for (let n=-3;n<=3;n++) box(ink,[.05,.18,.5],[.29*n,-.245,2.22],[-.19,0,0]);
+  for (let n=0;n<5;n++) box(ink,[.78,.062,.094],[0,.853-n*.071,.46+n*.17],[.38,0,0]);
+  box(vermilion,[.91,.065,.81],[0,.893,-.1],[-.03,0,0]);
+  box(ivory,[.24,.071,.83],[0,.898,-.1],[-.03,0,0]);
+  box(seam,[2.98,.087,.45],[0,.795,2.085],[-.17,0,0]);
+  box(cyan,[2.94,.045,.051],[0,.823,2.309]);
+  for (const s of both) {
+    rod(ivory,[.49*s,.888,-.49],[.614*s,.345,-1.27],.033);
+    rod(vermilion,[.449*s,.88,.27],[.59*s,.37,1.51],.063);
+    box(ink,[.077,.71,.14],[.65*s,.48,2.01],[.29,0,0]);
+    box(vermilion,[.1,.36,.69],[1.48*s,.78,2.06],[-.14,0,0]);
+    box(amber,[.111,.059,.54],[1.48*s,.856,2.06],[-.14,0,0]);
+    part(vermilion,shell([[-.94,.17,-.26,.12],[-.68,.31,-.26,.21],
+      [.56,.34,-.26,.35],[.92,.22,-.26,.19]]),[s*1.07,0,0]);
+    box(seam,[.11,.25,1.09],[s*1.34,-.036,.12],[-.055,0,0]);
+    box(cyan,[.21,.048,1.78],[s*1.33,-.23,0]);
+    for (let i=0;i<3;i++) box(ivory,[.1,.25,.056],[s*1.37,-.044,.21+i*.141],[-.42,0,0]);
+    box(vermilion,[.58,.17,.4],[s*1.04,-.115,-2.345]);
+    box(lamp,[.51,.084,.088],[s*1.04,-.064,-2.545]);
+    box(red,[.75,.082,.071],[s*.77,.177,2.319]);
+    for (let i=0;i<3;i++) box(red,[.059,.16,.068],[s*(.784+i*.133),.059,2.32],[0,0,-.42*s]);
+  }
+}
+
+function racingTire({part,box}) {
+  for (const [color,r,d] of [[seam,.43,.54],[ink,.293,.557],[steel,.263,.564],[seam,.23,.57],[vermilion,.098,.609]]) {
+    part(color,new THREE.CylinderGeometry(r,r,d,32),[0,0,0],[0,0,Math.PI/2]);
+  }
+  for (const s of both) part(cyan,new THREE.TorusGeometry(.302,.014,5,32),[.269*s,0,0],[0,Math.PI/2,0]);
+  for (let k=0;k<7;k++) {
+    const a=2*Math.PI*k/7;
+    box(ivory,[.59,.175,.034],[0,.168*Math.cos(a),.168*Math.sin(a)],[a+.24,0,0]);
+  }
+}
+
+/** Four-wheel sprint car. Uses the same absolute pose, metres and axes as createRover. */
+export function createRacer({height=()=>0,glow,serial='ARC • 04'}={}) {
+  return chassis({height,glow,bodyName:'Sprint car',bodyParts:parts=>racerBody(parts,serial),
+    wheelName:'Racing slick',tire:racingTire,axles:[-1.55,1.55],halfTrack:1.197,radius:.43,
+    ride:.59,turn:z=>z<0?-.41:0,lean:.00083});
 }

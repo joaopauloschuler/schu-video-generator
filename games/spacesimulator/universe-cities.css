@@ -175,3 +175,30 @@
 @media (max-height:550px) {
   .wildTools { position:absolute; bottom:54px; right:var(--inset); gap:4px }
 }
+#tripVehicle {
+  width:100%;
+  color:var(--cyan);
+  background:linear-gradient(110deg,#16344c 80%,#ff6548 80% 85%,#081b2c 85% 90%,#ff6548 90% 95%,#081b2c 95%);
+  padding-right:24%;
+}
+#cityHUD[data-frame] #tripVehicle { display:none }
+.sprintTime,.sprintCue {
+  justify-self:start;
+  background:#081624eb;
+  border-left:4px solid currentColor;
+  padding:3px 8px;
+  font-weight:700;
+}
+.sprintTime {
+  color:var(--amber);
+  font:bold clamp(16px,2vw,26px)/1.25 var(--mono);
+  margin-block:3px;
+}
+@media (max-width:710px), (max-height:550px) {
+  #tripVehicle { font-size:12px; padding-left:6px }
+  #cityHUD:has(.wildTools:not([hidden])) .tripInfo:has(.sprintTime:not([hidden])) strong { display:block }
+}
+@media (max-width:360px) {
+  .sprintTime { font-size:14px; padding-inline:4px }
+  .sprintCue { padding-inline:4px }
+}

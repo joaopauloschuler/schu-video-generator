@@ -8,6 +8,7 @@ import { cityControls, cityView } from './universe-city-view.mjs';
 import { CONCOURSE } from './universe-city-life.mjs';
 import { cityDoors } from './universe-city-doors.mjs';
 import { seaControls } from './universe-sea-controls.mjs';
+import { cancelSprint } from './universe-rover.mjs';
 import { roverControls } from './universe-rover-controls.mjs';
 import { launchPose } from './universe-ascent.mjs';
 import { ascentControls } from './universe-ascent-controls.mjs';
@@ -57,6 +58,7 @@ function cityHUD(app,visit,controls) {
       app.save();
     } else if (view==='sea' || view==='shore') {
       app.clear();
+      if (view==='sea') cancelSprint(visit.pose);
       visit.pose=view==='sea'?sea.enter():visit.pose.shore;
       app.save();
       view=visit.pose.view;

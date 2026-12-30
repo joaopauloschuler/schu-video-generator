@@ -4,7 +4,9 @@ import { driver,park,reboard } from '../shared/vehicle-transfer.mjs';
 import { createVoyage,createVoyageStore,glassLakeVoyage,STEP } from './universe-voyage.mjs';
 import { cityPlan } from './universe-city-plan.mjs';
 import { garage,range,STOPS,surfaceField } from './universe-surface.mjs';
-import { guideRover,parkingPose,roverPose,stepRover,switchSeat } from './universe-rover.mjs';
+import {
+  atGate,changeVehicle,guideRover,parkingPose,returnToGate,roverPose,sprintCue,stepRover,switchSeat,
+} from './universe-rover.mjs';
 import { canDive,divePose,seaHabitat,stepDive } from './universe-sea.mjs';
 import { resumeTrip,tripCheckpoint } from './universe-trip.mjs';
 
@@ -106,4 +108,108 @@ test('missing or damaged positions and blocked parking recover to the north gate
   assert.equal(range(recovered,garage(plan)),0);
   assert.equal(recovered.vehicleId,'rover');
   assert.equal(recovered.parked,null);
+});
+
+test('only a stationary driver at the gate can choose the car or swap back',()=>{
+  const c=roverPose(plan);
+  const {sprint,best,...legacy}=c;
+  assert.deepEqual(tripCheckpoint(legacy),c);
+  for (const changes of [{speed:.1},{slip:.02},{z:c.z-4},{route:[STOPS.lake]}]) {
+    const moving={...c,...changes};
+    changeVehicle(moving,plan);
+    assert.equal(moving.vehicleId,'rover');
+  }
+  switchSeat(c,field,plan);
+  changeVehicle(c,plan);
+  assert.equal(c.vehicleId,null);
+  switchSeat(c,field,plan);
+  changeVehicle(c,plan);
+  assert.equal(c.vehicleId,'racer');
+  changeVehicle(c,plan);
+  assert.deepEqual(c,roverPose(plan));
+});
+
+test('manual acceleration starts the sprint, braking in the box finishes it and retry keeps the best',()=>{
+  let c=roverPose(plan,'racer');
+  const rover=roverPose(plan);
+  const tick=(pose,forward)=>stepRover(pose,field,plan,{forward,right:0},STEP);
+  tick(c,0);
+  assert.equal(c.sprint.seconds,0);
+  for (let i=0;i<3.3/STEP;i++) { tick(c,1); tick(rover,1); }
+  assert.ok(c.speed>rover.speed && c.speed>40);
+  const checkpoint=tripCheckpoint(c);
+  c=resumeTrip(checkpoint,plan,field,2);
+  assert.deepEqual(tripCheckpoint(c),checkpoint);
+  const cue=()=>sprintCue(c,false,field.air(c.x,field.height(c.x,c.z),c.z));
+  for (let i=0;i<4/STEP && !cue().startsWith('Brake ·');i++) tick(c,1);
+  assert.match(cue(),/^Brake ·/);
+  for (let i=0;i<.2/STEP;i++) tick(c,1);
+  for (let i=0;i<4/STEP;i++) tick(c,-1);
+  assert.ok(c.sprint.finished && canDive(c));
+  const time=c.sprint.seconds;
+  assert.equal(c.best,time);
+  assert.ok(time>5 && time<10);
+  const spot=parkingPose(c);
+  const dive=divePose(c,sea);
+  assert.equal(dive.parked.vehicleId,'racer');
+  c=resumeTrip(dive,plan,field,2).shore;
+  tick(c,0);
+  assert.equal(c.vehicleId,'racer');
+  assert.deepEqual(parkingPose(c),spot);
+  assert.equal(c.sprint.seconds,time);
+  returnToGate(c,plan);
+  assert.ok(atGate(c,plan));
+  assert.equal(c.best,time);
+  assert.equal(c.sprint.seconds,0);
+  assert.equal(c.sprint.finished,false);
+  tick(c,1);
+  guideRover(c);
+  tick(c,0);
+  tick(c,1);
+  assert.equal(c.sprint,null);
+  assert.equal(c.best,time);
+});
+
+test('a launch short of the finish cannot resume the sprint on shore',()=>{
+  const c=roverPose(plan,'racer');
+  c.z=STOPS.lake.z+13;
+  c.sprint.seconds=8;
+  const dive=divePose(c,sea);
+  const {shore}=resumeTrip(dive,plan,field,2);
+  assert.equal(shore.sprint,null);
+  assert.equal(shore.best,null);
+  assert.deepEqual(parkingPose(shore),parkingPose(c));
+});
+
+test('guide and getting out cancel timing, the parked car survives a hike and underwater reload',()=>{
+  const c=roverPose(plan,'racer');
+  stepRover(c,field,plan,{forward:1,right:0},STEP);
+  switchSeat(c,field,plan);
+  switchSeat(c,field,plan);
+  assert.equal(c.sprint,null);
+  returnToGate(c,plan);
+  stepRover(c,field,plan,{forward:1,right:0},STEP);
+  guideRover(c);
+  for (let i=0;i<30/STEP && c.route.length;i++) stepRover(c,field,plan,idle,STEP);
+  assert.ok(canDive(c));
+  assert.equal(c.sprint,null);
+  assert.equal(c.best,null);
+  const spot=parkingPose(c);
+  switchSeat(c,field,plan);
+  const parked=tripCheckpoint(c);
+  const dive=resumeTrip(divePose(parked,sea),plan,field,2);
+  assert.equal(dive.parked.vehicleId,'racer');
+  assert.equal(dive.vehicleId,'sub');
+  assert.deepEqual(dive.shore,parked);
+  const blocked={...field,blocked:(x,z)=>range({x,z},spot)<2};
+  const recovered=resumeTrip(dive,plan,blocked,2);
+  assert.ok(atGate(recovered,plan));
+  assert.equal(recovered.vehicleId,'racer');
+  switchSeat(dive.shore,field,plan);
+  assert.equal(dive.shore.vehicleId,'racer');
+  assert.deepEqual(parkingPose(dive.shore),spot);
+  assert.equal(tripCheckpoint({...c,parked:{...c.parked,vehicleId:'sub'}}),null);
+  assert.equal(tripCheckpoint({...c,sprint:{seconds:1,finished:false}}),null);
+  const damaged={...dive.shore,sprint:{seconds:NaN,finished:false}};
+  assert.equal(tripCheckpoint(damaged),null);
 });
