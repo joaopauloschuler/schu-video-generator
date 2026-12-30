@@ -124,6 +124,7 @@ def test_boomy_harsh_and_out_of_key_scores_are_flagged() -> None:
 @pytest.mark.parametrize(("key", "progression", "leading"), [
     ("D minor", "i bII V i", {1}), ("D minor", "i VI III VII", set()), ("D minor", "i F#m v i", set()),
     ("A dorian", "i IV V7 i", {8}), ("D minor", "i #vii° i i", {1}), ("C major", "I IV E7 I", set()),
+    ("D minor", "D A7 D A7", set()), ("D minor", "F#m A7 D A", set()), ("D minor", "i C# i i", set()), ("D minor", "i iv V7 D", {1}),
 ])
 def test_the_leading_tone_of_a_dominant_in_minor_is_no_clash(key: str, progression: str, leading: set[int]) -> None:
     score = parse_music_score(_score(key=key, progression=progression), "t.yaml")
@@ -135,6 +136,7 @@ def test_a_minor_piece_with_a_dominant_every_other_bar_is_in_key() -> None:
     pads = {"pad": {"instrument": "pad", "play": "chords"}, "tune": {"instrument": "pad", "steps": "3 - - -", "volume": 3}}
     assert _levels(_check(_score(key="D minor", progression="V7 i V V7", tracks=pads)))["key"] == ["ok"]
     assert _levels(_check(_score(key="D minor", progression="F#m C#m D#m G#", tracks=pads)))["key"] == ["fix"]
+    assert _levels(_check(_score(key="D minor", progression="D A7 D A7", tracks=pads)))["key"] == ["fix"]   # D major
 
 
 @pytest.mark.parametrize(("highs_db", "level"), [(-35, "ok"), (-21, "note"), (-16, "fix")])

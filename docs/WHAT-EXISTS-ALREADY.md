@@ -100,7 +100,7 @@ another setting of one that exists a line in `PRESETS`, a new effect goes in `st
 | download a file; call a paid API with retries | `stream_get`, `post_with_retries` | `httpapi.py` |
 | replace a file whole; read a user's text | `write_bytes_atomic`, `write_text_atomic`, `read_user_text` | `fileio.py` |
 | read YAML or JSON; a repeated key is an error | `load_yaml`, `load_json` | `yamlload.py` |
-| params written shorter (one item for a list, a name for a mapping), in the JSON Schema too | `one_or_list_schema`, `ShorthandModel` | `shorthands.py` |
+| params written shorter (one item for a list, a name for a mapping), in the JSON Schema too | `one_or_many`, `ShorthandModel` | `shorthands.py` |
 | a CSV text as columns of numbers with units | `read_table` | `plotcore/data.py` |
 | vidgen's cache folder for downloads | `cache_dir` | `fileio.py` |
 | run ffmpeg | `find_ffmpeg`, `run_ffmpeg` | `render/ffmpeg.py` |

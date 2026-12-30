@@ -44,7 +44,7 @@ DEMO_LUFS, DEMO_TRUE_PEAK = -16.0, -1.5
 BANDS = {"bass": (20.0, 150.0), "voice": (300.0, 3000.0), "bright": (2000.0, 20000.0), "highs": (5000.0, 20000.0), "all": (20.0, 20000.0)}
 #: Bumped when the check's measures, limits or words change (cached reports of project pieces,
 #: ``vidgen.music_pieces.piece_check``, are then made again).
-CHECK_VERSION = 4
+CHECK_VERSION = 5
 #: Block length (s) standing in for bars when an audio file is checked.
 BLOCK_SECONDS = 2.0
 #: Section names that are meant to lift / to build.
@@ -640,13 +640,23 @@ CHORD_TRACK_SHARE = 0.05
 
 def _leading_tones(score: MusicScore | None) -> dict[int, set[int]]:
     """By a section's first bar: the raised seventh of its minor key while a dominant chord (V, V7,
-    #vii°) of the section has it (C# over A7 in D minor); the harmonic minor's own note, no clash."""
+    #vii°) of the section has it (C# over A7 in D minor); the harmonic minor's own note, no clash.
+    None in a section whose chords hold the key's major third longer than its minor one (D and A7:
+    that is D major), so that a score in the wrong key is still found."""
     out: dict[int, set[int]] = {}
     for section in score.sections if score is not None else ():
+        minor_third = 0
+        tones = set()
         for slot in section.chords:
-            tone = (slot.key.tonic + 11) % 12
-            if slot.key.minor and tone in slot.chord.pitch_classes and slot.chord.root in (tone, (slot.key.tonic + 7) % 12):
-                out.setdefault(section.first_bar, set()).add(tone)
+            tonic, notes = slot.key.tonic, slot.chord.pitch_classes
+            minor_third += slot.length * (((tonic + 3) % 12 in notes) - ((tonic + 4) % 12 in notes))
+            tone = (tonic + 11) % 12
+            on_five = slot.chord.root == (tonic + 7) % 12 and tone in notes
+            on_seven = slot.chord.root == tone and {(tone + 3) % 12, (tone + 6) % 12} <= set(notes)
+            if slot.key.minor and (on_five or on_seven):
+                tones.add(tone)
+        if tones and minor_third >= 0:
+            out[section.first_bar] = tones
     return out
 
 

@@ -11,7 +11,6 @@ from pathlib import Path
 from typing import Any
 
 from vidgen.api import *
-from vidgen.shorthands import one_or_list_schema
 
 from .orbit_data import OrbitData
 from .space_air_page import page_source as surface_page_source
@@ -72,15 +71,15 @@ class Space(Web):
         """Bodies on their orbits, in the orbit scene's words (orbit_data of a web scene: central, bodies, date, span or speedup, transfer, flyby...). Positions and timing are true."""
         scale: ScaleSpec | None = None
         """With orbits: true (default), {mode: enlarged, enlarge: 50}, a factor (enlarged by it) or log; the scene says so (space.note())."""
-        bodies: list[BodySpec] = Field(default_factory=list, json_schema_extra=one_or_list_schema)
+        bodies: one_or_many(BodySpec) = Field(default_factory=list)
         """Worlds (vidgen/space-bodies): [{name: Saturn}, {name: Moon, world: moon, at: ['400000 km', 0, 0]}, {name: Mira, type: ocean, seed: 7, rings: true}]."""
         light: LightSpec = Field(default_factory=LightSpec)
         """The light (vidgen/space-light): {exposure: film | camera | auto, ev, falloff, eclipses, shadows, shine, ambient, ...}."""
-        craft: list[CraftSpec] = Field(default_factory=list, json_schema_extra=one_or_list_schema)
+        craft: one_or_many(CraftSpec) = Field(default_factory=list)
         """Craft (vidgen/space-craft): [{name: Ship, kind: ship, fly: Ship}, {name: Probe, kind: probe, at: [0, 0, 0]}]."""
-        phenomena: list[PhenomenonSpec] = Field(default_factory=list, json_schema_extra=one_or_list_schema)
+        phenomena: one_or_many(PhenomenonSpec) = Field(default_factory=list)
         """Phenomena (vidgen/space-phenomena): [{kind: black-hole, size: '10 km'}, {kind: warp, over: [4, 7]}, {kind: aurora, world: Earth}]."""
-        camera: list[MoveSpec] = Field(default_factory=list, json_schema_extra=one_or_list_schema)
+        camera: one_or_many(MoveSpec) = Field(default_factory=list)
         """Camera moves (vidgen/space-camera), one after another: [{move: arc, subject: Saturn, over: [0, 8], phase: [three-quarter, crescent]}]; one move takes the whole scene."""
         finish: FinishSpec | bool = Field(default_factory=FinishSpec)
         """Finishing (vidgen/three-finish): {bloom, grade, grain, vignette, motion_blur, depth_of_field, antialias: none, noise, range, sharpen, distort, edges, halation}, or false (straight to the canvas)."""
@@ -88,7 +87,7 @@ class Space(Web):
         """The person holding the camera, over all its moves (off unless given): {hand: handheld | mounted, exposure (surface scenes), horizon, seed}."""
         camera_look: str | None = None
         """A camera look (vidgen/camera-looks): camera (the default: the sensor and the lens, nobody holding it), window_handheld, drone, broadcast_long_lens, phone, chase_mount, or none (the clean render); a matched finish and operator, with this scene's own finish: and operator: over them, key by key."""
-        music: list[ReactionSpec] = Field(default_factory=list, json_schema_extra=one_or_list_schema)
+        music: one_or_many(ReactionSpec) = Field(default_factory=list)
         """Reactions to the score: [{track: kick, pulse: Sun}, {track: level, glow: Ship}, {track: hook, glint: Station}] (needs music_data)."""
         music_data: bool | WebMusicData = False
         """The video's music for the page as ctx.music (as on a web scene): needed by music: and by times in bars."""
@@ -106,7 +105,7 @@ class Space(Web):
         """A surface scene: one world from orbit to the ground in the place's own frame (vidgen/space-descent): {planet, at: [lat, lon], sun: [elevation, azimuth] or {date, utc}, air, sea, land, clouds, globe, exposure, ev, quality}. Without it the scene is an orbital one (orbits, bodies, scale, light)."""
         flights: FlightsSpec | None = None
         """A surface scene's flights (the flight_data vocabulary, Step 385): [{name: Plane, start: {x, z, above_ground, heading, speed}, legs: [...]}]; the ground is the world's land, else its sea, else its sphere."""
-        flash: list[FlashSpec] = Field(default_factory=list, json_schema_extra=one_or_list_schema)
+        flash: one_or_many(FlashSpec) = Field(default_factory=list)
         """Flashes on cuts (vidgen/space-camera's flashCut through the finish): [{at: 'bar 9', amount: 3, rise: 0.25, fall: 0.6}] or a time; give the same at to the scenes on both sides of the cut."""
 
         @model_validator(mode="before")
@@ -125,16 +124,6 @@ class Space(Web):
                 return {**value, "camera_look": None}
             finish, operator = camera_look(name, value.get("finish"), value.get("operator"), surface=value.get("world") is not None)
             return {**value, "camera_look": name, "finish": finish, "operator": operator}
-
-        @field_validator("camera", "bodies", "craft", "phenomena", "music", mode="before")
-        @classmethod
-        def _one(cls, value: Any) -> Any:
-            return [value] if isinstance(value, dict) else value
-
-        @field_validator("flash", mode="before")
-        @classmethod
-        def _one_flash(cls, value: Any) -> Any:
-            return value if isinstance(value, list) else [value]
 
         @field_validator("data", mode="before")
         @classmethod

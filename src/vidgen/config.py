@@ -39,7 +39,7 @@ from pydantic import (
 from vidgen.errors import Problem, VidgenError
 from vidgen.languages import LANGUAGE_TAG_PATTERN, normalize_language
 from vidgen.references import cite_index, normal_doi, normal_isbn, normal_pmid, normal_url
-from vidgen.shorthands import ShorthandModel, one_or_list_schema
+from vidgen.shorthands import ShorthandModel, one_or_many
 from vidgen.text_units import estimated_words, text_columns, timing_units
 from vidgen.validation import format_location, found_errors
 from vidgen.voicesounds import VoiceSound, take_out_sounds
@@ -2686,7 +2686,7 @@ class ShotConfig(_Strict):
 
     kind: ShotKind
     """wide (everyone, no zoom), two_shot (two characters, whole), medium (one from the hips up), over_shoulder (one seen past another, who stands cut by the frame's edge) or closeup (head and shoulders)."""
-    of: list[Identifier] = Field(default_factory=list, json_schema_extra=one_or_list_schema)
+    of: one_or_many(Identifier) = Field(default_factory=list)
     """The characters it frames: none for wide; two_shot two (default: the speaker and the one nearest it); medium and closeup one, or two or three framed together (all their faces, with room above the highest head); over_shoulder the one seen, then the near one (default: the one it looks at, else the nearest)."""
     move: bool = False
     """true: the camera eases to the framing (and back after the beat) instead of cutting."""
@@ -2698,12 +2698,10 @@ class ShotConfig(_Strict):
     @model_validator(mode="before")
     @classmethod
     def _from_words(cls, data: Any) -> Any:
-        """``"over_shoulder kit pip"`` -> ``{kind: over_shoulder, of: [kit, pip]}``; ``of`` may be one name."""
+        """``"over_shoulder kit pip"`` -> ``{kind: over_shoulder, of: [kit, pip]}``."""
         if isinstance(data, str):
             kind, *names = data.split()
             return {"kind": kind, "of": names}
-        if isinstance(data, dict) and isinstance(data.get("of"), str):
-            return {**data, "of": [data["of"]]}
         return data
 
     @model_validator(mode="after")

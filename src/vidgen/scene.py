@@ -47,7 +47,7 @@ from vidgen.imagegen import GenerateImage, generated_image
 from vidgen.picture_drawing import install_cropped_drawing
 from vidgen.project import Project
 from vidgen.references import draws_overlays
-from vidgen.shorthands import ShorthandModel
+from vidgen.shorthands import ShorthandModel, one_or_many
 from vidgen.sfx import AUTO_ACTION_SFX, RATE, STING_SOUNDS, SfxEvent, SoundLibrary, decode_audio, repeated, stereo, write_wav
 from vidgen.speech import audio_duration
 from vidgen.staging import VoiceStaging, beat_staging, cue_room, repeat_pans, stage_voice
@@ -183,16 +183,6 @@ IconName = Annotated[str, AfterValidator(_check_icon_name), ThemeToken("icon")]
 #: A ``Params`` / ``Options`` field naming a character of ``characters:``; checked against the
 #: project's characters by ``vidgen validate`` and when the scene is built.
 CharacterName = Annotated[str, Field(pattern=ID_PATTERN), AfterValidator(_check_character_name)]
-
-
-def _as_list(value: Any) -> list[Any]:
-    return value if isinstance(value, list) else [value]
-
-
-def one_or_many(item: Any) -> Any:
-    """A ``Params`` field type for a list that may also be written as a single item
-    (``highlight: Lint`` means ``[Lint]``); the validated value is always a list."""
-    return Annotated[Union[list[item], item], AfterValidator(_as_list)]
 
 
 class BeatTiming(NamedTuple):

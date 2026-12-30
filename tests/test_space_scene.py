@@ -202,7 +202,7 @@ def test_review_fixes_of_the_page(space: Any) -> None:
     assert 'S.subjects["Halley"] = "Halley";' in text and '"distance": 2000000000,' in text
     assert 'S.subjects["Earth"] = "Earth";   // a body' not in page(space, TRANSFER)   # drawn worlds are subjects already
     words = problem(space, {**RINGS, "camera": {"move": "zoom", "stops": [{"subject": "Saturn", "distance": "2 parsnips"}, {"subject": "Saturn", "distance": 1e9}]}})
-    assert "unknown unit 'parsnips'" in words and "camera.0" in words          # at validation, not a traceback at render
+    assert "unknown unit 'parsnips'" in words and "\ncamera." in words         # at validation, not a traceback at render
 
 
 @pytest.mark.parametrize("path,value", [

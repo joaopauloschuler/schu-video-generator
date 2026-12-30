@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import copy
 import json
+import typing
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
@@ -11,6 +12,7 @@ from typing import Any
 import jsonschema
 import pytest
 import yaml
+from pydantic import BaseModel, ValidationError
 
 from conftest import minimal_config, write_files, yaml_as_json
 from vidgen import extensions, registry, schema
@@ -206,6 +208,39 @@ def test_params_accept_what_their_model_says_it_also_accepts() -> None:
     extensions.load_builtins()
     space = schema.params_schema(registry.get("space"), [Theme()])
     assert errors(space, {"camera": "hold"}) and errors(space, {"sun": 5})
+
+
+def test_every_plain_value_a_model_takes_is_declared() -> None:
+    """``also_accepts`` (what the schema and ``list-scenes`` say) keeps up with the models' ``before`` validators."""
+    samples: dict[type, list[Any]] = {
+        str: ["a", "rich", "orange", "fair", "breeze", "alpine", "log", "earth_moon", "a -> b", "2-4", "a: b"],
+        int: [3], float: [2.5], list: [[1, 2], ["a", "b"], [[1, 2], [3, 4]], [{"at": 1}]],
+    }   # not true / false: such a field says ``bool | Model`` itself
+    models: set[type[BaseModel]] = set()
+
+    def walk(kind: Any) -> None:
+        if isinstance(kind, type) and issubclass(kind, BaseModel) and kind not in models:
+            models.add(kind)
+            for field in kind.model_fields.values():
+                walk(field.annotation)
+        for part in typing.get_args(kind):
+            walk(part)
+
+    def takes(model: type[BaseModel], value: Any) -> bool:
+        try:
+            model.model_validate(value)
+        except ValidationError as exc:
+            return any(error["loc"] for error in exc.errors())   # turned into a mapping, whose fields are then wrong
+        return True
+
+    extensions.load_builtins()
+    for entry in registry.all():
+        walk(entry.cls.Params)
+    undeclared = {
+        f"{model.__name__}: {kind.__name__}" for model in models for kind, values in samples.items()
+        if not {kind, float if kind is int else kind} & set(getattr(model, "also_accepts", ())) and any(takes(model, v) for v in values)
+    }
+    assert len(models) > 200 and undeclared == set()
 
 
 def test_a_date_without_quotes_is_text_in_json(tmp_path: Path) -> None:

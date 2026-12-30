@@ -1,21 +1,24 @@
-"""The JSON Schema of params that may be written shorter: one item instead of a list, or a plain
-value (a name, a number, ``true``) instead of a mapping."""
+"""Params that may be written shorter, in vidgen and in its JSON Schema: one item instead of a list, or a
+plain value (a name, a number, ``true``) instead of a mapping."""
 
 from __future__ import annotations
 
-from typing import Any, ClassVar
+from typing import Annotated, Any, ClassVar, Union
 
-from pydantic import BaseModel
+from pydantic import AfterValidator, BaseModel
 
 #: The JSON Schema type of each type a model may list in ``also_accepts``.
 _JSON_TYPES: dict[type, str] = {str: "string", bool: "boolean", int: "integer", float: "number", list: "array"}
 
 
-def one_or_list_schema(schema: dict[str, Any]) -> None:
-    """JSON Schema of a list that may also be written as one of its items (``of: kit``, ``camera: {move: arc}``),
-    which a model's ``before`` validator turns into a list: give it as the field's ``json_schema_extra``."""
-    as_list = {key: schema.pop(key) for key in ("type", "items") if key in schema}
-    schema["anyOf"] = [as_list["items"], as_list]
+def _as_list(value: Any) -> list[Any]:
+    return value if isinstance(value, list) else [value]
+
+
+def one_or_many(item: Any) -> Any:
+    """The type of a field for a list that may also be written as a single item
+    (``highlight: Lint`` means ``[Lint]``); the validated value is always a list."""
+    return Annotated[Union[list[item], item], AfterValidator(_as_list)]
 
 
 class ShorthandModel(BaseModel):
