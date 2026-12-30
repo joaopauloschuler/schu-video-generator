@@ -45,6 +45,7 @@ from vidgen.studio.additive import Phrase, phrase_pitch, phrase_tone
 from vidgen.studio.brass import horn_note, low_brass_note, trumpet_note
 from vidgen.studio.choir import MORPHS, VOICES, VOWELS
 from vidgen.studio.singing import SYLLABLES, choir_note, read_yes_no
+from vidgen.studio.kit import HIT_NAMES, KIT_KINDS, kit_sound
 from vidgen.studio.organ import REGISTRATION_NAMES, REGISTRATIONS, organ_note, read_drawbars
 from vidgen.studio.percussion import (
     bass_drum_sound,
@@ -114,6 +115,9 @@ class Instrument:
     slurs: Callable[[Mapping[str, float]], bool] | None = None
     #: A preset (:data:`PRESETS`): the instrument it is, with other defaults. ``""``: not a preset.
     preset_of: str = ""
+    #: A drum kit: the names of its hits, written in its steps (``kick . hat .``); ``make`` is then
+    #: :func:`vidgen.studio.kit.kit_sound`.
+    hits: tuple[str, ...] = ()
 
 
 _DECAY = "seconds for the sound to fall to about a third"
@@ -329,6 +333,11 @@ def _bowed(settings: Mapping[str, float]) -> bool:
     return STROKES[int(settings["stroke"])] in ("sustain", "tremolo")
 
 
+def _kit_respond(s: Mapping[str, float], db: float) -> Mapping[str, float]:
+    """Hit harder, drums and cymbals are brighter: 0.015 of ``brightness`` per dB (at ``touch`` 1)."""
+    return _moved(s, brightness=float(np.clip(s["brightness"] + 0.015 * db, 0.0, 1.0)))
+
+
 def _moved(settings: Mapping[str, float], **to: float) -> Mapping[str, float]:
     return {**settings, **to}
 
@@ -438,6 +447,14 @@ def _pad(name: str, words: str, level: float, octave: int, harmonics: tuple[floa
 INSTRUMENTS: dict[str, Instrument] = {
     i.name: i
     for i in (
+        replace(_drum("kit", "an acoustic drum kit with hand percussion: one track plays every drum, each hit by its name in the steps: "
+              "\"kick . hat? . snare+hat . hat? open_hat\"; a closed hat stops an open one, a repeated hit is never twice the same (stereo)", 0.38,
+              _settings(kind=(0.0, 0.0, float(len(KIT_KINDS) - 1), "acoustic: a standard kit; jazz: a round, ringing kick and a lighter snare; brushes: a brush on the "
+                              "snare; orchestral: concert bass drum, snare drum and cymbals (timpani are an instrument of their own)", KIT_KINDS),
+                        brightness=(0.5, 0.0, 1.0, "0 dark and soft (felt, far away), 0.5 natural, 1 bright and hard (the level stays)"),
+                        decay=(1.0, 0.2, 3.0, "how long the hits ring, times their natural time (0.5 dry and tight)"),
+                        width=(1.0, 0.0, 1.0, "how far the hits are spread from left to right (0: all in the middle)"),
+                        touch=(1.0, *_TOUCH[1:])), kit_sound, "drums"), respond=_kit_respond, hits=HIT_NAMES),
         _drum("kick", "a soft electronic kick: a sine gliding from `high` to `low` Hz, a faint click", 0.75,
               _settings(high=(92.0, 60.0, 160.0, "start pitch in Hz"), low=(47.0, 35.0, 70.0, "end pitch in Hz"),
                         decay=(0.16, 0.05, 0.6, _DECAY), click=(0.06, 0.0, 0.3, "level of the click")), _kick_sound, "drums"),
@@ -677,6 +694,9 @@ _STRINGS_RANGE = ("C1", "C7")
 PRESETS: dict[str, Instrument] = {
     i.name: i
     for i in (
+        _preset("jazz_kit", "kit", "a jazz drum kit: a round, ringing kick, a lighter snare", kind="jazz"),
+        _preset("brush_kit", "kit", "a drum kit played with brushes: soft and gentle", kind="brushes"),
+        _preset("orchestral_kit", "kit", "orchestral percussion by name: concert bass drum (kick), snare drum, cymbals (crash), and the hand percussion", kind="orchestral"),
         _preset("upright_bass", "double_basses", "a plucked upright bass (jazz, a walking line, oom-pah): round and woody", 2, ("E1", "G4"), "basses",
                 stroke="pizzicato", players=1.0),
         _preset("electric_bass", "synth_bass", "an electric bass played with the fingers: firm and smooth", 2, ("E1", "G4"), decay=1.0),
@@ -719,6 +739,9 @@ def find_instrument(name: object) -> Instrument:
         raise VidgenError(f"instruments have names, not General MIDI numbers: {name} is '{known}'" if known else
                           f"instruments have names, not General MIDI numbers, and {name} has no instrument of its own here{names}")
     word = str(name).lower().replace(" ", "_").replace("-", "_")
+    if word in HIT_NAMES or word in ("drums", "drum_kit", "drumkit"):
+        what = f"'{word}' is a hit of the drum kit: instrument kit plays it by name" if word in HIT_NAMES else "the drum kit is called kit"
+        raise VidgenError(f"unknown instrument '{name}'; {what}{names}")
     near = [n for n in INSTRUMENTS if len(word) > 2 and word in n] or difflib.get_close_matches(word, list(INSTRUMENTS), n=1, cutoff=0.6)
     quoted = [f"'{n}'" for n in near]
     hint = f"; did you mean {', '.join(quoted[:-1]) + ' or ' if quoted[1:] else ''}{quoted[-1]}?" if quoted else ""

@@ -22,7 +22,7 @@ swells are a train of strokes through the drum's own ring (a convolution).
 from __future__ import annotations
 
 import math
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from functools import lru_cache
 
@@ -44,6 +44,8 @@ KETTLE_DULL = ((0.85, 0.5, 0.07), (1.68, 0.25, 0.08), (2.09, 0.2, 0.1), (2.66, 0
 _LOUD_SECONDS, _METAL_SECONDS = 0.15, 0.4
 #: No blow's peak is more than this many times its RMS (a short, sharp blow is turned down).
 _HIGHEST_PEAK = 3.6
+#: No noise of :func:`noise_bands` above this (Hz).
+_HIGHEST_NOISE = 18000.0
 #: A roll at full force against the start of one blow.
 _ROLL_LEVEL = 0.7
 #: The signs with which a blow off the middle of the head sets its modes going (they do not all
@@ -116,6 +118,33 @@ def _noise(rng: np.random.Generator, n: int, low: float, high: float) -> np.ndar
     """``n`` samples of noise between about ``low`` and ``high`` Hz, nothing above 16 kHz."""
     return _filtered(rng.standard_normal(n), lambda f: 1 / np.sqrt(1 + (low / np.maximum(f, 1.0)) ** 4) / np.sqrt(1 + (f / min(high, 12000.0)) ** 6)
                      * np.clip((HIGHEST_PARTIAL - f) / 2000.0, 0.0, 1.0))
+
+
+def noise_bands(rng: np.random.Generator, bands: Sequence[tuple[float, float, float]], tilt: float = 0.0, modes: np.ndarray | None = None) -> np.ndarray:
+    """Noise that changes its colour as it dies (a hat, a snare's wires, a shaker). ``bands``, from low to high:
+    ``(Hz, level, seconds)``, each band's RMS at the start in dB and the time it takes to fall by 60 dB; between two
+    of them the noise passes from one to the other, outside them it ends within an octave. ``tilt``: dB per octave
+    added to the levels (0 at 1 kHz). ``modes``: the only frequencies in it (Hz): thin metal rings in some hundred of
+    them, not in all. Mono, as long as the longest band."""
+    n = max(int(max(seconds for *_, seconds in bands) * RATE), 1)
+    size = 1 << (n - 1).bit_length()
+    source = np.fft.rfft(rng.standard_normal(size))
+    octave = np.log2(np.maximum(np.fft.rfftfreq(size, 1 / RATE), 1.0))
+    source[octave > math.log2(_HIGHEST_NOISE)] = 0
+    if modes is not None:
+        ringing = np.zeros(len(source), dtype=bool)
+        ringing[np.minimum((modes * size / RATE).astype(np.intp), size // 2)] = True
+        source[~ringing] = 0
+    at = [math.log2(hz) for hz, *_ in bands]
+    out = np.zeros(n)
+    for k, (_, level, seconds) in enumerate(bands):
+        low, high = at[k - 1] if k else at[0] - 1, at[k + 1] if k + 1 < len(at) else at[-1] + 1
+        share = np.where(octave < at[k], (octave - low) / (at[k] - low), (high - octave) / (high - at[k]))
+        band = np.fft.irfft(source * (0.5 - 0.5 * np.cos(np.pi * np.clip(share, 0.0, 1.0))), size)
+        length = min(max(int(seconds * RATE), 1), n)
+        gain = 10 ** ((level + tilt * (at[k] - math.log2(1000.0))) / 20) / (math.sqrt(float(np.mean(band**2))) + 1e-30)
+        out[:length] += gain * band[:length] * _dying(length, seconds)
+    return out
 
 
 def _unit(y: np.ndarray, seconds: float = _LOUD_SECONDS) -> np.ndarray:

@@ -325,7 +325,7 @@ def parse_gate(r: Any, value: Any, where: str) -> Gate | None:
     steps = r.attempt(here, parse_steps, f["steps"], here)
     if steps is None:
         return None
-    if any(s.pitched for bar in steps for s in bar):
+    if any(s.pitched or s.drums for bar in steps for s in bar):
         r.add(here, "a gate pattern has no pitch: use x, X, o, '.' and '-'")
         return None
     return Gate(steps, f["duty"], f["floor"])

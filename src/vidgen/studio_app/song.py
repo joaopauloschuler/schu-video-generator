@@ -186,6 +186,8 @@ def steps_per_bar(time: tuple[int, int]) -> int:
 def default_steps(instrument: str, kind: str, time: tuple[int, int]) -> str | None:
     """A sensible first pattern for a new track of ``instrument`` (``None``: a pad holds the
     chords): one bar of sixteenths in groups of a beat."""
+    from vidgen.studio.instruments import INSTRUMENTS
+
     beats, per = time[0], max(16 // time[1], 1)  # steps per beat: 4 in x/4, 2 in x/8
 
     def beat_cells(make: Any) -> str:
@@ -206,6 +208,8 @@ def default_steps(instrument: str, kind: str, time: tuple[int, int]) -> str | No
         "clap": lambda b: ("x" if b % 2 else ".") + rest,
         "gated_snare": lambda b: ("x" if b % 2 else ".") + rest,
         "snap": lambda b: ("x" if b % 2 else ".") + rest,
+        **dict.fromkeys((name for name, i in INSTRUMENTS.items() if i.hits), lambda b: " ".join(
+            [("snare+hat" if b % 2 else "kick+hat")] + (["."] * (per // 2 - 1) + ["hat?"] + ["."] * (per // 2 - 1) if per >= 2 else []))),
         "hat": lambda b: (".." + "x" + "." * (per - 3)) if per >= 4 else "x" + rest,
         "open_hat": lambda b: (".." + ("x" if b % 2 else ".") + "." * (per - 3)) if per >= 4 else "x" + rest,
         "tick": lambda b: ("o." * (per // 2)) or "o",

@@ -7,8 +7,10 @@ from typing import Any
 
 from vidgen.studio.effects import EFFECTS, Field
 from vidgen.studio.instruments import GROUPS, INSTRUMENTS, Setting
+from vidgen.studio.kit import hit_catalog
 
 _KIND_WORDS = {
+    "kit": "a drum kit: steps of its hits by name (kick . hat? . snare+hat)",
     "drum": "a drum or noise: steps of x X o . - (no pitch)",
     "note": "notes: steps of degrees, notes, x (the bass note) or * (the chord)",
     "pad": "a pad: play: chords holds the progression, or notes and chords in steps",
@@ -33,7 +35,7 @@ def _setting(s: Setting) -> dict[str, Any]:
 
 def patch_catalog() -> dict[str, Any]:
     """Every instrument (name, family, kind, description, level, default octave, settings;
-    ``range`` when it has a written one; ``dynamics: true`` when a dynamic mark changes its tone
+    ``range`` when it has a written one; a drum kit's ``hits`` with their General MIDI ``keys``; ``dynamics: true`` when a dynamic mark changes its tone
     as well as its level, ``slurs: true`` when it can slur, ``preset_of``: the
     instrument a preset is, with other defaults) and every effect
     (description, example, fields), as data."""
@@ -43,12 +45,13 @@ def patch_catalog() -> dict[str, Any]:
                 "name": i.name,
                 "group": i.group,
                 "kind": i.kind,
-                "plays": _KIND_WORDS[i.kind],
+                "plays": _KIND_WORDS["kit" if i.hits else i.kind],
                 "words": i.words,
                 "level": i.level,
                 "octave": i.octave,
                 "settings": {k: _setting(s) for k, s in i.settings.items()},
                 **({"range": list(i.range)} if i.range else {}),
+                **({"hits": {name: {"keys": list(keys), "words": words} for name, (keys, words) in hit_catalog().items()}} if i.hits else {}),
                 **({"dynamics": True} if i.respond is not None else {}),
                 **({"slurs": True} if i.slurs is not None else {}),
                 **({"preset_of": i.preset_of} if i.preset_of else {}),
@@ -83,6 +86,8 @@ def patch_text() -> str:
         made_for = f"; made for {i['range'][0]} to {i['range'][1]}" if "range" in i else ""
         marks = "; ".join(w for w, key in (("dynamics change its tone", "dynamics"), ("slurs", "slurs")) if key in i)
         lines.append(f"  {i['name']} ({i['kind']}{octave}{made_for}{'; ' + marks if marks else ''}): {i['words']}")
+        if "hits" in i and "preset_of" not in i:
+            lines.append("      hits (General MIDI keys): " + ", ".join(f"{name} ({'/'.join(map(str, hit['keys']))})" for name, hit in i["hits"].items()))
         settings = i["settings"]
         if "preset_of" in i:
             base = INSTRUMENTS[i["preset_of"]].settings

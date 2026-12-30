@@ -77,15 +77,19 @@ def _overrides(spec: Mapping[str, Any]) -> dict[str, Mapping[str, Any]]:
     return {str(k): v for k, v in changes.items() if isinstance(v, Mapping)} if isinstance(changes, Mapping) else {}
 
 
-def _pitched(steps: Any) -> bool:
-    """Whether a steps value names pitches (degrees, notes, chords): a drum cannot play it."""
+def _plays(instrument: Any, steps: Any) -> bool:
+    """Whether ``instrument`` can play a steps value: a drum no pitches, a drum kit only its hits by name, no other
+    instrument those."""
     from vidgen.studio.patterns import parse_steps
 
     try:
         pattern = parse_steps(steps, "steps", True, True)
     except VidgenError:
-        return False
-    return any(s.pitched for bar in pattern for s in bar)
+        return True
+    sounding = [s for bar in pattern for s in bar if s.sounds]
+    if instrument.hits:
+        return all(s.drums and not s.pitched for s in sounding)
+    return not any(s.drums or (instrument.kind == "drum" and s.pitched) for s in sounding)
 
 
 def _number(value: Any) -> bool:
@@ -155,16 +159,17 @@ def change_instrument(data: Mapping[str, Any], score: Any, track: str, name: str
         steps = default_steps(new.name, new.kind, score.time) or "*"
         ops += [{"op": "unset", "path": f"{base}.play"}, {"op": "set", "path": f"{base}.steps", "value": steps}]
         notes.append(f"{new.name} cannot hold chords: plays a first pattern instead (\"{steps}\")")
-    elif new.kind == "drum" and "steps" in spec and _pitched(spec["steps"]):
+    elif "steps" in spec and not _plays(new, spec["steps"]):
         steps = default_steps(new.name, new.kind, score.time) or "x"
         ops.append({"op": "set", "path": f"{base}.steps", "value": steps})
         ops += [{"op": "unset", "path": f"{base}.accent"}] if "accent" in spec else []
-        notes.append(f"the steps had notes and {new.name} has no pitch: a first {new.name} pattern instead (\"{steps}\")")
-    if new.kind == "drum":
-        for section, change in _overrides(spec).items():
-            if "steps" in change and _pitched(change["steps"]):
-                ops.append({"op": "unset", "path": f"{base}.sections.{section}.steps"})
-                notes.append(f"drops the notes {section} played (no pitch)")
+        by_name = new.hits or old.hits
+        why = "a drum kit's hits have names" if by_name else f"the steps had notes and {new.name} has no pitch"
+        notes.append(f"{why}: a first {new.name} pattern instead (\"{steps}\")")
+    for section, change in _overrides(spec).items():
+        if "steps" in change and not _plays(new, change["steps"]):
+            ops.append({"op": "unset", "path": f"{base}.sections.{section}.steps"})
+            notes.append(f"drops the {'steps' if new.hits or old.hits else 'notes'} {section} played{'' if new.hits or old.hits else ' (no pitch)'}")
     return ops, f"{track}: {old.name} → {new.name}", list(dict.fromkeys(notes))
 
 

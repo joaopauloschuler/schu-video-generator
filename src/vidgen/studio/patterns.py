@@ -11,6 +11,8 @@ octave up; ``'`` / ``,`` as for degrees), a note name with its octave (``A4``, `
 ``C4+E4+G4``). ``!`` after a hit accents it, ``?`` makes it soft. Spaces only help reading:
 ``x... x...`` is ``x...x...``.
 
+On a drum kit a step is a hit by name: ``kick``, ``hat?``, ``snare+hat``, ``open_hat - .``.
+
 A track's steps may carry marks. ``[...]`` before a step holds items separated
 by spaces, each in force until changed: a dynamic (``pp`` to ``fff``, or dB with a sign), a
 hairpin ``<`` / ``>`` running to the next dynamic, ``fp`` / ``sfz``, a setting of the instrument
@@ -20,6 +22,7 @@ a slur: the notes inside after the first are not attacked again.
 
 from __future__ import annotations
 
+import difflib
 import re
 from dataclasses import dataclass, replace
 from numbers import Real
@@ -28,6 +31,7 @@ from typing import Any
 import numpy as np
 
 from vidgen.errors import VidgenError
+from vidgen.studio.kit import HIT_NAMES
 from vidgen.studio.theory import note_number
 
 #: Gain of an accented and a soft hit against a normal one (+3.5 dB, -6 dB).
@@ -61,6 +65,7 @@ _SETTING_ITEM = re.compile(r"[a-z][a-z0-9_]*(?:-[a-z0-9_]+)*(=[^\s=\[\]]+)?")
 
 _TOKEN = re.compile(
     r"(?P<bar>\|)"
+    rf"|(?P<hit>{'|'.join(sorted(HIT_NAMES, key=len, reverse=True))})(?![a-z0-9_])(?P<hit_mod>[!?]?)"
     r"|\[(?P<mark>[^\[\]]*)\]"
     r"|(?P<slur>[()])"
     r"|(?P<note>[A-G][#b]?\d)(?P<note_mod>[!?]?)"
@@ -72,6 +77,7 @@ _TOKEN = re.compile(
 )
 #: Step kinds that ``+`` can join.
 _JOINABLE = ("note", "degree", "voice", "stack")
+_WORD = re.compile(r"[a-z][a-z_]*[a-z]")
 
 
 @dataclass(frozen=True)
@@ -80,7 +86,7 @@ class Step:
     ``degree`` (``value`` the degree, ``octaves`` up or down), ``voice`` (``value`` the note of
     the chord's voicing from the lowest, 1-based; ``octaves``), ``note`` (``value`` a MIDI
     number) or ``stack`` (``parts``: notes played together); ``gain`` 1, :data:`ACCENT_GAIN` or
-    :data:`SOFT_GAIN`; ``marked``: written with ``X``, ``o``, ``!`` or ``?`` (an ``accent:``
+    :data:`SOFT_GAIN`; ``drum``: a ``hit``'s name on a drum kit (``""``: a plain ``x``); ``marked``: written with ``X``, ``o``, ``!`` or ``?`` (an ``accent:``
     pattern leaves it alone).
 
     From the marks: ``level`` / ``level_end``: the dynamic in dB at the
@@ -102,6 +108,12 @@ class Step:
     slur: bool = False
     marks: tuple[str, ...] = ()
     changes: tuple[tuple[str, float], ...] = ()
+    drum: str = ""
+
+    @property
+    def drums(self) -> tuple[str, ...]:
+        """The names of the drum kit's hits in the step (``()``: none is named)."""
+        return tuple(name for part in self.parts for name in part.drums) or ((self.drum,) if self.drum else ())
 
     @property
     def sounds(self) -> bool:
@@ -110,14 +122,21 @@ class Step:
     @property
     def pitched(self) -> bool:
         """Whether the step names a pitch (a drum cannot play it): ``x'`` (the bass an octave up) does."""
-        return self.kind in ("chord", "degree", "note", "voice", "stack") or (self.kind == "hit" and self.octaves != 0)
+        if self.kind == "stack":
+            return any(part.pitched for part in self.parts)
+        return self.kind in ("chord", "degree", "note", "voice") or (self.kind == "hit" and self.octaves != 0)
+
+
+def _joins(step: Step) -> bool:
+    """Whether ``+`` can join the step with another."""
+    return step.kind in _JOINABLE or bool(step.drum)
 
 
 def _join(before: Step, after: Step) -> Step:
     """``before+after`` as one stack; a marked part sets the stack's gain."""
-    parts = before.parts if before.kind == "stack" else (Step(before.kind, before.value, before.octaves),)
+    parts = before.parts if before.kind == "stack" else (Step(before.kind, before.value, before.octaves, drum=before.drum),)
     gain, marked = (after.gain, True) if after.marked else (before.gain, before.marked)
-    return Step("stack", 0, 0, gain if marked else 1.0, marked, parts + (Step(after.kind, after.value, after.octaves),), marks=before.marks)
+    return Step("stack", 0, 0, gain if marked else 1.0, marked, parts + (Step(after.kind, after.value, after.octaves, drum=after.drum),), marks=before.marks)
 
 
 Pattern = tuple[tuple[Step, ...], ...]
@@ -228,6 +247,10 @@ def parse_steps(value: str | list[str], where: str, lead_hold: bool = False, exp
         match = _TOKEN.match(text, pos)
         if match is None:
             bad = text[pos]
+            word = next((m[0] for m in _WORD.finditer(text) if m.start() <= pos < m.end()), "")
+            near = difflib.get_close_matches(word, HIT_NAMES, n=1) if len(word) > 2 else []
+            if near:
+                raise VidgenError(f"{where}: unknown hit '{word}' in {text!r}; did you mean '{near[0]}'? (a drum kit's hits: {', '.join(HIT_NAMES)})")
             hint = " (notes start with a capital letter: A4, not a4)" if bad in "abcdefg" else ""
             hint = hint or (" (a degree is one digit, 1 to 9; write 3' for the tenth)" if bad == "0" else "")
             hint = hint or (" (a voicing note is v and one digit, v1 the lowest: v1 to v9)" if bad == "v" else "")
@@ -263,7 +286,7 @@ def parse_steps(value: str | list[str], where: str, lead_hold: bool = False, exp
             slurred = None
             continue
         if match["plus"]:
-            if joining or not bars[-1] or bars[-1][-1].kind not in _JOINABLE:
+            if joining or not bars[-1] or not _joins(bars[-1][-1]):
                 raise VidgenError(f"{where}: '+' at {pos} in {text!r} must join two notes, degrees or voicing notes (e.g. v2+v3+v4, C4+E4)")
             joining = True
             continue
@@ -274,6 +297,8 @@ def parse_steps(value: str | list[str], where: str, lead_hold: bool = False, exp
         elif match["note"]:
             gain, marked = _gain(match["note_mod"])
             step = Step("note", note_number(match["note"]), 0, gain, marked)
+        elif match["hit"]:
+            step = Step("hit", 0, 0, *_gain(match["hit_mod"]), drum=match["hit"])
         elif match["degree"]:
             gain, marked = _gain(match["degree_mod"])
             octaves = match["octaves"].count("'") - match["octaves"].count(",")
@@ -303,7 +328,7 @@ def parse_steps(value: str | list[str], where: str, lead_hold: bool = False, exp
             what = "a rest" if step.kind == "rest" else "a chord"
             raise VidgenError(f"{where}: {what} inside the slur at {match.start() + 1} in {text!r}: a slur joins single notes; close it with ')' before")
         if joining:
-            if step.kind not in _JOINABLE[:3]:
+            if not _joins(step):
                 raise VidgenError(
                     f"{where}: {text[match.start()]!r} at {match.start() + 1} in {text!r} cannot follow '+', which joins notes, degrees or "
                     "voicing notes (e.g. v2+v3+v4, C4+E4)"

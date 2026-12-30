@@ -19,7 +19,7 @@ from vidgen.studio.score_file import MusicScore, Track, TrackPart
 @dataclass(frozen=True)
 class ScoreEvent:
     """One drum hit or note of a track. ``time`` and ``duration`` in seconds (the held steps);
-    ``pitches`` MIDI numbers (empty for a drum); ``dynamic`` / ``dynamic_end`` the dynamic mark
+    ``pitches`` MIDI numbers (empty for a drum); ``hits`` the drum kit's hits by name (empty for other instruments); ``dynamic`` / ``dynamic_end`` the dynamic mark
     in dB at its start (with ``fp`` / ``sfz``) and at its end (0: unmarked); ``gain`` the step's
     own level (1 plain, 1.5 an accent, 0.5 soft); ``stroke`` the instrument's ``stroke`` setting
     by name when it has one; ``slur``: a note slurred from the one before (not attacked again)."""
@@ -34,6 +34,7 @@ class ScoreEvent:
     gain: float = 1.0
     stroke: str | None = None
     slur: bool = False
+    hits: tuple[str, ...] = ()
 
 
 def _stroke(instrument: Instrument, settings: Mapping[str, float]) -> str | None:
@@ -74,7 +75,7 @@ def _track_notes(score: MusicScore, track: Track) -> list[ScoreEvent]:
             common = {"track": track.name, "instrument": instrument.name, "gain": round(event.gain, 6), "stroke": _stroke(instrument, settings)}
             if instrument.kind == "drum":
                 out.append(ScoreEvent(time=event.start / RATE, duration=event.length / RATE, dynamic=first,
-                                      dynamic_end=_end_level(event, event.length), **common))
+                                      dynamic_end=_end_level(event, event.length), hits=event.step.drums, **common))
                 continue
             slot = _slot_at(section, event.start) if section.chords else None
             pitches = tuple(skipped.audible(track.name, section.name, voicer.pitches(event.step, slot, part)))

@@ -352,7 +352,7 @@ def _cue_entry(project: Any, placement: Any) -> dict[str, Any]:
 def _track_columns(events: Sequence[Any], kind: str) -> dict[str, Any]:
     """One track's events as columns (base64 typed arrays; default columns left out): ``t`` /
     ``d`` start and length in 48 kHz samples (uint32: exact, and a third of the text of decimal
-    seconds), ``p`` the first pitch (uint8), ``c`` the other pitches of chords, ``v`` / ``e`` dynamic in dB at start
+    seconds), ``p`` the first pitch (uint8), ``c`` the other pitches of chords, ``h`` the names of a drum kit's hits, ``v`` / ``e`` dynamic in dB at start
     and end, ``g`` the step's gain, ``i`` the instrument, ``s`` the stroke, ``l`` slurred."""
     from vidgen.sfx import RATE
 
@@ -366,6 +366,8 @@ def _track_columns(events: Sequence[Any], kind: str) -> dict[str, Any]:
         chords = {str(k): list(e.pitches[1:]) for k, e in enumerate(events) if len(e.pitches) > 1}
         if chords:
             out["c"] = chords
+    if any(e.hits for e in events):
+        out["h"] = [list(e.hits) for e in events]
     if any(e.dynamic for e in events):
         out["v"] = _packed([e.dynamic for e in events], "<f4")
     if any(e.dynamic_end != e.dynamic for e in events):

@@ -853,6 +853,7 @@ a setting. ★: a dynamic mark changes the tone as well as the level; ◡: can s
 
 | family | instrument | kind | written range (or default octave) | settings to reach for first | typical use |
 |---|---|---|---|---|---|
+| drum kit | `kit`, `jazz_kit`, `brush_kit`, `orchestral_kit` | hits by name | — | `kind`, `decay`, `brightness`, `width` | a real drummer on one track: `"kick . hat? . snare+hat . hat? ."` |
 | drums | `kick` | drum | — | `high`, `low` (Hz of the glide), `decay`, `click` | the beat of electronic beds |
 | drums | `clap` | drum | — | `tone` | backbeat |
 | drums | `hat`, `open_hat` | drum | — | `decay`, `tone` | eighths and sixteenths, an open hat on the off-beat |

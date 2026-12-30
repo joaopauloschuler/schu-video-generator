@@ -15,6 +15,7 @@ import math
 import zlib
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
+from functools import partial
 from typing import Any
 
 import numpy as np
@@ -24,6 +25,7 @@ from vidgen.sfx import RATE, _highpass, _lowpass
 from vidgen.studio import effects as fx
 from vidgen.studio.additive import Phrase
 from vidgen.studio.instruments import AIRY_HARMONICS, AIRY_WIDTH_CENTS, INSTRUMENTS, Instrument
+from vidgen.studio.kit import stopped_by, take_order
 from vidgen.studio.patterns import ACCENT_GAIN, Pattern, Step, accent_steps
 from vidgen.studio.score_file import ChordSlot, MusicScore, Section, Track, TrackPart, placed_track
 from vidgen.studio.theory import degree_interval, led_voicing, note_name, note_number
@@ -362,6 +364,8 @@ def _play_events(canvas_for: CanvasFor, score: MusicScore, track: Track, placed:
     one with marks through :func:`_expressive`."""
     voicer = _Voicer()
     drums: dict[tuple[object, ...], np.ndarray] = {}
+    placed = list(placed)
+    kit = _kit_hits([event for _, part, events in placed if track.instrument_of(part).hits for event in events], score)
     for section, part, events in placed:
         instrument = track.instrument_of(part)
         canvas = canvas_for(section.name)
@@ -371,6 +375,11 @@ def _play_events(canvas_for: CanvasFor, score: MusicScore, track: Track, placed:
             pan = float(np.clip(part.pan + (part.spread if event.index % 2 else -part.spread), -1, 1))
             plain = event.plain and not (part.settings.get("touch") and event.gain != 1.0)
             settings = part.settings if not event.step.changes else {**part.settings, **dict(event.step.changes)}
+            if instrument.hits:
+                for name, take, stop in kit[id(event)]:
+                    sound = _expressive(instrument, settings, event, event.length, partial(instrument.make, name=name, take=take, stop=stop))
+                    canvas.add(event.start, sound * (level * event.gain), pan)
+                continue
             if instrument.kind == "drum":
                 assert instrument.make is not None
 
@@ -405,6 +414,25 @@ def _play_events(canvas_for: CanvasFor, score: MusicScore, track: Track, placed:
                     return instrument.make(_hz(p), n, played, *seed, phrase=phrase) if phrase else instrument.make(_hz(p), n, played, *seed)
 
                 canvas.add(event.start, _expressive(instrument, settings, event, n, note) * scale, pan)
+
+
+def _kit_hits(events: Sequence[_Event], score: MusicScore) -> dict[int, list[tuple[str, int, int | None]]]:
+    """The drum kit's hits of each event (by its ``id``): the name, which of the hit's takes plays (never the same
+    twice in a row) and the samples until another hit stops its ring (the hat closes; ``None``: it rings out)."""
+    hits = sorted(((event.start, name) for event in events for name in event.step.drums))
+    starts: dict[str, list[int]] = {}
+    for start, name in hits:
+        starts.setdefault(name, []).append(start)
+    takes = {name: take_order(name, len(found)) for name, found in starts.items()}
+    out: dict[int, list[tuple[str, int, int | None]]] = {}
+    for event in events:
+        out[id(event)] = found = []
+        for name in event.step.drums:
+            later = [starts[by][k] for by in stopped_by(name) if by in starts for k in [bisect.bisect_right(starts[by], event.start)] if k < len(starts[by])]
+            if score.loop:
+                later += [starts[by][0] + score.samples for by in stopped_by(name) if by in starts]
+            found.append((name, takes[name][bisect.bisect_left(starts[name], event.start)], min(later) - event.start if later else None))
+    return out
 
 
 def _phrase(section: Section, part: TrackPart, event: _Event, voicer: _Voicer, first: int, settings: Mapping[str, float],
@@ -706,12 +734,12 @@ def _render_bus(score: MusicScore, track: Track, tracks: Mapping[str, Track], sk
 
 @dataclass(frozen=True)
 class PlacedNote:
-    """A note or hit that no step pattern holds: ``start`` and ``length`` in samples, its ``pitch`` (a MIDI number; ``None``: a
-    drum's hit) and its dynamic in ``db`` (0: an unmarked note)."""
+    """A note or hit that no step pattern holds: ``start`` and ``length`` in samples, its ``pitch`` (a MIDI number; a drum
+    kit's hit by name; ``None``: another drum's hit) and its dynamic in ``db`` (0: an unmarked note)."""
 
     start: int
     length: int
-    pitch: int | None = None
+    pitch: int | str | None = None
     db: float = 0.0
 
 
@@ -728,7 +756,7 @@ def render_placed_notes(
     section = score.sections[0]
     part = track.parts[section.name]
     events = [
-        _Event(n.start - first, n.length, Step("hit") if n.pitch is None else Step("note", n.pitch), 1.0, 0, n.length, [(0, n.db, n.db)])
+        _Event(n.start - first, n.length, Step("note", n.pitch) if isinstance(n.pitch, int) else Step("hit", drum=n.pitch or ""), 1.0, 0, n.length, [(0, n.db, n.db)])
         # equal notes one after the other, so an instrument that remembers its last notes makes each once
         for n in sorted(notes, key=lambda n: (n.pitch or 0, n.length, n.db, n.start))
     ]

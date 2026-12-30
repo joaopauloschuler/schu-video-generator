@@ -319,7 +319,7 @@ export function frame(t, ctx) {
   (the others), `events(...)`, `last(track, T?)`, `sounding(track, T?)`, `pulse(track, decay?, T?)`,
   `section(T?)`. An event has `time`, `duration`, `end`, `pitch` (MIDI; `pitches` for a chord),
   `instrument`, `dynamic` (dB of its mark, 0 unmarked), `gain` (1.5 an accent, 0.5 soft),
-  `strength` (both together), `stroke` (`pizzicato`...), `slur`. A slurred note is a note of its
+  `strength` (both together), `hits` (a drum kit's hits by name: `e.hits.includes("kick")`), `stroke` (`pizzicato`...), `slur`. A slurred note is a note of its
   own with `slur: true`. `tracks: [kick, melody]` sends only those (a smaller page).
 - **Music that is not a score** (a music file, a bed made in code, composed music): the
   measurements only; `ctx.music.score` is `null`. A scene where no music plays reads silence and

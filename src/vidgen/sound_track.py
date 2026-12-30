@@ -22,6 +22,7 @@ from vidgen.music import _circular_add
 from vidgen.sfx import RATE, _circular_filtered, _highpass, _lowpass, stereo, write_wav
 
 if TYPE_CHECKING:
+    from vidgen.studio.instruments import Instrument
     from vidgen.studio.render import PlacedNote
 
 log = logging.getLogger("vidgen.sound_track")
@@ -74,7 +75,8 @@ class SoundTrack:
         """Play ``notes`` on an instrument of score files (``vidgen music patches`` lists them) as one part. A note is
         ``(at, length, pitch)`` or ``(at, length, pitch, loudness)``: seconds, a name (``"G2"``) or MIDI number, and 1 to
         127 (80: normal) or a mark (``"p"``, ``"ff"``), which changes the tone too where a score file's would; a drum's hit is
-        ``(at, length)`` or ``(at, length, None, loudness)``. Notes may overlap and come in any order.
+        ``(at, length)`` or ``(at, length, None, loudness)``; on a drum kit (``"kit"``) the hit's name stands in the
+        pitch's place, ``(at, length, "hat", 80)`` (or its General MIDI drum key, 42). Notes may overlap and come in any order.
         ``db`` is the whole part's loudness while it plays, in LUFS (its silences do not count). ``pan``, ``reverb``
         (``0.2``, or ``{"mix": 0.2, "size": 2.5}``) and ``settings`` are those of a score file's track."""
         from vidgen.loudness import integrated_loudness
@@ -83,7 +85,7 @@ class SoundTrack:
 
         try:
             found = find_instrument(instrument)
-            placed = [self._note(note, k, found.kind == "drum") for k, note in enumerate(notes)]
+            placed = [self._note(note, k, found) for k, note in enumerate(notes)]
             if not (isinstance(db, Real) and math.isfinite(db)):
                 raise VidgenError(f"db is the part's loudness in LUFS, such as -20, not {db!r}")
             size = len(self.samples)
@@ -115,13 +117,17 @@ class SoundTrack:
         level = integrated_loudness(np.pad(sound, ((round(0.4 * RATE),) * 2, (0, 0))))
         _circular_add(self.samples, start, sound * 10 ** ((db - level) / 20))
 
-    def _note(self, note: tuple[Any, ...], k: int, drum: bool) -> PlacedNote:
+    def _note(self, note: tuple[Any, ...], k: int, instrument: Instrument) -> PlacedNote:
         """Note ``k`` of :meth:`play`, checked."""
+        from vidgen.studio.kit import hit_name
         from vidgen.studio.patterns import note_dynamic
         from vidgen.studio.render import PlacedNote
         from vidgen.studio.score_file import read_note
 
+        drum = instrument.kind == "drum" and not instrument.hits
         shape = "(at, length), or (at, length, None, loudness), for a drum" if drum else "(at, length, pitch) or (at, length, pitch, loudness)"
+        if instrument.hits:
+            shape = '(at, length, hit) or (at, length, hit, loudness), such as (1.5, 0.1, "hat", 80), for a drum kit'
         try:
             at, length, *rest = note
             pitch, loudness = (*rest, *(None, 80)[len(rest) :])
@@ -136,7 +142,7 @@ class SoundTrack:
         if self.loop and length > len(self.samples) / RATE + 60:
             raise VidgenError(f"notes[{k}]: a note of {length:g} s on a loop of {len(self.samples) / RATE:g} s (lengths are in seconds)")
         try:
-            return PlacedNote(round(at * RATE), max(round(length * RATE), 1), None if drum else read_note(pitch), note_dynamic(loudness))
+            return PlacedNote(round(at * RATE), max(round(length * RATE), 1), hit_name(pitch) if instrument.hits else None if drum else read_note(pitch), note_dynamic(loudness))
         except VidgenError as error:
             raise VidgenError(f"notes[{k}]: {error}") from None
 

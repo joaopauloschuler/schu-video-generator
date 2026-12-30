@@ -630,8 +630,14 @@ def _part(r: _Reader, spec: dict[str, Any], where: str, instrument: Instrument, 
     steps = base.steps if base else None
     if "steps" in spec:
         steps = r.attempt(f"{where}.steps", parse_steps, spec["steps"], f"{where}.steps", True, True)
-        if steps is not None and instrument.kind == "drum" and any(s.pitched for bar in steps for s in bar):
+        if steps is not None and instrument.kind == "drum" and not instrument.hits and any(s.pitched for bar in steps for s in bar):
             r.add(f"{where}.steps", f"{instrument.name} has no pitch: use x, X, o, '.' and '-' (no degrees, voicing notes, notes, '*' or ' / , octave marks)")
+    if steps is not None and ("steps" in spec or changed):
+        sounding = [s for bar in steps for s in bar if s.sounds]
+        if instrument.hits and any(s.pitched or not s.drums for s in sounding):
+            r.add(f"{where}.steps", f"{instrument.name} plays its hits by name, not x or notes: \"kick . hat? . snare+hat . hat? .\" (hits: {', '.join(instrument.hits)})")
+        elif not instrument.hits and any(s.drums for s in sounding):
+            r.add(f"{where}.steps", f"{instrument.name} is no drum kit: a hit by name (kick, hat, ...) needs instrument kit or one of its presets")
     accent = base.accent if base else None
     if "accent" in spec:
         accent = r.attempt(f"{where}.accent", parse_accent, spec["accent"], f"{where}.accent")

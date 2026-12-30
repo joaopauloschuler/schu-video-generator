@@ -5520,6 +5520,7 @@ does):
 
 | family | instruments |
 |---|---|
+| drum kit | `kit` (kind: `acoustic`, `jazz`, `brushes`, `orchestral`; brightness, decay, width, touch): one track that plays every drum, its steps the hits by name (see **A drum kit** below) |
 | drums | `kick` (high, low, decay, click), `clap` (tone), `hat` and `open_hat` (decay, tone), `gated_snare` (gate, body: the 80s snare), `snap` (tone, decay: a soft snare-like snap), `tick` (tone: a clock tick), `boom` (low, decay) |
 | noises | `riser` (low, high; swells over its held steps), `pulsar` (high, low, sweep, noise, tone: a pulsar's chirp), `static` (low, high, wander, fade: radio static for its held steps, `"x \| - \| - \| -"`) |
 | basses | `synth_bass` (decay, tone, ring), `analog_bass` (decay, tone, closed, snap, detune, ring), `sub` (decay, tone, second, third, ring) |
@@ -5536,12 +5537,29 @@ Presets are names for one of these with other defaults; each takes all the setti
 
 | preset | is | plays |
 |---|---|---|
+| `jazz_kit`, `brush_kit`, `orchestral_kit` | `kit` of that `kind` | hits by name |
 | `upright_bass` | `double_basses`, plucked, 1 player | E1–G4 |
 | `electric_bass` | `synth_bass`, ringing longer | E1–G4 |
 | `trombone`, `tuba` | `low_brass`, 1 player (the tuba darker) | E2–B4, E1–F4 |
 | `brass_section` | `trumpet`, 4 players; trombones below, trumpets above A3, both around it | E1–C6 |
 | `strings`, `slow_strings`, `tremolo_strings` | `violins`; each note by double basses, cellos (from C2), violas (from E3) or violins (from C4) | C1–C7 |
 | `solo_violin`, `solo_viola`, `solo_cello`, `contrabass` | `violins`, `violas`, `cellos`, `double_basses`, 1 player | as those |
+
+**A drum kit**: `kit` and its presets play hits by name, one word per step, `+` for hits together,
+`!` accented, `?` soft (`x` is not a hit of a kit):
+
+```yaml
+drums: {instrument: kit, steps: "kick+crash . hat? . snare+hat . hat? kick . hat kick . snare+hat . open_hat ."}
+```
+
+The hits: `kick`, `snare`, `side_stick`, `hat`, `pedal_hat`, `open_hat` (the next `hat` or
+`pedal_hat` stops it), the toms `low_floor_tom`, `floor_tom`, `low_tom`, `mid_tom`, `high_mid_tom`,
+`high_tom`, the cymbals `crash`, `splash`, `ride`, `ride_bell`, and by hand `clap`, `tambourine`, `cowbell`,
+`shaker`, `maracas`, `cabasa`, `claves`, `high_woodblock`, `low_woodblock`, `high_agogo`, `low_agogo`,
+`muted_cuica`, `open_cuica`, `muted_surdo`, `surdo`, `short_whistle`, `long_whistle`. `vidgen music patches`
+adds their General MIDI keys, which a script may use instead. A louder hit is brighter, a repeated one
+never exactly the same. A track of its own is needed for a drum with effects of its own, and for a
+kick that `duck:` follows. The single drums (`kick`, `hat`, `clap`...) are the electronic ones.
 
 A script plays the same instruments at any second: [`SoundTrack.play`](EXTENDING.md).
 
@@ -9683,7 +9701,7 @@ notes outside 20 Hz–12 kHz left out): `time`, `duration`, `end` (song seconds)
 first of a chord; `null` for a drum) and `pitches`, `track`, `instrument` (a section may change
 it), `kind` (`hit` or `note`), `dynamic` / `dynamicEnd` (dB of the dynamic mark at the start, with
 `fp` / `sfz`, and at the end; 0 unmarked), `gain` (1, 1.5 an accent, 0.5 soft), `strength`
-(`gain` × the mark), `stroke` (the instrument's `stroke` setting by name: `pizzicato`, `roll`...;
+(`gain` × the mark), `hits` (a drum kit's hits by name: `["snare", "hat"]`), `stroke` (the instrument's `stroke` setting by name: `pizzicato`, `roll`...;
 `null` without one) and `slur` (a slurred note: not attacked again, a note of its own here). A
 `play: chords` track gives one note per chord held. A looping piece's events repeat for every pass
 from the cue's start to the end of the pass that plays 5 s after the scene's end.

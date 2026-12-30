@@ -25,6 +25,7 @@ const CURVES = ["lowpass", "highpass", "width", "volume"];
 const OFF = new Set(["none", "off"]);
 const ACCENTS = ["3+3+2", "3+3+3+3+2+2", "4+4+2+3+3", "4", "2", "3+3+2+3+3+2"];
 const DRUM_BRUSHES = ["x", "X", "o", "-", "."];
+const KIT_BRUSHES = ["kick", "snare", "hat", "hat?", "kick+hat", "snare+hat", "open_hat", "crash", "-", "."];
 const NOTE_BRUSHES = ["x", "*", "1", "2", "3", "4", "5", "6", "7", "8", "9", "-", "."];
 const BRUSH_WORDS = {
   x: "a hit (pitched: the chord's bass note)", X: "an accented hit", o: "a soft hit", "-": "hold the step before one step longer",
@@ -344,10 +345,14 @@ function stepsHtml(t) {
     return group("steps", "Steps", `<p class="dim">No steps for the whole track: each section (${escapeHtml(sections)}) writes its own. Pick one above.</p>`);
   }
   const pitched = t.kind !== "drum";
-  const brushes = (pitched ? NOTE_BRUSHES : DRUM_BRUSHES).map((b) =>
-    `<button type="button" class="brush${b === ui.brush ? " on" : ""}" data-brush="${escapeHtml(b)}" aria-pressed="${b === ui.brush}" title="${escapeHtml(brushTitle(b))}">${escapeHtml(b)}</button>`).join("");
-  const other = pitched
-    ? `<input class="field brush-other" id="insp-brush" value="${escapeHtml((pitched ? NOTE_BRUSHES : DRUM_BRUSHES).includes(ui.brush) ? "" : ui.brush)}" placeholder="A4, 5', v2…" spellcheck="false" autocomplete="off" aria-label="Paint with another symbol: a note (A4), a degree an octave up (5'), a voicing note (v2), notes together (C4+E4)" title="Another symbol: a note (A4, C#5), a degree an octave up or down (5', 3,), a voicing note (v1-v9), notes together (C4+E4+G4)">`
+  const hits = patchOf(t)?.hits;
+  const offered = hits ? KIT_BRUSHES : pitched ? NOTE_BRUSHES : DRUM_BRUSHES;
+  const brushes = offered.map((b) =>
+    `<button type="button" class="brush${b === brushOf(t) ? " on" : ""}" data-brush="${escapeHtml(b)}" aria-pressed="${b === brushOf(t)}" title="${escapeHtml(brushTitle(b))}">${escapeHtml(b)}</button>`).join("");
+  const other = hits
+    ? `<input class="field brush-other" id="insp-brush" value="${escapeHtml(offered.includes(brushOf(t)) ? "" : ui.brush)}" placeholder="ride, clap…" spellcheck="false" autocomplete="off" aria-label="Paint with another hit" title="Another hit, or hits together (kick+crash): ${escapeHtml(Object.keys(hits).join(", "))}">`
+    : pitched
+    ? `<input class="field brush-other" id="insp-brush" value="${escapeHtml(offered.includes(ui.brush) ? "" : ui.brush)}" placeholder="A4, 5', v2…" spellcheck="false" autocomplete="off" aria-label="Paint with another symbol: a note (A4), a degree an octave up (5'), a voicing note (v2), notes together (C4+E4)" title="Another symbol: a note (A4, C#5), a degree an octave up or down (5', 3,), a voicing note (v1-v9), notes together (C4+E4+G4)">`
     : "";
   const read = readSteps(text);
   const inherited = ui.scope && !isOwn(t, "steps");
@@ -369,7 +374,12 @@ function stepsHtml(t) {
       <span class="dim">${loopNote}</span>
     </div>
     <input class="field steps-text" id="insp-steps" value="${escapeHtml(text)}" spellcheck="false" autocomplete="off" aria-label="Steps of ${escapeHtml(t.name)} as text">`,
-  ` <small>${pitched ? "x X o hits · 1-9 degrees · notes · * chord · - hold · . rest" : "x hit · X accent · o soft · - hold · . rest"}</small>`);
+  ` <small>${hits ? "hits by name: kick . hat? . snare+hat · ! accent · ? soft · . rest" : pitched ? "x X o hits · 1-9 degrees · notes · * chord · - hold · . rest" : "x hit · X accent · o soft · - hold · . rest"}</small>`);
+}
+
+// The symbol a click writes: a drum kit has no plain hit, its first one is the kick.
+function brushOf(t) {
+  return patchOf(t)?.hits && /^[xXo*1-9]$/.test(ui.brush) ? "kick" : ui.brush;
 }
 
 function brushTitle(b) {
@@ -914,7 +924,7 @@ function onPointerDown(e) {
   if (!cell) return;
   paint.on = true;
   paint.t = t;
-  paint.symbol = cell.text === ui.brush ? "." : ui.brush;
+  paint.symbol = cell.text === brushOf(t) ? "." : brushOf(t);
   paint.text = workingText(t);
   paintCell(el);
   el.focus();
@@ -961,15 +971,15 @@ function onKey(e) {
   }
   let symbol = null;
   if (e.key === "Backspace" || e.key === "Delete") symbol = ".";
-  else if (e.key === "Enter" || e.key === " ") symbol = cellAt(t, el)?.text === ui.brush ? "." : ui.brush;
-  else if (/^[xXo.\-*]$/.test(e.key) || (t.kind !== "drum" && /^[1-9]$/.test(e.key))) symbol = e.key;
+  else if (e.key === "Enter" || e.key === " ") symbol = cellAt(t, el)?.text === brushOf(t) ? "." : brushOf(t);
+  else if ((patchOf(t)?.hits ? /^[.\-]$/ : /^[xXo.\-*]$/).test(e.key) || (t.kind !== "drum" && /^[1-9]$/.test(e.key))) symbol = e.key;
   if (symbol === null) return;
   e.preventDefault();
   const cell = cellAt(t, el);
   if (!cell) return;
   setWorking(t, replaceCell(workingText(t), cell, symbol));
   const next = $(`cell-${b}-${k + 1}`) || $(`cell-${b + 1}-0`);
-  if (next && symbol !== ui.brush) rove(next, true);
+  if (next && symbol !== brushOf(t)) rove(next, true);
   clearTimeout(keyTimer);
   keyTimer = setTimeout(() => commitSteps(t, workingText(t), $("insp-grid")), 700);
 }

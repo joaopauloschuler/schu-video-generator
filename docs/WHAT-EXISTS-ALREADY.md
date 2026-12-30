@@ -18,6 +18,8 @@ another setting of one that exists a line in `PRESETS`, a new effect goes in `st
 | the same as samples (what `SoundTrack.play` calls) | `render_placed_notes`, `PlacedNote` | `studio/render.py` |
 | a MIDI velocity or a mark as dB | `note_dynamic` | `studio/patterns.py` |
 | a tone from its harmonics, noise in a band, a seeded generator | `wavetables`, `read_tables`, `band_noise`, `seeded` | `studio/additive.py` |
+| a drum hit by name; the hit of a General MIDI drum key | `kit_sound`, `hit_name` | `studio/kit.py` |
+| noise in bands that each die at their own speed (cymbals, shakers, snares) | `noise_bands` | `studio/percussion.py` |
 | effects of a track: reverb, echo, a filter that moves, stereo width | `reverb`, `echo`, `swept_filter`, `widen` | `studio/effects.py` |
 | a score's notes with their times, without playing it | `score_events` | `studio/events.py` |
 | notes, keys, chords (Roman or by name), voicings; pitches are MIDI numbers | `note_number`, `note_name`, `pitch_class`, `parse_key`, `parse_chord`, `led_voicing` | `studio/theory.py` |

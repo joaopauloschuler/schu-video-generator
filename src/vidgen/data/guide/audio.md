@@ -245,7 +245,8 @@ reads a recording of yours for the track; a mono one is `(n,)`, a stereo one `(n
 **Notes in a script**: `track.play(instrument, notes, db=-20, pan=0, reverb=0.2, settings={"attack": 0.3})` plays any instrument of
 score files (`vidgen music patches`: `tuba`, `strings`, `upright_bass`, `piano`, `solo_cello`, ...). A note is `(at, length, pitch)` in
 seconds, with a name (`"G2"`) or a MIDI number, and, if you like, how hard it is played: 1 to 127 (80 is normal) or a
-mark (`"p"`, `"ff"`). A drum's hit is `(at, length)`. `db` is how loud the whole part is while it plays, in LUFS, so give each part
+mark (`"p"`, `"ff"`). A drum's hit is `(at, length)`; on a drum kit (`kit`,
+`jazz_kit`, `brush_kit`, `orchestral_kit`) it has a name: `(at, 0.1, "snare", 80)`. `db` is how loud the whole part is while it plays, in LUFS, so give each part
 its notes in one call. Music that must stop dead: play it on a `SoundTrack` of its own, fade that one's `samples` out there
 (`tune.samples[n:] *= np.exp(-np.arange(len(tune.samples) - n) / 1500)[:, None]`), then `track.put(0, tune.samples)`. For music in bars and chords, write a score file.
 
@@ -412,6 +413,10 @@ again only when the file changes). You cannot hear it, so work from measurements
    more is a swell. A section of the piece can change the stroke:
    `sections: {drop: {settings: {stroke: spiccato}}}`. Recipes: `docs/COOKBOOK-MUSIC.md`,
    section 9.
+   **Drum kit**: `kit` plays a whole acoustic kit and hand percussion on one track, each step a hit by name:
+   `"kick . hat? . snare+hat . hat? open_hat"` (`+` together, `!` accented, `?` soft; the names are in `vidgen music
+   patches`). `jazz_kit`, `brush_kit` and `orchestral_kit` are its other kinds. Put a kick that `duck:` follows on a
+   track of its own.
    **Orchestral percussion**: `timpani` and `toms` are written as notes (`"D2 . . . A2 . . ."`;
    timpani D2–A3, toms from a floor tom G1 to a high tom C5), the big drums as drum steps:
    `taiko`, `bass_drum`, `frame_drum`, `snare_drum`, and the metal `cymbal` and `tam_tam`.
