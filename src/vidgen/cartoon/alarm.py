@@ -18,6 +18,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 
 from vidgen.cartoon.lighting import LightGrade, blend_grades, tint_grade
+from vidgen.easing import smoothstep
 from vidgen.lint.color import hex_rgb
 
 #: The alarm's colour, the seconds of one pulse (dark, red, dark), and its fades (s).
@@ -77,7 +78,7 @@ def alarm_envelope(span: AlarmSpan, now: float) -> float:
         return 0.0
     rise = min((now - span.start) / ALARM_RISE, 1.0)
     fall = 1.0 if span.end is None or now <= span.end else max(1.0 - (now - span.end) / ALARM_FALL, 0.0)
-    return _smooth(min(rise, fall))
+    return smoothstep(min(rise, fall))
 
 
 def alarm_pulse(span: AlarmSpan, now: float) -> float:
@@ -85,11 +86,6 @@ def alarm_pulse(span: AlarmSpan, now: float) -> float:
     of ``period`` starting dark, sharpened by :data:`ALARM_SHARPNESS`."""
     phase = (now - span.start) / max(span.period, 1e-6)
     return (0.5 - 0.5 * math.cos(2.0 * math.pi * phase)) ** ALARM_SHARPNESS
-
-
-def _smooth(x: float) -> float:
-    x = min(max(x, 0.0), 1.0)
-    return x * x * (3.0 - 2.0 * x)
 
 
 def alarm_light(color: str, pulse: float) -> LightGrade:
@@ -145,7 +141,7 @@ def shutter_level(closed_at_start: bool, moves: Sequence[tuple[float, bool]], no
         if close:
             level = level + (1.0 - level) * share * share
         else:
-            level = level * (1.0 - _smooth(share))
+            level = level * (1.0 - smoothstep(share))
     return min(max(level, 0.0), 1.0)
 
 

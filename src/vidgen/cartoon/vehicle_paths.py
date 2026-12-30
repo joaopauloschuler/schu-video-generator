@@ -20,9 +20,9 @@ from dataclasses import dataclass
 
 from vidgen.cartoon.acting import walk_progress
 from vidgen.cartoon.idle import idle_seed
-from vidgen.cartoon.motion import smoothstep
 from vidgen.cartoon.motion_effects import SMOKE_BURN_SHARE, SMOKE_SECONDS, Puff
 from vidgen.cartoon.vehicles import ROCKET_ASCENT_SHARE, VEHICLES
+from vidgen.easing import smoothstep
 
 # ----- water -------------------------------------------------------------------------------------
 

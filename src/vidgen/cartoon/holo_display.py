@@ -17,6 +17,7 @@ import math
 from dataclasses import dataclass
 
 from vidgen.cartoon.living import _noise, _unit
+from vidgen.easing import smoothstep
 
 #: The patterns a display shows.
 DISPLAY_PATTERNS: tuple[str, ...] = ("fractal", "data", "text", "equations", "timelines")
@@ -89,8 +90,7 @@ def display_frame(pattern: str, since: float | None, now: float, seed: int = 0) 
     if since is None:
         return None
     age = now - since
-    grow = min(max(age / GROW_SECONDS, 0.0), 1.0)
-    grow = grow * grow * (3.0 - 2.0 * grow)
+    grow = smoothstep(age / GROW_SECONDS)
     level = 0.88 + 0.12 * _noise(now, seed, "display")
     if age < GROW_SECONDS * 1.5:
         level *= 0.6 + 0.4 * abs(math.sin(31.0 * age))

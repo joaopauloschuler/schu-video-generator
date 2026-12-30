@@ -11,6 +11,7 @@ from dataclasses import dataclass, replace
 
 import numpy as np
 
+from vidgen.easing import smoothstep
 from vidgen.number_marks import localized_number
 
 from .axis import Axis, AxisSpec, build_axis
@@ -188,12 +189,6 @@ def axis_for(static: Axis, spec: AxisSpec, lo: float, hi: float) -> Axis:
     return build_axis([], use, lo=a, hi=b)
 
 
-def smoothstep(f: float) -> float:
-    """``3f² − 2f³`` on [0, 1] (0 below, 1 above)."""
-    f = min(max(f, 0.0), 1.0)
-    return f * f * (3 - 2 * f)
-
-
 def domain_at(first: tuple[float, float], stops: Sequence[Stop], progress: float) -> tuple[float, float]:
     """The domain (transform space) of a rescaling axis at ``progress``."""
     lo, hi = first
@@ -250,7 +245,6 @@ __all__ = [
     "readout_text",
     "rescale_schedule",
     "segment",
-    "smoothstep",
     "time_like",
     "value_at",
 ]

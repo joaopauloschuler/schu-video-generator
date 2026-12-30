@@ -19,6 +19,7 @@ from manim import Animation, Mobject, VGroup, VMobject
 
 from vidgen.cartoon.apparition import flicker_level, iridescent_rgb, materialise_levels
 from vidgen.cartoon.character import Character, CharacterState, PartPose
+from vidgen.easing import smoothstep
 
 #: The attribute holding a character's :class:`FigureAlpha`.
 FIGURE_ALPHA = "figure_alpha"
@@ -469,8 +470,7 @@ class HandHold:
 
     def update(self, now: float) -> None:
         """Pose both arms for scene time ``now`` (stepping in close enough first)."""
-        share = min(max((now - self.start) / HAND_REACH_SECONDS, 0.0), 1.0)
-        share = share * share * (3.0 - 2.0 * share)
+        share = smoothstep((now - self.start) / HAND_REACH_SECONDS)
         self._keep_close(share)
         sa, sb = self.a.shoulder_point(self.hands[0]), self.b.shoulder_point(self.hands[1])
         drop = HAND_DROP * max(self.a.standing_height, self.b.standing_height)

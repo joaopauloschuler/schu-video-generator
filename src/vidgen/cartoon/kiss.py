@@ -11,6 +11,8 @@ from __future__ import annotations
 
 import math
 
+from vidgen.easing import smoothstep
+
 #: Seconds the lean in and the lean back take; the action's default length.
 KISS_IN = 0.7
 KISS_OUT = 0.6
@@ -31,11 +33,6 @@ BURST_SPARKLES = 6
 BURST_RISE = 1.1
 
 
-def _ease(share: float) -> float:
-    share = min(max(share, 0.0), 1.0)
-    return share * share * (3.0 - 2.0 * share)
-
-
 def kiss_share(t: float, seconds: float = KISS_SECONDS) -> float:
     """How far in the lean is ``t`` seconds into a kiss of ``seconds`` (0 .. 1): easing in over
     :data:`KISS_IN`, held, easing back over :data:`KISS_OUT` at its end (both shortened to fit a
@@ -45,9 +42,9 @@ def kiss_share(t: float, seconds: float = KISS_SECONDS) -> float:
     if t <= 0.0 or t >= seconds:
         return 0.0
     if t < lean_in:
-        return _ease(t / lean_in)
+        return smoothstep(t / lean_in)
     if t > seconds - lean_out:
-        return _ease((seconds - t) / lean_out)
+        return smoothstep((seconds - t) / lean_out)
     return 1.0
 
 

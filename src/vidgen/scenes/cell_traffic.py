@@ -109,7 +109,7 @@ class CellTraffic:
         site = tf.membrane_site(self.world, options.site or self._view_middle())  # type: ignore[attr-defined]
         event = CellEventDrawing(self.drawing, site, "endo", receptors=options.receptors)  # type: ignore[attr-defined]
         captions = self._captions(tf.ENDO_STEPS, options.notes) if options.notes is not False else []
-        return [MembraneEvent(self, event, lambda t: tf.endocytosis_shape(t), captions, gather=lambda t: _ramp(t, 0.02, 0.2)), *holds(captions)]
+        return [MembraneEvent(self, event, lambda t: tf.endocytosis_shape(t), captions, gather=lambda t: smooth_window(t, 0.02, 0.2)), *holds(captions)]
 
     def run_exocytosis(self, entry_id: str, options: Any) -> list[Animation]:
         """The vesicle ``entry_id`` fuses with the plasma membrane."""
@@ -126,7 +126,7 @@ class CellTraffic:
             if shape.vesicle is not None:
                 d_, _ = shape.vesicle
                 return [(x, -d_ + y) for x, y in cargo]
-            out = _ramp(t, tf.EXO_PORE, 0.9)
+            out = smooth_window(t, tf.EXO_PORE, 0.9)
             low = -max(-min(p[1] for p in shape.membrane), r)
             return [(x * (1 - out) + sx * out, (low + r + y) * (1 - out) + sy * out) for (x, y), (sx, sy) in zip(cargo, spread)]
 
@@ -168,11 +168,6 @@ def _wrap(scene: Any, text: str, room: float) -> Mobject:
         else:
             lines.append(w)
     return VGroup(*[scene.text(line, size=scene.params.label_size, color="text") for line in lines]).arrange(DOWN, buff=0.08)
-
-
-def _ramp(t: float, a: float, b: float) -> float:
-    u = min(max((t - a) / (b - a), 0.0), 1.0) if b > a else float(t >= b)
-    return u * u * (3 - 2 * u)
 
 
 class MotorTrackAt:

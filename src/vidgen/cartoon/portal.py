@@ -18,6 +18,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from vidgen.cartoon.living import _noise, _unit
+from vidgen.easing import smoothstep
 
 #: The oval's middle and half sizes (prop units).
 CENTRE = (0.0, 0.5)
@@ -54,11 +55,6 @@ SPARK_LENGTH = 0.08
 Point = tuple[float, float]
 
 
-def _ease(x: float) -> float:
-    x = min(max(x, 0.0), 1.0)
-    return x * x * (3.0 - 2.0 * x)
-
-
 def openness(on_at_start: bool, switches: Sequence[tuple[float, bool]], now: float) -> float:
     """How open a portal is at scene time ``now`` (0 sealed .. 1 open): open from the start when
     ``on_at_start``; each switch (scene time, on) opens it over :data:`OPEN_SECONDS` or seals it
@@ -84,8 +80,8 @@ def opening_size(level: float) -> tuple[float, float]:
     to its full height in the first :data:`CRACK_SHARE`, then widens from :data:`CRACK_WIDTH`."""
     if level <= 0.0:
         return 0.0, 0.0
-    height = _ease(level / CRACK_SHARE)
-    width = CRACK_WIDTH + (1.0 - CRACK_WIDTH) * _ease((level - CRACK_SHARE * 0.6) / (1.0 - CRACK_SHARE * 0.6))
+    height = smoothstep(level / CRACK_SHARE)
+    width = CRACK_WIDTH + (1.0 - CRACK_WIDTH) * smoothstep((level - CRACK_SHARE * 0.6) / (1.0 - CRACK_SHARE * 0.6))
     return width, height
 
 

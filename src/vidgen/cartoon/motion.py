@@ -22,6 +22,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 
 from vidgen.cartoon.spring import Spring
+from vidgen.easing import smoothstep
 
 #: Strength of the animation principles for each ``cartoon_motion`` setting.
 MOTION_LEVELS: dict[str, float] = {"lively": 1.0, "calm": 0.4, "none": 0.0}
@@ -40,12 +41,6 @@ def motion_strength(setting: str) -> float:
     if setting not in MOTION_LEVELS:
         raise ValueError(f"cartoon_motion must be one of {', '.join(MOTION_LEVELS)}, not {setting!r}")
     return MOTION_LEVELS[setting]
-
-
-def smoothstep(x: float) -> float:
-    """3x² − 2x³ on 0..1 (clamped): eases in and out, flat at both ends."""
-    x = min(max(x, 0.0), 1.0)
-    return x * x * (3.0 - 2.0 * x)
 
 
 def _raw_wobble(v: float) -> float:
@@ -308,7 +303,6 @@ __all__ = [
     "motion_strength",
     "resolve_motion",
     "settle_wobble",
-    "smoothstep",
     "squash_scale",
     "walk_accent",
     "walk_motion_seconds",

@@ -18,6 +18,8 @@ import math
 from collections.abc import Sequence
 from dataclasses import dataclass
 
+from vidgen.easing import smooth_window, smoothstep
+
 from .catalog import COATS, KINDS
 from .geometry import Point, Polyline
 from .model import CellWorld, Placed, noun
@@ -120,8 +122,7 @@ def walk_pose(kind: str, track: MotorTrack, distance: float, t: float) -> MotorP
     step = distance / steps
     progress = t * steps
     k = min(int(progress), steps - 1)
-    u = min(max(progress - k, 0.0), 1.0)
-    swing = u * u * (3 - 2 * u)
+    swing = smoothstep(progress - k)
     f = track.forward
     start = track.s + f * k * step
     half = step / 2 if kind != "myosin" else step / 2
@@ -300,15 +301,6 @@ def _mix(a: Sequence[Point], b: Sequence[Point], t: float) -> tuple[Point, ...]:
     return tuple((p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t) for p, q in zip(a, b))
 
 
-def _ease(t: float) -> float:
-    t = min(max(t, 0.0), 1.0)
-    return t * t * (3 - 2 * t)
-
-
-def _window(t: float, a: float, b: float) -> float:
-    return _ease((t - a) / (b - a)) if b > a else float(t >= b)
-
-
 def _coat_range(pts: Sequence[Point], depth: float = 4.0) -> tuple[int, int] | None:
     """The stretch of the mid-line that is in the pit (deeper than ``depth`` nm), widened a little."""
     inside = [k for k, p in enumerate(pts) if p[1] < -depth]
@@ -335,7 +327,7 @@ def endocytosis_shape(t: float, r: float = PIT_RADIUS) -> Shape:
         prev = keys[0]
         for key in keys[1:]:
             if t <= key[0]:
-                u = _window(t, prev[0], key[0])
+                u = smooth_window(t, prev[0], key[0])
                 membrane = _mix(prev[1], key[1], u)
                 neck = None
                 if prev[2] is not None and key[2] is not None:
@@ -348,11 +340,11 @@ def endocytosis_shape(t: float, r: float = PIT_RADIUS) -> Shape:
         membrane = tuple(keys[0][1]) if t < keys[0][0] else tuple(keys[-1][1])
         return Shape(membrane, coat=_coat_range(membrane))
     # after scission: the membrane relaxes, the vesicle moves in and loses its coat
-    relax = _window(t, ENDO_SCISSION, ENDO_SCISSION + 0.1)
+    relax = smooth_window(t, ENDO_SCISSION, ENDO_SCISSION + 0.1)
     stub, _ = pit(28.0, -22.0, None)
     membrane = _mix(stub, _flat(), relax)
-    depth = 88.0 + 110.0 * _window(t, ENDO_SCISSION, 1.0)
-    coat = 1.0 - _window(t, 0.8, ENDO_UNCOATED)
+    depth = 88.0 + 110.0 * smooth_window(t, ENDO_SCISSION, 1.0)
+    coat = 1.0 - smooth_window(t, 0.8, ENDO_UNCOATED)
     return Shape(membrane, vesicle=(depth, r), coat_on_vesicle=coat)
 
 
@@ -389,8 +381,8 @@ def exocytosis_shape(t: float, r: float, start: float) -> Shape:
     membrane at first) ``t`` (0–1) into exocytosis."""
     docked = r + 3.0
     if t < EXO_PORE:
-        approach = _window(t, 0.0, EXO_DOCK)
-        zip_ = _window(t, EXO_DOCK, EXO_PORE)
+        approach = smooth_window(t, 0.0, EXO_DOCK)
+        zip_ = smooth_window(t, EXO_DOCK, EXO_PORE)
         depth = start + (docked + 6.0 - start) * approach - 6.0 * zip_
         snares = ()
         if t > EXO_DOCK * 0.75:
@@ -401,7 +393,7 @@ def exocytosis_shape(t: float, r: float, start: float) -> Shape:
     prev_t, prev_spec = keys[0]
     for when, spec in keys[1:]:
         if t <= when:
-            u = _window(t, prev_t, when)
+            u = smooth_window(t, prev_t, when)
             a, _ = pit(*prev_spec)  # type: ignore[misc]
             b = pit(*spec)[0] if spec is not None else _flat()
             return Shape(_mix(a, b, u))

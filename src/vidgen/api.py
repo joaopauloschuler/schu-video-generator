@@ -278,6 +278,7 @@ from vidgen.cartoon.acting import (  # noqa: E402
 from vidgen.cartoon.motion import MOTION_LEVELS, jump_motion_seconds, motion_strength, resolve_motion, walk_motion_seconds  # noqa: E402
 from vidgen.cartoon.spring import Spring  # noqa: E402
 from vidgen.cartoon.foley import SURFACE_STEPS, FoleyCue, PlayedAction, foley_cues, handling_cues, place_change_cues, wet_steps  # noqa: E402
+from vidgen.easing import smooth_window  # noqa: E402
 from vidgen.ambience import SET_BEDS, set_ambience  # noqa: E402
 from vidgen.cartoon.keyframes import (  # noqa: E402
     CHANNELS,
@@ -1282,6 +1283,7 @@ VIDGEN_NAMES: tuple[str, ...] = (
     "KeyedMotion",
     "MotionPath",
     "ease_progress",
+    "smooth_window",
     "feet_of",
     "key_seconds",
     "key_time_problems",

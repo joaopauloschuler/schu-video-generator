@@ -23,8 +23,8 @@ from typing import TYPE_CHECKING
 
 import numpy as np
 
-from vidgen.cartoon.motion import smoothstep
 from vidgen.config import DIRECTED_TRANSITIONS, IRIS_TRANSITIONS, TransitionConfig, VideoConfig
+from vidgen.easing import smoothstep
 from vidgen.errors import Problem, VidgenError
 
 if TYPE_CHECKING:

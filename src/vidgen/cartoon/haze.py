@@ -12,6 +12,7 @@ from __future__ import annotations
 import math
 
 from vidgen.cartoon.living import _unit
+from vidgen.easing import smoothstep
 
 #: How many ribbons and sparkles a haze has, and the corners down each side of a ribbon.
 HAZE_RIBBONS = 7
@@ -33,8 +34,7 @@ Point = tuple[float, float]
 
 def haze_level(now: float, start: float = 0.0) -> float:
     """How much a haze that fades in from scene time ``start`` shows at ``now`` (0 .. 1)."""
-    share = min(max((now - start) / HAZE_FADE, 0.0), 1.0)
-    return share * share * (3.0 - 2.0 * share)
+    return smoothstep((now - start) / HAZE_FADE)
 
 
 def haze_ribbons(now: float, seed: int = 0, count: int = HAZE_RIBBONS) -> list[tuple[tuple[Point, ...], float]]:

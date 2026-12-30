@@ -23,8 +23,9 @@ from dataclasses import dataclass
 from vidgen.cartoon.acting import GESTURE_EASE, WALK_EASE
 from vidgen.cartoon.effects import Point, _counterclockwise
 from vidgen.cartoon.foley import WALKING_ACTIONS, PlayedAction
-from vidgen.cartoon.motion import ANTICIPATION_SHARE, SETTLE_SHARE, smoothstep
+from vidgen.cartoon.motion import ANTICIPATION_SHARE, SETTLE_SHARE
 from vidgen.cartoon.vehicles import medium
+from vidgen.easing import smoothstep
 
 #: The motion effects, in the order the docs list them.
 MOTION_EFFECT_KINDS: tuple[str, ...] = ("dust", "speed_lines", "impact", "whoosh", "smoke")

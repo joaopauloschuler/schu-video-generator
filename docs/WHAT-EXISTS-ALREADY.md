@@ -64,7 +64,8 @@ another setting of one that exists a line in `PRESETS`, a new effect goes in `st
 | store a line that a script made | `save_line` | `narration_save.py` |
 | write a subtitle file | `write_subtitles` | `subtitles.py` |
 | **Motion and geometry, Python** | | |
-| ease in and out; with a wind-up and an overshoot | `smoothstep`, `motion_ease` | `cartoon/motion.py` |
+| ease in and out; the same between two moments | `smoothstep`, `smooth_window` | `easing.py` |
+| ease with a wind-up and an overshoot | `motion_ease` | `cartoon/motion.py` |
 | an ease by name; values through keys; a smooth path | `ease_progress`, `keyed_values`, `path_curve` | `cartoon/keyframes.py` |
 | a curve through points that never overshoots | `monotone_cubic` | `cellworld/cycle.py` |
 | lines, arcs and smooth curves as Bézier pieces | `line`, `arc`, `smooth`, `flatten` | `cellworld/curves.py` |
@@ -114,7 +115,6 @@ another setting of one that exists a line in `PRESETS`, a new effect goes in `st
 
 | Need | Use | In | Not |
 |---|---|---|---|
-| ease in and out | `smoothstep` | `cartoon/motion.py` | `smoothstep` in `plotcore/live.py`, `smoothstep` in `world/moves.py` |
 | a move through keys on a page | `track` | `data/web/modules/motion.js` | `keyframes` in `data/web/modules/music-time.js` (older films import it) |
 | play notes | `render_music_score` | `studio/render.py` | `render_score` in `synth.py` (hands `compose:` music's parts to the same instruments) |
 | read a key or a chord | `parse_key`, `parse_chord` | `studio/theory.py` | `parse_key` in `composer.py`, `parse_chord` in `composer.py` (they call the first, and add what only `compose:` music needs: major or minor keys, each tone's scale degree) |

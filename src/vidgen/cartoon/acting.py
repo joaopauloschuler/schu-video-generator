@@ -15,6 +15,7 @@ from dataclasses import dataclass, replace
 
 from vidgen.cartoon.motion import Phases, motion_ease
 from vidgen.cartoon.stage import depth_crossings
+from vidgen.easing import smoothstep
 
 #: Largest head tilt (degrees) when looking up or down at something.
 LOOK_MAX_DEGREES = 20.0
@@ -325,8 +326,7 @@ def passage_fade(seconds: float, run_time: float, fade_in: float = 0.0, fade_out
     def ramp(t: float, length: float) -> float:
         if length <= 0:
             return 1.0
-        s = min(max(t / min(length, run_time / 2), 0.0), 1.0)
-        return s * s * (3.0 - 2.0 * s)
+        return smoothstep(t / min(length, run_time / 2))
 
     if run_time <= 0:
         return 1.0 if fade_out <= 0 else 0.0

@@ -16,6 +16,7 @@ import random
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 
+from .cycle import monotone_cubic
 from .geometry import Point
 from .glyphs import Glyph, MoleculeSpec, abc_parts, bound_positions, carrier_parts
 from .molecules import BILAYER_NM, BILAYER_PERMEANT, IONS, MOLECULES, RT_OVER_F, TYPICAL_CONCENTRATIONS
@@ -812,30 +813,7 @@ def osmosis_problem(cytosol: dict[str, float], outside: dict[str, float]) -> str
 def ap_voltage(t_ms: float) -> float:
     """The membrane potential (mV) ``t_ms`` into an action potential (a monotone cubic through
     :data:`AP_TRACE`)."""
-    pts = AP_TRACE
-    if t_ms <= pts[0][0]:
-        return pts[0][1]
-    if t_ms >= pts[-1][0]:
-        return pts[-1][1]
-    xs = [p[0] for p in pts]
-    ys = [p[1] for p in pts]
-    n = len(pts)
-    d = [(ys[k + 1] - ys[k]) / (xs[k + 1] - xs[k]) for k in range(n - 1)]
-    m = [d[0]] + [0.0 if d[k - 1] * d[k] <= 0 else (d[k - 1] + d[k]) / 2 for k in range(1, n - 1)] + [d[-1]]
-    for k in range(n - 1):     # Fritsch–Carlson: keep it monotone between the points
-        if d[k] == 0:
-            m[k] = m[k + 1] = 0.0
-            continue
-        a, b = m[k] / d[k], m[k + 1] / d[k]
-        s = a * a + b * b
-        if s > 9:
-            tau = 3 / math.sqrt(s)
-            m[k], m[k + 1] = tau * a * d[k], tau * b * d[k]
-    k = max(i for i in range(n - 1) if xs[i] <= t_ms)
-    h = xs[k + 1] - xs[k]
-    t = (t_ms - xs[k]) / h
-    h00, h10, h01, h11 = 2 * t ** 3 - 3 * t ** 2 + 1, t ** 3 - 2 * t ** 2 + t, -2 * t ** 3 + 3 * t ** 2, t ** 3 - t ** 2
-    return h00 * ys[k] + h10 * h * m[k] + h01 * ys[k + 1] + h11 * h * m[k + 1]
+    return monotone_cubic(AP_TRACE, t_ms)
 
 
 def ap_trace(samples: int = 121) -> tuple[tuple[float, float], ...]:

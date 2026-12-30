@@ -19,8 +19,10 @@ from dataclasses import dataclass, field
 
 from dataclasses import replace
 
+from vidgen.easing import smooth_window as window, smoothstep as ease
+
 from .expression import TAIL_DRAWN, TUNNEL, anticodon_of, er_entry, glyco_reach, side_chain
-from .expression_stage import HUES, RESIDUE_HUES, SNFG, Builder, ExpressionStage, Look, Point, Pose, Y_CYTOSOL, along, ease, mix, window
+from .expression_stage import HUES, RESIDUE_HUES, SNFG, Builder, ExpressionStage, Look, Point, Pose, Y_CYTOSOL, along, mix
 from .sequences import AMINO_ACIDS, CODONS
 
 #: The ribosome round its P site (slots, from the P codon's middle base on the mRNA's row).

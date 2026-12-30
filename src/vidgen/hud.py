@@ -13,6 +13,8 @@ import math
 from collections.abc import Sequence
 from dataclasses import dataclass
 
+from vidgen.easing import smoothstep
+
 #: The HUD's colours by default: a cool cyan for readouts, a hot red for warnings.
 HUD_COLOR = "#5FFFE0"
 HUD_WARNING = "#FF3B5C"
@@ -29,11 +31,6 @@ HEART_RISE = 1.6
 HEART_WINDOW = 3.0
 #: A scan level change takes this long (seconds, eased); above 1 the meter is off its scale.
 SCAN_RISE = 0.7
-
-
-def _ease(share: float) -> float:
-    share = min(max(share, 0.0), 1.0)
-    return share * share * (3.0 - 2.0 * share)
 
 
 def alert_on(t: float, period: float = ALERT_PERIOD) -> bool:
@@ -61,7 +58,7 @@ def changing_value(t: float, start: float, end: float | None, at: float, rise: f
     (``end`` ``None``: stays at ``start``)."""
     if end is None or t <= at:
         return start
-    return start + (end - start) * _ease((t - at) / rise)
+    return start + (end - start) * smoothstep((t - at) / rise)
 
 
 @dataclass(frozen=True)
