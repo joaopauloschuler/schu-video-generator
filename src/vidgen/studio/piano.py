@@ -74,7 +74,7 @@ PIANOS: dict[str, NoteTable] = {
     ),
 }
 PIANO_KINDS = tuple(PIANOS)
-#: Seconds a damper takes to silence a string, by kind.
+#: Seconds a damper takes to silence a string, by kind (a shorter `ring`: that long, so it never falls before the key is let go).
 _DAMPER = {"grand": 0.25, "electric": 0.12}
 #: A grand's strings above this pitch (MIDI, F#6) have no damper: they ring for this many seconds at least.
 _UNDAMPED, _FREE = 90.5, 1.5
@@ -95,4 +95,4 @@ def piano_note(freq: float, n: int, s: Mapping[str, float], seed: str) -> np.nda
         n = max(n, int(_FREE * RATE)) if pitch > _UNDAMPED else n
         level = -_QUIETER * max(pitch - _THIN, 0.0)
     return 10 ** (level / 20) * rung_note(PIANOS[kind], freq, n, f"piano:{kind}:{round(freq, 3)}:{seed}", _TILT * (brightness - 0.5), _SOFTER ** (1 - 2 * brightness), s["decay"],
-                     _DAMPER[kind])
+                                             min(_DAMPER[kind], s["ring"]))

@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import difflib
 import math
+import unicodedata
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field, replace
 from functools import lru_cache, partial
@@ -42,7 +43,7 @@ from vidgen.music import (
 )
 from vidgen.sfx import RATE, _band, _filtered, _lowpass, _tone
 from vidgen.studio.additive import Phrase, phrase_pitch, phrase_tone
-from vidgen.studio.brass import horn_note, low_brass_note, trumpet_note
+from vidgen.studio.brass import MUTED_BLARE, horn_note, low_brass_note, trumpet_note
 from vidgen.studio.choir import MORPHS, VOICES, VOWELS
 from vidgen.studio.singing import SYLLABLES, choir_note, read_yes_no
 from vidgen.studio.kit import HIT_NAMES, KIT_KINDS, kit_sound
@@ -356,7 +357,7 @@ def _blown_respond(s: Mapping[str, float], db: float, brighter: float = 0.03, mo
 
 def _trumpet_respond(s: Mapping[str, float], db: float) -> Mapping[str, float]:
     """A trumpet's mute hides most of the change."""
-    return _blown_respond(s, db, 0.03 * (1 - 0.8 * s["mute"]))
+    return _blown_respond(s, db, 0.03 * (1 - MUTED_BLARE * s["mute"]))
 
 
 def _plucked_respond(s: Mapping[str, float], db: float) -> Mapping[str, float]:
@@ -843,28 +844,54 @@ GENERAL_MIDI: dict[int, str] = {
 
 
 #: Other names that people and scripts use, by the instrument to suggest for them (several: the likeliest first; a hit of
-#: the kit: that hit). Only for the error of :func:`find_instrument`, which finds a plural too: none of them is a name in a score.
+#: the kit: that hit). Only for the error of :func:`find_instrument`: none of them is a name in a score. Plurals, misspellings
+#: and longer names (solo_flute, rock_guitar) find these by themselves (:func:`_nearest`).
 NICKNAMES: dict[str, tuple[str, ...]] = {
     nickname: tuple(meant.split()) for meant, nicknames in {
-        "kit": "drum drums drum_kit drumkit drum_set percussion beat swing room_drums standard_kit",
+        "kit": "drum drums drum_kit drum_set percussion beat swing room_drums standard_kit",
         "jazz_kit": "jazz_drums", "brush_kit": "soft_drums brush brushes", "orchestral_kit": "orchestral_drums", "shaker": "shake",
-        "kit hat": "hihat hi_hat", "claves": "castanet", "frame_drum": "conga bongo djembe tabla bodhran", "timpani": "tympani timp kettledrum kettle_drum",
-        "bass_drum": "big_drum gran_cassa", "tam_tam": "gong tamtam",
-        "grand_piano": "grand acoustic_piano upright_piano pianoforte keyboard keys", "electric_piano": "rhodes wurlitzer epiano e_piano dx7",
-        "harpsichord": "cembalo clavichord clavinet zither dulcimer", "organ": "church_organ pipe_organ hammond", "reed_organ": "harmonium melodica",
-        "accordion": "bandoneon concertina squeezebox accordeon harmonica", "celesta": "celeste",
-        "upright_bass electric_bass": "bass", "upright_bass": "double_bass acoustic_bass string_bass jazz_bass", "electric_bass": "bass_guitar slap_bass fretless_bass finger_bass",
-        "sub": "sub_bass", "nylon_guitar": "classical_guitar spanish_guitar uke ukulele lute", "steel_guitar": "acoustic_guitar folk_guitar western_guitar banjo mandolin",
-        "clean_guitar": "electric_guitar jazz_guitar", "harp": "lyre koto", "pizzicato_strings": "pizz pizzicati",
-        "vibraphone": "vibes vibe vibraharp", "glockenspiel": "glock triangle", "glockenspiel bell": "bells chime handbell hand_bell church_bell tubular_bell sleigh_bell", "xylophone": "xylo",
-        "kalimba": "thumb_piano mbira", "steel_drums": "steelpan steel_pan", "woodblock": "block wood",
-        "solo_violin violins": "violin", "solo_violin": "fiddle", "solo_viola violas": "viola", "solo_cello cellos": "cello violoncello celli", "strings": "orchestra string_section string_orchestra string_ensemble",
-        "trumpet": "cornet flugelhorn bugle", "horn": "french_horn", "tuba": "euphonium sousaphone", "brass_section low_brass": "brass", "brass_section": "synth_brass",
-        "alto_sax": "sax saxes saxophone alto_saxophone tenor_sax tenor_saxophone soprano_sax baritone_sax", "bassoon": "fagott contrabassoon low_reed", "clarinet": "bass_clarinet",
-        "clarinet reed_organ": "reed", "oboe": "english_horn cor_anglais", "pan_flute": "panpipe pan_pipe panflute", "piccolo recorder": "tin_whistle penny_whistle fife",
-        "choir": "voice vocal singer aah ooh soprano tenor", "soft_lead": "lead theremin synth_lead", "pad": "warm_pad warm synth_pad drone", "pad soft_lead": "synth synthesizer",
+        "kit hat": "hi_hat", "claves": "castanet", "frame_drum": "conga bongo djembe tabla bodhran", "timpani": "tympani timp kettle_drum pauke",
+        "bass_drum": "big_drum gran_cassa", "tam_tam": "gong", "toms": "tom tom_tom", "tick": "clock", "kick sub": "808", "kick": "kick_drum", "clap": "hand_clap", "music_box": "box spieldose",
+        "grand_piano": "grand acoustic_piano upright_piano pianoforte keyboard keys klavier flugel honky_tonk", "electric_piano": "rhodes wurlitzer e_piano dx7",
+        "harpsichord": "cembalo clavecin clavichord clavinet clav zither dulcimer", "organ": "church_organ pipe_organ hammond orgel orgue", "reed_organ": "harmonium melodica",
+        "accordion": "bandoneon concertina squeezebox harmonica fisarmonica bagpipe", "celesta": "celeste",
+        "upright_bass electric_bass": "bass", "upright_bass": "double_bass acoustic_bass string_bass jazz_bass", "electric_bass": "bass_guitar slap_bass fretless_bass finger_bass e_bass",
+        "sub": "sub_bass", "nylon_guitar steel_guitar clean_guitar": "guitar guitarra gitarre", "nylon_guitar": "classical_guitar spanish_guitar uke ukulele lute violao",
+        "steel_guitar": "acoustic_guitar folk_guitar western_guitar banjo mandolin", "clean_guitar": "electric_guitar e_guitar jazz_guitar lead_guitar",
+        "harp": "lyre koto harfe harpe arpa", "pizzicato_strings": "pizz pizzicati",
+        "vibraphone": "vibes vibe vibraharp", "glockenspiel": "glock triangle", "glockenspiel bell": "bells chime handbell church_bell tubular_bell sleigh_bell", "xylophone": "xylo",
+        "kalimba": "thumb_piano mbira", "steel_drums": "steel_pan handpan hang", "woodblock": "block wood",
+        "solo_violin violins": "violin violon geige", "solo_violin": "fiddle", "solo_viola violas": "viola bratsche", "solo_cello cellos": "cello violoncello celli",
+        "strings": "orchestra string_section string_orchestra string_ensemble string_quartet", "slow_strings pad": "synth_strings",
+        "trumpet": "cornet flugelhorn bugle", "horn": "french_horn waldhorn corno cor", "trombone": "posaune tromba bone", "tuba": "euphonium sousaphone",
+        "brass_section low_brass": "brass", "brass_section": "synth_brass",
+        "alto_sax": "sax saxes saxophone alto_saxophone tenor_sax tenor_saxophone soprano_sax baritone_sax bari_sax", "bassoon": "fagott fagotto contrabassoon low_reed", "clarinet": "bass_clarinet",
+        "clarinet reed_organ": "reed", "oboe": "english_horn cor_anglais hautbois", "pan_flute": "pan_pipe shakuhachi", "recorder": "blockflote", "piccolo recorder": "tin_whistle penny_whistle fife",
+        "choir": "voice vocal singer aah ooh hum humming soprano tenor baritone", "soft_lead": "lead theremin synth_lead", "pluck": "arp arpeggio",
+        "pad": "warm_pad warm synth_pad drone", "pad soft_lead": "synth synthesizer",
     }.items() for nickname in nicknames.split()
 }
+
+
+@lru_cache(maxsize=1)
+def _known() -> dict[str, tuple[str, ...]]:
+    """What every name, nickname and hit of the kit means, by the word without its underscores."""
+    named = {name: (name,) for name in (*HIT_NAMES, *INSTRUMENTS)}
+    return {word.replace("_", ""): meant for word, meant in {**named, **NICKNAMES}.items()}
+
+
+def _nearest(word: str) -> tuple[str, ...]:
+    """The instruments, or the hit of the kit, that ``word`` may mean: itself or a plural of it, a name with a word that
+    begins so, a part of it (``solo_flute``), or the nearest spelling."""
+    known, joined = _known(), word.replace("_", "").rstrip("0123456789") or word
+
+    def meant(text: str) -> tuple[str, ...]:
+        return known.get(text) or known.get(text.removesuffix("s")) or ()
+
+    inside = tuple(n for n in INSTRUMENTS if len(word) > 2 and f"_{word.removesuffix('s')}" in f"_{n}")
+    parts = [found for part in word.split("_") if (found := meant(part))]
+    close = difflib.get_close_matches(joined, list(known), n=1, cutoff=0.74) or [w for w in known if sorted(w) == sorted(joined)]  # pda
+    return meant(joined) or inside or (parts[0] if parts else ()) or (known[close[0]] if close else ())
 
 
 def find_instrument(name: object) -> Instrument:
@@ -874,17 +901,14 @@ def find_instrument(name: object) -> Instrument:
     if found is not None:
         return found
     names = f" (instruments: {', '.join(INSTRUMENTS)})"
-    if str(name).isdecimal():
+    if str(name).isdecimal() and int(str(name)) < 128:
         known = GENERAL_MIDI.get(int(str(name)))
         raise VidgenError(f"instruments have names, not General MIDI numbers: {name} is '{known}'" if known else
                           f"instruments have names, not General MIDI numbers, and {name} has no instrument of its own here{names}")
-    word = str(name).lower().replace(" ", "_").replace("-", "_")
-    single = word.removesuffix("s")
-    meant = NICKNAMES.get(word) or NICKNAMES.get(single) or ((single,) if single in INSTRUMENTS else ())
-    hit = meant[0] if meant and meant[0] not in INSTRUMENTS else word
-    if hit in HIT_NAMES:
-        raise VidgenError(f"unknown instrument '{name}'; '{hit}' is a hit of the drum kit: instrument kit plays it by name{names}")
-    near = list(meant) or [n for n in INSTRUMENTS if len(word) > 2 and (word in n or single in n)] or difflib.get_close_matches(word, list(INSTRUMENTS), n=1, cutoff=0.7)
+    word = "".join(c for c in unicodedata.normalize("NFKD", str(name).lower()) if not unicodedata.combining(c)).replace(" ", "_").replace("-", "_")
+    near = _nearest(word)
+    if near and near[0] not in INSTRUMENTS:
+        raise VidgenError(f"unknown instrument '{name}'; '{near[0]}' is a hit of the drum kit: instrument kit plays it by name{names}")
     quoted = [f"'{n}'" for n in near]
     hint = f"; did you mean {', '.join(quoted[:-1]) + ' or ' if quoted[1:] else ''}{quoted[-1]}?" if quoted else ""
     raise VidgenError(f"unknown instrument '{name}'{hint}{names}")

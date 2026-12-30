@@ -581,7 +581,19 @@ def test_patches_describe_every_instrument_and_effect(capsys: pytest.CaptureFixt
         assert f"  {name} (" in text or f"  {name}: " in text, name
     assert cli.main(["music", "patches", "--json"]) == 0
     doc = json.loads(capsys.readouterr().out)
-    assert doc["action"] == "patches" and [i["name"] for i in doc["instruments"]] == [n for g in ("drums", "noises", "basses", "plucks and keys", "leads", "brass", "woodwinds", "organ", "strings", "percussion", "choir", "pads") for n, i in INSTRUMENTS.items() if i.group == g]
+    names = [i["name"] for i in doc["instruments"]]
+    assert doc["action"] == "patches" and sorted(names) == sorted(INSTRUMENTS)
+    assert list(dict.fromkeys(i["group"] for i in doc["instruments"])) == [
+        "drums", "noises", "basses", "plucks and keys", "leads", "brass", "woodwinds", "organ", "strings", "percussion", "choir", "pads"]
+    assert names.index("electric_piano") == names.index("grand_piano") + 1  # a preset follows its instrument
+    assert len(text) < 20000  # short enough to read whole; the settings are asked for by name
+    assert cli.main(["music", "patches", "electric_piano"]) == 0
+    text = capsys.readouterr().out
+    assert "takes the settings of grand_piano, by default kind electric, ring 0.12" in text and "      brightness " in text and "kalimba" not in text
+    assert cli.main(["music", "patches", "duck"]) == 0
+    assert capsys.readouterr().out.startswith("  duck: ")
+    assert cli.main(["music", "patches", "vibes"]) == 1
+    assert "did you mean 'vibraphone'" in capsys.readouterr().err
     assert set(INSTRUMENTS) >= {"kick", "clap", "hat", "gated_snare", "synth_bass", "analog_bass", "sub", "supersaw", "pad", "saw_pad", "glass", "pluck",
                                 "bell", "piano", "soft_lead", "pulsar", "static", "riser"}
     for i in doc["instruments"]:
@@ -666,10 +678,15 @@ def test_everyday_and_older_names_are_suggestions_that_lead_somewhere() -> None:
     assert not set(NICKNAMES) & set(INSTRUMENTS)
     assert {name for meant in NICKNAMES.values() for name in meant} <= {*INSTRUMENTS, *HIT_NAMES}
     for name, meant in {"vibes": "'vibraphone'", "saxophone": "'alto_sax'", "cello": "'solo_cello' or 'cellos'", "French horn": "'horn'", "harps": "'harp'",
-                        "electric_guitar": "'clean_guitar'", "drums": "'kit'", "guitars": "'nylon_guitar', 'steel_guitar' or 'clean_guitar'"}.items():
+                        "electric_guitar": "'clean_guitar'", "drums": "'kit'", "guitars": "'nylon_guitar', 'steel_guitar' or 'clean_guitar'",
+                        "saxophon": "'alto_sax'", "solo_flute": "'flute'", "violín": "'solo_violin' or 'violins'", "drumset": "'kit'", "piano2": "'piano'", "pda": "'pad'"}.items():
         with pytest.raises(VidgenError, match=re.escape(f"unknown instrument '{name}'; did you mean {meant}?")):
             find_instrument(name)
-    with pytest.raises(VidgenError, match="'shaker' is a hit of the drum kit"):
-        find_instrument("shake")
+    for name in ("shake", "shakers"):
+        with pytest.raises(VidgenError, match="'shaker' is a hit of the drum kit"):
+            find_instrument(name)
+    for name in ("melody", "test", "staccato"):
+        with pytest.raises(VidgenError, match=re.escape(f"unknown instrument '{name}' (instruments: ")):
+            find_instrument(name)
     for name in COMPOSED:  # every instrument of `music: {compose: ...}` is one of the Synthesizer's, by the same or another name
-        assert name in INSTRUMENTS or name in NICKNAMES or name == "guitar", name
+        assert name in INSTRUMENTS or name in NICKNAMES, name

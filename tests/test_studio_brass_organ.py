@@ -144,6 +144,13 @@ def test_a_section_is_stereo_a_solo_mono_and_a_tuba_sounds_an_octave_under() -> 
     assert muted_horn[freqs > 700].sum() / muted_horn.sum() > 4 * horn[freqs > 700].sum() / horn.sum()  # a straight mute: thinner lows, a nasal peak
 
 
+def test_a_hard_tongued_muted_trumpet_starts_with_an_accent_not_a_click() -> None:
+    for freq in (A4 / 2, A4, 1.9 * A4):
+        x = _note("trumpet", freq, mute=1.0, attack=0.01)
+        start, held = (np.abs(x[int(a * RATE) : int(b * RATE)]).max() for a, b in ((0.0, 0.1), (0.4, 0.8)))
+        assert start < 1.8 * held  # recorded ones: 1.2 to 1.4
+
+
 # ----- organ ---------------------------------------------------------------------------------------
 
 

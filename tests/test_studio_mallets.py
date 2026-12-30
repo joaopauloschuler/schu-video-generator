@@ -129,5 +129,5 @@ def test_score_files_scripts_and_names() -> None:
             find_instrument(number)
     with pytest.raises(VidgenError, match="did you mean 'vibraphone'"):
         find_instrument("vibraphon")
-    text = patch_text()
+    text = patch_text("vibraphone")
     assert "a preset: takes the settings of mallets, by default kind vibraphone" in text and "steel_drums: Caribbean pans" in text

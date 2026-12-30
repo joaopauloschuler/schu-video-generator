@@ -759,10 +759,15 @@ def build_server(root: Path) -> Any:
         target = out or (Path("assets") / "music" / f"{bed}.yaml").as_posix()
         return answer(await call(ctx, args_of(["music"], ["template", bed], {"out": str(where(target, "out")), "force": force})))
 
-    @tool("Every score-file instrument (drums, noises, basses, plucks and keys, leads, brass, woodwinds, organ, strings, percussion, choir, pads) with its settings, ranges "
-          "and level, and every track effect (sweeps, ducking, gate, echo, reverb, width, volume curves), in words.", read_only)
-    async def music_patches(ctx: Context) -> Any:
-        return answer(await call(ctx, args_of(["music"], ["patches"])))
+    @tool("Every score-file instrument (drums, noises, basses, plucks and keys, leads, brass, woodwinds, organ, strings, percussion, choir, pads) in words, "
+          "and every track effect (sweeps, ducking, gate, echo, reverb, width, volume curves); name=NAME gives one instrument or effect with its settings and their ranges.", read_only)
+    async def music_patches(
+        ctx: Context, name: Annotated[str | None, Field(description="only this instrument or effect, with its settings, e.g. grand_piano")] = None,
+    ) -> Any:
+        doc = await call(ctx, args_of(["music"], ["patches"] + ([name] if name else [])))
+        if name is None and "instruments" in doc:
+            doc["instruments"] = [{k: v for k, v in i.items() if k != "settings"} for i in doc["instruments"]]
+        return answer(doc)
 
     @tool("Play a score file (YAML) to an MP3 or WAV for a human to listen to; returns its sections (start, bars, key, "
           "chords), tracks, length, loudness and warnings. Problems in the file come back all at once as "

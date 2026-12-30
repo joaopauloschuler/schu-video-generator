@@ -175,7 +175,7 @@ def test_a_script_plays_the_kit_by_name_or_key_as_a_score_does() -> None:
 def test_the_catalogue_lists_the_hits() -> None:
     entry = next(i for i in patch_catalog()["instruments"] if i["name"] == "jazz_kit")
     assert entry["hits"]["snare"] == {"keys": [38, 40], "words": "the snare drum"} and list(entry["hits"]) == list(HIT_NAMES)
-    assert "snare (38/40)" in patch_text()
+    assert "snare (38/40)" in patch_text("kit")
 
 
 def test_the_studio_changes_a_drum_to_a_kit_and_back() -> None:

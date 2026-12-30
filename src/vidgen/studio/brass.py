@@ -21,6 +21,8 @@ from vidgen.studio.winds import Air, Tube, wind_note
 
 #: Played softly, harmonic ``h`` is weaker by ``h ** -(_SOFT_TILT * (1 - brightness))``.
 _SOFT_TILT = 1.2
+#: How much of the change of tone within a note a tube's own mute hides.
+MUTED_BLARE = 0.8
 
 
 @dataclass(frozen=True)
@@ -40,7 +42,10 @@ class Body(Tube):
     seed: ClassVar[str] = "brass"
 
     def spectrum(self, freq: float, brightness: float, s: Mapping[str, float]) -> np.ndarray:
-        return spectrum(self, freq, brightness, s.get("mute", 0.0))
+        mute = s.get("mute", 0.0)
+        if self.mute and mute > 0:  # it lets little of the blare of an attack or a swell through
+            brightness += MUTED_BLARE * mute * (s["brightness"] - brightness)
+        return spectrum(self, freq, brightness, mute)
 
     def size(self, amplitudes: np.ndarray, freq: float, s: Mapping[str, float]) -> float:
         if self.mute and s.get("mute", 0.0) > 0:  # nearly all of it is where the ear is keen, more so in low notes

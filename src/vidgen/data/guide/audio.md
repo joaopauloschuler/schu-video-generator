@@ -373,7 +373,8 @@ again only when the file changes). You cannot hear it, so work from measurements
    A template writes its chords out (`{chord, notes, bass}` in the bed's key): to change the key,
    replace the whole `progression:` with Roman numerals (`"i v VImaj7 iv9"`) in the same step.
 2. **Change one thing at a time** — the key and chords, the sections, one track's steps, an
-   instrument or a setting (`vidgen music patches` describes every instrument and effect) — and
+   instrument or a setting (`vidgen music patches` has a line on every instrument and effect, `vidgen music
+   patches violins` one's settings) — and
    keep each version (copy the file to `my_theme_v1.yaml`, `_v2`... outside `assets/music`, or
    under another name, before each change). Name sections `intro`, `build`, `lift`, `settle`:
    the check judges whether a `build` rises through its second half and whether a `lift` is
@@ -417,7 +418,7 @@ again only when the file changes). You cannot hear it, so work from measurements
    section 9.
    **Drum kit**: `kit` plays a whole acoustic kit and hand percussion on one track, each step a hit by name:
    `"kick . hat? . snare+hat . hat? open_hat"` (`+` together, `!` accented, `?` soft; the names are in `vidgen music
-   patches`). `jazz_kit`, `brush_kit` and `orchestral_kit` are its other kinds. `duck: drums` on a pad follows the kick of
+   patches kit`). `jazz_kit`, `brush_kit` and `orchestral_kit` are its other kinds. `duck: drums` on a pad follows the kick of
    the kit on track `drums`.
    **Pianos**: `grand_piano` plays tune, chords and bass on one track or two (it stops a note when its steps end; `ring: 2` holds the
    pedal down), `electric_piano` is its mellow, bell-like sister. `piano` is a simple soft synth note, not a real piano.

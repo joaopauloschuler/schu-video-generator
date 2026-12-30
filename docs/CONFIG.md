@@ -5451,7 +5451,7 @@ template is `vidgen music template BED`); a name that is both a bed and a projec
 refused (give the path). Notes outside 20 Hz–12 kHz are left out with a warning
 (change the track's `octave` or `transpose`). The same file and `seed` always give the same
 samples. Every mistake is reported at once with where it is and the nearest known name. `vidgen
-music patches [--json]` describes every instrument, setting and effect in words. A score file in
+music patches [NAME] [--json]` describes every instrument and effect in a line, or one with its settings. A score file in
 `assets/music` plays in a video like a bed ([project pieces](#project-pieces-score-files-in-a-video)).
 Craft notes and genre sketches: [COOKBOOK-MUSIC.md](COOKBOOK-MUSIC.md); a worked example:
 [examples/gps-time-of-flight](../examples/gps-time-of-flight/README.md).
@@ -5515,7 +5515,7 @@ chord as `*` plays it; past the top it starts again an octave up; `'` / `,` too)
 A track's steps may also carry marks in square brackets (`[p <]`, `[ff]`, `[pizzicato]`,
 `[pitch=90]`) and slurs in parentheses (`(A4 - C5 -)`): see **Expressive notes** below.
 
-Instruments (settings in brackets; `vidgen music patches` lists defaults, ranges and what each
+Instruments (settings in brackets; `vidgen music patches NAME` lists one's defaults, ranges and what each
 does):
 
 | family | instruments |
@@ -22277,7 +22277,7 @@ back as a tool error with the same text): `guide`, `init`, `plan` (`input_path`,
 the document of a plain `vidgen list-scenes --json`), `list_icons`, `list_themes`, `list_sfx`,
 `list_music`, `music_preview` (`vidgen music preview`: `mood`, `seed`, `bars`, `key`, `tempo`,
 `out`), `music_template` (`bed`, `out` default `assets/music/<bed>.yaml`, `force`; no `bed`: the
-list), `music_patches`, `music_render` (`score`: a path or a project piece's or bed's name, `out`
+list), `music_patches` (`name`: one instrument or effect with its settings; without it the instruments come without theirs), `music_render` (`score`: a path or a project piece's or bed's name, `out`
 default `build/mcp/music/<score>.mp3`, `force` to replace an `out` that is not its own WAV), `music_check` (`source` and `compare` given the same way,
 `narration`, `out` default `build/mcp/music`, `images`: returns the spectrogram as a picture), `music_plan`
 (`vidgen music plan`: `score` given as for `music_render`, `out` the draft's folder (none: the plan only), `force`,
@@ -22595,7 +22595,7 @@ difference between two palette colours).
 | `loudness`, `true_peak` | float | of the WAV: LUFS integrated, dBTP |
 | `bed` | str | only for a built-in bed made by its own code (`vidgen music render calm`): its name; then `bars` and `seed` are `null`, `sections` and `tracks` empty, `tempo` `null` for a bed without a beat |
 
-`vidgen music patches --json` ([Score files](#score-files-vidgen-music-render)):
+`vidgen music patches [NAME] --json` ([Score files](#score-files-vidgen-music-render)):
 
 | key | type | |
 |---|---|---|

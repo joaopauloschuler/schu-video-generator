@@ -6,7 +6,7 @@ from __future__ import annotations
 from typing import Any
 
 from vidgen.studio.effects import EFFECTS, Field
-from vidgen.studio.instruments import GROUPS, INSTRUMENTS, Setting
+from vidgen.studio.instruments import GROUPS, INSTRUMENTS, Instrument, Setting, find_instrument
 from vidgen.studio.kit import hit_catalog
 
 _KIND_WORDS = {
@@ -33,6 +33,12 @@ def _setting(s: Setting) -> dict[str, Any]:
     return out
 
 
+def _in_order(group: str) -> list[Instrument]:
+    """The instruments of a family, each followed by its presets."""
+    members = [i for i in INSTRUMENTS.values() if i.group == group]
+    return sorted(members, key=lambda i: [m.name for m in members].index(i.preset_of if i.preset_of in {m.name for m in members} else i.name))
+
+
 def patch_catalog() -> dict[str, Any]:
     """Every instrument (name, family, kind, description, level, default octave, settings;
     ``range`` when it has a written one; a drum kit's ``hits`` with their General MIDI ``keys``; ``dynamics: true`` when a dynamic mark changes its tone
@@ -57,8 +63,7 @@ def patch_catalog() -> dict[str, Any]:
                 **({"preset_of": i.preset_of} if i.preset_of else {}),
             }
             for group in GROUPS
-            for i in INSTRUMENTS.values()
-            if i.group == group
+            for i in _in_order(group)
         ],
         "effects": [{"name": e.name, "words": e.words, "example": e.example, "fields": {k: _field(f) for k, f in e.fields.items()}} for e in EFFECTS.values()],
     }
@@ -73,40 +78,65 @@ def _range(f: dict[str, Any]) -> str:
     return f"default {default}, {_number(f['low'])} to {_number(f['high'])}"
 
 
-def patch_text() -> str:
-    """The catalogue as text for people and agents."""
+def patch_named(name: str) -> dict[str, Any]:
+    """:func:`patch_catalog` with only the instrument or the effect called ``name``; a :class:`VidgenError` with the
+    nearest name for another."""
+    kind = "effects" if name in EFFECTS else "instruments"
+    wanted = name if kind == "effects" else find_instrument(name).name
+    return {k: [entry for entry in entries if k == kind and entry["name"] == wanted] for k, entries in patch_catalog().items()}
+
+
+def _instrument_lines(i: dict[str, Any], settings: bool) -> list[str]:
+    octave = f"; octave {i['octave']}" if i["octave"] is not None else ""
+    made_for = f"; {i['range'][0]} to {i['range'][1]}" if "range" in i else ""
+    marks = "".join(f"; {w}" for w, key in (("dynamics", "dynamics"), ("slurs", "slurs")) if key in i)
+    lines = [f"  {i['name']} ({i['kind']}{octave}{made_for}{marks}): {i['words']}"]
+    base = i.get("preset_of")
+    changed = []
+    if base:
+        theirs = INSTRUMENTS[base].settings
+        changed = [f"{k} {s['choices'][s['default']] if 'choices' in s else s['default']}" for k, s in i["settings"].items() if s["default"] != theirs[k].default]
+    if not settings:
+        return lines
+    if base:
+        lines.append(f"      a preset: takes the settings of {base}{', by default ' + ', '.join(changed) if changed else ''}")
+    if "hits" in i:
+        lines.append("      hits (General MIDI keys): " + ", ".join(f"{name} ({'/'.join(map(str, hit['keys']))})" for name, hit in i["hits"].items()))
+    for name, s in i["settings"].items():
+        if "choices" in s:
+            lines.append(f"      {name:<8} {s['choices'][s['default']]:>7}  ({', '.join(s['choices'])}; or its number from 0)  {s['words']}")
+        else:
+            lines.append(f"      {name:<8} {s['default']:>7}  ({s['low']} to {s['high']})  {s['words']}")
+    return lines
+
+
+def _effect_lines(e: dict[str, Any]) -> list[str]:
+    lines = [f"  {e['name']}: {e['words']}", f"      e.g. {e['example']}"]
+    for name, f in e["fields"].items():
+        lines.append(f"      {name + ':' if name == 'value' else format(name, '<9')} {f['words']} ({_range(f)})")
+    return lines
+
+
+def patch_text(name: str | None = None) -> str:
+    """The catalogue as text for people and agents: every instrument and effect in a line to choose from, or the one called
+    ``name`` with its settings (:func:`patch_named`)."""
+    if name is not None:
+        found = patch_named(name)
+        return "\n".join([line for i in found["instruments"] for line in _instrument_lines(i, True)] + [line for e in found["effects"] for line in _effect_lines(e)])
     catalog = patch_catalog()
-    lines = ["Instruments of score files (tracks: {name: {instrument: NAME, settings: {...}}}):"]
+    lines = [
+        "Instruments of score files (tracks: {name: {instrument: NAME, settings: {...}}}) and of scripts (SoundTrack.play).",
+        "The settings of one: vidgen music patches NAME (grand_piano, duck). In brackets: what it plays (note, pad, drum), the octave of",
+        "steps without one, the notes it is made for, dynamics (a mark such as [p] or [f] changes its tone too), slurs.",
+    ]
     group = None
     for i in catalog["instruments"]:
         if i["group"] != group:
             group = i["group"]
-            lines += ["", f"{group.upper()}"]
-        octave = f"; octave {i['octave']}" if i["octave"] is not None else ""
-        made_for = f"; made for {i['range'][0]} to {i['range'][1]}" if "range" in i else ""
-        marks = "; ".join(w for w, key in (("dynamics change its tone", "dynamics"), ("slurs", "slurs")) if key in i)
-        lines.append(f"  {i['name']} ({i['kind']}{octave}{made_for}{'; ' + marks if marks else ''}): {i['words']}")
-        if "hits" in i and "preset_of" not in i:
-            lines.append("      hits (General MIDI keys): " + ", ".join(f"{name} ({'/'.join(map(str, hit['keys']))})" for name, hit in i["hits"].items()))
-        settings = i["settings"]
-        if "preset_of" in i:
-            base = INSTRUMENTS[i["preset_of"]].settings
-            changed = [f"{k} {s['choices'][s['default']] if 'choices' in s else s['default']}" for k, s in settings.items() if s["default"] != base[k].default]
-            lines.append(f"      a preset: takes the settings of {i['preset_of']}{', by default ' + ', '.join(changed) if changed else ''}")
-            settings = {}
-        for name, s in settings.items():
-            if "choices" in s:
-                lines.append(f"      {name:<8} {s['choices'][s['default']]:>7}  ({', '.join(s['choices'])}; or its number from 0)  {s['words']}")
-            else:
-                lines.append(f"      {name:<8} {s['default']:>7}  ({s['low']} to {s['high']})  {s['words']}")
-    lines += ["", "Effects and movement (on a track, or in its sections: {name: {...}} changes; none / off switches one off there):"]
-    for e in catalog["effects"]:
-        lines += ["", f"  {e['name']}: {e['words']}", f"      e.g. {e['example']}"]
-        for name, f in e["fields"].items():
-            if name != "value":
-                lines.append(f"      {name:<9} {f['words']} ({_range(f)})")
-            else:
-                lines.append(f"      value: {f['words']} ({_range(f)})")
+            lines += ["", group.upper()]
+        lines += _instrument_lines(i, False)
+    lines += ["", "Effects and movement (on a track, or in its sections: {name: {...}} changes; none / off switches one off there):", ""]
+    lines += [f"  {e['name']}: {e['words']}" for e in catalog["effects"]]
     lines += [
         "",
         "Curves (volume, width, lowpass, highpass): a number; {from: a, to: b} ramps over the section; [[bar, value], ...]",

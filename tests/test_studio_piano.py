@@ -43,6 +43,8 @@ def test_a_damper_stops_a_note_when_its_key_is_let_go_but_not_the_highest_and_no
         before, after = (np.sqrt(np.mean(released[int(a * RATE) : int(b * RATE)] ** 2)) for a, b in ((0.3, 0.38), (0.4 + 0.6 * damper, 0.4 + 0.9 * damper)))
         assert after < 0.25 * before
         assert len(play(name, 48, 0.2, ring=2)) > 2 * RATE
+        tight = play(name, 48, 0.4, ring=0.05)  # not before the key is let go
+        assert np.allclose(tight[: int(0.4 * RATE)], released[: int(0.4 * RATE)])
     short, long = (fall(play("grand_piano", 96, seconds), 40) for seconds in (0.05, 1.0))
     assert short == pytest.approx(long, abs=0.02)
     assert fall(play("electric_piano", 96, 0.05)) < 0.2

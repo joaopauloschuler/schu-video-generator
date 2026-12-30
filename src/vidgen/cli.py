@@ -2589,12 +2589,13 @@ def _write_bed(bed: Any, audio: Any, out: Path, as_json: bool) -> CommandResult:
 
 
 def _music_patches(args: argparse.Namespace) -> CommandResult:
-    """``vidgen music patches``: every score-file instrument, setting and effect in words."""
-    from vidgen.studio import patch_catalog, patch_text
+    """``vidgen music patches [NAME]``: every score-file instrument and effect in a line each, or one with its settings."""
+    from vidgen.studio import patch_catalog, patch_named, patch_text
 
+    name = None if args.project == "." else args.project
     if args.json:
-        return jsonout.music_patches_document(patch_catalog())
-    print(patch_text())
+        return jsonout.music_patches_document(patch_named(name) if name else patch_catalog())
+    print(patch_text(name))
     return 0
 
 
@@ -3570,14 +3571,14 @@ def build_parser() -> argparse.ArgumentParser:
         "a spectrogram PNG and a demo MP3 under narration; "
         "plan: a music video's scenes from a score file (cuts on bar lines, a colour per section, the tracks each scene follows), "
         "with --out a draft project of web scenes with a starter page each; "
-        "patches: every score-file instrument, setting and effect in words; "
+        "patches: every score-file instrument and effect in a line each, or one with its settings (vidgen music patches grand_piano); "
         "template: list the built-in beds' score-file templates, or write one (vidgen music template momentum --out my_theme.yaml); "
         "page: write the Listen page (a clip and spectrogram of every bed, the sound effects, ambience and composed moods; default --out docs/music)",
     )
     p.add_argument(
         "project", nargs="?", default=".",
         help="preview: project dir or config file (default: .); render and plan: the score file; check: a score file or an audio file "
-        "(render, plan and check: or a project piece's name, assets/music/NAME.yaml here, or a built-in bed's); template: the bed (none: list them)",
+        "(render, plan and check: or a project piece's name, assets/music/NAME.yaml here, or a built-in bed's); patches: an instrument or effect (none: all); template: the bed (none: list them)",
     )
     p.add_argument("--mood", metavar="NAME", help="the mood (calm, focused, curious, upbeat, playful, sleepy, tense, triumphant; vidgen list-music)")
     p.add_argument("--seed", type=int, metavar="N", help="preview: another seed gives another piece in the mood; plan --style space: other worlds and moves (default 1)")

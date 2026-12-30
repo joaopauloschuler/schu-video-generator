@@ -844,8 +844,8 @@ my_video` watches it for black frames, flicker and one-frame flashes ([section
 
 ## 13. Every instrument at a glance
 
-All score-file instruments in one table (`vidgen music patches` prints the same with every
-setting and its range; `--json` as data). *Written range*: the notes the instrument is made for;
+All score-file instruments in one table (`vidgen music patches` prints a line on each, `vidgen music patches
+NAME` one with every setting and its range; `--json` as data). *Written range*: the notes the instrument is made for;
 `vidgen music render`, `vidgen music check` and the studio report notes outside it, and still play
 them. The older instruments have no written range (nothing is reported): the column gives the
 octave their notes sit in by default. Drum instruments (`drum`) play hits, not notes: their pitch is

@@ -148,8 +148,7 @@ def test_score_files_scripts_and_names() -> None:
             find_instrument(number)
     with pytest.raises(VidgenError, match="did you mean 'clarinet'"):
         find_instrument("clarinett")
-    text = patch_text()
-    assert "WOODWINDS" in text and "a preset: takes the settings of woodwind, by default kind flute" in text
+    assert "WOODWINDS" in patch_text() and "a preset: takes the settings of woodwind, by default kind flute" in patch_text("flute")
 
 
 def test_a_table_needs_a_row_for_every_key() -> None:
