@@ -6,11 +6,10 @@ import hashlib
 import json
 import math
 import re
-import shutil
-import subprocess
 from pathlib import Path
 
 import pytest
+from conftest import run_in_node
 
 from vidgen.cartoon.limbs import solve_two_bone
 from vidgen.web.inputs import IMPORT_MAP
@@ -19,22 +18,11 @@ from vidgen.web.loaded import VIDGEN_MODULES, vidgen_file
 MODULES = Path(__file__).resolve().parent.parent / "src" / "vidgen" / "data" / "web" / "modules"
 
 
-def _run_in_node(tmp_path: Path, body: str) -> list:
-    """``body``'s ``out`` list, with the module imported as ``M`` and music-time as ``T``."""
-    node = shutil.which("node")
-    if node is None:
-        pytest.skip("Node.js is not installed")
-    package = tmp_path / "node_modules" / "vidgen"
-    package.mkdir(parents=True)
-    for name in ("motion.js", "music-time.js"):
-        shutil.copy(MODULES / name, package / name)
-    (package / "package.json").write_text(json.dumps({"name": "vidgen", "type": "module", "exports": {
-        "./motion": "./motion.js", "./music-time": "./music-time.js"}}), encoding="utf-8")
-    (tmp_path / "t.mjs").write_text("import * as M from 'vidgen/motion';\nimport * as T from 'vidgen/music-time';\nconst out = [];\n"
-                                    "const err = (f) => { try { f(); return null; } catch (e) { return e.message; } };\n"
-                                    f"{body}\nconsole.log(JSON.stringify(out));\n", encoding="utf-8")
-    done = subprocess.run([node, "t.mjs"], cwd=tmp_path, capture_output=True, encoding="utf-8", timeout=30, check=True)
-    return json.loads(done.stdout)
+#: The start of every script here.
+SETUP = """\
+import * as M from 'vidgen/motion';
+import * as T from 'vidgen/music-time';
+"""
 
 
 def test_the_module_is_served_by_name_and_builds_on_music_time() -> None:
@@ -46,7 +34,7 @@ def test_the_module_is_served_by_name_and_builds_on_music_time() -> None:
 
 
 def test_shapes(tmp_path: Path) -> None:
-    names, same, ramps, smooths, smoothers, steps, humps = _run_in_node(tmp_path, """
+    names, same, ramps, smooths, smoothers, steps, humps = run_in_node(tmp_path, SETUP + """
 out.push(Object.keys(M).sort());
 out.push(["clamp", "mix", "rng", "hash"].every((k) => M[k] === T[k]));
 const five = [1, 2, 2.5, 4, 9];
@@ -63,7 +51,7 @@ out.push([...five, 3].map((x) => M.hump(2, 4, x)));
 
 
 def test_pop_overshoots_once_and_lands_on_one(tmp_path: Path) -> None:
-    values, ends = _run_in_node(tmp_path, """
+    values, ends = run_in_node(tmp_path, SETUP + """
 out.push(Array.from({length: 101}, (_, i) => M.pop(i / 100)));
 out.push([M.pop(-1), M.pop(0), M.pop(1), M.pop(7)]);
 """)
@@ -74,7 +62,7 @@ out.push([M.pop(-1), M.pop(0), M.pop(1), M.pop(7)]);
 
 
 def test_curve_passes_through_its_points_without_overshoot(tmp_path: Path) -> None:
-    at_points, dense, held, line, single = _run_in_node(tmp_path, """
+    at_points, dense, held, line, single = run_in_node(tmp_path, SETUP + """
 const P = [[0, 0], [1, 0.1], [1.2, 5], [3, 5], [4, 2]], f = M.curve(P);
 out.push(P.map(([x]) => f(x)), Array.from({length: 401}, (_, i) => f(i / 100)), [f(-9), f(99)]);
 out.push([0, 0.25, 1].map((u) => M.curve([[2, 10], [4, 20]])(2 + 2 * u)), M.curve([[1, 7]])(3));
@@ -86,7 +74,7 @@ out.push([0, 0.25, 1].map((u) => M.curve([[2, 10], [4, 20]])(2 + 2 * u)), M.curv
 
 
 def test_a_held_value_is_never_a_rounding_error_too_high(tmp_path: Path) -> None:
-    [highest, smoothest] = _run_in_node(tmp_path, """
+    [highest, smoothest] = run_in_node(tmp_path, SETUP + """
 const f = M.curve([[0, 0], [1, 1], [2, 1], [3, 0]]);
 out.push(Math.max(...Array.from({length: 181}, (_, i) => f(i / 60))));
 let top = 0;
@@ -97,7 +85,7 @@ out.push(top);
 
 
 def test_curve_refuses_points_it_cannot_join(tmp_path: Path) -> None:
-    unsorted, twice, *malformed = _run_in_node(tmp_path, """
+    unsorted, twice, *malformed = run_in_node(tmp_path, SETUP + """
 for (const p of [[[0, 0], [2, 1], [1, 2]], [[0, 0], [0, 1]], [], [[0, NaN]], [[0]], 3]) out.push(err(() => M.curve(p)));
 """)
     assert "x must increase, but 1 comes after 2" in unsorted and "x must increase, but 0 comes after 0" in twice
@@ -105,7 +93,7 @@ for (const p of [[[0, 0], [2, 1], [1, 2]], [[0, 0], [0, 1]], [], [[0, NaN]], [[0
 
 
 def test_track_reaches_each_value_with_its_own_ease(tmp_path: Path) -> None:
-    keys, halves, held, jump, single, beyond = _run_in_node(tmp_path, """
+    keys, halves, held, jump, single, beyond = run_in_node(tmp_path, SETUP + """
 const f = M.track([[0, 0], [1.2, 5, "out"], [2, 9, "cut"]]);
 out.push([-1, 0, 0.6, 1.2, 1.999, 2, 50].map(f));
 out.push(["line", undefined, "smooth", "smoother", "in", "out", "cut"].map((e) => M.track([[0, 10], [4, 20, e]])(1)));
@@ -120,7 +108,7 @@ out.push(M.track([[0, 0], [1, 10, "pop"]])(0.6) - 10 * M.pop(0.6));
 
 
 def test_track_values_may_be_lists_objects_or_switch(tmp_path: Path) -> None:
-    nested, switched, table = _run_in_node(tmp_path, """
+    nested, switched, table = run_in_node(tmp_path, SETUP + """
 const f = M.track([[0, {at: [0, 10], lid: 1, say: "ah"}], [1, {lid: 0, at: [4, 20], say: "oh"}, "line"]]);
 out.push([0.5, 1].map(f));
 const g = M.track([[0, null], [1, "left"], [2, 3]]);
@@ -135,7 +123,7 @@ out.push([f(9).at, f(0).at, h(0.5).at]);
 
 
 def test_track_refuses_keys_it_cannot_join(tmp_path: Path) -> None:
-    messages = _run_in_node(tmp_path, """
+    messages = run_in_node(tmp_path, SETUP + """
 for (const keys of [[[0, 0], [2, 1], [1, 2]], [[0, 0], [1, 1, "back"]], [[0, [1, 2]], [1, [1]]], [[0, {a: 1}], [1, {b: 1}]], [[0, 1], [1, [1]]],
                     [[0, [NaN]]], [[0, null], [1, [NaN]]], [[0, 0], [1]], [["1", 0]], [], 3]) out.push(err(() => M.track(keys)));
 """)
@@ -148,7 +136,7 @@ for (const keys of [[[0, 0], [2, 1], [1, 2]], [[0, 0], [1, 1, "back"]], [[0, [1,
 
 
 def test_ring_starts_at_zero_and_kick_at_one(tmp_path: Path) -> None:
-    ring, kick, empty = _run_in_node(tmp_path, """
+    ring, kick, empty = run_in_node(tmp_path, SETUP + """
 for (const f of [M.ring, M.kick]) out.push([1, 2, 2.05, 2.1, 4, 5].map((t) => f(2, 4, t)).concat(f(2, 4, 3, 0.25)));
 out.push([M.ring(2, 2, 2), M.kick(2, 2, 2), M.kick(3, 2, 2.5), M.ring(Infinity, Infinity, 2), M.kick(Infinity, Infinity, 2)]);
 """)
@@ -158,7 +146,7 @@ out.push([M.ring(2, 2, 2), M.kick(2, 2, 2), M.kick(3, 2, 2.5), M.ring(Infinity, 
 
 
 def test_joint_keeps_both_lengths_and_reaches_the_target(tmp_path: Path) -> None:
-    worst, reached, right, left = _run_in_node(tmp_path, """
+    worst, reached, right, left = run_in_node(tmp_path, SETUP + """
 const far = (a, b) => Math.hypot(...a.map((v, i) => v - b[i])), steps = [-9, -4.3, -1, 0, 0.001, 2, 6];
 let worst = 0, reached = true;
 const check = (root, target, upper, lower, side) => {
@@ -178,7 +166,7 @@ out.push(worst, reached, M.joint([0, 0], [6, 0], 5, 5), M.joint([0, 0], [6, 0], 
 
 
 def test_joint_in_space_points_towards_its_pole(tmp_path: Path) -> None:
-    down, slanted, *fallbacks = _run_in_node(tmp_path, """
+    down, slanted, *fallbacks = run_in_node(tmp_path, SETUP + """
 out.push(M.joint([0, 0, 0], [6, 0, 0], 5, 5, [0, -2, 0]), M.joint([0, 0, 0], [6, 0, 0], 5, 5, [7, 0, 1]));
 for (const [target, pole] of [[[6, 0, 0], [3, 0, 0]], [[0, 0, 6], [0, 0, -1]], [[6, 0, 0], [0, 0, 0]]]) out.push(M.joint([0, 0, 0], target, 5, 5, pole));
 """)
@@ -187,7 +175,7 @@ for (const [target, pole] of [[[6, 0, 0], [3, 0, 0]], [[0, 0, 6], [0, 0, -1]], [
 
 
 def test_joint_out_of_reach_is_straight_or_folded(tmp_path: Path) -> None:
-    far, near, behind, *on_root, space, step = _run_in_node(tmp_path, """
+    far, near, behind, *on_root, space, step = run_in_node(tmp_path, SETUP + """
 out.push(M.joint([1, 1], [1, 99], 5, 3), M.joint([1, 1], [1, 1.5], 5, 3), M.joint([1, 1], [1, 1.5], 3, 5));
 out.push(M.joint([1, 1], [1, 1], 5, 3), M.joint([1, 1], [1, 1], 4, 4), M.joint([1, 1, 1], [1, 1, 1], 4, 4, [0, 1, 0]));
 let step = 0, last = null;                              // the target moves evenly through full reach, at 8
@@ -205,7 +193,7 @@ def test_joint_agrees_with_the_cartoon_solver(tmp_path: Path) -> None:
     """The same numbers with y up (the cartoon solver) and y down (a page) bend to opposite sides."""
     root, lengths = (0.5, -1.0), (2.0, 1.5)
     targets = [(root[0] + r * math.cos(a), root[1] + r * math.sin(a)) for r in (0.2, 1.1, 2.7, 9.0) for a in (0.0, 0.9, 2.2, -2.9, -1.0)]
-    [drawn] = _run_in_node(tmp_path, f"out.push({json.dumps(targets)}.flatMap((p) => [1, -1].map((side) => M.joint({json.dumps(root)}, p, 2, 1.5, side))));")
+    [drawn] = run_in_node(tmp_path, SETUP + f"out.push({json.dumps(targets)}.flatMap((p) => [1, -1].map((side) => M.joint({json.dumps(root)}, p, 2, 1.5, side))));")
     for limb, (target, side) in zip(drawn, [(p, s) for p in targets for s in (1, -1)], strict=True):
         solved = solve_two_bone(root, target, *lengths, bend=-side)
         upper, lower = math.radians(solved.direction), math.radians(solved.direction + solved.bend)
@@ -215,7 +203,7 @@ def test_joint_agrees_with_the_cartoon_solver(tmp_path: Path) -> None:
 
 
 def test_joint_refuses_what_it_cannot_bend(tmp_path: Path) -> None:
-    messages = _run_in_node(tmp_path, """
+    messages = run_in_node(tmp_path, SETUP + """
 for (const a of [[[0, 0], [1, 1, 1], 1, 1], [[0, NaN], [1, 1], 1, 1], [{x: 0, y: 0}, [1, 1], 1, 1], [[0], [1], 1, 1], [[0, 0], [1, 1], 0, 1], [[0, 0], [1, 1], 1, -2],
                  [[0, 0], [1, 1], 1, Infinity], [[0, 0], [1, 1], 1, 1, 0.5], [[0, 0, 0], [1, 1, 1], 1, 1], [[0, 0, 0], [1, 1, 1], 1, 1, [0, NaN, 0]]]) out.push(err(() => M.joint(...a)));
 """)
@@ -227,14 +215,10 @@ for (const a of [[[0, 0], [1, 1, 1], 1, 1], [[0, NaN], [1, 1], 1, 1], [{x: 0, y:
 @pytest.mark.slow
 @pytest.mark.render
 @pytest.mark.parametrize("entry", ["script", "page"])
-def test_a_json_file_is_imported_and_the_clip_follows_it(tmp_path: Path, entry: str) -> None:
+def test_a_json_file_is_imported_and_the_clip_follows_it(needs_chromium: None, tmp_path: Path, entry: str) -> None:
     """``import cues from "./cues.json" with {type: "json"}``, in a script and in a page's own module."""
-    pytest.importorskip("playwright.sync_api")
-    from vidgen.browser.chromium import missing_dependency
     from vidgen.web.clip import make_web_clip
 
-    if missing_dependency() is not None:
-        pytest.skip("no Chromium")
     code = 'import cues from "./cues.json" with {type: "json"};\nif (cues.bell !== 0.5) throw new Error("cues");\n'
     folder = tmp_path / "extensions"
     folder.mkdir()

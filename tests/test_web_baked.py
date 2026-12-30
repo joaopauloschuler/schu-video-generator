@@ -12,8 +12,6 @@ from __future__ import annotations
 import json
 import os
 import re
-import shutil
-import subprocess
 import time
 import zlib
 from pathlib import Path
@@ -21,6 +19,7 @@ from types import SimpleNamespace
 
 import numpy as np
 import pytest
+from conftest import run_in_node
 
 from vidgen.errors import VidgenError
 from vidgen.web import baked as B
@@ -229,26 +228,12 @@ def test_the_page_asks_and_hands_over_through_webpage(tmp_path: Path) -> None:
     assert serve(full, "lookup", "POST", ASKED).json()["key"] is None and full.baked_log == [("baked", "space-bodies/surface", 6 * 16384)]
 
 
-def _run_in_node(tmp_path: Path, body: str) -> list:
-    node = shutil.which("node")
-    if node is None:
-        pytest.skip("Node.js is not installed")
-    three = tmp_path / "node_modules" / "three"
-    three.mkdir(parents=True)
-    for name in ("three.module.js", "three.core.js"):
-        (three / name).symlink_to(DATA / "three" / name)
-    (three / "package.json").write_text(json.dumps({"name": "three", "type": "module", "exports": {".": "./three.module.js"}}), encoding="utf-8")
-    ours = tmp_path / "node_modules" / "vidgen"
-    ours.mkdir()
-    (ours / "baked.js").symlink_to(MODULE)
-    (ours / "package.json").write_text(json.dumps({"name": "vidgen", "type": "module", "exports": {"./baked": "./baked.js"}}), encoding="utf-8")
-    (tmp_path / "t.mjs").write_text(
-        "import fs from 'fs';\nimport * as THREE from 'three';\nimport * as K from 'vidgen/baked';\nconst out = [];\n"
-        "const err = (f) => { try { f(); return null; } catch (e) { return e.message; } };\n"
-        f"{body}\nconsole.log(JSON.stringify(out));\n", encoding="utf-8")
-    done = subprocess.run([node, "--preserve-symlinks", "t.mjs"], cwd=tmp_path, capture_output=True, text=True, timeout=120, check=False)
-    assert done.returncode == 0, done.stderr[-2000:]
-    return json.loads(done.stdout)
+#: The start of every script here.
+SETUP = """\
+import fs from 'fs';
+import * as THREE from 'three';
+import * as K from 'vidgen/baked';
+"""
 
 
 def test_inflate_halves_and_planes_in_node(tmp_path: Path) -> None:
@@ -265,7 +250,7 @@ def test_inflate_halves_and_planes_in_node(tmp_path: Path) -> None:
             cases.append([f"{name}-{level}.z", f"{name}.raw"])
     (tmp_path / "halves.raw").write_bytes(halves)
     (tmp_path / "cases.json").write_text(json.dumps(cases), encoding="utf-8")
-    out = _run_in_node(tmp_path, """
+    out = run_in_node(tmp_path, SETUP + """
 const read = (f) => new Uint8Array(fs.readFileSync(f));
 const same = (a, b) => a.length === b.length && a.every((x, i) => x === b[i]);
 out.push(JSON.parse(fs.readFileSync('cases.json', 'utf8')).filter(([z, raw]) => !same(K.inflate(read(z), new Uint8Array(read(raw).length)), read(raw))));
@@ -318,12 +303,7 @@ export function frame() {
 
 
 @pytest.mark.slow
-def test_pixels_are_the_same_cold_warm_and_without_the_cache(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    pytest.importorskip("playwright.sync_api")
-    from vidgen.browser import chromium
-
-    if chromium.missing_dependency() is not None:
-        pytest.skip("Chromium for Playwright is not available")
+def test_pixels_are_the_same_cold_warm_and_without_the_cache(needs_chromium: None, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     (tmp_path / "page.js").write_text(PAGE, encoding="utf-8")
     store = B.BakedStore(tmp_path / "baked", 10**9)
 

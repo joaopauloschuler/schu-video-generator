@@ -8,32 +8,18 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-import numpy as np
 import pytest
-from conftest import minimal_config
+from conftest import minimal_config, record_line
 
 from vidgen.api import film_timings
 from vidgen.cli import main
 from vidgen.errors import VidgenError
 from vidgen.film_timings import planned_timings
 from vidgen.project import Project
-from vidgen.sfx import RATE, write_wav
-from vidgen.speech import write_alignment
 
 MakeProject = Callable[..., Path]
 FPS = 10
 STEP = 0.0101   # speech_bounds measures in steps of 10 ms
-
-
-def record(root: Path, beat_id: str, before: float, speech: float, after: float) -> None:
-    """A recording of "one two", with its word times: each word takes half of the speech."""
-    tone = 0.3 * np.sin(2 * np.pi * 440 * np.arange(round(speech * RATE)) / RATE)
-    mp3 = root / "audio" / f"{beat_id}.mp3"
-    write_wav(mp3, np.concatenate([np.zeros(round(before * RATE)), tone, np.zeros(round(after * RATE))]).astype(np.float32))
-    middle, end = before + speech / 2, before + speech
-    write_alignment(mp3.parent, beat_id, "one two", mp3.read_bytes(), {
-        "characters": list("one two"), "character_start_times_seconds": [before] * 4 + [middle] * 3,
-        "character_end_times_seconds": [middle] * 4 + [end] * 3})
 
 
 def film(make_project: MakeProject, narration: dict[str, Any] | None = None, second: dict[str, Any] | None = None, **extra: Any) -> Project:
@@ -47,8 +33,8 @@ def film(make_project: MakeProject, narration: dict[str, Any] | None = None, sec
     root = make_project(minimal_config(**{
         "scenes": scenes, "voices": {"other": {"voice_id": "o"}}, "format": {"width": 160, "height": 90, "fps": FPS},
         "preview": {"width": 160, "height": 90, "fps": 5}, "narration": {"pad": 0.4, "words_per_second": 2.0, **(narration or {})}, **extra}))
-    record(root, "a", 0.4, 1.0, 0.6)
-    record(root, "b", 0.2, 0.6, 0.5)
+    record_line(root / "audio", "a", 0.4, 1.0, 0.6)
+    record_line(root / "audio", "b", 0.2, 0.6, 0.5)
     return Project.load(root)
 
 

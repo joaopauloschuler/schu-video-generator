@@ -13,15 +13,13 @@ step). In Chromium (``slow``): the framings draw."""
 
 from __future__ import annotations
 
-import json
 import math
 import re
-import shutil
-import subprocess
 from pathlib import Path
 
 import numpy as np
 import pytest
+from conftest import run_in_node
 
 from vidgen.web import parts as P
 from vidgen.web.inputs import IMPORT_MAP
@@ -55,37 +53,18 @@ def test_the_framings_are_registered() -> None:
     assert [p.kind for p in P.select_parts(P.read_parts(), kind="camera") if p.file == "space-camera.js"] == ["camera"] * len(CAMERA_PARTS)
 
 
-def _run_in_node(tmp_path: Path, body: str, names: tuple[str, ...] = ("music-time", "space-camera"), three: bool = False) -> list:
-    """Import the module in Node as ``C`` and print ``out`` as JSON."""
-    node = shutil.which("node")
-    if node is None:
-        pytest.skip("Node.js is not installed")
-    if three:
-        folder = tmp_path / "node_modules" / "three"
-        folder.mkdir(parents=True)
-        for name in ("three.module.js", "three.core.js"):
-            (folder / name).symlink_to(DATA / "three" / name)
-        (folder / "package.json").write_text(json.dumps({"name": "three", "type": "module", "exports": {".": "./three.module.js"}}), encoding="utf-8")
-    ours = tmp_path / "node_modules" / "vidgen"
-    ours.mkdir(parents=True)
-    for name in names:
-        (ours / f"{name}.js").symlink_to(MODULES / f"{name}.js")
-    (ours / "package.json").write_text(json.dumps({"name": "vidgen", "type": "module", "exports": {f"./{n}": f"./{n}.js" for n in names}}), encoding="utf-8")
-    (tmp_path / "t.mjs").write_text(
-        f"import * as C from 'vidgen/{names[-1]}';\nconst out = [];\n"
-        "const err = (f) => { try { f(); return null; } catch (e) { return e.message; } };\n"
-        "const R = 6.371e6, W = {at: [0, 0, 0], radius: R, name: 'World'}, SUN = [1, 0.2, 0.1];\n"
-        "const ship = {at: (t) => { const a = t * 0.0011; return [7.2e6 * Math.cos(a), 7.2e6 * Math.sin(a), 0]; }, radius: 15, name: 'Ship'};\n"
-        "const moon = {at: (t) => [3.8e8 * Math.cos(0.3 + t * 1e-3), 3.8e8 * Math.sin(0.3 + t * 1e-3), 2e7], radius: 1.737e6, name: 'Moon'};\n"
-        "const deg = (a, b) => Math.atan2(C.len(C.cross(a, b)), C.dot(a, b)) * 180 / Math.PI;\n"
-        f"{body}\nconsole.log(JSON.stringify(out));\n", encoding="utf-8")
-    done = subprocess.run([node, "--preserve-symlinks", "t.mjs"], cwd=tmp_path, capture_output=True, text=True, timeout=120, check=False)
-    assert done.returncode == 0, done.stderr[-2000:]
-    return json.loads(done.stdout)
+#: The start of every script here.
+SETUP = """\
+import * as C from 'vidgen/space-camera';
+const R = 6.371e6, W = {at: [0, 0, 0], radius: R, name: 'World'}, SUN = [1, 0.2, 0.1];
+const ship = {at: (t) => { const a = t * 0.0011; return [7.2e6 * Math.cos(a), 7.2e6 * Math.sin(a), 0]; }, radius: 15, name: 'Ship'};
+const moon = {at: (t) => [3.8e8 * Math.cos(0.3 + t * 1e-3), 3.8e8 * Math.sin(0.3 + t * 1e-3), 2e7], radius: 1.737e6, name: 'Moon'};
+const deg = (a, b) => Math.atan2(C.len(C.cross(a, b)), C.dot(a, b)) * 180 / Math.PI;
+"""
 
 
 def test_shots_lenses_and_cuts_in_node(tmp_path: Path) -> None:
-    got = _run_in_node(tmp_path, """
+    got = run_in_node(tmp_path, SETUP + """
         const s = C.shotAt([10, -40, 6], [1, 2, 3], {up: [0, 0, 1], fov: 30, aspect: 16 / 9, place: [-1 / 3, 0.25]}), p = C.screenOf(s, [1, 2, 3]);
         out.push({x: p.x, y: p.y, level: s.right[2], unit: [C.len(s.right), C.len(s.up), C.len(s.forward)], square: [C.dot(s.right, s.up), C.dot(s.right, s.forward), C.dot(s.up, s.forward)],
           hand: C.dot(C.cross(s.forward, s.up), s.right), focus: s.focus, rolled: C.shotAt([10, -40, 6], [1, 2, 3], {roll: 20}).right[2]});
@@ -128,7 +107,7 @@ def test_shots_lenses_and_cuts_in_node(tmp_path: Path) -> None:
 
 
 def test_every_move_is_a_smooth_function_of_time_in_node(tmp_path: Path) -> None:
-    got = _run_in_node(tmp_path, """
+    got = run_in_node(tmp_path, SETUP + """
         const cam = C.spaceCamera({up: [0, 0, 1], sun: SUN, aspect: 16 / 9, bodies: [W]});
         const moves = {
           flyBy: (u) => cam.flyBy(0, {subject: W, progress: u, closest: {radii: 2.2}, side: "left", roll: 10}),
@@ -167,7 +146,7 @@ def test_every_move_is_a_smooth_function_of_time_in_node(tmp_path: Path) -> None
 
 
 def test_the_moves_numbers_in_node(tmp_path: Path) -> None:
-    got = _run_in_node(tmp_path, """
+    got = run_in_node(tmp_path, SETUP + """
         const cam = C.spaceCamera({up: [0, 0, 1], sun: SUN, aspect: 16 / 9, bodies: [W]}), s = C.unit(SUN);
         // arc: the phase asked for; the sun just off the limb
         const phase = (o) => { const a = cam.arc(0, {subject: W, ...o}); return deg(C.sub(a.from, W.at), s); };
@@ -216,7 +195,7 @@ def test_the_moves_numbers_in_node(tmp_path: Path) -> None:
 
 
 def test_the_powers_of_ten_zoom_and_the_checks_in_node(tmp_path: Path) -> None:
-    got = _run_in_node(tmp_path, """
+    got = run_in_node(tmp_path, SETUP + """
         const cam = C.spaceCamera({up: [0, 0, 1], sun: SUN, aspect: 16 / 9, bodies: [W]});
         const plan = C.zoomPlan([100, 1e5, 1e9], {hold: 1, ease: 0.6});
         const at = (t) => C.zoomAt(plan, t), ratio = (t) => at(t + 1).distance / at(t).distance;
@@ -252,7 +231,7 @@ def test_the_powers_of_ten_zoom_and_the_checks_in_node(tmp_path: Path) -> None:
 
 
 def test_the_rig_places_a_space_view_and_a_plain_camera_in_node(tmp_path: Path) -> None:
-    got = _run_in_node(tmp_path, """
+    got = run_in_node(tmp_path, SETUP + """
         // a stand-in SpaceView: two bodies of "orbit data", the Sun among them
         const places = {Sun: () => [-1.5e11, 0, 0], Earth: () => [0, 0, 0], Ship: (t) => [7e6 * Math.cos(t * 1e-3), 7e6 * Math.sin(t * 1e-3), 0]}, radii = {Sun: 6.96e8, Earth: R, Ship: 0};
         const frozen = {Ship: (t) => places.Ship(Math.min(t, 2))};
@@ -291,12 +270,13 @@ def test_the_rig_places_a_space_view_and_a_plain_camera_in_node(tmp_path: Path) 
 def test_a_path_line_is_cut_short_near_the_camera_in_node(tmp_path: Path) -> None:
     """``vidgen/space-scale`` (this step's fix): a path's piece far longer than its distance from the camera
     is drawn as shorter pieces, the same straight line."""
-    got = _run_in_node(tmp_path, """
+    got = run_in_node(tmp_path, """
+        import * as C from 'vidgen/space-scale';
         const a = [-26000, 300, 0], b = [26000, 300, 0], cuts = C.nearCuts(a, b, 300), pts = [0, ...cuts, 1].map((u) => C.add(a, C.scale(C.sub(b, a), u)));
         const worst = Math.max(...pts.slice(1).map((p, i) => C.norm(C.sub(p, pts[i])) / Math.max(300, C.segmentDistance(pts[i], p))));
         out.push({n: cuts.length, rising: cuts.every((u, i) => i === 0 || u > cuts[i - 1]), nearest: cuts.includes(0.5), worst, short: C.nearCuts([0, 300, 0], [900, 300, 0], 300), none: C.nearCuts(a, b, 300, 0), spare: C.PATH_SPARE,
           on: C.nearCuts([-1e4, 0, 0], [1e4, 0, 0], 0).length, capped: C.nearCuts(a, b, 300, 5).length});
-    """, names=("space-scale",), three=True)
+    """)
     cut = got[0]
     assert 10 <= cut["n"] <= 48 and cut["rising"] and cut["nearest"] and cut["worst"] <= 4.01 and cut["short"] == [] and cut["none"] == [] and cut["spare"] == 96
     assert 0 < cut["on"] <= 48 and cut["capped"] <= 5
@@ -307,7 +287,7 @@ def test_a_path_line_is_cut_short_near_the_camera_in_node(tmp_path: Path) -> Non
 def test_follow_rides_on_the_sunlit_side_and_says_when_the_craft_is_unlit_in_node(tmp_path: Path) -> None:
     """Step 378: ``follow`` takes ``side`` ("left", "right", "sun"); ``problems`` says when the camera sees a craft's
     unlit side or the craft is in a world's shadow (demo (b) of Step 376 was a black ship on stars)."""
-    got = _run_in_node(tmp_path, """
+    got = run_in_node(tmp_path, SETUP + """
         const sideOf = (sun, side) => { const cam = C.spaceCamera({up: [0, 0, 1], sun, aspect: 16 / 9, bodies: [W]}), s = cam.follow(0.5, {subject: ship, view: "chase", around: W, drift: 0, side});
           const f = s.frame, rel = C.sub(s.from, ship.at(0.5)); return {right: C.dot(rel, C.cross(f.forward, f.up)), problems: cam.problems(0.5, s)}; };
         const toRight = (() => { const cam = C.spaceCamera({up: [0, 0, 1], sun: SUN, bodies: [W]}), s = cam.follow(0.5, {subject: ship, view: "chase", around: W, drift: 0}); return C.cross(s.frame.forward, s.frame.up); })();

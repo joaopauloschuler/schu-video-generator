@@ -20,11 +20,9 @@ from vidgen import extensions, registry
 from vidgen.cli import main, validate_all
 from vidgen.project import Project
 from vidgen.web.space_names import array_strings, constant_text, object_entries, space_names
-from conftest import minimal_config
+from conftest import minimal_config, run_in_node
 
 ROOT = Path(__file__).resolve().parents[1]
-MODULES = ROOT / "src" / "vidgen" / "data" / "web" / "modules"
-DATA = ROOT / "src" / "vidgen" / "data" / "web" / "libs"
 
 RINGS = {"sky": {"seed": 4, "look": "rich"}, "sun": {"direction": [1, -0.3, 0.25]},
          "bodies": [{"name": "Saturn"}, {"name": "Titan", "world": "titan", "at": ["1200000 km", "300000 km", "40000 km"]}],
@@ -87,21 +85,10 @@ def test_names_come_from_the_shipped_modules() -> None:
 
 
 def test_node_reads_the_same_names(tmp_path: Path) -> None:
-    node = shutil.which("node")
-    if node is None:
-        pytest.skip("Node.js is not installed")
-    ours = tmp_path / "node_modules" / "vidgen"
-    ours.mkdir(parents=True)
-    for name in ("music-time", "space-camera", "title-cards", "space-scene"):
-        (ours / f"{name}.js").symlink_to(MODULES / f"{name}.js")
-    (ours / "package.json").write_text(json.dumps({"name": "vidgen", "type": "module", "exports": {f"./{n}": f"./{n}.js" for n in ("music-time", "space-camera", "title-cards", "space-scene")}}), encoding="utf-8")
-    (tmp_path / "t.mjs").write_text(
-        "import * as C from 'vidgen/space-camera'; import * as T from 'vidgen/title-cards';\n"
-        "console.log(JSON.stringify({lenses: C.LENSES, phases: Object.keys(C.PHASES), views: Object.keys(C.VIEWS), title: Object.keys(T.TITLE_DEFAULTS), end: Object.keys(T.END_DEFAULTS)}));\n",
-        encoding="utf-8")
-    done = subprocess.run([node, "--preserve-symlinks", "t.mjs"], cwd=tmp_path, capture_output=True, text=True, timeout=60, check=False)
-    assert done.returncode == 0, done.stderr[-2000:]
-    got, n = json.loads(done.stdout), space_names()
+    [got], n = run_in_node(tmp_path, """
+import * as C from 'vidgen/space-camera'; import * as T from 'vidgen/title-cards';
+out.push({lenses: C.LENSES, phases: Object.keys(C.PHASES), views: Object.keys(C.VIEWS), title: Object.keys(T.TITLE_DEFAULTS), end: Object.keys(T.END_DEFAULTS)});
+"""), space_names()
     assert got["lenses"] == n["lenses"] and got["phases"] == n["phases"] and got["views"] == n["views"]
     assert got["title"] == n["title_options"] and got["end"] == n["end_options"]
 
@@ -339,42 +326,30 @@ def test_the_pages_are_valid_javascript(space: Any, tmp_path: Path) -> None:
 
 
 def test_the_scene_helpers_in_node(tmp_path: Path) -> None:
-    node = shutil.which("node")
-    if node is None:
-        pytest.skip("Node.js is not installed")
-    ours = tmp_path / "node_modules" / "vidgen"
-    ours.mkdir(parents=True)
-    names = ("music-time", "space-camera", "space-scene")
-    for name in names:
-        (ours / f"{name}.js").symlink_to(MODULES / f"{name}.js")
-    (ours / "package.json").write_text(json.dumps({"name": "vidgen", "type": "module", "exports": {f"./{n}": f"./{n}.js" for n in names}}), encoding="utf-8")
-    (tmp_path / "t.mjs").write_text("""
+    [got] = run_in_node(tmp_path, """
 import * as S from 'vidgen/space-scene'; import {spaceCamera} from 'vidgen/space-camera';
-const out = {}, err = (f) => { try { f(); return null; } catch (e) { return e.message; } };
+const got = {};
 const ctx = {music: {t0: 10, score: {bar: 2, beat: 0.5}}};
-out.bars = [S.sceneTime(ctx, 3), S.sceneTime(ctx, {bar: 9, beat: 1}), S.sceneTime(ctx, {bar: 9, beat: 3})];
-out.noScore = err(() => S.sceneTime({}, {bar: 2}));
+got.bars = [S.sceneTime(ctx, 3), S.sceneTime(ctx, {bar: 9, beat: 1}), S.sceneTime(ctx, {bar: 9, beat: 3})];
+got.noScore = err(() => S.sceneTime({}, {bar: 2}));
 const W = S.freeSubject('World', [0, 0, 0], 6.371e6), cam = spaceCamera({sun: [1, 0.2, 0.3], up: [0, 0, 1], bodies: [W]});
 const arc = (t) => cam.arc(t, {subject: W, phase: 'three-quarter', distance: {radii: 4}, over: [0, 4]});
 const fly = (t) => cam.flyBy(t, {subject: W, over: [4, 8], closest: {radii: 2}});
-out.jump = err(() => S.moveTrack([{name: 'camera[1] (arc)', start: 0, shot: arc}, {name: 'camera[2] (fly-by)', start: 4, shot: fly}]));
+got.jump = err(() => S.moveTrack([{name: 'camera[1] (arc)', start: 0, shot: arc}, {name: 'camera[2] (fly-by)', start: 4, shot: fly}]));
 const view = S.moveTrack([{name: 'a', start: 0, shot: arc}, {name: 'b', start: 4, cut: true, shot: fly}]);
-out.picks = [view(1).move, view(3.99).move, view(4).move, view(7).move];
+got.picks = [view(1).move, view(3.99).move, view(4).move, view(7).move];
 const same = S.moveTrack([{name: 'a', start: 0, shot: arc}, {name: 'b', start: 4, shot: (t) => cam.arc(t, {subject: W, phase: 'three-quarter', distance: {radii: 4}, over: [0, 4]})}]);
-out.joins = same(5).move;
-out.order = err(() => S.moveTrack([{name: 'a', start: 2, shot: arc}, {name: 'b', start: 1, cut: true, shot: fly}]));
+got.joins = same(5).move;
+got.order = err(() => S.moveTrack([{name: 'a', start: 2, shot: arc}, {name: 'b', start: 1, cut: true, shot: fly}]));
 globalThis.__vidgenNotes = undefined;
-out.checks = S.checkMoves(cam, [{name: 'camera[1] (arc)', start: 0, shot: (t) => cam.arc(t, {subject: W, phase: 'half', distance: 3e6})}], 2, {fps: 10});
-out.notes = globalThis.__vidgenNotes.length;
+got.checks = S.checkMoves(cam, [{name: 'camera[1] (arc)', start: 0, shot: (t) => cam.arc(t, {subject: W, phase: 'half', distance: 3e6})}], 2, {fps: 10});
+got.notes = globalThis.__vidgenNotes.length;
 const music = {time: (t) => t + 1, level: (T) => T / 10, events: (name) => name === 'kick' ? [{time: 1.5, gain: 1}, {time: 2.5, gain: 0.5}] : [], score: {bar: 2, beat: 0.5}, t0: 1};
 const kick = S.reaction(music, {on: 'kick', kind: 'hits', decay: 0.2});
-out.kick = [kick(0), kick(0.5), kick(0.7), kick(1.5)];
-out.level = S.reaction(music, {on: 'level', kind: 'level'})(2);
-console.log(JSON.stringify(out));
-""", encoding="utf-8")
-    done = subprocess.run([node, "--preserve-symlinks", "t.mjs"], cwd=tmp_path, capture_output=True, text=True, timeout=60, check=False)
-    assert done.returncode == 0, done.stderr[-2000:]
-    got = json.loads(done.stdout)
+got.kick = [kick(0), kick(0.5), kick(0.7), kick(1.5)];
+got.level = S.reaction(music, {on: 'level', kind: 'level'})(2);
+out.push(got);
+""")
     assert got["bars"] == [3, 6, 7] and "has no score" in got["noScore"]
     assert "camera[2] (fly-by) does not start where camera[1] (arc) leaves the camera at 4.00 s" in got["jump"] and "cut: true" in got["jump"]
     assert got["picks"] == ["arc", "arc", "flyBy", "flyBy"] and got["joins"] == "arc" and "time order" in got["order"]

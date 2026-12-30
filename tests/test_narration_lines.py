@@ -11,12 +11,12 @@ from typing import Any
 
 import numpy as np
 import pytest
-from conftest import minimal_config
+from conftest import minimal_config, record_line
 
 from vidgen import narration_lines
 from vidgen.audio_only import _voice_samples
 from vidgen.cartoon.directing import _beat_seconds
-from vidgen.cartoon.visemes import REST, VisemeCue, VisemeTrack, beat_visemes, read_visemes, write_visemes
+from vidgen.cartoon.visemes import beat_visemes, read_visemes
 from vidgen.config import NarrationConfig, NarrationTrim
 from vidgen.cues import caption_ends
 from vidgen.delivery import speech_lines
@@ -29,7 +29,7 @@ from vidgen.overlap import VoiceShape, beat_last_word, beat_lines
 from vidgen.project import Project
 from vidgen.render.fingerprint import fingerprint_inputs, scene_fingerprint
 from vidgen.sfx import BUILTIN_SOUNDS, RATE, decode_audio, stereo, write_wav
-from vidgen.speech import audio_duration, read_alignment, speech_bounds, write_alignment
+from vidgen.speech import audio_duration, read_alignment, speech_bounds
 from vidgen.speech_flags import WordFlag
 from vidgen.staging import VoiceStaging
 from vidgen.videogen.freshness import InputSources
@@ -46,16 +46,8 @@ STEP = 0.0101   # speech_bounds measures in steps of 10 ms
 
 
 def record(folder: Path, beat_id: str, before: float, speech: float, after: float, level: float = 0.3) -> None:
-    """A recording with the word times and visemes `vidgen tts` stores: "one" takes the first half of the speech, "two" the second."""
-    tone = level * np.sin(2 * np.pi * 440 * np.arange(round(speech * RATE)) / RATE)
-    mp3 = folder / f"{beat_id}.mp3"
-    write_wav(mp3, np.concatenate([np.zeros(round(before * RATE)), tone, np.zeros(round(after * RATE))]).astype(np.float32))
-    middle, end = before + speech / 2, before + speech
-    starts, ends = [before] * 4 + [middle] * 3, [middle] * 4 + [end + after / 2] * 3   # the last word is stored past its sound
-    times = {"characters": list(TEXT), "character_start_times_seconds": starts, "character_end_times_seconds": ends}
-    write_alignment(folder, beat_id, TEXT, mp3.read_bytes(), times)
-    cues = (VisemeCue(0.0, before, REST), VisemeCue(before, end, "A"), VisemeCue(end, end + after, REST))
-    write_visemes(folder, beat_id, TEXT, mp3.read_bytes(), VisemeTrack(cues, "kokoro", "kokoro"))
+    """A recording as `vidgen tts` stores it: the last word ends past its sound; with mouth shapes."""
+    record_line(folder, beat_id, before, speech, after, text=TEXT, level=level, overrun=after / 2, mouth=True)
 
 
 def film(make_project: Any, trim: Any = True, beats: list[dict[str, Any]] | None = None, level_lines: Any = None, **extra: Any) -> Project:

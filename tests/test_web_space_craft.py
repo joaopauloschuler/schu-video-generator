@@ -11,14 +11,12 @@ engine's plume, the sun's glare hidden behind it, and its shadows inside ``vidge
 
 from __future__ import annotations
 
-import json
 import re
-import shutil
-import subprocess
 from pathlib import Path
 
 import numpy as np
 import pytest
+from conftest import run_in_node
 
 from vidgen.web import parts as P
 from vidgen.web.inputs import IMPORT_MAP
@@ -57,36 +55,18 @@ def test_the_parts_are_registered() -> None:
     assert [p.kind for p in P.select_parts(P.read_parts(), kind="craft-part") if p.file == "space-craft.js"] == ["craft-part"] * len(CRAFT_PARTS)   # (the planes' parts share the kind)
 
 
-def _run_in_node(tmp_path: Path, body: str) -> list:
-    """Import the module in Node as ``C`` (``three`` and vidgen's modules from the package) and print ``out`` as JSON."""
-    node = shutil.which("node")
-    if node is None:
-        pytest.skip("Node.js is not installed")
-    three = tmp_path / "node_modules" / "three"
-    three.mkdir(parents=True)
-    for name in ("three.module.js", "three.core.js", "addons"):
-        (three / name).symlink_to(DATA / "three" / name)
-    (three / "package.json").write_text(json.dumps({"name": "three", "type": "module", "exports": {".": "./three.module.js", "./addons/*": "./addons/*"}}), encoding="utf-8")
-    ours = tmp_path / "node_modules" / "vidgen"
-    ours.mkdir()
-    names = ("music-time", "space-craft")
-    for name in names:
-        (ours / f"{name}.js").symlink_to(MODULES / f"{name}.js")
-    (ours / "package.json").write_text(json.dumps({"name": "vidgen", "type": "module", "exports": {f"./{n}": f"./{n}.js" for n in names}}), encoding="utf-8")
-    (tmp_path / "t.mjs").write_text(
-        "import * as THREE from 'three';\nimport * as C from 'vidgen/space-craft';\nconst out = [];\n"
-        "const err = (f) => { try { f(); return null; } catch (e) { return e.message; } };\n"
-        "const V = (x, y, z) => new THREE.Vector3(x, y, z), r4 = (x) => Math.round(x * 1e4) / 1e4;\n"
-        "const sig = (c) => { let n = 0, s = 0; c.object.traverse((m) => { if (m.isMesh) { const p = m.geometry.attributes.position; n += p.count; for (let i = 0; i < p.count; i += 97) s += p.getX(i) + 2 * p.getY(i) + 3 * p.getZ(i); } }); return [n, r4(s)]; };\n"
-        f"{body}\nconsole.log(JSON.stringify(out));\n", encoding="utf-8")
-    done = subprocess.run([node, "--preserve-symlinks", "t.mjs"], cwd=tmp_path, capture_output=True, text=True, timeout=120, check=False)
-    assert done.returncode == 0, done.stderr[-2000:]
-    return json.loads(done.stdout)
+#: The start of every script here.
+SETUP = """\
+import * as THREE from 'three';
+import * as C from 'vidgen/space-craft';
+const V = (x, y, z) => new THREE.Vector3(x, y, z), r4 = (x) => Math.round(x * 1e4) / 1e4;
+const sig = (c) => { let n = 0, s = 0; c.object.traverse((m) => { if (m.isMesh) { const p = m.geometry.attributes.position; n += p.count; for (let i = 0; i < p.count; i += 97) s += p.getX(i) + 2 * p.getY(i) + 3 * p.getZ(i); } }); return [n, r4(s)]; };
+"""
 
 
 @pytest.mark.slow
 def test_every_craft_builds_from_its_seed(tmp_path: Path) -> None:
-    got = _run_in_node(tmp_path, """
+    got = run_in_node(tmp_path, SETUP + """
         for (const kind of Object.keys(C.CRAFT)) {
           const a = C.craft(kind, {seed: 3}), b = C.craft(kind, {seed: 3}), c = C.craft(kind, {seed: 4}), far = C.craft(kind, {seed: 3, detail: "far"});
           out.push({kind, same: JSON.stringify(sig(a)) === JSON.stringify(sig(b)), other: JSON.stringify(sig(a)) !== JSON.stringify(sig(c)), triangles: a.info.triangles, far: far.info.triangles,
@@ -121,7 +101,7 @@ def test_every_craft_builds_from_its_seed(tmp_path: Path) -> None:
 
 
 def test_parts_join_at_their_points_and_attitudes_point_where_they_say(tmp_path: Path) -> None:
-    got = _run_in_node(tmp_path, """
+    got = run_in_node(tmp_path, SETUP + """
         const kit = C.craftKit({seed: 1, detail: "far"}), hull = kit.hull({radius: 1, length: 4}), dish = C.attach(hull, {angle: 90, along: 0.25}, kit.dish({diameter: 2}), "mount", {gap: 0.5});
         hull.updateMatrixWorld(true);
         const at = C.pointOf(hull, {angle: 90, along: 0.25}), up = V(0, 1, 0).applyQuaternion(dish.quaternion);
@@ -161,7 +141,7 @@ def test_parts_join_at_their_points_and_attitudes_point_where_they_say(tmp_path:
 
 @pytest.mark.slow
 def test_a_craft_follows_the_sun_a_burn_and_the_distance(tmp_path: Path) -> None:
-    got = _run_in_node(tmp_path, """
+    got = run_in_node(tmp_path, SETUP + """
         const sat = C.craft("satellite", {seed: 1, detail: "far"}), sun = V(0.3, 0.8, 0.5).normalize();
         sat.object.rotation.set(0.4, 1.1, -0.3); sat.update(0, {sun});
         out.push(sat.wings.map((w) => { const n = V(0, 0, 1).applyQuaternion(w.getWorldQuaternion(new THREE.Quaternion())), a = V(1, 0, 0).applyQuaternion(w.parent.getWorldQuaternion(new THREE.Quaternion()));
@@ -217,7 +197,7 @@ def test_a_craft_follows_the_sun_a_burn_and_the_distance(tmp_path: Path) -> None
 
 
 def test_the_surfaces_are_computed_from_numbers(tmp_path: Path) -> None:
-    got = _run_in_node(tmp_path, """
+    got = run_in_node(tmp_path, SETUP + """
         const foil = C.foilMaps(64, 1), again = C.foilMaps(64, 1), other = C.foilMaps(64, 2), plate = C.platingMaps(128, {seed: 1}), tiles = C.platingMaps(64, {tiles: 4, rivets: false}), cells = C.cellMaps(64, 2, 1);
         const spread = (a, k) => { let lo = 255, hi = 0; for (let i = k; i < a.length; i += 4) { lo = Math.min(lo, a[i]); hi = Math.max(hi, a[i]); } return hi - lo; };
         out.push({same: foil.normal.join() === again.normal.join(), other: foil.normal.join() !== other.normal.join(), tilt: spread(foil.normal, 0), gloss: spread(foil.orm, 1),
@@ -270,14 +250,10 @@ export function frame(t) {
 
 
 @pytest.mark.slow
-def test_craft_draw_in_chromium(tmp_path: Path) -> None:
-    pytest.importorskip("playwright.sync_api")
-    from vidgen.browser import chromium
+def test_craft_draw_in_chromium(needs_chromium: None, tmp_path: Path) -> None:
     from vidgen.web.entry import WebEntry
     from vidgen.web.page import WebPage
 
-    if chromium.missing_dependency() is not None:
-        pytest.skip("Chromium for Playwright is not available")
     (tmp_path / "craft.js").write_text(PAGE, encoding="utf-8")
 
     def draw(data: dict, frames: int = 1) -> tuple[list[np.ndarray], dict, dict]:

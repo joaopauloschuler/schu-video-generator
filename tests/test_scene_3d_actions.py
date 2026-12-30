@@ -4,7 +4,6 @@ render through Playwright's Chromium (skipped when it is missing)."""
 
 from __future__ import annotations
 
-import math
 from typing import Any
 
 import numpy as np
@@ -16,7 +15,6 @@ from vidgen.lint.rules import StillContext
 from vidgen.lint.three_d_rule import three_d_hidden, three_d_off_frame
 from vidgen.project import Project
 from vidgen.theme import Theme
-from vidgen.browser import chromium
 from vidgen.three_d import browser
 from vidgen.three_d.camera import CameraMove, camera_tracks
 from vidgen.three_d.description import nose_color, plan_world, scene_description
@@ -283,10 +281,7 @@ def test_lint_rules_judge_only_what_the_beat_is_about() -> None:
 
 @pytest.mark.slow
 @pytest.mark.render
-def test_page_draws_stand_ins_hidden_objects_glow_and_arrow_length() -> None:
-    pytest.importorskip("playwright.sync_api")
-    if chromium.missing_dependency() is not None:
-        pytest.skip("Chromium for Playwright is not available")
+def test_page_draws_stand_ins_hidden_objects_glow_and_arrow_length(needs_chromium: None) -> None:
     p = params(background="#000000", camera={"position": [0, 0.8, 5], "look_at": [0, 0.8, 0]}, objects=[
         {"id": "ana", "shape": "standin", "name": "Ana", "color": "#4060e0", "position": [-1, 0.8, 0]},
         {"id": "box", "color": "#202020", "position": [1, 0.8, 0], "size": 0.8},
@@ -308,10 +303,7 @@ def test_page_draws_stand_ins_hidden_objects_glow_and_arrow_length() -> None:
 
 @pytest.mark.render
 @pytest.mark.slow
-def test_lint_finds_a_speaking_stand_in_behind_a_box(make_project) -> None:
-    pytest.importorskip("playwright.sync_api")
-    if chromium.missing_dependency() is not None:
-        pytest.skip("Chromium for Playwright is not available")
+def test_lint_finds_a_speaking_stand_in_behind_a_box(needs_chromium: None, make_project) -> None:
     from vidgen.lint import lint_project
 
     root = make_project({

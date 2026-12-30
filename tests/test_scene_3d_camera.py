@@ -277,16 +277,9 @@ def test_missing_dependency_is_a_cheap_check(monkeypatch: pytest.MonkeyPatch, tm
 # ----- renders (Chromium) -----------------------------------------------------------------------
 
 
-def _chromium_or_skip() -> None:
-    pytest.importorskip("playwright.sync_api")
-    if chromium.missing_dependency() is not None:
-        pytest.skip("Chromium for Playwright is not available")
-
-
 @pytest.mark.slow
 @pytest.mark.render
-def test_page_draws_every_shape() -> None:
-    _chromium_or_skip()
+def test_page_draws_every_shape(needs_chromium: None) -> None:
     shapes: list[dict[str, Any]] = [
         {"shape": "box"}, {"shape": "sphere"}, {"shape": "cylinder"}, {"shape": "cone"}, {"shape": "torus", "size": [1.6, 0.4, 1.6], "rotation": [60, 0, 0]},
         {"shape": "plane", "size": 2, "rotation": [60, 0, 0]}, {"shape": "arrow", "size": [0.3, 1.6, 0.3]}, {"shape": "label", "text": "Hi", "size": 0.6},
@@ -309,8 +302,7 @@ def test_page_draws_every_shape() -> None:
 
 @pytest.mark.render
 @pytest.mark.slow
-def test_render_moves_the_camera_on_a_word(make_project) -> None:
-    _chromium_or_skip()
+def test_render_moves_the_camera_on_a_word(needs_chromium: None, make_project) -> None:
     from vidgen.render.pipeline import render_project
 
     root = make_project({

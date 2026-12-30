@@ -210,13 +210,9 @@ html, body { margin: 0; font: 20px sans-serif; color: #fff; }
 
 @pytest.mark.slow
 @pytest.mark.render
-def test_layout_reader_in_chromium(tmp_path: Path) -> None:
-    pytest.importorskip("playwright")
-    from vidgen.browser.chromium import missing_dependency
+def test_layout_reader_in_chromium(needs_chromium: None, tmp_path: Path) -> None:
     from vidgen.web.clip import layout_record_path, make_web_clip, web_page_layouts
 
-    if missing_dependency() is not None:
-        pytest.skip("no Chromium")
     (tmp_path / "p.html").write_text(PAGE, encoding="utf-8")
     theme = {"background": "#000000", "colors": {}, "palette": [], "fonts": {}, "sizes": {}}
     args = {"size": (480, 270), "fps": 10, "frames": 4, "theme": theme}

@@ -4,17 +4,14 @@ the timing units and the end a scene gives its page, and one tiny page in Chromi
 
 from __future__ import annotations
 
-import json
-import shutil
-import subprocess
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 
 import pytest
+from conftest import run_in_node
 
 from vidgen import extensions
-from vidgen.browser import chromium
 from vidgen.project import Project
 from vidgen.text_units import timing_units
 from vidgen.web.entry import WebEntry
@@ -22,6 +19,8 @@ from vidgen.web.inputs import scene_page_inputs
 from vidgen.web.page import WORDS_FILE, WebPage
 from vidgen.word_anchors import _keys, find_words, parse_word_anchor
 
+#: The page's word finder: the start of every script here.
+WORDS = WORDS_FILE.read_text(encoding="utf-8")
 #: (text, what to look for, which time)
 SAID = [
     ("Follow the gradient down; the Gradient knows the way.", "gradient", 2),
@@ -51,17 +50,6 @@ def _beat(text: str, sid: str = "b") -> dict[str, Any]:
     return {"id": sid, "text": text, "words": timed if same else [], **({} if same else {"units": timed})}
 
 
-def _in_node(tmp_path: Path, script: str, data: Any) -> Any:
-    node = shutil.which("node")
-    if node is None:
-        pytest.skip("Node.js is not installed")
-    body = WORDS_FILE.read_text(encoding="utf-8") + f"\nconst data = {json.dumps(data)};\n" + script
-    (tmp_path / "t.mjs").write_text(body, encoding="utf-8")
-    done = subprocess.run([node, "t.mjs"], cwd=tmp_path, capture_output=True, text=True, encoding="utf-8", timeout=60, check=False)
-    assert done.returncode == 0, done.stderr
-    return json.loads(done.stdout)
-
-
 def _by_find_words(text: str, query: str, nth: int) -> int | None:
     try:
         return find_words(parse_word_anchor(f"@{query}#{nth}"), timing_units(text), "b")
@@ -72,9 +60,9 @@ def _by_find_words(text: str, query: str, nth: int) -> int | None:
 def test_the_page_finds_the_words_an_anchor_finds(tmp_path: Path) -> None:
     cases = [{"beat": _beat(text), "query": query, "nth": nth} for text, query, nth in SAID]
     units = [text for text, _, _ in SAID]
-    got = _in_node(tmp_path, """
+    [got] = run_in_node(tmp_path, WORDS + """
       const at = data.cases.map(({beat, query, nth}) => { try { return wordTime([beat], 'b', query, {nth}); } catch { return null; } });
-      console.log(JSON.stringify({at, keys: data.units.map((text) => wordKeys(timingUnits(text)))}));""", {"cases": cases, "units": units})
+      out.push({at, keys: data.units.map((text) => wordKeys(timingUnits(text)))});""", {"cases": cases, "units": units})
     assert got["at"] == [_by_find_words(*case) for case in SAID]
     assert got["keys"] == [[list(pair) for pair in _keys(timing_units(text))] for text in units]
     assert None in got["at"] and got["at"][0] == 5
@@ -85,9 +73,9 @@ def test_the_edge_and_the_errors(tmp_path: Path) -> None:
     calls = [["intro", "the gradient"], ["intro", "the gradient", {"edge": "end"}], ["intro", "the gradient", {"nth": 2, "edge": "end"}],
              ["more", "falls", {"edge": "end"}], ["outro", "x"], ["intro", "gradients"], ["intro", "xylophone"], ["intro", "gradient", {"nth": 3}],
              ["intro", "knows", {"nth": 2}], ["intro", "gradient", {"nth": 0}], ["intro", "gradient", {"edge": "middle"}], ["intro", "gradient", {"n": 2}], ["intro", "..."]]
-    got = _in_node(tmp_path, """
+    [got] = run_in_node(tmp_path, WORDS + """
       const run = (beats, args) => { try { return wordTime(beats, ...args); } catch (error) { return error.message; } };
-      console.log(JSON.stringify([...data.calls.map((args) => run(data.beats, args)), run([], ['intro', 'x'])]));""", {"beats": beats, "calls": calls})
+      out.push([...data.calls.map((args) => run(data.beats, args)), run([], ['intro', 'x'])]);""", {"beats": beats, "calls": calls})
     assert got == [
         1, 2.5, 5.5, 1.5,
         'ctx.word: no beat "outro" in this scene (beats: intro, more)',
@@ -141,12 +129,9 @@ export function frame(t, ctx) { if (t > 0.3) ctx.word("b", "rises"); }
 
 @pytest.mark.slow
 @pytest.mark.render
-def test_a_page_reads_its_end_and_a_word(tmp_path: Path) -> None:
+def test_a_page_reads_its_end_and_a_word(needs_chromium: None, tmp_path: Path) -> None:
     from vidgen.errors import VidgenError
 
-    hint = chromium.missing_dependency()
-    if hint is not None:
-        pytest.skip(hint)
     (tmp_path / "p.js").write_text(PAGE, encoding="utf-8")
     beats = [{"index": 0, "start": 0.0, "end": 2.0, **_beat("It falls—fast")}]
     entry = WebEntry("script", "p.js")

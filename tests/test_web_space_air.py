@@ -11,14 +11,12 @@ baked table agrees with the one made in JavaScript."""
 
 from __future__ import annotations
 
-import json
 import re
-import shutil
-import subprocess
 from pathlib import Path
 
 import numpy as np
 import pytest
+from conftest import run_in_node
 
 from vidgen.web import baked as B
 from vidgen.web import parts as P
@@ -57,37 +55,19 @@ def test_the_parts_are_registered_under_their_own_kind() -> None:
     assert "Math.random" not in (P.PARTS_DIR / "space-air.js").read_text(encoding="utf-8")
 
 
-def _run_in_node(tmp_path: Path, body: str) -> list:
-    """Import the module in Node as ``A`` (``three`` and vidgen's modules from the package) and print ``out`` as JSON."""
-    node = shutil.which("node")
-    if node is None:
-        pytest.skip("Node.js is not installed")
-    three = tmp_path / "node_modules" / "three"
-    three.mkdir(parents=True)
-    for name in ("three.module.js", "three.core.js"):
-        (three / name).symlink_to(DATA / "three" / name)
-    (three / "package.json").write_text(json.dumps({"name": "three", "type": "module", "exports": {".": "./three.module.js"}}), encoding="utf-8")
-    ours = tmp_path / "node_modules" / "vidgen"
-    ours.mkdir()
-    names = ("music-time", "baked", "space-bodies", "space-air")
-    for name in names:
-        (ours / f"{name}.js").symlink_to(MODULES / f"{name}.js")
-    (ours / "package.json").write_text(json.dumps({"name": "vidgen", "type": "module", "exports": {f"./{n}": f"./{n}.js" for n in names}}), encoding="utf-8")
-    (tmp_path / "t.mjs").write_text(
-        "import * as A from 'vidgen/space-air';\nimport * as W from 'vidgen/space-bodies';\nconst out = [];\n"
-        "const err = (f) => { try { f(); return null; } catch (e) { return e.message; } };\n"
-        "const R = Math.PI / 180;\n"
-        "// the sky's light at `e` degrees up, `az` degrees round from the sun's bearing, the sun `el` degrees up\n"
-        "const sky = (m, el, e, az, h = 0) => { const mus = Math.sin(el * R), mu = Math.sin(e * R);\n"
-        "  return A.skyLight(m, h, mu, Math.cos(e * R) * Math.cos(az * R) * Math.cos(el * R) + mu * mus, mus).light; };\n"
-        f"{body}\nconsole.log(JSON.stringify(out));\n", encoding="utf-8")
-    done = subprocess.run([node, "--preserve-symlinks", "t.mjs"], cwd=tmp_path, capture_output=True, text=True, timeout=120, check=False)
-    assert done.returncode == 0, done.stderr[-2000:]
-    return json.loads(done.stdout)
+#: The start of every script here.
+SETUP = """\
+import * as A from 'vidgen/space-air';
+import * as W from 'vidgen/space-bodies';
+const R = Math.PI / 180;
+// the sky's light at `e` degrees up, `az` degrees round from the sun's bearing, the sun `el` degrees up
+const sky = (m, el, e, az, h = 0) => { const mus = Math.sin(el * R), mu = Math.sin(e * R);
+  return A.skyLight(m, h, mu, Math.cos(e * R) * Math.cos(az * R) * Math.cos(el * R) + mu * mus, mus).light; };
+"""
 
 
 def test_the_airs_are_the_ones_the_bodies_draw_from_outside(tmp_path: Path) -> None:
-    out = _run_in_node(tmp_path, """
+    out = run_in_node(tmp_path, SETUP + """
 const e = A.airOf("earth"), own = W.resolveOptions("earth").air, m = A.airOf("mars");
 out.push([e.rayleigh, e.haze, e.absorb, e.ext, e.height, e.H, e.X0, e.top, e.radius, e.ozone, e.hz, e.name], [own.rayleigh, own.haze, own.absorb, own.height]);
 out.push([A.airOf({air: own, radius: 6.371e6}).ext, A.airOf({world: "earth"}).ext, A.airOf("Earth").ext, A.airOf({world: "earth"}).ozone]);       // an air handed over from a body is that air
@@ -123,7 +103,7 @@ out.push([A.airOf(body(W.resolveOptions("titan").air, "titan")).ext, A.airOf("ti
 
 
 def test_the_air_along_a_ray(tmp_path: Path) -> None:
-    out = _run_in_node(tmp_path, """
+    out = run_in_node(tmp_path, SETUP + """
 const e = A.airOf({world: "earth"}), X0 = e.X0, withLayer = A.airOf("earth");
 out.push([A.column(X0, 0, 1), A.column(X0, 0, 0), A.column(X0, 1, 1) / A.column(X0, 0, 1), A.column(X0, 0, -1e-9) / A.column(X0, 0, 1e-9), A.column(X0, 3, -0.05), A.column(X0, 8, 1)]);
 const run = []; for (let i = 0; i <= 100; i++) run.push(A.column(X0, 0.3, i / 100)); out.push(run);
@@ -149,7 +129,7 @@ let r = 0, h = 0; const n = 20000; for (let i = 0; i < n; i++) { const c = -1 + 
 
 
 def test_the_sky_by_day_at_sunset_and_on_other_worlds(tmp_path: Path) -> None:
-    out = _run_in_node(tmp_path, """
+    out = run_in_node(tmp_path, SETUP + """
 const e = A.airOf("earth"), m = A.airOf("mars"), thin = A.airOf("thin"), thick = A.airOf("thick");
 out.push([sky(e, 50, 90, 0), sky(e, 50, 3, 120), sky(e, 0.5, 3, 0), sky(e, 0.5, 60, 0), sky(e, 50, 3, 0)]);
 out.push([sky(m, 40, 90, 0), sky(m, 40, 20, 120), sky(m, 2, 4, 0), sky(m, 2, 20, 100)]);
@@ -198,7 +178,7 @@ A_HORIZON = float(np.exp(-0.088 * 36.6))
 
 
 def test_the_film_exposure_and_the_stars(tmp_path: Path) -> None:
-    out = _run_in_node(tmp_path, """
+    out = run_in_node(tmp_path, SETUP + """
 const run = []; for (let i = 0; i <= 120; i++) run.push(A.filmExposure(Math.pow(2, -i / 4), 1)); out.push(run);
 out.push([A.filmExposure(2, 1), A.filmExposure(1, 1), A.filmExposure(1e-3, 1, 9), A.filmExposure(1e-3, 1, 2), A.filmExposure(1e-3, 1, 5) / A.filmExposure(1e-3, 1, 0), A.filmExposure(1e-30, 1), A.FILM_STOPS,
   A.filmExposure(1e-4, 1, 0, 0.02), Math.log2(A.DUSK_KNEE * (A.ARCH_WHITE / A.DUSK_KNEE) ** 2 / 0.02), A.filmExposure(1e-4, 1, 0, 100), A.filmExposure(1, 1, 0, 8), Math.log2(A.ARCH_WHITE / 8),
@@ -227,7 +207,7 @@ out.push([30, 10, 0, -2, -4, -6, -8, -12, -20].map((el) => { const mus = Math.si
 
 def test_the_earths_shadow_rises_opposite_the_sun_at_dusk(tmp_path: Path) -> None:
     # Step 403: the scattering model's own sums give the dark band and the pink band above it (no table changed for it)
-    out = _run_in_node(tmp_path, """
+    out = run_in_node(tmp_path, SETUP + """
 const m = A.airOf("earth"), psi = A.psiTable(m);
 for (const el of [0, -2, -4]) out.push([0.5, 2, 4, 6, 9, 12, 16, 20, 30, 45].map((e) => { const mus = Math.sin(el * R), mu = Math.sin(e * R), cosv = -Math.cos(e * R) * Math.cos(el * R) + mu * mus;
   const once = A.skyLight(m, 2, mu, cosv, mus, {scattered: false, steps: 64}).light, all = A.skyLight(m, 2, mu, cosv, mus, {psi, steps: 64}).light; return [once[1], all[1], all[0] / all[2]]; }));
@@ -245,7 +225,7 @@ for (const el of [0, -2, -4]) out.push([0.5, 2, 4, 6, 9, 12, 16, 20, 30, 45].map
 
 
 def test_the_shadows_in_the_air_in_node(tmp_path: Path) -> None:
-    out = _run_in_node(tmp_path, """
+    out = run_in_node(tmp_path, SETUP + """
 const m = A.airOf("earth"), R6 = m.radius;
 // the stretch where casters reach: under their top from the camera, from where the ray comes under it, nothing over it looking up
 out.push([A.shadeSpan(R6, 10, 0, 3000, 2e5), A.shadeSpan(R6, 10, 1, 3000, 2e5), A.shadeSpan(R6, 8000, 1, 3000, 2e5), A.shadeSpan(R6, 8000, -0.5, 3000, 2e5), A.shadeSpan(R6, 10, 0.1, 3000, 1000), A.shadeSpan(R6, 10, -0.2, 3000, 2e5, 50)]);
@@ -319,14 +299,10 @@ SHOTS = [
 
 @pytest.mark.slow
 @pytest.mark.render
-def test_the_sky_draws_in_chromium(tmp_path: Path) -> None:
-    pytest.importorskip("playwright.sync_api")
-    from vidgen.browser import chromium
+def test_the_sky_draws_in_chromium(needs_chromium: None, tmp_path: Path) -> None:
     from vidgen.web.entry import WebEntry
     from vidgen.web.page import WebPage
 
-    if chromium.missing_dependency() is not None:
-        pytest.skip("Chromium for Playwright is not available")
     (tmp_path / "air.js").write_text(PAGE, encoding="utf-8")
     store = B.BakedStore(tmp_path / "baked", 10**9)
 

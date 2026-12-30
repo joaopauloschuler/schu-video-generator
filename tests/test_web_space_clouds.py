@@ -11,15 +11,13 @@ baked, from the cache and without the cache."""
 
 from __future__ import annotations
 
-import json
 import math
 import re
-import shutil
-import subprocess
 from pathlib import Path
 
 import numpy as np
 import pytest
+from conftest import run_in_node
 
 from vidgen.web import baked as B
 from vidgen.web import parts as P
@@ -59,33 +57,15 @@ def test_the_parts_are_registered_under_their_own_kind() -> None:
     assert "Math.random" not in (P.PARTS_DIR / "space-clouds.js").read_text(encoding="utf-8")
 
 
-def _run_in_node(tmp_path: Path, body: str) -> list:
-    """Import the module in Node as ``C`` (``three`` and vidgen's modules from the package) and print ``out`` as JSON."""
-    node = shutil.which("node")
-    if node is None:
-        pytest.skip("Node.js is not installed")
-    three = tmp_path / "node_modules" / "three"
-    three.mkdir(parents=True)
-    for name in ("three.module.js", "three.core.js"):
-        (three / name).symlink_to(DATA / "three" / name)
-    (three / "package.json").write_text(json.dumps({"name": "three", "type": "module", "exports": {".": "./three.module.js"}}), encoding="utf-8")
-    ours = tmp_path / "node_modules" / "vidgen"
-    ours.mkdir()
-    names = ("music-time", "baked", "space-bodies", "space-air", "space-clouds")
-    for name in names:
-        (ours / f"{name}.js").symlink_to(MODULES / f"{name}.js")
-    (ours / "package.json").write_text(json.dumps({"name": "vidgen", "type": "module", "exports": {f"./{n}": f"./{n}.js" for n in names}}), encoding="utf-8")
-    (tmp_path / "t.mjs").write_text(
-        "import * as C from 'vidgen/space-clouds';\nimport {bandRamp, resolveOptions, linearColor} from 'vidgen/space-bodies';\nconst out = [];\n"
-        "const err = (f) => { try { f(); return null; } catch (e) { return e.message; } };\n"
-        f"{body}\nconsole.log(JSON.stringify(out));\n", encoding="utf-8")
-    done = subprocess.run([node, "--preserve-symlinks", "t.mjs"], cwd=tmp_path, capture_output=True, text=True, timeout=120, check=False)
-    assert done.returncode == 0, done.stderr[-2000:]
-    return json.loads(done.stdout)
+#: The start of every script here.
+SETUP = """\
+import * as C from 'vidgen/space-clouds';
+import {bandRamp, resolveOptions, linearColor} from 'vidgen/space-bodies';
+"""
 
 
 def test_the_tile_a_shell_and_a_decks_horizon(tmp_path: Path) -> None:
-    out = _run_in_node(tmp_path, """
+    out = run_in_node(tmp_path, SETUP + """
 const tile = C.noiseTile(), sums = [0, 0, 0, 0]; let lo = 255, hi = 0, hash = 0;
 for (let k = 0; k < tile.data.length; k++) { sums[k % 4] += tile.data[k] / 255; lo = Math.min(lo, tile.data[k]); hi = Math.max(hi, tile.data[k]); hash = (hash * 31 + tile.data[k]) >>> 0; }
 out.push([tile.size, tile.data.length, sums.map((x) => x / tile.size ** 2), lo, hi, hash, C.noiseTile() === tile, tile.at(0.3, 0.7), tile.at(1.3, -0.3), tile.at(7.3, 4.7), C.TILE]);
@@ -116,7 +96,7 @@ out.push([[10000, 3000], [3600, 3000], [1.25e5, 9e4], [100, 2100]].map(([h, d]) 
 
 
 def test_decks_cover_drift_towers_and_storms(tmp_path: Path) -> None:
-    out = _run_in_node(tmp_path, """
+    out = run_in_node(tmp_path, SETUP + """
 out.push([Object.keys(C.DECKS), Object.keys(C.SKIES), Object.keys(C.QUALITIES), C.MOST, C.deckOf("stratus").top - C.deckOf("stratus").base, C.deckOf({type: "stratus", base: 5000}).top, C.deckOf({type: "cirrus", base: 8000, top: 8200}).top, Object.isFrozen(C.deckOf("cumulus"))]);
 out.push([err(() => C.deckOf("cumlus")), err(() => C.deckOf({type: "cirrus", covr: 1})), err(() => C.deckOf({type: "stratus", base: 3000, top: 2000})), err(() => C.deckOf("cumulus", {cover: 2})),
   err(() => C.towerList({count: 9})), err(() => C.towerList({radius: 3, cnt: 1})), err(() => C.clouds(null)), err(() => C.giantSky("earth")), err(() => C.giantAir("mars")), err(() => C.stormOf({rate: 5, tmes: []}, {deck: C.deckField("cumulus")})),
@@ -183,7 +163,7 @@ def test_the_pattern_never_repeats_and_the_weather_has_more_say_from_high_up(tmp
     """Step 395: the tile is read through untiled() (a warp and cells at their own offsets and turns), so a deck's
     pattern is no longer like itself one repeat away; the blend keeps the tile's mean and contrast and has no jumps
     at the cells' edges; seen from high up the broad weather has more say, but not over a closed deck."""
-    out = _run_in_node(tmp_path, """
+    out = run_in_node(tmp_path, SETUP + """
 const tile = C.noiseTile(), N = 20000, mean = [0, 0, 0, 0], sq = [0, 0, 0, 0], plainSq = [0, 0, 0, 0];
 for (let i = 0; i < N; i++) { const u = (i * 0.6180339887) % 1 * 97 - 40, v = (i * 0.7548776662) % 1 * 89 - 31, a = C.untiled(u, v, 77), b = tile.at(u, v);
   for (let k = 0; k < 4; k++) { mean[k] += a[k] / N; sq[k] += (a[k] - tile.mean[k]) ** 2 / N; plainSq[k] += (b[k] - tile.mean[k]) ** 2 / N; } }
@@ -208,7 +188,7 @@ out.push([mean, tile.mean, sq, plainSq, [1, 2, 3].map(jump), [1.5, 2.5].map(jump
 
 
 def test_a_giants_decks_take_its_bands_colours(tmp_path: Path) -> None:
-    out = _run_in_node(tmp_path, """
+    out = run_in_node(tmp_path, SETUP + """
 const g = C.giantSky("jupiter", {latitude: 24, scale: 112000}), again = C.giantSky("jupiter", {latitude: 24, scale: 112000}), o = resolveOptions("jupiter");
 const lin = (c) => linearColor("c", c), ramp = bandRamp(o.seed, {bands: o.bands, contrast: o.contrast, zones: o.palette.zones.map(lin), belts: o.palette.belts.map(lin)});
 const entry = ramp[Math.round((Math.sin(24 * Math.PI / 180) + 1) / 2 * ramp.length - 0.5)].slice(0, 3);
@@ -238,7 +218,7 @@ out.push([air.world, air.air.rayleigh, own.rayleigh, air.air.height, own.height,
 
 def test_the_decks_shadow_map_for_the_air(tmp_path: Path) -> None:
     # Step 403: what a deck lets through of the sun's light along its slant path (the map's arithmetic) and the map's places
-    out = _run_in_node(tmp_path, """
+    out = run_in_node(tmp_path, SETUP + """
 const clear = () => 0, full = () => 1, low = Math.sin(6 * Math.PI / 180), c = C.deckOf("cumulus"), d = {depth: c.top - c.base, density: c.density};
 out.push([C.deckLetThrough(clear, d.depth, d.density, 0.5), C.deckLetThrough(full, d.depth, d.density, 0.5), C.deckLetThrough(full, d.depth, d.density, low), C.deckLetThrough(full, d.depth, d.density, 0), C.deckLetThrough(full, d.depth, d.density, -0.2)]);
 // a cloud whose rounded top reaches half the deck: the sun's ray over it gets through, the one through its foot does not
@@ -301,14 +281,10 @@ SHOTS = [
 
 @pytest.mark.slow
 @pytest.mark.render
-def test_the_clouds_draw_in_chromium(tmp_path: Path) -> None:
-    pytest.importorskip("playwright.sync_api")
-    from vidgen.browser import chromium
+def test_the_clouds_draw_in_chromium(needs_chromium: None, tmp_path: Path) -> None:
     from vidgen.web.entry import WebEntry
     from vidgen.web.page import WebPage
 
-    if chromium.missing_dependency() is not None:
-        pytest.skip("Chromium for Playwright is not available")
     (tmp_path / "clouds.js").write_text(PAGE, encoding="utf-8")
     store = B.BakedStore(tmp_path / "baked", 10**9)
 
@@ -382,14 +358,10 @@ SHADE_SHOTS = [
 
 @pytest.mark.slow
 @pytest.mark.render
-def test_the_air_under_a_closed_deck_lies_in_its_shadow_in_chromium(tmp_path: Path) -> None:
-    pytest.importorskip("playwright.sync_api")
-    from vidgen.browser import chromium
+def test_the_air_under_a_closed_deck_lies_in_its_shadow_in_chromium(needs_chromium: None, tmp_path: Path) -> None:
     from vidgen.web.entry import WebEntry
     from vidgen.web.page import WebPage
 
-    if chromium.missing_dependency() is not None:
-        pytest.skip("Chromium for Playwright is not available")
     (tmp_path / "shade.js").write_text(SHADE_PAGE, encoding="utf-8")
     with WebPage(tmp_path, WebEntry("script", "shade.js"), scene_id="s", size=(160, 90), fps=10, frames=len(SHADE_SHOTS), data={"shots": SHADE_SHOTS}, baked=False) as page:
         frames = [page.frame(n)[..., :3].astype(int) for n in range(len(SHADE_SHOTS))]

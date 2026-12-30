@@ -22,7 +22,6 @@ import yaml
 from PIL import Image
 
 from vidgen import extensions
-from vidgen.browser import chromium
 from vidgen.cli import validate_all
 from vidgen.music_video_plan import plan_dict, plan_music_video
 from vidgen.project import Project
@@ -137,11 +136,9 @@ def test_gen_writes_each_committed_video_yaml() -> None:
 
 @pytest.mark.slow
 @pytest.mark.parametrize("film", FILMS)
-def test_a_still_of_the_film_in_chromium(film: str, tmp_path: Path) -> None:
+def test_a_still_of_the_film_in_chromium(needs_chromium: None, film: str, tmp_path: Path) -> None:
     """A 180x320 still of the film's first shot, drawn from a copy of the film and the shared folder;
     the score is played once for ctx.music first (about 90 s on the development machine)."""
-    if chromium.missing_dependency() is not None:
-        pytest.skip(chromium.missing_dependency())
     copy = tmp_path / "orchestral-shorts"
     for folder in ("shared", film):
         for file in (EXAMPLES / folder).rglob("*"):

@@ -400,13 +400,10 @@ def test_one_warning_per_family_asked_of_google_fonts(tmp_path: Path, caplog: py
 
 @pytest.mark.slow
 @pytest.mark.render
-def test_a_page_draws_text_in_a_project_font(tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:
+def test_a_page_draws_text_in_a_project_font(needs_chromium: None, tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:
     """In Chromium: the family named in CSS and the theme's role both draw with the file from
     ``fonts/`` (the test font's "A" is 2 em wide), a ``.woff`` too; the files are recorded."""
-    from vidgen.browser import chromium
 
-    if chromium.missing_dependency() is not None:
-        pytest.skip("Playwright or its Chromium is not installed")
     make_font(tmp_path / "fonts" / "wide.ttf")
     make_font(tmp_path / "fonts" / "other.woff", "Vidgen Test Woff")
     (tmp_path / "p.html").write_text(

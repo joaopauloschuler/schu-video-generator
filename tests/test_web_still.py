@@ -13,7 +13,6 @@ import numpy as np
 import pytest
 
 from vidgen import extensions
-from vidgen.browser import chromium
 from vidgen.cli import UsageError, build_parser, main
 from vidgen.errors import VidgenError
 from vidgen.mcp_tools import cli_args, flow_yaml
@@ -193,12 +192,6 @@ def test_the_command_reports_a_refusal_and_writes_nothing(make_project: Any, cap
     assert not (root / "exports").exists() and not (root / "build" / "final").exists()
 
 
-def _chromium_or_skip() -> None:
-    pytest.importorskip("playwright.sync_api")
-    if chromium.missing_dependency() is not None:
-        pytest.skip("Chromium for Playwright is not available")
-
-
 def _still(root: Path, *options: str) -> dict[str, Any]:
     """``vidgen still ROOT ... --json`` in a process of its own (it sets Manim's settings)."""
     run = subprocess.run([sys.executable, "-m", "vidgen", "still", str(root), *options, "--json"], capture_output=True, text=True, encoding="utf-8")
@@ -223,11 +216,10 @@ def _clip_frames(path: Path) -> list[np.ndarray]:
 
 @pytest.mark.slow
 @pytest.mark.render
-def test_stills_equal_the_frames_of_the_rendered_page_clip(make_project: Any, tmp_path: Path) -> None:
+def test_stills_equal_the_frames_of_the_rendered_page_clip(needs_chromium: None, make_project: Any, tmp_path: Path) -> None:
     """The proof: the project is rendered (final and preview), and every still equals the frame
     of that number in the render's lossless page clip, for a ``Web`` subclass, for a page in the
     body region under a title and, with ``--exact``, for a page that keeps state."""
-    _chromium_or_skip()
     from vidgen.render.pipeline import render_project
 
     root = still_project_folder(make_project)
@@ -282,8 +274,7 @@ def test_stills_equal_the_frames_of_the_rendered_page_clip(make_project: Any, tm
 
 @pytest.mark.slow
 @pytest.mark.render
-def test_the_mcp_tool_returns_the_sheet_and_the_stills(make_project: Any, tmp_path: Path) -> None:
-    _chromium_or_skip()
+def test_the_mcp_tool_returns_the_sheet_and_the_stills(needs_chromium: None, make_project: Any, tmp_path: Path) -> None:
     pytest.importorskip("mcp")
     from tests.test_mcp import doc_of, error_text, run_session
 

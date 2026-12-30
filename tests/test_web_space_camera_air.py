@@ -10,15 +10,13 @@ moves drawn at three times each in two orders give the same pictures, the camera
 
 from __future__ import annotations
 
-import json
 import math
 import re
-import shutil
-import subprocess
 from pathlib import Path
 
 import numpy as np
 import pytest
+from conftest import run_in_node
 
 from vidgen.web import parts as P
 from vidgen.web.inputs import IMPORT_MAP
@@ -52,36 +50,21 @@ def test_the_moves_are_registered() -> None:
     assert "shot.throttle" in found["camera-stern-burn"].use and all(len(p.label) <= 108 for p in found.values())
 
 
-def _run_in_node(tmp_path: Path, body: str) -> list:
-    """Import the module in Node as ``A`` (and ``vidgen/space-camera`` as ``C``) and print ``out`` as JSON."""
-    node = shutil.which("node")
-    if node is None:
-        pytest.skip("Node.js is not installed")
-    names = ("music-time", "space-camera", "space-scene", "space-camera-air")
-    ours = tmp_path / "node_modules" / "vidgen"
-    ours.mkdir(parents=True)
-    for name in names:
-        (ours / f"{name}.js").symlink_to(MODULES / f"{name}.js")
-    (ours / "package.json").write_text(json.dumps({"name": "vidgen", "type": "module", "exports": {f"./{n}": f"./{n}.js" for n in names}}), encoding="utf-8")
-    (tmp_path / "t.mjs").write_text(
-        "import * as A from 'vidgen/space-camera-air';\nimport * as C from 'vidgen/space-camera';\nconst out = [];\n"
-        "const err = (f) => { try { f(); return null; } catch (e) { return e.message; } };\n"
-        "const R = 6.371e6, RAD = Math.PI / 180, deg = (a, b) => Math.atan2(C.len(C.cross(a, b)), C.dot(a, b)) / RAD;\n"
-        "const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);\n"
-        "const ortho = (s) => Math.max(Math.abs(C.dot(s.right, s.up)), Math.abs(C.dot(s.right, s.forward)), Math.abs(C.dot(s.up, s.forward)), Math.abs(C.len(s.right) - 1), Math.abs(C.len(s.up) - 1), Math.abs(C.len(s.forward) - 1),"
-        " C.len(C.sub(C.cross(s.forward, s.up), s.right)));\n"
-        # a ground with a broad hill and a ridge too narrow for the plan's samples, a flight on a circle
-        "const ground = (x, z) => 300 * Math.exp(-((x - 3000) ** 2 + z * z) / 6e5) + (Math.abs(x - 316) < 6 ? 180 : 0);\n"
-        "const circle = (v = 170, rate = 3, h = 2000) => { const w = rate * RAD, at = (t) => w * t; return {name: 'Plane', position: (t) => [(v / w) * (1 - Math.cos(at(t))), h, -(v / w) * Math.sin(at(t))],"
-        " velocity: (t) => [v * Math.sin(at(t)), 0, -v * Math.cos(at(t))], quaternion: () => [0, 0, 0, 1], bank: () => 25}; };\n"
-        f"{body}\nconsole.log(JSON.stringify(out));\n", encoding="utf-8")
-    done = subprocess.run([node, "--preserve-symlinks", "t.mjs"], cwd=tmp_path, capture_output=True, text=True, timeout=120, check=False)
-    assert done.returncode == 0, done.stderr[-2000:]
-    return json.loads(done.stdout)
+#: The start of every script here.
+SETUP = """\
+import * as A from 'vidgen/space-camera-air';
+import * as C from 'vidgen/space-camera';
+const R = 6.371e6, RAD = Math.PI / 180, deg = (a, b) => Math.atan2(C.len(C.cross(a, b)), C.dot(a, b)) / RAD;
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+const ortho = (s) => Math.max(Math.abs(C.dot(s.right, s.up)), Math.abs(C.dot(s.right, s.forward)), Math.abs(C.dot(s.up, s.forward)), Math.abs(C.len(s.right) - 1), Math.abs(C.len(s.up) - 1), Math.abs(C.len(s.forward) - 1), C.len(C.sub(C.cross(s.forward, s.up), s.right)));
+// a ground with a broad hill and a ridge too narrow for the plan's samples, a flight on a circle
+const ground = (x, z) => 300 * Math.exp(-((x - 3000) ** 2 + z * z) / 6e5) + (Math.abs(x - 316) < 6 ? 180 : 0);
+const circle = (v = 170, rate = 3, h = 2000) => { const w = rate * RAD, at = (t) => w * t; return {name: 'Plane', position: (t) => [(v / w) * (1 - Math.cos(at(t))), h, -(v / w) * Math.sin(at(t))], velocity: (t) => [v * Math.sin(at(t)), 0, -v * Math.cos(at(t))], quaternion: () => [0, 0, 0, 1], bank: () => 25}; };
+"""
 
 
 def test_time_frames_and_envelopes_in_node(tmp_path: Path) -> None:
-    eased, env, frame, look, bars, lag, pushed, names = _run_in_node(tmp_path, """
+    eased, env, frame, look, bars, lag, pushed, names = run_in_node(tmp_path, SETUP + """
 out.push({ends: [A.easedEnds(0), A.easedEnds(1), A.easedEnds(0.5)], steady: A.easedEnds(0.3, 0), rest: [A.easedRate(0, [1, 0]), A.easedRate(1, [1, 0]), A.easedRate(0, [0, 1]), A.easedRate(1, [0, 1])],
   rising: Array.from({length: 50}, (_, i) => A.easedEnds((i + 1) / 50, [1, 0.3]) - A.easedEnds(i / 50, [1, 0.3])).every((d) => d > 0),
   slope: [(A.easedEnds(1e-4, [1, 0]) - 0) / 1e-4, (1 - A.easedEnds(1 - 1e-4, [1, 0])) / 1e-4]});
@@ -121,7 +104,7 @@ out.push({air: A.AIR_MOVES, ship: A.SHIP_MOVES, all: [...A.AIR_MOVES, ...A.SHIP_
 
 
 def test_the_air_moves_in_node(tmp_path: Path) -> None:
-    pure, skim, far, through, chase, wing, past, peak, rise = _run_in_node(tmp_path, """
+    pure, skim, far, through, chase, wing, past, peak, rise = run_in_node(tmp_path, SETUP + """
 const cam = A.airCamera({radius: R, ground, clouds: {decks: [{name: "stratus", base: 1500, top: 2300}], towers: [{x: 9000, z: -3000, radius: 1500, base: 800, top: 9000}]}, crafts: {}});
 const F = circle(), O = {skim: {over: [0, 10], from: [0, 0], heading: 90, speed: 400, clearance: 40, turn: 12}, climbThrough: {over: [0, 10], adapt: 1},
   descendThrough: {over: [0, 10]}, chase: {flight: F}, wing: {flight: F}, flyPast: {flight: F, over: [0, 10]}, orbitPeak: {over: [0, 10], around: [3000, 0], radius: 3000}, rise: {over: [0, 10], at: [9000, 9000]},
@@ -195,7 +178,7 @@ out.push({above: [rs[0].aboveGround, rs[10].aboveGround], rising: rs.every((s, i
 
 
 def test_the_ship_moves_in_node(tmp_path: Path) -> None:
-    plan, passed, turned, reveal, bay, burn, zoom = _run_in_node(tmp_path, """
+    plan, passed, turned, reveal, bay, burn, zoom = run_in_node(tmp_path, SETUP + """
 // a stand-in hull: a slab, a tower on its deck, a block on its port side, a hangar in the port wall, four bells
 const box = (name, min, max) => ({name, box: {min, max}, centre: min.map((v, i) => 0.5 * (v + max[i])), normal: [1, 0, 0]});
 const hull = {regions: [box("midship", [-200, -100, -1000], [200, 100, 1000]), box("tower-1", [-60, 100, 200], [60, 300, 400]), box("block", [200, -50, -600], [320, 50, -400])],
@@ -263,7 +246,7 @@ out.push({close: cam.scaleZoom(0, Z).distance, whole: cam.scaleZoom(0, {...Z, wo
 
 
 def test_mistakes_are_named_in_node(tmp_path: Path) -> None:
-    said = _run_in_node(tmp_path, """
+    said = run_in_node(tmp_path, SETUP + """
 const cam = A.airCamera({radius: R, flight: {names: ["Plane", "Tanker"], position: () => [0, 1000, 0], velocity: () => [100, 0, 0], quaternion: () => [0, 0, 0, 1], bank: () => 0.2}});
 out.push(err(() => cam.skim(0, {over: [0, 1], clearence: 3})), err(() => cam.wing(0, {flight: "Plane", view: "wingtp"})), err(() => cam.chase(0, {flight: "Plan"})), err(() => cam.chase(0, {})),
   err(() => cam.skim(0, {})), err(() => cam.climbThrough(0, {progress: 0})), err(() => cam.skim(0, {progress: 0, horizon: "banked"})), err(() => cam.orbitPeak(0, {progress: 0, around: {tower: 2}})),
@@ -279,7 +262,7 @@ def test_the_operators_curves_in_node(tmp_path: Path) -> None:
     """Step 399's pure functions: endless noise, a second-order follower settled at `since`, a handheld error that
     holds the frame on average and grows on the screen with a longer lens, a mount that only vibrates, a horizon
     held then levelled with a small overshoot, reframes that return, the meter's view of the scene."""
-    noise, follow, hand, level, meter = _run_in_node(tmp_path, """
+    noise, follow, hand, level, meter = run_in_node(tmp_path, SETUP + """
 const xs = Array.from({length: 4000}, (_, i) => i * 0.137), rms = (a) => Math.sqrt(a.reduce((s, x) => s + x * x, 0) / a.length);
 out.push({rms: rms(xs.map((x) => A.smoothNoise(x, 3))), most: Math.max(...xs.map((x) => Math.abs(A.smoothNoise(x, 3)))), mean: xs.reduce((s, x) => s + A.smoothNoise(x, 3), 0) / xs.length,
   same: A.smoothNoise(12.34, 5) === A.smoothNoise(12.34, 5), other: A.smoothNoise(12.34, 5) !== A.smoothNoise(12.34, 6), knot: A.smoothNoise(7, 2)});
@@ -321,7 +304,7 @@ def test_the_operator_frames_a_view_in_node(tmp_path: Path) -> None:
     the frame stays square and is turned by the hand and the horizon; the horizon restarts at every cut; the
     exposure is settled at the start and at every cut, answers a jump in brightness late, overshoots with `hunt` and
     not without, never past `most`, adds to the move's own `ev` (a deck's `adapt`); mistakes named."""
-    pure, cuts, exposure, said = _run_in_node(tmp_path, """
+    pure, cuts, exposure, said = run_in_node(tmp_path, SETUP + """
 const cam = A.airCamera({radius: R, sun: [0, Math.sin(15 * RAD), -Math.cos(15 * RAD)], water: {heightAt: () => 0, list: {waves: []}},
   clouds: {decks: [{name: "stratus", base: 1500, top: 2300, cover: 1, density: 0.008}]}});
 const climb = (t) => cam.climbThrough(t, {over: [0, 14], heading: 0, adapt: 1, lens: "wide"}), op = {hand: "handheld", exposure: true, horizon: true};
@@ -385,16 +368,12 @@ export function frame(t, ctx) {
 
 @pytest.mark.slow
 @pytest.mark.render
-def test_two_moves_draw_the_same_frames_in_any_order_in_chromium(tmp_path: Path) -> None:
+def test_two_moves_draw_the_same_frames_in_any_order_in_chromium(needs_chromium: None, tmp_path: Path) -> None:
     """A low pass over a swell and a climb through a deck, three times each, drawn in two orders in two pages:
     the frame at t is the same picture whatever was drawn before it, and the camera is over the water in each."""
-    pytest.importorskip("playwright.sync_api")
-    from vidgen.browser import chromium
     from vidgen.web.entry import WebEntry
     from vidgen.web.page import WebPage
 
-    if chromium.missing_dependency() is not None:
-        pytest.skip("Chromium for Playwright is not available")
     (tmp_path / "moves.js").write_text(PAGE, encoding="utf-8")
     first = [["skim", 0.5], ["climb", 1.0], ["skim", 2.0], ["climb", 2.5], ["skim", 3.5], ["climb", 3.5]]
     second = [first[k] for k in (5, 2, 3, 0, 4, 1)]

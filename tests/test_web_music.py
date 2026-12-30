@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import base64
 import json
-from pathlib import Path
 from typing import Any
 
 import numpy as np
@@ -453,14 +452,10 @@ export function frame(t, ctx) {
 
 @pytest.mark.slow
 @pytest.mark.render
-def test_the_page_reads_ctx_music(make_project: Any) -> None:
-    from vidgen.browser import chromium
+def test_the_page_reads_ctx_music(needs_chromium: None, make_project: Any) -> None:
     from vidgen.web.entry import entry_of
     from vidgen.web.page import WebPage
 
-    pytest.importorskip("playwright.sync_api")
-    if chromium.missing_dependency() is not None:
-        pytest.skip("Chromium for Playwright is not available")
     project = _project(make_project, {"source": "tune", "start": 1.0, "fade_in": 0, "fade_out": 0}, score=SCORE)
     (project.root / "x.js").write_text(PAGE, encoding="utf-8")
     with extensions.project_session(project):

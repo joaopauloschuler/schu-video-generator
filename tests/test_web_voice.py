@@ -5,8 +5,6 @@ In Chromium (``slow``): a still draws the level, and two browsers draw what one 
 from __future__ import annotations
 
 import json
-import shutil
-import subprocess
 from pathlib import Path
 from typing import Any
 
@@ -24,8 +22,8 @@ from vidgen.web.entry import WebEntry
 from vidgen.web.still import Moment, make_web_stills, page_setup
 from vidgen.web.voice import HELPER_FILE
 
-from conftest import minimal_config
-from test_web_still import _chromium_or_skip, _clip_frames, _png
+from conftest import minimal_config, run_in_node
+from test_web_still import _clip_frames, _png
 
 FPS = 10
 #: Black where nobody speaks; red: ana's level; green: 100 for each beat sounding.
@@ -157,23 +155,20 @@ def test_the_clip_key_names_the_levels_only_when_the_page_gets_them(tmp_path: Pa
 
 
 def test_the_page_helper(tmp_path: Path) -> None:
-    node = shutil.which("node")
-    if node is None:
-        pytest.skip("Node.js is not installed")
     data = {"fps": 10, "voices": ["default", "ana", "bo", "zoe"], "beats": [
         {"id": "b1", "voice": "ana", "first": 3, "levels": [0.5, 1, 0]}, {"id": "b2", "voice": "bo", "first": 4, "levels": [0.2, 0.7]},
         {"id": "bo", "voice": "ana", "first": 9, "levels": [0.9]}, {"id": "b4", "voice": "default", "first": 0, "levels": []}]}
-    (tmp_path / "t.cjs").write_text(
-        "const fs = require('fs'); globalThis.window = globalThis; globalThis.top = globalThis; let V = null;\n"
-        "globalThis.__vidgen = {start(info) { V = info.voice; }};\n"
-        f"(0, eval)(fs.readFileSync({json.dumps(str(HELPER_FILE))}, 'utf8'));\n"
-        f"__vidgen.start({{}}); const none = V === undefined; __vidgen.start({{voice: {json.dumps(data)}}});\n"
-        "performance.now = () => 500;\nconst error = (f) => { try { f(); return null; } catch (e) { return e.message; } };\n"
-        "console.log(JSON.stringify([none, [0.2, 0.3, 0.4, 0.5, 0.6, -1, 99].map((t) => V.level(t)), V.level(4 / 10, 'ana'), V.level(0.5, 'b2'),\n"
-        "  V.level(0.9, 'bo'), V.level(0.4, 'zoe'), V.level(), V.talking(0.4), V.talking(0.5), V.talking(0.7), V.talking(),\n"
-        "  error(() => V.level(0, 'cy'))]));\n", encoding="utf-8")
-    done = subprocess.run([node, "t.cjs"], cwd=tmp_path, capture_output=True, text=True, timeout=60, check=True)
-    none, levels, ana, b2, bo, zoe, now, both, still_both, nobody, talking_now, error = json.loads(done.stdout)
+    none, levels, ana, b2, bo, zoe, now, both, still_both, nobody, talking_now, error = run_in_node(tmp_path, f"""
+import fs from 'fs';
+globalThis.window = globalThis; globalThis.top = globalThis; let V = null;
+globalThis.__vidgen = {{start(info) {{ V = info.voice; }}}};
+(0, eval)(fs.readFileSync({json.dumps(str(HELPER_FILE))}, 'utf8'));
+__vidgen.start({{}}); const none = V === undefined; __vidgen.start({{voice: data}});
+performance.now = () => 500;
+out.push(none, [0.2, 0.3, 0.4, 0.5, 0.6, -1, 99].map((t) => V.level(t)), V.level(4 / 10, 'ana'), V.level(0.5, 'b2'),
+  V.level(0.9, 'bo'), V.level(0.4, 'zoe'), V.level(), V.talking(0.4), V.talking(0.5), V.talking(0.7), V.talking(),
+  err(() => V.level(0, 'cy')));
+""", data)
     assert none and levels == [0, 0.5, 1, 0.7, 0, 0, 0]
     assert (ana, b2, zoe, now) == (1, 0.7, 0, 0.7) and bo == 0   # the voice bo, not the beat of that name
     assert both == still_both == talking_now == ["b1", "b2"] and nobody == []
@@ -182,8 +177,7 @@ def test_the_page_helper(tmp_path: Path) -> None:
 
 @pytest.mark.slow
 @pytest.mark.render
-def test_a_still_and_two_browsers_draw_the_levels(make_project: Any, tmp_path: Path) -> None:
-    _chromium_or_skip()
+def test_a_still_and_two_browsers_draw_the_levels(needs_chromium: None, make_project: Any, tmp_path: Path) -> None:
     beats = [({"id": "a", "voice": "ana", "start": 1.0}, tones((1.0, 0.4), (1.0, 0.2))), ({"id": "b", "voice": "bo", "start": 2.5}, tones((3.0, 0.3)))]
     project = film(make_project, beats, scene={"duration": 9.0})
     args = page_setup(project, False, "film")[0]

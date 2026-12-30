@@ -2,26 +2,24 @@
 
 from __future__ import annotations
 
-import json
 import math
 import re
-import shutil
-import subprocess
 from pathlib import Path
 
 import pytest
+from conftest import run_in_node
 
 from vidgen.web.inputs import IMPORT_MAP
-from vidgen.web.loaded import THREE_FILES, VIDGEN_MODULES, vidgen_file
+from vidgen.web.loaded import VIDGEN_MODULES, vidgen_file
 
 DATA = Path(__file__).resolve().parent.parent / "src" / "vidgen" / "data"
 MODULE = DATA / "web" / "modules" / "sculpt.js"
 
-HELPERS = """
+#: The start of every script here.
+SETUP = """\
 import * as THREE from "three";
 import {ball, rod, block, ring, join, cut, both, mirror, place, sculpt, Tube, roundEnds} from "vidgen/sculpt";
-const out = [], box = [[-1.3, -1.3, -1.3], [1.3, 1.3, 1.3]];
-const err = (f) => { try { f(); return null; } catch (e) { return e.message; } };
+const box = [[-1.3, -1.3, -1.3], [1.3, 1.3, 1.3]];
 const data = (g) => Object.fromEntries([["index", g.index.array], ...Object.entries(g.attributes).map(([k, a]) => [k, a.array])]);
 const same = (g, h) => { const a = data(g), b = data(h); return Object.keys(a).every((k) => a[k].length === b[k].length && a[k].every((v, i) => v === b[k][i])); };
 /** Edges without exactly one triangle on each side, triangles against their normals, volume. */
@@ -45,23 +43,6 @@ function look(g) {
 """
 
 
-def _run_in_node(tmp_path: Path, body: str) -> list:
-    """``body``'s ``out`` list, with the shipped three.js and the module as packages."""
-    node = shutil.which("node")
-    if node is None:
-        pytest.skip("Node.js is not installed")
-    for name, files, exports in (("three", [DATA / "three" / f for f in THREE_FILES], {".": "./three.module.js"}),
-                                 ("vidgen", [MODULE], {"./sculpt": "./sculpt.js"})):
-        package = tmp_path / "node_modules" / name
-        package.mkdir(parents=True)
-        for file in files:
-            shutil.copy(file, package / file.name)
-        (package / "package.json").write_text(json.dumps({"name": name, "type": "module", "exports": exports}), encoding="utf-8")
-    (tmp_path / "t.mjs").write_text(f"{HELPERS}\n{body}\nconsole.log(JSON.stringify(out));\n", encoding="utf-8")
-    done = subprocess.run([node, "t.mjs"], cwd=tmp_path, capture_output=True, encoding="utf-8", timeout=60, check=True)
-    return json.loads(done.stdout)
-
-
 def test_the_module_is_served_by_name_and_needs_only_three() -> None:
     assert VIDGEN_MODULES["vidgen/sculpt"] == "sculpt.js"
     assert IMPORT_MAP["imports"]["vidgen/sculpt"] == "/__vidgen__/modules/sculpt.js"
@@ -70,7 +51,7 @@ def test_the_module_is_served_by_name_and_needs_only_three() -> None:
 
 
 def test_a_ball_has_its_radius_volume_and_normals(tmp_path: Path) -> None:
-    [seen, radii, normals, kinds, open_, small] = _run_in_node(tmp_path, """
+    [seen, radii, normals, kinds, open_, small] = run_in_node(tmp_path, SETUP + """
 const g = sculpt(ball([0.1, 0, -0.2], 0.9), {box, cell: 0.1}), P = g.attributes.position, N = g.attributes.normal, r = [], n = [];
 for (let i = 0; i < P.count; i++) {
   const p = [P.getX(i) - 0.1, P.getY(i), P.getZ(i) + 0.2], l = Math.hypot(...p);
@@ -110,7 +91,7 @@ const cases = {
 
 @pytest.mark.slow
 def test_the_skipped_blocks_change_nothing_and_every_mesh_is_closed(tmp_path: Path) -> None:
-    rows = _run_in_node(tmp_path, CASES + """
+    rows = run_in_node(tmp_path, SETUP + CASES + """
 for (const [name, [shape, cell]] of Object.entries(cases)) {
   const g = sculpt(shape, {box, cell});
   out.push([name, same(g, sculpt(shape, {box, cell, skip: false})), look(g)]);
@@ -124,7 +105,7 @@ for (const [name, [shape, cell]] of Object.entries(cases)) {
 
 def test_no_shape_says_it_is_farther_away_than_it_is(tmp_path: Path) -> None:
     """The proof of the skipped blocks: no distance changes faster than the place; an egg's is its true distance."""
-    [steepest, farther, nearest] = _run_in_node(tmp_path, CASES + """
+    [steepest, farther, nearest] = run_in_node(tmp_path, SETUP + CASES + """
 let seed = 5; const random = (a, b) => { seed = (seed * 1103515245 + 12345) % 2147483648; return a + (b - a) * seed / 2147483648; };
 const spot = (s) => [random(-s, s), random(-s, s), random(-s, s)];
 const known = Object.entries(cases).filter(([name]) => !["bumps", "ripples", "steep", "bumpsInside", "speckle"].includes(name)).map(([, [shape]]) => shape);
@@ -148,7 +129,7 @@ out.push(off, ball([0, 0, 0], [0.5, 0.2, 0.4])(0, 0, 0));
 
 
 def test_a_join_that_leaves_out_far_shapes_gives_the_same_distances(tmp_path: Path) -> None:
-    [different] = _run_in_node(tmp_path, CASES + """
+    [different] = run_in_node(tmp_path, SETUP + CASES + """
 const shapes = ["egg", "wedge", "sharp", "ring", "cut", "both", "mirror", "place", "nested"].map((k) => place(cases[k][0], {at: [0.4, 0.2, -0.3], turn: [1, 2, 3]}));
 const all = join(0.2, ...shapes), plain = join(0.2, ...shapes.map((s) => (x, y, z) => s(x, y, z)));
 let different = 0;
@@ -159,7 +140,7 @@ out.push(different);
 
 
 def test_mirror_place_and_melt(tmp_path: Path) -> None:
-    [lonely, placed, melts, shades, extra] = _run_in_node(tmp_path, """
+    [lonely, placed, melts, shades, extra] = run_in_node(tmp_path, SETUP + """
 const g = sculpt(mirror(rod([0.2, 0, 0], [0.9, 0.7, 0.3], 0.2, 0.1)), {box, cell: 0.1}), P = g.attributes.position;
 let worst = 0;
 for (let i = 0; i < P.count; i++) {
@@ -187,7 +168,7 @@ out.push([A.color.getX(i) - A.normal.getX(i), A.color.getY(i) - A.position.getY(
 
 
 def test_errors_say_what_to_change(tmp_path: Path) -> None:
-    [*messages] = _run_in_node(tmp_path, """
+    [*messages] = run_in_node(tmp_path, SETUP + """
 const s = ball([0, 0, 0], 1), {abs} = Math;
 for (const f of [
   () => sculpt(ball([0, 0.5, 0], 1), {box, cell: 0.1}), () => sculpt(ball([0, 0.5, -0.5], 1), {box, cell: 0.1}), () => sculpt(ball([9, 0, 0], 1), {box, cell: 0.1}),
@@ -227,7 +208,7 @@ const arm = [[0, 0, 0], [0.6, -0.1, 0], [1, -0.2, 0.1], [1.1, 0.2, 0.3], [1.2, 0
 
 
 def test_a_straight_tube_is_a_cylinder_and_a_narrowing_one_a_cone(tmp_path: Path) -> None:
-    [distances, outward, ends, cone, fat, painted, index] = _run_in_node(tmp_path, TUBE + """
+    [distances, outward, ends, cone, fat, painted, index] = run_in_node(tmp_path, SETUP + TUBE + """
 const tube = new Tube({thick: () => 0.2, rings: 8, sides: 12}), g = tube.geometry;
 const v = vertices(tube.bend([[0, 0, 0], [0, 3, 0]]).geometry, 8, 12);
 out.push(range(v.map((a) => a[2])), Math.min(...v.map((a) => a[3])), [...middles(g, 8, 12).map((m) => m[1]), ...at(g.attributes.position, 0)]);
@@ -247,7 +228,7 @@ out.push([g.index.array.constructor.name, new Tube({thick: () => 1, rings: 4000}
 
 
 def test_a_bent_tube_keeps_its_radius_and_does_not_twist(tmp_path: Path) -> None:
-    [way, thick, steps, planar, turn, passes] = _run_in_node(tmp_path, TUBE + """
+    [way, thick, steps, planar, turn, passes] = run_in_node(tmp_path, SETUP + TUBE + """
 const half = Array.from({length: 9}, (_, i) => [Math.cos(Math.PI * i / 8), Math.sin(Math.PI * i / 8), 0]), tube = new Tube({thick: () => 0.2, rings: 24, sides: 12}), g = tube.bend(half).geometry;
 const m = middles(g, 24, 12), apart = (list) => list.slice(1).map((p, i) => len(less(p, list[i])));
 out.push(range(m.map(len)), range(vertices(g, 24, 12).map((a) => a[2])), range(apart(m)));
@@ -269,7 +250,7 @@ out.push(arm.map((p) => Math.min(...middles(new Tube({thick: () => 0.05, rings: 
 
 
 def test_a_bend_depends_only_on_its_own_points_and_moves_the_same_arrays(tmp_path: Path) -> None:
-    [again, differs, reused, held, moved] = _run_in_node(tmp_path, TUBE + """
+    [again, differs, reused, held, moved] = run_in_node(tmp_path, SETUP + TUBE + """
 const tube = new Tube({thick: roundEnds(0.2)}), g = tube.geometry, arrays = () => ["position", "normal"].map((n) => g.attributes[n].array), kept = [g.index, ...arrays()];
 const copy = (points, more) => { tube.bend(points, more); return arrays().map((a) => a.slice()); }, equal = (a, b) => a.every((x, i) => x.every((v, k) => v === b[i][k]));
 const a = copy(arm), version = g.attributes.position.version, b = copy([[5, 1, 0], [5, 1, 9]], {up: [0, 1, 0], fat: 2}), c = copy(arm);
@@ -284,7 +265,7 @@ out.push(new THREE.Box3().setFromObject(new THREE.Mesh(g)).min.x);
 
 
 def test_round_ends_are_closed_and_every_face_looks_outward(tmp_path: Path) -> None:
-    [closed, open_, tips, profile, first] = _run_in_node(tmp_path, TUBE + """
+    [closed, open_, tips, profile, first] = run_in_node(tmp_path, SETUP + TUBE + """
 const straight = [[0, 0, 0], [0, 0, 2]], tube = new Tube({thick: roundEnds(0.24), rings: 48, sides: 24}), g = tube.bend(straight).geometry;
 out.push([welded(g), welded(tube.bend(arm, {fat: 0.4}).geometry)], welded(new Tube({thick: () => 0.1}).bend(arm).geometry).open);
 tube.bend(straight); out.push([g.attributes.normal.getZ(0), g.attributes.normal.getZ(g.attributes.normal.count - 1)]);
@@ -301,7 +282,7 @@ out.push(len(less(at(g.attributes.position, 25), [0, 0, 0])));
 
 
 def test_awkward_points_give_numbers_and_no_jump(tmp_path: Path) -> None:
-    [numbers, corner, along] = _run_in_node(tmp_path, TUBE + """
+    [numbers, corner, along] = run_in_node(tmp_path, SETUP + TUBE + """
 const a = [0, 0, 0], b = [1, 0, 0], c = [1, 2, 0], near = [1, 1e-9, 0], tube = new Tube({thick: roundEnds(0.1)}), g = tube.geometry, lay = (...args) => { tube.bend(...args); return g.attributes.position.array.slice(); };
 const lists = {start: [a, a, b, c], middle: [a, b, b, c], end: [a, b, c, c], three: [a, b, b, b, c], two: [a, a], all: [a, a, a], back: [a, b, a], straight: [a, b, [2, 0, 0]], tiny: [a, [1e-9, 0, 0]], near: [a, b, near, c]};
 out.push(Object.entries(lists).filter(([, points]) => [[0, 0, 1], [1, 0, 0], [-3, 0, 0]].some((up) => { tube.bend(points, {up}); return !finite(g) || !Number.isFinite(g.boundingSphere.radius); })).map(([name]) => name));
@@ -316,7 +297,7 @@ out.push(range(vertices(tube.bend([a, b], {up: b}).geometry, 32, 16).filter(([i]
 
 
 def test_tube_errors_say_what_to_change(tmp_path: Path) -> None:
-    messages = _run_in_node(tmp_path, """
+    messages = run_in_node(tmp_path, SETUP + """
 const thick = () => 0.1, tube = new Tube({thick}), line = [[0, 0, 0], [1, 0, 0]];
 for (const f of [
   () => new Tube({thick: 0.1}), () => new Tube(), () => new Tube({thick, sides: 2}), () => new Tube({thick, rings: 1.5}), () => new Tube({thick: (u) => 0.5 - u}), () => new Tube({thick: () => NaN}),
@@ -334,18 +315,14 @@ for (const f of [
 
 @pytest.mark.slow
 @pytest.mark.render
-def test_a_page_draws_a_sculpted_shape(tmp_path: Path) -> None:
-    pytest.importorskip("playwright")
+def test_a_page_draws_a_sculpted_shape(needs_chromium: None, tmp_path: Path) -> None:
     from PIL import Image
 
-    from vidgen.browser.chromium import missing_dependency
     from vidgen.render.ffmpeg import find_ffmpeg, run_ffmpeg
     from vidgen.theme import Theme
     from vidgen.web.clip import make_web_clip
     from vidgen.web.inputs import page_theme
 
-    if missing_dependency() is not None:
-        pytest.skip("no Chromium")
     (tmp_path / "clay.js").write_text("""
 import * as THREE from "three";
 import {ball, join, sculpt} from "vidgen/sculpt";

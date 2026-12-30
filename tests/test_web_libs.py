@@ -12,7 +12,6 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from vidgen.browser import chromium
 from vidgen.errors import VidgenError
 from vidgen.web.entry import WebEntry
 from vidgen.web.inputs import IMPORT_MAP
@@ -176,12 +175,6 @@ EXPECTED: dict[str, list[list[object]]] = {
 }
 
 
-def _chromium_or_skip() -> None:
-    pytest.importorskip("playwright.sync_api")
-    if chromium.missing_dependency() is not None:
-        pytest.skip("Chromium for Playwright is not available")
-
-
 def _run(root: Path, name: str) -> tuple[list[np.ndarray], list[object], set[str]]:
     with WebPage(root, WebEntry("page", name), scene_id="lib", size=(160, 90), fps=5, frames=3) as page:
         frames, probes = [], []
@@ -194,8 +187,7 @@ def _run(root: Path, name: str) -> tuple[list[np.ndarray], list[object], set[str
 @pytest.mark.slow
 @pytest.mark.render
 @pytest.mark.parametrize("package", sorted(PAGES))
-def test_a_shipped_library_follows_vidgens_clock(tmp_path: Path, package: str) -> None:
-    _chromium_or_skip()
+def test_a_shipped_library_follows_vidgens_clock(needs_chromium: None, tmp_path: Path, package: str) -> None:
     (tmp_path / "p.html").write_text(PAGES[package], encoding="utf-8")
     (tmp_path / "box.json").write_text(LOTTIE_JSON, encoding="utf-8")
     frames, probes, loaded = _run(tmp_path, "p.html")
@@ -214,8 +206,7 @@ def test_a_shipped_library_follows_vidgens_clock(tmp_path: Path, package: str) -
 
 @pytest.mark.slow
 @pytest.mark.render
-def test_a_wrappers_names_are_the_umd_builds(tmp_path: Path) -> None:
-    _chromium_or_skip()
+def test_a_wrappers_names_are_the_umd_builds(needs_chromium: None, tmp_path: Path) -> None:
     umd = [lib for lib in WEB_LIBS if lib.global_name is not None]
     imports = "".join(f'import * as m{i} from "{lib.specifiers[0]}";\n' for i, lib in enumerate(umd))
     checks = ", ".join(f"[Object.keys(m{i}).filter((k) => k !== 'default').sort().join(), Object.keys(globalThis.{lib.global_name}).sort().join(), "

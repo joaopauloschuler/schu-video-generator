@@ -429,20 +429,13 @@ def test_the_fingerprint_follows_the_files_the_page_loaded(make_project: Any) ->
 # ----- pages in Chromium ------------------------------------------------------------------------
 
 
-def _chromium_or_skip() -> None:
-    pytest.importorskip("playwright.sync_api")
-    if chromium.missing_dependency() is not None:
-        pytest.skip("Chromium for Playwright is not available")
-
-
 def _open(root: Path, entry: WebEntry, frames: int = 3) -> WebPage:
     return WebPage(root, entry, scene_id="w", size=(64, 36), fps=5, frames=frames)
 
 
 @pytest.mark.slow
 @pytest.mark.render
-def test_page_and_script_frames_follow_time(tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:
-    _chromium_or_skip()
+def test_page_and_script_frames_follow_time(needs_chromium: None, tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:
     (tmp_path / "ext").mkdir()
     (tmp_path / "ext" / "p.css").write_text("html, body { margin: 0; height: 100%; background: rgb(0, 0, 0); }", encoding="utf-8")
     (tmp_path / "ext" / "p.html").write_text(
@@ -465,8 +458,7 @@ def test_page_and_script_frames_follow_time(tmp_path: Path, caplog: pytest.LogCa
 
 @pytest.mark.slow
 @pytest.mark.render
-def test_javascript_errors_name_the_file_and_line(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    _chromium_or_skip()
+def test_javascript_errors_name_the_file_and_line(needs_chromium: None, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     (tmp_path / "late.js").write_text("export function frame(t) {\n  if (t > 0.1) throw new RangeError('late');\n}\n", encoding="utf-8")
     (tmp_path / "bad.js").write_text("export function frame() {\n  let x = ;\n}\n", encoding="utf-8")
     (tmp_path / "throw.html").write_text("<!doctype html>\n<script>\nnull.go();\n</script>\n", encoding="utf-8")
@@ -488,8 +480,7 @@ def test_javascript_errors_name_the_file_and_line(tmp_path: Path, monkeypatch: p
 
 @pytest.mark.slow
 @pytest.mark.render
-def test_render_shows_the_page(make_project: Any) -> None:
-    _chromium_or_skip()
+def test_render_shows_the_page(needs_chromium: None, make_project: Any) -> None:
     import av
 
     from vidgen.render.pipeline import render_project
@@ -530,8 +521,7 @@ window.vidgen = {
 
 @pytest.mark.slow
 @pytest.mark.render
-def test_the_page_runs_on_vidgens_clock(tmp_path: Path) -> None:
-    _chromium_or_skip()
+def test_the_page_runs_on_vidgens_clock(needs_chromium: None, tmp_path: Path) -> None:
     (tmp_path / "c.html").write_text(CLOCK_PAGE, encoding="utf-8")
     (tmp_path / "d.json").write_text('{"n": 7}', encoding="utf-8")
     with WebPage(tmp_path, WebEntry("page", "c.html"), scene_id="clock", size=(64, 36), fps=10, frames=6) as page:
@@ -569,8 +559,7 @@ window.vidgen = { frame() { window.seen.push([window.moved.startTime, window.mov
 
 @pytest.mark.slow
 @pytest.mark.render
-def test_an_animations_start_time_is_on_vidgens_clock(tmp_path: Path) -> None:
-    _chromium_or_skip()
+def test_an_animations_start_time_is_on_vidgens_clock(needs_chromium: None, tmp_path: Path) -> None:
     (tmp_path / "s.html").write_text(START_TIME_PAGE, encoding="utf-8")
     with WebPage(tmp_path, WebEntry("page", "s.html"), scene_id="start", size=(64, 36), fps=10, frames=8) as page:
         lefts = [int(np.argmax(page.frame(n)[5, :, 0] > 128)) for n in range(8)]
@@ -583,8 +572,7 @@ def test_an_animations_start_time_is_on_vidgens_clock(tmp_path: Path) -> None:
 
 @pytest.mark.slow
 @pytest.mark.render
-def test_the_same_page_gives_the_same_frames(tmp_path: Path) -> None:
-    _chromium_or_skip()
+def test_the_same_page_gives_the_same_frames(needs_chromium: None, tmp_path: Path) -> None:
     (tmp_path / "r.js").write_text(
         "let x = 0;\nfunction tick(now) { x = (now / 7 + Math.random() * 20) % 64; requestAnimationFrame(tick); }\n"
         "requestAnimationFrame(tick);\nexport function frame(t, ctx) { const c = ctx.canvas.getContext('2d');"
@@ -598,8 +586,7 @@ def test_the_same_page_gives_the_same_frames(tmp_path: Path) -> None:
 
 @pytest.mark.slow
 @pytest.mark.render
-def test_a_hook_that_never_returns_is_stopped(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    _chromium_or_skip()
+def test_a_hook_that_never_returns_is_stopped(needs_chromium: None, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(web_page, "FRAME_TIMEOUT_S", 1.0)
     monkeypatch.setattr(web_page, "LOAD_TIMEOUT_S", 1.0)
     (tmp_path / "loop.js").write_text("export async function frame(t) {\n  await null;\n  if (t > 0) while (true) {}\n}\n", encoding="utf-8")
@@ -626,8 +613,7 @@ window.vidgen = { load(ctx) { window.seen = [document.body.dataset.beat, ctx.dat
 
 @pytest.mark.slow
 @pytest.mark.render
-def test_the_page_is_given_theme_data_beats_and_three(tmp_path: Path) -> None:
-    _chromium_or_skip()
+def test_the_page_is_given_theme_data_beats_and_three(needs_chromium: None, tmp_path: Path) -> None:
     (tmp_path / "g.html").write_text(GIVEN_PAGE, encoding="utf-8")
     (tmp_path / "g.css").write_text("html, body { margin: 0; height: 100%; background: var(--vidgen-background); font-family: var(--vidgen-font-heading); }\n"
                                     "#box { width: 20px; height: 20px; background: var(--vidgen-primary); opacity: 0; transition: opacity 0.4s linear; }\n"
@@ -711,9 +697,8 @@ def _relative_files(root: Path, folder: str) -> None:
 
 @pytest.mark.slow
 @pytest.mark.render
-def test_relative_urls_in_a_script_name_files_beside_the_script(tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:
+def test_relative_urls_in_a_script_name_files_beside_the_script(needs_chromium: None, tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:
     """Step 337: ``fetch("data.json")`` in ``ext/x.js`` asked for ``__vidgen__/data.json``."""
-    _chromium_or_skip()
     _relative_files(tmp_path, "ext")
     (tmp_path / "top.json").write_text('{"v": 9}', encoding="utf-8")
     with caplog.at_level(logging.WARNING, logger="vidgen.web"), \
@@ -735,8 +720,7 @@ def test_relative_urls_in_a_script_name_files_beside_the_script(tmp_path: Path, 
 
 @pytest.mark.slow
 @pytest.mark.render
-def test_a_script_in_the_project_folder_and_the_record_of_its_files(tmp_path: Path) -> None:
-    _chromium_or_skip()
+def test_a_script_in_the_project_folder_and_the_record_of_its_files(needs_chromium: None, tmp_path: Path) -> None:
     _relative_files(tmp_path, ".")
     script = tmp_path / "x.js"
     script.write_text(script.read_text(encoding="utf-8").replace('fetch("../top.json")', 'fetch("data.json")').replace('fetch("/top.json")', 'fetch("/data.json")'),
@@ -896,8 +880,7 @@ TRANSPARENT_PAGE = """<!doctype html><meta charset="utf-8">
 
 @pytest.mark.slow
 @pytest.mark.render
-def test_a_transparent_page_keeps_its_alpha_and_knows_the_videos_shape(tmp_path: Path) -> None:
-    _chromium_or_skip()
+def test_a_transparent_page_keeps_its_alpha_and_knows_the_videos_shape(needs_chromium: None, tmp_path: Path) -> None:
     from vidgen.web.inputs import page_shape
 
     (tmp_path / "t.html").write_text(TRANSPARENT_PAGE, encoding="utf-8")
@@ -913,8 +896,7 @@ def test_a_transparent_page_keeps_its_alpha_and_knows_the_videos_shape(tmp_path:
 
 @pytest.mark.slow
 @pytest.mark.render
-def test_a_body_region_page_sits_under_the_title_on_the_theme_background(make_project: Any) -> None:
-    _chromium_or_skip()
+def test_a_body_region_page_sits_under_the_title_on_the_theme_background(needs_chromium: None, make_project: Any) -> None:
     import av
 
     from vidgen.render.pipeline import render_project

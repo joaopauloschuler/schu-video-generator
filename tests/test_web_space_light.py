@@ -14,12 +14,11 @@ from __future__ import annotations
 
 import json
 import re
-import shutil
-import subprocess
 from pathlib import Path
 
 import numpy as np
 import pytest
+from conftest import run_in_node
 
 from vidgen.scenes import orbit_data as od
 from vidgen.web import parts as P
@@ -57,33 +56,15 @@ def test_the_parts_are_registered() -> None:
     assert "Math.random" not in (P.PARTS_DIR / "space-light.js").read_text(encoding="utf-8")
 
 
-def _run_in_node(tmp_path: Path, body: str) -> list:
-    """Import the module in Node as ``L`` (``three`` and vidgen's modules from the package) and print ``out`` as JSON."""
-    node = shutil.which("node")
-    if node is None:
-        pytest.skip("Node.js is not installed")
-    three = tmp_path / "node_modules" / "three"
-    three.mkdir(parents=True)
-    for name in ("three.module.js", "three.core.js"):
-        (three / name).symlink_to(DATA / "three" / name)
-    (three / "package.json").write_text(json.dumps({"name": "three", "type": "module", "exports": {".": "./three.module.js"}}), encoding="utf-8")
-    ours = tmp_path / "node_modules" / "vidgen"
-    ours.mkdir()
-    names = ("music-time", "baked", "space-scale", "space-sky", "space-sky-stars", "space-light")
-    for name in names:
-        (ours / f"{name}.js").symlink_to(MODULES / f"{name}.js")
-    (ours / "package.json").write_text(json.dumps({"name": "vidgen", "type": "module", "exports": {f"./{n}": f"./{n}.js" for n in names}}), encoding="utf-8")
-    (tmp_path / "t.mjs").write_text(
-        "import * as THREE from 'three';\nimport * as L from 'vidgen/space-light';\nconst out = [];\n"
-        "const err = (f) => { try { f(); return null; } catch (e) { return e.message; } };\n"
-        f"{body}\nconsole.log(JSON.stringify(out));\n", encoding="utf-8")
-    done = subprocess.run([node, "--preserve-symlinks", "t.mjs"], cwd=tmp_path, capture_output=True, text=True, timeout=120, check=False)
-    assert done.returncode == 0, done.stderr[-2000:]
-    return json.loads(done.stdout)
+#: The start of every script here.
+SETUP = """\
+import * as THREE from 'three';
+import * as L from 'vidgen/space-light';
+"""
 
 
 def test_stars_from_a_name_a_temperature_and_a_seed(tmp_path: Path) -> None:
-    out = _run_in_node(tmp_path, """
+    out = run_in_node(tmp_path, SETUP + """
 out.push(Object.keys(L.STARS), L.EXPOSURES, L.QUALITIES);
 out.push(Object.keys(L.STARS).map((k) => { const o = L.resolveStar(k); return [o.name, o.temperature, o.spots, o.prominences, o.granulation]; }));
 out.push([err(() => L.resolveStar("sn")), err(() => L.resolveStar("sun", {spikes: 5})), err(() => L.resolveStar({temperatur: 5000})), err(() => L.resolveStar("sun", {quality: "fine"})),
@@ -123,7 +104,7 @@ out.push([L.pointShare(3), L.pointShare(1), L.glareShare(5), L.glareShare(85) > 
 
 
 def test_how_much_of_the_sun_a_body_leaves(tmp_path: Path) -> None:
-    out = _run_in_node(tmp_path, """
+    out = run_in_node(tmp_path, SETUP + """
 const sun = [0, 0, -1000], R = 4.65;                                   // 0.27 degrees, as the Sun from the Earth
 const at = (up) => ({at: [0, up - 100, -300], radius: 100, air: null});   // a body whose limb stands `up` over the sun's middle
 out.push(L.sunVisibility(sun, R, []), L.sunVisibility(sun, R, [{at: [0, 0, 300], radius: 100, air: null}]), L.sunVisibility(sun, R, [{at: [0, 0, -2000], radius: 100, air: null}]));
@@ -148,7 +129,7 @@ out.push(L.sunVisibility(sun, R, [{at: [-100, 0, -300], radius: 100, air: null}]
 
 
 def test_planet_shine_and_exposure(tmp_path: Path) -> None:
-    out = _run_in_node(tmp_path, """
+    out = run_in_node(tmp_path, SETUP + """
 out.push([L.planetShine(0.3, 6371, 384400, 0), L.planetShine(0.3, 6371, 384400, Math.PI), L.planetShine(0.3, 6371, 384400, Math.PI / 2) / L.planetShine(0.3, 6371, 384400, 0),
   L.planetShine(0.3, 6371, 6771, 0), L.planetShine(0.5, 71492, 421700, 0), L.phaseLight(0), L.phaseLight(Math.PI / 2)]);
 out.push([L.filmShine(0), L.filmShine(5.5e-5), L.filmShine(0.18), L.filmShine(1e-12), L.filmShine(0.01) > L.filmShine(0.001), L.ringShine(1, 0), L.ringShine(1, 0.35), L.ringShine(0.5, 0.35) / L.ringShine(1, 0.35)]);
@@ -196,7 +177,7 @@ const build = (o = {}, sun = [1, 0, 0]) => {
 
 
 def test_the_light_of_a_scene_on_stand_in_bodies(tmp_path: Path) -> None:
-    out = _run_in_node(tmp_path, NODE_LIGHT + """
+    out = run_in_node(tmp_path, SETUP + NODE_LIGHT + """
 let w = build();
 out.push([w.earth.got, w.moon.got, w.moon.fill.direction.toArray(), w.moon.fill.color.toArray(), w.light.state.bodies[1].honest, w.light.state.ev, sky.level,
   w.light.directional.intensity, w.light.fill.intensity, w.light.directional.parent === scene, w.earth.fill.color.toArray()]);
@@ -290,14 +271,10 @@ export function frame(t) {
 
 @pytest.mark.slow
 @pytest.mark.render
-def test_stars_and_light_draw_in_chromium(tmp_path: Path) -> None:
-    pytest.importorskip("playwright.sync_api")
-    from vidgen.browser import chromium
+def test_stars_and_light_draw_in_chromium(needs_chromium: None, tmp_path: Path) -> None:
     from vidgen.web.entry import WebEntry
     from vidgen.web.page import WebPage
 
-    if chromium.missing_dependency() is not None:
-        pytest.skip("Chromium for Playwright is not available")
     (tmp_path / "light.js").write_text(PAGE, encoding="utf-8")
 
     def draw(data: dict, orbits: dict | None = None, frames: int = 2) -> tuple[list[np.ndarray], dict, dict]:

@@ -292,14 +292,10 @@ export function frame(t, ctx) {
 
 @pytest.mark.slow
 @pytest.mark.render
-def test_the_page_receives_the_numbers_python_computed(make_project: Any) -> None:
-    from vidgen.browser import chromium
+def test_the_page_receives_the_numbers_python_computed(needs_chromium: None, make_project: Any) -> None:
     from vidgen.web.entry import entry_of
     from vidgen.web.page import WebPage
 
-    pytest.importorskip("playwright.sync_api")
-    if chromium.missing_dependency() is not None:
-        pytest.skip("Chromium for Playwright is not available")
     project = _project(make_project, TRANSFER)
     (project.root / "x.js").write_text(PAGE, encoding="utf-8")
     data = od.make_orbit_data(od.OrbitData.model_validate(TRANSFER), 10, 22, 20)

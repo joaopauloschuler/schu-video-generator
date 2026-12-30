@@ -164,10 +164,7 @@ SETTER_CHECK = """() => {
 
 @pytest.mark.slow
 @pytest.mark.render
-def test_the_watched_canvas_font_behaves_as_chromiums_own() -> None:
-    pytest.importorskip("playwright.sync_api")
-    if chromium.missing_dependency() is not None:
-        pytest.skip("Chromium for Playwright is not available")
+def test_the_watched_canvas_font_behaves_as_chromiums_own(needs_chromium: None) -> None:
     with chromium.Chromium("a test") as started:
         def answers(script: str) -> list[Any]:
             page = started.browser.new_page()
@@ -203,9 +200,6 @@ PAGE = f"""<!doctype html><style>
 
 
 def _write_page(root: Path, late: int) -> dict[str, Any]:
-    pytest.importorskip("playwright.sync_api")
-    if chromium.missing_dependency() is not None:
-        pytest.skip("Chromium for Playwright is not available")
     make_font(root / "fonts" / "black.ttf", weight=900, style="Black")
     (root / "p.html").write_text(PAGE.replace("LATE", str(late)), encoding="utf-8")
     return theme_of(root, fonts={"page": f"{FAMILY} Black"})
@@ -217,7 +211,7 @@ def _asked(messages: list[str]) -> list[str]:
 
 @pytest.mark.slow
 @pytest.mark.render
-def test_a_page_is_told_and_its_pixels_stay(tmp_path: Path, installed: None, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_a_page_is_told_and_its_pixels_stay(needs_chromium: None, tmp_path: Path, installed: None, monkeypatch: pytest.MonkeyPatch) -> None:
     theme = _write_page(tmp_path, late=2)
 
     def draw() -> tuple[list[np.ndarray], WebPage, dict[str, Any]]:
@@ -238,7 +232,7 @@ def test_a_page_is_told_and_its_pixels_stay(tmp_path: Path, installed: None, mon
 
 @pytest.mark.slow
 @pytest.mark.render
-def test_several_browsers_give_each_warning_once(tmp_path: Path, installed: None, caplog: pytest.LogCaptureFixture) -> None:
+def test_several_browsers_give_each_warning_once(needs_chromium: None, tmp_path: Path, installed: None, caplog: pytest.LogCaptureFixture) -> None:
     from vidgen.web.split import MIN_PART_FRAMES
 
     theme = _write_page(tmp_path, late=MIN_PART_FRAMES - 2)   # asked only by the first browser, just before the join

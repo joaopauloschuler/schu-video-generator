@@ -13,16 +13,14 @@ from __future__ import annotations
 import base64
 import gzip
 import importlib.util
-import json
 import math
 import re
-import shutil
-import subprocess
 from pathlib import Path
 from types import ModuleType
 
 import numpy as np
 import pytest
+from conftest import run_in_node
 
 from vidgen.scenes import orbit_data as od
 from vidgen.web import parts as P
@@ -135,33 +133,14 @@ def test_the_parts_are_registered() -> None:
     assert "Math.random" not in (P.PARTS_DIR / "space-sky.js").read_text(encoding="utf-8")
 
 
-def _run_in_node(tmp_path: Path, body: str, data: object = None) -> list:
-    """Import the module in Node as ``S`` (``three`` and vidgen's modules from the package) and print ``out`` as JSON."""
-    node = shutil.which("node")
-    if node is None:
-        pytest.skip("Node.js is not installed")
-    three = tmp_path / "node_modules" / "three"
-    three.mkdir(parents=True)
-    for name in ("three.module.js", "three.core.js"):
-        (three / name).symlink_to(DATA / "three" / name)
-    (three / "package.json").write_text(json.dumps({"name": "three", "type": "module", "exports": {".": "./three.module.js"}}), encoding="utf-8")
-    ours = tmp_path / "node_modules" / "vidgen"
-    ours.mkdir()
-    names = ("music-time", "baked", "space-scale", "space-sky", "space-sky-stars")
-    for name in names:
-        (ours / f"{name}.js").symlink_to(MODULES / f"{name}.js")
-    (ours / "package.json").write_text(json.dumps({"name": "vidgen", "type": "module", "exports": {f"./{n}": f"./{n}.js" for n in names}}), encoding="utf-8")
-    (tmp_path / "data.json").write_text(json.dumps(data), encoding="utf-8")
-    (tmp_path / "t.mjs").write_text(
-        "import fs from 'fs';\nimport * as THREE from 'three';\nimport * as S from 'vidgen/space-sky';\nimport {yUp} from 'vidgen/space-scale';\n"
-        "const data = JSON.parse(fs.readFileSync('data.json', 'utf8'));\nconst out = [];\n"
-        "const err = (f) => { try { f(); return null; } catch (e) { return e.message; } };\n"
-        "const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];\n"
-        "const angle = (a, b) => Math.acos(Math.max(-1, Math.min(1, dot(a, b) / Math.hypot(...a) / Math.hypot(...b)))) * 180 / Math.PI;\n"
-        f"{body}\nconsole.log(JSON.stringify(out));\n", encoding="utf-8")
-    done = subprocess.run([node, "--preserve-symlinks", "t.mjs"], cwd=tmp_path, capture_output=True, text=True, timeout=120, check=False)
-    assert done.returncode == 0, done.stderr[-2000:]
-    return json.loads(done.stdout)
+#: The start of every script here.
+SETUP = """\
+import * as THREE from 'three';
+import * as S from 'vidgen/space-sky';
+import {yUp} from 'vidgen/space-scale';
+const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const angle = (a, b) => Math.acos(Math.max(-1, Math.min(1, dot(a, b) / Math.hypot(...a) / Math.hypot(...b)))) * 180 / Math.PI;
+"""
 
 
 def test_the_real_sky_is_in_the_frame_of_the_orbit_data(tmp_path: Path) -> None:
@@ -169,7 +148,7 @@ def test_the_real_sky_is_in_the_frame_of_the_orbit_data(tmp_path: Path) -> None:
     settings = od.OrbitData.model_validate({"central": "sun", "date": "2026-06-19", "bodies": [{"preset": "earth"}], "span": "1 h"})
     body = next(b for b in od.make_orbit_data(settings, 10, 2, 2)["bodies"] if b["name"] == "Earth")
     earth = np.frombuffer(base64.b64decode(body["position"]), "<f8")[:3].tolist()        # metres, ecliptic J2000, from the Sun
-    out = _run_in_node(tmp_path, """
+    out = run_in_node(tmp_path, SETUP + """
 const e = S.equatorialToEcliptic;
 out.push(e(0, 0), e(270, 90 - S.OBLIQUITY), e(90, 0));                           // the equinox, the ecliptic's pole, the solstice point
 const gc = e(...S.GALACTIC.center); out.push([(Math.atan2(gc[1], gc[0]) * 180 / Math.PI + 360) % 360, Math.asin(gc[2]) * 180 / Math.PI]);
@@ -197,7 +176,7 @@ out.push(S.bandDirection(band, 0, 0).map((x, i) => x - band.center[i]), angle(S.
 
 
 def test_star_counts_colours_and_seeded_stars(tmp_path: Path) -> None:
-    out = _run_in_node(tmp_path, """
+    out = run_in_node(tmp_path, SETUP + """
 out.push([1, 2, 3, 4, 5, 6, 7, 8, 9].map((m) => S.starCount(m + 1) / S.starCount(m)));
 out.push([0.5, 4, 48, 9000, 60000].map((n) => S.starCount(S.magnitudeOfRank(n)) / n));
 out.push([-1.46, 0, 2.5, 4, 6, 8.5].map((m) => S.starAmplitude(m)), S.starAmplitude(6, 1) / S.starAmplitude(7, 1));
@@ -234,7 +213,7 @@ const cut = S.seededStars(4, {frame: band, from: 2.5}); out.push([Math.min(...cu
 
 
 def test_options_windows_and_the_particle_galaxy(tmp_path: Path) -> None:
-    out = _run_in_node(tmp_path, """
+    out = run_in_node(tmp_path, SETUP + """
 const o = S.resolveOptions({});
 out.push([o.seed, o.stars, o.look, o.limit, o.milkyWay, o.nebulae.length, o.galaxies.length, dot(o.band.center, o.band.pole)]);
 const rich = S.resolveOptions({look: "rich", seed: 3, density: 2}); out.push([rich.density, rich.milkyWay, rich.nebulae.length, rich.galaxies.length, rich.nebulae.every((n) => Math.abs(Math.hypot(...n.direction) - 1) < 1e-9)]);
@@ -293,14 +272,10 @@ export function frame(t, ctx) { camera.rotation.y += 0; renderer.render(scene, c
 
 @pytest.mark.slow
 @pytest.mark.render
-def test_the_sky_draws_in_chromium(tmp_path: Path) -> None:
-    pytest.importorskip("playwright.sync_api")
-    from vidgen.browser import chromium
+def test_the_sky_draws_in_chromium(needs_chromium: None, tmp_path: Path) -> None:
     from vidgen.web.entry import WebEntry
     from vidgen.web.page import WebPage
 
-    if chromium.missing_dependency() is not None:
-        pytest.skip("Chromium for Playwright is not available")
     (tmp_path / "sky.js").write_text(PAGE, encoding="utf-8")
 
     def draw(data: dict) -> tuple[np.ndarray, dict, dict]:

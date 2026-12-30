@@ -17,12 +17,11 @@ from __future__ import annotations
 
 import json
 import re
-import shutil
-import subprocess
 from pathlib import Path
 
 import numpy as np
 import pytest
+from conftest import run_in_node
 
 from vidgen.scenes import orbit_data as od
 from vidgen.web import parts as P
@@ -62,35 +61,17 @@ def test_the_parts_are_registered() -> None:
     assert "Math.random" not in (P.PARTS_DIR / "space-hull.js").read_text(encoding="utf-8")
 
 
-def _run_in_node(tmp_path: Path, body: str) -> list:
-    """Import the module in Node as ``A`` (``three`` and vidgen's modules from the package) and print ``out`` as JSON."""
-    node = shutil.which("node")
-    if node is None:
-        pytest.skip("Node.js is not installed")
-    three = tmp_path / "node_modules" / "three"
-    three.mkdir(parents=True)
-    for name in ("three.module.js", "three.core.js", "addons"):
-        (three / name).symlink_to(DATA / "three" / name)
-    (three / "package.json").write_text(json.dumps({"name": "three", "type": "module", "exports": {".": "./three.module.js", "./addons/*": "./addons/*"}}), encoding="utf-8")
-    ours = tmp_path / "node_modules" / "vidgen"
-    ours.mkdir()
-    names = ("music-time", "space-craft", "space-hull")
-    for name in names:
-        (ours / f"{name}.js").symlink_to(MODULES / f"{name}.js")
-    (ours / "package.json").write_text(json.dumps({"name": "vidgen", "type": "module", "exports": {f"./{n}": f"./{n}.js" for n in names}}), encoding="utf-8")
-    (tmp_path / "t.mjs").write_text(
-        "import * as THREE from 'three';\nimport * as A from 'vidgen/space-hull';\nconst out = [];\n"
-        "const err = (f) => { try { f(); return null; } catch (e) { return e.message; } };\n"
-        "const r4 = (x) => Math.round(x * 1e4) / 1e4;\n"
-        "const sig = (c) => { let n = 0, s = 0; c.object.traverse((m) => { if (m.isMesh) { const p = m.geometry.attributes.position; n += p.count; for (let i = 0; i < p.count; i += 97) s += p.getX(i) + 2 * p.getY(i) + 3 * p.getZ(i); } }); return [n, r4(s)]; };\n"
-        f"{body}\nconsole.log(JSON.stringify(out));\n", encoding="utf-8")
-    done = subprocess.run([node, "--preserve-symlinks", "t.mjs"], cwd=tmp_path, capture_output=True, text=True, timeout=240, check=False)
-    assert done.returncode == 0, done.stderr[-2000:]
-    return json.loads(done.stdout)
+#: The start of every script here.
+SETUP = """\
+import * as THREE from 'three';
+import * as A from 'vidgen/space-hull';
+const r4 = (x) => Math.round(x * 1e4) / 1e4;
+const sig = (c) => { let n = 0, s = 0; c.object.traverse((m) => { if (m.isMesh) { const p = m.geometry.attributes.position; n += p.count; for (let i = 0; i < p.count; i += 97) s += p.getX(i) + 2 * p.getY(i) + 3 * p.getZ(i); } }); return [n, r4(s)]; };
+"""
 
 
 def test_the_numbers_behind_a_hull(tmp_path: Path) -> None:
-    out = _run_in_node(tmp_path, r"""
+    out = run_in_node(tmp_path, SETUP + r"""
 // the atlas: charts of very different sizes and weights, none overlapping, each as large as its weight says
 const charts = [[900, 300, 1], [300, 900, 1], [40, 40, 2], [5000, 30, 1], [120, 80, 0.5], [60, 200, 1]].map(([w, h, weight]) => ({size: [w, h], weight}));
 const scale = A.packCharts(charts);
@@ -133,7 +114,7 @@ out.push([A.forbidden(outline(() => 600), [tower]).length, A.forbidden(outline((
 
 @pytest.mark.slow
 def test_every_family_builds_from_its_seed(tmp_path: Path) -> None:
-    out = _run_in_node(tmp_path, r"""
+    out = run_in_node(tmp_path, SETUP + r"""
 const over = (a, b) => a.rect[0] < b.rect[2] - 1e-9 && b.rect[0] < a.rect[2] - 1e-9 && a.rect[1] < b.rect[3] - 1e-9 && b.rect[1] < a.rect[3] - 1e-9;
 for (const family of Object.keys(A.HULLS)) {
   const rows = [];
@@ -177,7 +158,7 @@ for (const family of Object.keys(A.HULLS)) {
 
 @pytest.mark.slow
 def test_problems_flight_fleet_and_scale(tmp_path: Path) -> None:
-    out = _run_in_node(tmp_path, r"""
+    out = run_in_node(tmp_path, SETUP + r"""
 // the forbidden layout, constructed: a plan narrowing to a point with a tall tower at the stern
 const wedge = A.hull("carrier", {seed: 1, taper: 0.4, side: 1, towers: [{at: 0.84, side: 0, len: 0.08, wid: 0.2, high: 1.2}]});
 const dagger = A.hull("carrier", {seed: 1, taper: 0.15, towers: []});
@@ -280,14 +261,10 @@ export function frame(t) {
 
 
 @pytest.mark.slow
-def test_a_hull_draws_beside_a_small_craft_over_a_world_in_chromium(tmp_path: Path) -> None:
-    pytest.importorskip("playwright.sync_api")
-    from vidgen.browser import chromium
+def test_a_hull_draws_beside_a_small_craft_over_a_world_in_chromium(needs_chromium: None, tmp_path: Path) -> None:
     from vidgen.web.entry import WebEntry
     from vidgen.web.page import WebPage
 
-    if chromium.missing_dependency() is not None:
-        pytest.skip("Chromium for Playwright is not available")
     (tmp_path / "hull.js").write_text(PAGE, encoding="utf-8")
     settings = od.OrbitData.model_validate({"central": "earth", "speedup": 1, "bodies": [{"name": "Ship", "altitude": "900 km"}]})
     orbits = json.loads(json.dumps(od.make_orbit_data(settings, 10, 2, 2)))

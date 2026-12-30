@@ -6,7 +6,6 @@ from __future__ import annotations
 
 import logging
 from pathlib import Path
-from typing import Any
 
 import numpy as np
 import pytest
@@ -21,7 +20,7 @@ from vidgen.web.clip import FrameProgress, duration_text, seconds_text
 from vidgen.web.entry import WebEntry
 from vidgen.web.page import WebPage
 
-from test_scene_web import _chromium_or_skip, _fake_page
+from test_scene_web import _fake_page
 
 
 class Clock:
@@ -137,8 +136,7 @@ p { position: absolute; left: 40px; top: 0; margin: 0; font: italic 13px serif; 
 @pytest.mark.slow
 @pytest.mark.render
 @pytest.mark.parametrize("design_width", [None, 48])
-def test_vidgens_screenshot_equals_playwrights(tmp_path: Path, design_width: int | None) -> None:
-    _chromium_or_skip()
+def test_vidgens_screenshot_equals_playwrights(needs_chromium: None, tmp_path: Path, design_width: int | None) -> None:
     (tmp_path / "p.html").write_text(SHOT_PAGE, encoding="utf-8")
     with WebPage(tmp_path, WebEntry("page", "p.html"), scene_id="w", size=(80, 45), fps=5, frames=4, design_width=design_width) as page:
         for n in range(4):

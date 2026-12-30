@@ -26,7 +26,6 @@ from vidgen.web import clip as web_clip
 from vidgen.web.split import PartsState, is_other_picture, part_ranges, run_parts
 
 from conftest import minimal_config
-from test_scene_web import _chromium_or_skip
 
 SIZE = (16, 16)
 SPLIT = {"page": "p.html", "split": True}
@@ -284,8 +283,7 @@ window.vidgen = { frame(t, ctx) { count += 1; const n = ctx.data.counts ? count 
 
 @pytest.mark.slow
 @pytest.mark.render
-def test_two_browsers_give_the_pixels_of_one(tmp_path: Path) -> None:
-    _chromium_or_skip()
+def test_two_browsers_give_the_pixels_of_one(needs_chromium: None, tmp_path: Path) -> None:
     (tmp_path / "p.html").write_text(PAGE, encoding="utf-8")
 
     def make(folder: str, browsers: int, **data: Any) -> Path:

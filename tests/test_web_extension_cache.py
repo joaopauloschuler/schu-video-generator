@@ -18,7 +18,6 @@ import numpy as np
 import pytest
 
 from vidgen import extensions
-from vidgen.browser import chromium
 from vidgen.project import Project
 from vidgen.web.entry import WebEntry, is_web_type
 from vidgen.web.page import WebPage
@@ -195,19 +194,12 @@ def test_another_recording_makes_a_talking_page_stale(make_project: Any) -> None
     assert "voice" not in page_setup(project, False, "alone")[0]
 
 
-def _chromium_or_skip() -> None:
-    pytest.importorskip("playwright.sync_api")
-    if chromium.missing_dependency() is not None:
-        pytest.skip("Chromium for Playwright is not available")
-
-
 @pytest.mark.slow
 @pytest.mark.render
-def test_edits_render_the_film_layout_again(make_project: Any) -> None:
+def test_edits_render_the_film_layout_again(needs_chromium: None, make_project: Any) -> None:
     """Real renders: nothing changed -> every scene reused; an edit to the script, to the file it
     imports, to the file it fetches, or a file it asked for appearing -> every scene on that
     script rendered again (final, preview and with two jobs); ``--force`` draws the frames again."""
-    _chromium_or_skip()
     from vidgen.render.pipeline import render_project
 
     project = film_project(make_project)
@@ -242,9 +234,8 @@ def test_edits_render_the_film_layout_again(make_project: Any) -> None:
 
 @pytest.mark.slow
 @pytest.mark.render
-def test_a_module_waiting_for_several_fetches_becomes_ready(tmp_path: Path) -> None:
+def test_a_module_waiting_for_several_fetches_becomes_ready(needs_chromium: None, tmp_path: Path) -> None:
     """The module is still waiting when vidgen first looks: it must be looked at again."""
-    _chromium_or_skip()
     (tmp_path / "d.json").write_text('{"n": 1}', encoding="utf-8")
     (tmp_path / "s.js").write_text(
         'let total = 0;\nfor (let i = 0; i < 12; i++) total += (await (await fetch("d.json?" + i)).json()).n;\n'
@@ -257,9 +248,8 @@ def test_a_module_waiting_for_several_fetches_becomes_ready(tmp_path: Path) -> N
 
 @pytest.mark.slow
 @pytest.mark.render
-def test_two_scenes_sharing_a_page_draw_the_films_second(make_project: Any, tmp_path: Path) -> None:
+def test_two_scenes_sharing_a_page_draw_the_films_second(needs_chromium: None, make_project: Any, tmp_path: Path) -> None:
     """The clip of the second scene goes on from the film's second, and ``vidgen still`` shows the same picture."""
-    _chromium_or_skip()
     import av
     from PIL import Image
 

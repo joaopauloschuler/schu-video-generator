@@ -268,12 +268,7 @@ def test_the_film_scores_plans_against_their_real_cuts(example: str, score: str,
 
 @pytest.mark.slow
 @pytest.mark.render
-def test_a_drafted_page_draws_a_still(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    pytest.importorskip("playwright.sync_api")
-    from vidgen.browser import chromium
-
-    if chromium.missing_dependency() is not None:
-        pytest.skip("Chromium for Playwright is not available")
+def test_a_drafted_page_draws_a_still(needs_chromium: None, tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     short = SCORE.replace("tempo: 120", "tempo: 240")
     out = tmp_path / "draft"
     assert main(["music", "plan", str(_score(tmp_path, short)), "--out", str(out), "--min-scene", "2"]) == 0

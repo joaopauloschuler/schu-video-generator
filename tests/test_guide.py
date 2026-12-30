@@ -261,17 +261,13 @@ def _guide_music(root: Path, settings: Any) -> dict[str, Any]:
 
 @pytest.mark.slow
 @pytest.mark.render
-def test_the_web_topics_code_runs_in_chromium(tmp_path: Path) -> None:
+def test_the_web_topics_code_runs_in_chromium(needs_chromium: None, tmp_path: Path) -> None:
     """Every page and script of the web topic loads and draws without a JavaScript error, with
     the YAML snippet's data and beats; the declared canvas text is read."""
-    pytest.importorskip("playwright")
-    from vidgen.browser.chromium import missing_dependency
     from vidgen.theme import Theme
     from vidgen.web.clip import make_web_clip, web_page_layouts
     from vidgen.web.inputs import page_theme
 
-    if missing_dependency() is not None:
-        pytest.skip("no Chromium")
     files = web_topic_files()
     assert set(files) == {"extensions/hello.html", "extensions/easing.js", "extensions/orbit.js", "extensions/cube.js", "extensions/studio.js", "extensions/finished.js",
                           "extensions/space.js", "extensions/kit.js", "extensions/opening.js", "extensions/fragment.js", "extensions/talk.js", "extensions/bell.js",

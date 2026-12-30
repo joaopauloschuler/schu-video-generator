@@ -20,7 +20,7 @@ from vidgen.web.inputs import DESIGN_WIDTH_MAX, DESIGN_WIDTH_MIN, css_height, de
 from vidgen.web.layout import page_text_objects
 from vidgen.web.page import WebPage, fit_pixels
 
-from test_scene_web import _chromium_or_skip, _fake_page, web_project
+from test_scene_web import _fake_page, web_project
 from test_web_lint import reading, run_rule, text_item
 
 # ----- the param ----------------------------------------------------------------------------------
@@ -191,8 +191,7 @@ def _fixed_page(root: Path, size: tuple[int, int], design_width: int | None = 32
 
 @pytest.mark.slow
 @pytest.mark.render
-def test_a_fixed_pixel_page_sees_its_design_window_at_two_output_sizes(tmp_path: Path) -> None:
-    _chromium_or_skip()
+def test_a_fixed_pixel_page_sees_its_design_window_at_two_output_sizes(needs_chromium: None, tmp_path: Path) -> None:
     for size, scale in (((640, 360), 2.0), ((160, 90), 0.5)):
         pixels, seen, layout = _fixed_page(tmp_path, size)
         assert pixels.shape == (size[1], size[0], 4)                       # exactly the output size
@@ -212,8 +211,7 @@ def test_a_fixed_pixel_page_sees_its_design_window_at_two_output_sizes(tmp_path:
 
 @pytest.mark.slow
 @pytest.mark.render
-def test_a_canvas_is_sharp_only_when_it_uses_device_pixel_ratio(tmp_path: Path) -> None:
-    _chromium_or_skip()
+def test_a_canvas_is_sharp_only_when_it_uses_device_pixel_ratio(needs_chromium: None, tmp_path: Path) -> None:
     pixels, _, _ = _fixed_page(tmp_path, (640, 360))
     soft, sharp = pixels[220, 190:212, 0].astype(int), pixels[280, 190:212, 0].astype(int)   # across the edge at x = 100.5 CSS px
     assert set(sharp.tolist()) == {0, 255} and int((sharp == 0).sum()) == 11   # 201 output px: on a pixel edge
@@ -222,8 +220,7 @@ def test_a_canvas_is_sharp_only_when_it_uses_device_pixel_ratio(tmp_path: Path) 
 
 @pytest.mark.slow
 @pytest.mark.render
-def test_a_window_that_is_not_a_whole_number_of_pixels_high_is_cut_to_the_frame(tmp_path: Path) -> None:
-    _chromium_or_skip()
+def test_a_window_that_is_not_a_whole_number_of_pixels_high_is_cut_to_the_frame(needs_chromium: None, tmp_path: Path) -> None:
     for size, design, window in (((213, 121), 320, 182), ((500, 281), 260, 147)):   # 181.78 and 146.12 CSS px high
         (tmp_path / "f.html").write_text(FIXED_PAGE, encoding="utf-8")
         with WebPage(tmp_path, WebEntry("page", "f.html"), scene_id="w", size=size, fps=5, frames=1, design_width=design) as page:
@@ -234,8 +231,7 @@ def test_a_window_that_is_not_a_whole_number_of_pixels_high_is_cut_to_the_frame(
 
 @pytest.mark.slow
 @pytest.mark.render
-def test_without_design_width_the_page_is_as_before(tmp_path: Path) -> None:
-    _chromium_or_skip()
+def test_without_design_width_the_page_is_as_before(needs_chromium: None, tmp_path: Path) -> None:
     pixels, seen, layout = _fixed_page(tmp_path, (64, 36), None)
     assert pixels.shape == (36, 64, 4) and seen["inner"] == [64, 36] and seen["dpr"] == 1 and seen["ctx"] == [64, 36, 64, 36]
     assert layout["width"] == 64 and layout["height"] == 36
@@ -257,8 +253,7 @@ export function load(ctx) {
 
 @pytest.mark.slow
 @pytest.mark.render
-def test_a_script_and_three_js_with_design_width(tmp_path: Path) -> None:
-    _chromium_or_skip()
+def test_a_script_and_three_js_with_design_width(needs_chromium: None, tmp_path: Path) -> None:
     (tmp_path / "s.js").write_text(SCRIPT, encoding="utf-8")
     with WebPage(tmp_path, WebEntry("script", "s.js"), scene_id="w", size=(480, 270), fps=5, frames=1, design_width=320) as page:
         pixels, seen = page.frame(0), page._page.evaluate("window.seen")
@@ -270,8 +265,7 @@ def test_a_script_and_three_js_with_design_width(tmp_path: Path) -> None:
 
 @pytest.mark.slow
 @pytest.mark.render
-def test_render_a_design_width_page_in_the_body_region(make_project: Any) -> None:
-    _chromium_or_skip()
+def test_render_a_design_width_page_in_the_body_region(needs_chromium: None, make_project: Any) -> None:
     import av
 
     from vidgen.render.pipeline import render_project

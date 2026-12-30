@@ -86,6 +86,9 @@ never write a second one.** A new instrument is an entry in `INSTRUMENTS`, a new
 | run ffmpeg | `find_ffmpeg`, `run_ffmpeg` | `render/ffmpeg.py` |
 | **Test helpers** | | |
 | a config, a project folder, files, a small clip | `minimal_config`, `make_project`, `write_files`, `write_clip` | `tests/conftest.py` |
+| run JavaScript that imports page modules or three.js in Node: `run_in_node(tmp_path, script, data)` returns its list `out` | `run_in_node` | `tests/conftest.py` |
+| a recorded line with known word times, on request with mouth shapes | `record_line` | `tests/conftest.py` |
+| skip a test without Chromium: a fixture, named first in the test's arguments | `needs_chromium` | `tests/conftest.py` |
 | a small project to render; a tone as MP3 | `write_project`, `make_tone` | `tests/test_render.py` |
 | draw one Manim scene at 160x90, with where its objects are | `render_with_layout` | `tests/test_cartoon_stage.py` |
 | the CLI's `--json` answer, checked | `run_json` | `tests/test_json_output.py` |
@@ -103,6 +106,3 @@ never write a second one.** A new instrument is an entry in `INSTRUMENTS`, a new
 | add a sound round a loop | `_circular_add` | `music.py` | `_placed` in `ambience.py` |
 | "did you mean" in an error | `did_you_mean` | `plotcore/data.py` | `did_you_mean` in `cellworld/model.py`, `did_you_mean` in `videogen/__init__.py` (other wording) |
 | a file's SHA-256 | `file_sha256` | `soundfont.py` | `sha256_file` in `colab_transfer.py` |
-| run a page module in Node | `_run_in_node` | `tests/test_web_space_camera.py` | `_run_in_node` in `tests/test_web_motion.py` and in the other `tests/test_web_*.py`: the first takes the modules' names |
-| skip without Chromium | `_chromium_or_skip` | `tests/test_web_still.py` | `_chromium_or_skip` in `tests/test_web_libs.py` and others |
-| a recorded line with known word times | `record` | `tests/test_film_timings.py` | `record` in `tests/test_narration_lines.py` (only for mouth shapes too) |

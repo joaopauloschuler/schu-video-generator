@@ -11,13 +11,12 @@ from __future__ import annotations
 
 import json
 import re
-import shutil
-import subprocess
 from pathlib import Path
 from typing import Any
 
 import numpy as np
 import pytest
+from conftest import run_in_node
 
 from vidgen.scenes import orbit_data as od
 from vidgen.scenes import orbit_sky as osky
@@ -46,31 +45,19 @@ def test_the_module_is_served_by_its_import_name_and_imports_only_three() -> Non
     assert len(current_loaded(Path("."), [URL_PATH])[URL_PATH] or "") == 64
 
 
-def _run_in_node(tmp_path: Path, body: str, orbits: dict[str, Any] | None = None) -> list:
-    """Import the module in Node as ``S`` (``three`` from vidgen's copy), with ``O`` the page's
-    ``ctx.orbits`` built by vidgen's own helper from ``orbits``, and print ``out`` as JSON."""
-    node = shutil.which("node")
-    if node is None:
-        pytest.skip("Node.js is not installed")
-    package = tmp_path / "node_modules" / "three"
-    package.mkdir(parents=True)
-    for name in ("three.module.js", "three.core.js"):
-        (package / name).symlink_to(DATA / "three" / name)
-    (package / "package.json").write_text(json.dumps({"name": "three", "type": "module", "exports": {".": "./three.module.js"}}), encoding="utf-8")
-    (tmp_path / "space.mjs").symlink_to(MODULE)
-    (tmp_path / "data.json").write_text(json.dumps(orbits), encoding="utf-8")
-    (tmp_path / "t.mjs").write_text(
-        "import fs from 'fs';\nimport * as THREE from 'three';\nimport * as S from './space.mjs';\n"
-        "globalThis.window = globalThis; globalThis.top = globalThis; let O = null;\n"
-        "globalThis.__vidgen = {start(info) { O = info.orbits; }};\n"
-        f"(0, eval)(fs.readFileSync({json.dumps(str(DATA / 'web' / 'orbits.js'))}, 'utf8'));\n"
-        "const raw = JSON.parse(fs.readFileSync('data.json', 'utf8')); if (raw) __vidgen.start({orbits: raw});\n"
-        "const out = [];\nconst err = (f) => { try { f(); return null; } catch (e) { return e.message; } };\n"
-        "const calls = [];\nconst renderer = {render: (s, c) => calls.push([c.near, c.far]), clearDepth: () => calls.push('clear'),\n"
-        "  capabilities: {logarithmicDepthBuffer: false}, domElement: {height: 180}, autoClear: true, shadowMap: {autoUpdate: true}};\n"
-        f"{body}\nconsole.log(JSON.stringify(out));\n", encoding="utf-8")
-    done = subprocess.run([node, "--preserve-symlinks", "t.mjs"], cwd=tmp_path, capture_output=True, text=True, timeout=60, check=True)
-    return json.loads(done.stdout)
+#: The start of every script here: ``O`` is the page's ``ctx.orbits``, built by vidgen's own helper from the test's ``data``.
+SETUP = f"""\
+import fs from 'fs';
+import * as THREE from 'three';
+import * as S from 'vidgen/space-scale';
+globalThis.window = globalThis; globalThis.top = globalThis; let O = null;
+globalThis.__vidgen = {{start(info) {{ O = info.orbits; }}}};
+(0, eval)(fs.readFileSync({json.dumps(str(DATA / 'web' / 'orbits.js'))}, 'utf8'));
+if (typeof data !== 'undefined') __vidgen.start({{orbits: data}});
+const calls = [];
+const renderer = {{render: (s, c) => calls.push([c.near, c.far]), clearDepth: () => calls.push('clear'),
+  capabilities: {{logarithmicDepthBuffer: false}}, domElement: {{height: 180}}, autoClear: true, shadowMap: {{autoUpdate: true}}}};
+"""
 
 
 def _orbit_data(settings: dict[str, Any], frames: int = 21) -> tuple[od.OrbitData, dict[str, Any]]:
@@ -82,7 +69,7 @@ def test_the_log_view_is_the_flat_orbit_scenes(tmp_path: Path) -> None:
     settings, data = _orbit_data(FLAT)
     model = settings.model(None)
     r0 = osky.log_r0(model.system)
-    out = _run_in_node(tmp_path, """
+    out = run_in_node(tmp_path, SETUP + """
 out.push(S.logR0(O));
 for (const n of ["Earth", "Mars", "Jupiter"]) out.push(S.compress(O.position(n, 1.3), S.logR0(O)));
 out.push(S.logR0(null) === S.AU / 10, S.compress([0, 0, 0], 1));
@@ -100,7 +87,7 @@ out.push(S.logR0(null) === S.AU / 10, S.compress([0, 0, 0], 1));
 
 def test_positions_are_subtracted_in_double_precision_before_three_sees_them(tmp_path: Path) -> None:
     _, data = _orbit_data(SHIP, frames=11)
-    out = _run_in_node(tmp_path, """
+    out = run_in_node(tmp_path, SETUP + """
 const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(50, 16 / 9, 1, 10);
 const space = new S.SpaceView({fps: 10}, {renderer, scene, camera, orbits: O});
 const ship = space.add(new THREE.Mesh(new THREE.BoxGeometry(100, 20, 20), new THREE.MeshBasicMaterial()), {body: "Ship"});
@@ -129,7 +116,7 @@ out.push(calls, space.slices.length, space.note());
 def test_hermite_between_frames_and_the_frames_own_numbers_on_them(tmp_path: Path) -> None:
     settings, data = _orbit_data({"bodies": [{"preset": "earth"}], "span": "30 d"})
     model = settings.model(None)
-    out = _run_in_node(tmp_path, """
+    out = run_in_node(tmp_path, SETUP + """
 const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(50, 1, 1, 10);
 const space = new S.SpaceView({fps: 10}, {renderer, scene, camera, orbits: O});
 out.push(space.position("Earth", 0.7), O.position("Earth", 0.7), space.position("Earth", 0.75), space.position("Earth", 2.0), O.position("Earth", 2.0));
@@ -145,7 +132,7 @@ out.push(S.hermite([1, 2, 3], [9, 9, 9], [4, 5, 6], [9, 9, 9], 2, 0), S.hermite(
 
 
 def test_depth_slices(tmp_path: Path) -> None:
-    out = _run_in_node(tmp_path, """
+    out = run_in_node(tmp_path, SETUP + """
 out.push(S.depthSlices([[150, 300], [4e5, 1.3e7]]));                    // a ship before a planet: two slices, far first
 out.push(S.depthSlices([[1e8 - 2e6, 1e8 + 2e6], [4.8e8 - 7e6, 4.8e8 + 7e6], [2.9, 3.1]]));   // Earth, Moon, a box: three
 out.push(S.depthSlices([[100, 120], [110, 250], [260, 280]]));          // overlapping ones join; neighbours within 3x share
@@ -160,7 +147,7 @@ out.push(S.depthSlices(Array.from({length: 20}, (_, i) => [10 ** i, 2 * 10 ** i]
 
 
 def test_notes_are_the_orbit_scenes_words_and_mistakes_say_what_to_do(tmp_path: Path) -> None:
-    out = _run_in_node(tmp_path, """
+    out = run_in_node(tmp_path, SETUP + """
 out.push(S.scaleNote("true"), S.scaleNote("enlarged", {enlarge: 50}), S.scaleNote("log"), S.scaleNote("log", {enlarge: {default: 1000, Sun: 10}}));
 out.push(S.scaleNote("enlarged", {enlarge: 20, words: {sizes: "Größen nicht maßstäblich", enlarged: "Körper {factors} vergrößert"}}).text);
 const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(50, 1, 1, 10), base = {renderer, scene, camera, orbits: O};
@@ -245,14 +232,10 @@ export function frame(t) { space.update(t, view(t)); renderer.render(scene, spac
 
 @pytest.mark.slow
 @pytest.mark.render
-def test_no_z_fighting_and_the_right_order_in_chromium(tmp_path: Path) -> None:
-    pytest.importorskip("playwright.sync_api")
-    from vidgen.browser import chromium
+def test_no_z_fighting_and_the_right_order_in_chromium(needs_chromium: None, tmp_path: Path) -> None:
     from vidgen.web.entry import WebEntry
     from vidgen.web.page import WebPage
 
-    if chromium.missing_dependency() is not None:
-        pytest.skip("Chromium for Playwright is not available")
     (tmp_path / "space.js").write_text(PAGE, encoding="utf-8")
     cases = {"ship": {"central": "earth", "bodies": [{"name": "Ship", "altitude": "400 km", "e": 0, "i": 51.6}], "span": "10 min"},
              "moon": {"central": "earth", "bodies": [{"preset": "moon"}], "span": "1 d"}}
@@ -309,17 +292,13 @@ export function frame(t) { space.update(t, {from: [0, 0, 0], to: [1e4, 0, -1500]
 
 @pytest.mark.slow
 @pytest.mark.render
-def test_a_world_added_by_hand_a_near_hull_and_unculled_things_keep_their_order_in_chromium(tmp_path: Path) -> None:
+def test_a_world_added_by_hand_a_near_hull_and_unculled_things_keep_their_order_in_chromium(needs_chromium: None, tmp_path: Path) -> None:
     """Step 393: a world added with ``at`` and ``size`` gets the depth it really starts at, a slice draws only what
     its depth reaches (the world's held-off shell never covers the bar's far part), and a thing drawn without
     frustum culling but with a renderOrder of 0 is in the world, not the sky."""
-    pytest.importorskip("playwright.sync_api")
-    from vidgen.browser import chromium
     from vidgen.web.entry import WebEntry
     from vidgen.web.page import WebPage
 
-    if chromium.missing_dependency() is not None:
-        pytest.skip("Chromium for Playwright is not available")
     (tmp_path / "traps.js").write_text(TRAPS, encoding="utf-8")
     with WebPage(tmp_path, WebEntry("script", "traps.js"), scene_id="s", size=(320, 180), fps=10, frames=1, data={}) as page:
         px = page.frame(0)[..., :3].astype(int)

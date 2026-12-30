@@ -894,13 +894,8 @@ def test_the_thumbnails_data_goes_with_a_web_scene(make_project, capsys: pytest.
 @pytest.mark.slow
 @pytest.mark.render
 @needs_ffmpeg
-def test_a_web_scenes_thumbnail_with_its_own_data_and_without_overlays(make_project, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_a_web_scenes_thumbnail_with_its_own_data_and_without_overlays(needs_chromium: None, make_project, monkeypatch: pytest.MonkeyPatch) -> None:
     """``data``: one still, no scene rendered; ``overlays: false`` after a render: the film's frames, no page opened."""
-    pytest.importorskip("playwright.sync_api")
-    from vidgen.browser import chromium
-
-    if chromium.missing_dependency() is not None:
-        pytest.skip("Chromium for Playwright is not available")
     from vidgen.render.pipeline import render_project
     from vidgen.web.still import Moment, make_web_stills
 

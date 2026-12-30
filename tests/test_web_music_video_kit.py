@@ -9,14 +9,12 @@ keeping their own copies. In Chromium (``slow``): a page built from both draws t
 
 from __future__ import annotations
 
-import json
 import re
-import shutil
-import subprocess
 from pathlib import Path
 
 import numpy as np
 import pytest
+from conftest import run_in_node
 
 from vidgen.web.inputs import IMPORT_MAP
 from vidgen.web.loaded import VIDGEN_MODULES, current_loaded, vidgen_file
@@ -45,32 +43,11 @@ def test_the_modules_import_only_three_and_each_other_and_are_in_no_other_key() 
         assert len(current_loaded(Path("."), [rel])[rel] or "") == 64
 
 
-def _node() -> str:
-    node = shutil.which("node")
-    if node is None:
-        pytest.skip("Node.js is not installed")
-    return node
-
-
-def _run_in_node(tmp_path: Path, body: str) -> list:
-    """Import both modules in Node (``three`` from vidgen's copy, ``vidgen/*`` by their import
-    names) as ``T`` (music-time) and ``K`` (three-kit), and print ``body``'s ``out`` as JSON."""
-    three = tmp_path / "node_modules" / "three"
-    three.mkdir(parents=True)
-    for name in ("three.module.js", "three.core.js"):
-        (three / name).symlink_to(DATA / "three" / name)
-    (three / "package.json").write_text(json.dumps({"name": "three", "type": "module", "exports": {".": "./three.module.js"}}), encoding="utf-8")
-    vidgen = tmp_path / "node_modules" / "vidgen"
-    vidgen.mkdir()
-    for path in MODULES.values():
-        (vidgen / path.name).symlink_to(path)
-    (vidgen / "package.json").write_text(json.dumps({"name": "vidgen", "type": "module", "exports": {
-        "./music-time": "./music-time.js", "./three-kit": "./three-kit.js"}}), encoding="utf-8")
-    (tmp_path / "t.mjs").write_text("import * as T from 'vidgen/music-time';\nimport * as K from 'vidgen/three-kit';\nconst out = [];\n"
-                                    "const err = (f) => { try { f(); return null; } catch (e) { return e.message; } };\n"
-                                    f"{body}\nconsole.log(JSON.stringify(out));\n", encoding="utf-8")
-    done = subprocess.run([_node(), "--preserve-symlinks", "t.mjs"], cwd=tmp_path, capture_output=True, text=True, timeout=30, check=True)
-    return json.loads(done.stdout)
+#: The start of every script here.
+SETUP = """\
+import * as T from 'vidgen/music-time';
+import * as K from 'vidgen/three-kit';
+"""
 
 
 # A stand-in for ctx.music: events(track) as the page's helper gives them (sorted by time).
@@ -87,7 +64,7 @@ const M = {events: (k, a = -Infinity, b = Infinity) => tracks[k].filter((e) => e
 
 
 def test_music_time_shapes_numbers_bars_and_reactions(tmp_path: Path) -> None:
-    out = _run_in_node(tmp_path, FAKE_MUSIC + """
+    out = run_in_node(tmp_path, SETUP + FAKE_MUSIC + """
 out.push([T.clamp(2), T.clamp(-1), T.mix(2, 4, 0.25), T.smoothstep(0, 2, 1), T.smoothstep(0, 1, 2), T.smootherstep(0.5), T.easeOutCubic(1), T.dbToGain(-20)]);
 const a = T.rng(7), b = T.rng(7); out.push([a(), a(), a()].join() === [b(), b(), b()].join(), T.hash(3, 1) === T.hash(3, 1), T.hash(3, 1) !== T.hash(3, 2));
 out.push(T.keyframes([[0, 0, 10], [2, 4, 20]], -1), T.keyframes([[0, 0, 10], [2, 4, 20]], 1), T.keyframes([[0, 0, 10], [2, 4, 20]], 9), T.glide([0, 0], [10, 2], 0.5));
@@ -123,7 +100,7 @@ out.push(T.eventLevel(tracks.low[0], 0.25), T.eventLevel(tracks.low[0], 1.25), T
 
 def test_music_time_camera_paths_colour_script_and_reactions(tmp_path: Path) -> None:
     """Step 359's additions: orbit, pathPoint, flyThrough, colourScript, reactions."""
-    out = _run_in_node(tmp_path, FAKE_MUSIC + """
+    out = run_in_node(tmp_path, SETUP + FAKE_MUSIC + """
 M.level = () => 0.25;
 out.push(T.orbit(0, {radius: 10, height: 2}), T.orbit(Math.PI / 2 / 0.5, {centre: [1, 0, 0], radius: 10, height: 2, speed: 0.5}));
 const P = [[0, 0, 0], [10, 0, 0], [10, 10, 0], [0, 10, 0]];
@@ -154,7 +131,7 @@ out.push(R.pulse(0.5), R.glow(1), R.drop(1.9), R.drop(2.5), R.ring === R.song.hi
 
 
 def test_three_kit_geometry_and_its_stage(tmp_path: Path) -> None:
-    out = _run_in_node(tmp_path, """
+    out = run_in_node(tmp_path, SETUP + """
 out.push(err(() => new K.Glow(4)), err(() => K.polyhedronEdges("sphere")));
 out.push(K.TESSERACT_VERTICES.length, K.TESSERACT_EDGES.length, K.project4([1, 1, 1, 1], [0, 0, 0, 0, 0, 0]), K.tesseractAngles(0, 1).slice(0, 3));
 out.push(K.POLYHEDRA, K.POLYHEDRA.map((k) => K.polyhedronEdges(k).length / 6), K.circleSegments(4, 2).length, K.wrapZ(0, 0, 100, 0, 10), K.wrapZ(0, 95, 100, 0, 10));
@@ -203,14 +180,10 @@ export function frame(t) {
 
 @pytest.mark.slow
 @pytest.mark.render
-def test_a_page_built_from_the_kit_draws_the_same_frames_every_time(tmp_path: Path) -> None:
-    pytest.importorskip("playwright.sync_api")
-    from vidgen.browser import chromium
+def test_a_page_built_from_the_kit_draws_the_same_frames_every_time(needs_chromium: None, tmp_path: Path) -> None:
     from vidgen.web.entry import WebEntry
     from vidgen.web.page import WebPage
 
-    if chromium.missing_dependency() is not None:
-        pytest.skip("Chromium for Playwright is not available")
     (tmp_path / "kit.js").write_text(PAGE, encoding="utf-8")
 
     def draw() -> tuple[list[np.ndarray], dict]:

@@ -246,13 +246,10 @@ def test_audio_only_refuses_the_frames_options(make_project: Any) -> None:
 
 @pytest.mark.slow
 @pytest.mark.render
-def test_a_compact_render_that_deletes_its_frames_clip_still_notices_edits(make_project: Any) -> None:
+def test_a_compact_render_that_deletes_its_frames_clip_still_notices_edits(needs_chromium: None, make_project: Any) -> None:
     """A web scene rendered with compact frames that are deleted after the scene: the video is
     joined, the frames clip is gone, the record stays; rendering again reuses the scene, and an
     edit to the script renders it again (its frames drawn again)."""
-    from test_web_extension_cache import _chromium_or_skip
-
-    _chromium_or_skip()
     project = _web_project(make_project, intermediate="compact", keep_intermediates=False)
     (project.root / "x.js").write_text(
         "export function frame(t, ctx) { const g = ctx.canvas.getContext('2d'); g.clearRect(0, 0, 999, 999);"
