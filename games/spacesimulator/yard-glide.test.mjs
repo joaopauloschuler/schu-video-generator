@@ -4,7 +4,7 @@ import { RUNWAY } from './departure.mjs';
 import { edit, starter } from './yard-blueprint.mjs';
 import { pilotControls } from './yard-controls.mjs';
 import { STEP, createFlight, inspectFlight, restoreFlight, stepFlight } from './yard-flight.mjs';
-import { RUNWAY_Z } from './yard-glide.mjs';
+import { riseField, RUNWAY_Z } from './yard-glide.mjs';
 
 function fly(f,seconds,controls) {
   for (let i=0; i<seconds/STEP && !f.result; i++) stepFlight(f,controls);
@@ -25,9 +25,10 @@ for (const key of ['albatross','dragonfly','condor','blackSwan']) {
     assert.deepEqual(report.errors,[]);
     assert.deepEqual(report.warnings,warnings);
     assert.ok(f.batteryKWh < report.batteryKWh);
-    stepFlight(f,{field:1});
+    stepFlight(f,{field:riseField(report)});
     assert.ok(f.position[1] > depth && f.velocity[1] > 0);
-    assert.ok(f.readings.contra.outputKW > 0 && f.readings.contra.relief > 1);
+    assert.ok(f.readings.contra.outputKW > 0 && f.field < 1);
+    assert.ok(Math.abs(f.readings.contra.relief-1.47)<.001);
     while (!f.result && f.position[1]<65 && f.elapsed<10) stepFlight(f);
     assert.ok(f.position[1]>=65);
     fly(f,8,{field:'hover'});
@@ -86,10 +87,10 @@ test('Black Swan stores spare heat, discharges in eclipse and loses lift with co
   const copy = restoreFlight(JSON.parse(JSON.stringify(f)));
   assert.deepEqual(copy.thermalKWh,f.thermalKWh);
   assert.deepEqual(copy.sun,f.sun);
-  fly(copy,.5,{sun:{eclipse:false,mode:'stowed'}});
+  fly(copy,f.readings.thermalBattery.enduranceS+.1,{sun:{eclipse:false,mode:'stowed'}});
   assert.equal(copy.readings.solar.projectedM2,0);
   assert.equal(copy.readings.thermalBattery.storedKWh,0);
-  assert.ok(copy.velocity[1]<0 && copy.readings.contra.relief<.01);
+  assert.ok(copy.velocity[1]<0 && copy.readings.contra.relief<.03);
   assert.ok(Math.abs(copy.readings.contra.heatDrawKW-.25*.8)<1e-8);
   stepFlight(copy,{sun:{mode:'fixed'}});
   const fixed = copy.readings.solar.heatKW;
@@ -100,7 +101,7 @@ test('Black Swan stores spare heat, discharges in eclipse and loses lift with co
 
 test('going directly from climb to glide keeps the heading and accepts a manual bank', () => {
   const f = createFlight(starter('condor'));
-  fly(f,6,{field:1});
+  fly(f,6,{field:riseField(inspectFlight(f))});
   fly(f,9,{field:0});
   assert.ok(f.velocity[2]<-25 && Math.abs(f.velocity[0])<.1);
   const pilot = pilotControls(f,controls=>stepFlight(f,controls));
@@ -116,7 +117,7 @@ test('going directly from climb to glide keeps the heading and accepts a manual 
 
 test('lifting a heavy refit needs enough field capacity and a low drop damages the gear', () => {
   const bp = starter('albatross');
-  const heavy = edit(bp,{op:'add',type:'hull',at:[0,1,0]});
+  const heavy = edit(bp,{op:'add',type:'tank',at:[0,1,0]});
   assert.throws(()=>createFlight(heavy,{mode:'engineering'}),/lift/);
   const f = createFlight(bp,{position:[0,12,0]});
   fly(f,2);

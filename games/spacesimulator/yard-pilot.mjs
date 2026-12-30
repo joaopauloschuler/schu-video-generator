@@ -9,6 +9,7 @@ import { launchIonFlight } from './yard-ion-panel.mjs';
 import { el } from './yard-ui.mjs';
 import { ION_SPEED } from './yard-earth.mjs';
 import { earthTrial } from './yard-path-panel.mjs';
+import { riseField } from './yard-glide.mjs';
 import { siteEnvironment } from './yard-launch.mjs';
 
 const title = word => word[0].toUpperCase()+word.slice(1);
@@ -341,7 +342,10 @@ export function installFlight(yard) {
     e.target.value=sun.distanceAU;
   };
   el('solarEclipse').onclick=() => { manualFlight().sun.eclipse=!active.flight.sun.eclipse; };
-  el('flightRise').onclick=() => { manualFlight().field=1; };
+  el('flightRise').onclick=() => {
+    const f=manualFlight();
+    f.field=riseField(inspectFlight(f));
+  };
   el('flightGlide').onclick=() => { manualFlight().field=0; };
   el('flightHover').onclick=() => {
     const f=manualFlight();

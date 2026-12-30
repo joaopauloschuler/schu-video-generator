@@ -1,7 +1,13 @@
 import { Euler, Quaternion } from '../../src/vidgen/data/three/three.core.js';
+import { fieldLift, G } from './yard-contra.mjs';
 
 export const RUNWAY_Z = -2100;
 const clamp = (n,limit) => Math.max(-limit, Math.min(limit,n));
+
+// Leave enough braking distance after the 65 m Hover cue to stay below the 135 m ceiling.
+export function riseField({contra,massKg}) {
+  return Math.min(1,1.47 / fieldLift(contra.intakeKW,massKg,G).relief);
+}
 
 /** Trim pitch and follow the flight path without coupling the rudder to bank. Gravity supplies the airspeed. */
 export function glideAttitude(f, ship, q, controls) {

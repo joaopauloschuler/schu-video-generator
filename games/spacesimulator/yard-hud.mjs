@@ -3,6 +3,7 @@ import { sweepAngle } from './yard-wings.mjs';
 import { canHoldVelocity, velocityAim } from './yard-velocity.mjs';
 import { Euler, Quaternion } from '../../src/vidgen/data/three/three.core.js';
 import { CATALOG, PITCH, isSailplane } from './yard-blueprint.mjs';
+import { riseField } from './yard-glide.mjs';
 import { fieldLift } from './yard-contra.mjs';
 import { flightStability, loadPercent } from './yard-stability.mjs';
 import { REACH, evaDistance, inspectFlight, worldDirection } from './yard-flight.mjs';
@@ -275,7 +276,7 @@ function field(f,c,burn) {
   write('fieldLift',force(c.liftN)+' lift · '+reading(100*c.relief)+'% of weight');
 }
 
-function sailplaneHint(f,assist) {
+function sailplaneHint(f,assist,rising) {
   const height = f.position[1], speed = Math.hypot(f.velocity[0],f.velocity[2]);
   if (f.field === undefined) return 'Fit a lift device for takeoff';
   if (f.grounded && f.site==='pad') return 'Launchpad · Rise (R) to take off';
@@ -286,9 +287,9 @@ function sailplaneHint(f,assist) {
     if (!f.field && height>30000) return 'Field off · G to brake into hover';
     if (f.field==='hover' && height>30000) return Math.abs(f.velocity[1])>.1 ?
       'Hover · Braking vertical motion' : 'Solar hover · Systems to stow panels or try eclipse';
-    if (f.field===1) return 'Solar climb · Hover (G) to brake';
+    if (rising) return 'Solar climb · Hover (G) to brake';
   }
-  if (f.field === 1) return height < 65 ? 'At 65 m choose Hover (G)' : 'Choose Hover (G) or Glide (X)';
+  if (rising) return height < 65 ? 'At 65 m choose Hover (G)' : 'Choose Hover (G) or Glide (X)';
   if (f.field === 'hover') return height < 65 && speed < 5 ? 'Rise (R) to 65 m before gliding' : 'Glide (X) to switch off the field';
   if (f.field) return 'Rise (R) · Hover (G) · Glide (X)';
   if (!assist) return 'Manual · Enable Assist for glide trim';
@@ -349,6 +350,7 @@ export function createHud(s) {
     const region = !air ? 'Orbit' : f.altitudeGravity && f.position[1]>=100000 ? 'Space' : 'Air';
     write('flightLabel',(s.options.label ?? 'Flight')+' · '+region);
     const sailplane = air && isSailplane(f.blueprint);
+    const rising = sailplane && !!report.contra && f.field===riseField(report);
     const damaged = f.blueprint.parts.filter(p => f.health[p.id]<1);
     if (s.selected && !(s.selected in f.health)) s.select(null);
     el('flightDrill').hidden = el('flightDrillHint').hidden = !s.options.trial || air;
@@ -369,7 +371,7 @@ export function createHud(s) {
     recoveryControls(f,report,locked);
     if (sailplane) {
       el('flightRise').disabled = !report.contra?.availableKW;
-      el('flightRise').setAttribute('aria-pressed',f.field===1);
+      el('flightRise').setAttribute('aria-pressed',rising);
       el('flightGlide').setAttribute('aria-pressed',f.field===0 && !!Math.hypot(...f.velocity));
     }
     write('flightFuel',number(report.fuelKg,report.fuelKg<100 ? 1 : 0)+' kg');
@@ -443,7 +445,7 @@ export function createHud(s) {
       report.thermalReactor?.status==='tripped' ? 'Reactor tripped · Check Systems' :
       report.thermalReactor?.unusedKW>.05 && f.heat>.65 && f.readings?.heatKW>f.readings?.coolingKW ?
         'Unused reactor heat · Reduce output in Systems' :
-      sailplane ? s.sailplaneHint ?? sailplaneHint(f,s.controls.assist) :
+      sailplane ? s.sailplaneHint ?? sailplaneHint(f,s.controls.assist,rising) :
       s.throttle && !f.readings?.thrustN && f.readings ? 'No thrust · Check fuel and power' :
       eva ? 'EVA · Move within '+REACH+' m' : '');
     write('flightState',state);

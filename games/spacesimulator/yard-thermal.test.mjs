@@ -61,7 +61,7 @@ test('at high altitude reactor heat stays constant while lift follows local grav
   near(report.thermalReactor.drawKW,rating-.8);
   const f = createFlight(bp,options);
   stepFlight(f);
-  near(f.readings.liftN,rating*245/4);
+  near(f.readings.liftN,rating*1000/4);
   near(f.velocity[1],STEP*(f.readings.liftN/report.massKg-G/4));
   const gravity = inspectFlight(f).gravity;
   stage(f);
@@ -83,7 +83,8 @@ test('air, solar and reactor heat share healthy intake in order, without recycli
   stepFlight(f,{field:.1});
   near(f.readings.thermalReactor.unusedKW,rating);
   near(f.readings.solar.unusedKW,solar.heatKW);
-  near(f.readings.contra.externalDrawKW,f.readings.recovery.hullDrawKW+.8);
+  const { recovery } = f.readings;
+  near(f.readings.contra.externalDrawKW,recovery.hullDrawKW+.8+recovery.reentryRecoveredKW);
   impact(f,core.parts[1].id,20);
   stepFlight(f,{field:1});
   near(f.readings.contra.outputKW,0);

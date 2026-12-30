@@ -23,7 +23,7 @@ function guidance(run,assist) {
     }
     if (!f.field) return ['Runway 36','Tap Rise (R) to take off'];
     if (height>=(run.target===65 ? 59 : run.target)) return ['Target · '+run.target+' m','Tap Hover (G) now'];
-    if (f.field!==1) return ['Target · '+run.target+' m','Tap Rise (R) to climb higher'];
+    if (f.field<run.rise) return ['Target · '+run.target+' m','Tap Rise (R) to climb higher'];
     return ['Climbing','At '+run.target+' m tap Hover (G)'];
   }
   const target = gate ? 'Gate '+(gateIndex+1)+' · '+Math.ceil(gate.distance-distance)+' m' :

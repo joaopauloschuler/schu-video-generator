@@ -45,8 +45,8 @@ test('loaned Cirrus crosses the basin and hovers over the vent without thrust',(
   assert.equal(fuel(v.flight),initial);
   close(v.flight.elapsed,STEP);
   const cold=c.readings.contra;
-  assert.ok(cold.relief<1 && cold.heatDrawKW>0);
-  close(cold.liftN/cold.heatDrawKW,245*3.71/G);
+  assert.ok(cold.relief>1 && c.vy>0);
+  close(cold.liftN/cold.heatDrawKW,1000*3.71/G);
   guideAscent(c,'vent');
   for (let i=0;i<18/STEP;i++) stepAscent(v.flight,ascent);
   assert.ok(range(c,VENT)<1);

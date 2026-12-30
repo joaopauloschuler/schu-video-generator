@@ -1,6 +1,6 @@
 import { isSailplane } from './yard-blueprint.mjs';
 import { createFlight, inspectFlight, stepFlight } from './yard-flight.mjs';
-import { RUNWAY_Z } from './yard-glide.mjs';
+import { riseField, RUNWAY_Z } from './yard-glide.mjs';
 
 // Distances run north from the threshold. Allow time to react to the 65 m cue
 // and let the different wing loadings produce different landing points.
@@ -22,11 +22,12 @@ function throughRing(ring,before,after) {
 export function startSoaring(bp,options={}) {
   if (!isSailplane(bp)) throw new Error('Choose a sailplane draft without thrusters or borrow a sailplane below.');
   const flight = createFlight(bp,{mode:options.mode,environment:'air'});
-  if (!(inspectFlight({...flight,field:1}).contra?.relief>1)) {
+  const report = inspectFlight({...flight,field:1});
+  if (!(report.contra?.relief>1)) {
     throw new Error('Fit enough field lift for takeoff or borrow a sailplane.');
   }
   const run = {
-    flight, step, target:65, ready:false, gateIndex:0, released:null,
+    flight, step, rise:riseField(report), target:65, ready:false, gateIndex:0, released:null,
     get lowHover() { return flight.field==='hover' && flight.position[1]<MIN_HOVER && Math.abs(flight.velocity[1])<.4; },
     get distance() { return RUNWAY_Z-flight.position[2]; },
     get gate() { return RINGS[run.gateIndex]; },
@@ -35,7 +36,7 @@ export function startSoaring(bp,options={}) {
   function pilot() {
     if (run.ready || run.released!==null) return {field:0};
     const hold = flight.position[1]>=run.target || flight.field==='hover' && !run.lowHover;
-    return {field:hold ? 'hover' : 1};
+    return {field:hold ? 'hover' : run.rise};
   }
 
   function score(before) {

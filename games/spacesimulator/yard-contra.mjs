@@ -1,14 +1,14 @@
 import { CATALOG } from './yard-catalog.mjs';
 
 export const G = 9.80665;
-const SUPPORTED_KG_PER_KW = 245 / G; // 245 N/kW at standard Earth gravity.
+const EARTH_LIFT_N_PER_KW = 1000; // 1 N per watt of absorbed heat at standard gravity.
 
 /** Reevaluate a measured heat flow under a different local gravity. */
 export function fieldLift(heatDrawKW,massKg,gravity) {
-  const supportedKg = heatDrawKW * SUPPORTED_KG_PER_KW;
+  const earthLiftN = heatDrawKW * EARTH_LIFT_N_PER_KW;
   return {
-    liftN: supportedKg * Math.max(0,gravity),
-    relief: massKg > 0 && gravity > 0 ? supportedKg / massKg : 0,
+    liftN: earthLiftN * (Math.max(0,gravity) / G),
+    relief: massKg > 0 && gravity > 0 ? earthLiftN / (massKg * G) : 0,
   };
 }
 
@@ -32,9 +32,9 @@ export function contraPerformance({
   const targetKW = supply(reserveRatingKW);
   let level, requestedKW;
   if (field === 'hover') {
-    // Work in supported mass so hover stays precise even in very weak fields.
+    // Work in standard Earth weight so hover stays precise even in very weak fields.
     const fraction = gravity > 0 ? (gravity - centripetalMS2 - .8 * climbMS) / gravity : 0;
-    requestedKW = Math.max(0,massKg * fraction / SUPPORTED_KG_PER_KW);
+    requestedKW = Math.max(0,massKg * G * fraction / EARTH_LIFT_N_PER_KW);
     level = availableKW ? Math.min(1,requestedKW / availableKW) : 0;
   } else {
     level = Math.min(1,Math.max(0,field));

@@ -24,9 +24,10 @@ test('editable Ion Swan and imported copies start in sunlit hover without changi
   const r = inspectFlight(f);
   assert.deepEqual(f.position,[0,200000,0]);
   assert.equal(r.contra.ambientKW,0);
-  assert.ok(r.solar.drawKW>0 && r.thermalReactor.storedKW>0);
-  close(r.recovery.equipmentDrawKW,.8*(155*.5+.25));
-  close(r.contra.heatDrawKW,r.recovery.equipmentDrawKW+r.solar.drawKW);
+  assert.ok(r.solar.heatKW>0 && r.thermalReactor.storedKW>0);
+  close(r.solar.drawKW,0);
+  close(r.recovery.equipmentDrawKW,r.massKg*G/1000);
+  close(r.contra.heatDrawKW,r.recovery.equipmentDrawKW);
   close(r.thermalReactor.drawKW,0);
   close(r.contra.liftN,r.massKg*ION_MU/ION_RADIUS**2);
   close(r.massKg,2537.796875);
@@ -208,7 +209,10 @@ test('a failed burn, cancelled coast or loss of coast power cannot verify an orb
 test('long steps use the actual thermal budget and stop at resource boundaries', () => {
   const f = createIonFlight(bp);
   stepIonFlight(f,0,720);
-  close(f.readings.thermalReactor.storedKW,2*3600/720);
+  close(f.readings.recovery.equipmentStoredKW,2*3600/720);
+  close(f.readings.thermalReactor.storedKW,0);
+  f.sun.eclipse = true;
+  f.holdHeat = true;
   f.thermalReactor.status = 'stopped';
   stepIonFlight(f,1,720);
   assert.equal(f.result,null);
@@ -275,7 +279,7 @@ test('a battery that only covers the last burn cannot certify an unpowered coast
 test('reject invalid hardware and commands, isolate manual throttle and clear the warp clock', () => {
   assert.throws(() => createIonFlight(starter('blackSwan')),/ion drives/);
   assert.throws(() => createIonFlight(edit(bp,{op:'rotate',id:ion.id,axis:'x',turns:1})),/ion drives/);
-  assert.throws(() => createIonFlight(bp,{loads:[{id:bp.root,massKg:1000,at:[0,0,0]}]}),/lift/);
+  assert.throws(() => createIonFlight(bp,{loads:[{id:bp.root,massKg:10000,at:[0,0,0]}]}),/lift/);
   const f = createIonFlight(bp);
   for (const dt of [NaN,Infinity,-1]) assert.throws(() => stepIonFlight(f,1,dt),/Invalid/);
   stepIonFlight(f,1,0);

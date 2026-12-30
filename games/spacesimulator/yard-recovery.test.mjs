@@ -371,8 +371,13 @@ test('bypassed recovery only blocks a depleted reserve when no independent heat 
 });
 
 test('paused instruments retain measured heat across gravity changes and clear it on rerouting',()=>{
-  const f = createFlight(add(bank,'solarThermal',[0,1,0]));
+  const f = createFlight(add(bank,'solarThermal',[0,1,0]),{gravity:G});
+  const forecast = inspectFlight(f).burn.contra;
   stepFlight(f,{throttle:1});
+  near(forecast.liftN,f.readings.contra.heatDrawKW*1000);
+  near(f.readings.contra.liftN,forecast.liftN);
+  f.gravity = G/4;
+  near(flightReport(f).contra.liftN,forecast.liftN/4);
   const stored = {...f.thermalKWh};
   f.gravity = 0;
   const paused = flightReport(f);
@@ -593,5 +598,5 @@ test('Ion flight shows measured engine and equipment transfers in Systems',t=>{
   assert.equal(get('recoveryControls').hidden,false);
   assert.equal(get('recoveryDraw').textContent,'9.6 kW');
   assert.equal(get('recoveryStored').textContent,'2.16 kW');
-  assert.equal(get('equipmentDraw').textContent,'62.2 kW');
+  assert.equal(get('equipmentDraw').textContent,'15.29 kW');
 });

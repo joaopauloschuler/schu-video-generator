@@ -66,7 +66,7 @@ test('solar storage losses reach the hull once while rejected sunlight stays out
 });
 
 test('automatic hover uses the reserve only for lift missing from air, sunlight and equipment', () => {
-  const f = createFlight(craft,{environment:'air',field:0,position:[0,30000,0]});
+  const f = createFlight(craft,{environment:'air',field:0,position:[0,30000,0],sun:{distanceAU:2}});
   run(f,5);
   const stored = charge(f);
   stepFlight(f,{field:'hover'});
@@ -163,7 +163,7 @@ test('stored heat lifts through the centre of mass in eclipse, follows local gra
     assert.deepEqual(f.omega,[0,0,0]);
     if (environment==='air') {
       near(r.gravity,G/4);
-      near(f.readings.liftN,245*(150/4+.8)/4);
+      near(f.readings.liftN,1000*(150/4+.8)/4);
       near(f.velocity[1],STEP*(f.readings.liftN/r.massKg-G/4));
     } else {
       const dv = STEP*f.readings.liftN/r.massKg;

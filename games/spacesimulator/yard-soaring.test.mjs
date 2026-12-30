@@ -29,7 +29,7 @@ for (const key of ['albatross','dragonfly','condor']) {
         assert.equal(contra.liftN+contra.outputKW+thrustN+rcsN,0);
       }
     }
-    assert.deepEqual(commands,[{field:1},{field:'hover'},{field:0}]);
+    assert.deepEqual(commands,[{field:run.rise},{field:'hover'},{field:0}]);
     assert.equal(f.result,'Landed');
     assert.equal(run.gateIndex,RINGS.length);
     assert.ok(f.elapsed-run.released>30);
@@ -41,7 +41,7 @@ for (const key of ['albatross','dragonfly','condor']) {
 test('a manual pilot has time to react, settle and glide',() => {
   for (const height of [59,80]) {
     const run = startSoaring(starter('dragonfly'));
-    flyUntil(run,r=>r.flight.position[1]>=height,{field:1});
+    flyUntil(run,r=>r.flight.position[1]>=height,{field:run.rise});
     flyUntil(run,r=>r.ready,{field:'hover'});
     run.step({field:0});
     flyUntil(run,r=>r.flight.result);
@@ -52,7 +52,7 @@ test('a manual pilot has time to react, settle and glide',() => {
 test('a low hover earns no gates and Auto-fly can recover above the initial cue',() => {
   for (const [key,height] of [['albatross',46],['albatross',51.5],['condor',55]]) {
     const run = startSoaring(starter(key));
-    flyUntil(run,r=>r.flight.position[1]>=height,{field:1});
+    flyUntil(run,r=>r.flight.position[1]>=height,{field:run.rise});
     flyUntil(run,r=>r.lowHover || r.ready,{field:'hover'});
     assert.ok(run.flight.position[1]>65 && !run.ready);
     assert.equal(run.gateIndex,0);
@@ -64,7 +64,7 @@ test('a low hover earns no gates and Auto-fly can recover above the initial cue'
 test('skipping Hover and even one powered tick after a gate end the attempt',() => {
   const bp = starter('condor');
   const early = startSoaring(bp);
-  flyUntil(early,r=>r.flight.position[1]>=65,{field:1});
+  flyUntil(early,r=>r.flight.position[1]>=65,{field:early.rise});
   early.step({field:0});
   assert.equal(early.flight.result,'Hover missed');
   const run = startSoaring(bp);
@@ -88,6 +88,6 @@ test('leaving the centre line misses a gate or the touchdown zone',() => {
 
 test('the draft requires sailplane wings and enough lift even in creative mode',() => {
   assert.throws(()=>startSoaring(starter('tug')),/sailplane/);
-  const heavy = edit(starter('albatross'),{op:'add',type:'hull',at:[0,1,0]});
+  const heavy = edit(starter('albatross'),{op:'add',type:'tank',at:[0,1,0]});
   assert.throws(()=>startSoaring(heavy),/field lift/);
 });

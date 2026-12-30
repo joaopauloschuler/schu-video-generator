@@ -93,7 +93,7 @@ test('sunlit high altitude flight retains lift against falling gravity with negl
   const r = inspectFlight(f);
   near(r.gravity,G/4);
   near(r.contra.ambientKW,0);
-  near(r.contra.liftN,(r.solar.heatKW+.8)*245/4);
+  near(r.contra.liftN,(r.solar.heatKW+.8)*1000/4);
   stepFlight(f);
   near(f.velocity[1],STEP*(r.contra.liftN/r.massKg-r.gravity));
   assert.ok(f.velocity[1]>0 && !f.velocity[0] && !f.velocity[2]);
