@@ -216,7 +216,7 @@ test('long steps use the actual thermal budget and stop at resource boundaries',
   f.thermalReactor.status = 'stopped';
   stepIonFlight(f,1,720);
   assert.equal(f.result,null);
-  close(f.readings.recovery.engineDrawKW,24*.8);
+  close(f.readings.recovery.engineDrawKW,24);
   close(f.readings.thermalReactor.heatKW,0);
   const fuel = f.fuelKg[tank.id];
   f.bypassRecovery = true;

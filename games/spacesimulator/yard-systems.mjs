@@ -1,4 +1,5 @@
 import { Vector3 } from '../../src/vidgen/data/three/three.core.js';
+import { G } from './yard-contra.mjs';
 import { damage } from './yard-service.mjs';
 import { allocateHeat, hullCapacityKJ, transferHeat, tripReactor } from './yard-thermal.mjs';
 
@@ -35,6 +36,21 @@ function drawFuel(ship, fuelKg, consumed) {
   }
 }
 
+// Deduct directed jet energy and the catalog wall load once. Methalox
+// includes oxygen. Turbine Isp counts only fuel, so approximate the static
+// jet as 50 kg of air per kg of kerosene at the same total momentum.
+function hotGasKW({ b,flow,duty,wasteKW }) {
+  if (!duty) return 0;
+  const jetKJPerKg = (G*b.ispS)**2/2000;
+  let heatKJPerKg;
+  if (b.fuel==='methalox') heatKJPerKg = 10020 - jetKJPerKg;
+  else if (b.airOnly) heatKJPerKg = 43000 - jetKJPerKg/51;
+  // Assume 90% nozzle efficiency for the nuclear thermal and fusion drives.
+  else if (b.fuel==='hydrogen' || b.fuel==='deuterium') heatKJPerKg = jetKJPerKg*(1/.9-1);
+  else return 0; // Ion thrusters have only their modeled electrical waste.
+  return Math.max(0,flow*duty*heatKJPerKg-wasteKW);
+}
+
 /** Plan delivered power, drive duty and heat on a disposable vehicle without spending inventory. */
 export function planSystems(f, ship, throttle, rcs, dt, air) {
   const { drives, report, usable, thermal } = ship;
@@ -54,21 +70,23 @@ export function planSystems(f, ship, throttle, rcs, dt, air) {
   // Only independent sources can start a load. Credit its waste after the power split.
   const { allocation, powerKW } = distribute(f, ship, demand, dt);
   for (const body of drives) body.duty *= allocation[body.bus] * allocation.control;
-  let engineKW = 0, equipmentKW = 0, coolingKW = 0;
+  let engineWallKW = 0, engineGasKW = 0, equipmentKW = 0, coolingKW = 0;
   for (const body of ship.bodies) {
     const { b,h,bus,duty } = body;
     const level = b.thrustN || b.rcsN ? duty ?? 0 : b.powerKW ? allocation[bus] : 1;
-    body.wasteKW = b.heatKW * h * level;
-    if (b.thrustN) engineKW += body.wasteKW;
-    else equipmentKW += body.wasteKW;
+    body.wasteKW = (body.wallKW ?? b.heatKW * h) * level;
+    if (b.thrustN) {
+      engineWallKW += body.wasteKW;
+      engineGasKW += hotGasKW(body);
+    } else equipmentKW += body.wasteKW;
     coolingKW += b.coolingKW * h * level;
   }
   const reentryKW = air?.heatKW ?? 0;
-  if (thermal?.intake) allocateHeat(report,thermal,f,dt,engineKW,reentryKW,equipmentKW);
+  if (thermal?.intake) allocateHeat(report,thermal,f,dt,{engineWallKW,engineGasKW,reentryKW,equipmentKW});
   const r = report.recovery;
-  const engineFraction = r && engineKW ? r.engineRecoveredKW/engineKW : 0;
+  const engineFraction = r && engineWallKW ? r.engineWallRecoveredKW/engineWallKW : 0;
   const equipmentFraction = r && equipmentKW ? r.equipmentRecoveredKW/equipmentKW : 0;
-  let heatKW = report.solar?.chargeLossKW ?? 0, peak = 0, hotId = null;
+  let heatKW = (report.solar?.chargeLossKW ?? 0) + (r?.gasChargeLossKW ?? 0), peak = 0, hotId = null;
   for (const { b,h,wasteKW } of ship.bodies) {
     const surplus = b.thermalKW && report.thermalReactor.capacityKW
       ? report.thermalReactor.unusedKW * b.thermalKW * h / report.thermalReactor.capacityKW : 0;
