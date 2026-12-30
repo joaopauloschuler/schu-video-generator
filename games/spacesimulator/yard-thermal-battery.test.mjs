@@ -34,13 +34,13 @@ test('only surplus solar heat charges, hold reserves it, and the device takes ju
   run(f,10);
   const stored = charge(f);
   stepFlight(f,{field:1,sun:{eclipse:true}});
-  near(f.readings.liftN,0);
+  near(f.readings.contra.heatDrawKW,f.readings.recovery.hullDrawKW);
   near(charge(f),stored);
   stepFlight(f,{holdHeat:false,field:.4,sun:{eclipse:false}});
-  const { contra,thermalBattery:b,solar } = f.readings;
+  const { contra,thermalBattery:b,solar,recovery } = f.readings;
   near(contra.heatDrawKW,.4*contra.intakeKW);
   near(solar.drawKW,solar.heatKW);
-  near(b.dischargeKW,contra.heatDrawKW-solar.drawKW);
+  near(b.dischargeKW,contra.heatDrawKW-solar.drawKW-recovery.hullDrawKW);
   near(b.chargeKW,0);
   near(charge(f),stored-b.dischargeKW*STEP/3600);
   near(b.enduranceS,charge(f)*3600/b.dischargeKW);
@@ -84,8 +84,8 @@ test('input limits apply per cell, charging losses warm the reactor and a full b
   near(run(f,1).thermalBattery.chargeKW,0);
 });
 
-test('a long step spends the last joule once, with no electric, air, hull or device waste recycled', () => {
-  const f = createFlight(craft,{field:0});
+test('a long step spends the last joule once and neither air nor hull heat charges the bank', () => {
+  const f = createFlight(craft,{field:0,bypassRecovery:true});
   stepFlight(f);
   const available = charge(f);
   f.sun.eclipse = true;
@@ -100,7 +100,8 @@ test('a long step spends the last joule once, with no electric, air, hull or dev
     {environment:'air',position:[0,1,0],field:.5});
   hot.heat=.75;
   stepFlight(hot);
-  assert.ok(hot.readings.contra.wasteKW>0 && hot.readings.heatKW>150);
+  assert.equal(hot.readings.contra.wasteKW,0);
+  assert.ok(hot.readings.recovery.hullDrawKW>0 && hot.readings.heatKW>150);
   near(charge(hot),0);
 });
 
@@ -123,7 +124,7 @@ test('solar and reactor heat supply the device first, then charge the battery wi
   const {thermalBattery:b,solar,thermalReactor:t,contra,heatKW} = f.readings;
   near(contra.heatDrawKW,solar.drawKW+t.drawKW);
   near(t.storedKW,.9*(t.heatKW-t.drawKW));
-  near(heatKW,stats(f.blueprint.parts[0]).heatKW+contra.wasteKW+t.unusedKW);
+  near(heatKW,stats(f.blueprint.parts[0]).heatKW+t.unusedKW);
   near(b.storedKWh,t.storedKW*STEP/3600);
   near(b.dischargeKW,0);
   stepFlight(f,{field:0,thermalReactor:{level:.4}});

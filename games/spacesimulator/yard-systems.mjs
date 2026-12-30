@@ -1,9 +1,10 @@
 import { Vector3 } from '../../src/vidgen/data/three/three.core.js';
 import { damage } from './yard-service.mjs';
-import { allocateHeat, conventionalEngine, transferHeat, tripReactor } from './yard-thermal.mjs';
+import { allocateHeat, conventionalEngine, hullCapacityKJ, transferHeat, tripReactor } from './yard-thermal.mjs';
 
 export const PRIORITIES = ['balanced', 'drive', 'cooling', 'systems'];
 const clamp = value => Math.max(0, Math.min(1, value));
+const reentryToHullKW = (report,air) => (air?.heatKW ?? 0) - (report.recovery?.reentryRecoveredKW ?? 0);
 
 // Flight electronics stay on first. Then either split the remaining power
 // proportionally or protect the chosen bus before sharing the balance.
@@ -80,14 +81,18 @@ export function runSystems(f, ship, controls, direction, velocity, dt, air) {
   let heatKW = 0, coolingKW = 0, peak = 0, hotId = null;
   for (const { b,h,bus,duty } of ship.bodies) {
     const level = b.thrustN || b.rcsN ? duty ?? 0 : b.powerKW ? allocation[bus] : 1;
-    const fieldHeat = b.intakeKW && report.contra.intakeKW
-      ? report.contra.wasteKW * b.intakeKW * h / report.contra.intakeKW : 0;
     const surplus = b.thermalKW && report.thermalReactor.capacityKW
       ? report.thermalReactor.unusedKW * b.thermalKW * h / report.thermalReactor.capacityKW : 0;
-    const waste = b.heatKW * h * level * (conventionalEngine(b) ? 1-recovered : 1) + fieldHeat + surplus;
+    const waste = b.heatKW * h * level * (conventionalEngine(b) ? 1-recovered : 1) + surplus;
     heatKW += waste;
     coolingKW += b.coolingKW * h * level;
     if (waste > peak) { peak = waste; hotId = b.id; }
+  }
+  const hullDrawKW = report.recovery?.hullDrawKW ?? 0;
+  if (hullDrawKW) {
+    // Radiators can only reject what the device leaves behind on a long step.
+    const availableKW = f.heat*hullCapacityKJ(report)/dt + heatKW + reentryToHullKW(report,air);
+    coolingKW = Math.min(coolingKW+hullDrawKW,availableKW);
   }
   return { powerKW, allocation, heatKW, coolingKW, hotId, thrustN, rcsN };
 }
@@ -127,8 +132,8 @@ export function atmosphere(f, ship, velocity, dt) {
 }
 
 export function stress(f, ship, forces, systems, air, dt) {
-  const heatKW = systems.heatKW + air.heatKW - (ship.report.recovery?.reentryRecoveredKW ?? 0);
-  const capacityKJ = Math.max(50, ship.report.dryMassKg * 0.5);
+  const heatKW = systems.heatKW + reentryToHullKW(ship.report,air);
+  const capacityKJ = hullCapacityKJ(ship.report);
   f.heat = Math.max(0, Math.min(2, f.heat + (heatKW - systems.coolingKW) * dt / capacityKJ));
   tripReactor(f);
   if (f.heat > 1) damage(f, systems.hotId ?? f.blueprint.root, (f.heat - 1) * dt * 0.6);

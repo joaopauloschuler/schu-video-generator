@@ -13,7 +13,7 @@ export function fieldLift(heatDrawKW,massKg,gravity) {
 }
 
 /**
- * Fictional Searl-inspired rollers use recovered waste, air, then other supplies.
+ * Fictional Searl-inspired rollers use recovered and hull heat before air.
  * intakeKW is the sum of the healthy collectors' sea-level ratings.
  * Lift opposes local gravity across the whole vehicle, independent of attitude.
  */
@@ -41,7 +41,7 @@ export function contraPerformance({
   return {
     intakeKW, temperatureK, densityKgM3, ambientKW, availableKW, targetKW, level, heatDrawKW,
     externalDrawKW: Math.max(Math.min(heatDrawKW,recoveredKW),heatDrawKW - ambientKW),
-    outputKW: heatDrawKW * .4, wasteKW: heatDrawKW * .04,
+    outputKW: heatDrawKW * .4, wasteKW: 0,
     ...fieldLift(heatDrawKW,massKg,gravity),
   };
 }

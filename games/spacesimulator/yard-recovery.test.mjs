@@ -5,7 +5,7 @@ import { edit, newBlueprint, starter } from './yard-blueprint.mjs';
 import { analyze, createFlight, inspectFlight, restoreFlight, stage, STEP, stepFlight } from './yard-flight.mjs';
 import { vehicle } from './yard-engineering.mjs';
 import { flightReport } from './yard-hud.mjs';
-import { runSystems } from './yard-systems.mjs';
+import { runSystems, stress } from './yard-systems.mjs';
 
 const near = (a,b) => assert.ok(Math.abs(a-b)<1e-8,a+' != '+b);
 const add = (bp,type,at,options) => edit(bp,{op:'add',type,at,...options});
@@ -14,12 +14,86 @@ const craft = add(rocket,'contra',[-1,0,0],{stage:1});
 const bank = add(craft,'thermalBattery',[1,0,0]);
 const id = (bp,type) => bp.parts.find(p=>p.type===type).id;
 
+test('four devices and a thermal battery cool a hot launchpad burn before drawing air',()=>{
+  let bp = bank;
+  for (const at of [[0,1,0],[0,-1,0],[0,0,-1]]) bp = add(bp,'contra',at);
+  const f = createFlight(bp,{site:'pad'});
+  f.field = 1;
+  f.heat = 1.2;
+  const bypass = restoreFlight(f);
+  const preview = inspectFlight(f);
+  stepFlight(f,{throttle:1});
+  stepFlight(bypass,{throttle:1,bypassRecovery:true});
+  const {contra,recovery:r,heatKW,coolingKW,thrustN} = f.readings;
+  assert.ok(thrustN>0 && contra.ambientKW>599);
+  near(contra.wasteKW,0);
+  near(r.engineRecoveredKW,14*.8);
+  near(r.drawKW+r.storedKW,r.engineRecoveredKW);
+  near(r.hullDrawKW,600-r.drawKW);
+  near(contra.externalDrawKW,r.drawKW+r.hullDrawKW);
+  near(heatKW,1+14-r.engineRecoveredKW);
+  near(preview.heatKW,heatKW);
+  near(preview.burn.recovery.hullDrawKW,r.hullDrawKW);
+  near(preview.coolingKW,coolingKW);
+  near(coolingKW,r.hullDrawKW);
+  near(f.heat,1.2+(heatKW-coolingKW)*STEP/(.5*preview.dryMassKg));
+  near(bypass.readings.thrustN,thrustN);
+  near(bypass.readings.heatKW,15);
+  near(bypass.readings.coolingKW,0);
+  assert.ok(f.heat<1.2 && bypass.heat>1.2);
+});
+
+test('only remaining field draw can cool the hull, including on a damaged ship in vacuum',()=>{
+  const f = createFlight(bank,{gravity:0});
+  f.heat = .9;
+  f.health[id(bank,'contra')] = .5;
+  stepFlight(f,{throttle:1,field:.5});
+  const {contra,recovery:r,thermalBattery:b,liftN} = f.readings;
+  near(r.drawKW,14*.8);
+  near(r.hullDrawKW,150*.5*.5-r.drawKW);
+  near(contra.outputKW,.4*(r.drawKW+r.hullDrawKW));
+  near(liftN+b.chargeKW+b.dischargeKW,0);
+  stepFlight(f,{field:0});
+  near(f.readings.recovery.hullDrawKW+f.readings.coolingKW,0);
+  f.health[id(bank,'contra')] = 0;
+  stepFlight(f,{field:1});
+  near(f.readings.recovery.hullDrawKW+f.readings.coolingKW,0);
+});
+
+test('long vacuum steps convert no more than the heat initially stored in the hull',()=>{
+  const f = createFlight(bank);
+  f.heat = .3;
+  const ship = vehicle(f.blueprint,f);
+  const dt = 60, capacityKJ = .5*ship.report.dryMassKg;
+  const systems = runSystems(f,ship,{},new Vector3(),new Vector3(),dt);
+  near(ship.report.recovery.hullDrawKW*dt,.3*capacityKJ);
+  near(ship.report.contra.outputKW*dt,.4*.3*capacityKJ);
+  near(systems.coolingKW,ship.report.recovery.hullDrawKW);
+  stress(f,ship,{loadRatio:0},systems,{heatKW:0},dt);
+  near(f.heat,systems.heatKW*dt/capacityKJ);
+});
+
+test('radiators and hull draw remove heat once without adding radiator power to conversion',()=>{
+  const f = createFlight(add(craft,'radiator',[1,0,0]));
+  f.heat = .6;
+  const forecast = inspectFlight(f);
+  stepFlight(f);
+  const {contra,recovery:r,heatKW,coolingKW} = f.readings;
+  near(coolingKW,r.hullDrawKW+26);
+  near(contra.heatDrawKW,r.hullDrawKW);
+  near(f.heat,.6+(heatKW-coolingKW)*STEP/(.5*forecast.dryMassKg));
+  const ship = vehicle(f.blueprint,f);
+  const systems = runSystems(f,ship,{},new Vector3(),new Vector3(),60);
+  near(systems.coolingKW,systems.heatKW+f.heat*.5*forecast.dryMassKg/60);
+  near(ship.report.contra.heatDrawKW,systems.coolingKW-systems.heatKW);
+});
+
 test('a vacuum burn cools the engine and generates power without subsidizing its own start',()=>{
   const forecast = analyze(craft,{mode:'engineering'});
   assert.ok(forecast.errors.some(e=>e.includes('idle power')));
   near(forecast.outputKW,0);
   near(forecast.burn.outputKW,.4*.8*14);
-  near(forecast.heatKW,1+14*.2+14*.8*.04);
+  near(forecast.heatKW,1+14*.2);
   const f = createFlight(craft,{gravity:0});
   f.batteryKWh = 0;
   stepFlight(f,{throttle:1});
@@ -34,7 +108,9 @@ test('a vacuum burn cools the engine and generates power without subsidizing its
   near(liftN,0);
   near(f.batteryKWh,1+(outputKW-powerKW)*STEP/3600);
   stepFlight(f);
-  near(f.readings.contra.outputKW+f.readings.recovery.engineKW,0);
+  near(f.readings.recovery.engineKW,0);
+  near(f.readings.contra.outputKW,.4*f.readings.recovery.hullDrawKW);
+  assert.ok(f.readings.recovery.hullDrawKW<.01);
 });
 
 test('paused instruments retain measured heat across gravity changes and clear it on rerouting',()=>{
@@ -60,6 +136,7 @@ test('recovery follows delivered duty through throttle, damage, power and fuel l
   f.health[id(craft,'chemical')]=.5;
   stepFlight(f,{throttle:.5});
   near(f.readings.recovery.engineKW,14*.25);
+  f.heat = 0;
   f.batteryKWh = 2.25*STEP/3600;
   stepFlight(f,{throttle:1});
   near(f.readings.allocation.drive,.25);
@@ -92,8 +169,8 @@ test('drag and engine waste share healthy collectors ahead of air, with losses l
   near(b.storedKWh,r.storedKW*STEP/3600);
   near(r.engineRecoveredKW/14,r.reentryRecoveredKW/drag);
   near(r.engineRecoveredKW+r.reentryRecoveredKW,r.drawKW+r.storedKW);
-  near(heatKW,1+14+drag+contra.wasteKW-r.drawKW-r.storedKW);
-  near(bypass.readings.heatKW,1+14+drag+bypass.readings.contra.wasteKW);
+  near(heatKW,1+14+drag-r.drawKW-r.storedKW);
+  near(bypass.readings.heatKW,1+14+drag);
   near(bypass.readings.thermalBattery.chargeKW,0);
   assert.ok(f.heat<bypass.heat);
   near(f.readings.dragN,bypass.readings.dragN);

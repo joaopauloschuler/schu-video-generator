@@ -37,7 +37,7 @@ test('a faint solar input lifts through the mass centre against orbital gravity 
   f.gravity = 0;
   stepFlight(f);
   assert.deepEqual(f.velocity,velocity);
-  assert.equal(f.readings.contra.outputKW,.4*solar.heatKW);
+  near(f.readings.contra.outputKW,.4*(solar.heatKW+f.readings.recovery.hullDrawKW));
   assert.equal(f.readings.contra.relief,0);
   assert.equal(f.readings.liftN,0);
 });
@@ -46,6 +46,7 @@ test('heat intake falls in cold or thin air and stops in vacuum even at high tem
   const ambient = { densityKgM3:1.225, temperatureK:288.15, massKg:3200 };
   const mild = contraPerformance(ambient);
   near(mild.heatDrawKW,stats({type:'contra'}).intakeKW);
+  assert.equal(mild.wasteKW,0);
   near(mild.relief,mild.liftN/(ambient.massKg*G));
   for (const change of [{temperatureK:190},{densityKgM3:.07},{field:.4}]) {
     const cold = contraPerformance({...ambient,...change});
@@ -69,17 +70,17 @@ test('a single collector can lift a stationary inverted capsule and charge a fla
   near(f.velocity[1],(contra.liftN / massKg - G)*STEP);
   near(f.batteryKWh,(outputKW-powerKW)*STEP/3600);
   near(f.readings.heatKW,heatKW);
-  assert.ok(f.batteryKWh>0 && f.heat>.4 && f.velocity[1]>0);
+  assert.ok(f.batteryKWh>0 && f.heat<.4 && f.velocity[1]>0);
   assert.equal(f.readings.thrustN,0);
   assert.equal(f.readings.allocation.control,1);
   const coast = createFlight(bp);
   coast.batteryKWh=0;
   coast.heat=.99;
   stepFlight(coast,{ field:1 });
-  assert.equal(coast.batteryKWh,0);
-  assert.equal(coast.readings.allocation.control,0);
-  assert.equal(coast.readings.liftN,0);
-  assert.equal(coast.heat,.99);
+  assert.ok(coast.batteryKWh>0 && coast.heat<.99);
+  assert.equal(coast.readings.allocation.control,1);
+  assert.ok(coast.readings.liftN>0);
+  near(coast.readings.recovery.hullDrawKW,coast.readings.contra.heatDrawKW);
 });
 
 test('scaled collectors respond individually to damage and staging', () => {

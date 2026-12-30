@@ -340,14 +340,16 @@ export function analyze(blueprint, options = {}) {
   // Keep ideal full-burn recovery separate from idle power and launch checks.
   if (engineKW && report.contra) {
     report.burn = {
+      dryMassKg:report.dryMassKg,
       solar:report.solar && { ...report.solar },
       thermalReactor:report.thermalReactor && { ...report.thermalReactor },
     };
     allocateHeat(report.burn,ship.thermal,options,ship.thermal.dt,engineKW);
     heatKW -= report.burn.recovery.engineRecoveredKW;
   }
-  const { contra,thermalReactor } = report.burn ?? report;
-  heatKW += (contra?.wasteKW ?? 0) + (thermalReactor?.unusedKW ?? 0);
+  const { recovery,thermalReactor } = report.burn ?? report;
+  heatKW += thermalReactor?.unusedKW ?? 0;
+  report.coolingKW += recovery?.hullDrawKW ?? 0;
   const { force, torque, loadRatio, weakId } = resolveForces(ship);
   const thrustN = force.length(), acceleration = thrustN / report.massKg;
   // From rest, angular acceleration is I⁻¹τ. Ignore cancellation noise below

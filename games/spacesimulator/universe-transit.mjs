@@ -2,6 +2,7 @@ import { Vector3 } from '../../src/vidgen/data/three/three.core.js';
 import { vehicle } from './yard-engineering.mjs';
 import { STEP, worldDirection } from './yard-flight.mjs';
 import { runSystems } from './yard-systems.mjs';
+import { hullCapacityKJ } from './yard-thermal.mjs';
 import { MAX_MONTH, KIT, RESOURCES, SETTLERS, advanceGenesis } from './universe-genesis.mjs';
 import { shipStatus, startIncident } from './universe-watch.mjs';
 
@@ -36,7 +37,7 @@ function injection(f) {
   const working = type => ship.bodies.some(({ b,h }) => b.part.type === type && h >= 0.5);
   if (dv.length() < 0.00001) return null;
   const burnKg = ship.report.fuelKg-Object.values(copy.fuelKg).reduce((sum,n) => sum+n,0);
-  const heat = f.heat + (systems.heatKW-systems.coolingKW)/Math.max(50,ship.report.dryMassKg*0.5);
+  const heat = f.heat + (systems.heatKW-systems.coolingKW)/hullCapacityKJ(ship.report);
   return {
     fuelKg:copy.fuelKg,batteryKWh:copy.batteryKWh,heat:Math.max(0,Math.min(2,heat)),
     ...(copy.thermalKWh && { thermalKWh:copy.thermalKWh }),

@@ -6,6 +6,7 @@ export const TRIP_HEAT = .9, RESTART_HEAT = .5;
 export const STORAGE_EFFICIENCY = .9;
 export const RECOVERY_FRACTION = .8;
 export const conventionalEngine = b => b.thrustN > 0 && b.part.type!=='ion';
+export const hullCapacityKJ = report => Math.max(50,report.dryMassKg * .5);
 
 export function reactorSettings(settings = { level:1, status:'running' }) {
   const { level, status } = settings ?? {};
@@ -77,15 +78,22 @@ export function allocateHeat(report,thermal,state,dt=STEP,engineKW=0,reentryKW=0
     heatKW:state.bypassRecovery ? 0 : Math.min(intake.intakeKW,RECOVERY_FRACTION*wasteKW),
     storedKW:0,
   };
+  // Taper transfer towards a cold hull. Draw only stored heat from the
+  // start of the interval so new waste cannot be recovered twice.
+  const heat = state.bypassRecovery ? 0 : state.heat ?? 0;
+  const hull = intake && {
+    heatKW:Math.min(intake.intakeKW-recovered.heatKW,heat*intake.intakeKW,heat*hullCapacityKJ(report)/dt),
+  };
   if (intake) {
     report.contra = contraPerformance({
-      ...intake, recoveredKW:recovered.heatKW, externalKW:(solar?.heatKW ?? 0) + (thermalReactor?.heatKW ?? 0),
+      ...intake, recoveredKW:recovered.heatKW + hull.heatKW,
+      externalKW:(solar?.heatKW ?? 0) + (thermalReactor?.heatKW ?? 0),
       reserveKW:bank?.outputLimitKW, reserveRatingKW:bank?.ratingKW,
     });
     report.outputKW = generationKW + report.contra.outputKW;
   }
   let remaining = report.contra?.externalDrawKW ?? 0;
-  for (const source of [recovered,solar,thermalReactor]) {
+  for (const source of [recovered,hull,solar,thermalReactor]) {
     if (!source) continue;
     source.drawKW = Math.min(remaining,source.heatKW);
     source.unusedKW = source.heatKW - source.drawKW;
@@ -96,7 +104,7 @@ export function allocateHeat(report,thermal,state,dt=STEP,engineKW=0,reentryKW=0
     const fraction = wasteKW ? (recovered.drawKW+recovered.storedKW)/wasteKW : 0;
     report.recovery = {
       engineKW, reentryKW, engineRecoveredKW:engineKW*fraction, reentryRecoveredKW:reentryKW*fraction,
-      drawKW:recovered.drawKW, storedKW:recovered.storedKW,
+      drawKW:recovered.drawKW, storedKW:recovered.storedKW, hullDrawKW:hull.drawKW,
     };
   }
   thermal.dt = dt;

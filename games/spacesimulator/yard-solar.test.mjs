@@ -36,7 +36,7 @@ test('solar heat is separate from electrical arrays and fills only spare healthy
 
 test('in orbit the field accelerates away from Earth, independent of attitude, and keeps inertia', () => {
   for (const quaternion of [undefined,inverted]) {
-    const f = createFlight(craft,{mode:'engineering',quaternion});
+    const f = createFlight(craft,{mode:'engineering',quaternion,bypassRecovery:true});
     f.batteryKWh=0;
     const r = inspectFlight(f);
     assert.ok(r.contra.relief>1);
@@ -85,7 +85,7 @@ test('fixed panels respect sun angle, scale, damage, AU, staging and saved setti
   stepFlight(f);
   assert.equal(f.sun,undefined);
   assert.equal(f.readings.solar,undefined);
-  near(f.readings.contra.outputKW,0);
+  near(f.readings.contra.outputKW,.4*f.readings.recovery.hullDrawKW);
 });
 
 test('sunlit high altitude flight retains lift against falling gravity with negligible air', () => {
