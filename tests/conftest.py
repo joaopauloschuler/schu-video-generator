@@ -258,6 +258,15 @@ def run_in_node(tmp_path: Path, script: str, data: Any = None) -> Any:
     return json.loads(done.stdout.rstrip("\n").rpartition("\n")[2])   # what the script itself logged comes before
 
 
+@pytest.fixture(scope="session", autouse=True)
+def _own_manim_media_folder(tmp_path_factory: pytest.TempPathFactory) -> None:
+    """This test process keeps Manim's cached text and formula SVGs in a folder of its own: in the shared ``media``
+    of the current folder, two test runs at once can read each other's half-written files."""
+    from manim import config
+
+    config.media_dir = str(tmp_path_factory.mktemp("manim") / "media")
+
+
 @pytest.fixture(autouse=True)
 def _no_baked_maps_in_the_real_cache(monkeypatch: pytest.MonkeyPatch) -> None:
     """Pages drawn by tests keep no baked maps unless a test gives its own store: the user's cache folder stays untouched."""
