@@ -16,7 +16,7 @@ never write a second one.** A new instrument is an entry in `INSTRUMENTS`, a new
 | a tone from its harmonics, noise in a band, a seeded generator | `wavetables`, `read_tables`, `band_noise`, `seeded` | `studio/additive.py` |
 | effects of a track: reverb, echo, a filter that moves, stereo width | `reverb`, `echo`, `swept_filter`, `widen` | `studio/effects.py` |
 | a score's notes with their times, without playing it | `score_events` | `studio/events.py` |
-| notes, keys, chords (Roman or by name), voicings; pitches are MIDI numbers | `note_number`, `note_name`, `parse_key`, `parse_chord`, `led_voicing` | `studio/theory.py` |
+| notes, keys, chords (Roman or by name), voicings; pitches are MIDI numbers | `note_number`, `note_name`, `pitch_class`, `parse_key`, `parse_chord`, `led_voicing` | `studio/theory.py` |
 | the frequency of a MIDI number | `_hz` | `music.py` |
 | tempo, pitch classes and key heard in a sound | `tempo`, `chroma`, `key` | `studio/measure.py` |
 | a report on a piece (level, tempo, clashes, loop) | `check_music_score` | `studio/check.py` |
@@ -100,7 +100,7 @@ never write a second one.** A new instrument is an entry in `INSTRUMENTS`, a new
 | ease in and out | `smoothstep` | `cartoon/motion.py` | `smoothstep` in `plotcore/live.py`, `smoothstep` in `world/moves.py` |
 | a move through keys on a page | `track` | `data/web/modules/motion.js` | `keyframes` in `data/web/modules/music-time.js` (older films import it) |
 | play notes | `render_music_score` | `studio/render.py` | `render_score` in `synth.py` (only plays `compose:` music; add nothing to it) |
-| note names, keys, chords | `note_name`, `parse_key`, `parse_chord` | `studio/theory.py` | `note_name` in `composer.py`, `parse_chord` in `composer.py`, `tonic_pitch_class` in `score.py` |
+| read a key or a chord | `parse_key`, `parse_chord` | `studio/theory.py` | `parse_key` in `composer.py`, `parse_chord` in `composer.py` (they call the first, and add what only `compose:` music needs: major or minor keys, each tone's scale degree) |
 | filter round a loop | `_circular_filtered` | `sfx.py` | `_circular` in `ambience.py` (also sets the RMS to 1) |
 | gains of the equal-power pan law | `pan_gains` | `sfx.py` | `pan_gains` in `staging.py`, `pan_gains` in `synth.py` |
 | add a sound round a loop | `_circular_add` | `music.py` | `_placed` in `ambience.py` |

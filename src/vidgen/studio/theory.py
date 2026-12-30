@@ -68,14 +68,19 @@ class Key:
         return tuple((self.tonic + step) % 12 for step in MODES[self.mode])
 
     @property
+    def minor(self) -> bool:
+        """Whether the key's third is minor (minor, dorian, phrygian)."""
+        return MODES[self.mode][2] == 3
+
+    @property
     def flats(self) -> bool:
         """Whether notes of this key are spelled with flats (F major, D minor, Bb...)."""
         offset = {"major": 0, "minor": 3, "dorian": -2, "phrygian": -4, "lydian": -5, "mixolydian": -7}[self.mode]
         return (self.tonic + offset) % 12 in (5, 10, 3, 8, 1, 6) or "b" in self.name.split()[0]
 
 
-def parse_key(text: str) -> Key:
-    """``A minor``, ``Am``, ``F# major``, ``Bb`` (a bare note is major), ``D dorian``."""
+def parse_key(text: str, bare: str = "major") -> Key:
+    """``A minor``, ``Am``, ``F# major``, ``Bb`` (a bare note takes the mode ``bare``), ``D dorian``."""
     words = str(text).replace("-", " ").split()
     if not words or _PITCH.match(words[0]) is None or len(words) > 2:
         raise VidgenError(f"key {text!r}: write a note and a mode, e.g. 'A minor', 'F# major', 'Bb', 'Em', 'D dorian' (modes: {', '.join(MODES)})")
@@ -83,7 +88,7 @@ def parse_key(text: str) -> Key:
     rest = words[0][len(tonic_text) :]
     if rest not in ("", "m") or (rest == "m" and len(words) > 1):
         raise VidgenError(f"key {text!r}: write a note and a mode, e.g. 'A minor', 'F# major', 'Bb', 'Em', 'D dorian'")
-    mode = "minor" if rest == "m" else (words[1].lower() if len(words) > 1 else "major")
+    mode = "minor" if rest == "m" else (words[1].lower() if len(words) > 1 else bare)
     mode = {"maj": "major", "min": "minor", "aeolian": "minor", "ionian": "major"}.get(mode, mode)
     if mode not in MODES:
         close = difflib.get_close_matches(mode, list(MODES), n=1, cutoff=0.6)
@@ -95,13 +100,17 @@ def parse_key(text: str) -> Key:
 @dataclass(frozen=True)
 class Chord:
     """A chord: as written (``symbol``), in letters (``name``), its root pitch class, its tones
-    as semitones above the root (0 first, ascending, under 12) and its bass pitch class."""
+    as semitones above the root (0 first, ascending, under 12), its bass pitch class, what follows
+    the root in its name (``quality``: ``m7``, ``sus4``, ``°``) and, for a Roman numeral, the scale
+    degree of its root (0-6)."""
 
     symbol: str
     name: str
     root: int
     intervals: tuple[int, ...]
     bass: int
+    quality: str = ""
+    degree: int | None = None
 
     @property
     def pitch_classes(self) -> tuple[int, ...]:
@@ -205,7 +214,8 @@ def parse_chord(symbol: str, key: Key, where: str = "progression") -> Chord:
             raise VidgenError(f"{where}: {text!r}: a Roman numeral shows minor by lower case (vi, not VIm)")
         tones, minor = _suffix(suffix, numeral.islower(), f"{where}: {text!r}")
         flats = key.flats or accidental == "b"
-        name = (_FLAT_NAMES if flats else _SHARP_NAMES)[root] + ("m" if numeral.islower() and not suffix.startswith(("°", "ø", "dim")) else "") + suffix
+        quality = ("m" if numeral.islower() and not suffix.startswith(("°", "ø", "dim")) else "") + suffix
+        name = (_FLAT_NAMES if flats else _SHARP_NAMES)[root] + quality
     else:
         match = _PITCH.match(body)
         if match is None:
@@ -213,8 +223,8 @@ def parse_chord(symbol: str, key: Key, where: str = "progression") -> Chord:
                 f"{where}: {text!r} is not a chord: write a Roman numeral of the key (i, VI, iv7, V, bVII) or a chord name "
                 "(Am, F, Cmaj7, G7sus4, Dm(add9), C/E)"
             )
-        root = pitch_class(match.group(0))
-        tones, minor = _suffix(body[match.end() :], False, f"{where}: {text!r}")
+        root, degree, quality = pitch_class(match.group(0)), None, body[match.end() :]
+        tones, minor = _suffix(quality, False, f"{where}: {text!r}")
         flats = "b" in match.group(0)
         name = body
     intervals = tuple(sorted(tones))
@@ -233,7 +243,7 @@ def parse_chord(symbol: str, key: Key, where: str = "progression") -> Chord:
                 name += "/" + slash
         else:
             raise VidgenError(f"{where}: {text!r}: after '/' write the bass note (C/E, Am/G; after a numeral also /3, /5, /7)")
-    return Chord(text, name, root, intervals, bass)
+    return Chord(text, name, root, intervals, bass, quality, degree)
 
 
 #: Which semitones above the root can play each chord degree, in order of preference.

@@ -5311,7 +5311,7 @@ music:
 | key | default | |
 |---|---|---|
 | `mood` | required | `calm`, `focused`, `curious`, `upbeat` (explainers), `playful`, `sleepy`, `tense`, `triumphant` (cartoons); a misspelt name gets a did-you-mean |
-| `key` | the mood's | a note (`E`, `Bb`) or a note with the mood's mode (`F# minor` for a minor mood); standard key signatures only |
+| `key` | the mood's | a note (`E`, `Bb`) or a note with the mood's mode (`F# minor` or `F#m` for a minor mood); standard key signatures only |
 | `tempo` | the mood's | 40 to 200 quarter notes per minute |
 | `instruments` | the mood's | per part — `melody`, `chords`, `pad`, `bass`, `drums` — an instrument name, `none`, or `{instrument, volume, pan, reverb}` (`instrument` a name, default the mood's; `volume` in dB against the other parts: every part is first set to the same loudness; `pan` −1 to 1; `reverb` 0 to 1) |
 | `seed` | `1` | an integer ≥ 0: the same settings and seed always give the same notes |

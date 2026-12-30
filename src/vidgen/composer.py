@@ -16,14 +16,15 @@ from __future__ import annotations
 
 import math
 import random
-import re
 import zlib
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
 from typing import Any
 
 from vidgen.errors import VidgenError
-from vidgen.score import Note, Part, Score, Section, key_signature, tonic_pitch_class
+from vidgen.score import Note, Part, Score, Section, key_signature
+from vidgen.studio import theory
+from vidgen.studio.theory import Key, note_name, pitch_class
 
 #: The parts a composed piece can have, in score order.
 ROLES: tuple[str, ...] = ("melody", "chords", "pad", "bass", "drums")
@@ -120,36 +121,15 @@ INSTRUMENTS: dict[str, Instrument] = {
 
 # ----- keys and chords ------------------------------------------------------------------------------
 
-_MAJOR = (0, 2, 4, 5, 7, 9, 11)
-_MINOR = (0, 2, 3, 5, 7, 8, 10)
-_LETTERS = "CDEFGAB"
-_NATURALS = (0, 2, 4, 5, 7, 9, 11)
-_ROMANS = {"i": 0, "ii": 1, "iii": 2, "iv": 3, "v": 4, "vi": 5, "vii": 6}
-_CHORD = re.compile(
-    r"^(?P<acc>[b#]?)(?P<roman>VII|VI|IV|V|III|II|I|vii|vi|iv|v|iii|ii|i)(?P<quality>°|ø|\+)?"
-    r"(?P<ext>maj7|7|6|9|sus2|sus4|add9)?(?:/(?P<inversion>[35]))?$"
-)
+#: How many scale steps above its root each tone of a chord (in semitones) is written.
+_STEPS = {0: 0, 1: 1, 2: 1, 3: 2, 4: 2, 5: 3, 6: 4, 7: 4, 8: 4, 9: 5, 10: 6, 11: 6}
 
 
-@dataclass(frozen=True)
-class Key:
-    """A key: its name (``"D major"``), tonic pitch class and letter (0-6 for C-B), and mode."""
-
-    name: str
-    tonic: int
-    letter: int
-    minor: bool
-
-    @property
-    def scale(self) -> tuple[int, ...]:
-        """The pitch classes of the key's scale (natural minor in minor), degree 0 to 6."""
-        return tuple((self.tonic + step) % 12 for step in (_MINOR if self.minor else _MAJOR))
-
-    def spell(self, degree: int, pitch_class: int) -> str:
-        """The note name of ``pitch_class`` written on scale degree ``degree`` (``F#``, ``Bb``)."""
-        letter = (self.letter + degree) % 7
-        accidental = {0: "", 1: "#", 2: "##", 11: "b", 10: "bb"}.get((pitch_class - _NATURALS[letter]) % 12)
-        return _NAMES[pitch_class] if accidental is None else _LETTERS[letter] + accidental
+def _spell(key: Key, degree: int, tone: int) -> str:
+    """The name of pitch class ``tone`` written on scale degree ``degree`` of ``key`` (``F#``, ``Bb``)."""
+    letter = "CDEFGAB"[("CDEFGAB".index(key.name[0]) + degree) % 7]
+    offset = (tone - pitch_class(letter) + 6) % 12 - 6
+    return letter + ("#" * offset if offset > 0 else "b" * -offset)
 
 
 @dataclass(frozen=True)
@@ -180,67 +160,39 @@ class Chord:
 
 
 def parse_key(text: str, minor: bool) -> Key:
-    """``"D"``, ``"D major"`` or ``"F# minor"`` as a :class:`Key` (a bare note takes the mode
-    ``minor``); :class:`VidgenError` for anything else or a key without a standard signature."""
-    words = text.split()
-    name = f"{words[0]} {'minor' if minor else 'major'}" if len(words) == 1 else " ".join(words)
+    """``"D"``, ``"D major"``, ``"F# minor"`` or ``"F#m"`` as a :class:`~vidgen.studio.theory.Key`
+    (a bare note takes the mode ``minor``); :class:`VidgenError` for anything else, another mode
+    or a key without a standard signature."""
     try:
-        _, is_minor = key_signature(name)
+        key = theory.parse_key(text, "minor" if minor else "major")
+        key_signature(key.name)
     except VidgenError:
         raise VidgenError(f"key {text!r} must be a note with major or minor, e.g. 'D major', 'F# minor', 'Bb' (standard key signatures only)") from None
-    tonic = name.split()[0]
-    return Key(name, tonic_pitch_class(tonic), _LETTERS.index(tonic[0]), is_minor)
+    return key
 
 
 def parse_chord(symbol: str, key: Key) -> Chord:
-    """A Roman numeral of ``key`` as a :class:`Chord`. Upper case is major, lower case minor; then
-    ``°`` (diminished), ``ø`` (half-diminished 7th) or ``+`` (augmented); ``7`` (dominant or minor
-    7th), ``maj7``, ``6``, ``9``, ``sus2``, ``sus4`` or ``add9``; ``/3`` or ``/5`` puts that tone
-    in the bass; ``b`` / ``#`` in front lowers / raises the root (``bVII``)."""
-    match = _CHORD.match(symbol)
-    if match is None:
+    """A Roman numeral of ``key`` (as :func:`vidgen.studio.theory.parse_chord` reads it) as a
+    :class:`Chord`: its tones from the root up, a 9th last, and a 9th chord without its fifth."""
+    try:
+        found = theory.parse_chord(symbol, key)
+    except VidgenError:
+        found = None
+    if found is None or found.degree is None:
         raise VidgenError(f"compose: chord {symbol!r} is not a Roman numeral such as I, vi, V7, ii7, bVII, IV/3")
-    roman, quality, ext = match["roman"], match["quality"], match["ext"]
-    degree = _ROMANS[roman.lower()]
-    root = (key.scale[degree] + {"b": -1, "#": 1, "": 0}[match["acc"]]) % 12
-    upper = roman.isupper()
-    third, fifth = {"°": (3, 6), "ø": (3, 6), "+": (4, 8)}.get(quality or "", (4 if upper else 3, 7))
-    intervals = [(0, 0), (2, third), (4, fifth)]
-    if ext == "sus2":
-        intervals[1] = (1, 2)
-    elif ext == "sus4":
-        intervals[1] = (3, 5)
-    if ext in ("7", "9") or quality == "ø":
-        intervals.append((6, 9 if quality == "°" else 10))
-    elif ext == "maj7":
-        intervals.append((6, 11))
-    elif ext == "6":
-        intervals.append((5, 9))
-    if ext == "9":
-        intervals = [i for i in intervals if i[0] != 4] + [(1, 2)]
-    elif ext == "add9":
-        intervals.append((1, 2))
-    tones = tuple(((degree + step) % 7, (root + semis) % 12) for step, semis in intervals)
-    bass = tones[{"3": 1, "5": 2}[match["inversion"]]] if match["inversion"] else tones[0]
-    return Chord(symbol, _chord_name(key, degree, root, upper, quality, ext, bass), tones, bass[1])
-
-
-def _chord_name(key: Key, degree: int, root: int, upper: bool, quality: str | None, ext: str | None, bass: tuple[int, int]) -> str:
-    minor = not upper and quality is None
-    if quality == "°":
-        kind = "dim7" if ext == "7" else "dim"
-    elif quality == "ø":
-        kind = "m7b5"
-    elif quality == "+":
-        kind = "aug"
-    elif ext in ("sus2", "sus4"):
-        kind = ext
-    else:
-        kind = ("m" if minor else "") + {None: "", "7": "7", "maj7": "maj7", "6": "6", "9": "9", "add9": "add9"}[ext]
-    name = key.spell(degree, root) + kind
-    if bass[1] != root:
-        name += "/" + key.spell(bass[0], bass[1])
-    return name
+    intervals = found.intervals
+    if 2 in intervals and (3 in intervals or 4 in intervals):
+        seventh = 10 in intervals or 11 in intervals
+        intervals = (*(i for i in intervals if i != 2 and not (i == 7 and seventh)), 2)
+    steps = {**_STEPS, 9: 6} if {3, 6, 9} <= set(intervals) else _STEPS  # a diminished 7th, not a 6th
+    tones = tuple(((found.degree + steps[i]) % 7, (found.root + i) % 12) for i in intervals)
+    quality = found.quality
+    for sign, word in (("ø7", "m7b5"), ("ø", "m7b5"), ("°", "dim"), ("+", "aug")):
+        quality = quality.replace(sign, word)
+    name = _spell(key, found.degree, found.root) + quality
+    if found.bass != found.root:
+        name += "/" + next((_spell(key, degree, tone) for degree, tone in tones if tone == found.bass), found.name.rpartition("/")[2])
+    return Chord(symbol, name, tones, found.bass)
 
 
 # ----- moods ----------------------------------------------------------------------------------------
@@ -580,7 +532,7 @@ def mood_key(mood: Mood, key: str | None) -> Key:
     found = parse_key(key, mood.minor)
     if found.minor != mood.minor:
         mode = "minor" if mood.minor else "major"
-        tonic = key.split()[0]
+        tonic = found.name.split()[0]
         raise VidgenError(f"key {key!r}: mood '{mood.name}' is written for a {mode} key; write '{tonic} {mode}' (or just '{tonic}')")
     return found
 
@@ -1171,14 +1123,6 @@ def _melody_notes(slots: list[_Slot], mood: Mood, rng: random.Random) -> list[No
 
 
 # ----- descriptions -------------------------------------------------------------------------------
-
-
-_NAMES = ("C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B")
-
-
-def note_name(pitch: int) -> str:
-    """A MIDI key as a note name with its octave (60 = C4)."""
-    return f"{_NAMES[pitch % 12]}{pitch // 12 - 1}"
 
 
 def progression_text(progression: tuple[str, ...], key: Key) -> str:

@@ -60,6 +60,7 @@ def test_notes_and_keys() -> None:
     assert parse_key("E minor").scale == (4, 6, 7, 9, 11, 0, 2)
     with pytest.raises(VidgenError, match="did you mean 'A minor'"):
         parse_key("A minr")
+    assert parse_key("E", "minor").name == "E minor" and parse_key("D dorian").minor and not parse_key("D").minor
     assert parse_key("D minor").flats and parse_key("F major").flats and not parse_key("E minor").flats
 
 
@@ -72,6 +73,7 @@ def test_roman_numerals_and_chord_names() -> None:
     assert chords["V7"].pitch_classes == (4, 8, 11, 2)  # E7: the raised leading tone
     assert chords["ii°"].intervals == (0, 3, 6) and chords["Vsus4"].intervals == (0, 5, 7)
     assert chords["VI/3"].bass == 9  # F/A
+    assert (chords["iv7"].degree, chords["iv7"].quality) == (3, "m7") and parse_chord("Fmaj7", a_minor).degree is None
     names = {s: parse_chord(s, a_minor) for s in ("Dm(add9)", "G7sus4", "C/E", "Bdim", "Bm7b5", "C6/9", "Fmaj7", "Gmaj9", "Cmaj7(#11)", "A5")}
     assert names["Dm(add9)"].intervals == (0, 2, 3, 7)
     assert names["G7sus4"].intervals == (0, 5, 7, 10)

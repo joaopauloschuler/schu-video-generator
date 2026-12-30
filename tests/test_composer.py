@@ -53,15 +53,22 @@ def test_chords_from_roman_numerals() -> None:
     assert parse_chord("ii7", c_major).name == "Dm7" and parse_chord("IVmaj7", c_major).name == "Fmaj7"
     assert parse_chord("Vsus4", c_major).pitch_classes == (7, 0, 2)
     assert parse_chord("bVI", parse_key("Bb", False)).name == "Gb"
-    with pytest.raises(VidgenError, match="not a Roman numeral"):
-        parse_chord("X7", c_major)
+    assert parse_chord("V9", c_major).tones == ((4, 7), (6, 11), (3, 5), (5, 9))  # no fifth, the 9th last
+    assert parse_chord("vii°7", a_minor).tones[-1][0] == 5 and parse_chord("viiø", c_major).name == "Bm7b5"
+    assert parse_chord("V/3", parse_key("F# minor", True)).name == "C#/E#"  # spelled by scale degree
+    for bad in ("X7", "Am", "I/x"):
+        with pytest.raises(VidgenError, match="not a Roman numeral"):
+            parse_chord(bad, c_major)
 
 
 def test_keys() -> None:
     assert parse_key("Eb", False).name == "Eb major" and parse_key("F#", True).name == "F# minor"
-    for bad in ("H major", "D# major", "c minor"):
+    assert parse_key("F#m", False).name == parse_key("F# min", False).name == "F# minor"
+    for bad in ("H major", "D# major", "c minor", "D dorian", ""):
         with pytest.raises(VidgenError, match="must be a note with major or minor"):
             parse_key(bad, False)
+    assert composer.settings_problems("tense", "Em") == []
+    assert composer.settings_problems("calm", "Em") == ["key 'Em': mood 'calm' is written for a major key; write 'E major' (or just 'E')"]
 
 
 def test_every_progression_and_cell_of_every_mood_parses() -> None:

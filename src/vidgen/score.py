@@ -17,6 +17,7 @@ from pathlib import Path
 from typing import Any
 
 from vidgen.errors import VidgenError
+from vidgen.studio.theory import pitch_class
 
 #: Ticks per beat of the exported MIDI file.
 TICKS_PER_BEAT = 480
@@ -26,7 +27,6 @@ FORMAT_VERSION = 1
 _MAJOR_KEYS = ("Cb", "Gb", "Db", "Ab", "Eb", "Bb", "F", "C", "G", "D", "A", "E", "B", "F#", "C#")
 _MINOR_KEYS = ("Ab", "Eb", "Bb", "F", "C", "G", "D", "A", "E", "B", "F#", "C#", "G#", "D#", "A#")
 _KEY = re.compile(r"^([A-G][#b]?) (major|minor)$")
-_PITCH_CLASSES = {"C": 0, "D": 2, "E": 4, "F": 5, "G": 7, "A": 9, "B": 11}
 
 
 def _check(ok: bool, message: str) -> None:
@@ -192,7 +192,7 @@ class Score:
     @property
     def tonic(self) -> int:
         """The key's tonic as a pitch class (0 = C ... 11 = B)."""
-        return tonic_pitch_class(self.key.split()[0])
+        return pitch_class(self.key.split()[0])
 
     def to_dict(self) -> dict[str, Any]:
         """The score as plain JSON data (what :meth:`fingerprint` hashes)."""
@@ -214,12 +214,6 @@ def key_signature(key: str) -> tuple[int, bool]:
     names = _MINOR_KEYS if mode == "minor" else _MAJOR_KEYS
     _check(tonic in names, f"key {key!r} has no standard key signature")
     return names.index(tonic) - 7, mode == "minor"
-
-
-def tonic_pitch_class(name: str) -> int:
-    """A note name (``C``, ``F#``, ``Bb``) as a pitch class (0 = C ... 11 = B)."""
-    offset = {"#": 1, "b": -1}.get(name[1:], 0)
-    return (_PITCH_CLASSES[name[0]] + offset) % 12
 
 
 def _ticks(beat: float) -> int:
