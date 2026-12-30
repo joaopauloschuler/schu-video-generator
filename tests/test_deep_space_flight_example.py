@@ -28,7 +28,7 @@ BAR = Fraction(52, 30)
 def test_the_example_holds_source_only() -> None:
     files = sorted(p.relative_to(EXAMPLE).as_posix() for p in EXAMPLE.rglob("*") if p.is_file() and "__pycache__" not in p.parts)
     assert files == [".gitignore", "README.md", "assets/music/deep_space_flight_score.yaml", "extensions/flight.js",
-                     "extensions/webcut.py", "music/compose.py", "video.yaml"]
+                     "music/compose.py", "video.yaml"]
     ignored = (EXAMPLE / ".gitignore").read_text(encoding="utf-8").split()
     assert {"build/", "output/", "*.wav", "*.mp4"} <= set(ignored)
 
@@ -49,7 +49,7 @@ def test_the_film_validates_and_cuts_on_bars() -> None:
     assert not problems, problems
     with extensions.project_session(project):
         scenes = project.config.scenes
-        assert [s.type for s in scenes] == ["web_cut"] * 13
+        assert [(s.type, s.params["fade"]) for s in scenes] == [("web", False)] * 13
         start = Fraction(0)
         for scene in scenes:
             assert scene.params["script"] == "extensions/flight.js", scene.id

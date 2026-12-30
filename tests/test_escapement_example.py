@@ -25,7 +25,7 @@ SONG_STARTS = [0, 16, 32, 48, 64, 80, 96, 112, 120, 136, 152, 168]
 
 def test_the_example_is_source_only_and_validates() -> None:
     files = sorted(p.relative_to(EXAMPLE).as_posix() for p in EXAMPLE.rglob("*") if p.is_file() and "__pycache__" not in p.parts)
-    assert files == [".gitignore", "README.md", "assets/music/escapement.yaml", "extensions/escapement.js", "extensions/webcut.py", "video.yaml"]
+    assert files == [".gitignore", "README.md", "assets/music/escapement.yaml", "extensions/escapement.js", "video.yaml"]
     ignored = (EXAMPLE / ".gitignore").read_text(encoding="utf-8").split()
     assert {"build/", "output/", "*.wav", "*.mp4"} <= set(ignored)
     project = Project.load(EXAMPLE)
@@ -33,7 +33,7 @@ def test_the_example_is_source_only_and_validates() -> None:
     assert not problems, problems
     with extensions.project_session(project):
         scenes = project.config.scenes
-        assert [s.type for s in scenes] == ["web_cut"] * 12
+        assert [(s.type, s.params["fade"]) for s in scenes] == [("web", False)] * 12
         starts = [0, *itertools.accumulate(s.duration for s in scenes)][:-1]
         assert starts == SONG_STARTS
         assert sum(s.duration for s in scenes) == 191   # 94 bars and 3 s for the last chord

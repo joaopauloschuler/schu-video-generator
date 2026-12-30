@@ -15,7 +15,7 @@ Short's.
 ## Form
 
 90 beats a minute: a beat is 20 frames, a bar 80 frames (8/3 s); **68 bars = 181.33 s = 5440 frames**. Seven
-shots, one per world, each a `web_cut` scene cut on a bar line: the camera's moves (yaws, cranes, tilts, zooms)
+shots, one per world, each a `web` scene cut on a bar line: the camera's moves (yaws, cranes, tilts, zooms)
 happen inside a shot, so no cut inside a world exists to make the Sun jump. Where the Sun shows on both sides of a cut
 between worlds, it stands in the same place on screen (a match cut on the Sun; `node tools/sun_cuts.mjs` measures
 it). Every scene runs the same page, `extensions/sunrise.js`; `data.shot` picks the world and `data.bar` is the bar
@@ -190,9 +190,8 @@ run `node tools/sun_cuts.mjs` (Node 18 or later; no browser) to see where the Su
 
 | File | What it is |
 |---|---|
-| [video.yaml](video.yaml) | seven `web_cut` scenes (one per world), the music cue (played once, no fades), −14 LUFS, the `clean` variant |
+| [video.yaml](video.yaml) | seven `web` scenes with `fade: false` (one per world), the music cue (played once, no fades), −14 LUFS, the `clean` variant |
 | [extensions/sunrise.js](extensions/sunrise.js) | the whole picture (one three.js module on vidgen's `vidgen/space-air`, `space-sea`, `space-land`, `space-clouds`, `space-sky`, `three-finish` and `music-time`): the visits and shots, the airs, Saturn's rings, the Sun's disc over the Earth's sea, the glare round Mars's Sun, the giants' cloud looks (`GIANT_LOOK`), the words. Its tables and camera sit between the `pure: begin` and `pure: end` markers, which `tools/sun_cuts.mjs` reads |
-| [extensions/webcut.py](extensions/webcut.py) | `web_cut`: a `web` scene without the 0.5 s fade-out, so the cuts land on the bar |
 | [assets/music/sunrise_long.yaml](assets/music/sunrise_long.yaml) | the score: 90 BPM, D major, 68 bars, played by vidgen's synthesizer and choir |
 | [tools/sun_cuts.mjs](tools/sun_cuts.mjs) | the Sun's place on screen on both sides of every cut (`node tools/sun_cuts.mjs`, `--every 2` for a track through every shot) |
 | [.gitignore](.gitignore) | keeps `build/`, `output/`, `exports/` and rendered audio and video out of version control |

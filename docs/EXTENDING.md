@@ -1662,4 +1662,4 @@ a folder next to the projects and write, in each project's `video.yaml`, `extens
 [../shared]` (the type) and `web_root: ..` (pages are served from the folder that holds the
 projects, so `script: ../shared/orch.js` is allowed; CONFIG, "Top-level keys"). The seven films
 of [examples/orchestral-shorts](../examples/orchestral-shorts/README.md) share their scene module
-and their `web_cut` type this way.
+this way; they need only `web_root`, because they have no type of their own.

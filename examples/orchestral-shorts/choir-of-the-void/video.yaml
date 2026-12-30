@@ -1,6 +1,6 @@
 # Choir of the Void: a portrait orchestral music video.
 # Music: assets/music/choir_of_the_void.yaml, an original score for vidgen's own orchestra (72.0 BPM, B minor; one bar = 3.3333 s).
-# Pictures: ../shared/orch.js (vidgen/three-kit, music-time, three-finish, title-cards), one web_cut shot per 1-2 bars.
+# Pictures: ../shared/orch.js (vidgen/three-kit, music-time, three-finish, title-cards), one hard-cut shot per 1-2 bars.
 # Written by ../tools/gen.py from shots.yaml.
 title: Choir of the Void
 output: choir_of_the_void
@@ -11,14 +11,14 @@ transition: cut
 render: {intermediate: compact, keep_intermediates: false}
 music: {source: choir_of_the_void, volume: 0, start: 0, loop: false, fade_in: 0, fade_out: 1.5, duck: false}
 audio: {normalize: true, target_lufs: -14, true_peak: -1.5, bitrate: 256k}
-extensions: [../shared]
 web_root: ..
 scenes:
 - id: 01_crystal
-  type: web_cut
+  type: web
   duration: 5.0
   params:
     script: ../shared/orch.js
+    fade: false
     data:
       mode: crystal
       seed: 100
@@ -34,10 +34,11 @@ scenes:
     music_data: &id002
       tracks: [bass_drum, crash, gong, men, solo, taiko, timpani, women]
 - id: 02_drift
-  type: web_cut
+  type: web
   duration: 1.6666667
   params:
     script: ../shared/orch.js
+    fade: false
     data:
       mode: drift
       seed: 117
@@ -49,10 +50,11 @@ scenes:
       note: bars 2.5-2.0 (void, intro)
     music_data: *id002
 - id: 03_crystal
-  type: web_cut
+  type: web
   duration: 3.3333333
   params:
     script: ../shared/orch.js
+    fade: false
     data:
       mode: crystal
       seed: 404
@@ -67,10 +69,11 @@ scenes:
       note: bars 3.0-3.0 (voice, verse)
     music_data: *id002
 - id: 04_portal
-  type: web_cut
+  type: web
   duration: 3.3333333
   params:
     script: ../shared/orch.js
+    fade: false
     data:
       mode: portal
       seed: 151
@@ -83,10 +86,11 @@ scenes:
       note: bars 4.0-4.0 (voice, verse)
     music_data: *id002
 - id: 05_tesseract
-  type: web_cut
+  type: web
   duration: 1.6666667
   params:
     script: ../shared/orch.js
+    fade: false
     data:
       mode: tesseract
       seed: 168
@@ -99,10 +103,11 @@ scenes:
       note: bars 5.0-4.5 (voice, verse)
     music_data: *id002
 - id: 06_swarm
-  type: web_cut
+  type: web
   duration: 1.6666667
   params:
     script: ../shared/orch.js
+    fade: false
     data:
       mode: swarm
       seed: 185
@@ -115,10 +120,11 @@ scenes:
       note: bars 5.5-5.0 (voice, verse)
     music_data: *id002
 - id: 07_tunnel
-  type: web_cut
+  type: web
   duration: 3.3333333
   params:
     script: ../shared/orch.js
+    fade: false
     data:
       mode: tunnel
       seed: 202
@@ -131,10 +137,11 @@ scenes:
       note: bars 6.0-6.0 (voice, verse)
     music_data: *id002
 - id: 08_rings
-  type: web_cut
+  type: web
   duration: 3.3333333
   params:
     script: ../shared/orch.js
+    fade: false
     data:
       mode: rings
       seed: 219
@@ -147,10 +154,11 @@ scenes:
       note: bars 7.0-7.0 (chorus, drop)
     music_data: *id002
 - id: 09_swarm
-  type: web_cut
+  type: web
   duration: 1.6666667
   params:
     script: ../shared/orch.js
+    fade: false
     data:
       mode: swarm
       seed: 288
@@ -163,10 +171,11 @@ scenes:
       note: bars 8.0-7.5 (chorus, drop)
     music_data: *id002
 - id: 10_crystal
-  type: web_cut
+  type: web
   duration: 1.6666667
   params:
     script: ../shared/orch.js
+    fade: false
     data:
       mode: crystal
       seed: 299
@@ -180,10 +189,11 @@ scenes:
       note: bars 8.5-8.0 (chorus, drop)
     music_data: *id002
 - id: 11_drift
-  type: web_cut
+  type: web
   duration: 6.9333333
   params:
     script: ../shared/orch.js
+    fade: false
     data:
       mode: drift
       seed: 270

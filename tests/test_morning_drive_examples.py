@@ -1,6 +1,6 @@
 """examples/morning-drive-first-light, -the-long-dawn and -twin-dawn (Steps 468, 470): the three
 "Morning Drive" music films, source only, one example each with its own score in assets/music, the
-script that writes it in music/ and its own web_cut extension. Validate only: no render and no synthesis."""
+script that writes it in music/. Validate only: no render and no synthesis."""
 
 from __future__ import annotations
 
@@ -37,7 +37,7 @@ def test_each_example_holds_its_own_source_only(name: str) -> None:
     files = sorted(p.relative_to(example).as_posix() for p in example.rglob("*") if p.is_file() and "__pycache__" not in p.parts)
     extra = ["extensions/morningF_sync.js", "tools/sync_make.py"] if letter == "F" else []
     assert files == sorted([".gitignore", "README.md", "video.yaml", f"assets/music/morning_{letter}.yaml", f"extensions/{script}",
-                            "extensions/webcut.py", "music/compose.py", "music/compose_helpers.py", *extra])
+                            "music/compose.py", "music/compose_helpers.py", *extra])
     ignored = (example / ".gitignore").read_text(encoding="utf-8").split()
     assert {"build/", "output/", "*.wav", "*.mp4"} <= set(ignored)
     config = yaml.safe_load((example / "video.yaml").read_text(encoding="utf-8"))
@@ -47,11 +47,8 @@ def test_each_example_holds_its_own_source_only(name: str) -> None:
     assert all(f"../{other}/README.md" in readme and f"`examples/{other}`" in readme for other in FILMS if other != name)
 
 
-def test_the_examples_share_identical_helper_copies() -> None:
-    for relative in ("extensions/webcut.py", "music/compose_helpers.py"):
-        assert len({(EXAMPLES / name / relative).read_bytes() for name in FILMS}) == 1, relative
-    assert (EXAMPLES / "morning-drive-first-light" / "extensions" / "webcut.py").read_bytes() == \
-        (EXAMPLES / "wormhole-drive" / "extensions" / "webcut.py").read_bytes()
+def test_the_examples_share_one_identical_compose_helper() -> None:
+    assert len({(EXAMPLES / name / "music" / "compose_helpers.py").read_bytes() for name in FILMS}) == 1
 
 
 @pytest.mark.parametrize("name", sorted(FILMS))
@@ -63,7 +60,7 @@ def test_each_film_validates_and_cuts_on_bars(name: str) -> None:
     assert project.config.music.source == f"morning_{letter}"
     with extensions.project_session(project):
         scenes = project.config.scenes
-        assert [s.type for s in scenes] == ["web_cut"] * count
+        assert [(s.type, s.params["fade"]) for s in scenes] == [("web", False)] * count
         start = Fraction(0)
         for scene in scenes:
             assert scene.params["script"] == f"extensions/{script}", scene.id

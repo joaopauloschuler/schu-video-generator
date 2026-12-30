@@ -1,6 +1,6 @@
 """examples/orchestral-shorts (Step 394): seven published portrait orchestral music videos, source
-only, one folder per film sharing one scene module (``shared/orch.js``) and one straight-cut scene
-type (``shared/web_cut.py``) through ``web_root: ..`` and ``extensions: [../shared]``. Nothing is
+only, one folder per film sharing one scene module (``shared/orch.js``) drawn in hard-cut scenes
+(``web`` with ``fade: false``) through ``web_root: ..``. Nothing is
 rendered by default; the pictures and the sound were proved unchanged against the published projects with
 ``vidgen still`` and audio-only renders (HANDOFF Step 394). Slow tests draw one still per film."""
 
@@ -62,7 +62,7 @@ def test_the_examples_are_source_only_with_one_shared_module() -> None:
                    if p.is_file() and not {"__pycache__", "build", "output", "exports"} & set(p.relative_to(EXAMPLES).parts))
     film_files = [f"{film}/{name}" for film, info in FILMS.items()
                   for name in (f"assets/music/{info['score']}.yaml", "shots.yaml", "video.yaml")]
-    assert files == sorted([".gitignore", "README.md", "shared/orch.js", "shared/web_cut.py", "tools/gen.py", *film_files])
+    assert files == sorted([".gitignore", "README.md", "shared/orch.js", "tools/gen.py", *film_files])
     ignored = (EXAMPLES / ".gitignore").read_text(encoding="utf-8").split()
     assert {"build/", "output/", "*.wav", "*.mp4"} <= set(ignored)
 
@@ -70,11 +70,11 @@ def test_the_examples_are_source_only_with_one_shared_module() -> None:
 @pytest.mark.parametrize("film", FILMS)
 def test_each_film_validates_and_draws_with_the_shared_module(film: str) -> None:
     project = Project.load(EXAMPLES / film)
-    assert project.config.web_root == ".." and project.config.extensions == ["../shared"]
+    assert project.config.web_root == ".." and "extensions" not in project.config.model_fields_set
     problems, _ = validate_all(project, keep_going=True)
     assert not problems, problems
     found = scenes(film)
-    assert {s.type for s in found} == {"web_cut"}
+    assert {(s.type, s.params["fade"]) for s in found} == {("web", False)}
     assert {s.params["script"] for s in found} == {"../shared/orch.js"}
 
 
@@ -86,7 +86,6 @@ def test_the_shared_module_keeps_the_older_films_ribbon() -> None:
     for film in FILMS:
         text = (EXAMPLES / film / "video.yaml").read_text(encoding="utf-8")
         assert "ribbonSpeed" not in text and "ribbonGain" not in text, film
-    assert (EXAMPLES / "shared" / "web_cut.py").read_text(encoding="utf-8").rstrip().endswith("class WebCut(Web):\n    outro = 0.0")
 
 
 @pytest.mark.parametrize("film", FILMS)

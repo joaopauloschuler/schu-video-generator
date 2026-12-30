@@ -1,6 +1,6 @@
 # Eclipse: a portrait orchestral music video.
 # Music: assets/music/eclipse.yaml, an original score for vidgen's own orchestra (90.0 BPM, F minor; one bar = 2.6667 s).
-# Pictures: ../shared/orch.js (vidgen/three-kit, music-time, three-finish, title-cards), one web_cut shot per 1-2 bars.
+# Pictures: ../shared/orch.js (vidgen/three-kit, music-time, three-finish, title-cards), one hard-cut shot per 1-2 bars.
 # Written by ../tools/gen.py from shots.yaml.
 title: Eclipse
 output: eclipse
@@ -11,14 +11,14 @@ transition: cut
 render: {intermediate: compact, keep_intermediates: false}
 music: {source: eclipse, volume: 0, start: 0, loop: false, fade_in: 0, fade_out: 1.5, duck: false}
 audio: {normalize: true, target_lufs: -14, true_peak: -1.5, bitrate: 256k}
-extensions: [../shared]
 web_root: ..
 scenes:
 - id: 01_crystal
-  type: web_cut
+  type: web
   duration: 5.3333333
   params:
     script: ../shared/orch.js
+    fade: false
     data:
       mode: crystal
       seed: 100
@@ -34,10 +34,11 @@ scenes:
     music_data: &id002
       tracks: [bass_drum, crash, gong, horns, low, snares, taiko, timpani, trumpet, violins, women]
 - id: 02_portal
-  type: web_cut
+  type: web
   duration: 2.6666667
   params:
     script: ../shared/orch.js
+    fade: false
     data:
       mode: portal
       seed: 117
@@ -49,10 +50,11 @@ scenes:
       note: bars 3-3 (totality, verse)
     music_data: *id002
 - id: 03_crystal
-  type: web_cut
+  type: web
   duration: 2.6666667
   params:
     script: ../shared/orch.js
+    fade: false
     data:
       mode: crystal
       seed: 606
@@ -67,10 +69,11 @@ scenes:
       note: bars 4-4 (totality, verse)
     music_data: *id002
 - id: 04_rings
-  type: web_cut
+  type: web
   duration: 2.6666667
   params:
     script: ../shared/orch.js
+    fade: false
     data:
       mode: rings
       seed: 151
@@ -82,10 +85,11 @@ scenes:
       note: bars 5-5 (corona, climax)
     music_data: *id002
 - id: 05_tesseract
-  type: web_cut
+  type: web
   duration: 2.6666667
   params:
     script: ../shared/orch.js
+    fade: false
     data:
       mode: tesseract
       seed: 168
@@ -98,10 +102,11 @@ scenes:
       note: bars 6-6 (corona, climax)
     music_data: *id002
 - id: 06_swarm
-  type: web_cut
+  type: web
   duration: 2.6666667
   params:
     script: ../shared/orch.js
+    fade: false
     data:
       mode: swarm
       seed: 185
@@ -114,10 +119,11 @@ scenes:
       note: bars 7-7 (corona, climax)
     music_data: *id002
 - id: 07_crystal
-  type: web_cut
+  type: web
   duration: 2.6666667
   params:
     script: ../shared/orch.js
+    fade: false
     data:
       mode: crystal
       seed: 202
@@ -131,10 +137,11 @@ scenes:
       note: bars 8-8 (corona, climax)
     music_data: *id002
 - id: 08_tunnel
-  type: web_cut
+  type: web
   duration: 2.6666667
   params:
     script: ../shared/orch.js
+    fade: false
     data:
       mode: tunnel
       seed: 219
@@ -147,10 +154,11 @@ scenes:
       note: bars 9-9 (dawn, intro)
     music_data: *id002
 - id: 09_swarm
-  type: web_cut
+  type: web
   duration: 2.6666667
   params:
     script: ../shared/orch.js
+    fade: false
     data:
       mode: swarm
       seed: 277
@@ -162,10 +170,11 @@ scenes:
       note: bars 10-10 (dawn, intro)
     music_data: *id002
 - id: 10_rings
-  type: web_cut
+  type: web
   duration: 2.6666667
   params:
     script: ../shared/orch.js
+    fade: false
     data:
       mode: rings
       seed: 388
@@ -178,10 +187,11 @@ scenes:
       note: bars 11-11 (sunrise, climax)
     music_data: *id002
 - id: 11_drift
-  type: web_cut
+  type: web
   duration: 6.1666667
   params:
     script: ../shared/orch.js
+    fade: false
     data:
       mode: drift
       seed: 270

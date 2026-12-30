@@ -2,7 +2,7 @@
 # title), Saturn, Titan, Venus, Jupiter, Uranus, and the Earth last (the end card). Skies from the generator's
 # scattering model with each world's own air.
 # Music: assets/music/sunrise_long.yaml (90 BPM, D major, 68 bars = 181.33 s; vidgen's own synthesizer).
-# Pictures: one three.js page, extensions/sunrise.js, drawn from song time alone; one web_cut scene per world (one
+# Pictures: one three.js page, extensions/sunrise.js, drawn from song time alone; one web scene per world (one
 # continuous shot each), cut on the bar lines (a bar is exactly 80 frames at 30 fps). A scene's `data.bar` is the bar
 # it starts on (from 0) and must match the page's SHOTS table (the page checks it). Where the Sun shows on both sides
 # of a cut it stands in the same place on screen: `node tools/sun_cuts.mjs` measures it.
@@ -20,46 +20,53 @@ audio: {normalize: true, target_lufs: -14, true_peak: -1.5, bitrate: 256k}
 pacing: {timing: video}
 scenes:
   - id: mars
-    type: web_cut
+    type: web
     duration: 26.6666667
     params:
       script: extensions/sunrise.js
+      fade: false
       data: {shot: mars, bar: 0}
   - id: saturn
-    type: web_cut
+    type: web
     duration: 32
     params:
       script: extensions/sunrise.js
+      fade: false
       data: {shot: saturn, bar: 10}
   - id: titan
-    type: web_cut
+    type: web
     duration: 21.3333333
     params:
       script: extensions/sunrise.js
+      fade: false
       data: {shot: titan, bar: 22}
   - id: venus
-    type: web_cut
+    type: web
     duration: 16
     params:
       script: extensions/sunrise.js
+      fade: false
       data: {shot: venus, bar: 30}
   - id: jupiter
-    type: web_cut
+    type: web
     duration: 26.6666667
     params:
       script: extensions/sunrise.js
+      fade: false
       data: {shot: jupiter, bar: 36}
   - id: uranus
-    type: web_cut
+    type: web
     duration: 21.3333333
     params:
       script: extensions/sunrise.js
+      fade: false
       data: {shot: uranus, bar: 46}
   - id: earth
-    type: web_cut
+    type: web
     duration: 37.3333333
     params:
       script: extensions/sunrise.js
+      fade: false
       data: {shot: earth, bar: 54}
 variants:
   # the pictures without the words (thumbnail candidates, motion strips): vidgen render --variant clean .

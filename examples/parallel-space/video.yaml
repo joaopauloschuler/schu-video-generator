@@ -21,46 +21,46 @@ music: {source: parallel_space, volume: 0, start: 0, loop: false, fade_in: 0, fa
 audio: {normalize: true, target_lufs: -14, true_peak: -1.5, bitrate: 192k}
 scenes:
   - id: 01_dawn
-    type: web_cut
+    type: web
     duration: 13.8666667
-    params: {script: extensions/ps.js, music_data: &music {tracks: [kick, taiko, tom, boom, clap, snare, crash, tick, roll, frame, hook, lead, trumpet, violins, horn, swell]}, data: {mode: dawn}}
+    params: {script: extensions/ps.js, fade: false, music_data: &music {tracks: [kick, taiko, tom, boom, clap, snare, crash, tick, roll, frame, hook, lead, trumpet, violins, horn, swell]}, data: {mode: dawn}}
   - id: 02_pulse
-    type: web_cut
+    type: web
     duration: 27.7333333
-    params: {script: extensions/ps.js, music_data: *music, data: {mode: pulse}}
+    params: {script: extensions/ps.js, fade: false, music_data: *music, data: {mode: pulse}}
   - id: 03_groove1
-    type: web_cut
+    type: web
     duration: 13.8666667
-    params: {script: extensions/ps.js, music_data: *music, data: {mode: groove1}}
+    params: {script: extensions/ps.js, fade: false, music_data: *music, data: {mode: groove1}}
   - id: 04_groove2
-    type: web_cut
+    type: web
     duration: 13.8666667
-    params: {script: extensions/ps.js, music_data: *music, data: {mode: groove2}}
+    params: {script: extensions/ps.js, fade: false, music_data: *music, data: {mode: groove2}}
   - id: 05_heart
-    type: web_cut
+    type: web
     duration: 27.7333333
-    params: {script: extensions/ps.js, music_data: *music, data: {mode: heart}}
+    params: {script: extensions/ps.js, fade: false, music_data: *music, data: {mode: heart}}
   - id: 06_build
-    type: web_cut
+    type: web
     duration: 13.8666667
-    params: {script: extensions/ps.js, music_data: *music, data: {mode: build}}
+    params: {script: extensions/ps.js, fade: false, music_data: *music, data: {mode: build}}
   - id: 07_drop1
-    type: web_cut
+    type: web
     duration: 13.8666667
-    params: {script: extensions/ps.js, music_data: *music, data: {mode: drop1}}
+    params: {script: extensions/ps.js, fade: false, music_data: *music, data: {mode: drop1}}
   - id: 08_drop2
-    type: web_cut
+    type: web
     duration: 13.8666667
-    params: {script: extensions/ps.js, music_data: *music, data: {mode: drop2}}
+    params: {script: extensions/ps.js, fade: false, music_data: *music, data: {mode: drop2}}
   - id: 09_climax
-    type: web_cut
+    type: web
     duration: 13.8666667
-    params: {script: extensions/ps.js, music_data: *music, data: {mode: climax}}
+    params: {script: extensions/ps.js, fade: false, music_data: *music, data: {mode: climax}}
   - id: 10_afterglow
-    type: web_cut
+    type: web
     duration: 13.8666667
-    params: {script: extensions/ps.js, music_data: *music, data: {mode: afterglow}}
+    params: {script: extensions/ps.js, fade: false, music_data: *music, data: {mode: afterglow}}
   - id: 11_coda
-    type: web_cut
+    type: web
     duration: 18.4666667
-    params: {script: extensions/ps.js, music_data: *music, data: {mode: coda}}
+    params: {script: extensions/ps.js, fade: false, music_data: *music, data: {mode: coda}}

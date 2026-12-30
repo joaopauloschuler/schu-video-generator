@@ -1352,7 +1352,7 @@ leave glints, pads set the glow). `--out my_video` writes and validates a draft:
 with the score as `music:`, a `web` scene per cut (`fade: false`: a hard cut, no fade-out) whose
 `duration` is whole frames between two bar lines, `music_data` with its tracks, `data:` with its plan, and a starter page per scene (`extensions/<id>.js`, one
 look per role, on the kit above: `reactions(ctx.music, ctx.data.react)`, `colourScript`, `orbit`,
-`flyThrough`). Look at a still of each scene, then make the pages your own; keep each scene on
+`flyThrough`). A hard cut needs no scene type of your own: `fade: false` is enough. Look at a still of each scene, then make the pages your own; keep each scene on
 bar lines when you join or split them. `--json` gives the plan as data. The plan reads notes,
 not sound or words: check its roles against what you hear described (`vidgen music check`).
 Over MCP: `music_plan` (`score`, `out`).

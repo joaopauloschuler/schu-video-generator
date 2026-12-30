@@ -61,10 +61,9 @@ does the same: its beats are read from the score.
 
 | File | What it is |
 |---|---|
-| [video.yaml](video.yaml) | the project: format, music, and the twelve scenes (`web_cut`, one script, `data.mode` picks the shot) |
+| [video.yaml](video.yaml) | the project: format, music, and the twelve scenes (`web` with `fade: false`, so the cuts land on the bar; one script, `data.mode` picks the shot) |
 | [assets/music/escapement.yaml](assets/music/escapement.yaml) | the score: 26 tracks, 94 bars, played by vidgen's synthesizer |
 | [extensions/escapement.js](extensions/escapement.js) | the watch, the orrery, every shot, the title and the end card (one three.js module) |
-| [extensions/webcut.py](extensions/webcut.py) | `web_cut`: a `web` scene with no 0.5 s fade-out, so the cuts land on the bar |
 | [.gitignore](.gitignore) | keeps `build/`, `output/` and rendered audio and video out of version control |
 
 ## Render

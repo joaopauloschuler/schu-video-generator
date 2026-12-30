@@ -73,12 +73,11 @@ If you change the form (the number of bars in a section), change the scene durat
 
 | File | What it is |
 |---|---|
-| [video.yaml](video.yaml) | the project: 1080p30 format, a 640×360 preview size, the score as `music:`, and the thirteen scenes (`web_cut`, one script; `data.mode` picks the scene, `data.t0` is its start in the song) |
+| [video.yaml](video.yaml) | the project: 1080p30 format, a 640×360 preview size, the score as `music:`, and the thirteen scenes (`web` with `fade: false`, so the cuts land on the bar; one script; `data.mode` picks the scene, `data.t0` is its start in the song) |
 | [assets/music/morning_G.yaml](assets/music/morning_G.yaml) | the score: 52 bars, played by vidgen's choir and synthesizer (written by `music/compose.py`) |
 | [music/compose.py](music/compose.py) | writes the score |
 | [music/compose_helpers.py](music/compose_helpers.py) | the composing helpers: the grid, chord symbols, bass lines, the sigh motif, writing the file (the same file in each Morning Drive example) |
 | [extensions/morningG.js](extensions/morningG.js) | every scene, the opening title and the end card (one three.js module, built from vidgen's `vidgen/three-kit`, `vidgen/music-time`, `vidgen/three-finish`, `vidgen/space-sky` and `vidgen/title-cards`) |
-| [extensions/webcut.py](extensions/webcut.py) | `web_cut`: a `web` scene with no 0.5 s fade-out, so the cuts land on the bar |
 | [.gitignore](.gitignore) | keeps `build/`, `output/` and rendered audio and video out of version control |
 
 ## Render

@@ -20,52 +20,60 @@ audio: {normalize: true, target_lufs: -14, true_peak: -1.5, bitrate: 256k}
 pacing: {timing: video}
 scenes:
   - id: deep
-    type: web_cut
+    type: web
     duration: 26.6666667
     params:
       script: extensions/climb.js
+      fade: false
       data: {shot: deep, bar: 0}
   - id: cloud
-    type: web_cut
+    type: web
     duration: 20.0000000
     params:
       script: extensions/climb.js
+      fade: false
       data: {shot: cloud, bar: 8}
   - id: haze
-    type: web_cut
+    type: web
     duration: 26.6666667
     params:
       script: extensions/climb.js
+      fade: false
       data: {shot: haze, bar: 14}
   - id: under
-    type: web_cut
+    type: web
     duration: 23.3333333
     params:
       script: extensions/climb.js
+      fade: false
       data: {shot: under, bar: 22}
   - id: rise
-    type: web_cut
+    type: web
     duration: 26.6666667
     params:
       script: extensions/climb.js
+      fade: false
       data: {shot: rise, bar: 29}
   - id: over
-    type: web_cut
+    type: web
     duration: 23.3333333
     params:
       script: extensions/climb.js
+      fade: false
       data: {shot: over, bar: 37}
   - id: back
-    type: web_cut
+    type: web
     duration: 20.0000000
     params:
       script: extensions/climb.js
+      fade: false
       data: {shot: back, bar: 44}
   - id: coda
-    type: web_cut
+    type: web
     duration: 13.3333333
     params:
       script: extensions/climb.js
+      fade: false
       data: {shot: coda, bar: 50}
 variants:
   # the pictures without the words (thumbnail candidates, motion strips): vidgen render --variant clean .

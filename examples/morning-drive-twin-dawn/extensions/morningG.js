@@ -1,4 +1,4 @@
-// TWIN DAWN: Morning Drive draft G (mdG). 13 web_cut scenes of 4 bars on assets/music/morning_G.yaml
+// TWIN DAWN: Morning Drive draft G (mdG). 13 web scenes of 4 bars on assets/music/morning_G.yaml
 // (G minor, 69.2307692 BPM, bar = 3.4666667 s). Space-only star formation, two protostars ("call" and "answer"),
 // night -> G-major daybreak. Rigid sky (fixed FOV, no zoom/flicker/flash), zero-yaw flight: roll + pitch only,
 // minimum-jerk inputs. Everything exists from frame 0 of a scene; light changes are slow ramps (>= 2 bars).

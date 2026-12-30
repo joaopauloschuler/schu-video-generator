@@ -80,10 +80,9 @@ The tempo is 138.4615 rather than 138.4615385: the longer figure would round eac
 
 | File | What it is |
 |---|---|
-| [video.yaml](video.yaml) | the project: format, music, and the eleven scenes (`web_cut`, one script; `data.mode` picks the scene; `music_data` names the score's tracks the page reads) |
+| [video.yaml](video.yaml) | the project: format, music, and the eleven scenes (`web` with `fade: false`, so the cuts land on the bar; one script; `data.mode` picks the scene; `music_data` names the score's tracks the page reads) |
 | [assets/music/parallel_space.yaml](assets/music/parallel_space.yaml) | the score: 30 tracks, 104 bars, played by vidgen's synthesizer |
 | [extensions/ps.js](extensions/ps.js) | every scene, the opening title and the end card (one three.js module, built from vidgen's `vidgen/three-kit`, `vidgen/music-time` and `vidgen/title-cards`) |
-| [extensions/webcut.py](extensions/webcut.py) | `web_cut`: a `web` scene with no 0.5 s fade-out, so the cuts land on the bar |
 | [.gitignore](.gitignore) | keeps `build/`, `output/` and rendered audio and video out of version control |
 
 ## Render
