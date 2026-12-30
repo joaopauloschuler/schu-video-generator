@@ -5427,8 +5427,8 @@ start 6 s before it, `momentum` 6 s before its riser into the top, `discovery` n
 brightest) and a spectrogram PNG of the clip (32 px per second, 120 px high, 40 Hz–8 kHz on a log
 scale); a "made with the score format" section with links to the score-file docs and a row for
 each author-made piece that became a bed (`time_of_flight`: how it was made, the example with its
-log, a link to the bed's clip — no second copy); six clips that together play all the built-in
-sound effects (96 kbps mono) and one of the six ambience beds in turn; and, when symusic
+log, a link to the bed's clip — no second copy); clips that together play the built-in
+sound effects (96 kbps mono) and one of the ambience beds in turn (the page names the few that no clip plays); and, when symusic
 and the SoundFont are there (the page never downloads it), the first 15 s of the `curious` and
 `playful` moods. Every clip is made by schu-video-generator itself, so the page can be made again: the same
 schu-video-generator, FFmpeg (with libmp3lame), Pillow and symusic give byte-identical files. Takes about two

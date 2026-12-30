@@ -375,7 +375,7 @@ errors, an accuracy lint, docs, a gallery section, an example and a review.
 
 ### Music and sound
 
-- [ ] The clips and spectrograms `sfx-cartoon` and `ambience` in `docs/music/media/` end before the slide whistles, the referee's whistle and the `crowd` bed that their page lists: run `vidgen music page` and commit the media. Nobody has listened to these four sounds
+- [ ] No clip in `docs/music/media/` plays the slide whistles, the referee's whistle or the `crowd` bed, and nobody has listened to them: once someone has, move them from `SOUNDS_WITHOUT_CLIP` / `BEDS_WITHOUT_CLIP` (`listen.py`) into the clips, run `vidgen music page` and commit the media
 - [ ] Score pieces that follow the video's timings (like composed music), with builds and lifts
   landing on chosen scenes automatically
 - [ ] A sound-effects designer in the studio (the same editing loop, for effects)

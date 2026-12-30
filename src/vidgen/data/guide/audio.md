@@ -186,7 +186,9 @@ Names that do not say what they are for:
 |---|---|
 | a referee, a coach, "stop!" | `referee_whistle` (`params: {duration: 0.2}`: a short peep) |
 | a comic fall / something shoots up | `slide_whistle_down` / `slide_whistle` |
-| a door: opens, someone at it, unlocked, slammed | `creak`, `knock`, `unlock`, `slam` |
+| a door: opens or closes, someone at it, unlocked | `creak`, `knock`, `unlock` |
+| a metal door or a shutter slams | `slam` |
+| a bicycle bell | `bell` |
 | a joke lands / a plan fails | `sting_comic` / `sting_sad` |
 | a jump, a bounce | `boing` |
 | right / wrong answer | `success` / `error` |

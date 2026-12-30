@@ -75,7 +75,8 @@ try variations, pin notes for an AI agent to answer, and save it into your proje
 44 sounds, synthesised when the video is joined: `- sfx: whoosh` in a beat, a scene's `sfx:` list, or
 played by cartoon actions (foley: footsteps by surface, doors, pickups, rides). Each clip
 plays several sounds at the times listed, 8 dB louder than in a mix; together they
-play every built-in sound.
+play every built-in sound but `slide_whistle`, `slide_whistle_down`, `referee_whistle`: `vidgen list-sfx --render-dir DIR`
+writes every sound as a WAV file.
 
 | clip | sounds (seconds into the clip) | spectrogram | listen |
 |---|---|---|---|
@@ -83,7 +84,7 @@ play every built-in sound.
 | A build and three stings | 0.3 s `riser`, 2.3 s `sting_reveal`, 4.6 s `sting_comic`, 6.5 s `sting_sad` | <img src="media/sfx-stings.png" width="240" alt="Spectrogram: A build and three stings"> | [▶ listen (9.4 s)](media/sfx-stings.mp3) |
 | Footsteps by surface: shoe, grass, gravel, wood, stone | 0.3, 0.75, 1.2, 1.65 s `footstep`, 2.6, 3.05, 3.5, 3.95 s `step_grass`, 4.9, 5.35, 5.8, 6.25 s `step_gravel`, 7.2, 7.65, 8.1, 8.55 s `step_wood`, 9.5, 9.95, 10.4, 10.85 s `step_stone` | <img src="media/sfx-footsteps.png" width="240" alt="Spectrogram: Footsteps by surface: shoe, grass, gravel, wood, stone"> | [▶ listen (11.6 s)](media/sfx-footsteps.mp3) |
 | Door, phone, bell | 0.3 s `knock`, 1.5 s `unlock`, 2.1 s `creak`, 3.6 s `phone`, 5.2 s `bell` | <img src="media/sfx-home.png" width="240" alt="Spectrogram: Door, phone, bell"> | [▶ listen (6.6 s)](media/sfx-home.mp3) |
-| Cartoon foley and voice sounds | 0.3 s `boing`, 1.2, 1.6, 2 s `coin` (pitch 0, +2, +4), 2.7 s `twinkle`, 3.9 s `splash`, 5 s `beep`, 5.9 s `gasp`, 6.7 s `sigh`, 7.8 s `slide_whistle`, 8.7 s `slide_whistle_down`, 9.7 s `referee_whistle` | <img src="media/sfx-cartoon.png" width="240" alt="Spectrogram: Cartoon foley and voice sounds"> | [▶ listen (10.7 s)](media/sfx-cartoon.mp3) |
+| Cartoon foley and voice sounds | 0.3 s `boing`, 1.2, 1.6, 2 s `coin` (pitch 0, +2, +4), 2.7 s `twinkle`, 3.9 s `splash`, 5 s `beep`, 5.9 s `gasp`, 6.7 s `sigh` | <img src="media/sfx-cartoon.png" width="240" alt="Spectrogram: Cartoon foley and voice sounds"> | [▶ listen (8.2 s)](media/sfx-cartoon.mp3) |
 | Vehicles, a rocket and thunder | 0.3 s `engine`, 2 s `brakes`, 3 s `burner`, 4.6 s `launch`, 6.1 s `thunder` | <img src="media/sfx-rides.png" width="240" alt="Spectrogram: Vehicles, a rocket and thunder"> | [▶ listen (9.4 s)](media/sfx-rides.mp3) |
 | A lab, an alarm and a rift | 0.3 s `hum`, 2.1 s `alarm`, 4.1 s `slam`, 5.1 s `crackle`, 6.5 s `drone` | <img src="media/sfx-story.png" width="240" alt="Spectrogram: A lab, an alarm and a rift"> | [▶ listen (10.6 s)](media/sfx-story.mp3) |
 
@@ -91,11 +92,12 @@ play every built-in sound.
 
 9 beds, played under cartoon scenes while the rain falls, a fire burns, or a set calls for them
 (birds by day, crickets at night, a city street, a room's tone), or where a scene's `ambience:` names them. The clip plays each for
-3.5 s, in this order: `rain`, `fire`, `birdsong`, `city`, `room_tone`, `crickets`, `hum`, `alarm`, `crowd`.
+3.5 s, in this order: `rain`, `fire`, `birdsong`, `city`, `room_tone`, `crickets`, `hum`, `alarm`.
+Not in the clip: `crowd`; `vidgen.api.ambience_bed` gives its samples.
 
-<img src="media/ambience.png" width="480" alt="Spectrogram: the six ambience beds in turn">
+<img src="media/ambience.png" width="480" alt="Spectrogram: the ambience beds in turn">
 
-[▶ listen (32 s)](media/ambience.mp3)
+[▶ listen (28.5 s)](media/ambience.mp3)
 
 ## Composed music
 
