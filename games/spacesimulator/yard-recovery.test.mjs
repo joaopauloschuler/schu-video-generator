@@ -338,15 +338,36 @@ test('bypassing recovery empties the reserve in air without hiding genuinely sma
   near(air.readings.thermalBattery.dischargeKW,75.6);
   assert.equal(air.thermalKWh[cell],0);
   assert.equal(get('thermalStored').textContent,'0 / 12 kWh');
-  assert.match(get('thermalHint').textContent,/Hold charge/);
+  assert.match(get('thermalHint').textContent,/Resume recovery.*Hold charge/);
   stepFlight(air,{throttle:1});
   display();
   assert.equal(get('thermalOutput').textContent,'0 kW');
-  assert.match(get('thermalHint').textContent,/Hold charge/);
+  assert.match(get('thermalHint').textContent,/Resume recovery.*Hold charge/);
+  stepFlight(air,{throttle:1,holdHeat:true});
+  display();
+  assert.match(get('thermalHint').textContent,/Resume recovery/);
+  assert.doesNotMatch(get('thermalHint').textContent,/Hold charge/);
   air.thermalKWh[cell] = 1e-19;
   stepFlight(air,{holdHeat:true});
   display();
   assert.equal(get('thermalStored').textContent,'1e-16 Wh / 12 kWh');
+});
+
+test('bypassed recovery only blocks a depleted reserve when no independent heat source is active',t=>{
+  const get = hudElements(t);
+  const f = createFlight(add(add(bank,'solarThermal',[0,1,0]),'thermalReactor',[0,-1,0]),{
+    field:0,bypassRecovery:true,sun:{eclipse:true},thermalReactor:{status:'stopped',level:1},
+  });
+  const show = createHud({flight:f,throttle:0,controls:{},input:{},options:{}});
+  show();
+  assert.match(get('thermalHint').textContent,/Resume recovery/);
+  f.sun.eclipse = false;
+  show();
+  assert.match(get('thermalHint').textContent,/Storing/);
+  f.sun.eclipse = true;
+  f.thermalReactor.status = 'running';
+  show();
+  assert.match(get('thermalHint').textContent,/Storing/);
 });
 
 test('paused instruments retain measured heat across gravity changes and clear it on rerouting',()=>{

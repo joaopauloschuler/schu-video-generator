@@ -191,7 +191,7 @@ function recoveryControls(f,report,locked) {
     'Equipment includes RCS, fission and powered blocks. Cooling includes hull draw and radiators.');
 }
 
-function batteryControls(f,{thermalBattery:battery,contra},locked) {
+function batteryControls(f,{thermalBattery:battery,contra,solar,thermalReactor},locked) {
   const panel = el('thermalBatteryControls');
   panel.hidden = !battery;
   if (!battery) return;
@@ -207,7 +207,10 @@ function batteryControls(f,{thermalBattery:battery,contra},locked) {
   el('thermalHold').setAttribute('aria-pressed',f.holdHeat);
   el('thermalHold').disabled = !capacityKWh;
   write('thermalHold',f.holdHeat ? 'Allow discharge' : 'Hold charge');
+  const needsRecovery = !storedKWh && f.bypassRecovery && contra?.intakeKW && !solar?.heatKW && !thermalReactor?.heatKW;
   write('thermalHint',!capacityKWh ? 'Offline · Repair battery' :
+    needsRecovery && contra.reserveDemandKW ? 'Resume recovery. If the reserve stays empty, choose Hold charge.' :
+    needsRecovery ? 'Resume recovery to store surplus heat.' :
     f.holdHeat ? 'Holding charge. Surplus heat can still enter.' :
     !storedKWh && contra?.reserveDemandKW ? 'Field needs more heat. Choose Hold charge to build a reserve.' :
     dischargeKW ? 'Time left assumes the current draw.' :
