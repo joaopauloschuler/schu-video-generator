@@ -66,6 +66,7 @@ from vidgen.cartoon.portal import portal_shape, portal_view
 from vidgen.cartoon.props import Prop, _circle, _ellipse, _line, _Paint, _poly, _rect
 from vidgen.cartoon.room import darker
 from vidgen.cartoon.shading import LIT, mark_lit
+from vidgen.easing import smoothstep
 
 #: Where a clock's hands turn (prop units) and how long each is.
 CLOCK_CENTRE = (0.0, 0.5)
@@ -404,8 +405,7 @@ class LivingProp:
         through a fade."""
         for start, seconds in self.fades:
             if start <= now < start + seconds:
-                share = (now - start) / seconds
-                share = share * share * (3.0 - 2.0 * share)
+                share = smoothstep((now - start) / seconds)
                 return share if on else 1.0 - share
         return 1.0 if on else 0.0
 

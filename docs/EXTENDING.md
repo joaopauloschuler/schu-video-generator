@@ -1027,6 +1027,7 @@ colour per pair, `shorten=` starts them at the rim of the dots), `dense_pairs`, 
 groups, m=None)` (blocks connected block to block, also between layers of different sizes),
 `sparse_pairs(n, m, ratio, seed)` (a reproducible share of the pairs, every unit keeping one),
 `group_bounds`, `counter` (text redrawn from a `ValueTracker`), `resolve_color`,
+`smooth_window(t, a, b)` (0 before `a`, 1 after `b`, eased between: for an updater),
 and the layout/timing helpers of section 2 (`fit_text`, `distribute`, `nice_ticks`, ...).
 Sizes and colors take theme token names (`"body"`, `"accent"`) or literals (`32`, `"#FF0000"`).
 

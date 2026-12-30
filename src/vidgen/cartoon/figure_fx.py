@@ -197,7 +197,7 @@ def pendant_level(now: float) -> float:
     pulse, quick to rise and slow to fade, like a heartbeat of light."""
     phase = (now / PENDANT_SECONDS) % 1.0
     rise = min(phase / 0.2, 1.0) if phase < 0.2 else max(1.0 - (phase - 0.2) / 0.8, 0.0)
-    return 1.0 - PENDANT_PULSE * (1.0 - rise * rise * (3.0 - 2.0 * rise))
+    return 1.0 - PENDANT_PULSE * (1.0 - smoothstep(rise))
 
 
 class PendantPulse:

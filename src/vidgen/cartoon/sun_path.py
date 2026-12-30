@@ -18,6 +18,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 
 from vidgen.cartoon.lighting import ShadowEllipse, fade_at
+from vidgen.easing import smoothstep
 
 #: The props that move along the sky's path.
 SKY_BODIES = ("sun", "moon")
@@ -95,8 +96,7 @@ def path_point(share: float) -> tuple[float, float, float]:
     horizon .. 1 at the arc's top; below 0 under it) and how much of it shows (0..1)."""
     s = float(share)
     height = path_height(s) if 0.0 <= s <= 1.0 else -abs(path_height(s))
-    shown = min(max(height / RISE_FADE, 0.0), 1.0)
-    return PATH_MARGIN + s * (1.0 - 2 * PATH_MARGIN), height, shown * shown * (3.0 - 2.0 * shown)
+    return PATH_MARGIN + s * (1.0 - 2 * PATH_MARGIN), height, smoothstep(height / RISE_FADE)
 
 
 def elevation(share: float) -> float:

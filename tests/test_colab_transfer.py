@@ -13,7 +13,7 @@ from pathlib import Path
 
 import pytest
 
-from vidgen import colab_transfer, colab_vm
+from vidgen import colab_vm
 from vidgen.colab import Colab, ColabError, CommandResult
 from vidgen.colab_transfer import LocalTunnel, TransferError, Transfers, http_get
 from vidgen.fileio import file_sha256

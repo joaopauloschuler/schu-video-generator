@@ -415,6 +415,7 @@ Not done in the roadmap; each is one line, with where it came from. Bugs first, 
 then nice-to-have.
 
 Bugs / correctness
+- [ ] `stage`: the same scene drawn twice can differ a little (`docs/gallery/star_jump.md` at 240x136: up to 36 of 255 levels over the first seconds; `rainy_evening.md` too), also with a fixed `PYTHONHASHSEED`
 - [ ] `tests/test_cartoon_acting.py::test_say_starts_and_stops_lip_sync` fails when its file runs alone ("unknown scene type 'stage'") and passes only after other test files have registered the type
 - [ ] a `cut:` that starts at a later beat of a `web` film scene (`start:`, `duration:`) counts the lines from that beat, but the page still draws from `t` = 0, so picture and lines no longer match unless the cut gives the page its own `params: {data: ...}` offset
 - [ ] `clip_plan` (`browser/timing.py`) rounds the fade-out up without the 1e-9 tolerance `videoplan.py` uses, so a custom subclass with an unusual `outro` (1.1 s at 50 fps) gets one frame too many
