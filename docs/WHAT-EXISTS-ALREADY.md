@@ -110,6 +110,7 @@ another setting of one that exists a line in `PRESETS`, a new effect goes in `st
 | run JavaScript that imports page modules or three.js in Node: `run_in_node(tmp_path, script, data)` returns its list `out`; NaN and Infinity in it fail the test | `run_in_node` | `tests/conftest.py` |
 | a recorded line with known word times, on request with mouth shapes | `record_line` | `tests/conftest.py` |
 | skip a test without Chromium: a fixture, named first in the test's arguments | `needs_chromium` | `tests/conftest.py` |
+| whether two renders draw the same: compare the frames as drawn, not the clips (x264 in PyAV may encode the same frames slightly differently) | `test_a_stage_draws_the_same_frames_every_time` | `tests/test_cartoon_stage.py` |
 | a small project to render; a tone as MP3 | `write_project`, `make_tone` | `tests/test_render.py` |
 | draw one Manim scene at 160x90, with where its objects are | `render_with_layout` | `tests/test_cartoon_stage.py` |
 | the CLI's `--json` answer, checked | `run_json` | `tests/test_json_output.py` |

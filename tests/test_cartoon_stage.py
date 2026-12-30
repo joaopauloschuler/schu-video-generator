@@ -224,3 +224,30 @@ def test_stage_renders_with_a_picture(make_project, tmp_path: Path) -> None:
     assert named["background"]["order"] < named["kit"]["order"] < named["pip"]["order"]   # kit is drawn behind pip
     x0, y0, x1, y1 = named["background"]["bbox"]   # a 4:3 picture covers the 16:9 frame, cropped at the top and bottom
     assert (x0, x1) == (0.0, 160.0) and y0 == -y1 + 90 < 0
+
+
+@pytest.mark.slow
+@pytest.mark.render
+@pytest.mark.parametrize("showcase", ["star_jump", "rainy_evening"])
+def test_a_stage_draws_the_same_frames_every_time(showcase: str, make_project, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The frames as drawn: PyAV's x264 may encode the same frames to a slightly different clip."""
+    import yaml
+    from manim.scene.scene_file_writer import SceneFileWriter
+
+    from vidgen.gallery import SHOWCASES_DIR
+
+    drawn: list[bytes] = []
+    write_frame = SceneFileWriter.write_frame
+
+    def keep(self: Any, frame: np.ndarray, *args: Any, **kwargs: Any) -> None:
+        drawn.append(np.asarray(frame).tobytes())
+        write_frame(self, frame, *args, **kwargs)
+
+    monkeypatch.setattr(SceneFileWriter, "write_frame", keep)
+    project = Project.load(make_project(yaml.safe_load((SHOWCASES_DIR / f"{showcase}.yaml").read_text(encoding="utf-8"))))
+    runs = []
+    for run in ("a", "b"):
+        render_with_layout(project, showcase, tmp_path / run)
+        runs.append(drawn[:])
+        drawn.clear()
+    assert len(runs[0]) > 10 and runs[0] == runs[1]
