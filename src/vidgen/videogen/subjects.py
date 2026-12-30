@@ -39,9 +39,8 @@ from typing import Any
 
 from vidgen.config import Subject, SubjectView
 from vidgen.errors import VidgenError
-from vidgen.fileio import write_text_atomic
+from vidgen.fileio import file_sha256, write_text_atomic
 from vidgen.project import Project, require_confined
-from vidgen.soundfont import file_sha256
 from vidgen.videogen.comfyui import DRAW_MODEL
 
 #: Where the panels are kept, relative to the project.

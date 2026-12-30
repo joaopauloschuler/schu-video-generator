@@ -72,7 +72,6 @@ def top(**keys: Any) -> Change:
     ({}, top(audio={"level_voice": True}), ["audio settings"]),
     ({"music": "calm", "score": SCORE}, beat(motif="love"), ["music"]),
     ({"music": "calm", "score": SCORE}, top(score={**SCORE, "crossfade": 1}), []),   # no scene plays a theme
-    ({"music": "calm"}, top(soundfont="other.sf2"), []),   # only composed music is played with it
     ({}, scene(0, ambience="rain"), ["ambience"]),
     ({}, beat(ambience={"start": "rain"}), ["ambience"]),
     ({}, top(audio={"ambience_crossfade": 1}), []),

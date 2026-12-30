@@ -37,7 +37,7 @@ def studio_dir(project_root: Path | None) -> Path:
     ``studio`` in vidgen's cache folder (``VIDGEN_CACHE_DIR``, ``%LOCALAPPDATA%\\vidgen``...)."""
     if project_root is not None:
         return project_root / "build" / "studio"
-    from vidgen.soundfont import cache_dir
+    from vidgen.fileio import cache_dir
 
     return cache_dir() / "studio"
 

@@ -952,10 +952,7 @@ def list_music_document(
 ) -> dict[str, Any]:
     """The ``vidgen list-music --json`` document: the music level, the default ducking, every bed
     and project file (``vidgen.music.music_entries``), the previews folder, and composed music's
-    moods and instruments (``vidgen.composer.mood_entries`` / ``instrument_entries``) with the
-    symusic state."""
-    from vidgen import synth
-
+    moods and instruments (``vidgen.composer.mood_entries`` / ``instrument_entries``)."""
     from vidgen import music
     from vidgen.config import DuckConfig
 
@@ -973,15 +970,14 @@ def list_music_document(
         previews=None if previews is None else _path(previews),
         moods=[dict(m) for m in moods],
         instruments=[dict(i) for i in instruments],
-        symusic=synth.symusic_status(),
     )
 
 
 def music_preview_document(
-    piece: Any, wav: Path, mid: Path | None, seconds: float, lufs: float, true_peak: float, warnings: Iterable[Mapping[str, Any]] = ()
+    piece: Any, wav: Path, mid: Path, seconds: float, lufs: float, true_peak: float, warnings: Iterable[Mapping[str, Any]] = ()
 ) -> dict[str, Any]:
     """The ``vidgen music preview --json`` document: the files written and what the piece is
-    (``mid`` ``None`` without symusic; ``piece`` a ``vidgen.composer.Piece``; ``seconds`` the WAV's length with its tail)."""
+    (``piece`` a ``vidgen.composer.Piece``; ``seconds`` the WAV's length with its tail)."""
     import math
 
     return envelope(
@@ -990,7 +986,7 @@ def music_preview_document(
         warnings,
         action="preview",
         wav=_path(wav),
-        midi=None if mid is None else _path(mid),
+        midi=_path(mid),
         mood=piece.mood.name,
         family=piece.mood.family,
         seed=piece.seed,

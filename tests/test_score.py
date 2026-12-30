@@ -16,12 +16,9 @@ import yaml
 from vidgen import loudness, mix, music, synth
 from vidgen.errors import VidgenError
 from vidgen.project import Project
-from vidgen.score import Note, Part, Score, Section, midi_pan, midi_volume, write_midi
+from vidgen.score import Note, Part, Score, Section, midi_bytes, midi_pan, midi_volume, write_midi
 from vidgen.sfx import RATE, write_wav
 from vidgen.sound_track import SoundTrack
-
-HAS_SYMUSIC = synth.symusic_version() == synth.SYMUSIC_VERSION
-needs_symusic = pytest.mark.skipif(not HAS_SYMUSIC, reason=f"symusic {synth.SYMUSIC_VERSION} is not installed")
 
 
 def _score(**extra: Any) -> Score:
@@ -107,29 +104,69 @@ def test_midi_controller_values() -> None:
     assert (midi_pan(-1), midi_pan(0), midi_pan(1)) == (0, 64, 127)
 
 
-@needs_symusic
+def read_midi(data: bytes) -> tuple[tuple[int, ...], list[list[tuple[int, int, bytes]]]]:
+    """A MIDI file's header (format, tracks, ticks per beat) and per track its ``(tick, status, data)``; a meta event's status is its kind."""
+    def number(at: int) -> tuple[int, int]:
+        value = 0
+        while True:
+            value, at = value << 7 | data[at] & 0x7F, at + 1
+            if data[at - 1] < 0x80:
+                return value, at
+
+    assert data[:8] == b"MThd\0\0\0\6"
+    tracks, at = [], 14
+    while at < len(data):
+        assert data[at : at + 4] == b"MTrk"
+        end, at, now, events = at + 8 + int.from_bytes(data[at + 4 : at + 8], "big"), at + 8, 0, []
+        while at < end:
+            delta, at = number(at)
+            now, status, at = now + delta, data[at], at + 1
+            if status == 0xFF:
+                status, (size, at) = data[at], number(at + 1)
+            else:
+                size = 1 if status >> 4 == 0xC else 2
+            events.append((now, status, data[at : at + size]))
+            at += size
+        assert at == end and events.pop()[1:] == (0x2F, b"")   # the end of the track, where the chunk ends
+        tracks.append(events)
+    return tuple(int.from_bytes(data[k : k + 2], "big") for k in (8, 10, 12)), tracks
+
+
+def midi_notes(events: list[tuple[int, int, bytes]]) -> list[tuple[int, int, int, int]]:
+    """``(tick, length, pitch, velocity)`` of a track's notes."""
+    notes, sounding = [], {}
+    for tick, status, data in events:
+        if status >> 4 == 9:
+            assert data[0] not in sounding   # the key was let go first
+            sounding[data[0]] = (tick, data[1])
+        elif status >> 4 == 8:
+            start, velocity = sounding.pop(data[0])
+            notes.append((start, tick - start, data[0], velocity))
+    assert not sounding
+    return sorted(notes)
+
+
 def test_midi_export(tmp_path: Path) -> None:
-    import symusic
-
-    score = _score(key="E minor", time_signature=(3, 4), sections=[Section("intro", 0), Section("theme", 3, tempo=90)])
+    score = _score(key="E minor", time_signature=(3, 4), sections=[Section("intro", 0), Section("thème", 3, tempo=90, key="Bb major", time_signature=(6, 8))])
     path = write_midi(score, tmp_path / "out" / "piece.mid")
-    back = symusic.Score(str(path))
-    assert back.tpq == 480
-    assert [(t.time, round(t.qpm)) for t in back.tempos] == [(0, 120), (1440, 90)]
-    assert [(t.numerator, t.denominator) for t in back.time_signatures] == [(3, 4)]
-    assert [(k.key, k.tonality) for k in back.key_signatures] == [(1, 1)]
-    assert [(m.time, m.text) for m in back.markers] == [(0, "intro"), (1440, "theme")]
-    melody, drums = back.tracks
-    assert (melody.name, melody.program, melody.is_drum) == ("melody", 73, False)
-    assert [(n.time, n.duration, n.pitch, n.velocity) for n in melody.notes] == [(0, 480, 72, 90), (480, 480, 76, 100), (960, 960, 79, 90)]
-    assert (drums.program, drums.is_drum, len(drums.notes)) == (40, True, 4)
-    assert {(c.number, c.value) for c in melody.controls} == {(7, 127), (10, 83), (91, 25)}
+    header, (conductor, melody, drums) = read_midi(path.read_bytes())
+    assert header == (1, 3, 480)
+    assert [(tick, 60e6 / int.from_bytes(data, "big")) for tick, kind, data in conductor if kind == 0x51] == [(0, 120), (1440, pytest.approx(90, abs=1e-3))]
+    assert [(tick, *data) for tick, kind, data in conductor if kind == 0x58] == [(0, 3, 2, 24, 8), (1440, 6, 3, 24, 8)]
+    assert [(tick, *data) for tick, kind, data in conductor if kind == 0x59] == [(0, 1, 1), (1440, 254, 0)]   # a sharp, minor; two flats, major
+    assert [(tick, data.decode("utf-8")) for tick, kind, data in conductor if kind == 0x06] == [(0, "intro"), (1440, "thème")]
+    assert melody[:5] == [(0, 0x03, b"melody"), (0, 0xC0, bytes([73])), (0, 0xB0, bytes([7, 127])), (0, 0xB0, bytes([10, 83])), (0, 0xB0, bytes([91, 25]))]
+    assert midi_notes(melody) == [(0, 480, 72, 90), (480, 480, 76, 100), (960, 960, 79, 90)]
+    assert drums[1] == (0, 0xC9, bytes([40])) and midi_notes(drums) == [(k * 480, 240, 36 if k % 2 == 0 else 38, 90) for k in range(4)]   # channel 10
 
 
-def test_missing_extra_is_a_clear_error(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-    monkeypatch.setattr(synth, "symusic_version", lambda: None)
-    with pytest.raises(VidgenError, match="needs symusic: this installation"):
-        write_midi(_score(), tmp_path / "x.mid")
+def test_a_midi_file_of_many_parts_and_long_rests() -> None:
+    again = [Note(0, 1, 60), Note(1, 0.0001, 60), Note(40_000, 1, 60)]   # the same key at once again; 19.2 million ticks later
+    parts = [Part(f"p{k}", again, "organ") for k in range(17)] + [Part("a", again, "kit"), Part("b", again, "jazz_kit")]
+    _, (_, *tracks) = read_midi(midi_bytes(Score(120, parts)))
+    assert all(midi_notes(track) == [(0, 480, 60, 90), (480, 1, 60, 90), (19_200_000, 480, 60, 90)] for track in tracks)
+    places = [(next((data[0] for _, kind, data in track if kind == 0x21), 0), next(kind & 15 for _, kind, _ in track if kind >> 4 == 0xC)) for track in tracks]
+    assert places == [(0, c) for c in range(16) if c != 9] + [(1, 0), (1, 1), (0, 9), (1, 9)]   # port and channel: no two parts share both
 
 
 # ----- the parts through the Synthesizer ---------------------------------------------------------------
@@ -189,7 +226,6 @@ def test_renders_are_kept_and_the_same_in_every_process(tmp_path: Path) -> None:
     assert np.array_equal(synth.render_score(_short(), tmp_path), first)
     code = """
 import sys
-sys.modules["symusic"] = None                        # importing it is an error: making sound does not need it
 sys.path.insert(0, sys.argv[1])
 from pathlib import Path
 from test_score import _short

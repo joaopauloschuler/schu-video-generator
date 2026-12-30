@@ -16,13 +16,13 @@ from vidgen.chapter_export import clean_title, video_tags
 from vidgen.chapters import chapter_marks
 from vidgen.config import BeatConfig, SceneConfig, VideoConfig
 from vidgen.errors import VidgenError
+from vidgen.fileio import file_sha256
 from vidgen.music import is_bed
 from vidgen.project import Project
 from vidgen.render.fingerprint import _short_digest
 from vidgen.render.size_limit import limits_film
 from vidgen.sfx import project_sounds
 from vidgen.sound_design import designs_ambience
-from vidgen.soundfont import file_sha256
 from vidgen.subtitles import subtitle_file
 from vidgen.web.music import has_music
 
@@ -77,8 +77,6 @@ def _music(project: Project) -> dict[str, Any]:
     if plays:
         data["plays"] = [dataclasses.asdict(play) for play in plays]
         data["score"] = config.score.model_dump(mode="json", exclude={"themes", "check", "dense_lu"})   # the last two only measure
-    if config.soundfont is not None and any(cue.compose is not None for cue in cues):
-        data["soundfont"] = _content(project.root / config.soundfont)
     return data
 
 

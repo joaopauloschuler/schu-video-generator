@@ -140,3 +140,14 @@ def test_init_refuses_non_empty_dir(tmp_path: Path, capsys: pytest.CaptureFixtur
     assert main(["init", str(tmp_path)]) == 1
     assert "not an empty directory" in capsys.readouterr().err
     assert not (tmp_path / "video.yaml").exists()
+
+
+def test_a_setting_and_a_command_that_are_gone(make_project, capsys: pytest.CaptureFixture[str]) -> None:
+    root = make_project(minimal_config(soundfont="gone.sf2", variants={"short": {"soundfont": None}, "plain": {}}))
+    project = Project.load(root)   # it loads, and so does a variant
+    assert not hasattr(project.config, "soundfont") and Project.load(root, variant="short").variant == "short"
+    note = "this setting does nothing now and can be deleted (all music plays through the Synthesizer)"
+    assert cli.obsolete_key_warnings(project) == [f"soundfont: {note}", f"variants.short.soundfont: {note}"]
+    assert set(cli.obsolete_key_warnings(project)) <= set(cli.validate_warnings(project))
+    assert main(["soundfont", "info"]) == 2
+    assert capsys.readouterr().err == "error: `vidgen soundfont` is gone: all music plays through the Synthesizer, which needs no SoundFont\n"

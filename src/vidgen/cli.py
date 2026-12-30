@@ -359,8 +359,7 @@ def project_problems(project: Project) -> list[Problem]:
     and runs the type's ``validate_project`` (e.g. missing asset files); checks the beats'
     ``actions`` (action names, options, targets of the scene) and the ``overlays`` (types,
     options, scene references); also checks the project's ``assets/icons``,
-    the sounds of the scenes' ``sfx:`` lists and ``assets/sfx``, the ``music:`` sources, the narration MP3s, the
-    ``soundfont:`` file, a designed
+    the sounds of the scenes' ``sfx:`` lists and ``assets/sfx``, the ``music:`` sources, the narration MP3s, a designed
     ``thumbnail:``'s icon, image, highlight, preset and background and the ``characters:`` colours,
     SVG files and the shapes of their own poses, and the host's floor colour and a
     scene's own ``host:`` on a type that draws none, the ``backdrop:`` pictures, an audio
@@ -383,7 +382,6 @@ def project_problems(project: Project) -> list[Problem]:
     from vidgen.clip_pace import pace_problems
     from vidgen.sfx import config_problems as sfx_problems
     from vidgen.sound_cues import config_problems as sound_name_problems
-    from vidgen.soundfont import soundfont_problems
     from vidgen.subtitles import file_problems as subtitle_file_problems
     from vidgen.thumbnail import thumbnail_problems
     from vidgen.terms import term_color_problems
@@ -438,7 +436,6 @@ def project_problems(project: Project) -> list[Problem]:
             problems.extend(Problem(loc, message) for loc, message in sound_name_problems(project.config, project.root))
             problems.extend(Problem(loc, message) for loc, message in subtitle_file_problems(project))
             problems.extend(Problem(loc, message) for loc, message in music_problems(project.config, project.root))
-            problems.extend(Problem(loc, message) for loc, message in soundfont_problems(project.config.soundfont, project.root))
             unreadable = narration_problems(project)
             problems.extend(unreadable or start_problems(project)[0])   # which measures the recordings
             problems.extend(thumbnail_problems(project, theme))
@@ -518,6 +515,17 @@ def pronunciation_warnings(project: Project) -> list[str]:
     return check(project.pronunciation, ((beat.id, beat.text) for _, beat in project.beats()), project.beat_pronunciation)
 
 
+def obsolete_key_warnings(project: Project) -> list[str]:
+    """The keys of the config file, and of its variants, that do nothing any more (:data:`vidgen.config.OBSOLETE_KEYS`)."""
+    from vidgen.config import OBSOLETE_KEYS
+    from vidgen.includes import read_project_config
+
+    if project.variant is not None:   # the base tells its variants' too
+        return []
+    written = {"": read_project_config(project.config_file).data, **{f"variants.{name}.": keys for name, keys in project.config.variants.items()}}
+    return [f"{where}{key}: {note}" for where, keys in written.items() for key, note in OBSOLETE_KEYS.items() if key in keys]
+
+
 def validate_warnings(project: Project) -> list[str]:
     """What ``vidgen validate`` warns about (not problems): :func:`theme_warnings`,
     :func:`missing_font_warnings`,
@@ -537,7 +545,7 @@ def validate_warnings(project: Project) -> list[str]:
     the thumbnail, a Short that is not vertical or longer than its ``max_seconds``, a planned length outside
     ``length:`` or an MP3 it cannot be planned with, ``3d`` scenes without Playwright or its Chromium,
     ``.woff2`` files in the project's ``fonts/`` folder, which vidgen does not read,
-    emoji left out of on-screen texts, formulas and other marks drawn as written, narration the voice would read literally, text YAML drops as a comment, unused ``vars``, a
+    emoji left out of on-screen texts, formulas and other marks drawn as written, narration the voice would read literally, text YAML drops as a comment, unused ``vars``, keys that do nothing any more, a
     ``preview`` of another shape than the ``format``, redacted files shown elsewhere and generated takes made for another shot."""
     from vidgen.carry import carry_warnings
     from vidgen.cuts import cut_warnings, shorts_warnings
@@ -567,6 +575,7 @@ def validate_warnings(project: Project) -> list[str]:
 
     return (
         yaml_comment_warnings(project)
+        + obsolete_key_warnings(project)
         + variable_warnings(project)
         + preview_warnings(project.config)
         + theme_warnings(project)
@@ -2446,7 +2455,7 @@ def cmd_list_music(args: argparse.Namespace) -> CommandResult:
 
 def cmd_music(args: argparse.Namespace) -> CommandResult:
     """``preview``: compose a piece (the project's first ``compose:`` cue, changed by the options)
-    and write it as ``<mood>-seed<N>.wav`` (one pass and the reverb's tail), with symusic also
+    and write it as ``<mood>-seed<N>.wav`` (one pass and the reverb's tail) and
     as ``.mid``;
     ``page``: write the Listen page."""
     import math
@@ -2483,10 +2492,9 @@ def cmd_music(args: argparse.Namespace) -> CommandResult:
     out = Path(args.out or ".").resolve()
     stem = f"{piece.mood.name}-seed{piece.seed}"
     wav = out / f"{stem}.wav"
-    mid = out / f"{stem}.mid" if synth.symusic_version() == synth.SYMUSIC_VERSION else None
+    mid = out / f"{stem}.mid"
     write_wav(wav, audio)
-    if mid is not None:
-        write_midi(piece.score, mid)
+    write_midi(piece.score, mid)
     peak = float(loudness.peak_envelope(audio.astype("float64")).max())
     if args.json:
         lufs = loudness.integrated_loudness(audio)
@@ -2498,7 +2506,7 @@ def cmd_music(args: argparse.Namespace) -> CommandResult:
         print(f"    bars {4 * k + 1:>3}-{4 * k + 4:<3} {phrase:<11} " + " | ".join(" ".join(c) for c in piece.chords[4 * k : 4 * k + 4]))
     print(f"loudness: {loudness.integrated_loudness(audio):.1f} LUFS integrated, true peak {20 * math.log10(max(peak, 1e-9)):.1f} dBTP, {len(audio) / RATE:.1f} s")
     print(f"wrote: {wav}")
-    print(f"wrote: {mid}" if mid is not None else f"no .mid file: symusic is {synth.symusic_status()}")
+    print(f"wrote: {mid}")
     return 0
 
 
@@ -2784,42 +2792,6 @@ def cmd_studio(args: argparse.Namespace) -> int:
     return 0
 
 
-def cmd_soundfont(args: argparse.Namespace) -> int:
-    """``fetch``: download the default SoundFont into vidgen's cache (checked) unless it is there;
-    ``info``: show the SoundFont a project (or any project) uses."""
-    from vidgen import soundfont, synth
-
-    setting, root = None, None
-    if args.project != "." or any((Path.cwd() / name).is_file() for name in CONFIG_NAMES):
-        project = Project.load(args.project)
-        setting, root = project.config.soundfont, project.root
-    if args.action == "fetch":
-        if setting:
-            print(f"note: this project names soundfont: {setting}; fetching the default one anyway")
-        present = soundfont.default_path().is_file() and not args.force
-        if not present:
-            print(f"downloading {soundfont.NAME} ({soundfont.SIZE_BYTES / 1e6:.1f} MB) from {soundfont.URL}", flush=True)
-        path = soundfont.fetch(force=args.force)
-        print(f"{'already there' if present else 'saved'}: {path} (sha256 checked)")
-        return 0
-    found = soundfont.info(setting, root)
-    print(f"soundfont: {found.path} ({'soundfont: in video.yaml' if found.origin == 'project' else soundfont.NAME + ', the default'})")
-    if not found.exists:
-        what = "file not found" if found.origin == "project" else "not downloaded yet: `vidgen soundfont fetch` downloads it"
-        print(f"    {what}")
-    else:
-        assert found.size_bytes is not None
-        print(f"    size: {found.size_bytes:,} bytes ({found.size_bytes / 1e6:.1f} MB)")
-        print(f"    sha256: {found.sha256}")
-        if found.matches is not None:
-            print(f"    check: {'ok, the expected file' if found.matches else 'MISMATCH, not used: `vidgen soundfont fetch --force`'}")
-    print(f"    licence: {found.licence}")
-    if found.origin == "default":
-        print(f"    suggested credit: {soundfont.CREDIT}")
-    print(f"symusic: {synth.symusic_status()}")
-    return 0
-
-
 def cmd_font(args: argparse.Namespace) -> CommandResult:
     """``fetch``: download a font of Google Fonts and its licence into the project's ``fonts/`` folder."""
     from vidgen.font_fetch import fetch_font
@@ -2841,8 +2813,8 @@ def cmd_font(args: argparse.Namespace) -> CommandResult:
 def cmd_cache(args: argparse.Namespace) -> int:
     """``info``: what vidgen's cache folder holds, the baked maps of web pages first; ``clear``: remove the baked maps (pages bake them again when they need them) and the
     ground heights flights read (fetched again from a page when needed)."""
+    from vidgen.fileio import cache_dir
     from vidgen.render.disk import size_text
-    from vidgen.soundfont import cache_dir
     from vidgen.web.baked import FOLDER, LIMIT_ENV, BakedStore, baked_dir, limit_bytes
 
     limit = limit_bytes()
@@ -2867,7 +2839,7 @@ def cmd_cache(args: argparse.Namespace) -> int:
 
 
 #: Who keeps the other folders of vidgen's cache folder (``vidgen cache info`` names them).
-CACHE_OWNERS: dict[str, str] = {"soundfonts": "`vidgen soundfont`", "studio": "`vidgen studio`; `--clean` removes old renders",
+CACHE_OWNERS: dict[str, str] = {"soundfonts": "no command any more: delete it", "studio": "`vidgen studio`; `--clean` removes old renders",
                                 "ground": "flights over vidgen/space-land's ground (`flight_data`); `vidgen cache clear` removes them",
                                 "openrouter": "`vidgen generate models`: the list of video models"}
 
@@ -3613,12 +3585,6 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--clean", action="store_true", help="remove old renders and exports of the studio's sessions (versions, notes and checks are kept) and exit")
     p.set_defaults(func=cmd_studio)
 
-    p = sub.add_parser("soundfont", help="a bank of recorded instruments for other programs: fetch downloads the GeneralUser GS SoundFont into vidgen's cache, info shows it")
-    p.add_argument("action", choices=["fetch", "info"], help="fetch: download it (once; checked against its SHA-256); info: path, size, hash, licence")
-    project_arg(p)
-    p.add_argument("--force", action="store_true", help="fetch: download it again even if the cached file is there")
-    p.set_defaults(func=cmd_soundfont)
-
     p = sub.add_parser("font", help="fetch puts a font of Google Fonts and its licence in the project's fonts/ folder, for the whole video and its web pages")
     p.add_argument("action", choices=["fetch"], help="fetch: download the font's files (OFL, Apache or Ubuntu licence)")
     p.add_argument("family", metavar="FAMILY", help='the family\'s name at fonts.google.com, in quotes when it has spaces: "Titan One"')
@@ -4251,11 +4217,19 @@ def _print_json(doc: dict[str, Any]) -> None:
     print(jsonout.dumps(doc), flush=True)
 
 
+#: Commands that are gone, and what to know instead.
+REMOVED_COMMANDS: dict[str, str] = {"soundfont": "`vidgen soundfont` is gone: all music plays through the Synthesizer, which needs no SoundFont"}
+
+
 def _usage_error(exc: UsageError, argv: Sequence[str], json_mode: bool) -> int:
-    """Report a command-line error like argparse does, or as a JSON document; exit code 2."""
+    """Report a command-line error like argparse does (a command of :data:`REMOVED_COMMANDS`: in one sentence), or as a
+    JSON document; exit code 2."""
+    command = next((a for a in argv if not a.startswith("-")), None)
+    gone = REMOVED_COMMANDS.get(command or "")
     if json_mode:
-        command = next((a for a in argv if not a.startswith("-")), None)
-        _print_json(jsonout.envelope(command, False, error=jsonout.error_json("usage", exc.message)))
+        _print_json(jsonout.envelope(command, False, error=jsonout.error_json("usage", gone or exc.message)))
+    elif gone:
+        print(f"error: {gone}", file=sys.stderr)
     else:
         exc.parser.print_usage(sys.stderr)
         print(f"{exc.parser.prog}: error: {exc.message}", file=sys.stderr)

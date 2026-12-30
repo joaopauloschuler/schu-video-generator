@@ -1,4 +1,4 @@
-"""Replacing output files safely, also on Windows, and reading the user's text files.
+"""Replacing output files safely, also on Windows, reading the user's text files, a file's SHA-256 and vidgen's cache folder.
 
 On Windows a file that another program has open (a video player showing the last render, an
 editor, a virus scanner looking at a new file) usually cannot be replaced or deleted:
@@ -8,7 +8,9 @@ quickly) and then raises a :class:`VidgenError` that says what to do.
 
 from __future__ import annotations
 
+import hashlib
 import os
+import sys
 import tempfile
 import time
 from pathlib import Path
@@ -17,6 +19,8 @@ from vidgen.errors import VidgenError
 
 #: Waits (seconds) between attempts when the target is locked; about 1.5 s in total.
 RETRY_DELAYS: tuple[float, ...] = (0.1, 0.2, 0.4, 0.8)
+#: Environment variable that moves vidgen's cache folder.
+CACHE_ENV = "VIDGEN_CACHE_DIR"
 
 
 def _umask() -> int:
@@ -104,6 +108,29 @@ def file_stamp(path: Path) -> tuple[int, int, int]:
     rewrite to the same size does not). Raises ``OSError`` when ``path`` cannot be read."""
     st = path.stat()
     return st.st_size, st.st_mtime_ns, st.st_ino
+
+
+def file_sha256(path: Path) -> str:
+    """The SHA-256 of ``path``'s bytes, in hex."""
+    digest = hashlib.sha256()
+    with path.open("rb") as handle:
+        while chunk := handle.read(1 << 20):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def cache_dir() -> Path:
+    """vidgen's cache folder: ``VIDGEN_CACHE_DIR``, else ``%LOCALAPPDATA%\\vidgen`` on Windows,
+    ``~/Library/Caches/vidgen`` on macOS, ``$XDG_CACHE_HOME/vidgen`` or ``~/.cache/vidgen``
+    elsewhere. Only returns the path."""
+    if os.environ.get(CACHE_ENV):
+        return Path(os.environ[CACHE_ENV])
+    if sys.platform == "win32" and os.environ.get("LOCALAPPDATA"):
+        return Path(os.environ["LOCALAPPDATA"]) / "vidgen"
+    if sys.platform == "darwin":
+        return Path.home() / "Library" / "Caches" / "vidgen"
+    base = Path(os.environ["XDG_CACHE_HOME"]) if os.environ.get("XDG_CACHE_HOME") else Path.home() / ".cache"
+    return base / "vidgen"
 
 
 def remove_file(path: Path) -> None:

@@ -1575,11 +1575,6 @@ def composed_score(cue: MusicCue) -> Score:
     return compose(settings.mood, settings.key, settings.tempo, settings.instrument_settings(), settings.seed, settings.bars)
 
 
-def fallback_bed(cue: MusicCue) -> None:
-    """``None``: composed music always plays. Only :mod:`vidgen.render.only` still asks, and a change there makes every
-    scene render again; this goes when ``soundfont:`` leaves the config, which does so anyway."""
-
-
 @lru_cache(maxsize=4)
 def _file_audio(path: Path, size: int, mtime: int) -> tuple[np.ndarray, float]:
     data = decode_audio(path)
@@ -1601,9 +1596,9 @@ class Source:
     (a file with a cross-faded seam, a bed or composed music seamlessly) or ending, at
     :data:`MUSIC_LEVEL` (``level: file``: at the file's own level). A render of composed music or a
     score file is kept in ``cache_dir``. ``fitted``: the score composed for the cue's span (:mod:`vidgen.musicfit`), played
-    once from its start. ``soundfont`` is not used."""
+    once from its start."""
 
-    def __init__(self, cue: MusicCue, root: Path, soundfont: str | None = None, cache_dir: Path | None = None, fitted: Score | None = None) -> None:
+    def __init__(self, cue: MusicCue, root: Path, cache_dir: Path | None = None, fitted: Score | None = None) -> None:
         problem = level_problem(cue, root)
         if problem is not None:
             raise VidgenError(f"music: {problem}")

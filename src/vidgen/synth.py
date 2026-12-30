@@ -1,27 +1,21 @@
 """Composed music through the Synthesizer: :func:`render_score` hands the parts of a :class:`~vidgen.score.Score` to
-its instruments (:meth:`vidgen.sound_track.SoundTrack.play_placed`), each at its level, and sets the sum to the music level.
-
-The ``symusic_*`` functions are for writing a MIDI file (:func:`vidgen.score.write_midi`), which needs symusic; nothing here
-imports it until then."""
+its instruments (:meth:`vidgen.sound_track.SoundTrack.play_placed`), each at its level, and sets the sum to the music level."""
 
 from __future__ import annotations
 
 import hashlib
-import importlib.metadata
 import json
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 import numpy as np
 
-from vidgen.errors import incomplete_install, REINSTALL, VidgenError
+from vidgen.errors import VidgenError
 
 if TYPE_CHECKING:
     from vidgen.score import Part, Score
     from vidgen.studio.render import PlacedNote
 
-#: The symusic release pyproject.toml pins.
-SYMUSIC_VERSION = "0.5.9"
 #: Bumped when the sound of the same score changes (this file or the Synthesizer), so cached renders are made again.
 RENDERER_VERSION = 3
 #: Seconds added after the score's end for the notes' release and the reverb to die away, and the seconds at their end over
@@ -32,39 +26,6 @@ _FADE_SECONDS = 1.0
 _ROOM = {"size": 1.6, "tone": 5000.0, "predelay": 0.012}
 #: Integrated loudness (LUFS) of the part with the highest volume, before the whole is set to the music level.
 _PART_LEVEL = -28.0
-
-
-def symusic_version() -> str | None:
-    """The installed symusic version, or ``None`` when it is not installed."""
-    try:
-        return importlib.metadata.version("symusic")
-    except importlib.metadata.PackageNotFoundError:
-        return None
-
-
-def symusic_status() -> str:
-    """One line on symusic: installed and usable, another version, or how to install it."""
-    version = symusic_version()
-    if version is None:
-        return f"not installed: {REINSTALL}"
-    if version != SYMUSIC_VERSION:
-        return f"{version} installed, but schu-video-generator needs {SYMUSIC_VERSION}: {REINSTALL}"
-    return version
-
-
-def require_symusic() -> Any:
-    """Import and return the ``symusic`` module; :class:`VidgenError` saying to reinstall when it is
-    missing or another version than :data:`SYMUSIC_VERSION` is installed."""
-    version = symusic_version()
-    if version is None:
-        raise VidgenError(f"a MIDI file needs symusic: {incomplete_install(f'symusic {SYMUSIC_VERSION}')}")
-    if version != SYMUSIC_VERSION:
-        raise VidgenError(
-            f"a MIDI file needs symusic {SYMUSIC_VERSION}, and {version} is installed: {REINSTALL}"
-        )
-    import symusic
-
-    return symusic
 
 
 def render_key(score: Score) -> str:

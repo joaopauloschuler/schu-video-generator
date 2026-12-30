@@ -728,7 +728,7 @@ def build_server(root: Path) -> Any:
         return answer(await call(ctx, args_of(["list-music"], [str(where(project))] if project else [])))
 
     @tool("Compose a piece of music in a mood (the project's first compose: cue, changed by the options, or mood "
-          "alone) and write it as a WAV to listen to (and as a MIDI file when symusic is installed); returns its key, tempo, parts, chords per "
+          "alone) and write it as a WAV to listen to and as a MIDI file; returns its key, tempo, parts, chords per "
           "phrase and loudness.", writes)
     async def music_preview(
         ctx: Context,

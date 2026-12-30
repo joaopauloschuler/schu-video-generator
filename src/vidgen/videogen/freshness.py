@@ -40,9 +40,8 @@ from pathlib import Path
 from typing import Any
 
 from vidgen.errors import VidgenError
-from vidgen.fileio import write_text_atomic
+from vidgen.fileio import file_sha256, write_text_atomic
 from vidgen.project import Project
-from vidgen.soundfont import file_sha256
 from vidgen.videogen.shots import INPUTS_DIR, RESTYLED_NAME, Shot, ShotInput, inputs_command
 
 #: The record of a shot's cut inputs, in the shot's folder.

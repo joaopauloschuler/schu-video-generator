@@ -31,8 +31,6 @@ dependencies = [
     # Kokoro's Mandarin voices (pure Python). Japanese (misaki[ja]) is left out: its pyopenjtalk
     # has no wheels, so it would make every install need a C++ compiler.
     "misaki[zh]>=0.9.4; python_version < '3.13'",
-    # composed music (Phase N): 0.6.0's SoundFont render is broken, so the pin is exact.
-    "symusic==0.5.9",
     # 3D scenes (Phase AI): three.js in headless Chromium; vidgen's error message gives the
     # command that downloads the browser (`python -m playwright install chromium`).
     "playwright>=1.40",

@@ -22,7 +22,6 @@ from vidgen.score import Score
 from vidgen.sfx import RATE
 
 SEEDS = (1, 2, 3, 7, 42)
-HAS_SYMUSIC = synth.symusic_version() == synth.SYMUSIC_VERSION
 
 
 def _melody_bars(piece: composer.Piece) -> list[tuple[tuple[float, float, int], ...]]:
@@ -294,7 +293,6 @@ def _project(tmp_path: Path, music_setting: Any) -> Project:
 @pytest.mark.slow
 def test_validate_says_what_composed_music_plays(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
     monkeypatch.setenv("VIDGEN_CACHE_DIR", str(tmp_path / "cache"))
-    monkeypatch.setattr(synth, "symusic_version", lambda: None)   # neither symusic nor a SoundFont is asked for
     summary = music.music_summary(_config([{"compose": {"mood": "sleepy"}, "to": "a"}, {"source": "calm", "from": "b"}]))
     assert summary[0] == {"source": "compose: sleepy", "kind": "composed", "plays": "composed", "fitted": True, "from": None, "to": "a", "scenes": {}}
     assert music.music_summary_line(summary[0]) == "compose: sleepy, composed for the video (start to a)"
@@ -306,7 +304,6 @@ def test_validate_says_what_composed_music_plays(tmp_path: Path, monkeypatch: py
     assert main(["validate", str(project.root)]) == 0
     captured = capsys.readouterr()
     assert "music:     compose: playful, composed for the video\n" in captured.out
-    assert "symusic" not in captured.err and "SoundFont" not in captured.err
 
 
 def test_composed_start_wraps_and_plays_once_without_loop(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -330,7 +327,7 @@ def test_list_music_describes_moods_and_instruments(monkeypatch: pytest.MonkeyPa
     monkeypatch.setattr(music, "music_entries", lambda root, previews, analyse=True: [])  # the beds (tested in test_music.py) take ~10 s
     assert main(["list-music", "--json"]) == 0
     doc = json.loads(capsys.readouterr().out)
-    assert [m["name"] for m in doc["moods"]] == list(MOODS) and doc["symusic"]
+    assert [m["name"] for m in doc["moods"]] == list(MOODS)
     calm = doc["moods"][0]
     assert calm["family"] == "explainer" and calm["instruments"]["melody"] == "grand_piano"
     assert "D major" in calm["description"] and "Melody: grand_piano, A4 to D6" in calm["description"]
@@ -347,7 +344,6 @@ def test_music_preview_needs_a_mood(tmp_path: Path, monkeypatch: pytest.MonkeyPa
     assert "give --mood NAME (moods: calm, focused" in capsys.readouterr().err
 
 
-@pytest.mark.skipif(not HAS_SYMUSIC, reason=f"writing a .mid needs symusic {synth.SYMUSIC_VERSION}")
 def test_music_preview_writes_wav_and_mid(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
     calls: list[Score] = []
 
@@ -370,10 +366,6 @@ def test_music_preview_writes_wav_and_mid(tmp_path: Path, monkeypatch: pytest.Mo
     capsys.readouterr()
     assert main(["music", "preview", "--mood", "sleepy", "--bars", "4", "--out", str(out), "--json"]) == 0  # MCP music_preview
     doc = json.loads(capsys.readouterr().out)
-    assert doc["ok"] and doc["command"] == "music" and doc["wav"] == str(out / "sleepy-seed1.wav") and doc["midi"].endswith(".mid")
-    without = tmp_path / "without"
-    monkeypatch.setattr(synth, "symusic_version", lambda: None)   # no .mid then, and the sound all the same
-    assert main(["music", "preview", "--mood", "sleepy", "--bars", "4", "--out", str(without)]) == 0
-    assert [p.name for p in without.iterdir()] == ["sleepy-seed1.wav"] and "no .mid file: symusic is not installed" in capsys.readouterr().out
+    assert doc["ok"] and doc["command"] == "music" and doc["wav"] == str(out / "sleepy-seed1.wav") and doc["midi"] == str(out / "sleepy-seed1.mid")
     assert doc["meter"] == "3/4" and doc["bars"] == 4 and doc["phrases"][0]["chords"][0] == ["F"]
     assert {p["role"] for p in doc["parts"]} >= {"melody", "bass"} and doc["loudness"] is not None

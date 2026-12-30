@@ -170,14 +170,14 @@ def test_clear_removes_everything_and_vidgen_cache_reports_it(tmp_path: Path, mo
     assert store.root == tmp_path / "baked"
     for key in ("f" * 64, "9" * 64):
         assert _stored(store, key, [b"\x07" * 5000])
-    (tmp_path / "soundfonts").mkdir()
-    (tmp_path / "soundfonts" / "x.sf2").write_bytes(b"x" * 3000)
+    (tmp_path / "openrouter").mkdir()
+    (tmp_path / "openrouter" / "x.json").write_bytes(b"x" * 3000)
     assert main(["cache"]) == 0
     out = capsys.readouterr().out
     assert f"vidgen's cache folder: {tmp_path}" in out and "baked maps: 2 (" in out and "limit 300 MB (VIDGEN_BAKED_CACHE_MB)" in out
-    assert "soundfonts/: 3 KB (kept by `vidgen soundfont`)" in out
+    assert "openrouter/: 3 KB (kept by `vidgen generate models`: the list of video models)" in out
     assert main(["cache", "clear"]) == 0
-    assert "removed 2 baked maps" in capsys.readouterr().out and store.usage().entries == 0 and (tmp_path / "soundfonts" / "x.sf2").exists()
+    assert "removed 2 baked maps" in capsys.readouterr().out and store.usage().entries == 0 and (tmp_path / "openrouter" / "x.json").exists()
     monkeypatch.setenv(B.LIMIT_ENV, "0")
     assert main(["cache", "info"]) == 0 and "baked maps: 0 (0 KB), off (VIDGEN_BAKED_CACHE_MB=0)" in capsys.readouterr().out
 

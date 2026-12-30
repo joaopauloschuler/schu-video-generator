@@ -34,6 +34,7 @@ another setting of one that exists a line in `PRESETS`, a new effect goes in `st
 | tempo, pitch classes and key heard in a sound | `tempo`, `chroma`, `key` | `studio/measure.py` |
 | a report on a piece (level, tempo, clashes, loop) | `check_music_score` | `studio/check.py` |
 | notes composed from a mood (`music: {compose: ...}`) | `compose_piece` | `composer.py` |
+| a composed score as a MIDI file | `write_midi` | `score.py` |
 | the built-in beds, and one as a loop | `BUILTIN_BEDS`, `bed_loop` | `music.py` |
 | **Sound** (48 kHz arrays) | | |
 | a built-in sound effect; a new one is an entry | `synthesize`, `BUILTIN_SOUNDS` | `sfx.py` |
@@ -95,7 +96,7 @@ another setting of one that exists a line in `PRESETS`, a new effect goes in `st
 | replace a file whole; read a user's text | `write_bytes_atomic`, `write_text_atomic`, `read_user_text` | `fileio.py` |
 | read YAML or JSON; a repeated key is an error | `load_yaml`, `load_json` | `yamlload.py` |
 | a CSV text as columns of numbers with units | `read_table` | `plotcore/data.py` |
-| vidgen's cache folder for downloads | `cache_dir` | `soundfont.py` |
+| vidgen's cache folder for downloads | `cache_dir` | `fileio.py` |
 | run ffmpeg | `find_ffmpeg`, `run_ffmpeg` | `render/ffmpeg.py` |
 | **Test helpers** | | |
 | a config, a project folder, files, a small clip | `minimal_config`, `make_project`, `write_files`, `write_clip` | `tests/conftest.py` |
@@ -118,4 +119,4 @@ another setting of one that exists a line in `PRESETS`, a new effect goes in `st
 | gains of the equal-power pan law | `pan_gains` | `sfx.py` | `pan_gains` in `staging.py` |
 | add a sound round a loop | `_circular_add` | `music.py` | `_placed` in `ambience.py` |
 | "did you mean" in an error | `did_you_mean` | `plotcore/data.py` | `did_you_mean` in `cellworld/model.py`, `did_you_mean` in `videogen/__init__.py` (other wording) |
-| a file's SHA-256 | `file_sha256` | `soundfont.py` | `sha256_file` in `colab_transfer.py` |
+| a file's SHA-256 | `file_sha256` | `fileio.py` | `sha256_file` in `colab_transfer.py` |

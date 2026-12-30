@@ -4649,6 +4649,10 @@ class _OrVariableFile:
         return {**schema, "anyOf": [*schema["anyOf"], handler(VariableFile.__pydantic_core_schema__)]}
 
 
+#: Keys of older projects that do nothing any more: a config with one still loads, and `vidgen validate` says this of it.
+OBSOLETE_KEYS: dict[str, str] = {"soundfont": "this setting does nothing now and can be deleted (all music plays through the Synthesizer)"}
+
+
 class VideoConfig(_Strict):
     """The whole ``video.yaml``."""
 
@@ -4718,8 +4722,6 @@ class VideoConfig(_Strict):
     """Background music: a bed name or file, {source | compose, volume, start, loop, crossfade, fade_in, fade_out, duck}, or a list of such cues with from / to scene ids; compose: {mood, ...} composes music."""
     score: ScoreConfig = Field(default_factory=ScoreConfig)
     """Music for dramas: named themes {themes, crossfade, curve, duck, fade_in, fade_out, motif_dip, sting_dip, check, dense_lu} that scenes and sections play with music: NAME (cross-fading at the changes) and beats briefly with motif: NAME."""
-    soundfont: str | None = Field(default=None, min_length=1)
-    """SoundFont (an .sf2 or .sf3 file, relative to the project) that composed music is played with; default: GeneralUser GS 2.0.3, downloaded once into vidgen's cache (`vidgen soundfont fetch`)."""
     audio: AudioConfig = Field(default_factory=AudioConfig)
     """The final mix: loudness normalisation {normalize, target_lufs, true_peak}."""
     audio_only: bool = False
@@ -4824,6 +4826,11 @@ class VideoConfig(_Strict):
                 raise ValueError(f"duplicate character name '{entry.name}' (characters[{seen[entry.name]}] and characters[{k}])")
             seen[entry.name] = k
         return value
+
+    @model_validator(mode="before")
+    @classmethod
+    def _without_obsolete_keys(cls, data: Any) -> Any:
+        return {key: value for key, value in data.items() if key not in OBSOLETE_KEYS} if isinstance(data, dict) else data
 
     @field_validator("pronunciation", mode="before")
     @classmethod

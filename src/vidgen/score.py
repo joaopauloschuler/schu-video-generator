@@ -1,6 +1,6 @@
 """Composed music as notes: a :class:`Score` of parts, each an instrument of the Synthesizer
 (:mod:`vidgen.studio.instruments`), timed in beats. Pure data and arithmetic; :mod:`vidgen.synth` plays it, and
-:func:`write_midi` exports it as a Standard MIDI File (needs symusic).
+:func:`write_midi` exports it as a Standard MIDI File.
 
 A *beat* is a quarter note throughout (MIDI's convention, whatever the time signature):
 ``tempo`` is in quarter notes per minute and a bar of 6/8 lasts 3 beats.
@@ -17,6 +17,7 @@ from pathlib import Path
 from typing import Any
 
 from vidgen.errors import VidgenError
+from vidgen.fileio import write_bytes_atomic
 from vidgen.studio.instruments import find_instrument, midi_program
 from vidgen.studio.theory import pitch_class
 
@@ -232,43 +233,72 @@ def midi_pan(pan: float) -> int:
     return max(0, min(127, round(64 + 63.5 * pan)))
 
 
-def to_symusic(score: Score, parts: tuple[Part, ...] | None = None, controls: bool = True) -> Any:
-    """A ``symusic.Score`` (ticks, :data:`TICKS_PER_BEAT` per beat) of ``score`` with ``parts``
-    (default all): tempo changes, time and key signatures (the score's, then each section's
-    changes), section markers, one track per part.
-    ``controls`` adds each part's volume, pan and reverb send as MIDI controllers 7, 10 and 91
-    (symusic's own render ignores them)."""
-    from vidgen.synth import require_symusic
+def _varlen(number: int) -> bytes:
+    """``number`` as MIDI writes a time or a length: 7 bits per byte, the highest first, all but the last with bit 7 set."""
+    out = [number & 0x7F]
+    while number := number >> 7:
+        out.append(0x80 | number & 0x7F)
+    return bytes(reversed(out))
 
-    symusic = require_symusic()
-    out = symusic.Score(TICKS_PER_BEAT)
-    for beat, tempo in score.tempo_changes():
-        out.tempos.append(symusic.Tempo(_ticks(beat), qpm=tempo))
+
+def _meta(kind: int, data: bytes) -> bytes:
+    return bytes((0xFF, kind)) + _varlen(len(data)) + data
+
+
+def _track(events: list[tuple[int, bytes]]) -> bytes:
+    """A track chunk of ``(tick, message)``; those of one tick keep their order."""
+    data, now = bytearray(), 0
+    for tick, message in sorted(events, key=lambda event: event[0]):
+        data += _varlen(tick - now) + message
+        now = tick
+    data += _varlen(0) + _meta(0x2F, b"")
+    return b"MTrk" + len(data).to_bytes(4, "big") + data
+
+
+def _conductor(score: Score) -> bytes:
+    """The first track: the tempo changes, the time and key signatures (the score's, then each section's changes) and a
+    marker per section."""
     meters, keys = [(0, score.time_signature)], [(0, score.key)]
+    events = [(_ticks(beat), _meta(0x51, round(60e6 / tempo).to_bytes(3, "big"))) for beat, tempo in score.tempo_changes()]
     for section in score.sections:
         tick = _ticks(section.start)
-        out.markers.append(symusic.TextMeta(tick, section.name))
+        events.append((tick, _meta(0x06, section.name.encode("utf-8"))))
         for changes, value in ((meters, section.time_signature), (keys, section.key)):
             if value is not None and value != changes[-1][1]:
                 changes[:] = [c for c in changes if c[0] != tick] + [(tick, value)]
-    for tick, (numerator, denominator) in meters:
-        out.time_signatures.append(symusic.TimeSignature(tick, numerator, denominator))
+    events += [(tick, _meta(0x58, bytes((numerator, denominator.bit_length() - 1, 24, 8)))) for tick, (numerator, denominator) in meters]
     for tick, key in keys:
         sharps, minor = key_signature(key)
-        out.key_signatures.append(symusic.KeySignature(tick, sharps, int(minor)))
-    for part in score.parts if parts is None else parts:
-        track = symusic.Track(part.name, program=midi_program(part.instrument), is_drum=part.drums)
-        if controls:
-            for number, value in ((7, midi_volume(part.volume)), (10, midi_pan(part.pan)), (91, round(127 * part.reverb))):
-                track.controls.append(symusic.ControlChange(0, number, value))
-        for note in part.notes:
-            track.notes.append(symusic.Note(_ticks(note.start), max(1, _ticks(note.length)), note.pitch, note.velocity))
-        out.tracks.append(track)
-    return out
+        events.append((tick, _meta(0x59, bytes((sharps % 256, minor)))))
+    return _track(events)
+
+
+def _part_track(part: Part, channel: int, port: int) -> bytes:
+    """A part's track: its name, program, volume, pan and reverb (controllers 7, 10 and 91), then its notes."""
+    events = [(0, _meta(0x03, part.name.encode("utf-8")))]
+    if port:
+        events.append((0, _meta(0x21, bytes((port,)))))
+    events.append((0, bytes((0xC0 | channel, midi_program(part.instrument)))))
+    for number, value in ((7, midi_volume(part.volume)), (10, midi_pan(part.pan)), (91, round(127 * part.reverb))):
+        events.append((0, bytes((0xB0 | channel, number, value))))
+    ons = [(_ticks(note.start), bytes((0x90 | channel, note.pitch, note.velocity))) for note in part.notes]
+    offs = [(_ticks(note.start) + max(1, _ticks(note.length)), bytes((0x80 | channel, note.pitch, 0))) for note in part.notes]
+    return _track(events + offs + ons)   # a note ends before the next one on its key starts
+
+
+def midi_bytes(score: Score) -> bytes:
+    """``score`` as a Standard MIDI File (type 1): a track of tempos, signatures and section markers, then one per part.
+    Drum kits play on channel 10, the other parts on a channel each; past the 15 there are, on those of the next port."""
+    tracks, counts = [_conductor(score)], {True: 0, False: 0}
+    for part in score.parts:
+        port, channel = (counts[True], 9) if part.drums else divmod(counts[False], 15)
+        counts[part.drums] += 1
+        tracks.append(_part_track(part, channel + (channel >= 9 and not part.drums), port))
+    header = b"".join(number.to_bytes(2, "big") for number in (1, len(tracks), TICKS_PER_BEAT))
+    return b"MThd" + len(header).to_bytes(4, "big") + header + b"".join(tracks)
 
 
 def write_midi(score: Score, path: Path) -> Path:
-    """Write ``score`` as a Standard MIDI File (type 1) to ``path``; returns ``path``. Needs symusic."""
-    path.parent.mkdir(parents=True, exist_ok=True)
-    to_symusic(score).dump_midi(str(path))
+    """Write ``score`` as a Standard MIDI File (:func:`midi_bytes`) to ``path``; returns ``path``."""
+    write_bytes_atomic(path, midi_bytes(score))
     return path

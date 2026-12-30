@@ -96,7 +96,7 @@ NOT_RENDER_INPUTS: frozenset[str] = frozenset(
     {
         "__main__.py", "cli.py", "describe.py", "iconlist.py", "jsonout.py", "lint", "schema.py", "sheets.py", "storyboard.py", "storyboard_changes.py",
         "render/asset_use.py", "render/fingerprint.py", "render/join_inputs.py", "render/opened_files.py", "render/pipeline.py", "render/reasons.py", "render/size_limit.py", "render/ffmpeg.py", "sfx.py", "sound_cues.py", "sound_pieces.py", "sound_track.py", "subtitles.py", "themelist.py", "tts",
-        "loudness.py", "media_check.py", "mix.py", "music.py", "music_pieces.py", "studio", "studio_app", "musicfit.py", "composer.py", "score.py", "synth.py", "soundfont.py", "thumbnail.py", "export.py", "translation.py", "article.py", "deck.py", "slides.py",
+        "loudness.py", "media_check.py", "mix.py", "music.py", "music_pieces.py", "studio", "studio_app", "musicfit.py", "composer.py", "score.py", "synth.py", "thumbnail.py", "export.py", "translation.py", "article.py", "deck.py", "slides.py",
         "slides_pdf.py", "stt", "readback.py", "speech_flags.py", "httpapi.py", "imagegen/openai.py", "imagegen/openrouter.py",
         "imagegen/received.py", "imagegen/run.py", "filelock.py", "guide.py", "gallery.py", "outline.py", "pptx_charts.py", "pptx_outline.py", "prose.py", "plan.py", "plan_yaml.py", "publish.py",
         "mcp_server.py", "mcp_tools.py", "animatic.py", "audio_only.py", "review.py", "player.py", "transcripts.py", "dub_track.py", "translated_files.py", "translated_subtitles.py", "narration_apply.py", "narration_edit.py", "narration_save.py", "narration_script.py", "next_command.py", "output_guard.py", "scene_checks.py", "config_lines.py", "data_files.py", "variables.py", "film_at.py", "font_fetch.py", "video_length.py", "videogen", "written_texts.py", "yaml_comments.py", "templates",
@@ -788,8 +788,7 @@ def fingerprint_inputs(project: Project, scene_id: str, overlays: Any = None, wi
     # word times (the spoken texts are in "overlays"); editing it must not re-render every scene.
     # Named voices and subtitle settings change only audio and, with overlays, captions
     # (and the name tags of an isometric place: "name_tags" below).
-    # Music and the final mix are added when the video is joined: no pixels, no timing
-    # (so is the SoundFont composed music is played with).
+    # Music and the final mix are added when the video is joined: no pixels, no timing.
     # So are the MP4's chapters and tags, the YouTube chapter list, the upload texts and the thumbnail.
     # A translation file's texts are already in the config; its path changes nothing.
     # Speech to text (`vidgen readback`) only reads the audio.
@@ -799,7 +798,7 @@ def fingerprint_inputs(project: Project, scene_id: str, overlays: Any = None, wi
     # the file names and the unused sets change nothing.
     excluded = {
         "scenes", "variants", "lint", "pronunciation", "pronunciation_file", "pronunciation_defaults", "voices", "subtitles", "music", "audio", "score",
-        "chapters", "metadata", "publish", "thumbnail", "translations", "stt", "include", "sets", "soundfont",
+        "chapters", "metadata", "publish", "thumbnail", "translations", "stt", "include", "sets",
         # citations change pixels only on scenes with references ("citations" below)
         "citations",
         # a draft's size and frame rate: only drafts use them, checked like any format

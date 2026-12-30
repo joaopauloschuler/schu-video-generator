@@ -258,8 +258,6 @@ def _planning_inputs(project: Any) -> dict[str, Any]:
         data["fitted"] = [s.model_dump(mode="json") for s in cfg.scenes]
     if fitted or motifs:
         data["words"] = [[b.id, b.text, _file_digest(project.audio_dir / f"{b.id}.align.json")] for _, b in project.beats()]
-    if cfg.soundfont:
-        data["soundfont_file"] = _file_digest(project.root / cfg.soundfont)
     return data
 
 
@@ -276,7 +274,7 @@ def _file_digest(path: Path) -> Any:
 def music_inputs(project: Any, fps: int) -> dict[str, Any]:
     """What the video's music data is made from, without making it: the version, vidgen's
     version (a piece's render depends on it), the frame rate, the music settings (``music:``,
-    ``score:``, ``soundfont``, every scene's ``music:`` and beats' motifs), the music files (score
+    ``score:``, every scene's ``music:`` and beats' motifs), the music files (score
     files by contents, others by size and time), the planned timeline, when the music ducks the
     narration files' sizes and times (and how they are trimmed), and :func:`_planning_inputs`."""
     from vidgen import __version__
@@ -299,7 +297,6 @@ def music_inputs(project: Any, fps: int) -> dict[str, Any]:
         "version": MUSIC_DATA_VERSION, "vidgen": __version__, "fps": fps,
         "music": [cue.recorded_settings() for cue in cfg.music_cues],
         "score": cfg.score.model_dump(mode="json") if cfg.score is not None else None,
-        "soundfont": cfg.soundfont,
         "scenes": [[s.id, s.music if isinstance(s.music, bool) else s.music.model_dump(mode="json"), [b.motif for b in s.beats]]
                    for s in cfg.scenes],
         "files": files,

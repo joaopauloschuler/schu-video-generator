@@ -63,7 +63,6 @@ project folder. Contents: [top level](#top-level), [scenes and beats](#scenes-an
 | `overlays` | `[]` | lower thirds, a watermark, ... drawn over the scenes, see [overlays](#overlays) |
 | `sfx` | `{auto: false, gain: 0}` | sound effects of the whole video: automatic sounds for built-in animations, overall level; see [sound effects](#sound-effects-sfx) |
 | `music` | none | background music: a bed name (`calm`, `pulse`, `bright`, `cartoon`, `lullaby`, `discovery`, `breakthrough`, `enigma`, `momentum`, `lab`, `ascent`, `horizon`, `beacon`, `neon`, `tidewater`, `skyline`, `time_of_flight`), a project piece or a file, a cue `{source, volume, ...}`, or a list of cues with `from` / `to` scenes; see [background music](#background-music-music) |
-| `soundfont` | none | a SoundFont (`.sf2` / `.sf3`, relative to the project); it changes no sound: composed music plays with the Synthesizer; see [SoundFont](#soundfont-soundfont-vidgen-soundfont) |
 | `audio` | `{normalize: auto, target_lufs: -16, true_peak: -1.5}` | loudness of the final mix; see [loudness](#loudness-of-the-final-mix-audio) |
 | `transition` | none (cuts) | the default transition between scenes: `cut`, `crossfade`, `fade_color`, `push`, `wipe` or `{type, duration, color, direction, soft}`; see [transitions](#transitions-transition) |
 | `chapters` | `{metadata: true, youtube: true, intro: Intro}` | what the render writes about the chapters: MP4 chapter entries, the YouTube list `<output>_chapters.txt`, the chapter at 0:00; see [chapters in the outputs](#chapters-in-the-outputs-chapters-metadata) |
@@ -5400,7 +5399,7 @@ scenes:
 `vidgen music preview [PROJECT] [--mood M] [--seed S] [--bars N] [--key K] [--tempo T] [--out DIR]`
 composes the project's first `compose:` cue (the options change it; another `--mood` starts from
 that mood's defaults), or `--mood M` outside a project, renders it and
-writes `DIR/<mood>-seed<S>.wav` (one pass plus the 3 s reverb tail, at −28 LUFS) and, when symusic is installed, `.mid`
+writes `DIR/<mood>-seed<S>.wav` (one pass plus the 3 s reverb tail, at −28 LUFS) and `.mid`
 (type 1, a track per part, section markers) for a notation program. It prints the key, tempo, parts, the chords of each
 phrase and the measured loudness and true peak. `--json`: see
 [below](#vidgen-music---json); MCP tool `music_preview` (its `out` defaults to `build/mcp/music`
@@ -6289,44 +6288,6 @@ length, chords, sections, title, description) and `assets/music` files (length, 
 loop of every bed as `DIR/<name>.wav`. Then the moods of [composed music](#composed-music-compose)
 (key, tempo, meter, length, each part's instrument and pattern, the melody's range and style, the
 chord progressions) and every instrument name (range, what it sounds like). JSON: see [below](#vidgen-list-music---json).
-
-### SoundFont (`soundfont`, `vidgen soundfont`)
-
-Composed music and score files play with the built-in Synthesizer and need neither: schu-video-generator can still
-download and check a SoundFont, a bank of recorded instruments, for other programs.
-
-- **symusic** 0.5.9 comes with a plain install (MIT, ~3 MB of wheels for Windows, macOS and
-  Linux). Only the `.mid` file of [`vidgen music preview`](#vidgen-music-preview) needs it.
-- **The SoundFont**: by default **GeneralUser GS 2.0.3** (32.3 MB, General MIDI instruments and
-  drum kits). schu-video-generator does not ship it: `vidgen soundfont fetch`
-  downloads it from
-  `https://raw.githubusercontent.com/mrbumpy409/GeneralUser-GS/main/GeneralUser-GS.sf2` into
-  vidgen's cache folder, `soundfonts/GeneralUser-GS.sf2` under: `VIDGEN_CACHE_DIR` if set, else
-  `%LOCALAPPDATA%\vidgen` on Windows, `~/Library/Caches/vidgen` on macOS, `$XDG_CACHE_HOME/vidgen`
-  or `~/.cache/vidgen` on Linux. The download goes to a temporary file, is checked (32,319,396
-  bytes, sha256 `9575028c7a1f589f5770fccc8cff2734566af40cd26ed836944e9a5152688cfe`) and only then
-  moved into place; after that no network is needed. A file that does not match (the upstream
-  file changed, or the cached copy was altered) is an error, never used.
-- **Your own SoundFont**: `soundfont: PATH` names any SF2 or SF3 file (relative to the
-  project, or absolute); it changes no sound. `vidgen validate` reports a missing file or one
-  that is not a SoundFont. If the download fails (offline) or no longer matches, download a
-  SoundFont yourself (GeneralUser GS: <https://www.schristiancollins.com/generaluser>) and set
-  this key.
-
-```yaml
-soundfont: assets/soundfonts/MyBank.sf2   # optional; default: GeneralUser GS 2.0.3 from the cache
-```
-
-`vidgen soundfont fetch [--force]` downloads the default SoundFont now (`--force`: again, e.g.
-after a mismatch). `vidgen soundfont info [PROJECT]` shows the SoundFont the project uses (or the
-default outside a project): path, size, sha256, whether the default file is the expected one, its
-licence line, and whether symusic is installed.
-
-**Licence and credit.** GeneralUser GS's licence (v2.0) lets you use it without restriction in
-your own music, private or commercial; no attribution is required. A credit is welcome, for
-example in the video's description:
-
-> Music rendered with the GeneralUser GS SoundFont by S. Christian Collins (https://www.schristiancollins.com/generaluser).
 
 ## Audio only (`audio_only`, `sections`, `pacing`)
 
@@ -20946,7 +20907,7 @@ are the same bit for bit, only faster. Nothing to configure; nothing in `video.y
   the cache off (every page bakes, as before Step 380). A map is not kept when it would leave
   under 500 MB free on the disk.
 - **Commands**: `vidgen cache` (or `vidgen cache info`) shows the cache folder, the baked maps'
-  count, size and limit, and the other folders in it (the SoundFont, studio sessions, the model
+  count, size and limit, and the other folders in it (studio sessions, the model
   list); `vidgen cache clear` removes the baked maps (the next pages bake them again) and the ground
   heights flights read (`ground/`; fetched again from a page when needed).
 - **Keys**: a map is found again only when everything it was made from is the same: its options
@@ -22316,7 +22277,7 @@ to `--root` (default: the current folder) and must resolve inside it, `..` and s
 included; other paths are refused. The files a project's config names (a scene's `path` /
 `logo`, a watermark, thumbnail, stage or layer `image`, a plot's `data`, `music` and its `source`,
 `score.themes`, a style sheet's `references`, a shot's `refs`, `sheet`, `first_frame` and `sheet_background`,
-`pronunciation_file`, `translations`, `extensions`, `web_root`, `output_dir`, `soundfont`, a character's `look.svg`, a
+`pronunciation_file`, `translations`, `extensions`, `web_root`, `output_dir`, a character's `look.svg`, a
 stage prop's `svg`, a Kokoro `voice` or `dub` file ending in `.pt`, in every variant, set and included
 file, translated texts included; and the `include:` files themselves, also those of `screenplay`'s `cast`) must be inside
 the root too: a config naming
@@ -22544,7 +22505,6 @@ difference between two palette colours).
 | `previews` | str \| null | the `--render-dir` folder |
 | `moods` | list | composed music's moods: `{name, family, description, use, key, tempo, meter, bars, loop_seconds, instruments}` (`family` `explainer` or `cartoon`; `instruments` part → instrument name) |
 | `instruments` | list | `{name, drums, low, high, description}`: `drums` for a drum kit, range as note names (`null` for drum kits) |
-| `symusic` | str | the installed symusic version (for MIDI files), or how to install it |
 
 ### `vidgen music --json`
 
@@ -22553,7 +22513,7 @@ difference between two palette colours).
 | key | type | |
 |---|---|---|
 | `action` | str | `preview` |
-| `wav`, `midi` | str | the files written (`midi` `null` without symusic) |
+| `wav`, `midi` | str | the files written |
 | `mood`, `family` | str | the mood and `explainer` / `cartoon` |
 | `seed`, `bars` | int | |
 | `key`, `meter` | str | e.g. `F major`, `3/4` |

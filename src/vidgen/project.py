@@ -116,10 +116,10 @@ CONFINE_ENV = "VIDGEN_CONFINE_ROOT"
 #: Config keys (anywhere in the config, variants and sets included) whose string values are
 #: files or folders of the project: scene ``path`` / ``logo``, watermark, thumbnail, stage and
 #: layer ``image``, music ``source``, ``pronunciation_file``, ``translations``, ``extensions``,
-#: ``web_root``, ``output_dir``, ``soundfont``, a character's ``look.svg`` and a stage prop's ``svg``,
+#: ``web_root``, ``output_dir``, a character's ``look.svg`` and a stage prop's ``svg``,
 #: a plot's ``data``, a style sheet's ``references``, a shot's ``refs`` (also ``file``), ``sheet``,
 #: ``first_frame`` and ``sheet_background``, ``music``, ``backdrop`` and an audio file's ``cover``.
-PATH_KEYS = frozenset({"path", "logo", "image", "source", "pronunciation_file", "translations", "extensions", "web_root", "output_dir", "soundfont",
+PATH_KEYS = frozenset({"path", "logo", "image", "source", "pronunciation_file", "translations", "extensions", "web_root", "output_dir",
                        "svg", "data", "references", "refs", "file", "sheet", "first_frame", "sheet_background", "music", "backdrop",
                        "cover"})
 #: Config keys of mappings whose own string values may be files: ``score.themes`` (name -> music)

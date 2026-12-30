@@ -1,5 +1,5 @@
 """vidgen.fileio: an atomic write gives the file the mode an ordinary write would; file stamps;
-reading a user's text file."""
+reading a user's text file; vidgen's cache folder."""
 
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 
 from vidgen.errors import VidgenError
-from vidgen.fileio import FILE_MODE, file_stamp, read_user_text, write_bytes_atomic, write_text_atomic
+from vidgen.fileio import CACHE_ENV, FILE_MODE, cache_dir, file_stamp, read_user_text, write_bytes_atomic, write_text_atomic
 
 
 @pytest.mark.skipif(os.name == "nt", reason="file modes are POSIX")
@@ -57,3 +57,10 @@ def test_a_user_file_in_another_encoding_is_a_clear_error(tmp_path: Path, encodi
 def test_a_user_file_that_cannot_be_read_is_a_vidgen_error(tmp_path: Path) -> None:
     with pytest.raises(VidgenError, match="^gone.csv: cannot read the file"):
         read_user_text(tmp_path / "gone.csv", "gone.csv")
+
+
+def test_the_cache_folder_follows_the_environment(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv(CACHE_ENV, str(tmp_path))
+    assert cache_dir() == tmp_path
+    monkeypatch.delenv(CACHE_ENV)
+    assert cache_dir().name == "vidgen"

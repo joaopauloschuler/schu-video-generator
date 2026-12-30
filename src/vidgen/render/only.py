@@ -23,7 +23,7 @@ from vidgen import cuts, scoring, transitions
 from vidgen.config import MusicCue, SceneConfig, SceneMusic
 from vidgen.errors import VidgenError
 from vidgen.fileio import remove_file
-from vidgen.music import cue_scene_range, fallback_bed
+from vidgen.music import cue_scene_range
 from vidgen.musicfit import is_fitted
 from vidgen.output_guard import refuse_replacing_used_file
 from vidgen.project import Project
@@ -74,7 +74,7 @@ def _shown_cues(project: Project, sources: Sequence[int]) -> list[MusicCue]:
     is_left_out = False
     for cue in project.config.music_cues:
         first, last = cue_scene_range(cue, ids)
-        if is_fitted(cue) and fallback_bed(cue) is None and not set(range(first, last + 1)) <= set(sources):
+        if is_fitted(cue) and not set(range(first, last + 1)) <= set(sources):
             is_left_out = is_left_out or any(first <= i <= last for i in sources)
             continue
         spans = cuts._cut_cues([{"from": cue.from_, "to": cue.to}], ids, sources, shown, end_card=False)

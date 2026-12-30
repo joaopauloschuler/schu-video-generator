@@ -342,7 +342,7 @@ win). `vidgen list-music` describes each mood and instrument in words.
   before a short last line (≤ 8 words), whose closing chord then lands as the line ends.
   `music_pause: false` turns either off.
 - **Stings** (`sting: reveal | comic | sad`) are played by the music's own instruments, in its key.
-- `vidgen music preview --mood M` writes a piece as a WAV to listen to (MCP `music_preview`).
+- `vidgen music preview --mood M` writes a piece as a WAV to listen to and a `.mid` for a notation program (MCP `music_preview`).
   Drafts and animatics play it too; storyboards have no sound.
 
 ```yaml

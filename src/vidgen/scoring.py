@@ -362,7 +362,7 @@ def theme_source(play: ThemePlay, project: Project) -> Any:
     cache = project.build_dir / "music"
     if not _uses_template(play):
         cue = MusicCue(source=play.source, section=play.section, start=play.start, loop=True)
-        source = Source(cue, project.root, project.config.soundfont, cache)
+        source = Source(cue, project.root, cache)
         source.label = play.label
         return source
     path = score_path(play.source, project.root)
