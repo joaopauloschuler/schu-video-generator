@@ -25,12 +25,12 @@ import * as T from 'vidgen/music-time';
 """
 
 
-def test_the_module_is_served_by_name_and_builds_on_music_time() -> None:
+def test_the_module_is_served_by_name_and_builds_on_music_time_and_the_checks() -> None:
     assert VIDGEN_MODULES["vidgen/motion"] == "motion.js"
     assert IMPORT_MAP["imports"]["vidgen/motion"] == "/__vidgen__/modules/motion.js"
     assert vidgen_file("modules/motion.js") == MODULES / "motion.js"
     source = (MODULES / "motion.js").read_text(encoding="utf-8")
-    assert re.findall(r"^import\b[^;]*?\bfrom\s*\"([^\"]+)\"", source, re.M) == ["vidgen/music-time"]
+    assert re.findall(r"^import\b[^;]*?\bfrom\s*\"([^\"]+)\"", source, re.M) == ["vidgen/music-time", "vidgen/checks"]
 
 
 def test_shapes(tmp_path: Path) -> None:
@@ -130,9 +130,29 @@ for (const keys of [[[0, 0], [2, 1], [1, 2]], [[0, 0], [1, 1, "back"]], [[0, [1,
     parts = ["key 3 (at 1): times must not go back, but 1 comes after 2",
              'key 2 (at 1): unknown ease "back"; use line, smooth, smoother, in, out, pop, cut',
              "key 2 (at 1): a list of 2 cannot move to a list of 1", "key 2 (at 1): an object with a cannot move to one with b",
-             "key 2 (at 1): a number cannot move to a list", "key 1 (at 0): a value is not a finite number", "key 2 (at 1): a value is not a finite number",
-             "key 2 (at 1): give [time, value]", "key 1 (at 1): give [time, value]", "one or more [time, value, ease] keys", "track(keys)(t)"]
+             "key 2 (at 1): a number cannot move to a list", "key 1 (at 0): value[0] is NaN, not a finite number", "key 2 (at 1): value[0] is NaN, not a finite number",
+             "key 2 (at 1): give [time, value]", 'key 1 (at "1"): give [time, value]', "one or more [time, value, ease] keys", "track(keys)(t)"]
     assert len(messages) == len(parts) and all(part in message for part, message in zip(parts, messages))
+
+
+def test_errors_print_the_real_value_and_where_it_is(tmp_path: Path) -> None:
+    messages = run_in_node(tmp_path, SETUP + """
+for (const f of [
+  () => M.track([[0, 1], [NaN, 2]]), () => M.track([[0, {at: [1, 2]}], [1, {at: [3, Infinity]}]]), () => M.track([[undefined, 1]]), () => M.track([[0, 1], [1, 2, NaN]]), () => M.track([[0, 1], [1, 2, Math.sin]]), () => M.track(),
+  () => M.curve([[0, 1], [2, NaN]]), () => M.curve([[0, 1], [-Infinity, 2]]), () => M.curve([[0, 1], undefined]), () => M.curve([[0, "NaN"]]),
+  () => M.joint([0, NaN], [1, 1], 1, 1), () => M.joint([0, 0], [1, undefined], 1, 1), () => M.joint([0, 0], [1, 1], Infinity, 1), () => M.joint([0, 0], [1, 1], 1, undefined), () => M.joint([0, 0], [1, 1, 1], 1, 1), () => M.joint([0, 0], [1, 1], 1, 1, NaN),
+]) out.push(err(f).replace("vidgen/motion: ", ""));
+""")
+    eases = "line, smooth, smoother, in, out, pop, cut"
+    key, pairs, lists = "give [time, value] or [time, value, ease], the time a finite number, got ", "give [x, y] pairs of numbers, but point ", "give root and target as two lists of 2 or of 3 numbers, but "
+    assert messages == [
+        f"track: key 2 (at NaN): {key}[NaN,2]", "track: key 2 (at 1): value.at[1] is Infinity, not a finite number", f"track: key 1 (at undefined): {key}[undefined,1]",
+        f"track: key 2 (at 1): unknown ease NaN; use {eases}", f"track: key 2 (at 1): unknown ease function sin; use {eases}",
+        "track: give one or more [time, value, ease] keys: track(keys)(t), got undefined",
+        f"curve([[0,1],[2,NaN]]): {pairs}2 is [2,NaN]", f"curve([[0,1],[-Infinity,2]]): {pairs}2 is [-Infinity,2]", f"curve([[0,1],undefined]): {pairs}2 is undefined", f'curve([[0,"NaN"]]): {pairs}1 is [0,"NaN"]',
+        f"joint([0,NaN], [1,1], 1, 1, 1): {lists}root is [0,NaN]", f"joint([0,0], [1,undefined], 1, 1, 1): {lists}target is [1,undefined]",
+        "joint([0,0], [1,1], Infinity, 1, 1): upper and lower must be lengths above 0", "joint([0,0], [1,1], 1, undefined, 1): upper and lower must be lengths above 0",
+        f"joint([0,0], [1,1,1], 1, 1, 1): {lists}root has 2 and target 3", "joint([0,0], [1,1], 1, 1, NaN): side must be 1 or -1"]
 
 
 def test_ring_starts_at_zero_and_kick_at_one(tmp_path: Path) -> None:

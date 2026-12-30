@@ -9,7 +9,7 @@ one commit `Step N: <summary>`). When a step is finished, its items are removed 
 if only part is done, the item stays as `[~]` with a note on what is left. Work that downloads
 or calls a paid or remote service stays optional and is mocked in tests.
 
-**Next step number: 788** (the last completed step is 787). Each step raises this number in its commit.
+**Next step number: 789** (the last completed step is 788). Each step raises this number in its commit.
 
 ## Phase E — Outputs, extras, guidance
 
@@ -839,3 +839,4 @@ Nice-to-have / performance
 - [ ] In a video, `at: 0.5` of a beat's `ambience` on a line the next beat overlaps or interrupts counts over the whole line, in an audio-only render until the next beat starts (`_add_designed_ambience` in `render/pipeline.py`)
 - [ ] A short line laid over a long one (`overlap: 3` with one second of speech, then a plain beat): the plain beat starts while the long line still speaks, because `beat_windows` (`overlap.py`) looks only at the beat before
 - [ ] Page modules ignore a misspelled option in silence in `three-kit`, `music-time`, `space-scene`, `space-scene-air`, `parts` (`buildPart`), `cardLayout` of `title-cards`, `softShadows`, `studioEnvironment`, `nebulaSky` and `surfaceFinish` of `three-finish`, and the helper functions of the `space-*` modules that take `{...} = {}`; use `optionsOf` of `vidgen/checks`, after a check that no film passes an unknown one. The did-you-mean copied into `parts`, `camera-looks`, `title-cards`, `three-finish` and most `space-*` modules can go to it too, and their errors print NaN as `null` (`shown` of `vidgen/checks`)
+- [ ] `track` of `vidgen/motion` takes `undefined` as a value (a misspelled `poses.lfet`) and switches to it in silence; only `null` should mean "nothing"

@@ -6,6 +6,7 @@
 // ramp(from, to, t), never ramp(t, from, to).
 
 import {clamp, mix, rng, hash, smoothstep, smootherstep} from "vidgen/music-time";
+import {shown} from "vidgen/checks";
 
 export {clamp, mix, rng, hash};
 
@@ -30,10 +31,15 @@ export const kick = (a, b, t, hz = 5) => dying(Math.cos, a, b, t, hz);
 const EASES = {line: (u) => u, smooth: (u) => smooth(0, 1, u), smoother: (u) => smoother(0, 1, u), in: (u) => u ** 3, out: (u) => 1 - (1 - u) ** 3, pop, cut: () => 0};
 const isMapping = (v) => v !== null && typeof v === "object" && [Object.prototype, null].includes(Object.getPrototypeOf(v));
 const kindOf = (v) => (typeof v === "number" ? "a number" : Array.isArray(v) ? "a list" : isMapping(v) ? "an object" : null);
+/** The first number in the value `v` that is not finite, as "value.at[1] is NaN" (`name`: what v is called), or null. */
+function notFinite(name, v) {
+  if (typeof v === "number") return Number.isFinite(v) ? null : `${name} is ${v}`;
+  if (Array.isArray(v)) return v.map((item, i) => notFinite(`${name}[${i}]`, item)).find(Boolean) ?? null;
+  return isMapping(v) ? Object.keys(v).map((n) => notFinite(`${name}.${n}`, v[n])).find(Boolean) ?? null : null;
+}
 /** Why the values a and b cannot be mixed, or null. */
 function mismatch(a, b) {
   const kind = kindOf(a), other = kindOf(b);
-  if ([a, b].some((v) => typeof v === "number" && !Number.isFinite(v))) return "a value is not a finite number";
   if (!kind || !other) return null;                       // the value switches
   if (kind !== other) return `${kind} cannot move to ${other}`;
   if (kind === "a number") return null;
@@ -55,12 +61,12 @@ function between(a, b, u) {
  * from the one before, with its own ease (default "smooth"); the first and last are held outside.
  * Two keys at one time are a jump. */
 export function track(keys) {
-  if (!Array.isArray(keys) || !keys.length) throw new Error("vidgen/motion: track: give one or more [time, value, ease] keys: track(keys)(t)");
+  if (!Array.isArray(keys) || !keys.length) throw new Error(`vidgen/motion: track: give one or more [time, value, ease] keys: track(keys)(t), got ${shown(keys)}`);
   keys.forEach((key, i) => {
-    const fail = (what) => new Error(`vidgen/motion: track: key ${i + 1}${Array.isArray(key) ? ` (at ${key[0]})` : ""}: ${what}`);
-    if (!Array.isArray(key) || key.length < 2 || key.length > 3 || !Number.isFinite(key[0])) throw fail("give [time, value] or [time, value, ease]");
-    if (!Object.hasOwn(EASES, key[2] ?? "smooth")) throw fail(`unknown ease ${JSON.stringify(key[2])}; use ${Object.keys(EASES).join(", ")}`);
-    const before = keys[Math.max(0, i - 1)], problem = mismatch(key[1], key[1]) ?? mismatch(before[1], key[1]);
+    const fail = (what) => new Error(`vidgen/motion: track: key ${i + 1}${Array.isArray(key) ? ` (at ${shown(key[0])})` : ""}: ${what}`);
+    if (!Array.isArray(key) || key.length < 2 || key.length > 3 || !Number.isFinite(key[0])) throw fail(`give [time, value] or [time, value, ease], the time a finite number, got ${shown(key)}`);
+    if (!Object.hasOwn(EASES, key[2] ?? "smooth")) throw fail(`unknown ease ${shown(key[2])}; use ${Object.keys(EASES).join(", ")}`);
+    const before = keys[Math.max(0, i - 1)], odd = notFinite("value", key[1]), problem = odd ? `${odd}, not a finite number` : mismatch(before[1], key[1]);
     if (key[0] < before[0]) throw fail(`times must not go back, but ${key[0]} comes after ${before[0]}`);
     if (problem) throw fail(problem);
   });
@@ -75,8 +81,10 @@ export function track(keys) {
 /** A function of x through every one of `points` ([[x, y], ...], x increasing): smooth, and never
  * beyond the two points it is between (monotone cubic); the first and last y are held outside. */
 export function curve(points) {
-  const fail = (what) => new Error(`vidgen/motion: curve(${JSON.stringify(points)}): ${what}`);
-  if (!Array.isArray(points) || !points.length || !points.every((p) => Array.isArray(p) && p.length === 2 && p.every(Number.isFinite))) throw fail("give one or more [x, y] pairs of numbers");
+  const fail = (what) => new Error(`vidgen/motion: curve(${shown(points)}): ${what}`);
+  if (!Array.isArray(points) || !points.length) throw fail("give one or more [x, y] pairs of numbers");
+  const wrong = points.findIndex((p) => !(Array.isArray(p) && p.length === 2 && p.every(Number.isFinite)));
+  if (wrong >= 0) throw fail(`give [x, y] pairs of numbers, but point ${wrong + 1} is ${shown(points[wrong])}`);
   const xs = points.map((p) => p[0]), ys = points.map((p) => p[1]), last = xs.length - 1;
   const unsorted = xs.findIndex((x, i) => i > 0 && x <= xs[i - 1]);
   if (unsorted > 0) throw fail(`x must increase, but ${xs[unsorted]} comes after ${xs[unsorted - 1]}`);
@@ -107,9 +115,10 @@ function across(way, pole) {
  * `side`, on a page (y down): 1 puts mid to the right of the line from root to target as you look
  * along it, -1 to the left; in space: the direction [x, y, z] that mid points towards. */
 export function joint(root, target, upper, lower, side = 1) {
-  const fail = (what) => new Error(`vidgen/motion: joint(${[root, target, upper, lower, side].map((v) => JSON.stringify(v)).join(", ")}): ${what}`);
+  const fail = (what) => new Error(`vidgen/motion: joint(${[root, target, upper, lower, side].map(shown).join(", ")}): ${what}`);
   const isPoint = (p) => Array.isArray(p) && (p.length === 2 || p.length === 3) && p.every(Number.isFinite);
-  if (!isPoint(root) || !isPoint(target) || root.length !== target.length) throw fail("give root and target as two lists of 2 or of 3 numbers");
+  const wrong = !isPoint(root) ? `root is ${shown(root)}` : !isPoint(target) ? `target is ${shown(target)}` : root.length !== target.length ? `root has ${root.length} and target ${target.length}` : null;
+  if (wrong) throw fail(`give root and target as two lists of 2 or of 3 numbers, but ${wrong}`);
   if (![upper, lower].every((v) => Number.isFinite(v) && v > 0)) throw fail("upper and lower must be lengths above 0");
   const flat = root.length === 2;
   if (flat && side !== 1 && side !== -1) throw fail("side must be 1 or -1");
