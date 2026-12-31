@@ -373,6 +373,21 @@ test("battery covers a 500 km cruise, with auxiliary power after depletion",() =
   near(game.rover.speed*3.6,70);
 });
 
+test("free drive keeps the A7 car on reserve and the rover on its own power",() => {
+  const {game} = expedition();
+  game.startMotorway();
+  game.step(5,{forward:-1});
+  game.freeDrive();
+  const battery = game.motorway.battery;
+  game.drive("rover");
+  game.step(2,{forward:1});
+  assert.equal(game.motorway.battery,battery);
+  game.drive("racer");
+  game.motorway.battery = 0;
+  game.step(3,{forward:1});
+  near(game.rover.speed*3.6,70);
+});
+
 test("charge and café visits require parking and resume with their time and view",() => {
   const {game,load} = expedition();
   game.startMotorway();

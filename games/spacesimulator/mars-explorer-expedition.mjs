@@ -5,7 +5,7 @@ import { conditionsAt, solarSecondsAt } from 'vidgen/planet-environment';
 import { deploy, drive, navigation, regulate, stop } from './mars-explorer-rover.mjs';
 import {restoreDive, startDive, stepDive, stopDive} from './mars-explorer-dive.mjs';
 import { aircraft, flyPlane, restorePlane, terminal } from './mars-explorer-aircraft.mjs';
-import { atStop, driveMotorway, motorwayTrip, positionCar, readTrip, useBattery, vergePose } from './mars-explorer-motorway.mjs';
+import { atStop, driveMotorway, motorwayTrip, positionCar, readTrip, reserveKmh, useBattery, vergePose } from './mars-explorer-motorway.mjs';
 import { timeTrials } from './mars-explorer-race.mjs';
 
 function readPose(pose) {
@@ -223,8 +223,9 @@ export function createExpedition(storage = () => localStorage, world = MARS, {ar
       const moving = rover.speed || rover.steer || rover.cruise || rover.returning || rover.airtime;
       if (!moving && !stick?.forward && !stick?.right) return stress !== rover.stress;
       const start = rover.odometer;
-      drive(rover,landing,dt,stick);
-      if (motorway) useBattery(motorway,rover.odometer-start,rover.speed);
+      const drivingCar = motorway && rover.racer;
+      drive(rover,landing,dt,stick,drivingCar && !motorway.battery ? reserveKmh/3.6 : Infinity);
+      if (drivingCar) useBattery(motorway,rover.odometer-start,rover.speed);
       if (race && navigation(rover,race.gates.at(-1)).range > 50) race = null;
       elapsed += dt;
       if (elapsed >= 1 || !rover.airtime && !rover.speed && !rover.steer) persist();

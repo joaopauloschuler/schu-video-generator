@@ -113,7 +113,7 @@ function driveHome(rover, lander, dt) {
 }
 
 /** Advance one real-time interval. Time compression affects travel, leaving steering responsive. */
-export function drive(rover, lander, dt, {right = 0, forward = 0} = {}) {
+export function drive(rover, lander, dt, {right = 0, forward = 0} = {}, maxSpeedMps = Infinity) {
   if (rover.airtime) {
     const t = rover.airtime = Math.max(0,rover.airtime-dt);
     rover.lift = t*(LAUNCH_SPEED - .5*rover.world.gravity*t);
@@ -126,7 +126,7 @@ export function drive(rover, lander, dt, {right = 0, forward = 0} = {}) {
   rover.steer = right;
   const racer = rover.racer;
   if (right) turn(rover,right*dt*(racer ? 2 : 1.65)/(1+.039*Math.abs(rover.speed)));
-  const limit = racer ? 46 : rover.limited ? 6 : rover.protected ? 24 : 32;
+  const limit = Math.min(maxSpeedMps,racer ? 46 : rover.limited ? 6 : rover.protected ? 24 : 32);
   const target = rover.cruise ? limit : forward*(forward > 0 ? limit : Math.min(10, limit));
   let seconds = dt*rover.rate;
   if (rover.speed*target < 0) {
