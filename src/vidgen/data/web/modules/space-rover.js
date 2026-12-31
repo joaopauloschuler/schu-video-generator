@@ -73,13 +73,15 @@ function chassis({height,glow,bodyName,bodyParts,wheelName,tire,axles,halfTrack,
     wheels.push({wheel,arm,x:halfTrack*s,z});
   }
   const link=new THREE.Vector3();
-  function update(t=0,{x=0,z=0,yaw=0,steer=0,speed=0,travel=speed*t,lift=0}={}) {
+  function update(t=0,{x=0,z=0,yaw=0,steer=0,speed=0,travel=speed*t,lift=0,floating=false}={}) {
     const sin=Math.sin(yaw),cos=Math.cos(yaw);
     root.position.set(x,0,z);
     root.rotation.y=yaw;
     // Fit a plane to the tyre contacts, keeping each wheel on the actual terrain.
     let y=0,pitch=0,roll=0;
+    shade.visible=!floating;
     for (const w of wheels) {
+      w.arm.visible=w.wheel.visible=!floating;
       const h=height(x+w.x*cos+w.z*sin,z+w.z*cos-w.x*sin);
       y+=h/wheels.length;
       pitch-=Math.sign(w.z)*h/(4*axles.at(-1));

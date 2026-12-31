@@ -50,6 +50,8 @@ export function particles(scene, positions, uniforms, vertex, fragment, additive
 export function marineSnow(scene, uniforms, random) {
   const positions = Array.from({ length: 5100 * 3 }, () => random() * 42);
   particles(scene, positions, uniforms, lighting + `
+    #include <common>
+    #include <logdepthbuf_pars_vertex>
     uniform float t, focal;
     varying vec4 tint;
     void main() {
@@ -64,11 +66,14 @@ export function marineSnow(scene, uniforms, random) {
       float opacity = smoothstep(0.6,3.,d) * (1.-smoothstep(11.,21.,d));
       tint = vec4(0.57+lit,0.9,1.,opacity*(0.12+0.63*sparkle+lit*1.8+pulse(p)));
       gl_Position = projectionMatrix*q;
+      #include <logdepthbuf_vertex>
       gl_PointSize = clamp(focal*(0.04+0.066*sparkle+0.036*lit)/d,1.5,14.);
     }
   `, `
+    #include <logdepthbuf_pars_fragment>
     varying vec4 tint;
     void main() {
+      #include <logdepthbuf_fragment>
       float a = max(0.,1.-2.*length(gl_PointCoord-0.5));
       gl_FragColor = vec4(tint.rgb,tint.a*a*a);
     }

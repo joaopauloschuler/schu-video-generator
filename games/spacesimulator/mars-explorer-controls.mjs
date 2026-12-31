@@ -16,7 +16,7 @@ export function controls(canvas, {rotate, zoom, home, pin, action, pause, roverK
     const dx = axis('ArrowRight', 'ArrowLeft'), dy = axis('ArrowUp', 'ArrowDown');
     if (dx || dy) rotate(-dx*260*dt, dy*260*dt);
     for (const button of buttons) button.classList.toggle('active', held(button.dataset.key));
-    return {right: axis('KeyD','KeyA'), forward: axis('KeyW','KeyS')};
+    return {right: axis('KeyD','KeyA'), forward: axis('KeyW','KeyS'), sink: axis('KeyE','KeyQ')};
   }
   function spread() {
     const [a,b] = pointers.values();
@@ -68,12 +68,12 @@ export function controls(canvas, {rotate, zoom, home, pin, action, pause, roverK
     if (e.code === 'Space' && e.target.tagName === 'BUTTON' && e.target.matches(':focus-visible')) return;
     if (e.code === 'Space') {
       if (!e.repeat) action();
-    } else if (/^Key[RCTJ]$/.test(e.code)) {
+    } else if (/^Key[RCTJVF]$/.test(e.code)) {
       if (!e.repeat) roverKey(e.code);
     } else if (e.code === 'Home') home();
     else if (e.key === '+' || e.key === '=') zoom(1.18);
     else if (e.key === '-') zoom(1/1.18);
-    else if (/^(Arrow(Left|Right|Up|Down)|Key[WASD])$/.test(e.code)) {
+    else if (/^(Arrow(Left|Right|Up|Down)|Key[WASDQE])$/.test(e.code)) {
       if (!e.repeat) holds.set(e.code, e.code);
     }
     else return;

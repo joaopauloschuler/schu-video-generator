@@ -17,6 +17,10 @@
       "vidgen/planet-engine": "../../src/vidgen/data/web/modules/planet-engine.js",
       "vidgen/planet-environment": "../../src/vidgen/data/web/modules/planet-environment.js",
       "vidgen/planet-surface": "../../src/vidgen/data/web/modules/planet-surface.js",
+      "vidgen/planet-ocean": "../../src/vidgen/data/web/modules/planet-ocean.js",
+      "vidgen/space-rov": "../../src/vidgen/data/web/modules/space-rov.js",
+      "vidgen/space-water": "../../src/vidgen/data/web/modules/space-water.js",
+      "vidgen/space-clouds": "../../src/vidgen/data/web/modules/space-clouds.js",
       "vidgen/planet-rover": "../../src/vidgen/data/web/modules/planet-rover.js",
       "vidgen/space-rover": "../../src/vidgen/data/web/modules/space-rover.js",
       "vidgen/space-cabin": "../../src/vidgen/data/web/modules/space-cabin.js",
@@ -95,12 +99,18 @@
         <div class="row">
           <div><small>Speed</small><output id="speed"></output></div>
           <div><small>Heading</small><output id="heading"></output></div>
-          <div><small>Trip</small><output id="trip"></output></div>
+          <div><small id="trip-label">Trip</small><output id="trip"></output></div>
         </div>
+        <div id="column" hidden></div>
         <div id="beacon">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2L3 22l9-5 9 5z" fill="currentColor"/></svg>
           <span id="bearing"></span>
         </div>
+      </div>
+      <div id="drill-readout" hidden>
+        <div class="row"><b>Drilling through ice</b><output id="cut"></output></div>
+        <progress id="bore" max="1" aria-label="Ice drilled"></progress>
+        <span id="ice-distance"></span>
       </div>
       <div id="flight-readout">
         <div class="row"><b id="destination"></b><time></time></div>
@@ -125,6 +135,8 @@
     <div id="drive" hidden>
       <button id="cruise" title="Cruise or stop (C)">Cruise</button>
       <button id="warp" title="Change time warp (T)" aria-label="Change time warp">1×</button>
+      <button id="floor" title="Assisted dive to the floor (F)" hidden>Floor</button>
+      <button id="brake" title="Stop (Space)" hidden>Stop</button>
       <button id="return" title="Return to the lander or reboard (R)">Reboard</button>
     </div>
     <svg id="locator" viewBox="0 0 36 36" hidden aria-hidden="true"><path d="M18 6L8 28l10-6 10 6z"/></svg>
@@ -133,6 +145,9 @@
       <button data-key="KeyA" aria-label="Steer left">←</button>
       <button data-key="KeyS" aria-label="Steer back">↓</button>
       <button data-key="KeyD" aria-label="Steer right">→</button>
+      <button id="dive" title="Dive or drill through ice (V)" hidden>Dive</button>
+      <button data-key="KeyQ" id="rise" title="Rise (Q)" hidden>Rise</button>
+      <button data-key="KeyE" id="sink" title="Sink (E)" hidden>Sink</button>
       <button id="jump" title="Jump (J)" hidden>Jump</button>
     </div>
     <span id="tip"></span>
@@ -192,6 +207,8 @@
     <p>Press <b>Space</b> to descend or launch. Guidance manages altitude. Steer with <b>WASD</b> or the flight pad to adjust your landing point.</p>
     <p>After landing, press <b>R</b> to deploy. Drive and turn with <b>WASD</b> or the pad. Use <b>C</b> for cruise, <b>T</b> for time warp and <b>Space</b> to stop.</p>
     <p>Press <b>J</b> to jump at 1×. Open the sun menu for local time, weather and rover protection against extreme temperatures.</p>
+    <p>On water the rover floats. In at least 3 m of liquid, press <b>V</b> at 1× to dive. On Europa <b>V</b> drills through the ice.</p>
+    <p>Steer the ROV with <b>WASD</b>. Hold <b>Q</b> to rise or <b>E</b> to sink. Press <b>F</b> to approach the floor, <b>R</b> to surface or recover through the borehole. <b>Space</b> stops or cancels drilling.</p>
     <p>Press <b>R</b> to return to the lander. At rest within 14 m, press <b>R</b> to reboard.</p>
     <p>Drag or use <b>arrow keys</b> to look around. Pinch, scroll or use <b>+ / −</b> to zoom. <b>Home</b> resets the view.</p>
     <button id="resume" class="primary">Resume <kbd>P</kbd></button>

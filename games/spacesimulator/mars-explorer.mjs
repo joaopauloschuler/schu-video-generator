@@ -5,6 +5,8 @@ import { latLon, onGlobe } from 'vidgen/planet-surface';
 import {
   createLander, orbitFrame, pickSite, DESCENT_SECONDS, ASCENT_SECONDS,
 } from 'vidgen/planet-flight';
+import { createOcean } from 'vidgen/planet-ocean';
+import { MIN_WATER, waterColumn } from './mars-explorer-dive.mjs';
 import { createPlanetRover } from 'vidgen/planet-rover';
 import { WORLDS, worldById } from 'vidgen/planet-worlds';
 import { createExpedition } from './mars-explorer-expedition.mjs';
@@ -36,7 +38,7 @@ const planet = createPlanet(renderer, world), lander = createLander(world);
 scene.add(planet.object, lander.object);
 
 export const flight = createExpedition(undefined, world);
-let vehicle, rate = 1, restarting = false;
+let vehicle, ocean, rate = 1, restarting = false;
 const orbit = {lat: flight.site.lat, lon: flight.site.lon, zoom: 1};
 const view = {yaw: 0, pitch: 0, zoom: 1};
 const layout = {};
@@ -147,7 +149,8 @@ function action() {
     flight.descend(orbitFrame(orbit.lat, orbit.lon), orbitRadius());
     centerView();
   } else if (flight.rover) {
-    stop(flight.rover);
+    if (flight.dive) flight.submersible('stop');
+    else stop(flight.rover);
     input.release();
     flight.persist();
     dirty = true;
@@ -157,7 +160,13 @@ function action() {
 byId('descend').onclick = byId('launch').onclick = action;
 function roverKey(code) {
   const rover = flight.rover;
-  if (code === 'KeyJ' && rover) {
+  if (flight.dive) {
+    if (code === 'KeyF' && flight.mode === 'dive') flight.submersible('floor');
+    else if (code === 'KeyV' || code === 'KeyR') flight.submersible('recover');
+    else return;
+  } else if (code === 'KeyV' && rover) {
+    flight.submersible('deploy');
+  } else if (code === 'KeyJ' && rover) {
     jump(rover);
   } else if (code === 'KeyR' && !rover?.airtime && (rover || flight.mode === 'landed')) {
     if (!rover) flight.deploy();
@@ -174,6 +183,9 @@ function roverKey(code) {
   dirty = true;
   canvas.focus();
 }
+byId('floor').onclick = () => roverKey('KeyF');
+byId('dive').onclick = () => roverKey('KeyV');
+byId('brake').onclick = action;
 byId('jump').onclick = () => roverKey('KeyJ');
 byId('deploy').onclick = byId('return').onclick = () => roverKey('KeyR');
 byId('cruise').onclick = () => roverKey('KeyC');
@@ -269,15 +281,25 @@ function drawOrbit(dt) {
 function modeChanged() {
   const orbiting = flight.mode === 'orbit';
   const landed = flight.mode === 'landed';
-  document.body.dataset.mode = flight.mode;
+  const diving = flight.mode === 'dive', drilling = flight.mode === 'drill';
+  document.body.dataset.mode = flight.rover ? 'rover' : flight.mode;
+  document.body.dataset.water = flight.mode;
   targeting.hidden = !orbiting;
   picker.disabled = !orbiting && !landed && !flight.rover;
   byId('telemetry').hidden = orbiting;
   const driving = Boolean(flight.rover);
   byId('touchdown').hidden = !landed;
   byId('flight-readout').hidden = driving;
-  byId('jump').hidden = !driving;
-  byId('drive').hidden = byId('rover-readout').hidden = !driving;
+  byId('jump').hidden = !driving || !!flight.dive;
+  byId('dive').hidden = byId('column').hidden = true;
+  byId('drive').hidden = !driving;
+  byId('rover-readout').hidden = !driving || drilling;
+  byId('drill-readout').hidden = !drilling;
+  byId('rise').hidden = byId('sink').hidden = !diving;
+  byId('floor').hidden = byId('brake').hidden = !diving;
+  byId('cruise').hidden = byId('warp').hidden = !!flight.dive;
+  byId('trip-label').textContent = diving ? 'Depth' : 'Trip';
+  byId('return').title = flight.dive ? 'Recover or cancel (R)' : 'Return to the lander or reboard (R)';
   byId('locator').setAttribute('hidden','');
   if (driving) {
     if (!vehicle) {
@@ -285,8 +307,9 @@ function modeChanged() {
       scene.add(vehicle.object);
     }
     centerView();
-    view.yaw = innerWidth < innerHeight ? -.68 : -.46;
-  } else if (lastMode === 'rover') centerView();
+    view.yaw = diving ? -.32 : innerWidth < innerHeight ? -.68 : -.46;
+    if (drilling) view.pitch = .12;
+  } else if (['rover','dive','drill'].includes(lastMode)) centerView();
   if (vehicle) vehicle.object.visible = driving;
   pin.hidden = true;
   if (orbiting) {
@@ -305,28 +328,72 @@ function instruments(frame) {
   byId('offset').textContent = metres(frame.offset);
   byId('position').textContent = locationText(...latLon(frame.up));
   byId('steer').hidden = !steering;
-  document.querySelector('progress').value = 1-remaining/(frame.ascending ? ASCENT_SECONDS : DESCENT_SECONDS);
+  document.querySelector('#flight-readout progress').value = 1-remaining/(frame.ascending ? ASCENT_SECONDS : DESCENT_SECONDS);
   document.querySelector('time').textContent = landed ? 'Landed' : Math.ceil(remaining)+' s';
   byId('tip').textContent = steering ? 'WASD to steer  ·  Drag to look' : 'Drag to look  ·  Scroll to zoom';
 }
 
-function drawRover(frame) {
-  const {rover} = flight;
-  const {heading, turn, range, canBoard} = navigation(rover,frame);
-  const fast = rover.rate > 1;
-  const lens = fast ? {yaw: 0, pitch: 1.1, zoom: view.zoom/(18*rover.rate)} : view;
-  lander.update(frame,camera);
-  vehicle.update(rover,camera,lens);
-  lander.parkedView(camera,vehicle.object.position);
-  byId('phase').textContent = rover.airtime ? 'Jump · '+metres(rover.lift) : rover.returning ? 'Returning'
-    : rover.limited ? 'Thermal limit' : rover.cruise ? 'Cruise' : 'Rover';
+function navigationPanel(rover,target,value,label = 'Lander ') {
+  const radius = world.radius - (rover.ice ? world.iceThickness : 0) - (rover.depth ?? 0);
+  const {heading, turn, range, canBoard} = navigation(rover,target,radius);
   byId('speed').textContent = rover.speed.toFixed(1)+' m/s';
   byId('heading').textContent = String(Math.round(heading)%360).padStart(3,'0')+'°';
-  byId('trip').textContent = metres(rover.odometer);
+  byId('trip').textContent = value;
   byId('position').textContent = locationText(...latLon(rover.up));
   document.querySelector('#beacon svg').style.transform = 'rotate('+turn+'rad)';
   const angle = Math.round(Math.abs(turn)*180/Math.PI);
-  byId('bearing').textContent = 'Lander '+metres(range)+' · '+(angle < 2 ? 'ahead' : angle+'° '+(turn < 0 ? 'L' : 'R'));
+  byId('bearing').textContent = range < .05 ? label+'· aligned'
+    : label+metres(range)+' · '+(angle < 2 ? 'ahead' : angle+'° '+(turn < 0 ? 'L' : 'R'));
+  return canBoard;
+}
+
+function drawDive(weather) {
+  const {rover,dive} = flight;
+  if (!ocean) ocean = createOcean(world);
+  ocean.update(dive,rover.up,camera,view,{seconds:flight.clock.seconds, focal:layout.focal, day:clamp(weather.sunlight)});
+  navigationPanel(dive,dive.ice ? rover : flight.sample(),metres(dive.depth),dive.ice ? 'Bore ' : 'Lander ');
+  const home = dive.ice ? 'Recover' : 'Surface';
+  byId('return').textContent = home;
+  byId('steer').hidden = byId('column').hidden = false;
+  const clearance = waterColumn(dive)-dive.depth;
+  byId('column').textContent = 'Floor '+metres(clearance)+' below';
+  byId('floor').disabled = clearance <= MIN_WATER/2+.01;
+  byId('phase').textContent = dive.assist === 'recover' ? (dive.ice ? 'Recovering' : 'Ascending')
+    : dive.assist ? 'Descending' : dive.ice ? 'Ice ROV' : 'Survey ROV';
+  byId('floor').setAttribute('aria-pressed', dive.assist === 'floor');
+  byId('tip').textContent = 'Q / E  Rise / sink  ·  F  Floor  ·  R  '+home;
+}
+
+function drawRover(frame) {
+  const {rover} = flight;
+  const depth = world.depth(rover.up);
+  const floating = depth > 0 && !rover.airtime;
+  const fast = rover.rate > 1;
+  const lens = fast ? {yaw: 0, pitch: 1.1, zoom: view.zoom/(18*rover.rate)} : view;
+  lander.update(frame,camera);
+  vehicle.update({...rover,seconds:flight.clock.seconds,drilling:!!flight.dive},camera,lens);
+  lander.parkedView(camera,vehicle.object.position);
+  if (flight.mode === 'drill') {
+    const {ice,drilled} = flight.dive;
+    byId('phase').textContent = 'Ice drill';
+    byId('cut').textContent = Math.floor(drilled*100/ice)+'%';
+    byId('bore').value = drilled/ice;
+    byId('ice-distance').textContent = (drilled/1000).toFixed(2)+' of '+(ice/1000).toFixed(2)+' km';
+    byId('position').textContent = locationText(...latLon(rover.up));
+    byId('steer').hidden = true;
+    byId('return').textContent = 'Cancel';
+    byId('tip').textContent = 'Space to cancel drilling';
+    return;
+  }
+  byId('phase').textContent = rover.airtime ? 'Jump · '+metres(rover.lift) : rover.returning ? 'Returning'
+    : rover.limited ? 'Thermal limit' : rover.cruise ? 'Cruise' : floating ? 'Boat' : 'Rover';
+  const canBoard = navigationPanel(rover,frame,metres(rover.odometer));
+  byId('column').hidden = !floating;
+  if (floating) byId('column').textContent = (world.liquidName ?? 'Water')+' · '+metres(depth)+' deep';
+  byId('dive').hidden = !world.oceanDepth && !floating;
+  byId('dive').textContent = world.oceanDepth ? 'Drill' : depth < MIN_WATER ? '< 3 m' : 'Dive';
+  byId('dive').disabled = fast || rover.returning || !!rover.airtime || (!world.oceanDepth && depth < MIN_WATER);
+  byId('jump').hidden = floating;
   byId('steer').hidden = false;
   byId('locator').toggleAttribute('hidden',!fast);
   byId('cruise').textContent = rover.cruise ? 'Stop' : 'Cruise';
@@ -337,7 +404,8 @@ function drawRover(frame) {
   byId('jump').disabled = fast || byId('warp').disabled;
   byId('warp').textContent = rover.rate+'×';
   byId('return').textContent = canBoard ? 'Reboard' : rover.returning ? 'Stop' : 'Return';
-  byId('tip').textContent = 'WASD to drive  ·  Space to stop';
+  byId('tip').textContent = floating ? 'V to dive  ·  Space to stop'
+    : world.oceanDepth ? 'V to drill  ·  Space to stop' : 'WASD to drive  ·  Space to stop';
 }
 
 /** Advance the simulation and render its current pose. Settle when seeking between distant views. */
@@ -359,6 +427,11 @@ export function draw(dt = 0, settle = false) {
   const shift = orbiting ? 1 : smoothstep(4.4, 0, frame.t);
   const compact = flight.rover && rate === 1 && innerWidth < innerHeight && innerHeight < 640;
   camera.setViewOffset(innerWidth,innerHeight,-layout.dx*shift,compact ? 15 : -layout.dy*shift,innerWidth,innerHeight);
+  if (flight.mode === 'dive') {
+    drawDive(weather);
+    renderer.render(ocean.scene,camera);
+    return;
+  }
   if (frame) frame.sun.fromArray(solarState(world,solarSeconds).sun);
   if (orbiting) {
     byId('steer').hidden = true;

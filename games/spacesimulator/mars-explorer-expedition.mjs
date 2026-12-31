@@ -3,6 +3,7 @@ import { createFlight } from 'vidgen/planet-flight';
 import { advance, MARS, onGlobe } from 'vidgen/planet-surface';
 import { conditionsAt, solarSecondsAt } from 'vidgen/planet-environment';
 import { deploy, drive, navigation, regulate, stop } from './mars-explorer-rover.mjs';
+import {restoreDive, startDive, stepDive, stopDive} from './mars-explorer-dive.mjs';
 
 function readPose(pose) {
   const unit = a => Array.isArray(a) && a.length === 3 && a.every(Number.isFinite)
@@ -28,23 +29,26 @@ function load(storage, key, world) {
     const {travel, odometer} = save.rover;
     if (!Number.isFinite(travel) || !Number.isFinite(odometer) || Math.abs(travel) > odometer+.001
       || odometer < 0 || odometer > Number.MAX_SAFE_INTEGER) return null;
-    return {site,lander,rover: {...deploy(lander,world), ...pose, travel, odometer}};
+    const rover = {...deploy(lander,world), ...pose, travel, odometer};
+    const dive = save.dive && restoreDive(rover,save.dive,readPose(save.dive));
+    return {site,lander,rover,dive};
   } catch {
     return null;
   }
 }
 
-/** Flight and ground controls share one active expedition. Only surface poses persist. */
+/** Flight and ground controls share one active expedition. The lander stays at its actual touchdown pose. */
 export function createExpedition(storage = () => localStorage, world = MARS) {
   const key = `schu.${world.id}-explorer.expedition.v1`;
   const save = load(storage, key, world);
   let flight = createFlight(save?.site, world), rover = save?.rover, landing, elapsed = 0;
+  let dive = save?.dive;
   if (save) {
     flight.restoreTouchdown(save.lander);
     landing = flight.sample();
   }
   const clock = {seconds: 0, solarSeconds: 0, rate: 0};
-  const location = () => rover?.up ?? landing?.up ?? onGlobe(flight.site.lat,flight.site.lon);
+  const location = () => dive?.up ?? rover?.up ?? landing?.up ?? onGlobe(flight.site.lat,flight.site.lon);
   function setHour(hour) {
     clock.solarSeconds = solarSecondsAt(world,location(),hour);
   }
@@ -58,7 +62,8 @@ export function createExpedition(storage = () => localStorage, world = MARS) {
       else {
         const {up,forward} = landing;
         const pose = rover ? {up: rover.up, forward: rover.forward, travel: rover.travel, odometer: rover.odometer} : null;
-        storage().setItem(key,JSON.stringify({site: flight.site, lander: {up,forward}, rover: pose}));
+        const sub = dive ? {up:dive.up, forward:dive.forward, drilled:dive.drilled, depth:dive.depth} : null;
+        storage().setItem(key,JSON.stringify({site: flight.site, lander: {up,forward}, rover: pose, dive:sub}));
       }
       return true;
     } catch {
@@ -69,6 +74,13 @@ export function createExpedition(storage = () => localStorage, world = MARS) {
   function step(dt, stick) {
     clock.seconds += dt;
     clock.solarSeconds += dt*clock.rate;
+    if (dive) {
+      const drilling = dive.drilled < dive.ice;
+      if (stepDive(dive,rover,landing,dt,stick)) dive = null;
+      elapsed += dt;
+      if (!dive || elapsed >= 1 || drilling && dive.drilled === dive.ice) persist();
+      return true;
+    }
     if (rover) {
       const stress = rover.stress;
       if (world.climate.thermal) regulate(rover, weather(), dt);
@@ -89,7 +101,26 @@ export function createExpedition(storage = () => localStorage, world = MARS) {
 
   return {
     clock, setHour, weather,
-    get mode() { return rover ? 'rover' : flight.mode; },
+    get mode() {
+      if (dive) return dive.drilled < dive.ice ? 'drill' : 'dive';
+      return rover ? 'rover' : flight.mode;
+    },
+    get dive() { return dive; },
+    submersible(action) {
+      if (!rover) return;
+      if (!dive) {
+        if (action !== 'deploy') return;
+        dive = startDive(rover);
+        if (!dive) return;
+        stop(rover);
+      } else if (dive.drilled < dive.ice) {
+        dive = null;
+      } else {
+        stopDive(dive);
+        if (action === 'recover' || action === 'floor') dive.assist = action;
+      }
+      persist();
+    },
     get site() { return flight.site; },
     set site(site) {
       const hour = weather().hour;
@@ -113,17 +144,17 @@ export function createExpedition(storage = () => localStorage, world = MARS) {
       persist();
     },
     board() {
-      if (!rover || !navigation(rover,landing).canBoard) return;
+      if (dive || !rover || !navigation(rover,landing).canBoard) return;
       rover = null;
       persist();
     },
     returnHome() {
-      if (!rover || rover.airtime) return;
+      if (dive || !rover || rover.airtime) return;
       stop(rover);
       rover.returning = true;
     },
     restart() {
-      rover = landing = null;
+      dive = rover = landing = null;
       flight = createFlight(undefined, world);
       clock.rate = 0;
       setHour(9);

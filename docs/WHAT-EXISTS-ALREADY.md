@@ -95,6 +95,8 @@ another setting of one that exists a line in `PRESETS`, a new effect goes in `st
 | volcanic terrain, lava and vents | `VENUS`, `IO` | `data/web/modules/planet-volcanic.js` |
 | volcanic plumes and windblown dust | `createParticles` | `data/web/modules/planet-particles.js` |
 | spherical relief from noise and impact craters | `noise`, `craterField`, `impact` | `data/web/modules/planet-noise.js` |
+| amphibious rover, pontoons and ice drill | `createWaterKit` | `data/web/modules/planet-amphibious.js` |
+| globe-based dives, seafloor and ice ceiling | `createOcean`, `createSeabed` | `data/web/modules/planet-ocean.js`, `planet-seabed.js` |
 | six-wheel rover on spherical terrain | `createPlanetRover`, `createMarsRover` | `data/web/modules/planet-rover.js` |
 | guided descent, touchdown and launch | `createFlight`, `pickSite`, `createLander` | `data/web/modules/planet-flight.js` |
 | adaptive terrain, sky and lighting from orbit to the ground | `createPlanet`, `createMars`, `surfacePoint`, `sunAt` | `data/web/modules/planet-engine.js` |

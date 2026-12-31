@@ -266,3 +266,32 @@ input { margin-top: 7px; width: 100%; font: 16px Jet; cursor: text }
   #drive { left: auto; right: var(--x); bottom: calc(var(--y) + 51px) }
   [data-mode=rover] #drive button { min-width: 60px; padding-inline: 6px }
 }
+
+#steer #dive, #steer #rise, #steer #sink {
+  grid-row: 1;
+  grid-column: 1;
+  padding: 0;
+  font: 700 12px Inter;
+  color: #89f7df;
+  border-color: #89f7df77;
+}
+#steer #sink { grid-column: 3 }
+#dive:disabled, #floor:disabled { opacity: .68 }
+#steer #rise.active, #steer #sink.active { color: #1c1c24 }
+#column, #ice-distance { color: #89f7df; font: 14px Jet, monospace }
+#column { margin-top: 7px }
+#drill-readout progress { accent-color: #89f7df }
+[data-water=dive] #drive #return { border-color: var(--accent) }
+@media (max-height: 680px), (max-width: 759px) {
+  #column, #ice-distance { font-size: 12px }
+}
+@media (max-height: 510px) and (max-width: 680px) {
+  [data-mode=rover] #telemetry { width: 195px }
+  #rover-readout small { letter-spacing: .6px }
+  #rover-readout output, #drill-readout b { font-size: 12px }
+  #beacon, #position, #column { font-size: 11px }
+  #beacon { gap: 3px }
+}
+@media (max-height: 510px) and (max-width: 532px) {
+  [data-mode=rover] #phase { font-size: 10px; letter-spacing: .4px; left: 54% }
+}

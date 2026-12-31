@@ -50,6 +50,22 @@ shorelines, river widths, heights, ocean depths and vegetation.
 Use the world menu for Ganymede’s grooves, Callisto’s impact rings, the tiger
 stripes of Enceladus and Triton’s pink frost.
 
+## Boats and submarines
+
+Drive into water to deploy the pontoons automatically. At least 3 m of water
+and 1× speed unlock **Dive** (**V**). Try the Coral Sea or Ligeia Mare.
+On Europa, stop anywhere on the ice at 1× and choose **Drill** (**V**).
+The gauge shows progress to the base of the shell. **Space** cancels drilling.
+
+- Pilot the survey ROV with **WASD** or the pad. Hold **Rise** (**Q**) or
+  **Sink** (**E**) to change depth. Depth starts at the water surface or the
+  underside of the ice. The floor reading shows clearance below the ROV.
+- **Floor** (**F**) speeds up the descent. **Space** stops the ROV.
+  The ROV keeps 1.5 m from the surface and the bottom.
+- Use **Surface** (**R**) to resume boating at your current position.
+  Under ice, the arrow points toward the borehole. Choose **Recover** (**R**)
+  to navigate back and return to the parked rover. Steering cancels recovery.
+
 ## Time and weather
 
 Open the sun menu to see the conditions at the pin or your current surface
@@ -69,6 +85,7 @@ below 40%. **Return** still brings you home.
 ## Saving
 
 **P** pauses and shows controls. With local storage available, the browser saves
-one surface expedition per world. Revisit a world to resume at rest.
+one expedition per world, including drill progress or ROV depth.
+Revisit a world to resume drilling or take control of the stopped vehicle.
 Launching clears only that world's save.
 To start over from the surface, pause and confirm **Start fresh in orbit**.

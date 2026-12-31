@@ -17,7 +17,7 @@ export function deploy({up, forward}, world = MARS) {
 
 /** A vertical impulse at normal drive speed. Air time and clearance follow local gravity. */
 export function jump(rover) {
-  if (!rover.airtime && !rover.returning && rover.rate === 1) rover.airtime = 2*LAUNCH_SPEED/rover.world.gravity;
+  if (!rover.airtime && !rover.returning && rover.rate === 1 && !rover.world.isLiquid(rover.up)) rover.airtime = 2*LAUNCH_SPEED/rover.world.gravity;
 }
 
 /** Reserve motor power for heating or cooling. Re-enable it to recover full drive. */
@@ -37,13 +37,13 @@ export function headingDegrees({up, forward}) {
 }
 
 /** Bearing to the parked lander in radians clockwise from the rover's nose. */
-export function navigation(rover, lander) {
+export function navigation(rover, lander, radius = rover.world.radius) {
   const {up, forward} = rover;
   const home = vector(lander.up), nose = vector(forward), right = nose.clone().cross(vector(up));
   const heading = headingDegrees(rover);
-  const range = distance(up,lander.up,rover.world.radius);
+  const range = distance(up,lander.up,radius);
   // At the antipode every initial heading is a shortest route.
-  const turn = range > Math.PI*rover.world.radius-.01 ? 0 : Math.atan2(home.dot(right),home.dot(nose));
+  const turn = range < .001 || range > Math.PI*radius-.01 ? 0 : Math.atan2(home.dot(right),home.dot(nose));
   return {heading, range, turn, canBoard: range <= BOARD && !rover.speed && !rover.returning && !rover.airtime};
 }
 
@@ -51,13 +51,13 @@ export function stop(rover) {
   Object.assign(rover, {speed: 0, steer: 0, cruise: false, returning: false, rate: 1});
 }
 
-function turn(rover, angle) {
+export function turn(rover, angle) {
   rover.forward = vector(rover.forward).applyAxisAngle(vector(rover.up), -angle).normalize().toArray();
 }
 
 // Sweep the arc against the foot pads, including when a fast cruise crosses
 // the entire parking zone in one frame. Use cross-track distance near zero.
-function unobstructed(rover, lander, metres) {
+export function unobstructed(rover, lander, metres) {
   const home = vector(lander.up), up = vector(rover.up);
   const course = vector(rover.forward).multiplyScalar(Math.sign(metres));
   const along = rover.world.radius*Math.atan2(home.dot(course),home.dot(up));

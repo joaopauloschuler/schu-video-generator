@@ -4,8 +4,9 @@ import {clamp} from "vidgen/music-time";
 import {surfacePoint} from "vidgen/planet-engine";
 import {MARS} from "vidgen/planet-surface";
 import {createRover} from "vidgen/space-rover";
+import {createWaterKit} from "./planet-amphibious.js";
 
-export const VERSION = 1;
+export const VERSION = 2;
 
 /** Six-wheel Mars rover with an optional terrain seed. */
 export function createMarsRover({seed = MARS.seed, serial} = {}) {
@@ -26,6 +27,8 @@ export function createPlanetRover(world = MARS, {serial = world.name.toUpperCase
   }
   const rover = createRover({serial, height});
   object.add(rover.object);
+  const kit = world.liquid || world.oceanDepth ? createWaterKit(world) : null;
+  if (kit) object.add(kit.object);
 
   function update(frame, camera, {yaw = 0, pitch = 0, zoom = 1} = {}) {
     up.fromArray(frame.up);
@@ -34,7 +37,10 @@ export function createPlanetRover(world = MARS, {serial = world.name.toUpperCase
     object.position.copy(surfacePoint(frame.up, 0, world));
     object.quaternion.setFromRotationMatrix(basis.makeBasis(right, up, back));
     const lift = frame.lift ?? 0;
-    rover.update(0, {steer: frame.steer, speed: frame.speed, travel: frame.travel, lift});
+    const floating = !lift && world.isLiquid(frame.up);
+    kit?.update(frame,floating);
+    const ride = floating ? -.38+.045*Math.sin(2.3*(frame.seconds ?? 0)) : lift;
+    rover.update(0, {steer: frame.steer, speed: frame.speed, travel: frame.travel, lift:ride, floating});
     if (!camera) return;
 
     const tilt = clamp(.2 + pitch, -.12, 1.48);
@@ -55,6 +61,7 @@ export function createPlanetRover(world = MARS, {serial = world.name.toUpperCase
   function dispose() {
     object.removeFromParent();
     rover.dispose();
+    kit?.dispose();
   }
   return {object, update, dispose};
 }

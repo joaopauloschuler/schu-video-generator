@@ -46,6 +46,7 @@ export function environmentPanel(world, flight, refresh, faceSunrise) {
     byId('hour-text').textContent = local;
     hour.setAttribute('aria-valuetext',local);
     if (!clock.rate) cycle.value = 'fixed';
+    byId('conditions').querySelector('h2').textContent = flight.dive ? 'Surface conditions' : 'Local solar time';
     byId('temperature').textContent = Math.round(weather.temperatureC)+' °C';
     const pressure = weather.pressureKPa;
     byId('pressure').textContent = pressure ? Number(pressure.toPrecision(3))+' kPa' : 'Vacuum · 0 kPa';
@@ -53,7 +54,7 @@ export function environmentPanel(world, flight, refresh, faceSunrise) {
     const label = weather.temperatureC > 100 ? 'Hot wind' : 'Wind';
     byId('weather').textContent = wind ? label+' · '+wind.toFixed(1)+' m/s toward '+Math.round(weather.bearing)+'°'
       : world.vents ? 'Volcanic plumes · No wind' : 'Airless · No wind';
-    byId('thermal').hidden = !rover || !thermal;
+    byId('thermal').hidden = !rover || !thermal || !!flight.dive;
     if (!rover || !thermal) return;
     byId('stress').textContent = 'Stress '+Math.round(rover.stress*100)+'%';
     protection.textContent = 'Protection '+(rover.protected ? 'on' : 'off');
