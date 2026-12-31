@@ -1,7 +1,7 @@
 import { aircraftPad } from './universe-pilot.mjs';
 import { button, el, kW, node, reading } from './yard-ui.mjs';
 import { discovery, evolution } from './universe-journal.mjs';
-import { cloudFlight, grazerRange, LINEAGE, plumeBearing, OBSERVE_SECONDS, steerClouds, stepClouds } from './universe-cloud-flight.mjs';
+import { cloudFlight, followGrazer, grazerRange, LINEAGE, plumeBearing, OBSERVE_SECONDS, steerClouds, stepClouds } from './universe-cloud-flight.mjs';
 import { cloudView } from './universe-cloud-view.mjs';
 
 const controls={KeyG:'cloudFollow',KeyN:'cloudNext',KeyJ:'cloudJets',KeyV:'cloudLook',Escape:'cloudOrbit'};
@@ -23,10 +23,12 @@ function cloudHUD(app,visit) {
     return item;
   }
   const orbit=key('Orbit','Orbit',visit.leave,'undo','Return to orbit (Esc)');
-  const follow=key('Follow','Follow',s=>s.follow=!s.follow,'focus','Follow selected grazer (G)');
+  const follow=key('Follow','Follow',s=>{
+    if (s.follow) s.follow=false;
+    else followGrazer(s);
+  },'focus','Follow selected grazer (G)');
   const next=key('Next','Next',s=>{
-    s.target=(s.target+1)%s.herd.length;
-    s.follow=true;
+    followGrazer(s,(s.target+1)%s.herd.length);
   },'turn','Follow the next grazer (N)');
   const jets=key('Jets','Jets',s=>s.jets=!s.jets,'pulse','Toggle noisy jets or silent lift (J)');
   const look=key('Look','Close view',s=>s.close=!s.close,'eye','Toggle view from skiff (V)');
@@ -42,7 +44,7 @@ function cloudHUD(app,visit) {
 
   function refresh() {
     refreshPad();
-    const s=visit.state,g=s.herd[s.target], {range,turn}=grazerRange(s);
+    const s=visit.state,g=s.herd[s.target], {range,lookTurn}=grazerRange(s);
     const entry=discovery(app.v,LINEAGE);
     title.textContent='Saturn  /  '+(entry?.name??'Sky grazers');
     current.hidden=!entry?.studied;
@@ -61,7 +63,7 @@ function cloudHUD(app,visit) {
       selection!==wanted?'Next · Watch '+(wanted==='calf'?'a calf':'an adult')+' feed':
       range>43 && !s.follow?'Follow to watch feeding':
       'Watch '+(wanted==='calf'?'a calf':'an adult')+' feed · '+elapsed+'/'+OBSERVE_SECONDS+' s';
-    const arrow=Math.abs(turn)<.24?'':turn<0?'← ':'→ ';
+    const arrow=Math.abs(lookTurn)<.24?'':lookTurn<0?'← ':'→ ';
     target.textContent=arrow+(g.young?'Calf':'Adult')+' · '+g.behavior+' · '+Math.round(range)+' m';
     const c=s.flight.readings.contra;
     drive.textContent=s.jets?'Cirrus  /  Methalox':'Cirrus  /  Contraentropic';
@@ -110,8 +112,7 @@ function bindSkiff(app,visit) {
     visit.view.subjects.forEach(({projected:p},i)=>{
       const gap=Math.hypot((p.x+1)*width*.5+left-e.clientX,(1-p.y)*height*.5+top-e.clientY);
       if (p.z>1 || p.z< -1 || gap>=best) return;
-      visit.state.target=i;
-      visit.state.follow=true;
+      followGrazer(visit.state,i);
       best=gap;
     });
   });

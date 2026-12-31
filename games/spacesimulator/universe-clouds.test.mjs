@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { STEP } from './yard-flight.mjs';
-import { BASIN, PLUMES, cloudFlight, grazerRange, stepClouds, OBSERVE_SECONDS } from './universe-cloud-flight.mjs';
+import { BASIN, PLUMES, cloudFlight, followGrazer, grazerRange, stepClouds, OBSERVE_SECONDS } from './universe-cloud-flight.mjs';
 import { grazerGeometry } from './universe-grazers.mjs';
 
 function fly(s,seconds,input={}) {
@@ -32,6 +32,18 @@ test('follow closes to feeding distance, then can move to a calf and watch it to
   assert.equal(s.observed.calf,OBSERVE_SECONDS);
   assert.ok(grazerRange(s).range<25);
   assert.equal(s.flight.fuelKg[s.tank],cloudFlight().flight.fuelKg[s.tank]);
+});
+
+test('looking away during pursuit pauses observation and Follow recentres the camera',()=>{
+  const s=cloudFlight();
+  followGrazer(s);
+  s.orbit=Math.PI;
+  fly(s,8);
+  assert.equal(s.observed.adult,0);
+  assert.ok(Math.abs(grazerRange(s).turn)<.27);
+  followGrazer(s,1);
+  assert.equal(s.target,1);
+  assert.equal(s.orbit,0);
 });
 
 test('jets scatter nearby grazers and consume the loaner tank, quiet flight lets the herd recover',()=>{

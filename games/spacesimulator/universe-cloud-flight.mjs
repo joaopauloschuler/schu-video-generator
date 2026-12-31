@@ -110,10 +110,17 @@ export function cloudFlight() {
 
 export function grazerRange(s) {
   const g=s.herd[s.target], dx=g.x-s.x, dz=g.z-s.z;
+  const turn=angle(atan2(dx,-dz)-s.yaw);
   return {
-    range:distance(g,s), turn:angle(atan2(dx,-dz)-s.yaw),
+    range:distance(g,s), turn, lookTurn:angle(turn-s.orbit),
     elevation:atan2(g.y-s.y,hypot(dx,dz)),
   };
+}
+
+export function followGrazer(s,target=s.target) {
+  s.target=target;
+  s.orbit=0;
+  s.follow=true;
 }
 
 /** Turn and horizontal distance to the nearest feeding current. */
@@ -135,8 +142,8 @@ export function steerClouds(s,dx,dy) {
 }
 
 function observe(s,dt) {
-  const g=s.herd[s.target], {range,turn,elevation}=grazerRange(s);
-  if (s.jets || range>43 || Math.abs(turn)>.27 || Math.abs(elevation-s.pitch)>.59 || g.behavior!=='Feeding') return;
+  const g=s.herd[s.target], {range,lookTurn,elevation}=grazerRange(s);
+  if (s.jets || range>43 || Math.abs(lookTurn)>.27 || Math.abs(elevation-s.pitch)>.59 || g.behavior!=='Feeding') return;
   const key=g.young?'calf':'adult';
   s.observed[key]=Math.min(OBSERVE_SECONDS,s.observed[key]+dt);
 }
