@@ -6,6 +6,7 @@ const hook = planetImports();
 const THREE = await import("three");
 const {createPlanetRover} = await import("vidgen/planet-rover");
 const {createOcean} = await import("vidgen/planet-ocean");
+const {createSeabed} = await import("../src/vidgen/data/web/modules/planet-seabed.js");
 const {worldById} = await import("vidgen/planet-worlds");
 const {distance, advance} = await import("vidgen/planet-surface");
 const {createExpedition} = await import("../games/spacesimulator/mars-explorer-expedition.mjs");
@@ -125,6 +126,28 @@ test("drill from the current ice elevation and recover through the same bore aft
   for (let i=0; i<100 && game.dive; i++) game.step(.1);
   assert.equal(game.mode,"rover");
   assert.ok(distance(origin,game.rover.up,radius) < .001);
+});
+
+test("a dive saved opposite the borehole has no false marker and can recover", t => {
+  const {world,f,restore} = land("europa","minos");
+  f.submersible("deploy");
+  f.step(6);
+  const entrance = {value:new THREE.Vector2()};
+  const bed = createSeabed(world,new THREE.Scene(),{entrance});
+  t.after(() => bed.dispose());
+  const bore = f.rover.up;
+  const local = bed.update(f.dive,bore);
+  assert.ok(local.center.distanceTo(local.hole) < 2);
+  f.dive.up = bore.map(v => -v);
+  f.persist();
+  const game = restore();
+  const far = bed.update(game.dive,game.rover.up);
+  assert.ok(far.center.distanceTo(far.hole) > 36);
+  assert.ok(entrance.value.length() > 36);
+  game.submersible("recover");
+  for (let i=0; i<140 && game.dive; i++) game.step(.1);
+  assert.equal(game.mode,"rover");
+  assert.ok(distance(bore,game.rover.up,world.radius) < .001);
 });
 
 test("pontoons replace visible wheels, ROV thrusters and chase camera follow depth", t => {

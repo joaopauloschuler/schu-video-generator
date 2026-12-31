@@ -142,7 +142,9 @@ export function createSeabed(world, scene, uniforms) {
     if (dir.distanceTo(anchor)*radius > 12 || visible && Math.abs(scale-(radius+surface-depth)) > 85) rebuild(up,depth);
     const center = local(dir,depth), nose = new THREE.Vector3(...forward);
     const yaw = Math.atan2(-east.dot(nose),-south.dot(nose));
-    const hole = local(new THREE.Vector3(...bore));
+    // The tangent projection folds the far hemisphere onto this patch.
+    const entry = new THREE.Vector3(...bore);
+    const hole = anchor.dot(entry) > 0 ? local(entry) : new THREE.Vector3(scale,0,0);
     uniforms.entrance.value.set(hole.x,hole.z);
     dome.position.copy(center);
     floor.visible = rocks.visible = bottom-depth < 65;
