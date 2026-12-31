@@ -5,6 +5,8 @@ import { orbitFrame } from 'vidgen/planet-flight';
 import { giantGlobe } from 'vidgen/planet-giants';
 import { stormLayers } from 'vidgen/planet-storms';
 import { sailplaneView } from 'vidgen/planet-aerostat';
+import { readArrival } from './mars-explorer-route.mjs';
+import { transfers } from './mars-explorer-transfer.mjs';
 import { controls } from './mars-explorer-controls.mjs';
 import { locationText, metres, orbitLayout, placePin, targetPanel } from './mars-explorer-targeting.mjs';
 import { giantFlight, SAMPLE_BAR, SAMPLE_WH } from './mars-explorer-glide.mjs';
@@ -26,6 +28,7 @@ function flightPanel(world) {
   pause.querySelectorAll('p').forEach(p => p.remove());
   pause.querySelector('h2').textContent = 'Atmospheric flight';
   byId('resume').insertAdjacentHTML('beforebegin',`
+    <p>Press <b>B</b> in orbit to board a ship and fly to another world.</p>
     <p>Pick an entry point. <b>Space</b> begins the guided dive. The sailplane takes over at one bar. There is no ground.</p>
     <p>Trim airspeed with <b>W/S</b>, bank with <b>A/D</b>. <b>Q/E</b> raises or lowers the counterentropic lift. Warm, dense air provides more heat for lift and electricity.</p>
     <p>Sink past <b>${SAMPLE_BAR} bar</b>, then release E. Power the sampler with ${SAMPLE_WH} Wh and bring it to the lab. A safety climb starts at 2.72 bar.</p>
@@ -130,6 +133,7 @@ export function giantExplorer(world) {
     panel(flight);
   }
   const input = controls(canvas,{
+    boardShip: () => travel.boardShip(),
     pause,action,home,roverKey:command,
     zoom(factor) {
       if (flight.mode === 'orbit') orbit.zoom = clamp(orbit.zoom*factor,.7,3.2);
@@ -158,7 +162,7 @@ export function giantExplorer(world) {
   byId('dock').onclick = () => command('KeyF');
   byId('rate').onclick = () => command('KeyT');
   document.addEventListener('visibilitychange',()=>{
-    if (document.hidden && !pauseMenu.open && !coordinates.open && flight.mode!=='orbit') pause();
+    if (document.hidden && !travel.busy && !pauseMenu.open && !coordinates.open && flight.mode!=='orbit') pause();
   });
   function orbitView() {
     const {progress,site} = flight;
@@ -179,8 +183,13 @@ export function giantExplorer(world) {
     globe.draw(camera);
     if (flight.mode === 'orbit') placePin(camera,new THREE.Vector3(...onGlobe(site.lat,site.lon)));
   }
+  const travel = transfers(world,flight,readArrival(new URL(location.href),world),{
+    renderer, drawGlobe:globe.draw, release:input.release,
+    finish() { dirty = true; lastTime = null; },
+  });
   function draw(dt = 0) {
     if (pauseMenu.open || coordinates.open) return;
+    if (travel.draw(dt)) return;
     const stick = input.stick(dt);
     const before = flight.mode;
     flight.step(dt,stick);
@@ -209,7 +218,7 @@ export function giantExplorer(world) {
     draw(dt);
     requestAnimationFrame(animate);
   }
-  window.addEventListener('resize',resize);
+  window.addEventListener('resize',() => { resize(); if (travel.busy) travel.draw(0,true); });
   choose(flight.site);
   resize();
   draw();

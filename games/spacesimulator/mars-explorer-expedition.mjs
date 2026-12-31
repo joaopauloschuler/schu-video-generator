@@ -43,9 +43,11 @@ function load(storage, key, world) {
 }
 
 /** Flight and ground controls share one active expedition. The lander stays at its actual touchdown pose. */
-export function createExpedition(storage = () => localStorage, world = MARS) {
+export function createExpedition(storage = () => localStorage, world = MARS, {arrival = false} = {}) {
   const key = `schu.${world.id}-explorer.expedition.v1`;
-  const save = load(storage, key, world);
+  const stored = load(storage, key, world);
+  const save = arrival ? null : stored;
+  let previousSite = arrival && stored?.site;
   let flight = createFlight(save?.site, world), rover = save?.rover, landing, elapsed = 0;
   const trials = timeTrials(storage,world);
   let dive = save?.dive, plane = save?.plane;
@@ -64,6 +66,7 @@ export function createExpedition(storage = () => localStorage, world = MARS) {
 
   function persist() {
     elapsed = 0;
+    if (previousSite) return false;
     try {
       if (!landing) storage().removeItem(key);
       else {
@@ -119,6 +122,7 @@ export function createExpedition(storage = () => localStorage, world = MARS) {
     flight.step(dt,stick);
     if (!landing && flight.mode === 'landed') {
       landing = flight.sample();
+      previousSite = null;
       persist();
     }
     return false;
@@ -188,7 +192,10 @@ export function createExpedition(storage = () => localStorage, world = MARS) {
     get elapsed() { return flight.elapsed; },
     get rover() { return rover; },
     sample: seconds => landing ?? flight.sample(seconds),
-    descend: (...args) => flight.descend(...args),
+    get previousSite() { return previousSite; },
+    descend(rotation, radius, replace = false) {
+      if (!previousSite || replace) flight.descend(rotation,radius);
+    },
     launch(radius) {
       if (!landing || rover) return;
       flight.launch(radius);

@@ -416,3 +416,44 @@ input { margin-top: 7px; width: 100%; font: 16px Jet; cursor: text }
   [data-giant] #phase { top: calc(var(--y) + 51px); left: auto; right: var(--x); transform: none }
   #soar button { font-size: 12px; padding-inline: 4px }
 }
+
+#orbit-actions { display: grid; grid-template-columns: 1.1fr 1fr; gap: 7px }
+#orbit-actions button { padding: 0 5px; font-size: 14px; gap: 5px }
+#board-ship, #orbit-ship, #journey-next { color: var(--accent); border-color: var(--accent) }
+#boarding select { display: block; width: 100%; margin-top: 4px }
+#boarding small, #journey-ship { overflow: hidden; white-space: nowrap; text-overflow: ellipsis }
+#replace-save .row { margin-top: 10px }
+[data-travel] main { visibility: hidden }
+#journey {
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  padding: 0;
+  border: none;
+  border-radius: 0;
+  background: linear-gradient(#030711bf,transparent 30%,transparent 66%,#020614d9);
+  text-shadow: 0 1px 6px #000;
+}
+#journey::backdrop { background: transparent }
+#journey-header, #journey-footer { position: absolute; left: var(--x); right: var(--x) }
+#journey-header { top: var(--y) }
+#journey-footer { bottom: var(--y) }
+#journey-progress { margin: 10px 0 0 }
+#journey-stage { font: 15px Jet, monospace }
+@media (max-height: 395px) {
+  #boarding { padding: 12px 16px; max-height: 96dvh }
+  #boarding p, #boarding label { margin: 6px 0; font-size: 13px }
+  #boarding label span { display: inline; margin-left: 4px; font-size: 11px }
+  #boarding select { margin: 0; min-height: 38px }
+  #garage { gap: 4px }
+  #garage button { min-height: 39px }
+}
+@media (max-width: 510px) {
+  #journey-stage { font-size: 12px }
+  #journey-footer .row { gap: 5px }
+  #journey-footer button { font-size: 13px; padding: 0 7px }
+}
+@media (max-width: 410px) {
+  #journey-footer > .row { flex-direction: column; gap: 12px }
+}

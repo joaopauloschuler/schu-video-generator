@@ -205,6 +205,7 @@ test("gate and vehicle meshes follow the selected mode and flight controls at ea
   game.boardPlane();
   draw();
   assert.equal(get("fly").hidden,false);
+  assert.equal(get("board-ship").hidden,true);
   game.flyTo("spaceport");
   game.step(19);
   draw();
@@ -213,5 +214,6 @@ test("gate and vehicle meshes follow the selected mode and flight controls at ea
   draw();
   assert.equal(get("garage").hidden,false);
   assert.equal(get("fly").hidden,true);
+  assert.equal(get("board-ship").hidden,false);
   assert.equal(get("return").textContent,"Airport");
 });

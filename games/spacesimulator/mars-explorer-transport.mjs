@@ -3,6 +3,7 @@ import { createAircraft } from 'vidgen/planet-aircraft';
 import { createPlanetRover } from 'vidgen/planet-rover';
 import { localCircuit } from './mars-explorer-race.mjs';
 import { navigation } from './mars-explorer-rover.mjs';
+import { departurePad } from './mars-explorer-route.mjs';
 import { terminal } from './mars-explorer-aircraft.mjs';
 
 const byId = id => document.getElementById(id);
@@ -52,6 +53,7 @@ export function transport(scene,world,flight,{navigationPanel,metres,roverKey}) 
       if (gates) scene.add(gates.object);
     }
     gates?.update(race.next);
+    byId('board-ship').hidden = !departurePad(flight);
     byId('garage').hidden = !active || !!dive || !!plane && !plane.dock;
     byId('fly').hidden = !plane || !plane.targets.spaceport || plane.dock === 'spaceport';
     if (!active) return;
@@ -115,5 +117,8 @@ export function transport(scene,world,flight,{navigationPanel,metres,roverKey}) 
     byId('tip').textContent = 'C  Steering assist  ·  L  Retry';
   }
 
-  return {update,planePanel,roadPanel};
+  function leavePad() {
+    for (const model of models.values()) model.object.visible = false;
+  }
+  return {update,planePanel,roadPanel,leavePad};
 }

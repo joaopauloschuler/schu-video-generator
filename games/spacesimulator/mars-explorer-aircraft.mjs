@@ -15,11 +15,11 @@ function zone(town,up,boarding) {
     p.z >= strip.z+(boarding ? -110 : 12) && p.z <= strip.z+strip.length-12) return 'airport';
 }
 
-export function terminal(rover) {
-  if (!rover || rover.airtime || rover.returning || rover.rate !== 1 || !rover.world.climate.pressureKPa) return;
+export function terminal(rover,ship = false) {
+  if (!rover || rover.airtime || rover.returning || rover.rate !== 1 || !ship && !rover.world.climate.pressureKPa) return;
   for (const town of rover.world.settlements ?? []) {
     const dock = zone(town,rover.up,true);
-    if (dock) return {town,dock};
+    if (dock && (!ship || dock === 'spaceport')) return {town,dock};
   }
 }
 

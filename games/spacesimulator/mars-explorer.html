@@ -91,11 +91,13 @@
         <span id="coords"></span>
         <span id="elevation"></span>
       </div>
-      <button id="descend" class="primary">
-        <svg viewBox="0 0 24 24"><path d="M12 2v14M6 10l6 6 6-6M4 21h16"/></svg>
-        Begin descent
-        <kbd>Space</kbd>
-      </button>
+      <div id="orbit-actions">
+        <button id="descend" class="primary" title="Begin descent (Space)">
+          <svg viewBox="0 0 24 24"><path d="M12 2v14M6 10l6 6 6-6M4 21h16"/></svg>
+          Descend
+        </button>
+        <button id="orbit-ship" title="Board ship (B)" aria-haspopup="dialog">Board ship</button>
+      </div>
     </section>
 
     <div id="pin" hidden>
@@ -144,6 +146,7 @@
       </button>
     </section>
     <div id="garage" hidden>
+      <button id="board-ship" title="Board ship (B)" aria-haspopup="dialog" hidden>Board ship</button>
       <button id="race" title="Time trial (L)">Race lap</button>
       <button id="board-plane" title="Board plane (F)">Board plane</button>
       <button id="car" title="Switch vehicle (G)">Race car</button>
@@ -203,6 +206,43 @@
     </section>
   </main>
 
+  <dialog id="boarding" aria-labelledby="board-title">
+    <small id="berth"></small>
+    <h2 id="board-title">Board ship</h2>
+    <label>Destination<select id="fly-world"></select></label>
+    <label>Ship <span>Includes designs saved in Shipyard</span><select id="ship-design"></select></label>
+    <p id="departure-note"></p>
+    <div class="row">
+      <button id="cancel-trip">Cancel</button>
+      <button class="primary" id="depart">Launch</button>
+    </div>
+  </dialog>
+  <dialog id="journey" aria-labelledby="journey-route">
+    <div id="journey-header">
+      <small id="journey-ship"></small>
+      <h2 id="journey-route"></h2>
+    </div>
+    <div id="journey-footer">
+      <div class="row">
+        <b id="journey-stage"></b>
+        <div class="row">
+          <button id="journey-pause" title="Pause or resume (P)">Pause</button>
+          <button id="resume-expedition" hidden>Resume save</button>
+          <button id="journey-next" autofocus>Skip</button>
+        </div>
+      </div>
+      <progress id="journey-progress" aria-label="Journey progress" max="1" value="0"></progress>
+    </div>
+  </dialog>
+  <dialog id="replace-save" aria-labelledby="replace-title">
+    <h2 id="replace-title">Start a new expedition?</h2>
+    <p>Landing here will replace your save at <b id="prior-site"></b> on touchdown. Settlements and lap records stay.</p>
+    <button class="primary" id="new-landing">Land and replace save</button>
+    <div class="row">
+      <button id="keep-save" autofocus>Cancel</button>
+      <button id="load-save">Resume save</button>
+    </div>
+  </dialog>
   <dialog id="towns" aria-labelledby="towns-title">
     <div class="row">
       <h2 id="towns-title">Settlements</h2>
@@ -257,6 +297,7 @@
     <p>After landing, press <b>R</b> to deploy. Drive and turn with <b>WASD</b> or the pad. Use <b>C</b> for cruise, <b>T</b> for time warp and <b>Space</b> to stop.</p>
     <p><b>G</b> switches between the race car and rover. Near a settlement, press <b>L</b> to start a timed lap. Hold <b>W</b> through the gates. Press <b>C</b> to toggle steering assistance.</p>
     <p>On worlds with air, drive to the runway. <b>F</b> boards a plane. Press <b>F</b> again to fly to the spaceport or <b>R</b> to fly back to the runway.</p>
+    <p>Press <b>B</b> at a spaceport or in orbit. Select a destination and a ship for a guided flight. Choose a landing site or resume a saved expedition on arrival.</p>
     <p>Fly manually with <b>W/S</b> for speed, <b>A/D</b> to turn and <b>Q/E</b> to climb or descend. <b>Space</b> hovers. After landing, press <b>G</b> for the car or <b>V</b> for the rover.</p>
     <p>Press <b>J</b> to jump at 1×. Open the sun menu for local time, weather and rover protection against extreme temperatures.</p>
     <p>On water the rover floats. In at least 3 m of liquid, press <b>V</b> at 1× to dive. On Europa <b>V</b> drills through the ice.</p>

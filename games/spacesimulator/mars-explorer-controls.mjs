@@ -3,7 +3,7 @@ import { clamp } from 'vidgen/music-time';
 const byId = id => document.getElementById(id);
 
 /** Canvas gestures, keyboard and independent steer buttons. Distances are screen pixels. */
-export function controls(canvas, {rotate, zoom, home, pin, action, pause, roverKey}) {
+export function controls(canvas, {rotate, zoom, home, pin, action, pause, roverKey, boardShip}) {
   const pointers = new Map(), holds = new Map();
   const buttons = Array.from(document.querySelectorAll('[data-key]'));
   const held = key => [...holds.values()].includes(key);
@@ -58,7 +58,7 @@ export function controls(canvas, {rotate, zoom, home, pin, action, pause, roverK
     button.onpointerup = button.onpointercancel = button.onlostpointercapture = e => holds.delete(e.pointerId);
   }
   window.addEventListener('keydown', e => {
-    if (e.ctrlKey || e.metaKey || e.altKey || byId('coordinates').open || byId('towns').open) return;
+    if (e.ctrlKey || e.metaKey || e.altKey || document.querySelector('dialog[open]:not(#paused)')) return;
     if (e.code === 'KeyP' || e.key === '?' || e.key === 'Escape') {
       e.preventDefault();
       if (!e.repeat) pause();
@@ -68,6 +68,8 @@ export function controls(canvas, {rotate, zoom, home, pin, action, pause, roverK
     if (e.code === 'Space' && e.target.tagName === 'BUTTON' && e.target.matches(':focus-visible')) return;
     if (e.code === 'Space') {
       if (!e.repeat) action();
+    } else if (e.code === 'KeyB') {
+      if (!e.repeat) boardShip();
     } else if (/^Key[RCTJVFGL]$/.test(e.code)) {
       if (!e.repeat) roverKey(e.code);
     } else if (e.code === 'Home') home();

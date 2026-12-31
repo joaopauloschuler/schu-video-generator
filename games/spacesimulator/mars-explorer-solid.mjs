@@ -16,6 +16,8 @@ import { solarState } from 'vidgen/planet-environment';
 import { environmentPanel } from './mars-explorer-environment.mjs';
 import { createSettlements } from './mars-explorer-settlements.mjs';
 import { cityView, townPanel } from './mars-explorer-towns.mjs';
+import { readArrival } from './mars-explorer-route.mjs';
+import { transfers } from './mars-explorer-transfer.mjs';
 import { controls } from './mars-explorer-controls.mjs';
 
 const byId = id => document.getElementById(id);
@@ -33,7 +35,8 @@ const planet = createPlanet(renderer, world), lander = createLander(world);
 scene.add(planet.object, lander.object);
 const cities = cityView(scene,world);
 
-export const flight = createExpedition(undefined, world);
+const arrival = readArrival(url,world);
+export const flight = createExpedition(undefined, world,{arrival});
 const fleet = transport(scene,world,flight,{navigationPanel,metres,roverKey});
 let ocean, rate = 1, restarting = false;
 const orbit = {lat: flight.site.lat, lon: flight.site.lon, zoom: 1};
@@ -92,9 +95,22 @@ function centerView() {
   }
   dirty = true;
 }
-function action() {
+const replace = byId('replace-save');
+byId('keep-save').onclick = () => replace.close();
+byId('load-save').onclick = () => location.reload();
+byId('new-landing').onclick = () => {
+  replace.close();
+  action(true);
+};
+function action(confirmed = false) {
   if (flight.mode === 'orbit') {
-    flight.descend(orbitFrame(orbit.lat, orbit.lon), orbitRadius());
+    if (flight.previousSite && confirmed !== true) {
+      input.release();
+      byId('prior-site').textContent = flight.previousSite.name;
+      replace.showModal();
+      return;
+    }
+    flight.descend(orbitFrame(orbit.lat, orbit.lon), orbitRadius(),confirmed);
     centerView();
   } else if (flight.rover) {
     if (flight.plane) {
@@ -108,7 +124,7 @@ function action() {
   } else if (flight.mode === 'landed') flight.launch(orbitRadius());
   canvas.focus();
 }
-byId('descend').onclick = byId('launch').onclick = action;
+byId('descend').onclick = byId('launch').onclick = () => action();
 function roverKey(code) {
   const rover = flight.rover;
   if (flight.dive) {
@@ -189,9 +205,10 @@ byId('restart').onclick = () => {
 };
 window.addEventListener('pagehide', () => { if (flight.rover) flight.persist(); });
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden && !paused.open && !coordinates.open && !byId('towns').open && flight.mode !== 'orbit') pause();
+  if (document.hidden && !travel.busy && !paused.open && !coordinates.open && !byId('towns').open && flight.mode !== 'orbit') pause();
 });
 const input = controls(canvas, {
+  boardShip: () => travel.boardShip(),
   action, pause, roverKey, home: centerView,
   zoom(amount) {
     if (flight.mode === 'orbit') orbit.zoom = clamp(orbit.zoom*amount,.72,3.7);
@@ -217,6 +234,19 @@ const input = controls(canvas, {
     const site = pickSite(camera, {x: x*2/innerWidth-1, y: 1-y*2/innerHeight}, world);
     if (site) choose(site);
   },
+});
+
+const travel = transfers(world,flight,arrival,{
+  renderer, release:input.release, canSave:() => settlements.saved,
+  drawGlobe(lens,time,settle) {
+    lander.object.visible = false;
+    fleet.leavePad();
+    cities(lens);
+    const {seconds,solarSeconds} = flight.clock;
+    planet.update(lens,{seconds:seconds+time,solarSeconds,settle});
+    renderer.render(scene,lens);
+  },
+  finish() { dirty = true; lastTime = null; },
 });
 
 function drawOrbit(dt) {
@@ -382,6 +412,7 @@ function drawRover(frame) {
 /** Advance the simulation and render its current pose. Settle when seeking between distant views. */
 export function draw(dt = 0, settle = false) {
   if (paused.open || coordinates.open || byId('towns').open) return;
+  if (travel.draw(dt,settle)) return;
   const stick = input.stick(dt);
   if (flight.step(dt, stick)) dirty = true;
   const nextRate = flight.rover?.rate ?? 1;
@@ -430,9 +461,9 @@ function animate(now) {
   draw(dt);
   requestAnimationFrame(animate);
 }
-window.addEventListener('resize', resize);
+window.addEventListener('resize', () => { resize(); if (travel.busy) travel.draw(0,true); });
 choose(flight.site);
-if (flight.mode !== 'orbit') resize();
+if (flight.mode !== 'orbit' || arrival) resize();
 draw(0,true);
 byId('loading').hidden = true;
 requestAnimationFrame(animate);

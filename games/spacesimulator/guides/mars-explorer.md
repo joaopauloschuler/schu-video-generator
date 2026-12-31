@@ -11,6 +11,8 @@ the [Moon](http://127.0.0.1:8000/games/spacesimulator/mars-explorer.html?world=m
 [Venus](http://127.0.0.1:8000/games/spacesimulator/mars-explorer.html?world=venus)
 or [Io](http://127.0.0.1:8000/games/spacesimulator/mars-explorer.html?world=io).
 Use the world menu in orbit or on the ground to switch destinations.
+Choose **Board ship** (**B**) at a spaceport or in orbit to fly between worlds.
+Try the [Earth to Moon round trip](moon-trip.md).
 
 1. Choose a site, tap the globe or enter coordinates. Press **Space** to descend.
    Use **WASD** or the pad to adjust the landing point while guidance handles altitude.
@@ -154,5 +156,5 @@ below 40%. **Return** still brings you home.
 **P** pauses and shows controls. With local storage available, the browser saves
 one expedition per solid world, including timed laps, flights, drill progress and
 ROV depth. Revisit a world to resume. Ground vehicles restart at rest.
-Launching clears only that world's save. Atmospheric expeditions last until you leave the page.
+Launching the lander clears that world's expedition. Boarding a ship at a spaceport keeps it. Atmospheric expeditions last until you leave the page.
 To start over from the surface, pause and confirm **Start fresh in orbit**.
