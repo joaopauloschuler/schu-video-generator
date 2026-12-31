@@ -22,7 +22,7 @@ or [Universe](http://127.0.0.1:8000/games/spacesimulator/universe.html) directly
 
 ## Player guides
 
-- [Mars Explorer](guides/mars-explorer.md) — Choose a landing site, drive the rover and return to orbit.
+- [Planet Explorer](guides/mars-explorer.md) — Land and drive on Mars, the Moon or Mercury.
 - [Flight and docking](guides/flight.md) — Launch, approach, landing and replay.
 - [Missions and Expedition](guides/missions.md) — Individual challenges and the five-leg route.
 - [Campaigns](guides/campaigns.md) — The Moon, Mars, Europa, Titan and Interstellar.

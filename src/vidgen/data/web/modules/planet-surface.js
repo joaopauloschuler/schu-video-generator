@@ -1,10 +1,12 @@
 // vidgen/planet-surface · Distances in metres, angles in degrees. Unit [x,y,z]
 // directions use space-bodies axes. Keep them in double precision down to the ground.
+import {chord, clamp, craterField, impact, mix, noise, ramp, seedKey} from "./planet-noise.js";
+
 export const VERSION = 1;
 export const MARS_RADIUS = 3389500;
 export const MARS_SEED = 15;
 
-const {abs, cos, sin, floor, imul, sqrt} = Math;
+const {abs, cos, sin, sqrt} = Math;
 const RAD = Math.PI / 180;
 const dot = (a, b) => a[0]*b[0] + a[1]*b[1] + a[2]*b[2];
 const combine = (a, u, b, v) => [a[0]*u + b[0]*v, a[1]*u + b[1]*v, a[2]*u + b[2]*v];
@@ -106,56 +108,8 @@ const smallTwin = offsetDirection(twins, 1050, 350);
 const olympus = onGlobe(18.65, -133.8), ascraeus = onGlobe(11.8, -104);
 const pavonis = onGlobe(0.8, -113.4), arsia = onGlobe(-8.35, -120.1);
 
-const mix = (a, b, t) => a + (b - a) * t;
-const clamp = x => Math.min(1, Math.max(0, x));
-const fade = t => t*t*(3 - 2*t);
-const ramp = (a, b, x) => fade(clamp((x - a) / (b - a)));
-
-function hash(n) {
-  n = imul(n ^ (n >>> 15), 0x2c1b3c6d);
-  n = imul(n ^ (n >>> 12), 0x297a2d39);
-  return n ^ (n >>> 15);
-}
-
-// Evaluate the same 3D lattice on every tile, at every level of detail.
-const X = 0x9e3779b1, Y = 0x85ebca77, Z = 0xc2b2ae3d;
-function noise(x, y, z, size, seed) {
-  x /= size; y /= size; z /= size;
-  const i = floor(x), j = floor(y), k = floor(z);
-  const u = fade(x-i), v = fade(y-j), w = fade(z-k);
-  const h = imul(i, X) + imul(j, Y) + imul(k, Z) + seed;
-  const a = mix(hash(h), hash(h+X), u), b = mix(hash(h+Y), hash(h+Y+X), u);
-  const c = mix(hash(h+Z), hash(h+Z+X), u), d = mix(hash(h+Z+Y), hash(h+Z+Y+X), u);
-  return mix(mix(a, b, v), mix(c, d, v), w) / 2147483648;
-}
-
-function chord(up, center) {
-  const x = up[0]-center[0], y = up[1]-center[1], z = up[2]-center[2];
-  return MARS_RADIUS * sqrt(x*x + y*y + z*z);
-}
-
-function impact(d) {
-  return ramp(0.18, 0.77, d) - 1 + 0.29 * ramp(0.61, 0.77, d) * ramp(1, 0.77, d);
-}
-
-// One candidate per cell. A centre stays ≥0.36 cells from any face. Project
-// onto the tangent plane, fading out by hypot(0.30,0.18) < 0.36 in 3D.
-function craterField(x, y, z, size, seed) {
-  const i = floor(x / size), j = floor(y / size), k = floor(z / size);
-  const h = hash(imul(i, X) + imul(j, Y) + imul(k, Z) + seed);
-  const a = x / size - i - 0.36 - (h & 255) * (0.28 / 255);
-  const b = y / size - j - 0.36 - (h >>> 8 & 255) * (0.28 / 255);
-  const c = z / size - k - 0.36 - (h >>> 16 & 255) * (0.28 / 255);
-  const d2 = a*a + b*b + c*c;
-  if (d2 > 0.13) return 0;
-  const depth = (a*x + b*y + c*z) / MARS_RADIUS;
-  const radius = 0.15 + (h >>> 24) * (0.15 / 255);
-  const radial = sqrt(Math.max(0, d2 - depth*depth));
-  return 0.09 * size * radius * impact(radial / radius) * ramp(0.18, 0.04, abs(depth));
-}
-
 function shield(up, summit, radius, height, roughness) {
-  const d = chord(up, summit) / radius;
+  const d = chord(up, summit, MARS_RADIUS) / radius;
   if (d > 1.2) return 0;
   const r = d * (1 + roughness * 0.035);
   const cone = ramp(1, 0.12, r) * 0.91 + ramp(0.95, 0.87, r) * 0.09;
@@ -182,7 +136,7 @@ function terrain(up, seed, out) {
   const x = MARS_RADIUS * (2*up[0] - 2*up[1] + up[2]) / 3;
   const y = MARS_RADIUS * (up[0] + 2*up[1] + 2*up[2]) / 3;
   const z = MARS_RADIUS * (-2*up[0] - up[1] + 2*up[2]) / 3;
-  const key = imul(seed, Z);
+  const key = seedKey(seed);
   const plate = noise(x, y, z, 1280000, key);
   const plains = noise(x, y, z, 348000, key+1);
   const hills = noise(x + 124000*plate, y, z, 83000, key+2);
@@ -191,20 +145,20 @@ function terrain(up, seed, out) {
   const ridges = noise(x + 880*erosion, y, z, 1200, key+5);
   const north = ramp(-0.26, 0.43, up[1] + 0.34*plate + 0.16*plains);
   const ice = ramp(0.963, 0.992, abs(up[1]) + 0.014*plains + 0.006*hills + 0.002*folds);
-  const basalt = ramp(1100000, 205000, chord(up, syrtis) + 235000*hills + 65000*folds);
+  const basalt = ramp(1100000, 205000, chord(up, syrtis, MARS_RADIUS) + 235000*hills + 65000*folds);
   const lava = shield(up, olympus, 310000, 22600, folds)
     + shield(up, ascraeus, 235000, 15800, folds)
     + shield(up, pavonis, 195000, 12600, folds)
     + shield(up, arsia, 242000, 14500, folds);
   const chasm = canyon(up, folds, erosion);
-  const basin = chord(up, hellas) / 1240000 + 0.027*hills;
-  const galeD = chord(up, gale);
+  const basin = chord(up, hellas, MARS_RADIUS) / 1240000 + 0.027*hills;
+  const galeD = chord(up, gale, MARS_RADIUS);
   const impacts = 10000*impact(basin) + 3600*impact(galeD / 99000)
-    + 3700*ramp(28500, 1200, galeD) + 107*impact(chord(up, twins) / 920)
-    + 63*impact(chord(up, smallTwin) / 555);
+    + 3700*ramp(28500, 1200, galeD) + 107*impact(chord(up, twins, MARS_RADIUS) / 920)
+    + 63*impact(chord(up, smallTwin, MARS_RADIUS) / 555);
   const age = (1 - 0.7*north) * (1 - ice) * (1 - 0.85*ramp(0, 6600, chasm + lava));
-  const craters = craterField(x, y, z, 210000, key+6) + craterField(y, z, x, 23000, key+7)
-    + craterField(z, x, y, 2650, key+8) + craterField(x, y, z, 320, key+9);
+  const craters = craterField(x, y, z, 210000, key+6, MARS_RADIUS) + craterField(y, z, x, 23000, key+7, MARS_RADIUS)
+    + craterField(z, x, y, 2650, key+8, MARS_RADIUS) + craterField(x, y, z, 320, key+9, MARS_RADIUS);
   const highlands = ramp(-0.49, 0.58, hills + 0.28*plains + 0.17*folds);
   const roughness = 0.33 + 0.85*highlands;
   let h = 1850 - 5650*north + 1640*plate + 990*plains + 740*hills + 1550*ice;
@@ -254,21 +208,47 @@ export function marsSurface(up, seed = MARS_SEED, out = {}) {
 
 /** Surface plus outward normal in body axes and slope (rise/run) at a metre-scale reach. */
 export function marsGround(up, seed = MARS_SEED, reach = 1) {
-  if (!(Number.isFinite(reach) && reach > 0)) throw new RangeError("marsGround needs a positive sampling distance");
-  const surface = marsSurface(up, seed);
+  return groundAt(up, reach, MARS_RADIUS, marsSurface(up, seed), point => marsHeight(point, seed));
+}
+
+function groundAt(up, reach, radius, surface, height) {
+  if (!(Number.isFinite(reach) && reach > 0)) throw new RangeError("Ground needs a positive sampling distance");
   // Differentiate in fixed body axes, then project to the tangent plane.
   // A compass-aligned stencil would spin with longitude at either pole.
-  const step = reach / MARS_RADIUS, span = 2*step*(MARS_RADIUS + surface.height);
+  const step = reach / radius, span = 2*step*(radius + surface.height);
   const gradient = [0, 0, 0];
   for (let i = 0; i < 3; i++) {
     const point = up.slice();
     point[i] = up[i] + step;
-    const high = marsHeight(unit(point), seed);
+    const high = height(unit(point));
     point[i] = up[i] - step;
-    gradient[i] = (high - marsHeight(unit(point), seed)) / span;
+    gradient[i] = (high - height(unit(point))) / span;
   }
   const tangent = combine(gradient, 1, up, -dot(up, gradient));
   surface.normal = unit(combine(up, 1, tangent, -1));
   surface.slope = sqrt(dot(tangent, tangent));
   return surface;
 }
+
+/** Bind a radial terrain(up, seed, out) to one world. Return metres and, if out
+ * is supplied, write linear r,g,b and rock in [0,1]. Relief bounds |height|. */
+export function defineWorld(spec, terrain) {
+  const {seed, radius} = spec;
+  const height = up => terrain(up, seed, null);
+  function surface(up, out = {}) {
+    out.height = terrain(up, seed, out);
+    return out;
+  }
+  return Object.freeze({
+    ...spec, sites: Object.freeze(spec.sites.map(Object.freeze)),
+    climate: Object.freeze(spec.climate), height, surface,
+    ground: (up, reach = 1) => groundAt(up, reach, radius, surface(up), height),
+    withSeed: next => defineWorld({...spec, seed: next}, terrain),
+  });
+}
+
+export const MARS = defineWorld({
+  id: "mars", name: "Mars", radius: MARS_RADIUS, gravity: 3.71, seed: MARS_SEED, relief: 40000, sites: MARS_SITES,
+  climate: {air: {like: "mars", density: 1.85, absorb: [0, .013, .031]}, preset: "mars",
+    light: 1.24, sunSize: .21, elevation: 26, dust: .65},
+}, terrain);

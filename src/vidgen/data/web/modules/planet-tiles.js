@@ -4,7 +4,7 @@ import * as THREE from "three";
 import {faceDirection} from "vidgen/planet-surface";
 
 const CELLS = 16, ROW = CELLS + 1, GRID = ROW * ROW;
-const MAX_LEVEL = 21, MAX_PLAN = 640, MAX_CACHE = 896;
+const MAX_PLAN = 640, MAX_CACHE = 896;
 
 function topology() {
   const indices = [], rim = [];
@@ -90,6 +90,8 @@ function plan(camera, eye, {radius, relief, surface}) {
   const frustum = new THREE.Frustum().setFromProjectionMatrix(
     new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
   const r = eye.length(), altitude = Math.max(0, r-radius);
+  // Keep the finest grid near 20 cm on bodies of different sizes.
+  const maxLevel = Math.ceil(Math.log2(2*radius/(CELLS*.21)));
   const split = 2.75 + Math.min(24, 10*altitude/radius);
   // Sightline grazing an inner sphere, with relief allowed at both ends.
   const inner = radius-relief, outer = radius+relief;
@@ -114,7 +116,7 @@ function plan(camera, eye, {radius, relief, surface}) {
       key: [face, level, x, y].join("/"), inView, children: []};
     nodes.push(node);
     if (parent) parent.children.push(node);
-    if (inView && level < MAX_LEVEL && score < split) queue.push(node);
+    if (inView && level < maxLevel && score < split) queue.push(node);
   }
   for (let face = 0; face < 6; face++) visit(face, 0, 0, 0, null);
   // Refine nearest in projected size first, even if a very wide lens hits the cap.

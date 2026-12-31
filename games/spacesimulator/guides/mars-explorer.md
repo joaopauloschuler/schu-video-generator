@@ -1,8 +1,13 @@
-# Mars Explorer
+# Planet Explorer
 
-[Open Mars Explorer](http://127.0.0.1:8000/games/spacesimulator/mars-explorer.html)
+[Open Planet Explorer](http://127.0.0.1:8000/games/spacesimulator/mars-explorer.html)
 after [starting the simulator](../README.md#start-the-simulator). The SCHU Planet
-Engine generates the terrain from a seed. The relief is fictional.
+Engine generates fictional relief from a seed on each world.
+
+Open Mars by default, or go straight to the
+[Moon](http://127.0.0.1:8000/games/spacesimulator/mars-explorer.html?world=moon)
+or [Mercury](http://127.0.0.1:8000/games/spacesimulator/mars-explorer.html?world=mercury).
+Use the world menu in orbit or on the ground to switch destinations.
 
 1. Choose a site, tap the globe or enter coordinates. Press **Space** to descend.
    Use **WASD** or the pad to adjust the landing point while guidance handles altitude.
@@ -17,6 +22,7 @@ Engine generates the terrain from a seed. The relief is fictional.
    to follow the shortest route home. Steering cancels assistance. Once stopped
    within 14 m, press **R** to reboard and **Space** to launch.
 
-**P** pauses and shows controls. The browser saves one surface expedition locally
-when storage is available. Reload to resume at rest. Launch clears the save.
+**P** pauses and shows controls. With local storage available, the browser saves
+one surface expedition per world. Revisit a world to resume at rest.
+Launching clears only that world's save.
 To start over from the surface, pause and confirm **Start fresh in orbit**.

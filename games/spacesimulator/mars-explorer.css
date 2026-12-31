@@ -15,7 +15,9 @@
 }
 * { box-sizing: border-box }
 [hidden] { display: none !important }
-body { margin: 0; overflow: hidden; user-select: none }
+[data-world=moon] { --accent: #a7d2ff }
+[data-world=mercury] { --accent: #ffd185 }
+body { margin: 0; height: 100vh; overflow: hidden; user-select: none }
 canvas, main, #loading { position: fixed; inset: 0; width: 100%; height: 100%; touch-action: none }
 canvas { outline: none; cursor: grab }
 canvas:active { cursor: grabbing }
@@ -28,6 +30,9 @@ header, nav, #lens, .row, button, a, #phase { display: flex; align-items: center
 .row { justify-content: space-between }
 header { position: absolute; inset: var(--y) var(--x) auto; gap: 13px }
 nav { margin-left: auto }
+#identity { display: flex; align-items: center; gap: 18px }
+#world { width: 134px; color: var(--accent); border-color: color-mix(in srgb, var(--accent) 45%, transparent) }
+#world:disabled { cursor: default; opacity: 1 }
 h1, h2, p { margin: 0 }
 h1 { font-size: clamp(20px, 2vw, 28px); letter-spacing: -.7px; text-shadow: 0 1px 8px #0006 }
 h2 { font-size: 20px; letter-spacing: -.5px }
@@ -74,7 +79,7 @@ button:focus-visible, a:focus-visible, select:focus-visible { outline: 3px solid
 #sites { margin: 14px 0; display: grid; gap: 5px }
 #sites button { justify-content: start; gap: 15px; min-height: clamp(43px, 6.5vh, 62px); border-color: transparent; color: #dfe3ec; background: #151722ad }
 #sites svg { height: 26px; width: 26px; color: var(--muted); stroke-width: 1.45 }
-#sites [aria-pressed=true] { background: #502f25cc; color: white; border-color: var(--accent) }
+#sites [aria-pressed=true] { background: color-mix(in srgb, var(--accent) 22%, var(--pane)); color: white; border-color: var(--accent) }
 #sites [aria-pressed=true] svg { color: var(--accent) }
 #sites [aria-pressed=true]::after { content: "✓"; margin-left: auto; font-size: 17px; color: var(--accent) }
 #site { width: 100%; display: none }
@@ -119,7 +124,7 @@ progress { width: 100%; height: 6px; accent-color: var(--accent); margin: 11px 0
 #steer button:nth-child(2) { grid-column: 1 }
 @media (hover:hover) {
   button:hover, a:hover, #edit:hover, #sites button:hover { background: #333947; border-color: #c1cfdfa3 }
-  .primary:hover { background: #ffb58f }
+  .primary:hover { background: color-mix(in srgb, var(--accent) 70%, white) }
 }
 #steer button.active, button:active { background: white; color: #1c1c24 }
 dialog { background: #13161f; border: var(--line); border-radius: 15px; width: min(370px, 92vw); padding: 24px }
@@ -128,7 +133,14 @@ dialog p, label { display: block; margin: 17px 0; line-height: 1.5; font-size: 1
 dialog b { color: white }
 label span { display: block; font-size: 13px; color: var(--muted) }
 input { margin-top: 7px; width: 100%; font: 16px Jet; cursor: text }
+@media (min-width: 960px) and (max-width: 1160px) {
+  #phase { left: 56% }
+}
 @media (max-width: 959px) {
+  #identity { display: grid; gap: 1px }
+  #identity small { display: none }
+  #identity h1 { font: 10px Jet, monospace; text-transform: uppercase; letter-spacing: 1px }
+  #world { margin-left: -5px; width: min(36vw, 153px); min-height: 36px; background: #0e111977; font-size: 17px; padding: 0 4px }
   #phase { left: var(--x); transform: none; top: calc(var(--y) + 56px) }
   #telemetry { top: calc(var(--y) + 88px) }
   #tip { font-size: 12px }
@@ -179,10 +191,10 @@ input { margin-top: 7px; width: 100%; font: 16px Jet; cursor: text }
 #drive #warp { font: 14px Jet, monospace; min-width: 74px; color: #89f7df }
 #drive #return, #drive #cruise { min-width: 84px }
 #drive #return { color: var(--accent) }
-#drive [aria-pressed=true] { background: #532c1e; border-color: var(--accent) }
+#drive [aria-pressed=true] { background: color-mix(in srgb, var(--accent) 22%, var(--pane)); border-color: var(--accent) }
 [data-mode=rover] #telemetry { width: 306px }
 [data-mode=rover] output { font-size: 16px }
-#beacon { display: flex; align-items: center; gap: 10px; border-top: var(--line); margin-top: 10px; padding-top: 10px; color: #ffb996; font: 14px Jet, monospace }
+#beacon { display: flex; align-items: center; gap: 10px; border-top: var(--line); margin-top: 10px; padding-top: 10px; color: var(--accent); font: 14px Jet, monospace }
 #locator { position: absolute; left: 50%; top: 50%; transform: translate(-50%,-50%); width: 36px; height: 36px; fill: var(--accent); filter: drop-shadow(0 1px 3px #27130d) }
 #restart { width: 100% }
 #save-status { text-align: center; font-size: 13px }

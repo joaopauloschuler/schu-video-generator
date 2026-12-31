@@ -1,9 +1,7 @@
 import { Vector3 } from 'three';
 import { createFlight } from 'vidgen/planet-flight';
-import { advance, MARS_SITES } from 'vidgen/planet-surface';
+import { advance, MARS } from 'vidgen/planet-surface';
 import { deploy, drive, navigation, stop } from './mars-explorer-rover.mjs';
-
-const KEY = 'schu.mars-explorer.expedition.v1';
 
 function readPose(pose) {
   const unit = a => Array.isArray(a) && a.length === 3 && a.every(Number.isFinite)
@@ -13,15 +11,15 @@ function readPose(pose) {
   return advance(pose.up,pose.forward,0);
 }
 
-function load(storage) {
+function load(storage, key, world) {
   try {
-    const save = JSON.parse(storage().getItem(KEY));
+    const save = JSON.parse(storage().getItem(key));
     const lander = readPose(save?.lander);
     if (!lander) return null;
     const {id, lat, lon} = save.site;
     const site = id === 'pin' && Number.isFinite(lat) && Number.isFinite(lon)
       && Math.abs(lat) <= 90 && Math.abs(lon) <= 180 ?
-      {id, lat, lon, heading: 80, name: 'Custom landing'} : MARS_SITES.find(s => s.id === id);
+      {id, lat, lon, heading: 80, name: 'Custom landing'} : world.sites.find(s => s.id === id);
     if (!site) return null;
     if (save.rover === null) return {site,lander};
     const pose = readPose(save.rover);
@@ -29,16 +27,17 @@ function load(storage) {
     const {travel, odometer} = save.rover;
     if (!Number.isFinite(travel) || !Number.isFinite(odometer) || Math.abs(travel) > odometer+.001
       || odometer < 0 || odometer > Number.MAX_SAFE_INTEGER) return null;
-    return {site,lander,rover: {...deploy(lander), ...pose, travel, odometer}};
+    return {site,lander,rover: {...deploy(lander,world), ...pose, travel, odometer}};
   } catch {
     return null;
   }
 }
 
 /** Flight and ground controls share one active expedition. Only surface poses persist. */
-export function createExpedition(storage = () => localStorage) {
-  const save = load(storage);
-  let flight = createFlight(save?.site), rover = save?.rover, landing, elapsed = 0;
+export function createExpedition(storage = () => localStorage, world = MARS) {
+  const key = `schu.${world.id}-explorer.expedition.v1`;
+  const save = load(storage, key, world);
+  let flight = createFlight(save?.site, world), rover = save?.rover, landing, elapsed = 0;
   if (save) {
     flight.restoreTouchdown(save.lander);
     landing = flight.sample();
@@ -47,11 +46,11 @@ export function createExpedition(storage = () => localStorage) {
   function persist() {
     elapsed = 0;
     try {
-      if (!landing) storage().removeItem(KEY);
+      if (!landing) storage().removeItem(key);
       else {
         const {up,forward} = landing;
         const pose = rover ? {up: rover.up, forward: rover.forward, travel: rover.travel, odometer: rover.odometer} : null;
-        storage().setItem(KEY,JSON.stringify({site: flight.site, lander: {up,forward}, rover: pose}));
+        storage().setItem(key,JSON.stringify({site: flight.site, lander: {up,forward}, rover: pose}));
       }
       return true;
     } catch {
@@ -93,7 +92,7 @@ export function createExpedition(storage = () => localStorage) {
     step, persist,
     deploy() {
       if (!landing || rover) return;
-      rover = deploy(landing);
+      rover = deploy(landing,world);
       persist();
     },
     board() {
@@ -108,7 +107,7 @@ export function createExpedition(storage = () => localStorage) {
     },
     restart() {
       rover = landing = null;
-      flight = createFlight();
+      flight = createFlight(undefined, world);
       persist();
     },
   };

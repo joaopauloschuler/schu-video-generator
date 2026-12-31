@@ -50,10 +50,12 @@ MODULES_FOLDER = "modules"
 #: vidgen's own modules a page may import, by import name -> file in :data:`MODULES_FOLDER`
 #: (``vidgen/motion``: easing and other small functions pages move things with;
 #: ``vidgen/journey``: record and sample trips in simulation seconds;
-#: ``vidgen/planet-surface``: spherical coordinates and seeded Martian terrain;
-#: ``vidgen/planet-rover``: six-wheel rover and chase camera on Mars;
-#: ``vidgen/planet-flight``: guided lander and chase camera on Mars;
-#: ``vidgen/planet-engine`` and ``vidgen/planet-tiles``: Mars and its adaptive cube-sphere meshes;
+#: ``vidgen/planet-surface``: spherical coordinates and radial terrain;
+#: ``vidgen/planet-worlds``: the catalogue, including the Moon and Mercury in
+#: ``vidgen/planet-airless``, with shared noise and craters in ``vidgen/planet-noise``;
+#: ``vidgen/planet-rover``: six-wheel rover and chase camera;
+#: ``vidgen/planet-flight``: guided lander and chase camera;
+#: ``vidgen/planet-engine`` and ``vidgen/planet-tiles``: adaptive cube-sphere meshes, lighting and sky;
 #: ``vidgen/three-finish``: finishing for three.js scenes; ``vidgen/music-time``
 #: and ``vidgen/three-kit``: building blocks for music videos; ``vidgen/title-cards``:
 #: an opening title and an end card for films; ``vidgen/space-scale``: astronomical
@@ -84,6 +86,9 @@ MODULES_FOLDER = "modules"
 VIDGEN_MODULES: dict[str, str] = {"vidgen/motion": "motion.js",
                                   "vidgen/journey": "journey.js",
                                   "vidgen/planet-surface": "planet-surface.js",
+                                  "vidgen/planet-worlds": "planet-worlds.js",
+                                  "vidgen/planet-airless": "planet-airless.js",
+                                  "vidgen/planet-noise": "planet-noise.js",
                                   "vidgen/planet-flight": "planet-flight.js",
                                   "vidgen/planet-rover": "planet-rover.js",
                                   "vidgen/planet-engine": "planet-engine.js",

@@ -1,11 +1,12 @@
 import * as THREE from 'three';
 import { clamp, smoothstep } from 'vidgen/music-time';
-import { createMars, surfacePoint } from 'vidgen/planet-engine';
-import { MARS_RADIUS, MARS_SITES, latLon, marsHeight, onGlobe } from 'vidgen/planet-surface';
+import { createPlanet, surfacePoint } from 'vidgen/planet-engine';
+import { latLon, onGlobe } from 'vidgen/planet-surface';
 import {
   createLander, orbitFrame, orbitSun, pickSite, DESCENT_SECONDS, ASCENT_SECONDS,
 } from 'vidgen/planet-flight';
-import { createMarsRover } from 'vidgen/planet-rover';
+import { createPlanetRover } from 'vidgen/planet-rover';
+import { WORLDS, worldById } from 'vidgen/planet-worlds';
 import { createExpedition } from './mars-explorer-expedition.mjs';
 import { navigation, RATES, stop } from './mars-explorer-rover.mjs';
 import { controls } from './mars-explorer-controls.mjs';
@@ -13,12 +14,26 @@ import { controls } from './mars-explorer-controls.mjs';
 const byId = id => document.getElementById(id);
 const canvas = byId('vista'), targeting = byId('targeting'), pin = byId('pin');
 const paused = byId('paused'), coordinates = byId('coordinates');
-const renderer = new THREE.WebGLRenderer({canvas, antialias: true, logarithmicDepthBuffer: true});
-const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(49, 1, .04, 5e7);
-const mars = createMars(renderer), lander = createLander();
-scene.add(mars.object, lander.object);
+const url = new URL(location.href);
+export const world = worldById(url.searchParams.get('world'));
+const picker = byId('world');
+for (const {id, name} of WORLDS) picker.add(new Option(name,id));
+picker.value = world.id;
+picker.onchange = () => {
+  if (picker.value === world.id) return;
+  url.searchParams.set('world', picker.value);
+  location.replace(url);
+};
+document.body.dataset.world = world.id;
+document.title = world.name + ' · Planet Explorer';
+canvas.setAttribute('aria-label', world.name + '. ' + canvas.getAttribute('aria-label'));
 
-export const flight = createExpedition();
+const renderer = new THREE.WebGLRenderer({canvas, antialias: true, logarithmicDepthBuffer: true});
+const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(49, 1, .04, 32*world.radius);
+const planet = createPlanet(renderer, world), lander = createLander(world);
+scene.add(planet.object, lander.object);
+
+export const flight = createExpedition(undefined, world);
 let vehicle, rate = 1, restarting = false;
 const orbit = {lat: flight.site.lat, lon: flight.site.lon, zoom: 1};
 const view = {yaw: 0, pitch: 0, zoom: 1};
@@ -26,6 +41,7 @@ const layout = {};
 let target, dirty = true, pending = true, lastTime, lastMode;
 
 const symbols = {
+  rays: 'M12 2v4M12 18v4M2 12h4M18 12h4M5 5l3 3m8 8 3 3M5 19l3-3m8-8 3-3M9 12a3 3 0 1 0 6 0 3 3 0 1 0-6 0',
   rift: 'M1 5h7l3 15h3l3-15h6M1 10h5l1 5M18 11h5',
   olympus: 'M1 20l8-13h6l8 13zM6 12l4 1 3-2 5 3M10 3h4',
   gale: 'M2 13a10 6 0 1 0 20 0 10 6 0 1 0-20 0m5 0a5 2.5 0 1 0 10 0 5 2.5 0 1 0-10 0',
@@ -34,9 +50,10 @@ const symbols = {
   ice: 'M12 2v20M3 7l18 10M3 17 21 7M9 4l3 3 3-3M9 20l3-3 3 3M4 11l3-2V6m10 0v3l3 2M4 13l3 2v3m10 0v-3l3-2',
 };
 const sitePicker = byId('site');
-const sites = MARS_SITES.map(site => {
+const sites = world.sites.map(site => {
   const button = document.createElement('button');
-  button.innerHTML = '<svg aria-hidden="true" viewBox="0 0 24 24"><path d="'+symbols[site.id]+'"/></svg>';
+  const path = symbols[site.icon ?? site.id] ?? symbols.gale;
+  button.innerHTML = '<svg aria-hidden="true" viewBox="0 0 24 24"><path d="'+path+'"/></svg>';
   button.append(site.name);
   button.onclick = () => choose(site);
   byId('sites').append(button);
@@ -46,7 +63,7 @@ const sites = MARS_SITES.map(site => {
 const custom = new Option('Custom landing','pin');
 custom.disabled = true;
 sitePicker.add(custom);
-sitePicker.onchange = () => choose(MARS_SITES[sitePicker.selectedIndex]);
+sitePicker.onchange = () => choose(world.sites[sitePicker.selectedIndex]);
 
 function locationText(lat, lon) {
   return Math.abs(lat).toFixed(4)+'°'+(lat < 0 ? 'S' : 'N')+'  '+Math.abs(lon).toFixed(4)+'°'+(lon < 0 ? 'W' : 'E');
@@ -59,11 +76,11 @@ function choose(site) {
   flight.site = site;
   target = site;
   const {lat, lon, name} = site;
-  sites.forEach((button,i) => button.setAttribute('aria-pressed', site === MARS_SITES[i]));
+  sites.forEach((button,i) => button.setAttribute('aria-pressed', site === world.sites[i]));
   sitePicker.value = site.id;
   byId('coords').textContent = locationText(lat,lon);
-  const elevation = Math.round(marsHeight(onGlobe(lat,lon)));
-  byId('elevation').textContent = 'Elevation  '+elevation.toLocaleString('en-US')+' m';
+  const elevation = Math.round(world.height(onGlobe(lat,lon)));
+  byId('elevation').textContent = 'Elevation  '+elevation.toLocaleString('en-US')+' m · '+world.gravity.toFixed(2)+' m/s²';
   byId('destination').textContent = pin.querySelector('b').textContent = name;
   dirty = true;
   canvas.focus();
@@ -100,7 +117,7 @@ function resize() {
   dirty = true;
 }
 function orbitRadius() {
-  return MARS_RADIUS * Math.hypot(1, layout.focal/(layout.radius*orbit.zoom));
+  return world.radius * Math.hypot(1, layout.focal/(layout.radius*orbit.zoom));
 }
 function centerView() {
   Object.assign(view, {yaw: 0, pitch: 0, zoom: 1});
@@ -201,7 +218,7 @@ const input = controls(canvas, {
   },
   pin(x,y) {
     if (flight.mode !== 'orbit') return;
-    const site = pickSite(camera, {x: x*2/innerWidth-1, y: 1-y*2/innerHeight});
+    const site = pickSite(camera, {x: x*2/innerWidth-1, y: 1-y*2/innerHeight}, world);
     if (site) choose(site);
   },
 });
@@ -222,7 +239,7 @@ function drawOrbit(dt) {
   camera.position.set(0,0,orbitRadius()).applyQuaternion(camera.quaternion);
   camera.updateMatrixWorld();
   const at = onGlobe(flight.site.lat, flight.site.lon);
-  const point = surfacePoint(at), front = camera.position.dot(point) > point.lengthSq();
+  const point = surfacePoint(at, 0, world), front = camera.position.dot(point) > point.lengthSq();
   const screen = point.project(camera);
   const x = (1+screen.x)*innerWidth/2, y = (1-screen.y)*innerHeight/2;
   pin.hidden = !front || Math.abs(screen.x) > 1 || Math.abs(screen.y) > 1;
@@ -237,6 +254,7 @@ function modeChanged() {
   const landed = flight.mode === 'landed';
   document.body.dataset.mode = flight.mode;
   targeting.hidden = !orbiting;
+  picker.disabled = !orbiting && !landed && !flight.rover;
   byId('telemetry').hidden = orbiting;
   const driving = Boolean(flight.rover);
   byId('touchdown').hidden = !landed;
@@ -245,7 +263,7 @@ function modeChanged() {
   byId('locator').setAttribute('hidden','');
   if (driving) {
     if (!vehicle) {
-      vehicle = createMarsRover();
+      vehicle = createPlanetRover(world);
       scene.add(vehicle.object);
     }
     centerView();
@@ -298,7 +316,7 @@ function drawRover(frame) {
   byId('warp').textContent = rover.rate+'×';
   byId('return').textContent = canBoard ? 'Reboard' : rover.returning ? 'Stop' : 'Return';
   byId('tip').textContent = 'WASD to drive  ·  Space to stop';
-  // Keep distant expeditions in daylight even on the far side of Mars.
+  // Keep distant expeditions in daylight even on the far side of the globe.
   const up = new THREE.Vector3(...rover.up);
   return frame.sun.clone().lerp(up,.85*smoothstep(.3,-.65,frame.sun.dot(up))).normalize();
 }
@@ -330,7 +348,7 @@ export function draw(dt = 0, settle = false) {
     instruments(frame);
     sun = frame.sun;
   }
-  pending = mars.update(camera,{sun, settle, budget: flight.rover ? 16 : 8}).pending > 0;
+  pending = planet.update(camera,{sun, settle, budget: flight.rover ? 16 : 8}).pending > 0;
   renderer.render(scene,camera);
   dirty = false;
 }

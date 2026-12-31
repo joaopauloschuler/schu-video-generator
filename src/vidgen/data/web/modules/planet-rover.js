@@ -1,23 +1,28 @@
-// vidgen/planet-rover · Body-fixed Mars pose with metre-scale wheel contacts.
+// vidgen/planet-rover · Body-fixed pose with metre-scale wheel contacts.
 import * as THREE from "three";
 import {clamp} from "vidgen/music-time";
 import {surfacePoint} from "vidgen/planet-engine";
-import {MARS_RADIUS, MARS_SEED, marsHeight} from "vidgen/planet-surface";
+import {MARS} from "vidgen/planet-surface";
 import {createRover} from "vidgen/space-rover";
 
 export const VERSION = 1;
 
-/** Add object to the Mars scene. Supply up and forward unit arrays from advance(),
+/** Six-wheel Mars rover with an optional terrain seed. */
+export function createMarsRover({seed = MARS.seed, serial} = {}) {
+  return createPlanetRover(MARS.withSeed(seed), {serial});
+}
+
+/** Add object to the world scene. Supply up and forward unit arrays from advance(),
  * signed travel in metres, speed in m/s and steer in [-1, 1]. Pass a camera for
  * a chase view with yaw and pitch offsets in radians and zoom as magnification. */
-export function createMarsRover({seed = MARS_SEED, serial = "MARS • 06"} = {}) {
+export function createPlanetRover(world = MARS, {serial = world.name.toUpperCase() + " • 06"} = {}) {
   const object = new THREE.Group(), basis = new THREE.Matrix4();
   const up = new THREE.Vector3(), right = new THREE.Vector3(), back = new THREE.Vector3();
   const point = new THREE.Vector3();
   function height(x, z) {
     if (!up.lengthSq()) return 0;
     point.copy(object.position).addScaledVector(right,x).addScaledVector(back,z).normalize();
-    return (MARS_RADIUS + marsHeight(point.toArray(), seed))*point.dot(up) - object.position.length();
+    return (world.radius + world.height(point.toArray()))*point.dot(up) - object.position.length();
   }
   const rover = createRover({serial, height});
   object.add(rover.object);
@@ -26,7 +31,7 @@ export function createMarsRover({seed = MARS_SEED, serial = "MARS • 06"} = {})
     up.fromArray(frame.up);
     back.fromArray(frame.forward).negate();
     right.crossVectors(up, back);
-    object.position.copy(surfacePoint(frame.up, 0, seed));
+    object.position.copy(surfacePoint(frame.up, 0, world));
     object.quaternion.setFromRotationMatrix(basis.makeBasis(right, up, back));
     rover.update(0, {steer: frame.steer, speed: frame.speed, travel: frame.travel});
     if (!camera) return;

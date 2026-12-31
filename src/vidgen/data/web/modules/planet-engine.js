@@ -9,14 +9,15 @@ import {rng, clamp, mix, smoothstep} from "vidgen/music-time";
 import {air, AIR_GLSL, DISPLAY_GLSL} from "vidgen/space-air";
 import {rockGeometry, rockRadius} from "vidgen/space-phenomena";
 import {spaceSky} from "vidgen/space-sky";
-import {MARS_RADIUS, MARS_SEED, headingVector, marsGround, marsHeight, marsSurface} from "vidgen/planet-surface";
+import {MARS, headingVector} from "vidgen/planet-surface";
 import {createTerrain} from "./planet-tiles.js";
 
 export const VERSION = 1;
 
-/** Body-fixed position over a unit direction, clearance in metres above the terrain. */
-export function surfacePoint(up, clearance = 0, seed = MARS_SEED) {
-  return new THREE.Vector3(...up).multiplyScalar(MARS_RADIUS + marsHeight(up, seed) + clearance);
+/** Body-fixed position over a unit direction, clearance in metres. A numeric third argument selects a Mars seed. */
+export function surfacePoint(up, clearance = 0, world = MARS) {
+  if (typeof world === "number") world = MARS.withSeed(world);
+  return new THREE.Vector3(...up).multiplyScalar(world.radius + world.height(up) + clearance);
 }
 
 /** Fixed direction to the sun, given a site's local elevation and compass bearing in degrees. */
@@ -74,7 +75,8 @@ function regolith(seed) {
 
 // Scatter through a thin spherical shell. A fixed 3D neighbourhood works on
 // both sides of every cube edge, including a drive through a pole.
-function stones(seed) {
+function stones(world) {
+  const {seed, radius} = world;
   const geometry = rockGeometry(seed, 1, {craters: 0});
   const material = new THREE.MeshStandardMaterial({roughness: 1, vertexColors: true});
   const mesh = new THREE.InstancedMesh(geometry, material, 2048);
@@ -82,7 +84,8 @@ function stones(seed) {
   const colors = new Float32Array(4*disk.attributes.position.count).fill(1);
   for (let i = 7; i < colors.length; i += 4) colors[i] = 0;
   disk.setAttribute("color", new THREE.BufferAttribute(colors, 4));
-  const shade = new THREE.MeshBasicMaterial({color: 0x170b09, transparent: true, depthWrite: false, vertexColors: true});
+  const shade = new THREE.MeshBasicMaterial({color: world.climate.air ? 0x170b09 : 0x06080a,
+    transparent: true, depthWrite: false, vertexColors: true});
   const shadow = new THREE.InstancedMesh(disk, shade, mesh.instanceMatrix.count);
   mesh.frustumCulled = shadow.frustumCulled = false;
   const {position, color} = geometry.attributes;
@@ -95,13 +98,13 @@ function stones(seed) {
     const result = [], p = new THREE.Vector3();
     for (let a = x-2; a <= x+2; a++) for (let b = y-2; b <= y+2; b++) for (let c = z-2; c <= z+2; c++) {
       p.set(a+.5,b+.5,c+.5).multiplyScalar(8);
-      if (Math.abs(p.length()-MARS_RADIUS) > 10) continue;
+      if (Math.abs(p.length()-radius) > 10) continue;
       const random = rng(seed ^ Math.imul(a,73856093) ^ Math.imul(b,19349663) ^ Math.imul(c,83492791));
       for (let i = 0; i < 240; i++) {
         p.set(a+random(),b+random(),c+random()).multiplyScalar(8);
-        if (Math.abs(p.length()-MARS_RADIUS) > 3) continue;
+        if (Math.abs(p.length()-radius) > 3) continue;
         const size = rockRadius(random(), .022, .22, 1.34);
-        result.push({at: p.clone().setLength(MARS_RADIUS), size, range: Math.min(14, size*170),
+        result.push({at: p.clone().setLength(radius), size, range: Math.min(14, size*170),
           spin: random()*6.283, lift: .4+random()*.74, value: .46+1.08*random()});
       }
     }
@@ -112,10 +115,10 @@ function stones(seed) {
   const right = new THREE.Vector3(), away = new THREE.Vector3(), projection = new THREE.Matrix4();
   function update(eye, sun) {
     mesh.count = shadow.count = 0;
-    if (Math.abs(eye.length()-MARS_RADIUS) > 40000) return;
+    if (Math.abs(eye.length()-radius) > world.relief+20) return;
     foot.copy(eye).normalize();
-    if (Math.abs(eye.length()-MARS_RADIUS-marsHeight(foot.toArray(),seed)) > 20) return;
-    foot.multiplyScalar(MARS_RADIUS);
+    if (Math.abs(eye.length()-radius-world.height(foot.toArray())) > 20) return;
+    foot.multiplyScalar(radius);
     const cell = foot.toArray().map(x => Math.floor(x/8));
     if (cell.join() !== block) {
       block = cell.join();
@@ -127,9 +130,9 @@ function stones(seed) {
       const {at, range, size} = stone;
       if (at.distanceToSquared(foot) > range*range) continue;
       if (!stone.point) {
-        const up = at.clone().normalize(), s = marsGround(up.toArray(), seed, .14);
+        const up = at.clone().normalize(), s = world.ground(up.toArray(), .14);
         stone.normal = new THREE.Vector3(...s.normal);
-        stone.point = up.clone().multiplyScalar(MARS_RADIUS+s.height);
+        stone.point = up.clone().multiplyScalar(radius+s.height);
         stone.tint = new THREE.Color(s.r, s.g, s.b).multiplyScalar(stone.value);
         dummy.quaternion.setFromUnitVectors(vertical, stone.normal);
         dummy.rotateY(stone.spin);
@@ -192,7 +195,7 @@ ${AIR_GLSL}
 ${DISPLAY_GLSL}
 uniform sampler2D uSoil;
 uniform vec4 uLayer[${periods.length}];
-uniform float uDisplay;
+uniform float uDisplay, uRadius, uDust;
 varying vec3 vRay, vNormal;
 varying vec4 vSoil;
 
@@ -224,40 +227,55 @@ void main() {
   float rock = vSoil.a;
   vec3 normal = normalize(vNormal);
   float slope = 1.-clamp(dot(normal, up), 0., 1.);
-  float relief = 1.35 + 2.8*smoothstep(20000., 2500000., d);
+  float relief = 1.35 + 2.8*smoothstep(.006, .738, d/uRadius);
   vec3 detail = grain - up*dot(grain, up);
   vec3 n = normalize(up + relief*(normal - up) + (.58+.64*rock)*detail);
-  vec3 base = vSoil.rgb * mix(vec3(1.38, 1.42, 1.45), vec3(1.02, .94, .84), smoothstep(0., 80000., d));
+  vec3 distant = mix(vec3(1.), vec3(1.02, .94, .84), min(uDust/.65, 1.));
+  vec3 base = vSoil.rgb * mix(vec3(1.38, 1.42, 1.45), distant, smoothstep(0., 80000., d));
   base *= clamp(1. + tint*vec3(.69, .86, .99) - chips*(.36+.32*rock), .23, 1.85);
   base *= 1. - .26*smoothstep(.003,.12,slope);
   float mu = dot(up, uAirSun);
   float day = smoothstep(-.1, .14, mu);
   float diffuse = max(dot(n, uAirSun), 0.);
+  #ifdef AIRLESS
+  vec3 col = base * uAirLight * (.009 + day*(.055 + 1.34*diffuse));
+  col *= 1. + .48*(1.-smoothstep(0., 10000., d));
+  #else
   vec3 direct = exp(-airTau(0., max(0.,mu))) * diffuse;
   vec3 bounce = mix(vec3(.002,.004,.009), vec3(.22,.19,.18), day);
   vec3 ground = base * uAirLight * (bounce + 1.35*day*direct);
   vec3 col = airThrough(ground, vRay);
   vec3 horizon = airFromTable(vec2(airWhere(.002, dot(vRay/d,uAirSun)).x, .5+uAirTable.y), dot(vRay/d,uAirSun));
   float dust = (1.-smoothstep(0.,2.,uAirGeo.y))*(1.-exp(-d/2300.));
-  col = mix(col, horizon, .65*dust);
+  col = mix(col, horizon, uDust*dust);
+  #endif
   float noise = dither(gl_FragCoord.xy)-.5;
   gl_FragColor = vec4(uDisplay > .5 ? display(col)+noise/255. : col, 1.);
 }`;
 
-/** Add object to an untransformed scene. Includes the sky, atmosphere and lights for other meshes. */
-export function createMars(renderer, {seed = MARS_SEED, sun = sunAt([1,0,0])} = {}) {
-  const object = new THREE.Group(), gravel = stones(seed);
+/** Mars convenience with an optional terrain seed. */
+export function createMars(renderer, {seed = MARS.seed, sun} = {}) {
+  return createPlanet(renderer, MARS.withSeed(seed), {sun});
+}
+
+/** Add object to an untransformed scene. Includes sky and lights for other meshes. */
+export function createPlanet(renderer, world = MARS, {sun = sunAt([1,0,0])} = {}) {
+  const {radius, seed, relief, surface, climate} = world;
+  const object = new THREE.Group(), gravel = stones(world);
   const stars = spaceSky(renderer, {seed, size: 192, limit: 6.6, brightness: .46, milkyWay: .55});
-  const sky = air(renderer, "mars", {sun, ground: false, shadows: false,
-    quality: "fast", exposure: "camera", light: 1.24, sunSize: .21,
-    air: {like: "mars", density: 1.85, absorb: [0, .013, .031]}});
+  // space-air needs nonzero optical depth to draw the Sun. An exosphere
+  // keeps its disc and lights while the airless terrain bypasses scattering.
+  const gas = climate.air || {like: "thin", density: 1e-10};
+  const sky = air(renderer, climate.preset ?? {air: gas}, {sun, radius, ground: false, shadows: false,
+    quality: "fast", exposure: "camera", light: climate.light, sunSize: climate.sunSize, air: gas});
   const soil = regolith(seed), layers = periods.map(period => new THREE.Vector4(0,0,0,1/period));
   const material = new THREE.ShaderMaterial({vertexShader, fragmentShader, toneMapped: false,
-    uniforms: {...sky.uniforms, uSoil: {value: soil}, uRange: {value: new THREE.Vector2()},
+    defines: climate.air ? {} : {AIRLESS: 1},
+    uniforms: {...sky.uniforms, uRadius: {value: radius}, uDust: {value: climate.dust ?? 0},
+      uSoil: {value: soil}, uRange: {value: new THREE.Vector2()},
       uLayer: {value: layers}, uDisplay: {value: 1}}});
   material.onBeforeRender = r => { material.uniforms.uDisplay.value = Number(r.getRenderTarget() === null); };
-  const terrain = createTerrain({material, radius: MARS_RADIUS, relief: 40000,
-    surface: (up, out) => marsSurface(up, seed, out)});
+  const terrain = createTerrain({material, radius, relief, surface});
   object.add(stars.object, sky.object, sky.light.sun, sky.light.sun.target, sky.light.sky, terrain.object, gravel.mesh, gravel.shadow);
   const eye = new THREE.Vector3();
 
@@ -266,7 +284,7 @@ export function createMars(renderer, {seed = MARS_SEED, sun = sunAt([1,0,0])} = 
     sky.update(0, {camera, sun, center: [0,0,0]});
     eye.setFromMatrixPosition(camera.matrixWorld);
     gravel.update(eye, sky.sun);
-    stars.set({brightness: .46*smoothstep(9000, 75000, sky.state.height)});
+    if (climate.air) stars.set({brightness: .46*smoothstep(.1, 1, sky.state.height/sky.model.top)});
     for (let i = 0; i < periods.length; i++) {
       const p = periods[i];
       layers[i].set((eye.x%p)/p, (eye.y%p)/p, (eye.z%p)/p, 1/p);
@@ -284,5 +302,5 @@ export function createMars(renderer, {seed = MARS_SEED, sun = sunAt([1,0,0])} = 
     sky.dispose();
     object.clear();
   }
-  return {object, air: sky, update, dispose};
+  return {object, world, air: sky, update, dispose};
 }

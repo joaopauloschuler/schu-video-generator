@@ -86,10 +86,12 @@ another setting of one that exists a line in `PRESETS`, a new effect goes in `st
 | **Web pages** | | |
 | all motion: ranges, eases, values over time, shakes, a limb | `ramp`, `smooth`, `pop`, `track`, `curve`, `ring`, `joint` | `data/web/modules/motion.js` |
 | record a trip and sample poses at any time in a web scene | `journeyRecorder`, `journey` | `data/web/modules/journey.js` |
-| six-wheel rover on spherical Mars terrain | `createMarsRover` | `data/web/modules/planet-rover.js` |
-| guided Mars descent, touchdown and launch | `createFlight`, `pickSite`, `createLander` | `data/web/modules/planet-flight.js` |
-| adaptive Mars terrain, sky and lighting from orbit to the ground | `createMars`, `surfacePoint`, `sunAt` | `data/web/modules/planet-engine.js` |
-| cube faces, geodesic travel and Mars terrain in metres | `faceDirection`, `advance`, `marsHeight`, `marsSurface`, `marsGround` | `data/web/modules/planet-surface.js` |
+| worlds, terrain seeds, climate and landing sites | `WORLDS`, `worldById` | `data/web/modules/planet-worlds.js` |
+| spherical relief from noise and impact craters | `noise`, `craterField`, `impact` | `data/web/modules/planet-noise.js` |
+| six-wheel rover on spherical terrain | `createPlanetRover`, `createMarsRover` | `data/web/modules/planet-rover.js` |
+| guided descent, touchdown and launch | `createFlight`, `pickSite`, `createLander` | `data/web/modules/planet-flight.js` |
+| adaptive terrain, sky and lighting from orbit to the ground | `createPlanet`, `createMars`, `surfacePoint`, `sunAt` | `data/web/modules/planet-engine.js` |
+| cube faces, geodesic travel and radial terrain in metres | `defineWorld`, `faceDirection`, `advance`, `marsHeight`, `marsSurface`, `marsGround` | `data/web/modules/planet-surface.js` |
 | song time, reactions to notes, camera paths | `trackArrays`, `hitEnvelope`, `reactions`, `orbit`, `flyThrough` | `data/web/modules/music-time.js` |
 | glowing lines, skies, crystals, star fields | `setStage`, `Glow`, `SkyDome`, `makeStarField` | `data/web/modules/three-kit.js` |
 | finishing: bloom, depth of field, grain, shadows | `Finish`, `softShadows` | `data/web/modules/three-finish.js` |

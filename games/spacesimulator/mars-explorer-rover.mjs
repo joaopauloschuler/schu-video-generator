@@ -1,15 +1,15 @@
 import { Vector3 } from 'three';
 import { clamp } from 'vidgen/music-time';
-import { advance, distance, MARS_RADIUS, tangentFrame } from 'vidgen/planet-surface';
+import { advance, distance, MARS, tangentFrame } from 'vidgen/planet-surface';
 
 export const RATES = [1, 20, 500, 5000];
 const PARK = 10, CLEARANCE = 7.5, BOARD = 14;
 const vector = a => new Vector3(...a);
 
-export function deploy({up, forward}) {
-  const rear = advance(up,forward,-7);
+export function deploy({up, forward}, world = MARS) {
+  const rear = advance(up,forward,-7,world.radius);
   const left = vector(up).cross(vector(forward));
-  return {up: advance(rear.up,left.toArray(),10).up, forward: rear.forward,
+  return {world, up: advance(rear.up,left.toArray(),10,world.radius).up, forward: rear.forward,
     travel: 0, odometer: 0, speed: 0, steer: 0, rate: 1, cruise: false, returning: false};
 }
 
@@ -19,9 +19,9 @@ export function navigation(rover, lander) {
   const home = vector(lander.up), nose = vector(forward), right = nose.clone().cross(vector(up));
   const {east, north} = tangentFrame(up);
   const heading = (Math.atan2(nose.dot(vector(east)),nose.dot(vector(north)))*180/Math.PI+360)%360;
-  const range = distance(up,lander.up);
+  const range = distance(up,lander.up,rover.world.radius);
   // At the antipode every initial heading is a shortest route.
-  const turn = range > Math.PI*MARS_RADIUS-.01 ? 0 : Math.atan2(home.dot(right),home.dot(nose));
+  const turn = range > Math.PI*rover.world.radius-.01 ? 0 : Math.atan2(home.dot(right),home.dot(nose));
   return {heading, range, turn, canBoard: range <= BOARD && !rover.speed && !rover.returning};
 }
 
@@ -38,16 +38,16 @@ function turn(rover, angle) {
 function unobstructed(rover, lander, metres) {
   const home = vector(lander.up), up = vector(rover.up);
   const course = vector(rover.forward).multiplyScalar(Math.sign(metres));
-  const along = MARS_RADIUS*Math.atan2(home.dot(course),home.dot(up));
+  const along = rover.world.radius*Math.atan2(home.dot(course),home.dot(up));
   if (along <= 0 || along > Math.abs(metres)+CLEARANCE) return metres;
-  const across = MARS_RADIUS*Math.abs(home.dot(course.cross(up)));
+  const across = rover.world.radius*Math.abs(home.dot(course.cross(up)));
   if (across >= CLEARANCE) return metres;
   const limit = along - Math.sqrt(CLEARANCE**2-across**2);
   return Math.sign(metres)*clamp(limit,0,Math.abs(metres));
 }
 
 function travel(rover, metres) {
-  Object.assign(rover, advance(rover.up,rover.forward,metres));
+  Object.assign(rover, advance(rover.up,rover.forward,metres,rover.world.radius));
   rover.travel += metres;
   rover.odometer += Math.abs(metres);
 }
