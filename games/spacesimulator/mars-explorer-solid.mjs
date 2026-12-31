@@ -5,6 +5,9 @@ import { latLon, onGlobe } from 'vidgen/planet-surface';
 import {
   createLander, orbitFrame, pickSite, DESCENT_SECONDS, ASCENT_SECONDS,
 } from 'vidgen/planet-flight';
+import { createMotorway } from 'vidgen/planet-motorway';
+import { createMotorwayView, motorwayWorld } from 'vidgen/planet-motorway-view';
+import { motorwayPanel } from './mars-explorer-motorway-view.mjs';
 import { createOcean } from 'vidgen/planet-ocean';
 import { MIN_WATER, waterColumn } from './mars-explorer-dive.mjs';
 import { transport } from './mars-explorer-transport.mjs';
@@ -26,8 +29,9 @@ const canvas = byId('vista'), targeting = byId('targeting'), pin = byId('pin');
 const paused = byId('paused'), coordinates = byId('coordinates');
 const url = new URL(location.href);
 const base = worldById(url.searchParams.get('world'));
-export const settlements = createSettlements(base);
-export const world = settlements.world;
+const road = base.id === 'earth' ? createMotorway(base) : null;
+export const settlements = createSettlements(base,undefined,road);
+export const world = road ? motorwayWorld(settlements.world,road) : settlements.world;
 const picker = byId('world');
 
 const renderer = new THREE.WebGLRenderer({canvas, antialias: true, logarithmicDepthBuffer: true});
@@ -35,10 +39,17 @@ const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(49, 1, .04
 const planet = createPlanet(renderer, world), lander = createLander(world);
 scene.add(planet.object, lander.object);
 const cities = cityView(scene,world);
+const motorwayView = road && createMotorwayView(road,{air:planet.air,gaps:[]});
+if (motorwayView) scene.add(motorwayView.object);
 
 const arrival = readArrival(url,world);
 const shared = !arrival && sharedPin(url,world);
 export const flight = createExpedition(undefined, world,{arrival:arrival || shared});
+const quickDrive = road && !arrival && !shared && url.searchParams.get('motorway') === road.id;
+if (!quickDrive && url.searchParams.has('motorway')) {
+  url.searchParams.delete('motorway');
+  history.replaceState(null,'',url);
+}
 if (shared) {
   flight.site = shared;
   // A reload must resume the existing expedition, including after a new touchdown.
@@ -52,6 +63,21 @@ const orbit = {lat: flight.site.lat, lon: flight.site.lon, zoom: 1};
 const view = {yaw: 0, pitch: 0, zoom: 1};
 const layout = {};
 let lastRace, target, dirty = true, pending = true, regraded = false, lastTime, lastMode;
+
+const dashboard = road && motorwayPanel(road,flight,{
+  release:() => input.release(),
+  focus() {
+    lastTime = null;
+    canvas.focus();
+  },
+  refresh() {
+    lastMode = null;
+    dirty = true;
+    input.release();
+    centerView();
+    canvas.focus();
+  },
+});
 
 const environment = environmentPanel(world,flight,focus => {
   dirty = true;
@@ -137,6 +163,10 @@ function action(confirmed = false) {
 byId('descend').onclick = byId('launch').onclick = () => action();
 function roverKey(code) {
   const rover = flight.rover;
+  if (flight.mode === 'motorway') {
+    dashboard.press(code);
+    return;
+  }
   if (flight.dive) {
     if (code === 'KeyF' && flight.mode === 'dive') flight.submersible('floor');
     else if (code === 'KeyV' || code === 'KeyR') flight.submersible('recover');
@@ -161,7 +191,8 @@ function roverKey(code) {
   } else if (code === 'KeyJ' && rover) {
     jump(rover);
   } else if (code === 'KeyR' && !rover?.airtime && (rover || flight.mode === 'landed')) {
-    if (!rover) flight.deploy();
+    if (flight.motorway?.free) flight.rejoinMotorway();
+    else if (!rover) flight.deploy();
     else if (navigation(rover,flight.sample()).canBoard) flight.board();
     else if (rover.returning) stop(rover);
     else flight.returnHome();
@@ -185,6 +216,7 @@ byId('warp').onclick = () => roverKey('KeyT');
 
 function pause() {
   input.release();
+  if (flight.mode === 'motorway') return dashboard.open();
   if (paused.open) {
     paused.close();
     lastTime = null;
@@ -194,7 +226,7 @@ function pause() {
     byId('restart').hidden = byId('save-status').hidden = !surface;
     if (surface) {
       restarting = false;
-      byId('restart').textContent = 'Start fresh in orbit';
+      byId('restart').textContent = flight.motorway ? 'Return to Planet Explorer' : 'Start fresh in orbit';
       byId('save-status').textContent = flight.persist() ?
         'Expedition saved on this device.' : 'Local storage unavailable. Keep this tab open to continue.';
     }
@@ -202,6 +234,12 @@ function pause() {
   }
 }
 byId('restart').onclick = () => {
+  if (flight.motorway) {
+    dashboard.leave();
+    paused.close();
+    lastTime = null;
+    return;
+  }
   if (!restarting) {
     restarting = true;
     byId('restart').textContent = 'Discard expedition and restart';
@@ -215,13 +253,19 @@ byId('restart').onclick = () => {
 };
 window.addEventListener('pagehide', () => { if (flight.rover) flight.persist(); });
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden && !travel.busy && !paused.open && !coordinates.open && !byId('towns').open && flight.mode !== 'orbit') pause();
+  if (document.hidden && !dashboard?.paused && !travel.busy && !paused.open && !coordinates.open && !byId('towns').open && flight.mode !== 'orbit') pause();
 });
 const input = controls(canvas, {
   boardShip: () => travel.boardShip(),
+  roadKey(code) {
+    if (flight.mode !== 'motorway') return false;
+    dashboard.press(code);
+    return true;
+  },
   action, pause, roverKey, home: centerView,
   zoom(amount) {
     if (flight.mode === 'orbit') orbit.zoom = clamp(orbit.zoom*amount,.72,3.7);
+    else if (flight.mode === 'motorway') view.zoom = clamp(view.zoom*amount,.82,1.17);
     else view.zoom = clamp(view.zoom*amount,.48,1.72);
     dirty = true;
   },
@@ -231,6 +275,9 @@ const input = controls(canvas, {
       const scale = 53/(layout.radius*orbit.zoom);
       orbit.lat = clamp(orbit.lat+dy*scale, -90,90);
       orbit.lon -= dx*scale;
+    } else if (flight.mode === 'motorway') {
+      view.yaw = clamp(view.yaw-.002*dx,-.4,.4);
+      view.pitch = clamp(view.pitch+.003*dy,-.29,.4);
     } else if (flight.rover && flight.rover.rate > 1) {
       return;
     } else {
@@ -254,6 +301,7 @@ const travel = transfers(world,flight,arrival,{
     cities(lens);
     const {seconds,solarSeconds} = flight.clock;
     planet.update(lens,{seconds:seconds+time,solarSeconds,settle});
+    motorwayView?.update(lens);
     renderer.render(scene,lens);
   },
   finish() { dirty = true; lastTime = null; },
@@ -283,7 +331,8 @@ function modeChanged() {
   const landed = flight.mode === 'landed';
   const diving = flight.mode === 'dive', drilling = flight.mode === 'drill';
   const plane = !!flight.plane;
-  document.body.dataset.mode = flight.rover ? 'rover' : flight.mode;
+  dashboard?.modeChanged();
+  document.body.dataset.mode = flight.mode === 'motorway' ? 'motorway' : flight.rover ? 'rover' : flight.mode;
   document.body.dataset.water = flight.mode;
   targeting.hidden = !orbiting;
   byId('discover').disabled = picker.disabled = !orbiting && !landed && !flight.rover;
@@ -412,7 +461,9 @@ function drawRover(frame) {
   byId('return').disabled = Boolean(rover.airtime);
   byId('jump').disabled = fast || byId('warp').disabled;
   byId('warp').textContent = rover.rate+'×';
-  byId('return').textContent = canBoard ? 'Reboard' : rover.returning ? 'Stop' : 'Return';
+  byId('return').textContent = flight.motorway ? 'Rejoin '+road.number :
+    canBoard ? 'Reboard' : rover.returning ? 'Stop' : 'Return';
+  if (flight.motorway) byId('return').title = 'Rejoin '+road.number+' (R)';
   towns.update();
   byId('tip').textContent = floating ? 'V to dive  ·  Space to stop'
     : world.oceanDepth ? 'V to drill  ·  Space to stop' : 'WASD to drive  ·  Space to stop';
@@ -421,12 +472,12 @@ function drawRover(frame) {
 
 /** Advance the simulation and render its current pose. Settle when seeking between distant views. */
 export function draw(dt = 0, settle = false) {
-  if (paused.open || coordinates.open || byId('towns').open) return;
+  if (dashboard?.paused || paused.open || coordinates.open || byId('towns').open) return;
   if (travel.draw(dt,settle)) return;
   const stick = input.stick(dt);
   if (flight.step(dt, stick)) dirty = true;
   const nextRate = flight.rover?.rate ?? 1;
-  if (nextRate !== rate || flight.rover && lastMode !== flight.mode) settle = true;
+  if (nextRate !== rate || lastMode === null || flight.rover && lastMode !== flight.mode) settle = true;
   rate = nextRate;
   if (lastMode !== flight.mode || lastRace !== flight.race) modeChanged();
   const orbiting = flight.mode === 'orbit';
@@ -449,6 +500,10 @@ export function draw(dt = 0, settle = false) {
     byId('steer').hidden = true;
     byId('tip').textContent = innerWidth < 760 ? 'Drag to rotate · Tap to pin' : 'Drag to rotate  ·  Click to place a pin';
     drawOrbit(dt);
+  } else if (flight.mode === 'motorway') {
+    lander.object.visible = false;
+    fleet.update(camera,view,frame.sun);
+    dashboard.update();
   } else if (flight.rover) {
     drawRover(frame);
   } else {
@@ -462,6 +517,7 @@ export function draw(dt = 0, settle = false) {
   }
   cities(camera);
   pending = planet.update(camera,{seconds,solarSeconds,weather,settle, budget: flight.rover ? 16 : 8}).pending > 0;
+  motorwayView?.update(camera);
   renderer.render(scene,camera);
   dirty = false;
 }
@@ -473,6 +529,7 @@ function animate(now) {
 }
 window.addEventListener('resize', () => { resize(); if (travel.busy) travel.draw(0,true); });
 choose(flight.site);
+if (quickDrive) dashboard.quickStart(history.state?.motorway === road.id);
 if (flight.mode !== 'orbit' || arrival) resize();
 draw(0,true);
 byId('loading').hidden = true;

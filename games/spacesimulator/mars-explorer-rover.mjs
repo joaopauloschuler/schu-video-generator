@@ -139,6 +139,24 @@ export function drive(rover, lander, dt, {right = 0, forward = 0} = {}) {
   if (seconds > 0) move(rover,lander,seconds,target,target ? (racer ? 19 : 9) : 12);
 }
 
+// Sweep a free drive up to the outside rail. A vehicle beneath a bridge, above
+// a tunnel, or already within the rails at touchdown can still drive away.
+function roadsideClearance({world,up,forward},metres) {
+  const road = world.motorway, edge = road.lanes.barrier+3, sign = Math.sign(metres);
+  const length = Math.abs(metres);
+  for (let d = 0; d < length;) {
+    const at = advance(up,forward,sign*d,world.radius).up;
+    const hit = road.project(at);
+    if (!hit) d += 1500;
+    else if (hit.distance <= edge+.01) {
+      if (!d && hit.distance <= edge) return metres;
+      if (Math.abs(hit.height-world.height(at)) < 4) return sign*Math.max(0,d-.1);
+      d += 3;
+    } else d += hit.distance-edge;
+  }
+  return metres;
+}
+
 function move(rover, lander, seconds, target, acceleration) {
   const start = rover.speed, delta = target-start;
   const ramp = Math.min(seconds,Math.abs(delta)/acceleration);
@@ -147,6 +165,7 @@ function move(rover, lander, seconds, target, acceleration) {
   const metres = ramp*(start+rover.speed)*.5 + (seconds-ramp)*target;
   if (!metres) return true;
   let clear = unobstructed(rover,lander,metres);
+  if (rover.world.motorway && !rover.airtime) clear = roadsideClearance(rover,clear);
   if (rover.world.settlements?.length) {
     const end = advance(rover.up,rover.forward,clear,rover.world.radius);
     const fraction = streetClearance(rover.world,rover.up,end.up);

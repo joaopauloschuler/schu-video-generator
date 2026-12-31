@@ -40,6 +40,19 @@ The offline globe uses [Natural Earth](https://www.naturalearthdata.com/)
 public-domain land and river data at 1:110 million. The engine generates local
 shorelines, river widths, heights, ocean depths and vegetation.
 
+## Alpine Motorway
+
+Choose **Drive A7** in Earth orbit for a 500 km trip in either direction, or
+[start at the Valnera Viaduct approach](http://127.0.0.1:8000/games/spacesimulator/mars-explorer.html?world=earth&motorway=alpine).
+The car follows its lane and slows for limits. **A/D** changes lanes. Use
+**W/S** for gas and brake, **Space** to stop, **C** for cruise and **+/−**
+to set 60–130 km/h. Drag to look around and scroll to zoom.
+
+**Route** (**P**) pauses and saves the drive separately from your expedition.
+On open road, choose **Park on verge & drive freely** to explore in the car.
+Press **R** to rejoin the A7. Choose **Return to Planet Explorer** to go back
+to your expedition.
+
 ## Settlements
 
 Choose **Great Plains · City** on Earth or **Mare Crisium · Base** on the

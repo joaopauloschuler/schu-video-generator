@@ -41,7 +41,7 @@ function survey(world,plan,others,expanding) {
 }
 
 /** Keep development separate from the active expedition, including on launch and restart. */
-export function createSettlements(base,storage = () => localStorage) {
+export function createSettlements(base,storage = () => localStorage,road) {
   const key = 'schu.'+base.id+'-explorer.settlements.v1';
   const starter = base.sites.find(s => s.id === starters[base.id]);
   const towns = starter ? [settlementPlan(base,starter)] : [];
@@ -74,6 +74,15 @@ export function createSettlements(base,storage = () => localStorage) {
   function build(record,replacing,occupied) {
     const result = plan(record,replacing);
     if (result.error) return result;
+    // Screen new foundations only. Always keep towns from older saves.
+    if (road) for (const [left,right,back,front] of result.town.zones) {
+      for (let z = back; z <= front+100; z += 100) {
+        for (let x = left; x <= right+100; x += 100) {
+          if (road.project(result.town.pose(x,z).up))
+            return {error:'Leave room for the '+road.number+' and its approaches.'};
+        }
+      }
+    }
     for (const axis of occupied) {
       const point = result.town.local(axis);
       if (point && result.town.buildings.some(b => Math.abs(point.x-b.x) < b.width/2+4.5 &&

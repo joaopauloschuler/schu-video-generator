@@ -1,0 +1,208 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {planetImports} from "./planet-imports.mjs";
+
+const hook = planetImports();
+const {PerspectiveCamera,Vector3} = await import("three");
+const {EARTH,MOON} = await import("vidgen/planet-worlds");
+const {createPlanetRover} = await import("vidgen/planet-rover");
+const {createMotorway} = await import("vidgen/planet-motorway");
+const {motorwayWorld} = await import("vidgen/planet-motorway-view");
+const {createExpedition} = await import("../games/spacesimulator/mars-explorer-expedition.mjs");
+const {arrivalURL} = await import("../games/spacesimulator/mars-explorer-route.mjs");
+const {adjustCruise,driveMotorway,remaining} = await import("../games/spacesimulator/mars-explorer-motorway.mjs");
+const {createSettlements} = await import("../games/spacesimulator/mars-explorer-settlements.mjs");
+const {chaseMotorway,motorwayPanel} = await import("../games/spacesimulator/mars-explorer-motorway-view.mjs");
+hook.deregister();
+
+const road = createMotorway(EARTH), world = motorwayWorld(EARTH,road);
+const near = (a,b,eps = 1e-5) => assert.ok(Math.abs(a-b) < eps,`${a} ≈ ${b}`);
+function expedition() {
+  const data = new Map();
+  const storage = () => ({getItem:k => data.get(k),setItem:(k,v) => data.set(k,v),removeItem:k => data.delete(k)});
+  const load = arrival => createExpedition(storage,world,{arrival});
+  return {game:load(),data,load};
+}
+
+for (const direction of [1,-1]) {
+  test("cruise the full 500 km within every limit, stop clear of terminal, direction "+direction,() => {
+    const {game} = expedition();
+    game.startMotorway(direction > 0 ? 0 : road.length,direction);
+    const {rover,motorway:trip} = game;
+    assert.equal(trip.cruiseKmh,110);
+    assert.ok(rover.cruise && rover.racer);
+    adjustCruise(trip,rover,20);
+    let maxSpeed = 0;
+    for (let t = 0; t < 17000 && remaining(road,trip); t += 2) {
+      driveMotorway(road,trip,rover,2);
+      assert.ok(rover.speed*3.6 <= road.profile(trip.s).limit+.001);
+      maxSpeed = Math.max(maxSpeed,rover.speed);
+      near(road.project(rover.up).offset,direction*road.lanes.centers[1]);
+    }
+    near(maxSpeed*3.6,130);
+    near(remaining(road,trip),0);
+    near(rover.odometer,road.length-8,.001);
+    game.step(4,{forward:1});
+    assert.equal(rover.speed,0);
+    assert.equal(rover.cruise,false);
+  });
+}
+
+test("smooth lane changes in driver coordinates, manual brakes, coasting and cruise",() => {
+  const {game} = expedition();
+  for (const dir of [-1,1]) {
+    game.startMotorway(road.showcase,dir);
+    const {rover,motorway:trip} = game;
+    near(rover.speed*3.6,110);
+    game.step(.6,{right:-1});
+    assert.ok(trip.offset*dir > 5 && trip.offset*dir < 8);
+    game.step(10);
+    near(trip.offset*dir,road.lanes.centers[0]);
+    game.step(10,{right:1});
+    near(trip.offset*dir,road.lanes.centers[1]);
+    game.step(5,{forward:-1});
+    assert.equal(rover.cruise,false);
+    assert.equal(rover.speed,0);
+    game.step(3,{forward:1});
+    const speed = rover.speed;
+    game.step(.5);
+    assert.ok(rover.speed > 0 && rover.speed < speed);
+    adjustCruise(trip,rover,-10);
+    game.step(10);
+    near(rover.speed*3.6,100);
+  }
+});
+
+test("resume a lane change and a free drive without replacing the original rover or pending arrival",() => {
+  const {game,load,data} = expedition();
+  game.descend();
+  game.step(32);
+  game.deploy();
+  const original = game.rover, [[key,stored]] = data;
+  game.startMotorway();
+  game.step(1.3,{right:-1});
+  const loaded = load();
+  assert.equal(loaded.mode,"rover");
+  loaded.startMotorway(undefined,1,true);
+  near(loaded.motorway.offset,game.motorway.offset);
+  near(loaded.rover.speed,game.rover.speed);
+  game.leaveMotorway();
+  assert.equal(original,game.rover);
+  loaded.step(5,{forward:-1});
+  loaded.freeDrive();
+  assert.equal(loaded.mode,"racer");
+  assert.ok(road.project(loaded.rover.up).offset > road.lanes.barrier);
+  loaded.step(2,{forward:1});
+  const resumed = load(true);
+  resumed.startMotorway(undefined,1,true);
+  assert.equal(resumed.mode,"racer");
+  near(road.project(resumed.rover.up).s,road.project(loaded.rover.up).s);
+  resumed.rejoinMotorway();
+  assert.equal(resumed.mode,"motorway");
+  resumed.leaveMotorway();
+  assert.equal(resumed.mode,"orbit");
+  assert.ok(resumed.previousSite);
+  assert.equal(data.get(key),stored);
+  const href = "https://example.org/?world=earth&motorway=alpine";
+  assert.ok(!arrivalURL(href,EARTH,MOON).searchParams.has("motorway"));
+});
+
+test("verge free drive stops at the guardrail and keeps new towns off the deck",() => {
+  const {game} = expedition();
+  game.startMotorway();
+  game.step(5,{forward:-1});
+  game.freeDrive();
+  const {rover,motorway:trip} = game;
+  rover.forward = road.sample(trip.s,23).right.map(v => -v);
+  game.step(2,{forward:1});
+  assert.ok(road.project(rover.up).offset > road.lanes.barrier);
+  assert.equal(rover.speed,0);
+  const book = createSettlements(EARTH,() => null,road);
+  assert.ok(book.found("Test",rover).error);
+  const site = EARTH.sites.find(s => s.id === "prairie");
+  assert.ok(book.world.sites.includes(site));
+});
+
+test("route picker resumes from orbit and leaves a free drive after rejoining",t => {
+  const {game} = expedition();
+  const elements = new Map();
+  function element() {
+    return {children:[],append(...items) { this.children.push(...items); },
+      showModal() { this.open = true; },close() { this.open = false; }};
+  }
+  const get = id => {
+    if (!elements.has(id)) elements.set(id,element());
+    return elements.get(id);
+  };
+  globalThis.document = {getElementById:get,createElement:element};
+  globalThis.location = {href:"https://example.org/?world=earth"};
+  globalThis.history = {replaceState(state,title,url) { location.href = url.href; }};
+  t.after(() => { delete globalThis.document; delete globalThis.location; delete globalThis.history; });
+  const panel = motorwayPanel(road,game,{release() {},refresh() {},focus() {}});
+  panel.modeChanged();
+  assert.equal(get("motorway").hidden,false);
+  get("motorway").onclick();
+  get("drive-starts").children[0].onclick();
+  assert.equal(game.mode,"motorway");
+  panel.open();
+  get("free-drive").onclick();
+  assert.equal(game.mode,"racer");
+  game.rejoinMotorway();
+  panel.open();
+  assert.ok(panel.paused && !get("leave-drive").hidden);
+  get("leave-drive").onclick();
+  assert.equal(game.mode,"orbit");
+  assert.ok(!panel.paused && !location.href.includes("motorway"));
+  panel.open();
+  get("continue-drive").onclick();
+  assert.equal(game.mode,"motorway");
+});
+
+test("a bad trip or unavailable storage leaves the quick drive usable",() => {
+  const {game,load,data} = expedition();
+  game.startMotorway();
+  const [[key,stored]] = data, bad = JSON.parse(stored);
+  bad.motorway.offset = 0;
+  data.set(key,JSON.stringify(bad));
+  assert.ok(!load().savedMotorway);
+  const denied = createExpedition(() => { throw Error("blocked"); },world);
+  denied.startMotorway();
+  denied.step(1);
+  assert.ok(denied.motorway.s > road.showcase);
+  assert.equal(denied.persist(),false);
+  denied.leaveMotorway();
+  assert.equal(denied.mode,"orbit");
+});
+
+test("wheels touch the deck, the chase stays in the bore and free drive cannot start on a span",t => {
+  const gradient = {addColorStop() {}};
+  const ctx = {canvas:{},fillRect() {},fillText() {},createLinearGradient:() => gradient,createRadialGradient:() => gradient};
+  globalThis.document = {createElement:() => ({getContext:() => ctx})};
+  t.after(() => {delete globalThis.document;});
+  const {game} = expedition(), model = createPlanetRover(world,{racer:true});
+  t.after(() => model.dispose());
+  for (const s of [246900,248150]) for (const dir of [1,-1]) {
+    game.startMotorway(s,dir);
+    const {rover,motorway:trip} = game;
+    game.freeDrive();
+    assert.equal(game.mode,"motorway");
+    game.step(12,{right:-1});
+    model.update({...rover,driveHeight:up => road.project(up).height});
+    const wheels = model.object.getObjectsByProperty("name","Racing slick");
+    assert.equal(wheels.length,4);
+    for (const tire of wheels) {
+      const foot = tire.position.clone();
+      foot.y -= .43;
+      tire.parent.localToWorld(foot);
+      near(foot.length(),road.radius+road.project(foot.normalize().toArray()).height);
+    }
+    for (const aspect of [.5,1.8]) for (const yaw of [-.4,.4]) {
+      const camera = new PerspectiveCamera(49,aspect,.04,5e7);
+      chaseMotorway(camera,road,trip,{yaw,pitch:.4,zoom:.82});
+      const hit = road.project(camera.position.clone().normalize().toArray());
+      const rise = camera.position.length()-road.radius-hit.height;
+      assert.ok(hit.offset*dir > 2 && hit.offset*dir < 11 && rise > 2 && rise < 5.1);
+      assert.ok(camera.getWorldDirection(new Vector3()).dot(new Vector3(...rover.forward)) > .85);
+    }
+  }
+});

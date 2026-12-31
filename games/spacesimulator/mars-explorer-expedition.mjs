@@ -1,10 +1,11 @@
 import { Vector3 } from 'three';
 import { createFlight } from 'vidgen/planet-flight';
-import { advance, MARS, onGlobe } from 'vidgen/planet-surface';
+import { advance, MARS, onGlobe, latLon } from 'vidgen/planet-surface';
 import { conditionsAt, solarSecondsAt } from 'vidgen/planet-environment';
 import { deploy, drive, navigation, regulate, stop } from './mars-explorer-rover.mjs';
 import {restoreDive, startDive, stepDive, stopDive} from './mars-explorer-dive.mjs';
 import { aircraft, flyPlane, restorePlane, terminal } from './mars-explorer-aircraft.mjs';
+import { driveMotorway, motorwayTrip, positionCar, readTrip, vergePose } from './mars-explorer-motorway.mjs';
 import { timeTrials } from './mars-explorer-race.mjs';
 
 function readPose(pose) {
@@ -36,7 +37,7 @@ function load(storage, key, world) {
     const rover = {...deploy(lander,world), ...pose, travel, odometer, racer:save.rover.racer === true};
     const dive = save.dive && restoreDive(rover,save.dive,readPose(save.dive));
     const plane = !dive && save.plane && restorePlane(world,save.plane,readPose(save.plane));
-    return {site,lander,rover,dive,plane,race:save.race};
+    return {site,lander,rover,dive,plane,race:save.race,motorway:save.motorway};
   } catch {
     return null;
   }
@@ -45,6 +46,10 @@ function load(storage, key, world) {
 /** Flight and ground controls share one active expedition. The lander stays at its actual touchdown pose. */
 export function createExpedition(storage = () => localStorage, world = MARS, {arrival = false} = {}) {
   const key = `schu.${world.id}-explorer.expedition.v1`;
+  const road = world.motorway;
+  const tripKey = road && `schu.${world.id}-explorer.motorway.${road.id}.v1`;
+  let motorway, suspended;
+  const onRoad = () => motorway && !motorway.free;
   const stored = load(storage, key, world);
   const save = arrival ? null : stored;
   let previousSite = arrival && stored?.site;
@@ -76,8 +81,9 @@ export function createExpedition(storage = () => localStorage, world = MARS, {ar
         const lap = race ? {id:race.town.site.id,next:race.next,seconds:race.seconds,assist:race.assist} : null;
         const craft = plane ? {id:plane.town.site.id,up:plane.up,forward:plane.forward,
           lift:plane.lift,speed:plane.speed,dock:plane.dock,takeoff:plane.takeoff,assist:plane.assist} : null;
-        storage().setItem(key,JSON.stringify({site: flight.site, lander: {up,forward}, rover: pose, dive:sub,
-          plane:craft,race:lap}));
+        const trip = motorway && {...motorway,speed:onRoad() ? rover.speed : 0,cruise:rover.cruise};
+        storage().setItem(motorway ? tripKey : key,JSON.stringify({site:flight.site,lander:{up,forward},
+          rover:pose,dive:sub,plane:craft,race:lap,motorway:trip}));
       }
       return true;
     } catch {
@@ -85,9 +91,85 @@ export function createExpedition(storage = () => localStorage, world = MARS, {ar
     }
   }
 
+  function savedTrip() {
+    if (!road) return;
+    const state = load(storage,tripKey,world);
+    const trip = readTrip(road,state?.motorway);
+    if (trip && state.rover) return {...state,motorway:trip};
+  }
+
+  // A road trip gets its own support lander near the departure terminal. Keep the
+  // original expedition intact, even when storage is denied or an arrival is pending.
+  function startMotorway(s = road?.showcase,direction = 1,resume = false) {
+    if (!road || !['orbit','landed'].includes(flight.mode)) return false;
+    const state = resume && savedTrip();
+    const trip = state ? state.motorway : motorwayTrip(road,s,direction);
+    if (!trip) return false;
+    suspended ??= {flight,landing,rover,dive,plane,race,previousSite,clock:{...clock}};
+    previousSite = null;
+    motorway = trip;
+    const pad = state?.lander ?? road.sample(direction > 0 ? 120 : road.length-120,direction*38);
+    const [lat,lon] = latLon(pad.up);
+    flight = createFlight({id:'pin',name:road.name,lat,lon},world);
+    flight.restoreTouchdown(pad);
+    landing = flight.sample();
+    rover = state?.rover ?? deploy(pad,world);
+    dive = trip.free ? state.dive : null;
+    plane = trip.free ? state.plane : null;
+    race = trip.free && !dive && !plane ? trials.restore(rover,state.race) : null;
+    if (!trip.free) {
+      rover.cruise = trip.cruise ?? true;
+      rover.speed = trip.speed ?? (s === road.showcase ? Math.min(trip.cruiseKmh,road.profile(s).limit)/3.6 : 0);
+      positionCar(road,trip,rover);
+    }
+    clock.rate = 0;
+    setHour(10);
+    persist();
+    return true;
+  }
+
+  function leaveMotorway() {
+    if (!suspended) return;
+    persist();
+    ({flight,landing,rover,dive,plane,race,previousSite} = suspended);
+    Object.assign(clock,suspended.clock);
+    motorway = suspended = null;
+  }
+
+  function freeDrive(pose) {
+    if (!onRoad()) return;
+    if (!pose) {
+      if (rover.speed) return;
+      pose = vergePose(road,motorway);
+      if (!pose) return;
+      stop(rover);
+    }
+    Object.assign(rover,{up:pose.up,forward:pose.forward});
+    motorway.free = true;
+    persist();
+  }
+
+  function rejoinMotorway(s = motorway?.s,direction = motorway?.direction) {
+    if (!motorway?.free || plane || dive || rover.airtime) return;
+    const trip = motorwayTrip(road,s,direction);
+    if (!trip) return;
+    race = null;
+    trip.cruiseKmh = motorway.cruiseKmh;
+    motorway = trip;
+    stop(rover);
+    positionCar(road,motorway,rover);
+    persist();
+  }
+
   function step(dt, stick) {
     clock.seconds += dt;
     clock.solarSeconds += dt*clock.rate;
+    if (onRoad()) {
+      driveMotorway(road,motorway,rover,dt,stick);
+      elapsed += dt;
+      if (elapsed >= 1) persist();
+      return true;
+    }
     if (plane) {
       const dock = plane.dock;
       flyPlane(plane,dt,stick);
@@ -130,7 +212,11 @@ export function createExpedition(storage = () => localStorage, world = MARS, {ar
 
   return {
     clock, setHour, weather,
+    get motorway() { return motorway; },
+    get savedMotorway() { return savedTrip()?.motorway; },
+    startMotorway, leaveMotorway, freeDrive, rejoinMotorway,
     get mode() {
+      if (onRoad()) return 'motorway';
       if (dive) return dive.drilled < dive.ice ? 'drill' : 'dive';
       if (plane) return 'plane';
       if (rover?.racer) return 'racer';
@@ -139,14 +225,14 @@ export function createExpedition(storage = () => localStorage, world = MARS, {ar
     get plane() { return plane; },
     get race() { return race; },
     startRace() {
-      if (dive || plane) return;
+      if (dive || plane || onRoad()) return;
       const trial = trials.start(rover);
       if (!trial) return;
       race = trial;
       persist();
     },
     boardPlane() {
-      if (dive || plane) return;
+      if (dive || plane || onRoad()) return;
       const station = terminal(rover);
       if (!station) return;
       stop(rover);
@@ -160,7 +246,7 @@ export function createExpedition(storage = () => localStorage, world = MARS, {ar
       persist();
     },
     drive(vehicle) {
-      if (!rover || dive || rover.airtime || plane && !plane.dock) return;
+      if (onRoad() || !rover || dive || rover.airtime || plane && !plane.dock) return;
       if (plane) Object.assign(rover,{up:plane.up,forward:plane.forward});
       stop(rover);
       plane = race = null;
@@ -169,7 +255,7 @@ export function createExpedition(storage = () => localStorage, world = MARS, {ar
     },
     get dive() { return dive; },
     submersible(action) {
-      if (!rover || plane || race) return;
+      if (onRoad() || !rover || plane || race) return;
       if (!dive) {
         if (action !== 'deploy') return;
         dive = startDive(rover);
@@ -209,17 +295,18 @@ export function createExpedition(storage = () => localStorage, world = MARS, {ar
       persist();
     },
     board() {
-      if (dive || plane || !rover || !navigation(rover,landing).canBoard) return;
+      if (motorway || dive || plane || !rover || !navigation(rover,landing).canBoard) return;
       race = rover = null;
       persist();
     },
     returnHome() {
-      if (dive || plane || !rover || rover.airtime) return;
+      if (onRoad() || dive || plane || !rover || rover.airtime) return;
       race = null;
       stop(rover);
       rover.returning = true;
     },
     restart() {
+      if (motorway) return leaveMotorway();
       race = plane = dive = rover = landing = null;
       flight = createFlight(undefined, world);
       clock.rate = 0;

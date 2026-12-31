@@ -3,7 +3,7 @@ import { clamp } from 'vidgen/music-time';
 const byId = id => document.getElementById(id);
 
 /** Canvas gestures, keyboard and independent steer buttons. Distances are screen pixels. */
-export function controls(canvas, {rotate, zoom, home, pin, action, pause, roverKey, boardShip}) {
+export function controls(canvas, {rotate, zoom, home, pin, action, pause, roverKey, boardShip, roadKey}) {
   const pointers = new Map(), holds = new Map();
   const buttons = Array.from(document.querySelectorAll('[data-key]'));
   const held = key => [...holds.values()].includes(key);
@@ -53,6 +53,7 @@ export function controls(canvas, {rotate, zoom, home, pin, action, pause, roverK
       if (e.button !== 0) return;
       e.preventDefault();
       button.setPointerCapture(e.pointerId);
+      if (['KeyA','KeyD'].includes(button.dataset.key)) roadKey?.(button.dataset.key);
       holds.set(e.pointerId, button.dataset.key);
     };
     button.onpointerup = button.onpointercancel = button.onlostpointercapture = e => holds.delete(e.pointerId);
@@ -73,10 +74,14 @@ export function controls(canvas, {rotate, zoom, home, pin, action, pause, roverK
     } else if (/^Key[RCTJVFGL]$/.test(e.code)) {
       if (!e.repeat) roverKey(e.code);
     } else if (e.code === 'Home') home();
-    else if (e.key === '+' || e.key === '=') zoom(1.18);
-    else if (e.key === '-') zoom(1/1.18);
+    else if (['+','=','-'].includes(e.key)) {
+      if (!roadKey?.(e.key === '-' ? 'Minus' : 'Equal')) zoom(e.key === '-' ? 1/1.18 : 1.18);
+    }
     else if (/^(Arrow(Left|Right|Up|Down)|Key[WASDQE])$/.test(e.code)) {
-      if (!e.repeat) holds.set(e.code, e.code);
+      if (!e.repeat) {
+        if (['KeyA','KeyD'].includes(e.code)) roadKey?.(e.code);
+        holds.set(e.code,e.code);
+      }
     }
     else return;
     e.preventDefault();

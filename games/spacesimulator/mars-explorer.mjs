@@ -22,6 +22,7 @@ picker.onchange = () => {
   const next = new URL(location.href);
   next.searchParams.delete('lat');
   next.searchParams.delete('lon');
+  next.searchParams.delete('motorway');
   next.searchParams.set('world', picker.value);
   location.replace(next);
 };

@@ -6,6 +6,7 @@
   <title>Planet Explorer · SCHU Planet Engine</title>
   <link rel="stylesheet" href="mars-explorer.css">
   <link rel="stylesheet" href="mars-explorer-discover.css">
+  <link rel="stylesheet" href="mars-explorer-motorway.css">
   <link rel="icon" href="universe-mark.svg">
   <script type="importmap">
   {
@@ -112,6 +113,7 @@
           Descend
         </button>
         <button id="orbit-ship" title="Board ship (B)" aria-haspopup="dialog">Board ship</button>
+        <button id="motorway" aria-haspopup="dialog" hidden>Drive A7</button>
       </div>
     </section>
 
@@ -194,6 +196,36 @@
         <svg viewBox="0 0 24 24"><path d="M4 9V4h5m6 0h5v5m0 6v5h-5M9 20H4v-5"/><circle cx="12" cy="12" r="3"/></svg>
       </button>
     </div>
+    <section id="motorway-hud" aria-label="Motorway" hidden>
+      <div id="road-heading">
+        <div id="road-direction"><b id="road-number"></b><strong id="road-goal"></strong><span id="road-distance"></span></div>
+        <progress id="road-progress" max="1" aria-label="Motorway progress"></progress>
+        <div id="road-next"></div>
+      </div>
+      <div id="road-instruments">
+        <div id="road-speed"><output id="kmh"></output> km/h</div>
+        <output id="road-limit" aria-label="Speed limit"></output>
+        <button id="road-menu" title="Route and pause (P)" aria-haspopup="dialog">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path stroke-width="4" d="M8 5v14m8-14v14"/></svg>Route
+        </button>
+      </div>
+      <div id="road-pad">
+        <div>
+          <button data-key="KeyA" title="Left lane (A)" aria-label="Left lane">←</button>
+          <button data-key="KeyD" title="Right lane (D)" aria-label="Right lane">→</button>
+        </div>
+        <div id="road-assist">
+          <button id="slower" title="Reduce cruise speed (−)" aria-label="Reduce cruise speed">−</button>
+          <button id="road-cruise" title="Toggle cruise (C)"><span>Cruise</span><strong></strong></button>
+          <button id="faster" title="Increase cruise speed (+)" aria-label="Increase cruise speed">+</button>
+        </div>
+        <div>
+          <button data-key="KeyS" title="Brake (S)" aria-label="Brake">Brake</button>
+          <button data-key="KeyW" title="Accelerate (W)" aria-label="Accelerate">Gas</button>
+        </div>
+      </div>
+      <div id="road-tip"></div>
+    </section>
     <section id="conditions" aria-label="Time and weather" hidden>
       <div class="row">
         <h2>Local solar time</h2>
@@ -342,6 +374,18 @@
         <button class="primary" type="submit">Set pin</button>
       </div>
     </form>
+  </dialog>
+  <dialog id="drive-plan" aria-labelledby="drive-title">
+    <div class="row">
+      <div><small id="drive-status"></small><h2 id="drive-title"></h2></div>
+      <button id="drive-close" autofocus aria-label="Close route menu">×</button>
+    </div>
+    <p id="drive-help">Lane guidance stays on. Tap <b>A/D</b> to change lanes. Use <b>W/S</b> for gas and brake, <b>Space</b> to stop, <b>C</b> for cruise and <b>+/−</b> for speed. <b>P</b> pauses.</p>
+    <button id="continue-drive" class="primary"></button>
+    <button id="free-drive">Free drive from the roadside</button>
+    <p id="drive-save"></p>
+    <div id="drive-starts"></div>
+    <button id="leave-drive">Return to Planet Explorer</button>
   </dialog>
   <dialog id="paused" aria-label="Game paused">
     <small>Paused</small>

@@ -4,6 +4,7 @@ import { createPlanetRover } from 'vidgen/planet-rover';
 import { localCircuit } from './mars-explorer-race.mjs';
 import { navigation } from './mars-explorer-rover.mjs';
 import { departurePad } from './mars-explorer-route.mjs';
+import { chaseMotorway } from './mars-explorer-motorway-view.mjs';
 import { terminal } from './mars-explorer-aircraft.mjs';
 
 const byId = id => document.getElementById(id);
@@ -57,6 +58,15 @@ export function transport(scene,world,flight,{navigationPanel,metres,roverKey}) 
     byId('garage').hidden = !active || !!dive || !!plane && !plane.dock;
     byId('fly').hidden = !plane || !plane.targets.spaceport || plane.dock === 'spaceport';
     if (!active) return;
+    if (flight.mode === 'motorway') {
+      byId('garage').hidden = true;
+      const road = world.motorway, trip = flight.motorway;
+      const driveHeight = up => road.project(up,trip.s).height;
+      const model = modelFor(kind);
+      model.update({...rover,seconds:clock.seconds,sun,driveHeight});
+      chaseMotorway(camera,road,trip,lens);
+      return model.object.position;
+    }
     const car = byId('car');
     car.textContent = !plane && rover.racer ? 'Rover' : 'Race car';
     car.disabled = !!rover.airtime;
