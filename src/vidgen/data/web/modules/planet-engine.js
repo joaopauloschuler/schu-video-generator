@@ -11,6 +11,8 @@ import {rockGeometry, rockRadius} from "vidgen/space-phenomena";
 import {spaceSky} from "vidgen/space-sky";
 import {MARS, headingVector} from "vidgen/planet-surface";
 import {createTerrain} from "./planet-tiles.js";
+import {solarState} from "./planet-environment.js";
+import {createParticles} from "./planet-particles.js";
 
 export const VERSION = 1;
 
@@ -174,6 +176,10 @@ const vertexShader = /* glsl */`
 #include <logdepthbuf_pars_vertex>
 attribute vec4 albedo, lowAlbedo, collapse;
 attribute vec3 lowNormal;
+#ifdef VOLCANIC
+attribute vec2 heat;
+varying float vHeat;
+#endif
 uniform vec2 uRange;
 varying vec3 vRay, vNormal;
 varying vec4 vSoil;
@@ -184,6 +190,9 @@ void main() {
   vRay = eye.xyz * mat3(viewMatrix);
   vNormal = mix(normal, lowNormal, f);
   vSoil = mix(albedo, lowAlbedo, f);
+  #ifdef VOLCANIC
+  vHeat = mix(heat.x, heat.y, f);
+  #endif
   gl_Position = projectionMatrix*eye;
   #include <logdepthbuf_vertex>
 }`;
@@ -196,6 +205,10 @@ ${DISPLAY_GLSL}
 uniform sampler2D uSoil;
 uniform vec4 uLayer[${periods.length}];
 uniform float uDisplay, uRadius, uDust;
+#ifdef VOLCANIC
+varying float vHeat;
+uniform float uTime;
+#endif
 varying vec3 vRay, vNormal;
 varying vec4 vSoil;
 
@@ -249,6 +262,12 @@ void main() {
   float dust = (1.-smoothstep(0.,2.,uAirGeo.y))*(1.-exp(-d/2300.));
   col = mix(col, horizon, uDust*dust);
   #endif
+  #ifdef VOLCANIC
+  float molten = clamp(vHeat*(.79+.51*tint-.51*chips+.12*sin(3.*uTime+17.*tint)),0.,1.);
+  col += vec3(4.3,.59*molten,.034*molten)*molten;
+  #endif
+  // Near-field instrument lights keep the ground legible on night drives.
+  col += base*vec3(.35,.46,.67)*(1.-day)*(1.-smoothstep(8.,70.,d));
   float noise = dither(gl_FragCoord.xy)-.5;
   gl_FragColor = vec4(uDisplay > .5 ? display(col)+noise/255. : col, 1.);
 }`;
@@ -270,19 +289,27 @@ export function createPlanet(renderer, world = MARS, {sun = sunAt([1,0,0])} = {}
     quality: "fast", exposure: "camera", light: climate.light, sunSize: climate.sunSize, air: gas});
   const soil = regolith(seed), layers = periods.map(period => new THREE.Vector4(0,0,0,1/period));
   const material = new THREE.ShaderMaterial({vertexShader, fragmentShader, toneMapped: false,
-    defines: climate.air ? {} : {AIRLESS: 1},
+    defines: {AIRLESS: !climate.air, VOLCANIC: Boolean(world.vents)},
     uniforms: {...sky.uniforms, uRadius: {value: radius}, uDust: {value: climate.dust ?? 0},
-      uSoil: {value: soil}, uRange: {value: new THREE.Vector2()},
+      uSoil: {value: soil}, uRange: {value: new THREE.Vector2()}, uTime: {value: 0},
       uLayer: {value: layers}, uDisplay: {value: 1}}});
   material.onBeforeRender = r => { material.uniforms.uDisplay.value = Number(r.getRenderTarget() === null); };
-  const terrain = createTerrain({material, radius, relief, surface});
+  const terrain = createTerrain({material, radius, relief, surface, volcanic: Boolean(world.vents)});
+  const particles = world.vents || climate.windMps ? createParticles(world) : null;
+  if (particles) object.add(particles.object);
   object.add(stars.object, sky.object, sky.light.sun, sky.light.sun.target, sky.light.sky, terrain.object, gravel.mesh, gravel.shadow);
   const eye = new THREE.Vector3();
 
-  /** Stream up to budget tiles per frame after the six roots. Settle builds a complete view synchronously. */
-  function update(camera, {sun, settle = false, budget = 8} = {}) {
-    sky.update(0, {camera, sun, center: [0,0,0]});
+  /** Settle builds a complete view. Supply absolute seconds for effects, solarSeconds
+   * for the Sun and stars, and optionally conditionsAt() for local weather. */
+  function update(camera, {sun, seconds = 0, solarSeconds, weather, settle = false, budget = 8} = {}) {
+    const solar = solarSeconds == null ? null : solarState(world, solarSeconds);
+    stars.object.rotation.y = solar?.starAngle ?? 0;
+    sky.update(seconds, {camera, sun: sun ?? solar?.sun, center: [0,0,0]});
     eye.setFromMatrixPosition(camera.matrixWorld);
+    material.uniforms.uDust.value = weather?.haze ?? climate.dust ?? 0;
+    material.uniforms.uTime.value = seconds;
+    particles?.update(eye, renderer.domElement.height*camera.projectionMatrix.elements[5]/2, seconds, weather);
     gravel.update(eye, sky.sun);
     if (climate.air) stars.set({brightness: .46*smoothstep(.1, 1, sky.state.height/sky.model.top)});
     for (let i = 0; i < periods.length; i++) {
@@ -296,6 +323,7 @@ export function createPlanet(renderer, world = MARS, {sun = sunAt([1,0,0])} = {}
     object.removeFromParent();
     gravel.dispose();
     terrain.dispose();
+    particles?.dispose();
     material.dispose();
     soil.dispose();
     stars.dispose();

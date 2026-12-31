@@ -4,25 +4,47 @@ import { advance, distance, MARS, tangentFrame } from 'vidgen/planet-surface';
 
 export const RATES = [1, 20, 500, 5000];
 const PARK = 10, CLEARANCE = 7.5, BOARD = 14;
+const LAUNCH_SPEED = 3.6;
 const vector = a => new Vector3(...a);
 
 export function deploy({up, forward}, world = MARS) {
   const rear = advance(up,forward,-7,world.radius);
   const left = vector(up).cross(vector(forward));
   return {world, up: advance(rear.up,left.toArray(),10,world.radius).up, forward: rear.forward,
-    travel: 0, odometer: 0, speed: 0, steer: 0, rate: 1, cruise: false, returning: false};
+    travel: 0, odometer: 0, speed: 0, steer: 0, rate: 1, cruise: false, returning: false,
+    lift: 0, airtime: 0, protected: true, stress: 0, limited: false};
+}
+
+/** A vertical impulse at normal drive speed. Air time and clearance follow local gravity. */
+export function jump(rover) {
+  if (!rover.airtime && !rover.returning && rover.rate === 1) rover.airtime = 2*LAUNCH_SPEED/rover.world.gravity;
+}
+
+/** Reserve motor power for heating or cooling. Re-enable it to recover full drive. */
+export function regulate(rover, weather, dt) {
+  if (!rover.world.climate.thermal) return;
+  const excess = Math.max(0, weather.temperatureC-70, -80-weather.temperatureC);
+  const load = excess ? .02 + excess/5000 + weather.windMps*.005 : -.05;
+  rover.stress = clamp(rover.stress + dt*(rover.protected ? -.18 : load));
+  if (rover.stress >= 1) rover.limited = true;
+  if (rover.stress < .4) rover.limited = false;
+}
+
+/** Forward compass bearing in degrees for either vehicle. */
+export function headingDegrees({up, forward}) {
+  const {east, north} = tangentFrame(up), nose = vector(forward);
+  return (Math.atan2(nose.dot(vector(east)),nose.dot(vector(north)))*180/Math.PI+360)%360;
 }
 
 /** Bearing to the parked lander in radians clockwise from the rover's nose. */
 export function navigation(rover, lander) {
   const {up, forward} = rover;
   const home = vector(lander.up), nose = vector(forward), right = nose.clone().cross(vector(up));
-  const {east, north} = tangentFrame(up);
-  const heading = (Math.atan2(nose.dot(vector(east)),nose.dot(vector(north)))*180/Math.PI+360)%360;
+  const heading = headingDegrees(rover);
   const range = distance(up,lander.up,rover.world.radius);
   // At the antipode every initial heading is a shortest route.
   const turn = range > Math.PI*rover.world.radius-.01 ? 0 : Math.atan2(home.dot(right),home.dot(nose));
-  return {heading, range, turn, canBoard: range <= BOARD && !rover.speed && !rover.returning};
+  return {heading, range, turn, canBoard: range <= BOARD && !rover.speed && !rover.returning && !rover.airtime};
 }
 
 export function stop(rover) {
@@ -75,6 +97,10 @@ function driveHome(rover, lander, dt) {
 
 /** Advance one real-time interval. Time compression affects travel, leaving steering responsive. */
 export function drive(rover, lander, dt, {right = 0, forward = 0} = {}) {
+  if (rover.airtime) {
+    const t = rover.airtime = Math.max(0,rover.airtime-dt);
+    rover.lift = t*(LAUNCH_SPEED - .5*rover.world.gravity*t);
+  }
   if (rover.returning) {
     if (!right && !forward) return driveHome(rover,lander,dt);
     stop(rover);
@@ -82,7 +108,8 @@ export function drive(rover, lander, dt, {right = 0, forward = 0} = {}) {
   if (forward) rover.cruise = false;
   rover.steer = right;
   if (right) turn(rover,right*dt*1.65/(1+.039*Math.abs(rover.speed)));
-  const target = rover.cruise ? 24 : forward*(forward > 0 ? 24 : 10);
+  const limit = rover.limited ? 6 : rover.protected ? 24 : 32;
+  const target = rover.cruise ? limit : forward*(forward > 0 ? limit : Math.min(10, limit));
   let seconds = dt*rover.rate;
   if (rover.speed*target < 0) {
     // Count braking and reversing separately in the odometer.

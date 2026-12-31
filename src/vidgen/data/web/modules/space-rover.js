@@ -50,7 +50,7 @@ function tire({part,box}) {
 
 /**
  * Six-wheel rover facing -Z, Y up. height(x,z) gives the ground elevation in metres.
- * Add object to the scene. update(seconds,{x,z,yaw,steer,speed,travel}) sets an absolute
+ * Add object to the scene. update(seconds,{x,z,yaw,steer,speed,travel,lift}) sets an absolute
  * pose. Yaw in radians, steering -1..1, signed travel in metres (default speed in m/s × time).
  */
 export function createRover({height=()=>0,glow,serial='NORTH • 06'}={}) {
@@ -73,7 +73,7 @@ function chassis({height,glow,bodyName,bodyParts,wheelName,tire,axles,halfTrack,
     wheels.push({wheel,arm,x:halfTrack*s,z});
   }
   const link=new THREE.Vector3();
-  function update(t=0,{x=0,z=0,yaw=0,steer=0,speed=0,travel=speed*t}={}) {
+  function update(t=0,{x=0,z=0,yaw=0,steer=0,speed=0,travel=speed*t,lift=0}={}) {
     const sin=Math.sin(yaw),cos=Math.cos(yaw);
     root.position.set(x,0,z);
     root.rotation.y=yaw;
@@ -84,12 +84,13 @@ function chassis({height,glow,bodyName,bodyParts,wheelName,tire,axles,halfTrack,
       y+=h/wheels.length;
       pitch-=Math.sign(w.z)*h/(4*axles.at(-1));
       roll+=Math.sign(w.x)*h/(wheels.length*halfTrack);
-      w.wheel.position.set(w.x,h+radius,w.z);
+      w.wheel.position.set(w.x,h+radius+lift,w.z);
       w.wheel.rotation.set(-travel/radius,steer*turn(w.z),0,'YXZ');
     }
-    body.position.y=y+ride;
+    body.position.y=y+ride+lift;
     body.rotation.set(Math.atan(pitch),0,Math.atan(roll)+steer*speed*lean);
     shade.position.y=y+.066;
+    shade.material.opacity=1/(1+lift);
     shade.rotation.set(Math.atan(pitch),0,Math.atan(roll));
     for (const {x,z,arm,wheel} of wheels) {
       link.set(x*.49,-.14,z*.73).applyQuaternion(body.quaternion).add(body.position);

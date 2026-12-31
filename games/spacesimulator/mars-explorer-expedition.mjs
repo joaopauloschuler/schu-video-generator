@@ -1,7 +1,8 @@
 import { Vector3 } from 'three';
 import { createFlight } from 'vidgen/planet-flight';
-import { advance, MARS } from 'vidgen/planet-surface';
-import { deploy, drive, navigation, stop } from './mars-explorer-rover.mjs';
+import { advance, MARS, onGlobe } from 'vidgen/planet-surface';
+import { conditionsAt, solarSecondsAt } from 'vidgen/planet-environment';
+import { deploy, drive, navigation, regulate, stop } from './mars-explorer-rover.mjs';
 
 function readPose(pose) {
   const unit = a => Array.isArray(a) && a.length === 3 && a.every(Number.isFinite)
@@ -42,6 +43,13 @@ export function createExpedition(storage = () => localStorage, world = MARS) {
     flight.restoreTouchdown(save.lander);
     landing = flight.sample();
   }
+  const clock = {seconds: 0, solarSeconds: 0, rate: 0};
+  const location = () => rover?.up ?? landing?.up ?? onGlobe(flight.site.lat,flight.site.lon);
+  function setHour(hour) {
+    clock.solarSeconds = solarSecondsAt(world,location(),hour);
+  }
+  const weather = () => conditionsAt(world,location(),clock.seconds,clock.solarSeconds);
+  setHour(9);
 
   function persist() {
     elapsed = 0;
@@ -59,12 +67,16 @@ export function createExpedition(storage = () => localStorage, world = MARS) {
   }
 
   function step(dt, stick) {
+    clock.seconds += dt;
+    clock.solarSeconds += dt*clock.rate;
     if (rover) {
-      const moving = rover.speed || rover.steer || rover.cruise || rover.returning;
-      if (!moving && !stick?.forward && !stick?.right) return false;
+      const stress = rover.stress;
+      if (world.climate.thermal) regulate(rover, weather(), dt);
+      const moving = rover.speed || rover.steer || rover.cruise || rover.returning || rover.airtime;
+      if (!moving && !stick?.forward && !stick?.right) return stress !== rover.stress;
       drive(rover,landing,dt,stick);
       elapsed += dt;
-      if (elapsed >= 1 || !rover.speed && !rover.steer) persist();
+      if (elapsed >= 1 || !rover.airtime && !rover.speed && !rover.steer) persist();
       return true;
     }
     flight.step(dt,stick);
@@ -76,9 +88,14 @@ export function createExpedition(storage = () => localStorage, world = MARS) {
   }
 
   return {
+    clock, setHour, weather,
     get mode() { return rover ? 'rover' : flight.mode; },
     get site() { return flight.site; },
-    set site(site) { flight.site = site; },
+    set site(site) {
+      const hour = weather().hour;
+      flight.site = site;
+      if (!clock.rate) setHour(hour);
+    },
     get elapsed() { return flight.elapsed; },
     get rover() { return rover; },
     sample: seconds => landing ?? flight.sample(seconds),
@@ -101,13 +118,15 @@ export function createExpedition(storage = () => localStorage, world = MARS) {
       persist();
     },
     returnHome() {
-      if (!rover) return;
+      if (!rover || rover.airtime) return;
       stop(rover);
       rover.returning = true;
     },
     restart() {
       rover = landing = null;
       flight = createFlight(undefined, world);
+      clock.rate = 0;
+      setHour(9);
       persist();
     },
   };

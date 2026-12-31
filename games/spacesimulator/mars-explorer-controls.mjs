@@ -64,11 +64,11 @@ export function controls(canvas, {rotate, zoom, home, pin, action, pause, roverK
       if (!e.repeat) pause();
       return;
     }
-    if (byId('paused').open || e.target.tagName === 'SELECT') return;
+    if (byId('paused').open || e.target.matches('select, input')) return;
     if (e.code === 'Space' && e.target.tagName === 'BUTTON' && e.target.matches(':focus-visible')) return;
     if (e.code === 'Space') {
       if (!e.repeat) action();
-    } else if (/^Key[RCT]$/.test(e.code)) {
+    } else if (/^Key[RCTJ]$/.test(e.code)) {
       if (!e.repeat) roverKey(e.code);
     } else if (e.code === 'Home') home();
     else if (e.key === '+' || e.key === '=') zoom(1.18);

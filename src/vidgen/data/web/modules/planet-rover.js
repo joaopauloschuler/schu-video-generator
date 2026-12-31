@@ -33,12 +33,13 @@ export function createPlanetRover(world = MARS, {serial = world.name.toUpperCase
     right.crossVectors(up, back);
     object.position.copy(surfacePoint(frame.up, 0, world));
     object.quaternion.setFromRotationMatrix(basis.makeBasis(right, up, back));
-    rover.update(0, {steer: frame.steer, speed: frame.speed, travel: frame.travel});
+    const lift = frame.lift ?? 0;
+    rover.update(0, {steer: frame.steer, speed: frame.speed, travel: frame.travel, lift});
     if (!camera) return;
 
     const tilt = clamp(.2 + pitch, -.12, 1.48);
     const range = 12 * Math.max(1, .78/camera.aspect) / zoom;
-    const aim = object.position.clone().addScaledVector(up, 2.45);
+    const aim = object.position.clone().addScaledVector(up, 2.45 + .68*lift);
     const dx = range*Math.cos(tilt)*Math.sin(yaw), dz = range*Math.cos(tilt)*Math.cos(yaw);
     let rise = range*Math.sin(tilt);
     // Keep the entire line of sight clear when looking uphill or over a ridge.

@@ -3,12 +3,14 @@ import { clamp, smoothstep } from 'vidgen/music-time';
 import { createPlanet, surfacePoint } from 'vidgen/planet-engine';
 import { latLon, onGlobe } from 'vidgen/planet-surface';
 import {
-  createLander, orbitFrame, orbitSun, pickSite, DESCENT_SECONDS, ASCENT_SECONDS,
+  createLander, orbitFrame, pickSite, DESCENT_SECONDS, ASCENT_SECONDS,
 } from 'vidgen/planet-flight';
 import { createPlanetRover } from 'vidgen/planet-rover';
 import { WORLDS, worldById } from 'vidgen/planet-worlds';
 import { createExpedition } from './mars-explorer-expedition.mjs';
-import { navigation, RATES, stop } from './mars-explorer-rover.mjs';
+import { headingDegrees, jump, navigation, RATES, stop } from './mars-explorer-rover.mjs';
+import { solarState } from 'vidgen/planet-environment';
+import { environmentPanel } from './mars-explorer-environment.mjs';
 import { controls } from './mars-explorer-controls.mjs';
 
 const byId = id => document.getElementById(id);
@@ -39,6 +41,17 @@ const orbit = {lat: flight.site.lat, lon: flight.site.lon, zoom: 1};
 const view = {yaw: 0, pitch: 0, zoom: 1};
 const layout = {};
 let target, dirty = true, pending = true, lastTime, lastMode;
+
+const environment = environmentPanel(world,flight,focus => {
+  dirty = true;
+  if (focus) canvas.focus();
+}, () => {
+  if (!flight.rover && flight.mode !== 'landed') return;
+  const heading = THREE.MathUtils.degToRad(headingDegrees(flight.rover ?? flight.sample()));
+  const dawn = world.climate.rotationSeconds < 0 ? -Math.PI/2 : Math.PI/2;
+  view.yaw = heading - dawn + (flight.rover ? 0 : .12);
+  view.pitch = -.08;
+});
 
 const symbols = {
   rays: 'M12 2v4M12 18v4M2 12h4M18 12h4M5 5l3 3m8 8 3 3M5 19l3-3m8-8 3-3M9 12a3 3 0 1 0 6 0 3 3 0 1 0-6 0',
@@ -142,7 +155,9 @@ function action() {
 byId('descend').onclick = byId('launch').onclick = action;
 function roverKey(code) {
   const rover = flight.rover;
-  if (code === 'KeyR' && (rover || flight.mode === 'landed')) {
+  if (code === 'KeyJ' && rover) {
+    jump(rover);
+  } else if (code === 'KeyR' && !rover?.airtime && (rover || flight.mode === 'landed')) {
     if (!rover) flight.deploy();
     else if (navigation(rover,flight.sample()).canBoard) flight.board();
     else if (rover.returning) stop(rover);
@@ -150,13 +165,14 @@ function roverKey(code) {
   } else if (code === 'KeyC' && rover) {
     if (rover.cruise || rover.returning) stop(rover);
     else rover.cruise = true;
-  } else if (code === 'KeyT' && rover && !rover.returning) {
+  } else if (code === 'KeyT' && rover && !rover.returning && !rover.airtime) {
     rover.rate = RATES[(RATES.indexOf(rover.rate)+1)%RATES.length];
   } else return;
-  if (code !== 'KeyT') input.release();
+  if (code !== 'KeyT' && code !== 'KeyJ') input.release();
   dirty = true;
   canvas.focus();
 }
+byId('jump').onclick = () => roverKey('KeyJ');
 byId('deploy').onclick = byId('return').onclick = () => roverKey('KeyR');
 byId('cruise').onclick = () => roverKey('KeyC');
 byId('warp').onclick = () => roverKey('KeyT');
@@ -247,7 +263,6 @@ function drawOrbit(dt) {
   pin.style.left = x+'px';
   pin.style.top = y+'px';
   lander.object.visible = false;
-  return orbitSun(camera.quaternion);
 }
 function modeChanged() {
   const orbiting = flight.mode === 'orbit';
@@ -259,6 +274,7 @@ function modeChanged() {
   const driving = Boolean(flight.rover);
   byId('touchdown').hidden = !landed;
   byId('flight-readout').hidden = driving;
+  byId('jump').hidden = !driving;
   byId('drive').hidden = byId('rover-readout').hidden = !driving;
   byId('locator').setAttribute('hidden','');
   if (driving) {
@@ -268,7 +284,6 @@ function modeChanged() {
     }
     centerView();
     view.yaw = innerWidth < innerHeight ? -.68 : -.46;
-    lander.update(flight.sample(),camera);
   } else if (lastMode === 'rover') centerView();
   if (vehicle) vehicle.object.visible = driving;
   pin.hidden = true;
@@ -298,9 +313,11 @@ function drawRover(frame) {
   const {heading, turn, range, canBoard} = navigation(rover,frame);
   const fast = rover.rate > 1;
   const lens = fast ? {yaw: 0, pitch: 1.1, zoom: view.zoom/(18*rover.rate)} : view;
+  lander.update(frame,camera);
   vehicle.update(rover,camera,lens);
   lander.parkedView(camera,vehicle.object.position);
-  byId('phase').textContent = rover.returning ? 'Returning' : rover.cruise ? 'Cruise' : 'Rover';
+  byId('phase').textContent = rover.airtime ? 'Jump · '+metres(rover.lift) : rover.returning ? 'Returning'
+    : rover.limited ? 'Thermal limit' : rover.cruise ? 'Cruise' : 'Rover';
   byId('speed').textContent = rover.speed.toFixed(1)+' m/s';
   byId('heading').textContent = String(Math.round(heading)%360).padStart(3,'0')+'°';
   byId('trip').textContent = metres(rover.odometer);
@@ -312,13 +329,13 @@ function drawRover(frame) {
   byId('locator').toggleAttribute('hidden',!fast);
   byId('cruise').textContent = rover.cruise ? 'Stop' : 'Cruise';
   byId('cruise').setAttribute('aria-pressed',rover.cruise);
-  byId('cruise').disabled = byId('warp').disabled = rover.returning;
+  byId('cruise').disabled = rover.returning;
+  byId('warp').disabled = rover.returning || Boolean(rover.airtime);
+  byId('return').disabled = Boolean(rover.airtime);
+  byId('jump').disabled = fast || byId('warp').disabled;
   byId('warp').textContent = rover.rate+'×';
   byId('return').textContent = canBoard ? 'Reboard' : rover.returning ? 'Stop' : 'Return';
   byId('tip').textContent = 'WASD to drive  ·  Space to stop';
-  // Keep distant expeditions in daylight even on the far side of the globe.
-  const up = new THREE.Vector3(...rover.up);
-  return frame.sun.clone().lerp(up,.85*smoothstep(.3,-.65,frame.sun.dot(up))).normalize();
 }
 
 /** Advance the simulation and render its current pose. Settle when seeking between distant views. */
@@ -331,24 +348,27 @@ export function draw(dt = 0, settle = false) {
   rate = nextRate;
   if (lastMode !== flight.mode) modeChanged();
   const orbiting = flight.mode === 'orbit';
-  if (!dirty && !pending && !settle && ((orbiting && !target) || flight.mode === 'landed' || flight.rover)) return;
+  const {seconds,solarSeconds} = flight.clock;
+  const weather = flight.weather();
+  environment(weather);
+  const animated = flight.clock.rate || world.vents || (!orbiting && weather.windMps);
+  if (!animated && !dirty && !pending && !settle && ((orbiting && !target) || flight.mode === 'landed' || flight.rover)) return;
   const frame = orbiting ? null : flight.sample();
   const shift = orbiting ? 1 : smoothstep(4.4, 0, frame.t);
   const compact = flight.rover && rate === 1 && innerWidth < innerHeight && innerHeight < 640;
   camera.setViewOffset(innerWidth,innerHeight,-layout.dx*shift,compact ? 15 : -layout.dy*shift,innerWidth,innerHeight);
-  let sun;
+  if (frame) frame.sun.fromArray(solarState(world,solarSeconds).sun);
   if (orbiting) {
     byId('steer').hidden = true;
     byId('tip').textContent = innerWidth < 760 ? 'Drag to rotate · Tap to pin' : 'Drag to rotate  ·  Click to place a pin';
-    sun = drawOrbit(dt);
+    drawOrbit(dt);
   } else if (flight.rover) {
-    sun = drawRover(frame);
+    drawRover(frame);
   } else {
     lander.update(frame,camera,view);
     instruments(frame);
-    sun = frame.sun;
   }
-  pending = planet.update(camera,{sun, settle, budget: flight.rover ? 16 : 8}).pending > 0;
+  pending = planet.update(camera,{seconds,solarSeconds,weather,settle, budget: flight.rover ? 16 : 8}).pending > 0;
   renderer.render(scene,camera);
   dirty = false;
 }

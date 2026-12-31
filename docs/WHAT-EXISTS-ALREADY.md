@@ -87,6 +87,9 @@ another setting of one that exists a line in `PRESETS`, a new effect goes in `st
 | all motion: ranges, eases, values over time, shakes, a limb | `ramp`, `smooth`, `pop`, `track`, `curve`, `ring`, `joint` | `data/web/modules/motion.js` |
 | record a trip and sample poses at any time in a web scene | `journeyRecorder`, `journey` | `data/web/modules/journey.js` |
 | worlds, terrain seeds, climate and landing sites | `WORLDS`, `worldById` | `data/web/modules/planet-worlds.js` |
+| local time, body rotation, surface temperature, pressure and wind | `solarSecondsAt`, `solarState`, `conditionsAt` | `data/web/modules/planet-environment.js` |
+| volcanic terrain, lava and vents | `VENUS`, `IO` | `data/web/modules/planet-volcanic.js` |
+| volcanic plumes and windblown dust | `createParticles` | `data/web/modules/planet-particles.js` |
 | spherical relief from noise and impact craters | `noise`, `craterField`, `impact` | `data/web/modules/planet-noise.js` |
 | six-wheel rover on spherical terrain | `createPlanetRover`, `createMarsRover` | `data/web/modules/planet-rover.js` |
 | guided descent, touchdown and launch | `createFlight`, `pickSite`, `createLander` | `data/web/modules/planet-flight.js` |

@@ -108,8 +108,9 @@ const smallTwin = offsetDirection(twins, 1050, 350);
 const olympus = onGlobe(18.65, -133.8), ascraeus = onGlobe(11.8, -104);
 const pavonis = onGlobe(0.8, -113.4), arsia = onGlobe(-8.35, -120.1);
 
-function shield(up, summit, radius, height, roughness) {
-  const d = chord(up, summit, MARS_RADIUS) / radius;
+/** Broad volcanic cone with a stepped summit caldera. All lengths in metres. */
+export function shield(up, summit, radius, height, roughness, bodyRadius = MARS_RADIUS) {
+  const d = chord(up, summit, bodyRadius) / radius;
   if (d > 1.2) return 0;
   const r = d * (1 + roughness * 0.035);
   const cone = ramp(1, 0.12, r) * 0.91 + ramp(0.95, 0.87, r) * 0.09;
@@ -250,5 +251,6 @@ export function defineWorld(spec, terrain) {
 export const MARS = defineWorld({
   id: "mars", name: "Mars", radius: MARS_RADIUS, gravity: 3.71, seed: MARS_SEED, relief: 40000, sites: MARS_SITES,
   climate: {air: {like: "mars", density: 1.85, absorb: [0, .013, .031]}, preset: "mars",
-    light: 1.24, sunSize: .21, elevation: 26, dust: .65},
+    light: 1.24, sunSize: .21, elevation: 26, dust: .65, solarDaySeconds: 88775, rotationSeconds: 88643,
+    minC: -107, maxC: 18, pressureKPa: .61, scaleHeight: 11100, lapseRate: 2.5, windMps: 9},
 }, terrain);

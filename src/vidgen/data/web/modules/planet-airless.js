@@ -95,7 +95,8 @@ function impactTerrain(radius, basins, landmarks, mercury = false) {
 
 export const MOON = defineWorld({
   id: "moon", name: "Moon", radius: moonRadius, gravity: 1.62, seed: 14, relief: 26000,
-  climate: {air: null, light: 1.16, sunSize: .2665, elevation: 19},
+  climate: {air: null, light: 1.16, sunSize: .2665, elevation: 19,
+    solarDaySeconds: 29.531*86400, rotationSeconds: 27.322*86400, minC: -173, maxC: 127},
   sites: [
     {id: "tranquility", name: "Tranquility Base", lat: 0.6738, lon: 23.4726, heading: 90, icon: "dunes"},
     {id: "tycho", name: "Tycho Rays", lat: -43.3095, lon: -9.251, heading: 270, icon: "rays"},
@@ -108,7 +109,8 @@ export const MOON = defineWorld({
 
 export const MERCURY = defineWorld({
   id: "mercury", name: "Mercury", radius: mercuryRadius, gravity: 3.7, seed: 11, relief: 30000,
-  climate: {air: null, light: 1.48, sunSize: .689, elevation: 27},
+  climate: {air: null, light: 1.48, sunSize: .689, elevation: 27,
+    solarDaySeconds: 175.94*86400, rotationSeconds: 58.646*86400, minC: -180, maxC: 430, thermal: true},
   sites: [
     {id: "caloris", name: "Caloris Basin", lat: 30.5006, lon: 162.7, heading: 75, icon: "hellas"},
     {id: "discovery", name: "Discovery Rupes", lat: -56.2999, lon: -38.481, heading: 90, icon: "rift"},

@@ -219,3 +219,45 @@ input { margin-top: 7px; width: 100%; font: 16px Jet; cursor: text }
 @media (max-height: 410px) {
   [data-mode=landed] #telemetry progress, [data-mode=landed] #telemetry .row:first-child { display: none }
 }
+
+[data-world=venus] { --accent: #ffbf61 }
+[data-world=io] { --accent: #ffda55 }
+#environment { color: var(--accent); font: 14px Jet, monospace }
+#environment.warning { color: #fff; background: #b2391c }
+#conditions {
+  position: absolute;
+  pointer-events: auto;
+  touch-action: pan-y;
+  top: calc(var(--y) + 60px);
+  right: var(--x);
+  width: min(294px, 100% - 2*var(--x));
+  max-height: calc(100% - 2*var(--y) - 60px);
+  overflow: auto;
+  padding: 8px 15px 14px;
+  border: var(--line);
+  border-radius: 13px;
+  background: #12161ef7;
+  font: 14px Inter;
+}
+#conditions h2 { font-size: 16px }
+#conditions p { font-size: 12px; color: var(--muted); line-height: 1.5; margin-top: 5px }
+#close-conditions { font-size: 19px; background: none; border: 0; margin-right: -10px }
+#hour { cursor: pointer; accent-color: var(--accent); margin: 0; padding: 0 }
+#hour-text { font: 16px Jet, monospace }
+#conditions select { flex: 1 }
+#conditions button:not(#close-conditions), #cycle { padding-inline: 8px; font-size: 13px }
+#thermal, #day-length { border-bottom: var(--line); margin-bottom: 12px; padding-bottom: 12px }
+#thermal { margin: 12px 0 0; padding: 10px 0 0; border-top: var(--line); border-bottom: none }
+#temperature, #protection[aria-pressed=true] { color: var(--accent) }
+#steer #jump { grid-column: 3; grid-row: 1; padding: 0; font: 700 12px Inter; color: var(--accent) }
+#jump:disabled { opacity: .55 }
+@media (max-width: 1050px) {
+  nav span { display: none }
+}
+@media (max-width: 380px), (max-height: 510px) and (max-width: 640px) {
+  #help { display: none }
+}
+@media (max-height: 510px) and (max-width: 568px) {
+  #drive { left: auto; right: var(--x); bottom: calc(var(--y) + 51px) }
+  [data-mode=rover] #drive button { min-width: 60px; padding-inline: 6px }
+}
