@@ -105,6 +105,7 @@ export function createExpedition(storage = () => localStorage, world = MARS, {ar
     const state = resume && savedTrip();
     const trip = state ? state.motorway : motorwayTrip(road,s,direction);
     if (!trip) return false;
+    if (!suspended && rover && elapsed > 0) persist();
     suspended ??= {flight,landing,rover,dive,plane,race,previousSite,clock:{...clock}};
     previousSite = null;
     motorway = trip;

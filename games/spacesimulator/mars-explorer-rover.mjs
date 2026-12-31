@@ -150,6 +150,11 @@ function roadsideClearance({world,up,forward},metres) {
     if (!hit) d += 1500;
     else if (hit.distance <= edge+.01) {
       if (!d && hit.distance <= edge) return metres;
+      // A step can end within the 1 cm tolerance. Allow the next step away from the rail.
+      if (!d && road.project(advance(up,forward,sign,world.radius).up).distance > hit.distance) {
+        d = 1;
+        continue;
+      }
       if (Math.abs(hit.height-world.height(at)) < 4) return sign*Math.max(0,d-.1);
       d += 3;
     } else d += hit.distance-edge;

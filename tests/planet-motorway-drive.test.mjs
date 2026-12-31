@@ -78,11 +78,15 @@ test("resume a lane change and a free drive without replacing the original rover
   game.descend();
   game.step(32);
   game.deploy();
-  const original = game.rover, [[key,stored]] = data;
+  game.step(.5,{forward:1}); // Start the A7 before the rover's next autosave.
+  const original = game.rover;
+  assert.ok(original.odometer > 0);
   game.startMotorway();
+  const [[key,stored]] = data;
   game.step(1.3,{right:-1});
   const loaded = load();
   assert.equal(loaded.mode,"rover");
+  near(loaded.rover.odometer,original.odometer);
   loaded.startMotorway(undefined,1,true);
   near(loaded.motorway.offset,game.motorway.offset);
   near(loaded.rover.speed,game.rover.speed);
@@ -117,6 +121,13 @@ test("verge free drive stops at the guardrail and keeps new towns off the deck",
   game.step(2,{forward:1});
   assert.ok(road.project(rover.up).offset > road.lanes.barrier);
   assert.equal(rover.speed,0);
+  const edge = road.sample(trip.s,road.lanes.barrier+3.005);
+  rover.up = edge.up;
+  rover.forward = edge.right.map(v => -v);
+  game.step(.5,{forward:1});
+  assert.equal(rover.speed,0);
+  game.step(.5,{forward:-1});
+  assert.ok(road.project(rover.up).offset > edge.offset+1);
   const book = createSettlements(EARTH,() => null,road);
   assert.ok(book.found("Test",rover).error);
   const site = EARTH.sites.find(s => s.id === "prairie");
