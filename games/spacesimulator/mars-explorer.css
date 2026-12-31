@@ -365,3 +365,54 @@ input { margin-top: 7px; width: 100%; font: 16px Jet; cursor: text }
   :is([data-water=plane], [data-water=racer]) #position, :is([data-water=plane], [data-water=racer]) #column { display: none }
   :is([data-water=plane], [data-water=racer]) #beacon { margin-top: 4px; padding-top: 4px; font-size: 11px }
 }
+
+[data-world=saturn] { --accent: #ffcf80 }
+[data-world=jupiter] { --accent: #ffa581 }
+[data-world=uranus] { --accent: #73edec }
+[data-world=neptune] { --accent: #97cfff }
+[data-giant] #help { display: flex }
+[data-giant] #telemetry {
+  width: max-content;
+  font: 14px/1.65 Jet, monospace;
+  padding: 13px 16px;
+  border-top: 2px solid var(--accent);
+  background: #07101dd4;
+}
+[data-giant] #telemetry b { font-size: 17px; color: var(--accent) }
+[data-giant] #position { font-size: 12px; margin-top: 4px }
+[data-giant] #lab { border-top: var(--line); margin-top: 8px; padding-top: 6px; color: var(--accent) }
+#survey { color: #93ffe5 }
+[data-giant] #telemetry.warning { border-color: #ff6853; background: #461911e8 }
+#soar { display: flex; gap: 6px; position: absolute; bottom: var(--y); left: calc(var(--x) + 188px) }
+#dock, #orbit { color: var(--accent) }
+@media (max-width: 1030px) {
+  [data-giant]:not([data-mode=orbit]) #tip { display: none }
+}
+@media (max-height: 610px), (max-width: 759px) {
+  [data-giant] #telemetry { padding: 8px 10px; font: 12px/1.5 Jet, monospace }
+  [data-giant] #telemetry b { font-size: 13px }
+  [data-giant] #pin b { display: none }
+  [data-giant] #pin svg { width: 46px; height: 46px }
+  #soar button { font-size: 13px; padding-inline: 9px }
+}
+@media (max-width: 759px) and (orientation: portrait) {
+  #soar { left: var(--x); bottom: calc(var(--y) + 113px) }
+}
+@media (max-height: 510px) {
+  [data-giant] #telemetry { font: 11px/1.31 Jet, monospace; padding: 5px 7px; top: calc(var(--y) + 54px) }
+  [data-giant] #position { display: none }
+  [data-giant] #lab { margin-top: 4px; padding-top: 3px }
+  #soar { left: calc(var(--x) + 155px); gap: 3px }
+  [data-giant] #phase { font-size: 10px; letter-spacing: .8px; top: calc(var(--y) + 15px) }
+}
+@media (max-height: 510px) and (max-width: 560px) {
+  [data-giant] #insignia { display: none }
+  [data-giant]:not([data-mode=orbit]) #lens { flex-direction: column-reverse }
+  [data-giant] #targeting { width: 231px }
+  [data-giant] #edit { font-size: 12px; padding-inline: 4px }
+  [data-giant] h2 { font-size: 15px }
+}
+@media (max-height: 510px) and (max-width: 430px) {
+  [data-giant] #phase { top: calc(var(--y) + 51px); left: auto; right: var(--x); transform: none }
+  #soar button { font-size: 12px; padding-inline: 4px }
+}

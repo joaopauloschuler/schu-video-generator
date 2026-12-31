@@ -22,7 +22,7 @@ or [Universe](http://127.0.0.1:8000/games/spacesimulator/universe.html) directly
 
 ## Player guides
 
-- [Planet Explorer](guides/mars-explorer.md) — Land and drive on Earth, Mars and other worlds.
+- [Planet Explorer](guides/mars-explorer.md) — Drive on solid worlds or fly through the giant planets’ cloud layers.
 - [Flight and docking](guides/flight.md) — Launch, approach, landing and replay.
 - [Missions and Expedition](guides/missions.md) — Individual challenges and the five-leg route.
 - [Campaigns](guides/campaigns.md) — The Moon, Mars, Europa, Titan and Interstellar.

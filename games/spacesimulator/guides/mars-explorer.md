@@ -2,7 +2,7 @@
 
 [Open Planet Explorer](http://127.0.0.1:8000/games/spacesimulator/mars-explorer.html)
 after [starting the simulator](../README.md#start-the-simulator). The SCHU Planet
-Engine generates fictional relief from a seed on each world.
+Engine generates terrain and weather from seeds.
 
 Open Mars by default, or go straight to
 [Earth](http://127.0.0.1:8000/games/spacesimulator/mars-explorer.html?world=earth),
@@ -110,6 +110,29 @@ The gauge shows progress to the base of the shell. **Space** cancels drilling.
   Under ice, the arrow points toward the borehole. Choose **Recover** (**R**)
   to navigate back and return to the parked rover. Steering cancels recovery.
 
+## Atmospheric expeditions
+
+Fly at [Saturn](http://127.0.0.1:8000/games/spacesimulator/mars-explorer.html?world=saturn),
+[Jupiter](http://127.0.0.1:8000/games/spacesimulator/mars-explorer.html?world=jupiter),
+[Uranus](http://127.0.0.1:8000/games/spacesimulator/mars-explorer.html?world=uranus)
+or [Neptune](http://127.0.0.1:8000/games/spacesimulator/mars-explorer.html?world=neptune).
+These worlds have no ground. Start at **Ringside** on Saturn and press **Space**.
+Guidance releases the sailplane at one bar, the zero mark on the altimeter.
+
+- Use **W/S** to trim airspeed and **A/D** to bank. **T** speeds horizontal travel.
+  Drag to look around. **Home** resets the camera.
+- Hold **Sink** (**E**) to reach 1.6 bar. Release it to power the sampler.
+  At 4 Wh, press **F** to dock with the drifting research lab. Steering cancels
+  guidance. Press **F** again to undock.
+- **Rise** (**Q**) increases lift. A safety climb starts at 2.72 bar.
+  **R** calls a tug back to orbit, where you can switch worlds.
+
+The fictional counterentropic collector converts absorbed heat to electricity
+at 40% efficiency. Each watt of absorbed heat also supplies 1 N of lift at
+Earth gravity, scaled by local gravity. Lift always points up. The wings glide
+through the wind. The game accelerates vertical travel and compresses cloud
+spacing for the chase camera.
+
 ## Time and weather
 
 Open the sun menu to see the conditions at the pin or your current surface
@@ -129,7 +152,7 @@ below 40%. **Return** still brings you home.
 ## Saving
 
 **P** pauses and shows controls. With local storage available, the browser saves
-one expedition per world, including timed laps, flights, drill progress and
+one expedition per solid world, including timed laps, flights, drill progress and
 ROV depth. Revisit a world to resume. Ground vehicles restart at rest.
-Launching clears only that world's save.
+Launching clears only that world's save. Atmospheric expeditions last until you leave the page.
 To start over from the surface, pause and confirm **Start fresh in orbit**.
