@@ -50,10 +50,12 @@ export function controls(canvas, {rotate, zoom, home, pin, action, pause}) {
   };
   for (const button of buttons) {
     button.onpointerdown = e => {
+      if (e.button !== 0) return;
+      e.preventDefault();
       button.setPointerCapture(e.pointerId);
       holds.set(e.pointerId, button.dataset.key);
     };
-    button.onlostpointercapture = e => holds.delete(e.pointerId);
+    button.onpointerup = button.onpointercancel = button.onlostpointercapture = e => holds.delete(e.pointerId);
   }
   window.addEventListener('keydown', e => {
     if (e.ctrlKey || e.metaKey || e.altKey || byId('coordinates').open) return;
@@ -78,6 +80,8 @@ export function controls(canvas, {rotate, zoom, home, pin, action, pause}) {
   byId('plus').onclick = () => zoom(1.2);
   byId('minus').onclick = () => zoom(1/1.2);
   byId('home').onclick = home;
+  // Pointer users can resume flight with Space. Tab users keep the focused lens button.
+  byId('lens').onclick = e => { if (e.detail) canvas.focus(); };
   byId('help').onclick = byId('pause').onclick = byId('resume').onclick = pause;
   return {release, stick};
 }

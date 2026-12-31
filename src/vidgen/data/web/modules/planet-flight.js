@@ -175,7 +175,7 @@ function contactShadow() {
     mesh.visible = altitude < 7;
     if (!mesh.visible) return;
     mesh.position.copy(ground);
-    const away = sun.clone().projectOnPlane(vector(up)).normalize();
+    const away = sun.clone().projectOnPlane(vector(up)).normalize().negate();
     const p = new THREE.Vector3();
     for (let i = 0; i < position.count; i++) {
       const x = (uv.getX(i)-.5)*12, y = (uv.getY(i)-.5)*12;

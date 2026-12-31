@@ -78,6 +78,19 @@ test("steering moves the actual touchdown, with a stable tangent at a pole", () 
   near(new THREE.Vector3(...frame.forward).dot(new THREE.Vector3(...frame.up)),0);
 });
 
+test("the lander casts its shadow away from the sun during final approach", t => {
+  const lander = createLander(), flight = createFlight();
+  t.after(() => lander.dispose());
+  flight.descend();
+  const frame = flight.sample(DESCENT_SECONDS - 2);
+  lander.update(frame, new THREE.PerspectiveCamera());
+  const shadow = lander.object.children.find(child => child.isMesh);
+  assert.ok(shadow.visible);
+  const {position} = shadow.geometry.attributes;
+  const center = new THREE.Vector3().fromBufferAttribute(position, (position.count - 1)/2);
+  assert.ok(center.projectOnPlane(new THREE.Vector3(...frame.up)).dot(frame.sun) < 0);
+});
+
 test("lander feet meet terrain and the chase camera clears it in portrait and landscape", t => {
   const lander = createLander();
   t.after(() => lander.dispose());
