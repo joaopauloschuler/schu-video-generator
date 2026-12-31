@@ -6,6 +6,15 @@ Press **M** for Missions. Choose a single mission or combine challenges in Exped
 See the flight guide for [launch](flight.md#runway-to-orbit),
 [docking](flight.md#approach-and-docking) and [reentry](flight.md#kestrel-to-runway-36).
 
+## Fly your voyage ship
+
+In Earth orbit, take the helm and open **Navigation → Mission board · Kestrel**.
+Choose **Final approach** or another course. You need a crewed command block,
+an outward port and working RCS. Choose **Auto-fly** or **Resume** and **Z** for
+translation. Each approach starts at its own range. Fuel use and damage persist
+even on retry. **Missions → Continue voyage** returns to your saved orbit.
+Loan craft use separate challenge records and leave your voyage untouched.
+
 ## Expedition
 
 Open **Missions → Expedition** and launch from Runway 36. Choose rescue or lunar cargo,

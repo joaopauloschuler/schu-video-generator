@@ -4,6 +4,7 @@ import { restoreJournal } from './universe-journal.mjs';
 import { restoreContact } from './universe-signal.mjs';
 import { restoreArchive } from './universe-vault.mjs';
 import { restoreFlight } from './yard-flight.mjs';
+import { COURSES } from './yard-course.mjs';
 import { MAX_MONTH, restoreGenesis } from './universe-genesis.mjs';
 import { isolate, pressureZone } from './universe-hull.mjs';
 import { canCross, hullOf, muster, repairTime } from './universe-watch.mjs';
@@ -128,6 +129,14 @@ export function restoreVoyage(raw) {
   v.incident = restoreFault(v,raw.incident,raw.closed);
   v.crew = restoreCrew(v,raw.crew);
   v.transit = restoreTransit(v,raw.transit);
+  if (raw.kestrel!==undefined) {
+    check(raw.kestrel && typeof raw.kestrel==='object' && !Array.isArray(raw.kestrel));
+    v.kestrel={};
+    for (const [id,time] of Object.entries(raw.kestrel)) {
+      check(COURSES.some(course=>course.id===id) && bounded(time,1e12) && time>0);
+      v.kestrel[id]=time;
+    }
+  }
   if (raw.earthPose!==undefined) {
     check(v.here==='earth' && !v.transit);
     v.earthPose = earthPose(resumeOrbit(flight,raw.earthPose));

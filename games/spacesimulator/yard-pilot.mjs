@@ -227,7 +227,7 @@ export function installFlight(yard) {
     const update=(options.createHud ?? createHud)(s);
     const actions=serviceActions(s);
     s.action=name => {
-      if (s.locked) return;
+      if (s.locked || options.liveCourse && (name==='Stage' || name==='EVA')) return;
       try {
         controls.onManual?.();
         actions[name]();

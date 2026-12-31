@@ -396,8 +396,8 @@ export function createHud(s) {
     showTranslation(el('flightTranslate'),el('flightTurn'),s.controls.translate);
     el('flightAssist').setAttribute('aria-pressed',s.controls.assist);
     velocityControls(s);
-    el('flightEVA').hidden = air;
-    el('flightStage').hidden = !report.stage;
+    el('flightEVA').hidden = air || !!s.options.liveCourse;
+    el('flightStage').hidden = !report.stage || !!s.options.liveCourse;
     write('flightStage','Stage '+report.stage);
     const sweep = el('flightSweep'), readout = el('wingReadout');
     sweep.hidden = eva || f.sweep===undefined || !!f.ion;

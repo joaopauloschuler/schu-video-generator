@@ -12,4 +12,4 @@ export const fleet = installOrbit(yard,deck);
 export const trials = installTrials(yard,deck);
 installExpeditions(trials);
 installCinema(yard,deck);
-installVoyage(yard,deck);
+installVoyage(yard,deck,trials);

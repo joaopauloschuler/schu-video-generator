@@ -3,6 +3,8 @@ import { rememberGreeting } from './universe-sea.mjs';
 import { stepAscent } from './universe-ascent.mjs';
 import { catalog, nameSpecies, study } from './universe-journal.mjs';
 import { sameDesign, starter, stats } from './yard-blueprint.mjs';
+import { startCourse } from './yard-course.mjs';
+import { missionTime } from './missions.mjs';
 import { STEP, createFlight, restoreFlight, placeInOrbit, stepFlight, worldDirection } from './yard-flight.mjs';
 import {
   BUILDINGS, GREEN, KIT, PLOTS, advanceGenesis, colonyReport, createGenesis, performGenesis, previewGenesis, prospects, setAccord,
@@ -45,6 +47,40 @@ export function helmIssue(v,here) {
 function requireEarth(v) {
   const issue=helmIssue(v,'earth');
   if (issue) throw new Error(issue);
+}
+
+export function voyagePlace(v) {
+  return v.transit ? 'En route to '+destinationName(v.transit.to) : destinationName(v.here)+' orbit';
+}
+
+export function explorerURL(world) {
+  return 'mars-explorer.html?world='+world.id+(world.climate?'&orbit':'');
+}
+
+/** Run one relative approach. The voyage keeps its orbital frame and pays for every attempt. */
+export function voyageCourse(store,id) {
+  let current=store.voyage;
+  if (!current) throw new Error(store.reason || 'Start a voyage in Earth orbit first.');
+  requireEarth(current);
+  const source=current.flight;
+  const course=startCourse(source.blueprint,id,{source});
+  const {flight}=course;
+
+  function save() {
+    if (current!==store.voyage) throw new Error('Voyage changed. Reopen the mission board.');
+    if (flight.blueprint!==source.blueprint || flight.eva) throw new Error('Keep the ship and crew together during docking.');
+    const {position,velocity,quaternion,omega}=source;
+    const next={...current,flight:restoreFlight({
+      ...flight,position,velocity,quaternion,omega,elapsed:source.elapsed+flight.elapsed,result:null,
+    })};
+    if (flight.result==='Docked') {
+      const best=Math.min(current.kestrel?.[id] ?? Infinity,missionTime(flight));
+      next.kestrel={...current.kestrel,[id]:best};
+    }
+    if (!store.save(next)) throw new Error(store.reason);
+    current=next;
+  }
+  return {course,save};
 }
 
 /** Resume the exact Earth pose until departure. Arrivals start in circular orbit. */

@@ -40,6 +40,14 @@ The offline globe uses [Natural Earth](https://www.naturalearthdata.com/)
 public-domain land and river data at 1:110 million. The engine generates local
 shorelines, river widths, heights, ocean depths and vegetation.
 
+## World roads
+
+Open [World roads](http://127.0.0.1:8000/games/spacesimulator/mars-explorer.html?world=earth&motorway=world)
+on Earth. Choose **W1 · World lap eastbound** or **westbound**, then **Start W1 lap**.
+A new drive replaces the saved World roads trip. The car steers and charges automatically.
+Use **W/S** for gas and brake, **A/D** for lanes, **C** for cruise, **T** for time
+and **P** to pause and open the map.
+
 ## Motorways
 
 Choose **Drive A7** in Earth orbit for a 500 km trip in either direction, or

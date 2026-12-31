@@ -25,6 +25,7 @@ or [Universe](http://127.0.0.1:8000/games/spacesimulator/universe.html) directly
 ## Player guides
 
 - [Planet Explorer](guides/mars-explorer.md) — Drive on solid worlds or fly through the giant planets’ cloud layers.
+- [World roads](guides/mars-explorer.md#world-roads) — Start a W1 lap around Earth.
 - [Earth to the Moon and back](guides/moon-trip.md) — Drive to the airport, launch, race and dive.
 - [Flight and docking](guides/flight.md) — Launch, approach, landing and replay.
 - [Missions and Expedition](guides/missions.md) — Individual challenges and the five-leg route.

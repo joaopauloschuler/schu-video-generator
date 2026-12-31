@@ -2,9 +2,10 @@ import { button, node, el, number } from './yard-ui.mjs';
 import { createLibrary } from './yard-library.mjs';
 import { starter } from './yard-blueprint.mjs';
 import { inspectFlight } from './yard-flight.mjs';
+import { COURSES } from './yard-course.mjs';
 import { destination } from '../../src/vidgen/data/web/modules/planet-worlds.js';
 import { discoveries } from './mars-explorer-atlas.mjs';
-import { destinationName, DESTINATIONS, course, helmIssue, STEP } from './universe-voyage.mjs';
+import { destinationName, DESTINATIONS, course, explorerURL, helmIssue, STEP, voyagePlace } from './universe-voyage.mjs';
 import { calendar } from './universe-bearing.mjs';
 
 const drives = {main:'Main engines',tender:'Tender tow',sail:'Beam sail',mirror:'Mirror drive'};
@@ -31,10 +32,13 @@ function localFlights(app,body) {
     control.disabled=!!issue;
     body.append(control);
   }
-  link('exploreWorld','Explore '+world.name,'Planet Explorer · Choose a site or board this ship',
-    'mars-explorer.html?world='+world.id+(world.climate?'&orbit':''));
-  if (world.id==='earth') link('pilotEarth','Pilot over Earth in Shipyard',v.earthPose ?
-    'Resume the saved Earth flight' : 'Take the helm in a 200 km orbit','shipyard.html#pilot');
+  link('exploreWorld','Explore '+world.name,'Planet Explorer · Choose a site or board this ship',explorerURL(world));
+  if (world.id==='earth') {
+    link('pilotEarth','Pilot over Earth in Shipyard',v.earthPose ?
+      'Resume the saved Earth flight' : 'Take the helm in a 200 km orbit','shipyard.html#pilot');
+    link('kestrelBoard','Mission board · Kestrel',Object.keys(v.kestrel ?? {}).length+
+      ' of '+COURSES.length+' approaches docked · Fly this ship','index.html#missions');
+  }
 }
 
 function routes(app,body,request) {
@@ -97,9 +101,7 @@ function routes(app,body,request) {
 function voyage(app,body) {
   const {v,store} = app, bp = v.flight.blueprint;
   const link = (title,href) => Object.assign(node('a',title,'link'),{href});
-  const here = destinationName(v.transit?.to ?? v.here);
-  const place = v.transit ? 'En route to '+here : here+' orbit';
-  const resume = option('Continue · '+bp.name,place+' · '+calendar(v.genesis.month),() => {
+  const resume = option('Continue · '+bp.name,voyagePlace(v)+' · '+calendar(v.genesis.month),() => {
     app.close();
     app.pause(false);
   });

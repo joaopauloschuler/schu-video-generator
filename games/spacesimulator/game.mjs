@@ -11,6 +11,7 @@ import { MISSIONS, medal, missionFlight, nextMission, pilotLog } from './mission
 import { expedition } from './expedition.mjs';
 import { expeditionBoard, expeditionPanel } from './expedition-view.mjs';
 import { boardModes } from './board.mjs';
+import { voyageBoard } from './voyage-board.mjs';
 import { odyssey } from './odyssey.mjs';
 import { landerDocking } from './odyssey-flight.mjs';
 import { transferMap, transferring } from './odyssey-transfer.mjs';
@@ -78,7 +79,13 @@ const decks = {
   titanFree: journeyDeck('titanFree', titanExploration(undefined, atlas), flyOdyssey, resumeFromBoard),
   proxima: journeyDeck('proxima', proximaJourney(), flyOdyssey, resumeFromBoard),
 };
+let boardMode;
+function refreshVoyage() {
+  voyageBoard(boardMode,{log,decks,fly:reset,select:selectBoard});
+}
 const selectBoard = boardModes(mode => {
+  boardMode=mode;
+  refreshVoyage();
   const live = !input.retried && !flight.result;
   showExpedition(mode === 'expedition', Boolean(attempt && live));
   decks[mode]?.showBoard(live && deck?.id === mode ? flight : null);
@@ -628,6 +635,9 @@ function bindControls() {
     if (input.running && !dialog.open) showPanel();
   });
   window.addEventListener('resize', render);
+  for (const event of ['pageshow','storage']) window.addEventListener(event,()=>{
+    if (board.open) refreshVoyage();
+  });
 }
 
 try {

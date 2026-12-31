@@ -3,12 +3,12 @@ import { createFlight } from './yard-flight.mjs';
 import { earthTrial } from './yard-path-panel.mjs';
 import { ask } from './yard-shelf.mjs';
 import { el, button, node } from './yard-ui.mjs';
-import { createVoyageStore, destinationName, earthFlight, helmIssue, voyageFromEarth } from './universe-voyage.mjs';
+import { createVoyageStore, earthFlight, helmIssue, voyageCourse, voyageFromEarth, voyagePlace } from './universe-voyage.mjs';
 
 const inOrbit = f => f.site && f.environment==='orbit' && !f.eva && !f.result;
 
 /** The assembly draft stays in the library. Only a voyage flight autosaves to Universe. */
-export function installVoyage(yard,deck) {
+export function installVoyage(yard,deck,trials) {
   const store=createVoyageStore(), dialog=el('yardVoyage'), transfer=el('flightUniverse');
   const notify=(message,error=true)=>(deck.active ?? yard).notice(message,error,6500);
 
@@ -28,13 +28,30 @@ export function installVoyage(yard,deck) {
   }
 
   function checkpoint(s,leaving=false) {
-    if (!s?.options.voyage || !inOrbit(s.flight)) return;
+    if (!s) return;
     try {
-      save(voyageFromEarth(s.flight,store.voyage));
+      if (s.options.liveCourse) {
+        s.lastCourseSave=s.flight.elapsed;
+        s.options.liveCourse.save();
+        s.options.liveCourse.failed=false;
+      } else if (s.options.voyage && inOrbit(s.flight)) save(voyageFromEarth(s.flight,store.voyage));
     } catch (error) {
+      if (s.options.liveCourse) s.options.liveCourse.failed=true;
       if (leaving) yard.notice(error.message,true,6500);
-      else { s.pause(); notify(error.message); }
+      else { s.pause(); s.notice(error.message,true,0); }
     }
+  }
+
+  function dock(id) {
+    try {
+      const run=voyageCourse(store,id);
+      run.save();
+      const s=trials.flyVoyage(run,()=>{
+        if (!run.failed) location.assign('index.html#missions');
+      },()=>{ if (!run.failed) dock(id); });
+      s.lastCourseSave=0;
+      s.notice('Live voyage · Fuel use and damage persist, even on retry. Resume or select Auto-fly.',false,8500);
+    } catch (error) { notify(error.message); }
   }
 
   function pilot() {
@@ -89,8 +106,8 @@ export function installVoyage(yard,deck) {
     options.replaceChildren();
     const name=(s?.flight.blueprint ?? yard.bp).name;
     if (current) {
-      const saved=current.flight.blueprint.name, where=destinationName(current.transit?.to ?? current.here);
-      options.append(node('strong',saved+' · '+(current.transit?'En route to '+where:where+' orbit')));
+      const saved=current.flight.blueprint.name;
+      options.append(node('strong',saved+' · '+voyagePlace(current)));
       choice('Continue saved voyage',()=>enter(current),'primary');
       const issue=helmIssue(current,'earth');
       if (issue) options.append(node('p','To change ships at Earth, open the saved voyage. '+issue));
@@ -121,13 +138,20 @@ export function installVoyage(yard,deck) {
   transfer.onclick=()=>open(deck.active);
   function show({detail:s}) {
     transfer.hidden=!(s.options.trial || s.options.voyage) || !inOrbit(s.flight);
+    if (s.options.liveCourse && s.flight.elapsed>s.lastCourseSave &&
+        (s.paused || s.flight.result || s.flight.elapsed-s.lastCourseSave>=2)) {
+      checkpoint(s);
+    }
   }
   deck.addEventListener('start',show);
   deck.addEventListener('frame',show);
+  deck.addEventListener('exit',({detail:s})=>{ if (s.options.liveCourse) checkpoint(s,true); });
   window.addEventListener('pagehide',()=>checkpoint(deck.active));
   document.addEventListener('visibilitychange',()=>{ if (document.hidden) checkpoint(deck.active); });
-  if (location.hash==='#pilot') {
+  const id=location.hash?.match(/^#kestrel=(.+)$/)?.[1];
+  if (location.hash==='#pilot' || id) {
     history.replaceState(null,'',location.pathname+location.search);
-    pilot();
+    if (id) dock(id);
+    else pilot();
   }
 }

@@ -10,7 +10,12 @@ import { button, el, node } from './yard-ui.mjs';
 function flyCourse(deck,bp,id,options,open) {
   const soaring = id==='silent-flight';
   const course = soaring ? startSoaring(bp,options) : startCourse(bp,id,options);
+  return presentCourse(deck,course,open,()=>flyCourse(deck,bp,id,options,open),soaring);
+}
+
+function presentCourse(deck,course,open,retry,soaring=false,liveCourse) {
   const {flight,mission} = course;
+  const name=flight.blueprint.name;
   let scenery, panel, next = 0, ended = false;
   function refresh(s) {
     if (flight.result && !ended) {
@@ -23,7 +28,8 @@ function flyCourse(deck,bp,id,options,open) {
     next = flight.elapsed+.08;
   }
   return deck.start(flight,{
-    title:soaring ? 'Silent Flight · '+bp.name : mission.name, label:'Trial',
+    title:soaring ? 'Silent Flight · '+name : mission.name+(liveCourse?' · '+name:''),
+    label:liveCourse?'Voyage':'Trial',liveCourse,locked:()=>liveCourse?.failed,
     context:soaring ? 'Lesson' : 'Course', view:soaring ? 'chase' : 'formation', paused:!soaring,
     start(s) {
       s.scenery = scenery = (soaring ? soaringView : courseView)(s.view,course);
@@ -41,7 +47,7 @@ function flyCourse(deck,bp,id,options,open) {
       panel?.dispose?.();
       s.panel.classList.remove('course-panel');
     },
-    retry() { deck.exit(); flyCourse(deck,bp,id,options,open); },
+    retry() { deck.exit(); retry(); },
   });
 }
 
@@ -92,5 +98,8 @@ export function installTrials(yard,deck) {
       detail:missionFlight(mission).range+' m',
       launch:(yard,deck,open) => flyCourse(deck,yard.bp,mission.id,yard.options,open),
     })));
-  return {open,addGroup};
+  function flyVoyage(run,back,retry) {
+    return presentCourse(deck,run.course,back,retry,false,run);
+  }
+  return {open,addGroup,flyVoyage};
 }

@@ -4,19 +4,20 @@ import { LIMITS, activeGate, dockingResult, overLimit, practiceLimits, targetFra
 import { forward } from './yard-blueprint.mjs';
 import { CAPTURE, face, rotation } from './yard-docking.mjs';
 import { vehicle } from './yard-engineering.mjs';
-import { createFlight, impact, pointVelocity, stepFlight, worldPoint } from './yard-flight.mjs';
+import { STEP, createFlight, impact, pointVelocity, restoreFlight, stepFlight, worldPoint } from './yard-flight.mjs';
+import { planSystems } from './yard-systems.mjs';
 
 export const COURSES = ['final','kestrel','halo','slalom','drift','rendezvous']
   .map(id => MISSIONS.find(m => m.id===id));
 
 // Prefer a nose port. The collar must be on an outer face of the assembly.
-function trialPort(bp) {
+function trialPort(bp,health) {
   function exposed(p) {
     const axis = forward(p);
     const i = axis.findIndex(n => n!==0);
     return bp.parts.every(other => (other.at[i]-p.at[i])*axis[i]<=0);
   }
-  const ports = bp.parts.filter(p => p.type==='dock' && exposed(p));
+  const ports = bp.parts.filter(p => p.type==='dock' && (!health || health[p.id]) && exposed(p));
   return ports.find(p => forward(p)[2]===-1) ?? ports[0];
 }
 
@@ -52,23 +53,31 @@ function guidance(info,flight,align) {
   return {right:force.x,up:force.y,forward:-force.z,align:align.toArray(),assist:true};
 }
 
-/** One isolated Shipyard attempt. Every command, including guidance, spends actual ship resources. */
-export function startCourse(bp,id,options={}) {
+/** Start in the station frame. A voyage brings its own hardware and stores. */
+export function startCourse(bp,id,{mode,source}={}) {
   const mission = COURSES.find(m => m.id===id);
   if (!mission) throw new Error('Choose an orbital trial.');
   const route = missionFlight(mission);
-  const port = trialPort(bp);
-  if (!port) throw new Error('Fit a docking port on an outer face or choose the orbital tug in Library.');
+  const port = trialPort(bp,source?.health);
+  if (!port) throw new Error('Fit or repair a docking port on an outer face or choose the orbital tug in Library.');
   const align = rotation(port).invert();
   const local = face(port);
   const position = new Vector3(route.x,route.y,route.range).sub(local.clone().applyQuaternion(align));
-  const flight = createFlight(bp,{
-    mode:options.mode, environment:'orbit', position:position.toArray(),
+  const pose = {
+    position:position.toArray(), omega:[0,0,0], elapsed:0,
     quaternion:align.toArray(), velocity:[route.vx,route.vy,-route.closing],
-  });
+  };
+  const flight = source ? restoreFlight({...source,...pose}) : createFlight(bp,{mode,environment:'orbit',...pose});
+  if (source && (flight.blueprint!==bp || flight.site || flight.environment!=='orbit' || flight.eva || flight.loads.length)) {
+    throw new Error('Return to an undocked ship in orbit first.');
+  }
   const point = local.toArray(), limits = practiceLimits(route);
   let ship = vehicle(bp,flight);
-  if (!ship.report.rcsN) throw new Error('Fit RCS clusters for steering and braking or choose the orbital tug in Library.');
+  if (!ship.report.rcsN) throw new Error('Fit, repair or refuel RCS clusters for steering and braking.');
+  if (source) {
+    if (!ship.bodies.some(({b,h})=>b.control && b.crew && h)) throw new Error('A working crewed command block is required.');
+    if (!planSystems(flight,ship,0,1,STEP).allocation.rcs) throw new Error('Restore power to the RCS first.');
+  }
   let info = instruments(route,flight,ship,align);
 
   function finish(reason) {
