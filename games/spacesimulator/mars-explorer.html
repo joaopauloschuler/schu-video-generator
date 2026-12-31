@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Mars Explorer · SCHU Planet Engine</title>
+  <link rel="stylesheet" href="mars-explorer.css">
+  <link rel="icon" href="universe-mark.svg">
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "../../src/vidgen/data/three/three.module.js",
+      "three/addons/": "../../src/vidgen/data/three/addons/",
+      "vidgen/music-time": "../../src/vidgen/data/web/modules/music-time.js",
+      "vidgen/baked": "../../src/vidgen/data/web/modules/baked.js",
+      "vidgen/planet-engine": "../../src/vidgen/data/web/modules/planet-engine.js",
+      "vidgen/planet-surface": "../../src/vidgen/data/web/modules/planet-surface.js",
+      "vidgen/planet-flight": "../../src/vidgen/data/web/modules/planet-flight.js",
+      "vidgen/space-air": "../../src/vidgen/data/web/modules/space-air.js",
+      "vidgen/space-bodies": "../../src/vidgen/data/web/modules/space-bodies.js",
+      "vidgen/space-scale": "../../src/vidgen/data/web/modules/space-scale.js",
+      "vidgen/space-sky": "../../src/vidgen/data/web/modules/space-sky.js",
+      "vidgen/space-sky-stars": "../../src/vidgen/data/web/modules/space-sky-stars.js",
+      "vidgen/space-phenomena": "../../src/vidgen/data/web/modules/space-phenomena.js",
+      "vidgen/space-craft": "../../src/vidgen/data/web/modules/space-craft.js"
+    }
+  }
+  </script>
+</head>
+<body data-mode="orbit">
+  <canvas id="vista" tabindex="0" aria-label="Mars. Drag to rotate, pinch or scroll to zoom. Tap the globe to set a landing site."></canvas>
+  <main>
+    <header>
+      <svg id="insignia" viewBox="0 0 48 48" aria-hidden="true">
+        <circle cx="24" cy="24" r="17"/>
+        <path d="M7 21q11-5 12-14m-9 26q13-2 21-24m-6 32q4-10 16-13"/>
+        <ellipse cx="24" cy="24" rx="26" ry="7" transform="rotate(-32 24 24)"/>
+        <circle cx="42" cy="9" r="3" fill="currentColor"/>
+      </svg>
+      <h1><small>SCHU Planet Engine</small>Mars Explorer</h1>
+      <nav>
+        <a href="index.html#missions" aria-label="Mission board" title="Mission board">
+          <svg viewBox="0 0 24 24"><path d="M20 12H4m7 7-7-7 7-7"/></svg><span>Missions</span>
+        </a>
+        <button id="help" aria-label="Controls" title="Controls (?)">?</button>
+        <button id="pause" aria-label="Pause" title="Pause (P)">
+          <svg viewBox="0 0 24 24"><path stroke-width="3.5" d="M8 5v14m8-14v14"/></svg>
+        </button>
+      </nav>
+    </header>
+
+    <section id="targeting" aria-label="Choose a landing site">
+      <div class="row">
+        <h2>Landing site</h2>
+        <button id="edit" title="Enter latitude and longitude" aria-label="Enter coordinates">
+          <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><path d="M12 1v6m0 10v6M1 12h6m10 0h6"/></svg>
+          Coordinates
+        </button>
+      </div>
+      <div id="sites"></div>
+      <select id="site" aria-label="Landing site"></select>
+      <div id="readout">
+        <span id="coords"></span>
+        <span id="elevation"></span>
+      </div>
+      <button id="descend" class="primary">
+        <svg viewBox="0 0 24 24"><path d="M12 2v14M6 10l6 6 6-6M4 21h16"/></svg>
+        Begin descent
+        <kbd>Space</kbd>
+      </button>
+    </section>
+
+    <div id="pin" hidden>
+      <svg viewBox="0 0 64 64"><circle cx="32" cy="32" r="25" stroke-dasharray="1 4.23"/>
+        <circle cx="32" cy="32" r="15"/><circle cx="32" cy="32" r="4" fill="currentColor"/>
+        <path d="M32 8v12m0 24v12M8 32h12m24 0h12"/></svg>
+      <b></b>
+    </div>
+    <div id="phase" role="status">In orbit</div>
+    <section id="telemetry" aria-label="Flight instruments" hidden>
+      <div class="row"><b id="destination"></b><time></time></div>
+      <progress max="1" value="0" aria-label="Flight progress"></progress>
+      <div class="row">
+        <div><small>Altitude</small><output id="altitude"></output></div>
+        <div><small>Target shift</small><output id="offset"></output></div>
+      </div>
+      <span id="position"></span>
+    </section>
+    <section id="touchdown" hidden>
+      <button class="primary" id="launch">
+        <svg viewBox="0 0 24 24"><path d="M12 17V3M6 9l6-6 6 6M4 21h16"/></svg>
+        Return to orbit
+      </button>
+    </section>
+    <div id="steer" hidden>
+      <button data-key="KeyW" aria-label="Steer forward">↑</button>
+      <button data-key="KeyA" aria-label="Steer left">←</button>
+      <button data-key="KeyS" aria-label="Steer back">↓</button>
+      <button data-key="KeyD" aria-label="Steer right">→</button>
+    </div>
+    <span id="tip"></span>
+    <div id="lens">
+      <button id="minus" aria-label="Zoom out" title="Zoom out (−)">−</button>
+      <button id="plus" aria-label="Zoom in" title="Zoom in (+)">+</button>
+      <button id="home" aria-label="Reset view" title="Reset view (Home)">
+        <svg viewBox="0 0 24 24"><path d="M4 9V4h5m6 0h5v5m0 6v5h-5M9 20H4v-5"/><circle cx="12" cy="12" r="3"/></svg>
+      </button>
+    </div>
+  </main>
+
+  <dialog id="coordinates" aria-label="Enter coordinates">
+    <form>
+      <h2>Set landing coordinates</h2>
+      <label>Latitude <span>−90° south to 90° north</span>
+        <input type="number" min="-90" max="90" step="any" id="lat" required>
+      </label>
+      <label>Longitude <span>−180° west to 180° east</span>
+        <input type="number" min="-180" max="180" step="any" id="lon" required>
+      </label>
+      <div class="row">
+        <button type="button" id="cancel">Cancel</button>
+        <button class="primary" type="submit">Set pin</button>
+      </div>
+    </form>
+  </dialog>
+  <dialog id="paused" aria-label="Flight paused">
+    <small>Paused</small>
+    <h2>Flight controls</h2>
+    <p>Choose a site or tap Mars to drop a pin. Use Coordinates for an exact location.</p>
+    <p>Press <b>Space</b> to descend or launch. Guidance manages altitude. Steer with <b>WASD</b> or the flight pad to adjust your landing point.</p>
+    <p>Drag or use <b>arrow keys</b> to look around. Pinch, scroll or use <b>+ / −</b> to zoom. <b>Home</b> resets the view.</p>
+    <button id="resume" class="primary">Resume <kbd>P</kbd></button>
+  </dialog>
+  <p id="loading" role="status">Building Mars…</p>
+  <script type="module" src="mars-explorer.mjs"></script>
+</body>
+</html>

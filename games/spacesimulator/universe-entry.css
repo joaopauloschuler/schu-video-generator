@@ -1,4 +1,4 @@
-#universeLink,#glassLakeLink {
+#universeLink,#glassLakeLink,#marsExplorerLink {
   display:inline-flex;
   align-items:center;
   justify-content:center;
@@ -13,8 +13,9 @@
   background:#133444;
 }
 #universeLink img { width:24px }
+#marsExplorerLink { color:#ffb29b; border-color:#ff845f99; background:#42242a; white-space:nowrap }
 #glassLakeLink { color:#ffd68b; border-color:#f9c56788; background:#3b3030; white-space:nowrap }
-:is(#universeLink,#glassLakeLink):is(:hover,:focus-visible) { background:#22506a; color:white }
+:is(#universeLink,#glassLakeLink,#marsExplorerLink):is(:hover,:focus-visible) { background:#22506a; color:white }
 #workbench #universeLink { font-size:13px; min-height:39px; padding-inline:11px; border-radius:7px }
 #workbench #universeLink img { width:20px }
 @media (max-width:1100px) {
@@ -34,17 +35,20 @@
   #workbench #universeLink { flex:1; font-size:12px; min-height:36px }
   #workbench #yardActions button { padding-inline:4px }
 }
-@media (max-width:700px) {
+@media (max-width:959px) {
   #board .board-heading { gap:5px }
-  #board .board-heading :is(#back,#shipyardLink,#universeLink,#glassLakeLink) { font-size:13px; padding-inline:8px }
+  #board .board-heading :is(#back,#shipyardLink,#universeLink,#glassLakeLink,#marsExplorerLink) { font-size:13px; padding-inline:8px }
   #board #boardHeading { font-size:17px; margin:0 }
 }
-@media (max-width:570px) {
+@media (max-width:720px) {
   #board .board-heading { flex-wrap:wrap }
   #board #boardHeading { order:1 }
   #board #back { order:2 }
-  #board .board-heading :is(#shipyardLink,#universeLink,#glassLakeLink) { order:3; flex:1 0 30%; min-height:36px; padding-inline:3px }
+  #board .board-heading :is(#shipyardLink,#universeLink,#glassLakeLink,#marsExplorerLink) { order:3; flex:1 0 22%; min-height:36px; padding-inline:3px }
   #board #back { min-height:34px; height:auto }
+}
+@media (max-width:460px) {
+  #board .board-heading :is(#shipyardLink,#universeLink,#glassLakeLink,#marsExplorerLink) { flex-basis:45% }
 }
 @media (max-width:355px) {
   #board .board-heading :is(img,svg) { display:none }

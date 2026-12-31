@@ -51,6 +51,7 @@ MODULES_FOLDER = "modules"
 #: (``vidgen/motion``: easing and other small functions pages move things with;
 #: ``vidgen/journey``: record and sample trips in simulation seconds;
 #: ``vidgen/planet-surface``: spherical coordinates and seeded Martian terrain;
+#: ``vidgen/planet-flight``: guided lander and chase camera on Mars;
 #: ``vidgen/planet-engine`` and ``vidgen/planet-tiles``: Mars and its adaptive cube-sphere meshes;
 #: ``vidgen/three-finish``: finishing for three.js scenes; ``vidgen/music-time``
 #: and ``vidgen/three-kit``: building blocks for music videos; ``vidgen/title-cards``:
@@ -82,6 +83,7 @@ MODULES_FOLDER = "modules"
 VIDGEN_MODULES: dict[str, str] = {"vidgen/motion": "motion.js",
                                   "vidgen/journey": "journey.js",
                                   "vidgen/planet-surface": "planet-surface.js",
+                                  "vidgen/planet-flight": "planet-flight.js",
                                   "vidgen/planet-engine": "planet-engine.js",
                                   "vidgen/planet-tiles": "planet-tiles.js",
                                   "vidgen/three-finish": "three-finish.js", "vidgen/music-time": "music-time.js", "vidgen/three-kit": "three-kit.js",
