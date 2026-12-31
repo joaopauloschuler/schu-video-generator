@@ -229,6 +229,7 @@ export function motorwayPanel(road,flight,{release,refresh,focus,boardShip,world
   for (const panel of planner ? [menu,planner.menu] : [menu]) {
     panel.onclose = focus;
     panel.onkeydown = e => {
+      if (e.ctrlKey || e.metaKey || e.altKey || e.target.tagName === 'SELECT') return;
       if (e.code === 'KeyP' && !e.repeat) {
         e.stopPropagation();
         panel.close();

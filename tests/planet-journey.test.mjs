@@ -247,6 +247,12 @@ test("World roads shares the dashboard and restores a lap separately from the A7
   game.step(1);
   panel.open();
   assert.ok(panel.paused);
+  const pressP = tagName => get("world-plan").onkeydown({code:"KeyP",target:{tagName},stopPropagation() {}});
+  pressP("SELECT");
+  assert.ok(panel.paused,"typing a city name starting with P keeps the drive paused");
+  pressP("BUTTON");
+  assert.ok(!panel.paused);
+  panel.open();
   const travelled = game.journey.metres;
   get("world-leave").onclick();
   assert.equal(game.mode,"orbit");
