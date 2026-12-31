@@ -32,7 +32,7 @@ export function cityView(scene,world) {
 }
 
 /** Add object to the planet scene. Pass cities:false for an external cityView.
- * update accepts createPlanet options plus optional traffic and trafficRoad. */
+ * update accepts createPlanet options plus optional driving, traffic and trafficRoad. */
 export function createPlanetView(renderer,world,{cities = true,...options} = {}) {
   const planet = createPlanet(renderer,world,options);
   const towns = cities && world.settlements ? cityView(planet.object,world) : null;
@@ -41,7 +41,7 @@ export function createPlanetView(renderer,world,{cities = true,...options} = {})
   function update(camera,frame) {
     const stats = planet.update(camera,frame);
     towns?.(camera);
-    roads?.update(camera,{traffic:frame?.traffic,trafficRoad:frame?.trafficRoad});
+    roads?.update(camera,{driving:frame?.driving,traffic:frame?.traffic,trafficRoad:frame?.trafficRoad});
     return stats;
   }
   function dispose() {

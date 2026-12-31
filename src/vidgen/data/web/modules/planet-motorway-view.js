@@ -79,10 +79,22 @@ export function motorwayWorld(world,road,towns = road.towns,network) {
 }
 
 const range = 9300, chunk = 240;
+const nightSky = new THREE.Color(0xbed7ff), nightGround = new THREE.Color(0x586b87);
+
+// Match the road shader's twilight fade on the car, buildings and aprons.
+// The atmosphere resets this hemisphere light before each draw.
+function lightDrive(sky,sun) {
+  const minimum = 1.65*ramp(.14,-.1,sky.position.dot(sun));
+  if (sky.intensity >= minimum) return;
+  const share = 1-sky.intensity/minimum;
+  sky.color.lerp(nightSky,share);
+  sky.groundColor.lerp(nightGround,share);
+  sky.intensity = minimum;
+}
 
 /** Stream a regional road and optionally the surrounding Earth network. Each gap
  * {start,end,side} omits an outer rail (+1 right, −1 left). Pass {traffic,trafficRoad}
- * to update for moving vehicles. */
+ * to update for moving vehicles and driving:true for night lighting after air.update. */
 export function createMotorwayView(road,{air,gaps = [],network} = {}) {
   const object = new THREE.Group(), eye = new THREE.Vector3(), center = new THREE.Vector3();
   const material = motorwayMaterial(road,air);
@@ -163,8 +175,9 @@ export function createMotorwayView(road,{air,gaps = [],network} = {}) {
       show("hub/"+id+"/"+detail,() => hubMesh(hub,detail,material));
     }
   }
-  function update(camera,{sun = air?.sun,traffic,trafficRoad = road} = {}) {
+  function update(camera,{sun = air?.sun,traffic,trafficRoad = road,driving = false} = {}) {
     camera.getWorldPosition(eye);
+    if (driving && air) lightDrive(air.light.sky,sun);
     if (sun) material.uniforms.uSun.value.copy(sun);
     else material.uniforms.uSun.value.copy(eye).normalize();
     built = 0;

@@ -488,7 +488,7 @@ export function draw(dt = 0, settle = false) {
   if (nextRate !== rate || lastMode === null || flight.rover && lastMode !== flight.mode) settle = true;
   rate = nextRate;
   if (lastMode !== flight.mode || lastRace !== flight.race) modeChanged();
-  const orbiting = flight.mode === 'orbit';
+  const orbiting = flight.mode === 'orbit', driving = guided();
   const {seconds,solarSeconds} = flight.clock;
   const weather = flight.weather();
   environment(weather);
@@ -508,7 +508,7 @@ export function draw(dt = 0, settle = false) {
     byId('steer').hidden = true;
     byId('tip').textContent = innerWidth < 760 ? 'Drag to rotate · Tap to pin' : 'Drag to rotate  ·  Click to place a pin';
     drawOrbit(dt);
-  } else if (guided()) {
+  } else if (driving) {
     lander.object.visible = false;
     fleet.update(camera,view,frame.sun);
     dashboard.update();
@@ -524,8 +524,8 @@ export function draw(dt = 0, settle = false) {
     regraded = false;
   }
   pending = planet.update(camera,{seconds,solarSeconds,weather,settle,budget:flight.rover ? 16 : 8,
-    traffic:guided() && (flight.journey?.traffic ?? flight.motorway.traffic),
-    trafficRoad:guided() && flight.journey?.road}).pending > 0;
+    driving,traffic:driving && (flight.journey?.traffic ?? flight.motorway.traffic),
+    trafficRoad:driving && flight.journey?.road}).pending > 0;
   renderer.render(scene,camera);
   dirty = false;
 }
