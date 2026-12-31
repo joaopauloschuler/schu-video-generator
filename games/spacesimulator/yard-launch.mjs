@@ -2,19 +2,15 @@ import { Quaternion, Vector3 } from '../../src/vidgen/data/three/three.core.js';
 import { orient } from './yard-grid.mjs';
 import { wingPoints } from './yard-wings.mjs';
 import { STEP } from './flight.mjs';
-import { RUNWAY_Z } from './yard-glide.mjs';
+import { PAD, RUNWAY_Z, surfaceHeight } from '../../src/vidgen/data/web/modules/planet-shipyard.js';
 
-export const PAD = Object.freeze({ x:190, z:RUNWAY_Z, radius:16, height:1.6 });
+export { PAD, surfaceHeight };
 
 /** Choose a test environment without changing the design or the specialist flight defaults. */
 export function siteEnvironment(site) {
   if (site==='orbit') return 'orbit';
   if (site==='runway' || site==='pad') return 'air';
   throw new Error('Choose orbit, runway or launchpad.');
-}
-
-export function surfaceHeight(x,z) {
-  return Math.hypot(x-PAD.x,z-PAD.z)<=PAD.radius ? PAD.height : 0;
 }
 
 /** Find the lowest block in the current attitude, including deployed landing gear. */

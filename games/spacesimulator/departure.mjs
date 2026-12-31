@@ -1,6 +1,7 @@
 // The ascent uses flight-path hold. Pilot controls run in real time even when
 // the air gets thin and the simulation speeds up.
-export const RUNWAY = 2000;
+import { RUNWAY } from '../../src/vidgen/data/web/modules/planet-shipyard.js';
+export { RUNWAY };
 export const ROTATE = 80;
 export const ORBIT_ALTITUDE = 150000;
 export const ORBIT_SPEED = 7700;

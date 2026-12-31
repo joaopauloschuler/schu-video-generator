@@ -8,7 +8,8 @@ const {earthCivilization} = await import("vidgen/planet-civilization");
 const {buildHighways} = await import("vidgen/planet-network");
 const {streetClearance,settledWorld} = await import("vidgen/planet-settlements");
 const {cityView} = await import("../games/spacesimulator/mars-explorer-towns.mjs");
-const {Scene,PerspectiveCamera} = await import("three");
+const {PAD,RUNWAY_Z} = await import("vidgen/planet-shipyard");
+const {Scene,PerspectiveCamera,Vector3} = await import("three");
 hook.deregister();
 
 const graph = earthCivilization(), network = buildHighways(EARTH,graph);
@@ -57,7 +58,8 @@ test("buildings clear the full street widths and west-side homes collide on grad
 });
 
 test("the city viewer batches and culls details, then releases instances and lit windows",t => {
-  const context = {fillRect() {},fillText() {},createLinearGradient:() => ({addColorStop() {}})};
+  const context = {fillRect() {},fillText() {},translate() {},rotate() {},beginPath() {},arc() {},stroke() {},
+    createLinearGradient:() => ({addColorStop() {}})};
   globalThis.document = {createElement:() => context.canvas = {getContext:() => context}};
   t.after(() => { delete globalThis.document; });
   const scene = new Scene(), camera = new PerspectiveCamera(), town = townAt("london");
@@ -66,8 +68,15 @@ test("the city viewer batches and culls details, then releases instances and lit
   view(camera);
   const city = scene.children[0], instances = city.children.filter(m => m.isInstancedMesh);
   const windows = city.children.find(m => m.material?.emissiveMap).material.emissiveMap;
+  const field = city.getObjectByName("Runway 36"), stand = field.getObjectByName("Pad 01");
+  const start = town.shipyard.toEarth([0,0,RUNWAY_Z]);
+  assert.ok(field.getWorldPosition(new Vector3()).distanceTo(start) < 1e-6);
+  const deck = stand.children.find(m => m.geometry.type === "CircleGeometry");
+  assert.equal(deck.geometry.parameters.radius,PAD.radius);
+  const contact = town.shipyard.toEarth([PAD.x,PAD.height,PAD.z]);
+  assert.ok(deck.getWorldPosition(new Vector3()).distanceTo(contact) < 1e-6);
   let released = 0, meshes = 0;
-  for (const resource of [...instances,windows]) resource.addEventListener("dispose",() => released++);
+  for (const resource of [...instances,windows,deck.material.map]) resource.addEventListener("dispose",() => released++);
   city.traverse(m => {
     if (!m.geometry) return;
     meshes++;
@@ -81,5 +90,5 @@ test("the city viewer batches and culls details, then releases instances and lit
   camera.position.addScaledVector(town.normal,20000);
   view(camera);
   assert.equal(scene.children.length,0);
-  assert.equal(released,instances.length+1);
+  assert.equal(released,instances.length+2);
 });

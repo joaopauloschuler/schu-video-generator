@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { texture } from 'vidgen/space-fittings';
+import { bake, texture } from 'vidgen/space-fittings';
 import { craftKit } from 'vidgen/space-craft';
 
 export const ink=0x121f30, seam=0x070f19, steel=0x658197, white=0xb7c8d4, blue=0x284866;
@@ -9,7 +9,7 @@ const lamps=new Set([cyan,amber,lamp,red]);
 
 // Shared painted metal, strip lights and screen graphics. Bake repeated
 // fittings to a few draw calls, retaining a single copy of each mesh.
-export function cabinArt() {
+export function cabinArt({batchSigns=false}={}) {
   const kit=craftKit({seed:84});
   const m=kit.materials;
   m.enamel=m.paint.clone();
@@ -45,7 +45,12 @@ export function cabinArt() {
       }
       draw({part,box,rod,hoop,sign});
       const group=bins.group(name);
-      if (extras.length) group.add(...extras);
+      if (batchSigns && extras.length) {
+        const signs=new THREE.Group();
+        signs.add(...extras);
+        bake(signs);
+        group.add(...signs.children);
+      } else if (extras.length) group.add(...extras);
       groups.set(name,group);
     }
     return groups.get(name).clone();

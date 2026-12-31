@@ -12,6 +12,7 @@ export function createEarth(base = EARTH,{road = motorwayFor(base),towns = [star
   const graph = earthCivilization(base), network = buildHighways(base,graph);
   towns.push(...road.towns,...graph.cities.map(city => network.hub(city).town));
   const world = motorwayWorld(base,road,towns,network);
+  world.shipyard = towns.find(t => t.shipyard)?.shipyard;
   let atlas;
   world.earthMap = () => atlas ??= illuminatedMap(base.earthMap(),graph,road,towns);
   // Coarse tiles span entire continents. Survey only once the grid can resolve the corridor.

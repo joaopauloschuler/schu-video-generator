@@ -5,7 +5,7 @@ import { atmosphere, cloudDeck, runway, texture } from './airfield.mjs';
 import { RUNWAY_Z } from './yard-glide.mjs';
 import { bounds } from './yard-spatial.mjs';
 import { surfaceHeight } from './yard-launch.mjs';
-import { launchpad } from './yard-launchpad.mjs';
+import { launchpad } from '../../src/vidgen/data/web/modules/planet-airfield.js';
 
 // Surface markings stay in geographical coordinates as the aircraft crosses tiles.
 function fields() {

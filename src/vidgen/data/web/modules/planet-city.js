@@ -1,5 +1,6 @@
 // From the landing heading into Three's Y-up convention. Keep meshes in local metres.
 import * as THREE from "three";
+import {runway,launchpad} from "./planet-airfield.js";
 import {skyline} from "./planet-skyline.js";
 import {rng} from "vidgen/music-time";
 import {texture, part} from "vidgen/space-fittings";
@@ -85,14 +86,15 @@ function district(group,art,town,earth,random) {
   } else {
     settlementBlocks(group,art,town,earth,random);
   }
-  function gantry(text,z) {
-    for (const side of both) rod(steel,[-10+side*10,0,-z],[-10+side*10,11,-z],.22);
-    box(ink,[21,3,.4],[-10,9.5,-z]);
-    sign(text,18,2.8,[-10,9.5,.24-z]);
+  function gantry(text,z,x = -10) {
+    for (const side of both) rod(steel,[x+side*10,0,-z],[x+side*10,11,-z],.22);
+    box(ink,[21,3,.4],[x,9.5,-z]);
+    sign(text,18,2.8,[x,9.5,.24-z]);
   }
   gantry(town.site.name,town.city ? -144 : 41);
   if (!town.city) gantry(town.airport ? "↑ Airport     Loop ↗" : town.spaceport ? "↑ Port     Loop ↗" : "Circuit   ↗",207);
   if (town.spaceport) gantry(town.airport ? "↑ Runway    Port →" : "Spaceport →",402);
+  if (town.shipyard) gantry("↑ Port   Shipyard →",town.shipyard.entry-56,town.spaceport.x);
   if (town.city) return skyline(group,art,town,gantry);
 }
 
@@ -198,15 +200,56 @@ function spaceport({box,sign,part:shape},town) {
   }
 }
 
+function shipyard(group,{box,sign},yard) {
+  const {runway:strip,hangar,apron,parking,pavement} = yard;
+  const field = runway({terrain:false,buildings:false});
+  field.add(launchpad());
+  field.position.set(strip.x,pavement,-strip.z);
+  field.rotation.y = strip.angle;
+  group.add(field);
+
+  // Join the shoulder to the concrete apron with a marked taxiway.
+  const taxi = (x,y) => [strip.x+x*Math.cos(strip.angle),y,-strip.z-x*Math.sin(strip.angle)];
+  box(0x596473,[149,.024,26],taxi(108,.012),[0,strip.angle,0]);
+  box(amber,[149,.004,.28],taxi(108,.027),[0,strip.angle,0]);
+  box(0x788792,[150,pavement,90],[apron.x+30,pavement/2,-apron.z+12]);
+  for (const side of both) {
+    for (let j = 0; j < 5; j++) {
+      box(white,[10,.01,.2],[apron.x+side*30,.045,-apron.z-4+6*j]);
+    }
+    box(amber,[.25,.01,13],[parking.x+side*3,.045,-apron.z]);
+  }
+  box(amber,[6,.01,.35],[parking.x,.045,-apron.z-6.5]);
+
+  const {x,z,width,depth} = hangar, front = depth/2-z;
+  box(steel,[width,26,depth],[x,13,-z]);
+  box(ink,[width+2,1,depth+3],[x,26,-z]);
+  box(white,[width+1,.7,depth+2],[x,26.8,-z]);
+  box(blue,[width,7,.6],[x,22,front+.32]);
+  sign("Welcome to Shipyard",49,6,[x,22,front+.66]);
+  box(ink,[52,18,.4],[x,9,front+.22]);
+  for (let j = 0; j < 8; j++) {
+    box(j === 5 ? blue : white,[50,2,.4],[x,1.2+j*2.1,front+.45]);
+  }
+  for (const side of both) {
+    box(gold,[1,19,1],[x+side*26,9.5,front+.5]);
+    box(cyan,[.38,18,.45],[x+side*27,9,front+.45]);
+    box(red,[.8,.7,.8],[x+side*35,27.5,front]);
+    for (let i = 0; i < 5; i++) {
+      box(blue,[6,1.4,.45],[x+side*31.5,3+i*3,front+.28]);
+      box(white,[1,26,1],[x+side*36,13,front-14*i]);
+    }
+  }
+}
+
 function placeTown(object,town) {
   object.position.copy(town.origin);
-  object.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(
-    town.right,town.normal,town.forward.clone().negate()));
+  object.quaternion.copy(town.quaternion);
 }
 
 /** Draw one surveyed plan. Dispose it when leaving the district or changing its level. */
 export function createCity(world,town) {
-  const object = new THREE.Group(), kit = cabinArt();
+  const object = new THREE.Group(), kit = cabinArt({batchSigns:!!town.shipyard});
   object.name = town.site.name;
   placeTown(object,town);
   const random = rng(world.seed ^ Math.round(town.site.lon*10000));
@@ -216,6 +259,7 @@ export function createCity(world,town) {
     detail = district(object,art,town,world.id === "earth",random);
     if (town.airport) airport(art,town);
     if (town.spaceport) spaceport(art,town);
+    if (town.shipyard) shipyard(object,art,town.shipyard);
   });
   object.add(structures);
   function dispose() {
@@ -223,11 +267,12 @@ export function createCity(world,town) {
     object.remove(structures);
     kit.dispose();
     const materials = new Set();
-    for (const mesh of object.children) {
+    object.traverse(mesh => {
+      if (!mesh.geometry) return;
       if (mesh.isInstancedMesh) mesh.dispose();
       mesh.geometry.dispose();
       materials.add(mesh.material);
-    }
+    });
     for (const material of materials) {
       material.map?.dispose();
       if (material.emissiveMap !== material.map) material.emissiveMap?.dispose();

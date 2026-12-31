@@ -64,6 +64,7 @@ MODULES_FOLDER = "modules"
 #: ``vidgen/planet-flight`` and ``vidgen/planet-aircraft``: guided lander and atmospheric plane;
 #: ``vidgen/planet-settlements`` and ``vidgen/planet-city``: graded streets, towns and transport hubs;
 #: ``vidgen/planet-civilization`` and ``vidgen/planet-civilization-data``: Earth cities and world motorway routes;
+#: ``vidgen/planet-shipyard`` and ``vidgen/planet-airfield``: London’s launch stand and Runway 36;
 #: ``vidgen/planet-network-world`` and ``vidgen/planet-network-view``: shared Earth terrain, cities and roads;
 #: ``vidgen/planet-network`` and ``vidgen/planet-network-road``: Earth motorway surveys and spatial queries;
 #: ``vidgen/planet-network-hub`` and ``vidgen/planet-network-hub-mesh``: Earth interchanges and city access;
@@ -143,6 +144,8 @@ VIDGEN_MODULES: dict[str, str] = {"vidgen/motion": "motion.js",
                                   "vidgen/planet-motorway-traffic": "planet-motorway-traffic.js",
                                   "vidgen/planet-motorway-fleet": "planet-motorway-fleet.js",
                                   "vidgen/planet-motorway-signs": "planet-motorway-signs.js",
+                                  "vidgen/planet-shipyard": "planet-shipyard.js",
+                                  "vidgen/planet-airfield": "planet-airfield.js",
                                   "vidgen/planet-city": "planet-city.js",
                                   "vidgen/planet-districts": "planet-districts.js",
                                   "vidgen/planet-skyline": "planet-skyline.js",

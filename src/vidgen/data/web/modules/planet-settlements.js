@@ -1,5 +1,5 @@
 // Local street plans in metres. X runs right, Z runs forward along the landing heading.
-import {Vector3} from "three";
+import {Matrix4, Quaternion, Vector3} from "three";
 import {distance, groundAt, headingVector, onGlobe, surfaceGrid} from "./planet-surface.js";
 import {mix, ramp} from "./planet-noise.js";
 
@@ -32,6 +32,7 @@ export function settlementPlan(world,site,{height,maxGrade = Infinity,withAirpor
   const up = onGlobe(lat,lon), forward = vec(headingVector(up,heading)), normal = vec(up);
   const right = forward.clone().cross(normal), radius = world.radius+(height ?? world.height(up));
   const origin = normal.clone().multiplyScalar(radius);
+  const quaternion = new Quaternion().setFromRotationMatrix(new Matrix4().makeBasis(right,normal,forward.clone().negate()));
   const loop = circuit(), roads = [{points:loop,width:18}];
   const airport = level >= 2 && withAirport ? {x:-10,z:475} : null;
   const runway = airport && {x:-10,z:520,length:1040,width:46};
@@ -86,7 +87,7 @@ export function settlementPlan(world,site,{height,maxGrade = Infinity,withAirpor
   if (airport || spaceport) zones.push([-110,235,300,1660]);
   if (spaceport) zones.push([60,280,1560,3400]);
   const maxZ = zones.at(-1)[3];
-  return {site,up,origin,right,forward,normal,pose,local,grade,loop,roads,airport,runway,spaceport,
+  return {site,up,origin,right,forward,normal,quaternion,pose,local,grade,loop,roads,airport,runway,spaceport,
     blocks,buildings,zones,maxZ};
 }
 

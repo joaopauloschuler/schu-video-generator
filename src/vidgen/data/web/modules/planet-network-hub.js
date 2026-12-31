@@ -5,13 +5,13 @@ import {cross,dot} from "vidgen/space-camera";
 import {advance,headingVector,tangentFrame} from "./planet-surface.js";
 import {chord,mix,ramp} from "./planet-noise.js";
 import {lanes} from "./planet-motorway.js";
+import {SHIPYARD_CITY,planShipyard} from "./planet-shipyard.js";
 import {cityDistricts} from "./planet-districts.js";
 import {motorwayTown,drivePath,streets,streetLane} from "./planet-motorway-junctions.js";
 
 const {PI,cos,sin,asin,abs,atan2,max,ceil} = Math;
 export const trim = 600;
 const ring = 185, fillet = 41, avenue = 1280;
-const targets = ["city","airport","spaceport"];
 
 function arm(angle,end,lane,link) {
   const delta = asin((lane+fillet)/(ring+fillet));
@@ -33,7 +33,12 @@ function district(world,node,height,radius) {
   const heading = headingVector(node.up,node.heading);
   const axis = advance(node.up,heading,avenue,radius);
   const up = advance(axis.up,cross(axis.forward,axis.up),10,radius).up;
-  return cityDistricts(motorwayTown(world,node,up,new Vector3(...axis.forward),height),node);
+  // A level spaceport road lets the apron and runway share one tangent plane.
+  const yard = node.id === SHIPYARD_CITY;
+  const town = motorwayTown(world,node,up,new Vector3(...axis.forward),height,yard ? 0 : undefined);
+  cityDistricts(town,node);
+  if (yard) town.shipyard = planShipyard(town);
+  return town;
 }
 
 // Split the continuous town circuit at its parking position. Preserve the
@@ -59,6 +64,8 @@ export function highwayHub(world,node,height,links) {
   const town = node.kind === "city" ? district(world,node,height,radius) : null;
   const feeder = town && arm(node.heading*PI/180,avenue-174,streetLane);
   if (feeder) arms.push(feeder);
+  const targets = town ? ["city","airport","spaceport"] : [];
+  if (town?.shipyard) targets.push("shipyard");
 
   // The mesh uses the same local axes via roadBatch.
   function sample(s,x = 0) {
@@ -87,7 +94,7 @@ export function highwayHub(world,node,height,links) {
     return side < 0 ? points : points.reverse();
   }
 
-  /** Pass edge objects or city, airport, spaceport. Limits are km/h, speed
+  /** Pass edge objects or city, airport, spaceport, shipyard. Limits are km/h, speed
    * is the braking envelope in m/s before applying an optional stop. */
   function route(from,to) {
     const find = key => targets.includes(key) ? feeder : arms.find(a => a.edge && a.edge === key);
@@ -130,5 +137,5 @@ export function highwayHub(world,node,height,links) {
     }
     return mix(ground,height-.4,blend);
   }
-  return {node,height,arms,ring,town,route,foundation,radius:world.radius,sample};
+  return {node,height,arms,ring,town,targets,route,foundation,radius:world.radius,sample};
 }

@@ -12,11 +12,11 @@ const vector = a => new Vector3(...a);
 export {lane as streetLane};
 
 /** Orient a level city and extend its streets to the feeder and terminal apron. */
-export function motorwayTown(world,{id,name},up,axis,height) {
+export function motorwayTown(world,{id,name},up,axis,height,maxGrade = .04) {
   const [lat,lon] = latLon(up), {east,north} = tangentFrame(up);
   const heading = (Math.atan2(axis.dot(vector(east)),axis.dot(vector(north)))*180/PI+360)%360;
   const site = {id,name,level:3,icon:"city",lat,lon,heading};
-  const town = settlementPlan(world,site,{height:height-.4,maxGrade:.04,withAirport:!!world.climate?.pressureKPa});
+  const town = settlementPlan(world,site,{height:height-.4,maxGrade,withAirport:!!world.climate?.pressureKPa});
   town.roads.push({points:[[-10,-180],[-10,0]],width:13});
   if (town.airport) town.roads.push({points:[[-10,485],[20,485]],width:14});
   return town;
@@ -167,25 +167,38 @@ export function streets(road,town,target,curbside = false) {
     bend(inward+24,450+lane,0,-1,-1,0);
     bend(back,450+lane,-1,0,0,-1);
   } else {
-    const {x,z} = town.spaceport;
-    bend(inward,450-lane,0,1,1,0);
-    bend(x+lane,450-lane,1,0,0,1);
+    const yard = target === "shipyard" && town.shipyard;
+    const roadX = town.spaceport.x, {x,z} = yard ? yard.apron : town.spaceport;
+    const end = yard ? yard.entry-20 : z-50;
+    const radius = yard ? yard.apron.radius : lane+10;
     function approach(k) {
-      const path = [];
-      for (let t = 480; t < 3210; t += 5) path.push([x+k*lane,t,t < 585 || t > 3100 ? 40 : 78]);
-      for (let i = 0; i <= 36; i++) {
-        const f = i/36;
-        path.push([x+k*(lane+10*ramp(0,1,f)),3210+50*f,20]);
-      }
-      if (k < 0) path.reverse();
-      for (const args of path) add(...args);
+      for (let t = k > 0 ? 480 : end-5; t >= 480 && t < end; t += 5*k)
+        add(roadX+k*lane,t,t < 585 || t > end-110 ? 40 : 78);
     }
+    function apron(k) {
+      for (let i = 0; i <= 36; i++) {
+        const f = (k > 0 ? i : 36-i)/36;
+        add(x+k*(lane+(radius-lane)*ramp(0,1,f)),z-50+50*f,20,!!yard && k > 0 && i === 36);
+      }
+    }
+    bend(inward,450-lane,0,1,1,0);
+    bend(roadX+lane,450-lane,1,0,0,1);
     approach(1);
+    if (yard) {
+      bend(roadX+lane,yard.entry-lane,0,1,1,0);
+      bend(x+lane,yard.entry-lane,1,0,0,1);
+    }
+    apron(1);
     for (let i = 1; i < 28; i++) {
-      add(x+12.4*cos(i*PI/28),z+12.4*sin(i*PI/28),16,i === 14);
+      add(x+radius*cos(i*PI/28),z+radius*sin(i*PI/28),16,!yard && i === 14);
+    }
+    apron(-1);
+    if (yard) {
+      bend(x-lane,yard.entry+lane,0,-1,-1,0);
+      bend(roadX-lane,yard.entry+lane,-1,0,0,-1);
     }
     approach(-1);
-    bend(x-lane,450+lane,0,-1,-1,0);
+    bend(roadX-lane,450+lane,0,-1,-1,0);
     bend(back,450+lane,-1,0,0,-1);
   }
   add(back,-160);

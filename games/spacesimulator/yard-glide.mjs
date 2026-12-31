@@ -1,7 +1,7 @@
 import { Euler, Quaternion } from '../../src/vidgen/data/three/three.core.js';
 import { fieldLift, G } from './yard-contra.mjs';
 
-export const RUNWAY_Z = -2100;
+export { RUNWAY_Z } from '../../src/vidgen/data/web/modules/planet-shipyard.js';
 const clamp = (n,limit) => Math.max(-limit, Math.min(limit,n));
 
 // Leave enough braking distance after the 65 m Hover cue to stay below the 135 m ceiling.
