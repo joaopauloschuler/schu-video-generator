@@ -17,6 +17,7 @@
 #atlas p { font-size:13px; margin:8px 0 }
 #atlas input, #atlas label { margin:0 }
 #atlas input { min-width:0; padding:0 8px; user-select:text }
+#atlas .row button { flex-shrink:0 }
 #atlas .primary { width:auto; min-height:44px; font-size:14px }
 #discovery { border-block:var(--line); margin-top:8px; padding:8px 0 }
 #discovery input { margin-top:5px }
