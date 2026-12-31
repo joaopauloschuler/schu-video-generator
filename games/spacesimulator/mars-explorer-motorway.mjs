@@ -9,10 +9,13 @@ const laneGuidance = 800, minimumNotice = 240, mergeApproach = 300, taper = 100;
 export const fullRangeKm = 560;
 export const reserveKmh = 70;
 
-/** Battery fraction for the distance driven in metres, with extra drag above cruise speed. */
+/** Range in metres, with extra drag above cruise speed. */
+export function batteryRange(kmh) {
+  return fullRangeKm*1000/(1+.6*Math.max(0,(kmh/110)**2-1));
+}
+
 export function useBattery(trip,metres,speed) {
-  const drag = 1+.6*Math.max(0,(speed*3.6/110)**2-1);
-  trip.battery = Math.max(0,trip.battery-drag*metres/(fullRangeKm*1000));
+  trip.battery = Math.max(0,trip.battery-metres/batteryRange(speed*3.6));
 }
 
 export function motorwayTrip(road,s = road.showcase,direction = 1) {
@@ -38,7 +41,8 @@ export function upcomingTurns(road,{s,direction,navigation},notice = minimumNoti
   return direction > 0 ? turns : turns.reverse();
 }
 
-export function plannedRoute(road,{navigation,direction}) {
+export function plannedRoute(road,{navigation,direction,hubPath}) {
+  if (hubPath) return hubPath;
   if (!navigation) return;
   const junction = road.junctions.find(j => j.stop.s === navigation.station);
   return junction?.route(direction,navigation.target,navigation.returnDirection);
@@ -51,7 +55,7 @@ export function atStop(road,trip) {
 
 export function guidedLane(road,trip) {
   const path = plannedRoute(road,trip);
-  return !!path && (trip.navigation.metres != null || (path.exitS-trip.s)*trip.direction <= laneGuidance);
+  return trip.navigation?.metres != null || ((path?.exitS ?? trip.exitS)-trip.s)*trip.direction <= laneGuidance;
 }
 
 /** Select a stop or clear the route with a null station, only before leaving the motorway. */
@@ -138,7 +142,7 @@ export function positionCar(road,trip,rover) {
   rover.forward = deck.forward.map((v,i) => (v+lateral*deck.right[i])/norm);
   rover.racer = true;
   rover.steer = clamp(deck.curve*7+lateral*1.4,-1,1);
-  if (!remaining(road,trip) || atStop(road,trip)) stop(rover);
+  if (atStop(road,trip) || !trip.hubPath && !remaining(road,trip)) stop(rover);
 }
 
 export function adjustCruise(trip,rover,delta) {
@@ -184,24 +188,27 @@ export function requestLane(road,trip,rover,lane) {
   return true;
 }
 
-/** Advance in seconds. A critically damped lane change runs in distance so a stopped car cannot slide. */
+/** Advance in seconds. Network trips return unused time at each link, hub or service boundary.
+ * A hub is a guided path with no arrival station unless this is the final stop. */
 export function driveMotorway(road,trip,rover,seconds,{right = 0,forward = 0} = {}) {
   let path = plannedRoute(road,trip);
-  const nav = trip.navigation, outside = road.lanes.count-1;
+  const nav = trip.navigation, outside = trip.hubPath ? 1 : road.lanes.count-1;
+  const network = trip.hubPath || trip.exitS != null;
   if (right && !guidedLane(road,trip)) requestLane(road,trip,rover,right < 0 ? 0 : outside);
   if (forward) rover.cruise = false;
   while (seconds > 0) {
     const access = path && nav.metres !== null;
-    const edge = !path ? remaining(road,trip) : access ? (nav.returning ? path.length : path.arrival)-nav.metres
-      : (path.exitS-trip.s)*trip.direction;
-    const dt = Math.min(seconds,.1);
+    const edge = access ? (nav.returning ? path.length : path.arrival ?? path.length)-nav.metres
+      : path || network ? ((path?.exitS ?? trip.exitS)-trip.s)*trip.direction : remaining(road,trip);
+    // Longer substeps are confined to empty high-speed links, away from ramps.
+    const dt = Math.min(seconds,trip.exitS != null && !trip.traffic && !access && edge > 800 ? .5 : .1);
     seconds -= dt;
     const start = rover.speed;
     let clearance = Infinity, approachBrake = 0;
     let cap = access ? path.sample(nav.metres).speed : motorwaySpeed(road,trip,remaining(road,trip));
     if (trip.traffic) {
       trip.blocked = Math.max(0,(trip.blocked || 0)-dt);
-      if (!access && path && edge <= laneGuidance) requestLane(road,trip,rover,outside);
+      if (!access && (network || path) && edge <= laneGuidance) requestLane(road,trip,rover,outside);
       const driver = trafficDriver(road,trip,start);
       // Once accepted, protect the gap all the way through the taper, even after a reload.
       if (!driver.away && driver.ramp && laneClear(road,trip.traffic.cars,driver,outside)) {
@@ -224,7 +231,7 @@ export function driveMotorway(road,trip,rover,seconds,{right = 0,forward = 0} = 
       if (!trip.traffic) break;
       continue;
     }
-    if (access && !nav.returning) cap = Math.min(cap,Math.sqrt(4*edge));
+    if (access && !nav.returning && path.arrival != null) cap = Math.min(cap,Math.sqrt(4*edge));
     else if (path && !access && edge < 350) cap = Math.min(cap,Math.sqrt(path.sample(0).speed**2+4*edge));
     if (!trip.battery) cap = Math.min(cap,reserveKmh/3.6);
     const target = Math.min(cap,rover.cruise ? trip.cruiseKmh/3.6 : forward > 0 ? Infinity : 0);
@@ -239,7 +246,7 @@ export function driveMotorway(road,trip,rover,seconds,{right = 0,forward = 0} = 
     if (access) {
       nav.metres += distance;
       if (distance === edge) {
-        if (!nav.returning) nav.metres = path.arrival;
+        if (!nav.returning) nav.metres = path.arrival ?? path.length;
         else {
           trip.s = path.joinS;
           trip.direction = path.returnDirection;
@@ -249,22 +256,27 @@ export function driveMotorway(road,trip,rover,seconds,{right = 0,forward = 0} = 
         }
       } else {
         rover.speed = Math.min(rover.speed,path.sample(nav.metres).speed);
-        if (!nav.returning) rover.speed = Math.min(rover.speed,Math.sqrt(4*(path.arrival-nav.metres)));
+        if (!nav.returning && path.arrival != null) rover.speed = Math.min(rover.speed,Math.sqrt(4*(path.arrival-nav.metres)));
       }
     } else {
       followLane(road,trip,distance);
-      if (!trip.traffic && path && (path.exitS-trip.s)*trip.direction <= laneGuidance) trip.lane = outside;
-      if (path && distance === edge) {
-        trip.s = path.exitS;
+      if (!trip.traffic && (path || network) && ((path?.exitS ?? trip.exitS)-trip.s)*trip.direction <= laneGuidance)
+        trip.lane = outside;
+      if ((path || network) && distance === edge) {
+        trip.s = path?.exitS ?? trip.exitS;
         trip.offset = trip.direction*road.lanes.centers[outside];
-        trip.lateral = nav.metres = 0;
+        trip.lateral = 0;
+        if (nav) nav.metres = 0;
       }
+      if (network) rover.speed = Math.min(rover.speed,road.profile(trip.s).limit/3.6);
     }
     useBattery(trip,distance,(start+rover.speed)/2);
     rover.odometer += distance;
     rover.travel += distance;
+    if (network && distance === edge) break;
   }
   positionCar(road,trip,rover);
+  return seconds;
 }
 
 /** A level pull-off clear of the guardrail, with room ahead and behind for the camera. */

@@ -15,7 +15,7 @@ export function destination(id) {
 
 /** A spaceport can serve a surface vehicle even in vacuum. */
 export function departurePad(flight) {
-  if (flight.dive || flight.race ||
+  if (flight.dive || flight.race || flight.mode === 'journey' && !flight.journey.arrived ||
       flight.mode === 'motorway' && !atStop(flight.rover.world.motorway,flight.motorway)) return;
   const station = flight.plane ?? terminal(flight.rover,true);
   if (station?.dock !== 'spaceport') return;
