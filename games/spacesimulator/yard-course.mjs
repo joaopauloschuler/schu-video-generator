@@ -1,6 +1,6 @@
 import { MathUtils, Quaternion, Vector3 } from '../../src/vidgen/data/three/three.core.js';
 import { MISSIONS, missionFlight } from './missions.mjs';
-import { LIMITS, activeGate, overLimit, practiceLimits, targetFrame, telemetry } from './flight.mjs';
+import { LIMITS, activeGate, dockingResult, overLimit, practiceLimits, targetFrame, telemetry } from './flight.mjs';
 import { forward } from './yard-blueprint.mjs';
 import { CAPTURE, face, rotation } from './yard-docking.mjs';
 import { vehicle } from './yard-engineering.mjs';
@@ -52,16 +52,6 @@ function guidance(info,flight,align) {
   return {right:force.x,up:force.y,forward:-force.z,align:align.toArray(),assist:true};
 }
 
-function contact(info,flight) {
-  if (overLimit(info.offset,info.radius)) return info.gate ? 'Missed gate' : 'Missed port';
-  if (info.gate) return null;
-  if (flight.eva) return 'Uncrewed contact';
-  if (overLimit(info.closing,LIMITS.closing)) return 'Hard contact';
-  if (overLimit(info.drift,LIMITS.drift)) return 'Excess drift';
-  if (overLimit(info.angle,CAPTURE.angleDeg)) return 'Misaligned port';
-  return 'Docked';
-}
-
 /** One isolated Shipyard attempt. Every command, including guidance, spends actual ship resources. */
 export function startCourse(bp,id,options={}) {
   const mission = COURSES.find(m => m.id===id);
@@ -107,7 +97,9 @@ export function startCourse(bp,id,options={}) {
       atPlane[key] = MathUtils.lerp(before[key],route[key],t);
     }
     info = instruments(atPlane,flight,ship,align);
-    const result = contact(info,flight);
+    const result = dockingResult(info.gate,info,{
+      eva:flight.eva, misaligned:overLimit(info.angle,CAPTURE.angleDeg),
+    });
     if (result) return finish(result);
     route.gateIndex++;
     info = instruments(route,flight,ship,align);

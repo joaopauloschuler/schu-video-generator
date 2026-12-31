@@ -10,7 +10,10 @@ import {flightGeography} from "../games/spacesimulator/yard-geography.mjs";
 import {ION_ALTITUDE,ION_SPEED,ION_RADIUS,stepEarth} from "../games/spacesimulator/yard-earth.mjs";
 import {PAD,setFlightSurface,surfaceHeight} from "../games/spacesimulator/yard-launch.mjs";
 import {RUNWAY_Z} from "../games/spacesimulator/yard-glide.mjs";
-import {RUNWAY} from "../games/spacesimulator/departure.mjs";
+import {RUNWAY,runwayPosition} from "../games/spacesimulator/departure.mjs";
+import {MISSIONS,missionFlight} from "../games/spacesimulator/missions.mjs";
+import {flightRecorder} from "../games/spacesimulator/recorder.mjs";
+import {journeyFlight} from "../games/spacesimulator/journey.mjs";
 
 const hook = planetImports();
 const {flightEarth} = await import("../games/spacesimulator/yard-airspace.mjs");
@@ -97,6 +100,34 @@ test("Shipyard uses the saved towns, exact London launch plane and continuous Ea
     near(next.quaternion.angleTo(at.quaternion),0);
     if (y>=40000) near(at.position.length(),world.radius+y);
   }
+});
+
+test("mission, campaign and replay distances share the Shipyard threshold and northbound approach",() => {
+  const launch = missionFlight(MISSIONS.find(m => m.id==="runway"));
+  const home = missionFlight(MISSIONS.find(m => m.id==="return"));
+  const tape = flightRecorder(launch,() => []);
+  const threshold = [0,0,RUNWAY_Z];
+  const approach = {...home,stage:"glide",distance:-1200,altitude:85,crossTrack:-3};
+  const orbit = {...launch,stage:"orbit",altitude:150000,distance:810000,orbitTime:30,elapsed:32,speed:7700};
+  for (const [flight,point] of [
+    [launch,threshold],[journeyFlight(),threshold],
+    [orbit,[0,150000,RUNWAY_Z-810000-2*7700*12]],
+    [approach,[-3,85,RUNWAY_Z+1200]],
+    [{...home,stage:"rollout",altitude:0,distance:RUNWAY},[0,0,RUNWAY_Z-RUNWAY]],
+  ]) {
+    const position = runwayPosition(flight);
+    assert.deepEqual(position,point);
+    const {position:earth} = pose(position);
+    if (flight===orbit) near(earth.length(),world.radius+flight.altitude);
+    else near(earth.distanceTo(shipyard.toEarth(point)),0);
+  }
+  Object.assign(launch,orbit,{result:"Docked"});
+  tape.record();
+  const replay = tape.review();
+  replay.seek(replay.last);
+  assert.deepEqual(runwayPosition(replay.frame.flight),runwayPosition(orbit));
+  replay.seek(0);
+  assert.deepEqual(runwayPosition(replay.frame.flight),threshold);
 });
 
 test("an orbital lap carries the same Earth under the ship, including an antipode replay seek",() => {

@@ -62,6 +62,16 @@ export function telemetry(flight) {
   return { offset: Math.hypot(x, y), drift: Math.hypot(vx, vy), closing };
 }
 
+// At the plane, null means a cleared gate. Shipyard also checks crew and attitude.
+export function dockingResult(gate, { offset, drift, closing }, { eva, misaligned } = {}) {
+  if (gate) return overLimit(offset, gate.radius) ? 'Missed gate' : null;
+  if (overLimit(offset, LIMITS.offset)) return 'Missed port';
+  if (eva) return 'Uncrewed contact';
+  if (overLimit(closing, LIMITS.closing)) return 'Hard contact';
+  if (overLimit(drift, LIMITS.drift)) return 'Excess drift';
+  return misaligned ? 'Misaligned port' : 'Docked';
+}
+
 /** Time and radial offset at the contact plane without further thrust. */
 export function coastProjection({ x, y, vx, vy, range, closing }) {
   if (closing <= 0) return { seconds: Infinity, offset: Infinity };
@@ -234,21 +244,11 @@ function advance(flight, controls, duration, onGate) {
   } else if (contact) {
     flight.range = plane;
     flight.closing = contact.speed;
-    if (gate) {
-      if (overLimit(telemetry(targetFrame(flight)).offset, gate.radius)) {
-        flight.result = 'Missed gate';
-        return;
-      }
-      flight.gateIndex++;
-      onGate?.();
-      if (final.dt < duration) advance(flight, controls, duration - final.dt, onGate);
-      return;
-    }
-    const { offset, drift } = telemetry(flight);
-    if (overLimit(offset, LIMITS.offset)) flight.result = 'Missed port';
-    else if (overLimit(flight.closing, LIMITS.closing)) flight.result = 'Hard contact';
-    else if (overLimit(drift, LIMITS.drift)) flight.result = 'Excess drift';
-    else flight.result = 'Docked';
+    flight.result = dockingResult(gate, telemetry(targetFrame(flight)));
+    if (flight.result) return;
+    flight.gateIndex++;
+    onGate?.();
+    if (final.dt < duration) advance(flight, controls, duration - final.dt, onGate);
   }
 }
 

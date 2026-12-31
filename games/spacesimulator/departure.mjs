@@ -1,6 +1,6 @@
 // The ascent uses flight-path hold. Pilot controls run in real time even when
 // the air gets thin and the simulation speeds up.
-import { RUNWAY } from '../../src/vidgen/data/web/modules/planet-shipyard.js';
+import { RUNWAY, RUNWAY_Z } from '../../src/vidgen/data/web/modules/planet-shipyard.js';
 export { RUNWAY };
 export const ROTATE = 80;
 export const ORBIT_ALTITUDE = 150000;
@@ -13,6 +13,16 @@ export function departure() {
     stage: 'runway', speed: 0, altitude: 0, pitch: 0, bank: 0, throttle: 0,
     distance: 0, crossTrack: 0, orbitTime: 0,
   };
+}
+
+export const atStation = ({ stage }) => ['orbit', 'service', 'undock'].includes(stage);
+
+// Distance starts at the threshold and increases northward. At Kestrel the
+// camera travels with the station while the docking gates stay local.
+export function runwayPosition(flight) {
+  const { crossTrack, altitude, distance, speed, elapsed, orbitTime } = flight;
+  const coast = atStation(flight) ? (elapsed - orbitTime) * speed * timeScale(flight) : 0;
+  return [crossTrack, altitude, RUNWAY_Z - distance - coast];
 }
 
 export function departing(flight) {

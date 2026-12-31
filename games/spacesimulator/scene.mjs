@@ -13,7 +13,8 @@ import { rescuing } from './rescue.mjs';
 import { drawOrbitMap } from './orbit-map.mjs';
 import { activeGate } from './flight.mjs';
 import { returning } from './return.mjs';
-import { departing } from './departure.mjs';
+import { atStation, departing, runwayPosition } from './departure.mjs';
+import { flightPlanet, groundShadow } from './yard-airspace.mjs';
 import { createDepartureView } from './airfield.mjs';
 import { createLunarView } from './lunar-site.mjs';
 import { lunarGlobe, lunarVisit } from './odyssey-lunar.mjs';
@@ -133,18 +134,49 @@ function rendezvous(scene, renderer, createGlobe, createOrbiter) {
   return { getGlobe, getOrbiter, show };
 }
 
-/** Share one renderer between flight, docking and survey cameras. */
+// Terrain needs logarithmic depth. Plasma, the chart and the other mission
+// shaders use standard depth. Share the canvas and context, clearing only depth
+// between the planet and the local camera so a capture includes both passes.
+function runwayView(renderer) {
+  const canvas = renderer.domElement;
+  const globe = new THREE.WebGLRenderer({ canvas, context: renderer.getContext(), logarithmicDepthBuffer: true });
+  const scene = new THREE.Scene(), local = new THREE.Group();
+  const planet = flightPlanet(globe, local);
+  const camera = new THREE.PerspectiveCamera(), size = new THREE.Vector2();
+  const shadow = groundShadow();
+  shadow.object.scale.set(24, 1, 34);
+  local.add(shadow.object);
+  scene.add(planet.object, local);
+  return (flight, foreground, eye, ground) => {
+    globe.resetState();
+    globe.getSize(size);
+    if (size.x !== canvas.width || size.y !== canvas.height) globe.setSize(canvas.width, canvas.height, false);
+    camera.copy(eye, false);
+    camera.far = 32 * planet.world.radius;
+    camera.position.y -= ground;
+    camera.updateProjectionMatrix();
+    shadow.update(flight.altitude);
+    planet.update({ position: runwayPosition(flight), elapsed: flight.elapsed }, camera);
+    globe.render(scene, camera);
+    renderer.resetState();
+    renderer.clearDepth();
+    renderer.autoClear = false;
+    try { renderer.render(foreground, eye); }
+    finally { renderer.autoClear = true; }
+  };
+}
+
+/** Share one WebGL context between flight, docking and survey cameras. */
 export function createView(canvas, orbitCanvas) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
   const pixelRatio = Math.min(devicePixelRatio, 1.5);
   renderer.setPixelRatio(pixelRatio);
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color(0x030914);
+  const background = new THREE.Color(0x030914);
   const camera = new THREE.PerspectiveCamera(49, 1, 0.5, 50000);
   const sunlight = new THREE.DirectionalLight(0xfff1dc, 3.9);
   sunlight.position.set(...SUN);
-  const earth = planet(renderer, 'earth', { quality: 'fast', size: 256 });
-  earth.update(0, { sun: SUN });
+  let earth, runway, kestrel;
   const stars = starfield();
   const mapCamera = new THREE.PerspectiveCamera(49, 1, 1, 1000000);
   const mapStars = stars.clone();
@@ -158,21 +190,27 @@ export function createView(canvas, orbitCanvas) {
   const titanOrbiter = (width, height) => carrier ??= createTitanOrbiter(width, height);
   const mars = rendezvous(scene, renderer, createMarsGlobe, createMarsOrbiter);
   const europa = rendezvous(scene, renderer, createEuropaGlobe, createEuropaOrbiter);
-  const kestrel = station();
   const departure = createDepartureView(scene, renderer);
-  earth.object.traverse(child => { child.renderOrder = -2; });
-  scene.add(earth.object, stars, kestrel, sunlight, new THREE.HemisphereLight(0xc1dbff, 0x71adff, 1.5));
+  scene.add(stars, sunlight, new THREE.HemisphereLight(0xc1dbff, 0x71adff, 1.5));
   const showGates = gateDisplay(scene);
   const target = new THREE.Vector3();
   return (flight, view, orbit, touchdown) => {
     const { clientWidth: width, clientHeight: height } = canvas;
     // Keep the per-pixel lens calculation affordable on large/high-DPI displays.
     const surface = proximaSurface(flight);
-    const budget = signal(flight) ? 480000 : titanFlying(flight) || titanDiving(flight) || surface ? 1280000 : Infinity;
+    const chase = departing(flight) || (returning(flight) && flight.stage !== 'undock');
+    const overEarth = chase || atStation(flight);
+    const budget = overEarth ? 1650000 : signal(flight) ? 480000 :
+      titanFlying(flight) || titanDiving(flight) || surface ? 1280000 : Infinity;
     const ratio = Math.min(pixelRatio, Math.sqrt(budget / (width * height)));
     if (renderer.getPixelRatio() !== ratio) renderer.setPixelRatio(ratio);
     if (canvas.width !== Math.floor(width * ratio) || canvas.height !== Math.floor(height * ratio)) {
       renderer.setSize(width, height, false);
+    }
+    if (!overEarth && !earth) {
+      earth = planet(renderer, 'earth', { quality: 'fast', size: 256 });
+      earth.update(0, { sun: SUN });
+      earth.object.traverse(child => { child.renderOrder = -2; });
     }
     if (surface) {
       proximaSurfaceView ??= createProximaSurfaceView(renderer, orbitCanvas);
@@ -233,7 +271,7 @@ export function createView(canvas, orbitCanvas) {
       mountainView(flight, view, width, height);
       return;
     }
-    if (earth.object.parent !== scene) {
+    if (!overEarth && earth.object.parent !== scene) {
       scene.add(earth.object);
       earth.setSun(SUN);
     }
@@ -256,7 +294,6 @@ export function createView(canvas, orbitCanvas) {
       renderer.render(stormView(flight, camera), camera);
       return;
     }
-    const chase = departing(flight) || (returning(flight) && flight.stage !== 'undock');
     const moon = Boolean(touchdown) || lunarVisit(flight);
     const docking = landerDocking(flight);
     mars.show(flight.stage === 'marsDock', flight.elapsed, width, height);
@@ -271,7 +308,7 @@ export function createView(canvas, orbitCanvas) {
     if (moon) {
       earth.object.scale.setScalar(1000);
       earth.object.position.set(3900, 1520, -18000);
-    } else {
+    } else if (!overEarth) {
       earth.object.scale.setScalar(15000);
       earth.object.position.copy(mapStars.position);
     }
@@ -284,10 +321,16 @@ export function createView(canvas, orbitCanvas) {
       camera.setViewOffset(width, height, 0, offsetY, width, height);
     }
     departure.environment.visible = chase;
-    earth.object.visible = !docking && (!chase || flight.altitude > 3000);
-    stars.visible = !orbit && (earth.object.visible || docking);
+    scene.background = overEarth ? null : background;
+    if (earth?.object.parent === scene) earth.object.visible = !docking && !overEarth;
+    stars.visible = !orbit && !overEarth;
     mapStars.visible = Boolean(orbit);
-    kestrel.visible = !moon && !chase && !docking && !rescuing(flight);
+    const atKestrel = !moon && !chase && !docking && !rescuing(flight);
+    if (atKestrel && !kestrel) {
+      kestrel = station();
+      scene.add(kestrel);
+    }
+    if (kestrel) kestrel.visible = atKestrel;
     const rescueDock = rescuing(flight) && !orbit;
     if (rescueDock && !lark) {
       lark = disabledShip();
@@ -296,7 +339,6 @@ export function createView(canvas, orbitCanvas) {
     if (lark) lark.structure.visible = rescueDock;
     if (rescueDock) lark.flash(flight.elapsed);
     if (moon) {
-      scene.fog = null;
       earth.spinner.rotation.y = -0.5;
       showGates({});
       renderer.render(scene, camera);
@@ -310,33 +352,28 @@ export function createView(canvas, orbitCanvas) {
       mapCamera.position.copy(earth.object.position);
       mapCamera.position.z += earth.object.scale.x * Math.hypot(1, focal / earthRadius);
       earth.spinner.rotation.y = orbit.time * 2 * Math.PI / 86164;
-      scene.fog = null;
       showGates({});
       renderer.render(scene, mapCamera);
       return;
     }
-    // Scroll Earth's surface with downrange travel, including accelerated orbit.
-    const arc = flight.stage && !rescueDock ? flight.distance +
-      (chase ? 0 : (flight.elapsed - flight.orbitTime) * flight.speed * 12) : 0;
-    earth.spinner.rotation.y = arc / 6371000;
-    if (chase) {
-      showGates({});
-      renderer.render(scene, camera);
-      return;
-    }
-    scene.fog = null;
-    if (flight.stage === 'service') {
+    const service = flight.stage === 'service';
+    if (service) {
       // Pull back from the port so the crew can see Kestrel during refueling.
       camera.position.set(13, 6, 48);
       camera.lookAt(0, 0, -6);
-      showGates({});
-      renderer.render(scene, camera);
-      return;
+    } else if (!chase) {
+      camera.rotation.set(0, 0, 0);
+      camera.position.set(flight.x, flight.y, flight.range + CAMERA_SETBACK);
     }
-    camera.rotation.set(0, 0, 0);
-    camera.position.set(flight.x, flight.y, flight.range + CAMERA_SETBACK);
-    showGates(flight);
-    renderer.render(scene, camera);
+    showGates(chase || service ? {} : flight);
+    if (overEarth) {
+      runway ??= runwayView(renderer);
+      runway(flight, scene, camera, chase ? departure.ground : 0);
+    } else {
+      earth.spinner.rotation.y = 0;
+      renderer.render(scene, camera);
+    }
+    if (chase || service) return;
     const gate = activeGate(flight);
     const plane = gate?.range ?? 0;
     target.set(gate?.x ?? 0, gate?.y ?? 0, plane).project(camera);

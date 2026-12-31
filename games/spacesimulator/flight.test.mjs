@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { LIMITS, STEP, activeGate, brakeForecast, brakeProjection, coastOffset, newFlight, step, stopPoint, telemetry } from './flight.mjs';
+import { LIMITS, STEP, activeGate, brakeForecast, brakeProjection, coastOffset, dockingResult, newFlight, step, stopPoint, telemetry } from './flight.mjs';
 
 function fly(flight, seconds, controls) {
   for (let i = 0; i < Math.round(seconds / STEP); i++) step(flight, controls);
@@ -220,6 +220,19 @@ test('reverse thrust continues past zero speed when the craft turns short of the
   near(flight.elapsed, STEP);
   near(flight.closing, 0.008 - 2 * STEP);
   near(flight.range, 0.000018 - 0.008 * STEP + STEP ** 2);
+});
+
+test('gate clearance ignores port checks and Shipyard preserves contact priority', () => {
+  const gate = { radius: 2 };
+  const fast = { offset: 2, closing: 2, drift: 1 };
+  const away = { eva: true, misaligned: true };
+  assert.equal(dockingResult(gate, fast, away), null);
+  assert.equal(dockingResult(gate, { ...fast, offset: 2.1 }, away), 'Missed gate');
+  assert.equal(dockingResult(null, fast, away), 'Missed port');
+  assert.equal(dockingResult(null, { ...fast, offset: 0 }, away), 'Uncrewed contact');
+  assert.equal(dockingResult(null, { ...fast, offset: 0 }, { misaligned: true }), 'Hard contact');
+  assert.equal(dockingResult(null, LIMITS, { misaligned: true }), 'Misaligned port');
+  assert.equal(dockingResult(null, LIMITS), 'Docked');
 });
 
 test('inclusive docking limits tolerate roundoff but reject real excess', () => {
