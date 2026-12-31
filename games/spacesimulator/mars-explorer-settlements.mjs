@@ -56,7 +56,7 @@ export function createSettlements(base,storage = () => localStorage,road) {
     if (!validName(name)) return {error:'Start with a letter or number. Use up to 24 characters.'};
     const others = towns.filter(t => t !== replacing);
     if (!replacing && player().length >= limit) return {error:'This world has reached its settlement limit.'};
-    if (others.some(t => t.site.name.toLowerCase() === name.toLowerCase()))
+    if (!replacing && others.some(t => t.site.name.toLowerCase() === name.toLowerCase()))
       return {error:'Choose a different settlement name.'};
     const site = {id:'town-'+lat+','+lon,name,lat,lon,heading,level,icon:'city'};
     const town = settlementPlan(base,site);

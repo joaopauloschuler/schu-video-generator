@@ -94,7 +94,11 @@ test("permanent sites preserve older player records, including a shared name",()
   const storage = () => ({getItem:() => data,setItem:(_,v) => { data = v; }});
   const book = createSettlements(EARTH,storage,motorway);
   assert.equal(book.towns.filter(t => t.site.name === "London").length,2);
+  const original = book.towns.find(t => t.site.name === "London" && !t.city);
+  assert.equal(book.grow(original).town.site.level,2);
+  assert.equal(JSON.parse(data)[0].level,2);
   const up = onGlobe(39,-98);
+  assert.match(book.found("London",{up,forward:headingVector(up,0)}).error,/different settlement name/);
   assert.ok(book.found("Ranch",{up,forward:headingVector(up,0)}).town);
   assert.deepEqual(JSON.parse(data).map(site => site.name),["London","Ranch"]);
   assert.ok(book.world.surface(up).graded);
