@@ -10,23 +10,25 @@ function copyFlight({blueprint,...state}) {
   return {blueprint,...structuredClone(state)};
 }
 
-function pose(a,b,t) {
+// Across the antipode, shift the whole formation onto the same arc as the pilot.
+function chartOffset(a,b) {
+  if (!a.site) return;
+  const [x,,z] = b.position;
+  if (Math.hypot(a.position[0]-x,a.position[2]-z)<=Math.PI*EARTH_RADIUS) return;
+  const k = -2*Math.PI*EARTH_RADIUS/Math.hypot(x,z);
+  return [x*k,0,z*k];
+}
+
+function pose(a,b,t,offset) {
   if (!b || a.blueprint!==b.blueprint || a.destination) return a;
   const blend = (x,y) => x.map((n,i) => n+(y[i]-n)*t);
   const f = {
     ...a, elapsed:a.elapsed+(b.elapsed-a.elapsed)*t,
-    position:blend(a.position,b.position),
+    position:blend(a.position,offset ? b.position.map((n,i) => n+offset[i]) : b.position),
     quaternion:new Quaternion(...a.quaternion).slerp(new Quaternion(...b.quaternion),t).toArray(),
   };
   if (a.sweep!==undefined) f.sweep = a.sweep+(b.sweep-a.sweep)*t;
   if (a.eva && b.eva) f.eva = {...a.eva,position:blend(a.eva.position,b.eva.position)};
-  // Across the antipode the shortest-arc chart changes sign. Continue the
-  // same bearing through π instead of sweeping the replay back over London.
-  if (a.site && Math.hypot(a.position[0]-b.position[0],a.position[2]-b.position[2])>Math.PI*EARTH_RADIUS) {
-    const [x,y,z] = b.position;
-    const k = 1-2*Math.PI*EARTH_RADIUS/Math.hypot(x,z);
-    f.position = blend(a.position,[x*k,y,z*k]);
-  }
   return f;
 }
 
@@ -60,10 +62,11 @@ export function flightTape(session) {
     const a = frames[i-1], b = frames[i];
     const t = (time-a.flight.elapsed)/(b.flight.elapsed-a.flight.elapsed);
     if (t<=0 || a.flight.destination) return a;
+    const offset = chartOffset(a.flight,b.flight);
     const nearby = a.nearby.map(entry => ({
-      ...entry,flight:pose(entry.flight,b.nearby.find(ship => ship.id===entry.id)?.flight,t),
+      ...entry,flight:pose(entry.flight,b.nearby.find(ship => ship.id===entry.id)?.flight,t,offset),
     }));
-    return {...a,flight:pose(a.flight,b.flight,t),nearby};
+    return {...a,flight:pose(a.flight,b.flight,t,offset),nearby};
   }
 
   record();

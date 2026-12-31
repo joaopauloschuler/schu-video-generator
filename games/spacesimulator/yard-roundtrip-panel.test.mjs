@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { starter } from './yard-blueprint.mjs';
 import { pilotControls } from './yard-controls.mjs';
-import { ION_RADIUS, massCentre } from './yard-earth.mjs';
+import { EARTH_RADIUS, ION_RADIUS, massCentre } from './yard-earth.mjs';
 import { createFlight, inspectFlight, STEP, stepFlight } from './yard-flight.mjs';
 import { flightTape } from './yard-replay.mjs';
 import { cancelRoundTrip, isRoundTripDesign, stationFix } from './yard-roundtrip.mjs';
@@ -88,6 +88,21 @@ test('formation and replay use the real station centre and the viewing clock thr
   assert.notDeepEqual(visitor.flight.position,saved.position);
   assert.deepEqual(trip.station,stationFix(f,trip));
   assert.ok(Math.abs(options.displayFlight().elapsed-13*STEP)<1e-8);
+});
+
+test('formation replay keeps Meridian alongside the ship across the antipode', () => {
+  const f = createFlight(starter('ionSwan'),{site:'orbit'});
+  const trip = {phase:'orbit',station:{rangeM:24,offset:[0,24,0]}};
+  f.position[2] = 100-Math.PI*EARTH_RADIUS;
+  const tape = flightTape({flight:f,options:tripDisplay(f,trip)});
+  f.position[2] *= -1;
+  f.elapsed += .1;
+  tape.record();
+  const {flight,nearby} = tape.at(.05);
+  const station = nearby[0].flight;
+  const centre = massCentre(station,inspectFlight(station).com);
+  assert.ok(Math.abs(centre.z-flight.position[2])<1e-6);
+  assert.ok(Math.abs(centre.y-flight.position[1]-24)<1e-6);
 });
 
 test('guidance identifies final approach, unpowered orbit and runway outcome', () => {
