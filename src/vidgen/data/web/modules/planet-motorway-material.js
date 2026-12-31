@@ -3,7 +3,7 @@ import * as THREE from "three";
 import {rng} from "vidgen/music-time";
 import {AIR_GLSL, DISPLAY_GLSL} from "vidgen/space-air";
 
-export const PAVEMENT = 1, LINING = 2, LAMP = 3, MERGE = 4, ACCESS = 5;
+export const PAVEMENT = 1, LINING = 2, LAMP = 3, MERGE = 4, ACCESS = 5, SIGN = 6;
 
 const vertexShader = /* glsl */`
 #include <common>
@@ -26,7 +26,7 @@ ${DISPLAY_GLSL}
 #ifdef ATMOSPHERE
 ${AIR_GLSL}
 #endif
-uniform sampler2D uGrain;
+uniform sampler2D uGrain, uSigns;
 uniform vec3 uSun;
 uniform vec4 uLanes;
 uniform float uDisplay;
@@ -108,6 +108,13 @@ void main() {
   indoor += vec3(.032,.024,.014)*lamps*lamp*shine*33.;
   vec3 col = mix(outdoors,indoor,tunnel);
   if (mode == ${LAMP}.) col = vTint.rgb*3.;
+  if (mode == ${SIGN}.) {
+    vec4 paint = texture2D(uSigns,vTint.xy);
+    if (paint.a < .5) discard;
+    float reflectance = mix(.16,.95,1.-smoothstep(50.,230.,d));
+    col = gl_FrontFacing ? paint.rgb*mix(reflectance,1.32+.53*sun,day)
+      : vec3(.22,.26,.29)*daylight*day;
+  }
   #ifdef ATMOSPHERE
   if (d > 90.) col = mix(col,airThrough(col,vRay),smoothstep(90.,240.,d)*(1.-tunnel));
   #endif
@@ -127,7 +134,7 @@ export function motorwayMaterial({seed,lanes},air) {
   const edges = new THREE.Vector4(lanes.median/2+lanes.inner,lanes.laneWidth,lanes.edge-lanes.shoulder,lanes.edge);
   const material = new THREE.ShaderMaterial({vertexShader,fragmentShader,side:THREE.DoubleSide,toneMapped:false,
     defines:{ATMOSPHERE:Boolean(air)}, uniforms:{...air?.uniforms,uGrain:{value:grain},uLanes:{value:edges},
-      uSun:{value:new THREE.Vector3()},uDisplay:{value:1}}});
+      uSun:{value:new THREE.Vector3()},uDisplay:{value:1},uSigns:{value:null}}});
   material.onBeforeRender = r => { material.uniforms.uDisplay.value = Number(r.getRenderTarget() === null); };
   material.addEventListener("dispose",() => grain.dispose());
   return material;

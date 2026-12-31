@@ -1,7 +1,8 @@
 // Coordinates are [station, offset right, lift above deck], all in metres.
 import * as THREE from "three";
 import {advance} from "./planet-surface.js";
-import {PAVEMENT,LINING,LAMP,MERGE,ACCESS} from "./planet-motorway-material.js";
+import {PAVEMENT,LINING,LAMP,MERGE,ACCESS,SIGN} from "./planet-motorway-material.js";
+import {addSigns} from "./planet-motorway-signs.js";
 
 const sides = [-1,1], steel = 0xa8b9bf, concrete = 0xb3b0a7, dark = 0x37444b, ivory = 0xe8ece4;
 const amber = 0xff880f, red = 0xef3921;
@@ -26,13 +27,13 @@ export function roadBatch(road,station,material) {
     return p;
   }
   const origin = frame(station).center;
-  function vertex([s,x,y],mode) {
+  function vertex([s,x,y],mode,r = rgb.r,g = rgb.g) {
     const {center,right,up,inside,height} = frame(s);
     y -= x*x/(2*(road.radius+height));
     vertices.push(center.x-origin.x+x*right[0]+y*up[0],center.y-origin.y+x*right[1]+y*up[1],
       center.z-origin.z+x*right[2]+y*up[2]);
     coords.push(x,y,s-phase,inside);
-    colors.push(rgb.r,rgb.g,rgb.b,mode);
+    colors.push(r,g,rgb.b,mode);
   }
   function quad(a,b,c,d,color,mode = 0) {
     const i = vertices.length/3;
@@ -41,6 +42,15 @@ export function roadBatch(road,station,material) {
     vertex(b,mode);
     vertex(c,mode);
     vertex(d,mode);
+    indices.push(i,i+1,i+2,i,i+2,i+3);
+  }
+  // Sign faces use two tint channels as texture coordinates.
+  function sign(a,b,c,d,left,bottom,right,top) {
+    const i = vertices.length/3;
+    vertex(a,SIGN,left,bottom);
+    vertex(b,SIGN,right,bottom);
+    vertex(c,SIGN,right,top);
+    vertex(d,SIGN,left,top);
     indices.push(i,i+1,i+2,i,i+2,i+3);
   }
   function strip(start,end,profile,color,mode = 0) {
@@ -67,7 +77,7 @@ export function roadBatch(road,station,material) {
     object.position.copy(origin);
     return object;
   }
-  return {quad,strip,box,mesh};
+  return {quad,strip,box,sign,mesh};
 }
 
 function railing({strip,box},a,b,side,barrier,near,bridge) {
@@ -199,7 +209,7 @@ function terminal({strip,box},s,direction) {
 }
 
 /** Build one local mesh. Detail 0 includes the rail posts, 1 keeps reflectors, 2 the silhouette. */
-export function roadChunk(road,start,end,detail,material,gaps) {
+export function roadChunk(road,start,end,detail,material,gaps,signs = []) {
   const batch = roadBatch(road,start,material), {strip} = batch;
   if (!start && road.stops[0]?.kind === "terminal") terminal(batch,0,-1);
   if (end === road.length && road.stops.at(-1)?.kind === "terminal") terminal(batch,end,1);
@@ -237,5 +247,6 @@ export function roadChunk(road,start,end,detail,material,gaps) {
     if (bridge) bridgeSpan(batch,road,span,a,b);
     if (span.kind === "tunnel") tunnel(batch,a,b,detail);
   }
+  if (detail < 2 && signs.length) return addSigns(batch,road.lanes,signs,detail);
   return batch.mesh();
 }

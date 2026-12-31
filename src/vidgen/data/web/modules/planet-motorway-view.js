@@ -5,6 +5,7 @@ import {mix,ramp,noise} from "./planet-noise.js";
 import {junctionMesh} from "./planet-motorway-access.js";
 import {roadChunk} from "./planet-motorway-mesh.js";
 import {motorwayMaterial} from "./planet-motorway-material.js";
+import {motorwaySigns} from "./planet-motorway-signs.js";
 
 function verge(world,up,d,out) {
   const [x,y,z] = up, r = world.radius;
@@ -69,9 +70,14 @@ export function createMotorwayView(road,{air,gaps = []} = {}) {
   const material = motorwayMaterial(road,air);
   const cache = new Map(), sections = [];
   gaps = gaps.concat(road.junctions.flatMap(j => j.gaps));
+  const signs = motorwaySigns(road,gaps);
+  let next = 0;
   for (let start = 0; start < road.length; start += chunk) {
     const end = Math.min(road.length,start+chunk), p = road.sample((start+end)/2);
-    sections.push({start,end,center:new THREE.Vector3(...p.up).multiplyScalar(road.radius+p.height)});
+    const first = next;
+    while (next < signs.length && signs[next].s < end) next++;
+    sections.push({start,end,signs:signs.slice(first,next),
+      center:new THREE.Vector3(...p.up).multiplyScalar(road.radius+p.height)});
   }
 
   for (const junction of road.junctions) {
@@ -85,14 +91,15 @@ export function createMotorwayView(road,{air,gaps = []} = {}) {
     else material.uniforms.uSun.value.copy(eye).normalize();
     let built = 0;
     object.clear();
-    for (const {start,end,center,junction} of sections) {
+    for (const {start,end,center,junction,signs} of sections) {
       const d = center.distanceToSquared(eye);
       if (d > 9300**2) continue;
       const detail = d < (junction ? 1150 : 450)**2 ? 0 : d < 1550**2 ? 1 : 2;
       const key = junction ? "junction/"+start+"/"+detail : start+detail;
       let mesh = cache.get(key);
       if (!mesh) {
-        mesh = junction ? junctionMesh(road,junction,detail,material) : roadChunk(road,start,end,detail,material,gaps);
+        mesh = junction ? junctionMesh(road,junction,detail,material)
+          : roadChunk(road,start,end,detail,material,gaps,signs);
         mesh.name = junction ? key : "motorway/"+start+"/"+detail;
         built++;
       } else cache.delete(key);

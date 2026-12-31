@@ -7,6 +7,10 @@ You reach the Cima Verde services turnoff in about 100 seconds at cruise speed.
 
 ## Choose a stop
 
+Green signs show the motorway destination and numbered exits. Blue service signs
+mark parking, cafés and charging. Exit distances count down to the slip road.
+On a bridge or tunnel sign, the distance gives the length of the crossing.
+
 - Tap **Services** (**N**) for the next parking area or **Exit** (**X**) for the
   next town centre. The buttons show the distance to each turnoff.
 - For a different stop, open **Route** (**P**), choose a town centre, airport,
