@@ -83,6 +83,7 @@ export function controls(canvas, {rotate, zoom, home, pin, action, pause, roverK
   });
   window.addEventListener('keyup', e => holds.delete(e.code));
   window.addEventListener('blur', release);
+  byId('discover').addEventListener('click',release);
   byId('plus').onclick = () => zoom(1.2);
   byId('minus').onclick = () => zoom(1/1.2);
   byId('home').onclick = home;

@@ -3,11 +3,12 @@ import * as THREE from "three";
 import {rng, smoothstep} from "vidgen/music-time";
 import {scatter, shadowDisks} from "./planet-scatter.js";
 
-function plantGeometry(kind,seed) {
+function plantGeometry(kind,seed,violet) {
   const random = rng(seed), vertices = [], colors = [];
   function vertex([x,y,z],rgb,k) {
     vertices.push(x,y,z);
-    for (const v of rgb) colors.push(v*k);
+    if (violet) colors.push(rgb[1]*1.38*k,rgb[2]*.79*k,(rgb[1]*3.2+rgb[0]*.2)*k);
+    else for (const v of rgb) colors.push(v*k);
   }
   function crown(x,y,z,w,h,sides,rgb,top) {
     const rim = [];
@@ -78,7 +79,8 @@ function plantGeometry(kind,seed) {
 export function createVegetation(world) {
   const object = new THREE.Group();
   const material = new THREE.MeshLambertMaterial({vertexColors:true,side:THREE.DoubleSide});
-  const batch = kind => new THREE.InstancedMesh(plantGeometry(kind,world.seed),material,kind === "grass" ? 2600 : 1024);
+  const violet = world.vegetation === "violet";
+  const batch = kind => new THREE.InstancedMesh(plantGeometry(kind,world.seed,violet),material,kind === "grass" ? 2600 : 1024);
   const fir = batch("fir"), broadleaf = batch("broadleaf"), grass = batch("grass");
   const shadow = shadowDisks(world,1024);
   object.add(fir,broadleaf,grass,shadow);

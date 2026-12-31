@@ -1,6 +1,6 @@
 import { createLibrary } from './yard-library.mjs';
 import { starter } from './yard-blueprint.mjs';
-import { arrivalURL, departurePad, destinations, LEG_SECONDS } from './mars-explorer-route.mjs';
+import { arrivalURL, departurePad, destination, destinations, LEG_SECONDS } from './mars-explorer-route.mjs';
 import { transferView } from './mars-explorer-ship.mjs';
 import { metres } from './mars-explorer-targeting.mjs';
 
@@ -16,6 +16,7 @@ export function transfers(world,flight,arrival,{renderer,drawGlobe,release,finis
   for (const body of destinations) {
     if (body.id !== world.id) route.add(new Option(body.name,body.id));
   }
+  if (arrival?.from.systemSeed != null) route.add(new Option(arrival.from.name,arrival.from.id));
   route.value = arrival?.from.id ?? (world.id === 'earth' ? 'moon' : 'earth');
 
   function boardShip() {
@@ -40,7 +41,7 @@ export function transfers(world,flight,arrival,{renderer,drawGlobe,release,finis
   byId('depart').onclick = () => {
     board.close();
     const ship = ships.find(candidate => candidate.id === design.value) ?? defaultShip;
-    start(world,destinations.find(body => body.id === route.value),ship);
+    start(world,destination(route.value),ship);
   };
 
   function start(from,to,ship) {
@@ -91,7 +92,7 @@ export function transfers(world,flight,arrival,{renderer,drawGlobe,release,finis
   });
 
   function draw(dt,settle) {
-    if (board.open || byId('replace-save').open || crossing) return true;
+    if (byId('atlas').open || board.open || byId('replace-save').open || crossing) return true;
     if (!view) return false;
     if (!settle && (paused || pause.hidden)) return true;
     const duration = view.launch+LEG_SECONDS;
@@ -126,5 +127,5 @@ export function transfers(world,flight,arrival,{renderer,drawGlobe,release,finis
     const ship = createLibrary().list.find(candidate => candidate.id === arrival.ship) ?? defaultShip;
     start(arrival.from,world,ship);
   }
-  return {draw,boardShip,get busy() { return board.open || journey.open || byId('replace-save').open; }};
+  return {draw,boardShip,get busy() { return byId('atlas').open || board.open || journey.open || byId('replace-save').open; }};
 }

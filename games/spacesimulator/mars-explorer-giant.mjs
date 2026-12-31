@@ -49,7 +49,7 @@ function flightPanel(world) {
   return s => {
     const orbiting = s.mode === 'orbit', active = s.mode === 'glide', docked = s.mode === 'docked';
     document.body.dataset.mode = s.mode;
-    byId('targeting').hidden = byId('world').disabled = !orbiting;
+    byId('targeting').hidden = byId('discover').disabled = byId('world').disabled = !orbiting;
     byId('telemetry').hidden = orbiting;
     byId('soar').hidden = !active && !docked;
     byId('steer').hidden = !active;

@@ -1,4 +1,5 @@
 // vidgen/planet-worlds · Each world binds one seed to its own terrain and sites.
+import {exoplanet} from "./planet-exoplanets.js";
 import {MARS} from "./planet-surface.js";
 import {MOON, MERCURY} from "./planet-airless.js";
 import {VENUS, IO} from "./planet-volcanic.js";
@@ -12,5 +13,5 @@ export const WORLDS = Object.freeze([
 
 /** The original Explorer URL and unknown ids open Mars. */
 export function worldById(id) {
-  return WORLDS.find(world => world.id === id) ?? MARS;
+  return WORLDS.find(world => world.id === id) ?? exoplanet(id) ?? MARS;
 }

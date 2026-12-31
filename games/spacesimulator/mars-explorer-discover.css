@@ -1,0 +1,106 @@
+[data-world^=exo-] { --accent:#d7adff }
+#discover { color:#e0c5ff; border-color:#cc9aff66; background:linear-gradient(132deg,#34264a,#151525) }
+#discover:hover { border-color:#d5adff }
+#discover svg { width:23px; height:23px }
+#discover:disabled { opacity:.5; cursor:default }
+#atlas {
+  --accent:#d8b9ff;
+  background:radial-gradient(ellipse at top right,#302045,transparent 57%),#101420;
+  width:min(94vw,502px);
+  max-height:93dvh;
+  padding:16px 20px;
+  overflow-y:auto;
+  scrollbar-width:thin;
+}
+#atlas::backdrop { background:#040815ab }
+#atlas-close { font-size:23px; background:none; border:none; margin-right:-8px }
+#atlas p { font-size:13px; margin:8px 0 }
+#atlas input, #atlas label { margin:0 }
+#atlas input { min-width:0; padding:0 8px; user-select:text }
+#atlas .primary { width:auto; min-height:44px; font-size:14px }
+#discovery { border-block:var(--line); margin-top:8px; padding:8px 0 }
+#discovery input { margin-top:5px }
+#discovery button { white-space:nowrap }
+#discovery #name-status { margin:7px 0 0; font-size:12px }
+#current-world { overflow-wrap:anywhere; color:var(--accent) }
+#generate { margin:12px 0 9px }
+#discoveries { width:100%; font-size:13px; color:#d4deef }
+#system { margin-top:18px }
+#system-name { font-size:17px; overflow-wrap:anywhere }
+#stars { font-size:12px; color:#fee8c2; white-space:nowrap }
+#stars::before { content:""; display:inline-block; width:10px; height:10px; background:#ffedc5; border-radius:50%; margin-right:7px; box-shadow:0 0 10px #ffbd76 }
+#stars.binary::before { box-shadow:0 0 10px #ffb168,-9px -4px 0 -2px #ff9575; margin-left:9px }
+#bodies { display:grid; gap:5px; margin-top:12px }
+#bodies button {
+  display:grid;
+  grid-template-columns:42px 1fr auto;
+  background:#ffffff0a;
+  text-align:left;
+  border-color:#ddeaff15;
+  padding:10px;
+}
+#bodies button:hover, #bodies [aria-current] { border-color:var(--accent); background:#b47cfa1e }
+#bodies button.moon { margin-left:20px; grid-template-columns:22px 1fr auto; background:#04071157 }
+#bodies span { display:block; font-size:12px; color:#bdc6d9; font-weight:400 }
+#bodies b { overflow-wrap:anywhere; display:block; font-size:14px; color:#fff; margin-bottom:3px }
+#bodies button > span:last-child, #bodies button > span:last-child b { text-align:right; font:12px Jet,monospace }
+#bodies i {
+  justify-self:center;
+  position:relative;
+  width:31px;
+  height:31px;
+  border-radius:50%;
+  background:radial-gradient(circle at 23% 17%,#fdfeffab,transparent 32%,#0a0815cc 79%),linear-gradient(26deg,var(--colour),var(--sea,var(--colour)),var(--colour));
+  box-shadow:inset 2px 1px 2px #fff4,0 0 11px #a1bbff14;
+}
+#bodies .moon i { width:18px; height:18px }
+#bodies i.ringed::after {
+  content:""; position:absolute; inset:9px -8px;
+  border:2px solid #ffe5c4;
+  border-top-color:#ffe5c41a;
+  border-radius:50%;
+  transform:rotate(-28deg);
+}
+.violet { --colour:#d575ff; --sea:#256acc }
+.ocean { --colour:#76f0ce; --sea:#2170ed }
+.ochre { --colour:#ef9e4e }
+.glacier { --colour:#88daff }
+.basalt { --colour:#998c96 }
+#conditions:has(#sunset:not([hidden])) { width:min(335px,100% - 2*var(--x)) }
+#conditions .row:has(#sunset:not([hidden])) { flex-wrap:wrap; gap:5px }
+@media (max-width:1570px) {
+  #settlements span { display:none }
+}
+@media (max-width:1380px) {
+  nav a span, nav #environment span { display:none }
+}
+@media (max-width:1160px) {
+  #discover span { display:none }
+}
+@media (max-width:1060px) and (min-width:960px) {
+  #phase { left:53%; font-size:10px }
+}
+@media (max-width:540px) {
+  #help, #insignia { display:none }
+  #atlas { padding:12px }
+  #atlas .row { gap:5px }
+  #atlas button { padding-inline:8px }
+  #bodies button { padding-inline:5px; gap:6px }
+  #world { width:min(29vw,135px) }
+}
+@media (max-width:408px) {
+  nav a { display:none }
+  #world { width:calc(100vw - 231px) }
+  #identity h1 { font-size:9px; letter-spacing:0 }
+  #generate label { font-size:12px }
+}
+@media (max-height:510px) and (max-width:800px) {
+  #help { display:none }
+  #phase { font-size:10px; letter-spacing:.6px; left:44% }
+  [data-mode=orbit] #phase { display:none }
+}
+@media (max-height:510px) and (min-width:511px) and (max-width:628px) {
+  #insignia { display:none }
+  #phase { left:39% }
+  nav a { display:none }
+}

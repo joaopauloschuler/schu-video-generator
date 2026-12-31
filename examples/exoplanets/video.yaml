@@ -1,0 +1,14 @@
+title: Two sunsets on Caelan
+output: caelan
+format: {width: 1280, height: 720, fps: 24}
+preview: {width: 640, height: 360, fps: 12}
+theme: {preset: dark_tech}
+transition: cut
+
+scenes:
+  - id: sunset
+    type: web
+    duration: 9
+    params:
+      fade: false
+      script: sunset.js

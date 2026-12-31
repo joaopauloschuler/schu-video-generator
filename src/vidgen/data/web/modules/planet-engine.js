@@ -17,6 +17,7 @@ import {createVegetation} from "./planet-vegetation.js";
 import {WATER_GLSL, coastTexture} from "./planet-water.js";
 import {createClouds} from "./planet-clouds.js";
 import {createParticles} from "./planet-particles.js";
+import {createRings} from "./planet-rings.js";
 
 export const VERSION = 1;
 
@@ -289,6 +290,8 @@ export function createPlanet(renderer, world = MARS, {sun = sunAt([1,0,0])} = {}
   const gas = climate.air || {like: "thin", density: 1e-10};
   const sky = air(renderer, climate.preset ?? {air: gas}, {sun, radius, ground: false, shadows: false,
     quality: "fast", exposure: "camera", light: climate.light, sunSize: climate.sunSize, air: gas});
+  const rings = world.rings || world.binary ? createRings(world,sky) : null;
+  if (rings) object.add(rings.object);
   const soil = regolith(seed), layers = periods.map(period => new THREE.Vector4(0,0,0,1/period));
   const map = world.earthMap ? coastTexture(world.earthMap()) : null;
   const material = new THREE.ShaderMaterial({vertexShader, fragmentShader, toneMapped: false,
@@ -353,6 +356,7 @@ export function createPlanet(renderer, world = MARS, {sun = sunAt([1,0,0])} = {}
     material.dispose();
     soil.dispose();
     stars.dispose();
+    rings?.dispose();
     sky.dispose();
     object.clear();
   }

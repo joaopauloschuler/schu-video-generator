@@ -51,6 +51,7 @@ MODULES_FOLDER = "modules"
 #: (``vidgen/motion``: easing and other small functions pages move things with;
 #: ``vidgen/journey``: record and sample trips in simulation seconds;
 #: ``vidgen/planet-surface``: spherical coordinates and radial terrain;
+#: ``vidgen/planet-exoplanets``: seeded planetary systems, with rings and binary stars in ``vidgen/planet-rings``;
 #: ``vidgen/planet-worlds``: the catalogue, including the Moon and Mercury in
 #: ``vidgen/planet-airless``, Venus and Io in ``vidgen/planet-volcanic`` and noise in ``vidgen/planet-noise``;
 #: ``vidgen/planet-ice``: the icy moons and Pluto;
@@ -94,6 +95,8 @@ VIDGEN_MODULES: dict[str, str] = {"vidgen/motion": "motion.js",
                                   "vidgen/journey": "journey.js",
                                   "vidgen/planet-surface": "planet-surface.js",
                                   "vidgen/planet-worlds": "planet-worlds.js",
+                                  "vidgen/planet-exoplanets": "planet-exoplanets.js",
+                                  "vidgen/planet-rings": "planet-rings.js",
                                   "vidgen/planet-giants": "planet-giants.js",
                                   "vidgen/planet-storms": "planet-storms.js",
                                   "vidgen/planet-aerostat": "planet-aerostat.js",

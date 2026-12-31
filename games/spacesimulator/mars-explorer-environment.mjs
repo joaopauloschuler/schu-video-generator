@@ -2,7 +2,7 @@ const byId = id => document.getElementById(id);
 const digits = n => String(n).padStart(2,'0');
 
 /** Keep solar time separate from rover time warp. Sample the pinned or occupied site. */
-export function environmentPanel(world, flight, refresh, faceSunrise) {
+export function environmentPanel(world, flight, refresh, faceSun) {
   const button = byId('environment'), panel = byId('conditions');
   const {clock} = flight, {thermal, solarDaySeconds = 86400, rotationSeconds} = world.climate;
   const cycle = byId('cycle'), hour = byId('hour');
@@ -23,11 +23,14 @@ export function environmentPanel(world, flight, refresh, faceSunrise) {
     clock.rate = cycle.value === 'fast' ? solarDaySeconds/120 : cycle.value === 'real' ? 1 : 0;
     refresh(true);
   };
-  byId('sunrise').onclick = () => {
-    flight.setHour(5.8);
+  const sunset = byId('sunset');
+  sunset.hidden = world.systemSeed == null;
+  byId('sunrise').onclick = sunset.onclick = event => {
+    const dusk = event.currentTarget === sunset;
+    flight.setHour(dusk ? 17.25 : 5.8);
     cycle.value = 'fast';
     cycle.onchange();
-    faceSunrise();
+    faceSun(dusk);
     toggle();
   };
   protection.onclick = () => {

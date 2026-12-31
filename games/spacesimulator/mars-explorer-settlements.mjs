@@ -5,7 +5,7 @@ import { headingDegrees } from './mars-explorer-rover.mjs';
 const starters = {earth:'prairie', moon:'crisium'};
 const limit = 24;
 const valid = (n,max) => Number.isFinite(n) && Math.abs(n) <= max;
-const validName = s => typeof s === 'string' && s.length <= 24 && /^[\p{L}\p{N}][\p{L}\p{N}\p{M} ._'-]*$/u.test(s);
+export const validName = s => typeof s === 'string' && s.length <= 24 && /^[\p{L}\p{N}][\p{L}\p{N}\p{M} ._'-]*$/u.test(s);
 
 function encroaches(plan,town,radius) {
   if (distance(plan.up,town.up,radius) > plan.maxZ+town.maxZ+1800) return false;

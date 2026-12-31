@@ -1,3 +1,4 @@
+import { exoplanet } from 'vidgen/planet-exoplanets';
 import { WORLDS } from 'vidgen/planet-worlds';
 import { GIANTS } from 'vidgen/planet-giants';
 import { latLon } from 'vidgen/planet-surface';
@@ -6,6 +7,10 @@ import { terminal } from './mars-explorer-aircraft.mjs';
 
 export const destinations = [...WORLDS,...GIANTS];
 export const LEG_SECONDS = 6;
+
+export function destination(id) {
+  return destinations.find(body => body.id === id) ?? exoplanet(id);
+}
 
 /** A spaceport can serve a surface vehicle even in vacuum. */
 export function departurePad(flight) {
@@ -19,6 +24,8 @@ export function departurePad(flight) {
 /** The destination boots its own terrain and sky. Keep only catalogue ids in the handoff. */
 export function arrivalURL(href, from, to, ship) {
   const url = new URL(href);
+  url.searchParams.delete('lat');
+  url.searchParams.delete('lon');
   url.searchParams.set('world',to.id);
   url.searchParams.set('from',from.id);
   if (ship) url.searchParams.set('ship',ship);
@@ -27,7 +34,7 @@ export function arrivalURL(href, from, to, ship) {
 }
 
 export function readArrival(url,world) {
-  const from = destinations.find(body => body.id === url.searchParams.get('from'));
+  const from = destination(url.searchParams.get('from'));
   if (from && from.id !== world.id) return {from,ship:url.searchParams.get('ship') || ''};
 }
 

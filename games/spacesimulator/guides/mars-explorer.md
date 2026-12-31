@@ -11,6 +11,7 @@ the [Moon](http://127.0.0.1:8000/games/spacesimulator/mars-explorer.html?world=m
 [Venus](http://127.0.0.1:8000/games/spacesimulator/mars-explorer.html?world=venus)
 or [Io](http://127.0.0.1:8000/games/spacesimulator/mars-explorer.html?world=io).
 Use the world menu in orbit or on the ground to switch destinations.
+Open the ringed planet icon to [generate exoplanets](exoplanets.md) and share a landing site.
 Choose **Board ship** (**B**) at a spaceport or in orbit to fly between worlds.
 Try the [Earth to Moon round trip](moon-trip.md).
 

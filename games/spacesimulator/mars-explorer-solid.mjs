@@ -16,6 +16,7 @@ import { solarState } from 'vidgen/planet-environment';
 import { environmentPanel } from './mars-explorer-environment.mjs';
 import { createSettlements } from './mars-explorer-settlements.mjs';
 import { cityView, townPanel } from './mars-explorer-towns.mjs';
+import { sharedPin } from './mars-explorer-atlas.mjs';
 import { readArrival } from './mars-explorer-route.mjs';
 import { transfers } from './mars-explorer-transfer.mjs';
 import { controls } from './mars-explorer-controls.mjs';
@@ -36,7 +37,15 @@ scene.add(planet.object, lander.object);
 const cities = cityView(scene,world);
 
 const arrival = readArrival(url,world);
-export const flight = createExpedition(undefined, world,{arrival});
+const shared = !arrival && sharedPin(url,world);
+export const flight = createExpedition(undefined, world,{arrival:arrival || shared});
+if (shared) {
+  flight.site = shared;
+  // A reload must resume the existing expedition, including after a new touchdown.
+  url.searchParams.delete('lat');
+  url.searchParams.delete('lon');
+  history.replaceState(null,'',url);
+}
 const fleet = transport(scene,world,flight,{navigationPanel,metres,roverKey});
 let ocean, rate = 1, restarting = false;
 const orbit = {lat: flight.site.lat, lon: flight.site.lon, zoom: 1};
@@ -47,12 +56,12 @@ let lastRace, target, dirty = true, pending = true, regraded = false, lastTime, 
 const environment = environmentPanel(world,flight,focus => {
   dirty = true;
   if (focus) canvas.focus();
-}, () => {
+}, sunset => {
   if (!flight.rover && flight.mode !== 'landed') return;
   const heading = THREE.MathUtils.degToRad(headingDegrees(flight.plane ?? flight.rover ?? flight.sample()));
   const dawn = world.climate.rotationSeconds < 0 ? -Math.PI/2 : Math.PI/2;
-  view.yaw = heading - dawn + (flight.rover ? 0 : .12);
-  view.pitch = -.08;
+  view.yaw = heading - (sunset ? -dawn : dawn) + (flight.rover ? 0 : .12);
+  view.pitch = sunset ? -.2 : -.08;
 });
 
 const choose = targetPanel(base,flight,{
@@ -82,6 +91,7 @@ const towns = townPanel(settlements,flight,{
 
 function resize() {
   Object.assign(layout, orbitLayout(renderer,camera));
+  if (world.rings) layout.radius = Math.min(layout.width*.435/world.rings.outer,layout.height*.37);
   dirty = true;
 }
 function orbitRadius() {
@@ -276,7 +286,7 @@ function modeChanged() {
   document.body.dataset.mode = flight.rover ? 'rover' : flight.mode;
   document.body.dataset.water = flight.mode;
   targeting.hidden = !orbiting;
-  picker.disabled = !orbiting && !landed && !flight.rover;
+  byId('discover').disabled = picker.disabled = !orbiting && !landed && !flight.rover;
   byId('telemetry').hidden = orbiting;
   const driving = Boolean(flight.rover);
   towns.update();
