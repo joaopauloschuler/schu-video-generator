@@ -114,7 +114,7 @@ function junction(world,road,stop) {
     const center = s+delta*678;
     gaps.push({side,start:center-78,end:center+78,merge:true});
   }
-  return {stop,height,town,targets,gaps,foundation,slip,link,parking,route};
+  return {stop,height,town,targets,gaps,foundation,slip,link,parking,route,exitS:direction => s-direction*reach};
 }
 
 // Round right-angle street corners inside their paved widths. The return through

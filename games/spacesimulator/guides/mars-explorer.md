@@ -44,14 +44,9 @@ shorelines, river widths, heights, ocean depths and vegetation.
 
 Choose **Drive A7** in Earth orbit for a 500 km trip in either direction, or
 [start at the Valnera Viaduct approach](http://127.0.0.1:8000/games/spacesimulator/mars-explorer.html?world=earth&motorway=alpine).
-The car follows its lane and slows for limits. **A/D** changes lanes. Use
-**W/S** for gas and brake, **Space** to stop, **C** for cruise and **+/−**
-to set 60–130 km/h. Drag to look around and scroll to zoom.
-
-**Route** (**P**) pauses and saves the drive separately from your expedition.
-On open road, choose **Park on verge & drive freely** to explore in the car.
-Press **R** to rejoin the A7. Choose **Return to Planet Explorer** to go back
-to your expedition.
+Tap **Services** (**N**) for Cima Verde or **Exit 6** (**X**) for Fontanella.
+Open **Route** (**P**) to pause, pick an airport or spaceport, or resume a saved drive.
+See [Motorway driving](motorways.md) for controls, exits and return trips.
 
 ## Settlements
 

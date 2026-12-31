@@ -71,6 +71,8 @@ export function controls(canvas, {rotate, zoom, home, pin, action, pause, roverK
       if (!e.repeat) action();
     } else if (e.code === 'KeyB') {
       if (!e.repeat) boardShip();
+    } else if (e.code === 'KeyX' || e.code === 'KeyN') {
+      if (!e.repeat && !roadKey?.(e.code)) return;
     } else if (/^Key[RCTJVFGL]$/.test(e.code)) {
       if (!e.repeat) roverKey(e.code);
     } else if (e.code === 'Home') home();

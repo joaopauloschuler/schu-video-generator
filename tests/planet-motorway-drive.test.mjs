@@ -9,10 +9,10 @@ const {createPlanetRover} = await import("vidgen/planet-rover");
 const {createMotorway} = await import("vidgen/planet-motorway");
 const {motorwayWorld} = await import("vidgen/planet-motorway-view");
 const {createExpedition} = await import("../games/spacesimulator/mars-explorer-expedition.mjs");
-const {arrivalURL} = await import("../games/spacesimulator/mars-explorer-route.mjs");
-const {adjustCruise,driveMotorway,remaining} = await import("../games/spacesimulator/mars-explorer-motorway.mjs");
+const {arrivalURL,departurePad} = await import("../games/spacesimulator/mars-explorer-route.mjs");
+const {adjustCruise,atStop,continueDrive,driveDeck,driveMotorway,plannedRoute,readTrip,remaining,selectExit,upcomingTurns} = await import("../games/spacesimulator/mars-explorer-motorway.mjs");
 const {createSettlements} = await import("../games/spacesimulator/mars-explorer-settlements.mjs");
-const {chaseMotorway,motorwayPanel} = await import("../games/spacesimulator/mars-explorer-motorway-view.mjs");
+const {chaseMotorway,deckHeight,motorwayPanel} = await import("../games/spacesimulator/mars-explorer-motorway-view.mjs");
 hook.deregister();
 
 const road = createMotorway(EARTH), world = motorwayWorld(EARTH,road);
@@ -216,4 +216,132 @@ test("wheels touch the deck, the chase stays in the bore and free drive cannot s
       assert.ok(camera.getWorldDirection(new Vector3()).dot(new Vector3(...rover.forward)) > .85);
     }
   }
+});
+
+test("turnoffs are ordered by the split, with notice for a lane change and safe cancellation",() => {
+  const {game} = expedition();
+  for (const direction of [-1,1]) {
+    game.startMotorway(road.showcase,direction);
+    const {rover,motorway:trip} = game;
+    const first = upcomingTurns(road,trip)[0], station = first.junction.stop.s;
+    near(first.distance,direction*(first.junction.route(direction).exitS-trip.s));
+    const select = target => selectExit(road,trip,rover,station,target);
+    assert.ok(!select("invalid"));
+    const target = direction === 1 ? "service" : "city";
+    assert.ok(select(target));
+    assert.ok(selectExit(road,trip,rover,null));
+    trip.s = first.junction.exitS(direction)-direction*120;
+    assert.ok(!select(target));
+    game.step(12);
+    assert.ok(!plannedRoute(road,trip));
+    assert.ok((trip.s-first.junction.exitS(direction))*direction > 0);
+  }
+});
+
+for (const [target,station,direction,back] of [
+  ["service",250000,1,1],["city",254000,-1,1],["airport",245000,1,-1],["spaceport",254000,1,1],
+]) {
+  test(target+" via the slip and merge, including save, reload and boarding",() => {
+    const {game,load} = expedition();
+    const junction = road.junctions.find(j => j.stop.s === station);
+    game.startMotorway(junction.exitS(direction)-direction*1450,direction);
+    const {motorway:trip,rover} = game;
+    adjustCruise(trip,rover,20);
+    game.step(17,{right:-1});
+    assert.ok(selectExit(road,trip,rover,station,target));
+    const path = plannedRoute(road,trip);
+    const departure = trip.s, before = rover.odometer;
+    function checkSave() {
+      game.persist();
+      const restored = load();
+      restored.startMotorway(undefined,1,true);
+      assert.deepEqual(restored.motorway.navigation,trip.navigation);
+      near(restored.rover.speed,rover.speed);
+      near(new Vector3(...restored.rover.up).distanceTo(new Vector3(...rover.up))*world.radius,0);
+    }
+    checkSave();
+    game.step(42,{right:-1});
+    assert.equal(trip.lane,1);
+    assert.ok(trip.navigation.metres > 0 && trip.navigation.metres < path.arrival);
+    assert.ok(!selectExit(road,trip,rover,null));
+    checkSave();
+    game.step(8,{forward:-1});
+    assert.equal(rover.speed,0);
+    const halted = trip.navigation.metres;
+    game.step(1,{right:1});
+    near(trip.navigation.metres,halted);
+    game.boardPlane();
+    game.freeDrive();
+    assert.equal(game.mode,"motorway");
+    rover.cruise = true;
+
+    function follow() {
+      let crossed = false;
+      const camera = new PerspectiveCamera(49,1.6,.04,5e7);
+      for (let i = 0; i < 3000 && trip.navigation && !atStop(road,trip); i++) {
+        const up = new Vector3(...rover.up), travel = rover.travel, speed = rover.speed;
+        driveMotorway(road,trip,rover,.2,{right:-1});
+        const deck = driveDeck(road,trip);
+        near(up.distanceTo(new Vector3(...rover.up))*(world.radius+deck.height),rover.travel-travel,.035);
+        assert.ok(rover.speed*3.6 <= deck.limit+.001);
+        assert.ok(speed-rover.speed < .9,`${speed} -> ${rover.speed} at ${trip.navigation.metres-path.arrival} m`);
+        if (!crossed && Math.abs(road.project(rover.up)?.offset) < 10 && trip.navigation?.metres > 600) {
+          crossed = true;
+          chaseMotorway(camera,road,trip);
+          near(deckHeight(road,trip)(rover.up),deck.height);
+          assert.ok(deck.height > world.height(rover.up)+6);
+          assert.ok(camera.position.length() > world.radius+deck.height+2);
+        }
+      }
+      return crossed;
+    }
+    const bridge = follow();
+    assert.equal(bridge,target !== "service" && junction.stop.side !== direction);
+    assert.ok(atStop(road,trip));
+    checkSave();
+    near(rover.odometer-before,Math.abs(path.exitS-departure)+path.arrival,.001);
+    game.step(5,{forward:1});
+    assert.equal(rover.speed,0);
+    assert.equal(rover.cruise,false);
+    if (target === "spaceport") assert.equal(departurePad(game).town,junction.town);
+    if (target === "airport") {
+      game.boardPlane();
+      assert.equal(game.plane.dock,target);
+      const resumed = load();
+      resumed.startMotorway(undefined,1,true);
+      assert.equal(resumed.plane.dock,target);
+      game.drive("racer");
+    } else game.freeDrive();
+    assert.equal(game.mode,"racer");
+    game.rejoinMotorway();
+    assert.ok(atStop(road,game.motorway));
+    const restoredTrip = game.motorway;
+    if (!junction.town) assert.ok(!continueDrive(road,restoredTrip,rover,-direction));
+    assert.ok(continueDrive(road,restoredTrip,rover,back));
+    const loop = plannedRoute(road,restoredTrip);
+    game.step(15);
+    game.persist();
+    const resumed = load();
+    resumed.startMotorway(undefined,1,true);
+    near(resumed.motorway.navigation.metres,restoredTrip.navigation.metres);
+    const toMerge = loop.length-restoredTrip.navigation.metres, travel = rover.travel;
+    resumed.step(520);
+    assert.ok(!resumed.motorway.navigation);
+    assert.equal(resumed.motorway.direction,back);
+    near(resumed.rover.travel-travel,toMerge+back*(resumed.motorway.s-loop.joinS),.001);
+    near(resumed.motorway.offset,back*road.lanes.centers.at(-1));
+  });
+}
+
+test("reject malformed route saves before sampling an invalid leg",() => {
+  const {game} = expedition();
+  game.startMotorway();
+  const {motorway,rover} = game;
+  selectExit(road,motorway,rover,250000,"service");
+  game.step(110);
+  const good = {...motorway,speed:rover.speed};
+  assert.ok(readTrip(road,good));
+  for (const patch of [{target:"airport"},{target:undefined},{metres:-1},{metres:1e12},
+    {metres:null},{station:254000},{returnDirection:-1},{returning:true}])
+    assert.ok(!readTrip(road,{...good,navigation:{...good.navigation,...patch}}),JSON.stringify(patch));
 });

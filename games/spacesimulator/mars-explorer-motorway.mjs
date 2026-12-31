@@ -3,6 +3,7 @@ import { stop } from './mars-explorer-rover.mjs';
 
 const buffer = 4; // Keep both axles and the nose clear of the end of the deck.
 const validDirection = d => d === 1 || d === -1;
+const laneGuidance = 800, minimumNotice = 240; // Metres before the slip, even at 130 km/h.
 
 export function motorwayTrip(road,s = road.showcase,direction = 1) {
   if (!Number.isFinite(s) || !validDirection(direction)) return;
@@ -11,10 +12,64 @@ export function motorwayTrip(road,s = road.showcase,direction = 1) {
     offset:direction*road.lanes.centers[lane],lateral:0,cruiseKmh:110,free:false};
 }
 
+/** Reachable turns in driving order, measured to the split rather than the bridge. */
+export function upcomingTurns(road,{s,direction,navigation},notice = minimumNotice) {
+  const turns = [];
+  for (const junction of road.junctions) {
+    const distance = direction*(junction.exitS(direction)-s);
+    // A driver already lined up can still choose another street at that exit.
+    if (distance >= notice || distance > 0 && junction.stop.s === navigation?.station)
+      turns.push({junction,distance});
+  }
+  return direction > 0 ? turns : turns.reverse();
+}
+
+export function plannedRoute(road,{navigation,direction}) {
+  if (!navigation) return;
+  const junction = road.junctions.find(j => j.stop.s === navigation.station);
+  return junction?.route(direction,navigation.target,navigation.returnDirection);
+}
+
+export function atStop(road,trip) {
+  const nav = trip?.navigation;
+  return nav?.metres != null && !nav.returning && nav.metres === plannedRoute(road,trip)?.arrival;
+}
+
+export function guidedLane(road,trip) {
+  const path = plannedRoute(road,trip);
+  return !!path && (trip.navigation.metres != null || (path.exitS-trip.s)*trip.direction <= laneGuidance);
+}
+
+/** Select a stop or clear the route with a null station, only before leaving the motorway. */
+export function selectExit(road,trip,rover,station,target) {
+  if (!trip || trip.free || trip.navigation?.metres != null) return false;
+  if (station === null) {
+    delete trip.navigation;
+    return true;
+  }
+  const turn = upcomingTurns(road,trip).find(t => t.junction.stop.s === station);
+  if (!turn?.junction.targets.includes(target)) return false;
+  trip.navigation = {station,target,metres:null,returning:false,returnDirection:trip.direction};
+  rover.cruise = true;
+  if (turn.distance <= laneGuidance) trip.lane = road.lanes.count-1;
+  return true;
+}
+
+export function continueDrive(road,trip,rover,direction = trip.direction) {
+  if (trip.free || !atStop(road,trip) || !validDirection(direction)) return false;
+  const navigation = {...trip.navigation,returnDirection:direction,returning:true};
+  const path = plannedRoute(road,{...trip,navigation});
+  if (!path) return false;
+  navigation.metres = path.arrival;
+  trip.navigation = navigation;
+  rover.cruise = true;
+  return true;
+}
+
 /** Validate station, lateral motion and speed separately from the ordinary rover save. */
 export function readTrip(road,data) {
   if (!data) return;
-  const {s,direction,lane,offset,lateral,cruiseKmh,free,speed,cruise} = data;
+  const {s,direction,lane,offset,lateral,cruiseKmh,free,speed,cruise,navigation} = data;
   const centers = road.lanes.centers;
   if (!validDirection(direction) || !Number.isFinite(s) || s < buffer || s > road.length-buffer ||
       !Number.isInteger(lane) || centers[lane] == null || !Number.isFinite(offset) ||
@@ -22,23 +77,47 @@ export function readTrip(road,data) {
       !Number.isFinite(lateral) || Math.abs(lateral) > .3 ||
       !Number.isFinite(speed) || speed < 0 || speed > road.profile(s).limit/3.6 ||
       !Number.isInteger(cruiseKmh) || cruiseKmh < 60 || cruiseKmh > 130) return;
-  return {s,direction,lane,offset,lateral,cruiseKmh,free:free === true,speed,cruise:cruise === true};
+  const trip = {s,direction,lane,offset,lateral,cruiseKmh,free:free === true,speed,cruise:cruise === true};
+  if (navigation != null) {
+    const {station,target,metres,returning,returnDirection} = navigation;
+    if (typeof target !== 'string' || typeof returning !== 'boolean' || !validDirection(returnDirection) ||
+        !returning && direction !== returnDirection) return;
+    trip.navigation = {station,target,metres,returning,returnDirection};
+    const path = plannedRoute(road,trip);
+    if (!path) return;
+    if (metres === null) {
+      const gap = direction*(path.exitS-s);
+      if (returning || gap <= 0 || gap <= laneGuidance && lane !== centers.length-1) return;
+    } else if (!Number.isFinite(metres) || s !== path.exitS || metres < 0 || metres >= path.length ||
+        (returning ? metres < path.arrival : metres > path.arrival) ||
+        offset !== direction*centers.at(-1) || lateral !== 0 || lane !== centers.length-1 ||
+        speed > path.sample(metres).limit/3.6 || atStop(road,trip) && speed || free && !atStop(road,trip)) return;
+  }
+  return trip;
 }
 
 export function remaining(road,{s,direction}) {
   return Math.max(0,(direction > 0 ? road.length-s : s)-buffer);
 }
 
-/** Use signed offsets in the survey frame and a driver-relative lane index on both sides. */
-export function positionCar(road,trip,rover) {
-  const {s,direction,offset,lateral} = trip;
+/** The deck frame on a slip already faces the driver, in either travel direction. */
+export function driveDeck(road,trip) {
+  const {s,direction,offset,navigation} = trip;
+  if (navigation?.metres != null) return plannedRoute(road,trip).sample(navigation.metres);
   const deck = road.sample(s,offset);
-  const norm = Math.hypot(1,lateral);
+  if (direction === 1) return deck;
+  return {...deck,forward:deck.forward.map(v => -v),right:deck.right.map(v => -v),
+    grade:-deck.grade,curve:-deck.curve};
+}
+
+export function positionCar(road,trip,rover) {
+  const deck = driveDeck(road,trip);
+  const lateral = trip.direction*trip.lateral, norm = Math.hypot(1,lateral);
   rover.up = deck.up;
-  rover.forward = deck.forward.map((v,i) => (direction*v+lateral*deck.right[i])/norm);
+  rover.forward = deck.forward.map((v,i) => (v+lateral*deck.right[i])/norm);
   rover.racer = true;
-  rover.steer = clamp(direction*(deck.curve*7+lateral*1.4),-1,1);
-  if (!remaining(road,trip)) stop(rover);
+  rover.steer = clamp(deck.curve*7+lateral*1.4,-1,1);
+  if (!remaining(road,trip) || atStop(road,trip)) stop(rover);
 }
 
 export function adjustCruise(trip,rover,delta) {
@@ -60,27 +139,61 @@ function speedCap(road,trip) {
   return Math.sqrt(speed2);
 }
 
+function followLane(road,trip,distance) {
+  const goal = trip.direction*road.lanes.centers[trip.lane];
+  const error = trip.offset-goal;
+  const k = 1/18, slope = trip.lateral+k*error, decay = Math.exp(-k*distance);
+  trip.offset = goal+(error+slope*distance)*decay;
+  trip.lateral = (trip.lateral-k*slope*distance)*decay;
+  trip.s += distance*trip.direction;
+}
+
 /** Advance in seconds. A critically damped lane change runs in distance so a stopped car cannot slide. */
 export function driveMotorway(road,trip,rover,seconds,{right = 0,forward = 0} = {}) {
-  const {direction} = trip;
-  if (right) trip.lane = right < 0 ? 0 : road.lanes.count-1;
+  let path = plannedRoute(road,trip);
+  const nav = trip.navigation, outside = road.lanes.count-1;
+  if (right && !guidedLane(road,trip)) trip.lane = right < 0 ? 0 : outside;
   if (forward) rover.cruise = false;
-  const goal = direction*road.lanes.centers[trip.lane];
   while (seconds > 0 && remaining(road,trip)) {
+    const access = path && nav.metres !== null;
+    const edge = !path ? remaining(road,trip) : access ? (nav.returning ? path.length : path.arrival)-nav.metres
+      : (path.exitS-trip.s)*trip.direction;
+    if (edge === 0) break;
     const dt = Math.min(seconds,.1);
     seconds -= dt;
-    const cap = speedCap(road,trip);
+    let cap = access ? path.sample(nav.metres).speed : speedCap(road,trip);
+    if (access && !nav.returning) cap = Math.min(cap,Math.sqrt(4*edge));
+    else if (path && !access && edge < 350) cap = Math.min(cap,Math.sqrt(path.sample(0).speed**2+4*edge));
     const target = Math.min(cap,rover.cruise ? trip.cruiseKmh/3.6 : forward > 0 ? Infinity : 0);
     const start = rover.speed;
     const brake = forward < 0 ? 8 : rover.cruise || start >= cap ? 3 : 1.1;
     rover.speed = start+clamp(target-start,-brake*dt,3.6*dt);
-    const distance = Math.min(remaining(road,trip),dt*(start+rover.speed)/2);
+    const distance = Math.min(edge,dt*(start+rover.speed)/2);
     if (!distance) break;
-    const error = trip.offset-goal;
-    const k = 1/18, slope = trip.lateral+k*error, decay = Math.exp(-k*distance);
-    trip.offset = goal+(error+slope*distance)*decay;
-    trip.lateral = (trip.lateral-k*slope*distance)*decay;
-    trip.s += distance*direction;
+    if (access) {
+      nav.metres += distance;
+      if (distance === edge) {
+        if (!nav.returning) nav.metres = path.arrival;
+        else {
+          trip.s = path.joinS;
+          trip.direction = path.returnDirection;
+          trip.offset = trip.direction*road.lanes.centers[outside];
+          delete trip.navigation;
+          path = null;
+        }
+      } else {
+        rover.speed = Math.min(rover.speed,path.sample(nav.metres).speed);
+        if (!nav.returning) rover.speed = Math.min(rover.speed,Math.sqrt(4*(path.arrival-nav.metres)));
+      }
+    } else {
+      followLane(road,trip,distance);
+      if (path && (path.exitS-trip.s)*trip.direction <= laneGuidance) trip.lane = outside;
+      if (path && distance === edge) {
+        trip.s = path.exitS;
+        trip.offset = trip.direction*road.lanes.centers[outside];
+        trip.lateral = nav.metres = 0;
+      }
+    }
     rover.odometer += distance;
     rover.travel += distance;
   }
@@ -88,7 +201,12 @@ export function driveMotorway(road,trip,rover,seconds,{right = 0,forward = 0} = 
 }
 
 /** A level pull-off clear of the guardrail, with room ahead and behind for the camera. */
-export function vergePose(road,{s,direction}) {
+export function vergePose(road,trip) {
+  const {s,direction} = trip;
+  if (trip.navigation?.metres != null) {
+    if (atStop(road,trip)) return driveDeck(road,trip);
+    return;
+  }
   if ([-45,0,45].some(delta => road.profile(s+delta).structure !== 'pass')) return;
   const {up,forward} = road.sample(s,23*direction);
   return {up,forward:forward.map(v => v*direction)};

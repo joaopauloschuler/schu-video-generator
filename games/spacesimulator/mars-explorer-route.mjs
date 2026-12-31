@@ -3,6 +3,7 @@ import { WORLDS } from 'vidgen/planet-worlds';
 import { GIANTS } from 'vidgen/planet-giants';
 import { latLon } from 'vidgen/planet-surface';
 import { ASCENT_SECONDS, createFlight } from 'vidgen/planet-flight';
+import { atStop } from './mars-explorer-motorway.mjs';
 import { terminal } from './mars-explorer-aircraft.mjs';
 
 export const destinations = [...WORLDS,...GIANTS];
@@ -14,7 +15,8 @@ export function destination(id) {
 
 /** A spaceport can serve a surface vehicle even in vacuum. */
 export function departurePad(flight) {
-  if (flight.dive || flight.race || flight.mode === 'motorway') return;
+  if (flight.dive || flight.race ||
+      flight.mode === 'motorway' && !atStop(flight.rover.world.motorway,flight.motorway)) return;
   const station = flight.plane ?? terminal(flight.rover,true);
   if (station?.dock !== 'spaceport') return;
   const {town} = station, {x,z} = town.spaceport;

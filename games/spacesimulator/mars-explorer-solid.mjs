@@ -66,6 +66,7 @@ let lastRace, target, dirty = true, pending = true, regraded = false, lastTime, 
 
 const dashboard = road && motorwayPanel(road,flight,{
   release:() => input.release(),
+  boardShip:() => travel.boardShip(),
   focus() {
     lastTime = null;
     canvas.focus();
@@ -463,7 +464,10 @@ function drawRover(frame) {
   byId('warp').textContent = rover.rate+'×';
   byId('return').textContent = flight.motorway ? 'Rejoin '+road.number :
     canBoard ? 'Reboard' : rover.returning ? 'Stop' : 'Return';
-  if (flight.motorway) byId('return').title = 'Rejoin '+road.number+' (R)';
+  if (flight.motorway) {
+    if (flight.motorway.navigation?.metres != null) byId('return').textContent = 'Restore stop';
+    byId('return').title = byId('return').textContent+' (R)';
+  }
   towns.update();
   byId('tip').textContent = floating ? 'V to dive  ·  Space to stop'
     : world.oceanDepth ? 'V to drill  ·  Space to stop' : 'WASD to drive  ·  Space to stop';

@@ -4,7 +4,7 @@ import { createPlanetRover } from 'vidgen/planet-rover';
 import { localCircuit } from './mars-explorer-race.mjs';
 import { navigation } from './mars-explorer-rover.mjs';
 import { departurePad } from './mars-explorer-route.mjs';
-import { chaseMotorway } from './mars-explorer-motorway-view.mjs';
+import { chaseMotorway, deckHeight } from './mars-explorer-motorway-view.mjs';
 import { terminal } from './mars-explorer-aircraft.mjs';
 
 const byId = id => document.getElementById(id);
@@ -42,6 +42,22 @@ export function transport(scene,world,flight,{navigationPanel,metres,roverKey}) 
     }
   }
 
+  // The service forecourt sits above graded terrain, even in free drive.
+  function parkingHeight(trip) {
+    if (trip?.navigation?.target !== 'service') return;
+    const road = world.motorway;
+    const junction = road.junctions.find(j => j.stop.s === trip.navigation.station);
+    const axis = junction.parking(trip.direction).offset;
+    return up => {
+      const hit = road.project(up);
+      if (hit && Math.abs(hit.s-junction.stop.s) <= 75) {
+        const out = trip.direction*(hit.offset-axis);
+        if (out >= -17 && out <= 47) return junction.height;
+      }
+      return world.height(up);
+    };
+  }
+
   function update(camera,lens,sun) {
     const {plane,rover,race,clock,dive} = flight;
     const kind = plane ? 'plane' : rover?.racer ? 'racer' : 'rover';
@@ -61,7 +77,9 @@ export function transport(scene,world,flight,{navigationPanel,metres,roverKey}) 
     if (flight.mode === 'motorway') {
       byId('garage').hidden = true;
       const road = world.motorway, trip = flight.motorway;
-      const driveHeight = up => road.project(up,trip.s).height;
+      const driveHeight = deckHeight(road,trip);
+      if (trip.navigation?.target === 'airport' && trip.navigation.metres != null)
+        parkedPlane(rover,clock.seconds,sun);
       const model = modelFor(kind);
       model.update({...rover,seconds:clock.seconds,sun,driveHeight});
       chaseMotorway(camera,road,trip,lens);
@@ -76,7 +94,8 @@ export function transport(scene,world,flight,{navigationPanel,metres,roverKey}) 
     byId('board-plane').hidden = !!plane || !terminal(rover);
     if (!dive && !plane && !race) parkedPlane(rover,clock.seconds,sun);
     const model = modelFor(kind);
-    model.update({...(plane ?? rover),seconds:clock.seconds,drilling:!!dive,sun},camera,lens);
+    const driveHeight = !plane ? parkingHeight(flight.motorway) : undefined;
+    model.update({...(plane ?? rover),seconds:clock.seconds,drilling:!!dive,sun,driveHeight},camera,lens);
     return model.object.position;
   }
 

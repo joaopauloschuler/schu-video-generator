@@ -32,6 +32,7 @@ export function transfers(world,flight,arrival,{renderer,drawGlobe,release,finis
     const saved = (!pad || flight.persist()) && (canSave?.() ?? true);
     byId('departure-note').textContent = !saved ?
       'Local save unavailable. Leaving can lose unsaved progress.' :
+      pad && flight.motorway ? 'Your drive stays saved here. Choose Drive '+world.motorway.number+' to resume it on your return.' :
       pad ? 'Your expedition stays at the pad. Choose a landing site on arrival.' :
       'Choose a landing or entry site on arrival.';
     board.showModal();

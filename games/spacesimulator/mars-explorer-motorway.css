@@ -17,13 +17,13 @@
   border: var(--line);
   box-shadow: 0 4px 14px #03112229;
 }
-#road-heading { left: var(--x); min-width: min(305px,38vw) }
+#road-heading { left: var(--x); width: min(355px, calc(100% - 2*var(--x) - 285px)) }
 #road-number { font-size: 16px; background: #125990; border: 1.5px solid white; border-radius: 6px; padding: 1px 6px }
 #road-direction, #road-instruments, #road-pad, #road-pad > div, #road-speed { display: flex; gap: 8px; align-items: center }
 #road-direction { font-size: 16px }
 #road-distance, #road-next { font: 13px Jet, monospace }
 #road-distance { margin-left: auto; color: #c7d8e7 }
-#road-next { color: var(--accent); white-space: pre }
+#road-next { color: var(--accent) }
 #road-progress { margin: 6px 0; height: 5px }
 #road-instruments { right: var(--x); padding: 7px 8px 7px 14px; gap: 14px }
 #road-speed { font-size: 13px; gap: 4px; align-items: baseline }
@@ -67,18 +67,14 @@
   #road-cruise { min-width: 88px; padding: 0 3px }
 }
 @media (max-width: 540px) {
-  #road-direction { flex-wrap: wrap; gap: 4px }
-  #road-distance { margin-left: 0; width: 100% }
-  #road-heading { min-width: 0; width: calc(100% - 2*var(--x) - 143px) }
   #road-instruments { flex-wrap: wrap; width: 135px; gap: 4px; justify-content: space-between; padding: 5px }
   #road-menu { width: 100% }
   #road-speed { font-size: 11px }
-  #road-next { font-size: 10px; white-space: normal }
+  #road-next { font-size: 11px }
   #road-assist { position: absolute; bottom: 55px; left: 50%; transform: translateX(-50%) }
   #road-pad button[data-key] { width: 18vw }
 }
 @media (max-width: 360px) {
-  #road-heading { width: calc(100% - 2*var(--x) - 128px); padding-inline: 5px }
   #road-direction strong { font-size: 12px }
   #road-instruments { width: 120px }
   #kmh { font-size: 21px }
@@ -89,4 +85,46 @@
   #drive-starts button { flex-direction: column; justify-content: center; gap: 1px; text-align: center }
   #drive-plan p { margin: 6px 0; font-size: 12px }
   #drive-plan > button:not(#drive-close) { min-height: 39px; margin-top: 4px }
+}
+#road-turns, #stop-actions { display: flex; gap: 6px }
+#road-turns button {
+  flex: 1;
+  margin-top: 7px;
+  padding: 4px 8px;
+  white-space: pre-line;
+  background: #0f3851;
+  font-size: 13px;
+  line-height: 1.35;
+}
+#road-turns #next-service { background: #124642 }
+#road-turns #cancel-exit { background: none }
+#stop-actions {
+  position: absolute;
+  inset: auto var(--x) max(var(--pad),env(safe-area-inset-bottom));
+  justify-content: center;
+  flex-wrap: wrap;
+}
+#stop-actions button { background: var(--glass); min-height: 48px }
+#stop-actions #continue-road, #drive-navigation #drive-guide { background: var(--accent); color: #061826 }
+#stop-actions #road-plane, #stop-actions #road-ship { border-color: var(--accent); color: var(--accent) }
+#drive-navigation label { display: block; margin: 14px 0 6px; color: var(--accent); font-weight: bold }
+#drive-navigation select { width: 0; flex: 1; padding-inline: 6px; font-size: 13px }
+#drive-plan #drive-navigation #drive-guide { width: 56px; margin: 0 }
+#new-drive summary { color: var(--muted); cursor: pointer; font-size: 14px; padding: 9px 0 }
+#road-goal { flex: 1 }
+@media (max-width: 650px) {
+  #road-heading { width: calc(100% - 2*var(--x) - 243px) }
+  #road-direction { flex-wrap: wrap; gap: 4px }
+  #road-distance { margin-left: 0; width: 100% }
+  #road-turns { gap: 4px }
+  #road-turns button { padding-inline: 2px; font-size: 12px }
+}
+@media (max-width: 540px) {
+  #road-heading { width: calc(100% - 2*var(--x) - 143px) }
+  #road-turns { flex-direction: column; gap: 0 }
+  #road-turns button { white-space: normal; line-height: 1.25; margin-top: 4px }
+  #stop-actions button { width: calc(50% - 3px); font-size: 13px; padding: 4px }
+}
+@media (max-width: 360px) {
+  #road-heading { width: calc(100% - 2*var(--x) - 128px); padding-inline: 5px }
 }

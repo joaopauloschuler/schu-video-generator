@@ -203,6 +203,11 @@
         <div id="road-direction"><b id="road-number"></b><strong id="road-goal"></strong><span id="road-distance"></span></div>
         <progress id="road-progress" max="1" aria-label="Motorway progress"></progress>
         <div id="road-next"></div>
+        <div id="road-turns">
+          <button id="next-exit" title="Take the next exit (X)" aria-keyshortcuts="X"></button>
+          <button id="next-service" title="Stop at the next services (N)" aria-keyshortcuts="N"></button>
+          <button id="cancel-exit" hidden></button>
+        </div>
       </div>
       <div id="road-instruments">
         <div id="road-speed"><output id="kmh"></output> km/h</div>
@@ -225,6 +230,13 @@
           <button data-key="KeyS" title="Brake (S)" aria-label="Brake">Brake</button>
           <button data-key="KeyW" title="Accelerate (W)" aria-label="Accelerate">Gas</button>
         </div>
+      </div>
+      <div id="stop-actions" hidden>
+        <button id="continue-road" title="Continue on the motorway (R)" aria-keyshortcuts="R"></button>
+        <button id="reverse-road"></button>
+        <button id="explore-stop" title="Drive freely here (G)" aria-keyshortcuts="G">Free drive</button>
+        <button id="road-plane" title="Board plane (F)" aria-keyshortcuts="F">Board plane</button>
+        <button id="road-ship" title="Board ship (B)" aria-keyshortcuts="B">Board ship</button>
       </div>
       <div id="road-tip"></div>
     </section>
@@ -382,11 +394,22 @@
       <div><small id="drive-status"></small><h2 id="drive-title"></h2></div>
       <button id="drive-close" autofocus aria-label="Close route menu">×</button>
     </div>
+    <div id="drive-navigation" hidden>
+      <label for="drive-destination">Choose a turnoff</label>
+      <div class="row">
+        <select id="drive-destination"></select>
+        <button id="drive-guide">Go</button>
+      </div>
+      <p>Guidance sets cruise and moves right before the split. Press <b>X</b> for the next town or <b>N</b> for services.</p>
+    </div>
     <p id="drive-help">Lane guidance stays on. Tap <b>A/D</b> to change lanes. Use <b>W/S</b> for gas and brake, <b>Space</b> to stop, <b>C</b> for cruise and <b>+/−</b> for speed. <b>P</b> pauses.</p>
     <button id="continue-drive" class="primary"></button>
     <button id="free-drive">Free drive from the roadside</button>
     <p id="drive-save"></p>
-    <div id="drive-starts"></div>
+    <details id="new-drive" open>
+      <summary>Start a new drive</summary>
+      <div id="drive-starts"></div>
+    </details>
     <button id="leave-drive">Return to Planet Explorer</button>
   </dialog>
   <dialog id="paused" aria-label="Game paused">

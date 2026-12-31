@@ -5,7 +5,7 @@ import { conditionsAt, solarSecondsAt } from 'vidgen/planet-environment';
 import { deploy, drive, navigation, regulate, stop } from './mars-explorer-rover.mjs';
 import {restoreDive, startDive, stepDive, stopDive} from './mars-explorer-dive.mjs';
 import { aircraft, flyPlane, restorePlane, terminal } from './mars-explorer-aircraft.mjs';
-import { driveMotorway, motorwayTrip, positionCar, readTrip, vergePose } from './mars-explorer-motorway.mjs';
+import { atStop, driveMotorway, motorwayTrip, positionCar, readTrip, vergePose } from './mars-explorer-motorway.mjs';
 import { timeTrials } from './mars-explorer-race.mjs';
 
 function readPose(pose) {
@@ -139,6 +139,7 @@ export function createExpedition(storage = () => localStorage, world = MARS, {ar
 
   function freeDrive(pose) {
     if (!onRoad()) return;
+    if (motorway.navigation?.metres != null && !atStop(road,motorway)) return;
     if (!pose) {
       if (rover.speed) return;
       pose = vergePose(road,motorway);
@@ -152,7 +153,8 @@ export function createExpedition(storage = () => localStorage, world = MARS, {ar
 
   function rejoinMotorway(s = motorway?.s,direction = motorway?.direction) {
     if (!motorway?.free || plane || dive || rover.airtime) return;
-    const trip = motorwayTrip(road,s,direction);
+    const trip = motorway.navigation && s === motorway.s && direction === motorway.direction ?
+      {...motorway,free:false} : motorwayTrip(road,s,direction);
     if (!trip) return;
     race = null;
     trip.cruiseKmh = motorway.cruiseKmh;
@@ -166,9 +168,10 @@ export function createExpedition(storage = () => localStorage, world = MARS, {ar
     clock.seconds += dt;
     clock.solarSeconds += dt*clock.rate;
     if (onRoad()) {
+      const parked = atStop(road,motorway);
       driveMotorway(road,motorway,rover,dt,stick);
       elapsed += dt;
-      if (elapsed >= 1) persist();
+      if (elapsed >= 1 || !parked && atStop(road,motorway)) persist();
       return true;
     }
     if (plane) {
@@ -233,9 +236,10 @@ export function createExpedition(storage = () => localStorage, world = MARS, {ar
       persist();
     },
     boardPlane() {
-      if (dive || plane || onRoad()) return;
+      if (dive || plane || onRoad() && !atStop(road,motorway)) return;
       const station = terminal(rover);
       if (!station) return;
+      if (onRoad()) motorway.free = true;
       stop(rover);
       race = null;
       plane = aircraft(world,station.town,station.dock);
