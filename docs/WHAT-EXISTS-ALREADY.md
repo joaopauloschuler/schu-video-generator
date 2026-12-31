@@ -86,6 +86,7 @@ another setting of one that exists a line in `PRESETS`, a new effect goes in `st
 | **Web pages** | | |
 | all motion: ranges, eases, values over time, shakes, a limb | `ramp`, `smooth`, `pop`, `track`, `curve`, `ring`, `joint` | `data/web/modules/motion.js` |
 | record a trip and sample poses at any time in a web scene | `journeyRecorder`, `journey` | `data/web/modules/journey.js` |
+| cube faces, geodesic travel and Mars terrain in metres | `faceDirection`, `advance`, `marsHeight`, `marsSurface`, `marsGround` | `data/web/modules/planet-surface.js` |
 | song time, reactions to notes, camera paths | `trackArrays`, `hitEnvelope`, `reactions`, `orbit`, `flyThrough` | `data/web/modules/music-time.js` |
 | glowing lines, skies, crystals, star fields | `setStage`, `Glow`, `SkyDome`, `makeStarField` | `data/web/modules/three-kit.js` |
 | finishing: bloom, depth of field, grain, shadows | `Finish`, `softShadows` | `data/web/modules/three-finish.js` |
