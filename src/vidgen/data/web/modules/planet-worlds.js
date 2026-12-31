@@ -3,9 +3,12 @@ import {MARS} from "./planet-surface.js";
 import {MOON, MERCURY} from "./planet-airless.js";
 import {VENUS, IO} from "./planet-volcanic.js";
 import {EARTH} from "./planet-earth.js";
+import {EUROPA, GANYMEDE, CALLISTO, TITAN, ENCELADUS, TRITON, PLUTO} from "./planet-ice.js";
 
-export {MARS, MOON, MERCURY, VENUS, IO, EARTH};
-export const WORLDS = Object.freeze([MARS, MOON, MERCURY, VENUS, IO, EARTH]);
+export {MARS, MOON, MERCURY, VENUS, IO, EARTH, EUROPA, GANYMEDE, CALLISTO, TITAN, ENCELADUS, TRITON, PLUTO};
+export const WORLDS = Object.freeze([
+  MARS, MOON, MERCURY, VENUS, IO, EARTH, EUROPA, GANYMEDE, CALLISTO, TITAN, ENCELADUS, TRITON, PLUTO,
+]);
 
 /** The original Explorer URL and unknown ids open Mars. */
 export function worldById(id) {

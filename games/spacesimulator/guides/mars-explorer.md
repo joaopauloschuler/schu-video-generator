@@ -37,6 +37,19 @@ The offline globe uses [Natural Earth](https://www.naturalearthdata.com/)
 public-domain land and river data at 1:110 million. The engine generates local
 shorelines, river widths, heights, ocean depths and vegetation.
 
+## Ice worlds
+
+- On [Europa](http://127.0.0.1:8000/games/spacesimulator/mars-explorer.html?world=europa),
+  drive straight from Minos Linea to cross the fissure between two ridges.
+- On [Titan](http://127.0.0.1:8000/games/spacesimulator/mars-explorer.html?world=titan),
+  drive north from Kraken Shore to reach liquid methane in about 100 m.
+  Try Ligeia Mare for open water or Shangri-La for dunes under orange haze.
+- On [Pluto](http://127.0.0.1:8000/games/spacesimulator/mars-explorer.html?world=pluto),
+  compare the nitrogen glacier at Sputnik Planitia with the peaks of Norgay Montes.
+
+Use the world menu for Ganymede’s grooves, Callisto’s impact rings, the tiger
+stripes of Enceladus and Triton’s pink frost.
+
 ## Time and weather
 
 Open the sun menu to see the conditions at the pin or your current surface
@@ -48,7 +61,7 @@ Compare hot winds and pressure in the Venusian lowlands with Maxwell Montes.
 On Io, drive from Pele Vent toward the glowing fissure and watch the surface
 temperature rise. The terrain and weather are simulations.
 
-On Mercury, Venus and Io, the rover starts with thermal protection on.
+On Mercury, Venus, Io and the ice worlds, the rover starts with thermal protection on.
 Switch it off in the sun menu to reach 32 m/s. Extreme heat or cold builds
 stress. At 100%, the rover slows to 6 m/s. Switch protection on to recover
 below 40%. **Return** still brings you home.

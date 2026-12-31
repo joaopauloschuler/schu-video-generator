@@ -91,6 +91,7 @@ another setting of one that exists a line in `PRESETS`, a new effect goes in `st
 | liquid contact and floor elevations, depth in metres | `world.isLiquid(up)`, `world.height(up)`, `world.floor(up)`, `world.depth(up)` | `data/web/modules/planet-surface.js` |
 | instanced plants and spherical clouds | `createVegetation`, `createClouds` | `data/web/modules/planet-vegetation.js`, `planet-clouds.js` |
 | local time, body rotation, surface temperature, pressure and wind | `solarSecondsAt`, `solarState`, `conditionsAt` | `data/web/modules/planet-environment.js` |
+| icy moons, Pluto, methane lakes and Europa’s buried ocean | `TITAN`, `EUROPA.iceThickness`, `EUROPA.oceanDepth(up)` | `data/web/modules/planet-ice.js` |
 | volcanic terrain, lava and vents | `VENUS`, `IO` | `data/web/modules/planet-volcanic.js` |
 | volcanic plumes and windblown dust | `createParticles` | `data/web/modules/planet-particles.js` |
 | spherical relief from noise and impact craters | `noise`, `craterField`, `impact` | `data/web/modules/planet-noise.js` |

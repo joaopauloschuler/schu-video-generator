@@ -53,6 +53,7 @@ MODULES_FOLDER = "modules"
 #: ``vidgen/planet-surface``: spherical coordinates and radial terrain;
 #: ``vidgen/planet-worlds``: the catalogue, including the Moon and Mercury in
 #: ``vidgen/planet-airless``, Venus and Io in ``vidgen/planet-volcanic`` and noise in ``vidgen/planet-noise``;
+#: ``vidgen/planet-ice``: the icy moons and Pluto;
 #: ``vidgen/planet-earth``: terrain from ``vidgen/planet-earth-data`` and ``vidgen/planet-earth-map``;
 #: ``vidgen/planet-water``, ``vidgen/planet-clouds``, ``vidgen/planet-vegetation`` and ``vidgen/planet-scatter``: scenery;
 #: ``vidgen/planet-environment``: solar time and weather, with dust and plumes in ``vidgen/planet-particles``;
@@ -92,6 +93,7 @@ VIDGEN_MODULES: dict[str, str] = {"vidgen/motion": "motion.js",
                                   "vidgen/planet-worlds": "planet-worlds.js",
                                   "vidgen/planet-airless": "planet-airless.js",
                                   "vidgen/planet-volcanic": "planet-volcanic.js",
+                                  "vidgen/planet-ice": "planet-ice.js",
                                   "vidgen/planet-earth": "planet-earth.js",
                                   "vidgen/planet-earth-data": "planet-earth-data.js",
                                   "vidgen/planet-earth-map": "planet-earth-map.js",
