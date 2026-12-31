@@ -63,6 +63,7 @@ MODULES_FOLDER = "modules"
 #: ``vidgen/planet-ocean`` and ``vidgen/planet-seabed``: survey ROV and submarine terrain;
 #: ``vidgen/planet-flight`` and ``vidgen/planet-aircraft``: guided lander and atmospheric plane;
 #: ``vidgen/planet-settlements`` and ``vidgen/planet-city``: graded streets, towns and transport hubs;
+#: ``vidgen/planet-civilization`` and ``vidgen/planet-civilization-data``: Earth cities and world motorway routes;
 #: ``vidgen/planet-motorway`` and ``vidgen/planet-motorway-path``: long-distance routes on a sphere;
 #: ``vidgen/planet-motorway-junctions`` and ``vidgen/planet-motorway-access``: ramps and city connections;
 #: ``vidgen/planet-motorway-view``, ``vidgen/planet-motorway-mesh`` and ``vidgen/planet-motorway-material``: roads and crossings;
@@ -121,6 +122,8 @@ VIDGEN_MODULES: dict[str, str] = {"vidgen/motion": "motion.js",
                                   "vidgen/planet-flight": "planet-flight.js",
                                   "vidgen/planet-aircraft": "planet-aircraft.js",
                                   "vidgen/planet-settlements": "planet-settlements.js",
+                                  "vidgen/planet-civilization": "planet-civilization.js",
+                                  "vidgen/planet-civilization-data": "planet-civilization-data.js",
                                   "vidgen/planet-motorway": "planet-motorway.js",
                                   "vidgen/planet-motorway-path": "planet-motorway-path.js",
                                   "vidgen/planet-motorway-junctions": "planet-motorway-junctions.js",
