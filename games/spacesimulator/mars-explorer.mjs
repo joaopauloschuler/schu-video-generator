@@ -54,6 +54,8 @@ const environment = environmentPanel(world,flight,focus => {
 });
 
 const symbols = {
+  forest: "M7 4 2 12h3l-4 6h12l-4-6h3zM7 18v4M14 9l3-6 5 9h-3l4 6h-8m2 0v4",
+  sea: "M2 9q3-4 6 0t6 0 7 0M2 14q3-4 6 0t6 0 7 0M2 19q3-4 6 0t6 0 7 0",
   rays: 'M12 2v4M12 18v4M2 12h4M18 12h4M5 5l3 3m8 8 3 3M5 19l3-3m8-8 3-3M9 12a3 3 0 1 0 6 0 3 3 0 1 0-6 0',
   rift: 'M1 5h7l3 15h3l3-15h6M1 10h5l1 5M18 11h5',
   olympus: 'M1 20l8-13h6l8 13zM6 12l4 1 3-2 5 3M10 3h4',

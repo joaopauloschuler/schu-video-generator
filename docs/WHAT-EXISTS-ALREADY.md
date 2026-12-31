@@ -87,6 +87,9 @@ another setting of one that exists a line in `PRESETS`, a new effect goes in `st
 | all motion: ranges, eases, values over time, shakes, a limb | `ramp`, `smooth`, `pop`, `track`, `curve`, `ring`, `joint` | `data/web/modules/motion.js` |
 | record a trip and sample poses at any time in a web scene | `journeyRecorder`, `journey` | `data/web/modules/journey.js` |
 | worlds, terrain seeds, climate and landing sites | `WORLDS`, `worldById` | `data/web/modules/planet-worlds.js` |
+| Earth, major rivers, coasts and biomes | `EARTH` | `data/web/modules/planet-earth.js` |
+| liquid contact and floor elevations, depth in metres | `world.isLiquid(up)`, `world.height(up)`, `world.floor(up)`, `world.depth(up)` | `data/web/modules/planet-surface.js` |
+| instanced plants and spherical clouds | `createVegetation`, `createClouds` | `data/web/modules/planet-vegetation.js`, `planet-clouds.js` |
 | local time, body rotation, surface temperature, pressure and wind | `solarSecondsAt`, `solarState`, `conditionsAt` | `data/web/modules/planet-environment.js` |
 | volcanic terrain, lava and vents | `VENUS`, `IO` | `data/web/modules/planet-volcanic.js` |
 | volcanic plumes and windblown dust | `createParticles` | `data/web/modules/planet-particles.js` |

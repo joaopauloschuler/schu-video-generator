@@ -15,6 +15,7 @@
 }
 * { box-sizing: border-box }
 [hidden] { display: none !important }
+[data-world=earth] { --accent: #77e4cf }
 [data-world=moon] { --accent: #a7d2ff }
 [data-world=mercury] { --accent: #ffd185 }
 body { margin: 0; height: 100vh; overflow: hidden; user-select: none }

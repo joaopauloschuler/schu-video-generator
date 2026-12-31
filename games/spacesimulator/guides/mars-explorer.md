@@ -4,8 +4,9 @@
 after [starting the simulator](../README.md#start-the-simulator). The SCHU Planet
 Engine generates fictional relief from a seed on each world.
 
-Open Mars by default, or go straight to the
-[Moon](http://127.0.0.1:8000/games/spacesimulator/mars-explorer.html?world=moon),
+Open Mars by default, or go straight to
+[Earth](http://127.0.0.1:8000/games/spacesimulator/mars-explorer.html?world=earth),
+the [Moon](http://127.0.0.1:8000/games/spacesimulator/mars-explorer.html?world=moon),
 [Mercury](http://127.0.0.1:8000/games/spacesimulator/mars-explorer.html?world=mercury),
 [Venus](http://127.0.0.1:8000/games/spacesimulator/mars-explorer.html?world=venus)
 or [Io](http://127.0.0.1:8000/games/spacesimulator/mars-explorer.html?world=io).
@@ -24,6 +25,17 @@ Use the world menu in orbit or on the ground to switch destinations.
 4. The lander arrow shows the turn from the rover's nose. Choose **Return** (**R**)
    to follow the shortest route home. Steering cancels assistance. Once stopped
    within 14 m, press **R** to reboard and **Space** to launch.
+
+## Earth
+
+Land among the firs in the Swiss Alps, drive north to the river from Amazon Bend
+or try the dunes of the Sahara. The Great Plains offer level ground. Try Antarctica
+for ice or the Coral Sea for an open-water landing. The lander and rover use
+sea level on water.
+
+The offline globe uses [Natural Earth](https://www.naturalearthdata.com/)
+public-domain land and river data at 1:110 million. The engine generates local
+shorelines, river widths, heights, ocean depths and vegetation.
 
 ## Time and weather
 

@@ -28,6 +28,7 @@ export function conditionsAt(world, up, seconds = 0, solarSeconds = 0) {
   const sunlight = Math.hypot(up[0], up[2])*Math.cos((hour-12)*Math.PI/12);
   const warmth = pressureKPa ? (1+sunlight)/2 : Math.pow(clamp(sunlight), .34);
   let temperatureC = mix(minC,maxC,warmth) - lapseRate*ground.height/1000;
+  if (climate.polarCooling) temperatureC -= climate.polarCooling*Math.abs(up[1])**4;
   if (ground.heat) temperatureC = mix(temperatureC, 1270, ground.heat);
   const result = {hour, sunlight, temperatureC, pressureKPa: 0, windMps: 0, bearing: 0, haze: 0};
   if (!pressureKPa) return result;

@@ -84,7 +84,8 @@ export function createParticles(world) {
     dust.visible = false;
     if (!weather?.windMps || Math.abs(eye.length()-world.radius) > world.relief+35) return;
     const up = eye.clone().normalize().toArray();
-    if (eye.length()-world.radius-world.height(up) > 35) return;
+    const ground = world.surface(up);
+    if (ground.depth || world.vegetation && ground.sand < .6 || eye.length()-world.radius-ground.height > 35) return;
     dust.visible = true;
     dust.position.copy(eye);
     uWind.value.fromArray(headingVector(up,weather.bearing)).multiplyScalar(weather.windMps);

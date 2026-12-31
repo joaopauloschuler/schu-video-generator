@@ -2,9 +2,10 @@
 import {MARS} from "./planet-surface.js";
 import {MOON, MERCURY} from "./planet-airless.js";
 import {VENUS, IO} from "./planet-volcanic.js";
+import {EARTH} from "./planet-earth.js";
 
-export {MARS, MOON, MERCURY, VENUS, IO};
-export const WORLDS = Object.freeze([MARS, MOON, MERCURY, VENUS, IO]);
+export {MARS, MOON, MERCURY, VENUS, IO, EARTH};
+export const WORLDS = Object.freeze([MARS, MOON, MERCURY, VENUS, IO, EARTH]);
 
 /** The original Explorer URL and unknown ids open Mars. */
 export function worldById(id) {

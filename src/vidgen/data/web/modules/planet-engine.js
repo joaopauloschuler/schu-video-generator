@@ -12,6 +12,10 @@ import {spaceSky} from "vidgen/space-sky";
 import {MARS, headingVector} from "vidgen/planet-surface";
 import {createTerrain} from "./planet-tiles.js";
 import {solarState} from "./planet-environment.js";
+import {scatter, shadowDisks} from "./planet-scatter.js";
+import {createVegetation} from "./planet-vegetation.js";
+import {WATER_GLSL, coastTexture} from "./planet-water.js";
+import {createClouds} from "./planet-clouds.js";
 import {createParticles} from "./planet-particles.js";
 
 export const VERSION = 1;
@@ -82,13 +86,7 @@ function stones(world) {
   const geometry = rockGeometry(seed, 1, {craters: 0});
   const material = new THREE.MeshStandardMaterial({roughness: 1, vertexColors: true});
   const mesh = new THREE.InstancedMesh(geometry, material, 2048);
-  const disk = new THREE.CircleGeometry(1, 12).rotateX(-Math.PI/2);
-  const colors = new Float32Array(4*disk.attributes.position.count).fill(1);
-  for (let i = 7; i < colors.length; i += 4) colors[i] = 0;
-  disk.setAttribute("color", new THREE.BufferAttribute(colors, 4));
-  const shade = new THREE.MeshBasicMaterial({color: world.climate.air ? 0x170b09 : 0x06080a,
-    transparent: true, depthWrite: false, vertexColors: true});
-  const shadow = new THREE.InstancedMesh(disk, shade, mesh.instanceMatrix.count);
+  const shadow = shadowDisks(world,mesh.instanceMatrix.count);
   mesh.frustumCulled = shadow.frustumCulled = false;
   const {position, color} = geometry.attributes;
   for (let i = 0; i < position.count; i++) {
@@ -96,23 +94,6 @@ function stones(world) {
     color.setXYZ(i, light, light, light);
   }
   let block = null, nearby = [];
-  function gather(x, y, z) {
-    const result = [], p = new THREE.Vector3();
-    for (let a = x-2; a <= x+2; a++) for (let b = y-2; b <= y+2; b++) for (let c = z-2; c <= z+2; c++) {
-      p.set(a+.5,b+.5,c+.5).multiplyScalar(8);
-      if (Math.abs(p.length()-radius) > 10) continue;
-      const random = rng(seed ^ Math.imul(a,73856093) ^ Math.imul(b,19349663) ^ Math.imul(c,83492791));
-      for (let i = 0; i < 240; i++) {
-        p.set(a+random(),b+random(),c+random()).multiplyScalar(8);
-        if (Math.abs(p.length()-radius) > 3) continue;
-        const size = rockRadius(random(), .022, .22, 1.34);
-        result.push({at: p.clone().setLength(radius), size, range: Math.min(14, size*170),
-          spin: random()*6.283, lift: .4+random()*.74, value: .46+1.08*random()});
-      }
-    }
-    return result;
-  }
-
   const foot = new THREE.Vector3(), dummy = new THREE.Object3D(), vertical = new THREE.Vector3(0,1,0);
   const right = new THREE.Vector3(), away = new THREE.Vector3(), projection = new THREE.Matrix4();
   function update(eye, sun) {
@@ -124,15 +105,25 @@ function stones(world) {
     const cell = foot.toArray().map(x => Math.floor(x/8));
     if (cell.join() !== block) {
       block = cell.join();
-      nearby = gather(...cell);
+      nearby = [];
+      scatter(seed,radius,cell,8,240,(at,random) => {
+        const size = rockRadius(random(), .022, .22, 1.34);
+        nearby.push({at, size, range: Math.min(14, size*170),
+          spin: random()*6.283, lift: .4+random()*.74, value: .46+1.08*random()});
+      });
     }
     mesh.position.copy(eye);
     shadow.position.copy(eye);
     for (const stone of nearby) {
       const {at, range, size} = stone;
       if (at.distanceToSquared(foot) > range*range) continue;
+      if (stone.hidden) continue;
       if (!stone.point) {
         const up = at.clone().normalize(), s = world.ground(up.toArray(), .14);
+        if (s.depth || s.grass > .15 && stone.value > .57) {
+          stone.hidden = true;
+          continue;
+        }
         stone.normal = new THREE.Vector3(...s.normal);
         stone.point = up.clone().multiplyScalar(radius+s.height);
         stone.tint = new THREE.Color(s.r, s.g, s.b).multiplyScalar(stone.value);
@@ -164,8 +155,8 @@ function stones(world) {
     material.dispose();
     mesh.dispose();
     shadow.dispose();
-    disk.dispose();
-    shade.dispose();
+    shadow.geometry.dispose();
+    shadow.material.dispose();
     nearby = [];
   }
   return {mesh, shadow, update, dispose};
@@ -176,6 +167,10 @@ const vertexShader = /* glsl */`
 #include <logdepthbuf_pars_vertex>
 attribute vec4 albedo, lowAlbedo, collapse;
 attribute vec3 lowNormal;
+#ifdef LIQUID
+attribute vec2 water;
+varying float vWater;
+#endif
 #ifdef VOLCANIC
 attribute vec2 heat;
 varying float vHeat;
@@ -190,6 +185,9 @@ void main() {
   vRay = eye.xyz * mat3(viewMatrix);
   vNormal = mix(normal, lowNormal, f);
   vSoil = mix(albedo, lowAlbedo, f);
+  #ifdef LIQUID
+  vWater = mix(water.x, water.y, f);
+  #endif
   #ifdef VOLCANIC
   vHeat = mix(heat.x, heat.y, f);
   #endif
@@ -204,13 +202,13 @@ ${AIR_GLSL}
 ${DISPLAY_GLSL}
 uniform sampler2D uSoil;
 uniform vec4 uLayer[${periods.length}];
-uniform float uDisplay, uRadius, uDust;
+uniform float uDisplay, uRadius, uDust, uTime;
 #ifdef VOLCANIC
 varying float vHeat;
-uniform float uTime;
 #endif
 varying vec3 vRay, vNormal;
 varying vec4 vSoil;
+${WATER_GLSL}
 
 void main() {
   #include <logdepthbuf_fragment>
@@ -257,6 +255,9 @@ void main() {
   vec3 direct = exp(-airTau(0., max(0.,mu))) * diffuse;
   vec3 bounce = mix(vec3(.002,.004,.009), vec3(.22,.19,.18), day);
   vec3 ground = base * uAirLight * (bounce + 1.35*day*direct);
+  #ifdef LIQUID
+  ground = waterLight(ground,up,d,day,bounce+1.35*day*exp(-airTau(0.,max(0.,mu)))*max(mu,0.));
+  #endif
   vec3 col = airThrough(ground, vRay);
   vec3 horizon = airFromTable(vec2(airWhere(.002, dot(vRay/d,uAirSun)).x, .5+uAirTable.y), dot(vRay/d,uAirSun));
   float dust = (1.-smoothstep(0.,2.,uAirGeo.y))*(1.-exp(-d/2300.));
@@ -288,13 +289,18 @@ export function createPlanet(renderer, world = MARS, {sun = sunAt([1,0,0])} = {}
   const sky = air(renderer, climate.preset ?? {air: gas}, {sun, radius, ground: false, shadows: false,
     quality: "fast", exposure: "camera", light: climate.light, sunSize: climate.sunSize, air: gas});
   const soil = regolith(seed), layers = periods.map(period => new THREE.Vector4(0,0,0,1/period));
+  const map = world.earthMap ? coastTexture(world.earthMap()) : null;
   const material = new THREE.ShaderMaterial({vertexShader, fragmentShader, toneMapped: false,
-    defines: {AIRLESS: !climate.air, VOLCANIC: Boolean(world.vents)},
+    defines: {AIRLESS: !climate.air, VOLCANIC: Boolean(world.vents), LIQUID: Boolean(world.liquid), EARTH_MAP: Boolean(map)},
     uniforms: {...sky.uniforms, uRadius: {value: radius}, uDust: {value: climate.dust ?? 0},
-      uSoil: {value: soil}, uRange: {value: new THREE.Vector2()}, uTime: {value: 0},
+      uMap: {value: map}, uSoil: {value: soil}, uRange: {value: new THREE.Vector2()}, uTime: {value: 0},
       uLayer: {value: layers}, uDisplay: {value: 1}}});
   material.onBeforeRender = r => { material.uniforms.uDisplay.value = Number(r.getRenderTarget() === null); };
-  const terrain = createTerrain({material, radius, relief, surface, volcanic: Boolean(world.vents)});
+  const terrain = createTerrain({material, radius, relief, surface, volcanic: Boolean(world.vents), liquid: world.liquid});
+  const plants = world.vegetation ? createVegetation(world) : null;
+  if (plants) object.add(plants.object);
+  const clouds = climate.clouds ? createClouds(material.uniforms) : null;
+  if (clouds) object.add(clouds.object);
   const particles = world.vents || climate.windMps ? createParticles(world) : null;
   if (particles) object.add(particles.object);
   object.add(stars.object, sky.object, sky.light.sun, sky.light.sun.target, sky.light.sky, terrain.object, gravel.mesh, gravel.shadow);
@@ -311,6 +317,7 @@ export function createPlanet(renderer, world = MARS, {sun = sunAt([1,0,0])} = {}
     material.uniforms.uTime.value = seconds;
     particles?.update(eye, renderer.domElement.height*camera.projectionMatrix.elements[5]/2, seconds, weather);
     gravel.update(eye, sky.sun);
+    plants?.update(eye,sky.sun);
     if (climate.air) stars.set({brightness: .46*smoothstep(.1, 1, sky.state.height/sky.model.top)});
     for (let i = 0; i < periods.length; i++) {
       const p = periods[i];
@@ -322,6 +329,9 @@ export function createPlanet(renderer, world = MARS, {sun = sunAt([1,0,0])} = {}
   function dispose() {
     object.removeFromParent();
     gravel.dispose();
+    plants?.dispose();
+    clouds?.dispose();
+    map?.dispose();
     terrain.dispose();
     particles?.dispose();
     material.dispose();

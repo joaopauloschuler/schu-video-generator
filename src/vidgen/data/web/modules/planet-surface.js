@@ -232,7 +232,8 @@ function groundAt(up, reach, radius, surface, height) {
 }
 
 /** Bind a radial terrain(up, seed, out) to one world. Return metres and, if out
- * is supplied, write linear r,g,b and rock in [0,1]. Relief bounds |height|. */
+ * is supplied, write linear r,g,b and rock in [0,1]. Relief bounds |height|.
+ * On liquid worlds return the contact surface and write depth in metres, zero on land. */
 export function defineWorld(spec, terrain) {
   const {seed, radius} = spec;
   const height = up => terrain(up, seed, null);
@@ -240,8 +241,13 @@ export function defineWorld(spec, terrain) {
     out.height = terrain(up, seed, out);
     return out;
   }
+  const depth = spec.liquid ? up => surface(up).depth : () => 0;
+  const floor = spec.liquid ? up => {
+    const sample = surface(up);
+    return sample.height - sample.depth;
+  } : height;
   return Object.freeze({
-    ...spec, sites: Object.freeze(spec.sites.map(Object.freeze)),
+    ...spec, depth, floor, isLiquid: up => depth(up) > 0, sites: Object.freeze(spec.sites.map(Object.freeze)),
     climate: Object.freeze(spec.climate), height, surface,
     ground: (up, reach = 1) => groundAt(up, reach, radius, surface(up), height),
     withSeed: next => defineWorld({...spec, seed: next}, terrain),
