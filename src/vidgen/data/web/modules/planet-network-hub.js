@@ -5,6 +5,7 @@ import {cross,dot} from "vidgen/space-camera";
 import {advance,headingVector,tangentFrame} from "./planet-surface.js";
 import {chord,mix,ramp} from "./planet-noise.js";
 import {lanes} from "./planet-motorway.js";
+import {cityDistricts} from "./planet-districts.js";
 import {motorwayTown,drivePath,streets,streetLane} from "./planet-motorway-junctions.js";
 
 const {PI,cos,sin,asin,abs,atan2,max,ceil} = Math;
@@ -32,7 +33,7 @@ function district(world,node,height,radius) {
   const heading = headingVector(node.up,node.heading);
   const axis = advance(node.up,heading,avenue,radius);
   const up = advance(axis.up,cross(axis.forward,axis.up),10,radius).up;
-  return motorwayTown(world,node,up,new Vector3(...axis.forward),height);
+  return cityDistricts(motorwayTown(world,node,up,new Vector3(...axis.forward),height),node);
 }
 
 // Split the continuous town circuit at its parking position. Preserve the

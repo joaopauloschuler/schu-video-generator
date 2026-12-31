@@ -89,7 +89,7 @@ export function streetClearance(world,start,end,margin = 3) {
   let fraction = 1;
   for (const town of world.settlements ?? []) {
     const a = town.local(start,0), b = town.local(end,0);
-    if (!a || !b || Math.min(a.x,b.x) > 400 || Math.max(a.x,b.x) < -200 ||
+    if (!a || !b || Math.min(a.x,b.x) > 400 || Math.max(a.x,b.x) < -400 ||
         Math.min(a.z,b.z) > town.maxZ || Math.max(a.z,b.z) < -200) continue;
     for (const block of town.buildings) {
       // A great circle projects to a line on the building's foundation plane.

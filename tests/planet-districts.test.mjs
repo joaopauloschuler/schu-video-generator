@@ -1,0 +1,85 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {planetImports} from "./planet-imports.mjs";
+
+const hook = planetImports();
+const {EARTH} = await import("vidgen/planet-worlds");
+const {earthCivilization} = await import("vidgen/planet-civilization");
+const {buildHighways} = await import("vidgen/planet-network");
+const {streetClearance,settledWorld} = await import("vidgen/planet-settlements");
+const {cityView} = await import("../games/spacesimulator/mars-explorer-towns.mjs");
+const {Scene,PerspectiveCamera} = await import("three");
+hook.deregister();
+
+const graph = earthCivilization(), network = buildHighways(EARTH,graph);
+const townAt = id => network.hub(graph.byId.get(id)).town;
+
+test("all cities have distinct streets, parks, business districts and a landmark",() => {
+  const plans = new Set(), landmarks = new Set();
+  for (const node of graph.cities) {
+    const town = townAt(node.id);
+    assert.equal(town.city,node);
+    plans.add(JSON.stringify(town.roads));
+    for (const use of ["park","office","housing",node.district])
+      assert.ok(town.districts.some(d => d.use === use));
+    const square = town.blocks.filter(b => b.landmark);
+    assert.equal(square.length,1);
+    landmarks.add(square[0].landmark);
+    for (const b of town.blocks) {
+      assert.ok(town.buildings.includes(b));
+      assert.ok(town.zones.some(([l,r,s,t]) => b.x-b.width/2 >= l && b.x+b.width/2 <= r &&
+        b.z-b.depth/2 >= s && b.z+b.depth/2 <= t));
+      assert.ok(Math.abs(b.x+10)-b.width/2 > 9);
+      if (b.z+b.depth/2 > 410) assert.ok(b.x+b.width/2 < -95);
+    }
+  }
+  assert.equal(plans.size,100);
+  assert.ok(landmarks.size >= 12);
+  const tokyo = townAt("tokyo");
+  assert.ok(tokyo.blocks.length > 2*townAt("anchorage").blocks.length);
+  assert.deepEqual(buildHighways(EARTH,graph).hub(tokyo.city).town.blocks,tokyo.blocks);
+});
+
+test("buildings clear the full street widths and west-side homes collide on graded ground",() => {
+  for (const node of graph.cities) {
+    const town = townAt(node.id);
+    const world = settledWorld(EARTH,[town]);
+    for (const {points,width} of town.roads) {
+      const path = points.map(([x,z]) => town.pose(x,z).up);
+      for (let i = 1; i < path.length; i++)
+        assert.equal(streetClearance(world,path[i-1],path[i],width/2),1,node.id+" "+points[i]);
+    }
+    const outer = town.blocks.reduce((a,b) => a.x < b.x ? a : b);
+    const end = town.pose(outer.x,outer.z).up;
+    assert.ok(world.surface(end).graded);
+    assert.ok(streetClearance(world,town.pose(-380,outer.z).up,end) < 1);
+  }
+});
+
+test("the city viewer batches and culls details, then releases instances and lit windows",t => {
+  const context = {fillRect() {},fillText() {},createLinearGradient:() => ({addColorStop() {}})};
+  globalThis.document = {createElement:() => context.canvas = {getContext:() => context}};
+  t.after(() => { delete globalThis.document; });
+  const scene = new Scene(), camera = new PerspectiveCamera(), town = townAt("london");
+  const view = cityView(scene,{settlements:[town]});
+  camera.position.copy(town.origin);
+  view(camera);
+  const city = scene.children[0], instances = city.children.filter(m => m.isInstancedMesh);
+  const windows = city.children.find(m => m.material?.emissiveMap).material.emissiveMap;
+  let released = 0, meshes = 0;
+  for (const resource of [...instances,windows]) resource.addEventListener("dispose",() => released++);
+  city.traverse(m => {
+    if (!m.geometry) return;
+    meshes++;
+    assert.ok(m.geometry.attributes.position.array.every(Number.isFinite));
+    if (m.isInstancedMesh) assert.ok(m.instanceMatrix.array.every(Number.isFinite));
+  });
+  assert.ok(meshes < 32 && instances.length > 3 && instances.every(m => m.visible));
+  camera.position.addScaledVector(town.normal,4000);
+  view(camera);
+  assert.ok(instances.some(m => !m.visible) && instances.some(m => m.visible));
+  camera.position.addScaledVector(town.normal,20000);
+  view(camera);
+  assert.equal(scene.children.length,0);
+  assert.equal(released,instances.length+1);
+});

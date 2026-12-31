@@ -1,5 +1,6 @@
 // From the landing heading into Three's Y-up convention. Keep meshes in local metres.
 import * as THREE from "three";
+import {skyline} from "./planet-skyline.js";
 import {rng} from "vidgen/music-time";
 import {texture, part} from "vidgen/space-fittings";
 import {cabinArt, amber, both, cyan, lamp, red, ink, blue, white, steel, gold} from "vidgen/space-cabin";
@@ -38,7 +39,7 @@ function streets(group,town,random) {
       const k = vertices.length/3;
       for (const side of both) {
         const t = z-side*mid.x;
-        vertices.push(x+side*mid.y,town.grade(t)+.026+.003*road,-t);
+        vertices.push(x+side*mid.y,town.grade(t)+.026+(town.city ? .00045 : .003)*road,-t);
         uv.push((1+side)/2,length/12);
       }
       if (b) indices.push(k,k+1,k+2,k+2,k+1,k+3);
@@ -77,6 +78,25 @@ function district(group,art,town,earth,random) {
   for (const z of [84,104,208,228]) {
     for (let i = -4; i <= 4; i++) box(white,[.84,.02,3.3],[-10+i*1.8,.045,-z]);
   }
+  if (town.city) {
+    for (const z of [-66,31,94,218]) {
+      box(0x454a54,[18,.018,13],[-10,.05,-z]);
+    }
+  } else {
+    settlementBlocks(group,art,town,earth,random);
+  }
+  function gantry(text,z) {
+    for (const side of both) rod(steel,[-10+side*10,0,-z],[-10+side*10,11,-z],.22);
+    box(ink,[21,3,.4],[-10,9.5,-z]);
+    sign(text,18,2.8,[-10,9.5,.24-z]);
+  }
+  gantry(town.site.name,town.city ? -144 : 41);
+  if (!town.city) gantry(town.airport ? "↑ Airport     Loop ↗" : town.spaceport ? "↑ Port     Loop ↗" : "Circuit   ↗",207);
+  if (town.spaceport) gantry(town.airport ? "↑ Runway    Port →" : "Spaceport →",402);
+  if (town.city) return skyline(group,art,town,gantry);
+}
+
+function settlementBlocks(group,{box,rod,part:shape},town,earth,random) {
   const faces = earth ? [0,1,2,3].map(i => facade(i,random)) : [];
   for (const [i,{x,z,width:w,depth:d}] of town.blocks.entries()) {
     box(steel,[w+3,.14,d+3],[x,.04,-z]);
@@ -124,14 +144,6 @@ function district(group,art,town,earth,random) {
       shape(0x408044,new THREE.DodecahedronGeometry(3,0),[x+side*5,y,-z]);
     }
   }
-  function gantry(text,z) {
-    for (const side of both) rod(steel,[-10+side*10,0,-z],[-10+side*10,11,-z],.22);
-    box(ink,[21,3,.4],[-10,9.5,-z]);
-    sign(text,18,2.8,[-10,9.5,.24-z]);
-  }
-  gantry(town.site.name,41);
-  gantry(town.airport ? "↑ Airport     Loop ↗" : town.spaceport ? "↑ Port     Loop ↗" : "Circuit   ↗",207);
-  if (town.spaceport) gantry(town.airport ? "↑ Runway    Port →" : "Spaceport →",402);
 }
 
 function airport(art,town) {
@@ -199,8 +211,9 @@ export function createCity(world,town) {
   placeTown(object,town);
   const random = rng(world.seed ^ Math.round(town.site.lon*10000));
   streets(object,town,random);
+  let detail;
   const structures = kit.build("Settlement",art => {
-    district(object,art,town,world.id === "earth",random);
+    detail = district(object,art,town,world.id === "earth",random);
     if (town.airport) airport(art,town);
     if (town.spaceport) spaceport(art,town);
   });
@@ -211,16 +224,23 @@ export function createCity(world,town) {
     kit.dispose();
     const materials = new Set();
     for (const mesh of object.children) {
+      if (mesh.isInstancedMesh) mesh.dispose();
       mesh.geometry.dispose();
       materials.add(mesh.material);
     }
     for (const material of materials) {
       material.map?.dispose();
+      if (material.emissiveMap !== material.map) material.emissiveMap?.dispose();
       material.dispose();
     }
     object.clear();
   }
-  return {object,dispose};
+  function update(camera) {
+    if (!detail) return;
+    const near = camera.position.distanceToSquared(town.origin) < 2400**2;
+    for (const mesh of detail) mesh.visible = near;
+  }
+  return {object,update,dispose};
 }
 
 /** Timing gates facing along the road's local tangents. Highlight the next crossing. */

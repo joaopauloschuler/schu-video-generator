@@ -16,7 +16,10 @@ export function cityView(scene,world) {
       visible.set(town,city);
     }
     for (const [town,city] of visible) {
-      if (nearby.includes(town)) continue;
+      if (nearby.includes(town)) {
+        city.update(camera);
+        continue;
+      }
       city.dispose();
       visible.delete(town);
     }
