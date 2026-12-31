@@ -171,12 +171,12 @@ const vertexShader = /* glsl */`
 #include <logdepthbuf_pars_vertex>
 attribute vec4 albedo, lowAlbedo, collapse;
 attribute vec3 lowNormal;
-uniform float uRange;
+uniform vec2 uRange;
 varying vec3 vRay, vNormal;
 varying vec4 vSoil;
 void main() {
   vec4 eye = modelViewMatrix * vec4(position, 1.);
-  float f = smoothstep(1.12, 2., length(eye.xyz)*collapse.w/uRange);
+  float f = smoothstep(uRange.x, uRange.y, length(eye.xyz)*collapse.w);
   eye.xyz += mat3(viewMatrix)*collapse.xyz*f;
   vRay = eye.xyz * mat3(viewMatrix);
   vNormal = mix(normal, lowNormal, f);
@@ -253,7 +253,7 @@ export function createMars(renderer, {seed = MARS_SEED, sun = sunAt([1,0,0])} = 
     air: {like: "mars", density: 1.85, absorb: [0, .013, .031]}});
   const soil = regolith(seed), layers = periods.map(period => new THREE.Vector4(0,0,0,1/period));
   const material = new THREE.ShaderMaterial({vertexShader, fragmentShader, toneMapped: false,
-    uniforms: {...sky.uniforms, uSoil: {value: soil}, uRange: {value: 1},
+    uniforms: {...sky.uniforms, uSoil: {value: soil}, uRange: {value: new THREE.Vector2()},
       uLayer: {value: layers}, uDisplay: {value: 1}}});
   material.onBeforeRender = r => { material.uniforms.uDisplay.value = Number(r.getRenderTarget() === null); };
   const terrain = createTerrain({material, radius: MARS_RADIUS, relief: 40000,

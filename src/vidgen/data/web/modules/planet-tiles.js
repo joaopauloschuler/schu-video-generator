@@ -90,7 +90,7 @@ function plan(camera, eye, {radius, relief, surface}) {
   const frustum = new THREE.Frustum().setFromProjectionMatrix(
     new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
   const r = eye.length(), altitude = Math.max(0, r-radius);
-  const range = 1.75 + Math.min(24, 10*altitude/radius);
+  const split = 2.75 + Math.min(24, 10*altitude/radius);
   // Sightline grazing an inner sphere, with relief allowed at both ends.
   const inner = radius-relief, outer = radius+relief;
   const horizon = Math.acos(Math.min(1, inner/r)) + Math.acos(inner/outer);
@@ -114,7 +114,7 @@ function plan(camera, eye, {radius, relief, surface}) {
       key: [face, level, x, y].join("/"), inView, children: []};
     nodes.push(node);
     if (parent) parent.children.push(node);
-    if (inView && level < MAX_LEVEL && score < range+1) queue.push(node);
+    if (inView && level < MAX_LEVEL && score < split) queue.push(node);
   }
   for (let face = 0; face < 6; face++) visit(face, 0, 0, 0, null);
   // Refine nearest in projected size first, even if a very wide lens hits the cap.
@@ -127,9 +127,11 @@ function plan(camera, eye, {radius, relief, surface}) {
     }
     if (!parent.children.length) parent.inView = false;
   }
-  // At the cap, bring the morph band in with the last available split.
-  const cutoff = queue.reduce((limit, node) => Math.min(limit, node.score-.75), range);
-  return {nodes, range: Math.max(1.25, cutoff)};
+  const cutoff = queue.reduce((limit, node) => Math.min(limit, node.score), split);
+  // A split uses the tile centre. Allow roughly half a diagonal to its rim so
+  // the parent is unmorphed and its half-width children fully collapse there.
+  const margin = Math.min(.75, .29*cutoff);
+  return {nodes, range: new THREE.Vector2(cutoff+margin, 2*(cutoff-margin))};
 }
 
 /** A bounded tile cache for a radial surface(up, out), with heights within ±relief metres. */

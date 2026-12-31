@@ -14,11 +14,12 @@ const hooks = registerHooks({resolve(name, context, next) {
 const THREE = await import("three");
 const {surfacePoint, sunAt} = await import("vidgen/planet-engine");
 const {createTerrain} = await import("vidgen/planet-tiles");
-const {faceDirection, headingVector, marsHeight, marsSurface, MARS_RADIUS} = await import("vidgen/planet-surface");
+const {faceDirection, headingVector, marsHeight, marsSurface, MARS_RADIUS, MARS_SITES, onGlobe} =
+  await import("vidgen/planet-surface");
 hooks.deregister();
 
 function fixture(t) {
-  const material = new THREE.ShaderMaterial({uniforms: {uRange: {value: 1}}});
+  const material = new THREE.ShaderMaterial({uniforms: {uRange: {value: new THREE.Vector2()}}});
   const terrain = createTerrain({material, radius: MARS_RADIUS, relief: 40000,
     surface: (up, out) => marsSurface(up, 15, out)});
   const camera = new THREE.PerspectiveCamera(48, 16/9, .04, 5e7);
@@ -27,7 +28,7 @@ function fixture(t) {
     camera.lookAt(0,0,0);
   };
   t.after(() => { terrain.dispose(); material.dispose(); });
-  return {terrain, camera, aim};
+  return {terrain, camera, aim, material};
 }
 
 test("body coordinates keep the requested clearance and sun bearing at a pole and a cube corner", () => {
@@ -93,6 +94,42 @@ test("tile-relative geometry meets at a three-face junction with fine spacing an
     }
   }
   assert.deepEqual(faces, new Set(["0", "3", "5"]));
+});
+
+test("a fine rim meets its coarser neighbour after the distance morph", t => {
+  const {terrain, camera, material} = fixture(t);
+  const site = MARS_SITES[0], up = onGlobe(site.lat, site.lon);
+  camera.position.copy(surfacePoint(up, 1.7));
+  camera.up.fromArray(up);
+  const forward = new THREE.Vector3(...headingVector(up, site.heading));
+  camera.lookAt(camera.position.clone().add(forward).addScaledVector(camera.up, -.1));
+  terrain.update(camera, {settle: true});
+  const range = material.uniforms.uRange.value;
+  const tiles = new Map(terrain.object.children.map(tile => [tile.name, tile]));
+  function vertex(tile, i) {
+    const {position, collapse} = tile.geometry.attributes;
+    const p = new THREE.Vector3().fromBufferAttribute(position, i).add(tile.position);
+    const score = p.distanceTo(camera.position)*collapse.getW(i);
+    return p.addScaledVector(new THREE.Vector3().fromBufferAttribute(collapse, i),
+      THREE.MathUtils.smoothstep(score, range.x, range.y));
+  }
+  let checked = 0;
+  for (const [key, fine] of tiles) {
+    const [face, level, x, y] = key.split("/").map(Number);
+    if (!(x%2)) continue;
+    const coarse = tiles.get([face, level-1, (x+1)/2, y>>1].join("/"));
+    if (!coarse) continue;
+    const row = Math.sqrt(fine.geometry.attributes.position.count + 8) - 2;
+    for (let i = 0; i < row; i++) {
+      const a = vertex(fine, (i+1)*row-1).project(camera);
+      if (Math.max(Math.abs(a.x), Math.abs(a.y), Math.abs(a.z)) > 1) continue;
+      const j = (i + (y%2)*(row-1))/2;
+      const b = vertex(coarse, Math.floor(j)*row).lerp(vertex(coarse, Math.ceil(j)*row), .5).project(camera);
+      assert.ok(Math.hypot((a.x-b.x)*960, (a.y-b.y)*540) < .25, key);
+      checked++;
+    }
+  }
+  assert.ok(checked > 0);
 });
 
 test("a streamed landing converges to the settled selection without exceeding the per-frame budget", t => {
