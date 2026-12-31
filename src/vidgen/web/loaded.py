@@ -63,6 +63,7 @@ MODULES_FOLDER = "modules"
 #: ``vidgen/planet-ocean`` and ``vidgen/planet-seabed``: survey ROV and submarine terrain;
 #: ``vidgen/planet-flight`` and ``vidgen/planet-aircraft``: guided lander and atmospheric plane;
 #: ``vidgen/planet-settlements`` and ``vidgen/planet-city``: graded streets, towns and transport hubs;
+#: ``vidgen/planet-motorway`` and ``vidgen/planet-motorway-path``: long-distance routes on a sphere;
 #: ``vidgen/planet-engine`` and ``vidgen/planet-tiles``: adaptive cube-sphere meshes, lighting and sky;
 #: ``vidgen/three-finish``: finishing for three.js scenes; ``vidgen/music-time``
 #: and ``vidgen/three-kit``: building blocks for music videos; ``vidgen/title-cards``:
@@ -116,6 +117,8 @@ VIDGEN_MODULES: dict[str, str] = {"vidgen/motion": "motion.js",
                                   "vidgen/planet-flight": "planet-flight.js",
                                   "vidgen/planet-aircraft": "planet-aircraft.js",
                                   "vidgen/planet-settlements": "planet-settlements.js",
+                                  "vidgen/planet-motorway": "planet-motorway.js",
+                                  "vidgen/planet-motorway-path": "planet-motorway-path.js",
                                   "vidgen/planet-city": "planet-city.js",
                                   "vidgen/planet-amphibious": "planet-amphibious.js",
                                   "vidgen/planet-seabed": "planet-seabed.js",
