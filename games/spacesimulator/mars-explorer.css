@@ -172,3 +172,38 @@ input { margin-top: 7px; width: 100%; font: 16px Jet; cursor: text }
   #insignia { display: none }
   #tip { max-width: 120px; margin-bottom: 5px }
 }
+
+#touchdown { display: grid; gap: 7px }
+#drive { display: flex; gap: 6px; position: absolute; left: calc(var(--x) + 197px); bottom: var(--y) }
+#drive button { min-height: 49px }
+#drive #warp { font: 14px Jet, monospace; min-width: 74px; color: #89f7df }
+#drive #return, #drive #cruise { min-width: 84px }
+#drive #return { color: var(--accent) }
+#drive [aria-pressed=true] { background: #532c1e; border-color: var(--accent) }
+[data-mode=rover] #telemetry { width: 306px }
+[data-mode=rover] output { font-size: 16px }
+#beacon { display: flex; align-items: center; gap: 10px; border-top: var(--line); margin-top: 10px; padding-top: 10px; color: #ffb996; font: 14px Jet, monospace }
+#locator { position: absolute; left: 50%; top: 50%; transform: translate(-50%,-50%); width: 36px; height: 36px; fill: var(--accent); filter: drop-shadow(0 1px 3px #27130d) }
+#restart { width: 100% }
+#save-status { text-align: center; font-size: 13px }
+@media (max-width: 1040px) {
+  [data-mode=rover] #tip { display: none }
+}
+@media (max-height: 680px), (max-width: 759px) {
+  [data-mode=rover] #telemetry { width: 260px }
+  #rover-readout output { font-size: 14px }
+  #beacon { font-size: 12px; padding-top: 6px; margin-top: 6px }
+  #drive { left: calc(var(--x) + 176px) }
+  #drive button, #drive #return, #drive #cruise, #drive #warp { font-size: 13px; padding: 0 9px; min-width: 69px; min-height: 44px }
+}
+@media (max-width: 759px) and (orientation: portrait) {
+  #drive { left: var(--x); bottom: calc(var(--y) + 115px) }
+}
+@media (max-height: 510px) {
+  [data-mode=rover] #telemetry { width: 233px }
+  [data-mode=rover] #position { margin-bottom: 0 }
+  #drive { left: calc(var(--x) + 147px); gap: 4px }
+}
+@media (max-height: 410px) {
+  [data-mode=landed] #telemetry progress, [data-mode=landed] #telemetry .row:first-child { display: none }
+}

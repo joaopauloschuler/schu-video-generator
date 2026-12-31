@@ -15,6 +15,10 @@
       "vidgen/baked": "../../src/vidgen/data/web/modules/baked.js",
       "vidgen/planet-engine": "../../src/vidgen/data/web/modules/planet-engine.js",
       "vidgen/planet-surface": "../../src/vidgen/data/web/modules/planet-surface.js",
+      "vidgen/planet-rover": "../../src/vidgen/data/web/modules/planet-rover.js",
+      "vidgen/space-rover": "../../src/vidgen/data/web/modules/space-rover.js",
+      "vidgen/space-cabin": "../../src/vidgen/data/web/modules/space-cabin.js",
+      "vidgen/space-fittings": "../../src/vidgen/data/web/modules/space-fittings.js",
       "vidgen/planet-flight": "../../src/vidgen/data/web/modules/planet-flight.js",
       "vidgen/space-air": "../../src/vidgen/data/web/modules/space-air.js",
       "vidgen/space-bodies": "../../src/vidgen/data/web/modules/space-bodies.js",
@@ -77,21 +81,44 @@
       <b></b>
     </div>
     <div id="phase" role="status">In orbit</div>
-    <section id="telemetry" aria-label="Flight instruments" hidden>
-      <div class="row"><b id="destination"></b><time></time></div>
-      <progress max="1" value="0" aria-label="Flight progress"></progress>
-      <div class="row">
-        <div><small>Altitude</small><output id="altitude"></output></div>
-        <div><small>Target shift</small><output id="offset"></output></div>
+    <section id="telemetry" aria-label="Instruments" hidden>
+      <div id="rover-readout" hidden>
+        <div class="row">
+          <div><small>Speed</small><output id="speed"></output></div>
+          <div><small>Heading</small><output id="heading"></output></div>
+          <div><small>Trip</small><output id="trip"></output></div>
+        </div>
+        <div id="beacon">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2L3 22l9-5 9 5z" fill="currentColor"/></svg>
+          <span id="bearing"></span>
+        </div>
+      </div>
+      <div id="flight-readout">
+        <div class="row"><b id="destination"></b><time></time></div>
+        <progress max="1" value="0" aria-label="Flight progress"></progress>
+        <div class="row">
+          <div><small>Altitude</small><output id="altitude"></output></div>
+          <div><small>Target shift</small><output id="offset"></output></div>
+        </div>
       </div>
       <span id="position"></span>
     </section>
     <section id="touchdown" hidden>
-      <button class="primary" id="launch">
+      <button class="primary" id="deploy">
+        <svg viewBox="0 0 24 24"><path d="M2 14V9h8V5h8l4 5v4H2Z"/><circle cx="5" cy="18" r="2"/><circle cx="12" cy="18" r="2"/><circle cx="19" cy="18" r="2"/></svg>
+        Deploy rover <kbd>R</kbd>
+      </button>
+      <button id="launch">
         <svg viewBox="0 0 24 24"><path d="M12 17V3M6 9l6-6 6 6M4 21h16"/></svg>
         Return to orbit
       </button>
     </section>
+    <div id="drive" hidden>
+      <button id="cruise" title="Cruise or stop (C)">Cruise</button>
+      <button id="warp" title="Change time warp (T)" aria-label="Change time warp">1×</button>
+      <button id="return" title="Return to the lander or reboard (R)">Reboard</button>
+    </div>
+    <svg id="locator" viewBox="0 0 36 36" hidden aria-hidden="true"><path d="M18 6L8 28l10-6 10 6z"/></svg>
     <div id="steer" hidden>
       <button data-key="KeyW" aria-label="Steer forward">↑</button>
       <button data-key="KeyA" aria-label="Steer left">←</button>
@@ -123,13 +150,17 @@
       </div>
     </form>
   </dialog>
-  <dialog id="paused" aria-label="Flight paused">
+  <dialog id="paused" aria-label="Game paused">
     <small>Paused</small>
-    <h2>Flight controls</h2>
+    <h2>Explorer controls</h2>
     <p>Choose a site or tap Mars to drop a pin. Use Coordinates for an exact location.</p>
     <p>Press <b>Space</b> to descend or launch. Guidance manages altitude. Steer with <b>WASD</b> or the flight pad to adjust your landing point.</p>
+    <p>After landing, press <b>R</b> to deploy. Drive and turn with <b>WASD</b> or the pad. Use <b>C</b> for cruise, <b>T</b> for time warp and <b>Space</b> to stop.</p>
+    <p>Press <b>R</b> to return to the lander. At rest within 14 m, press <b>R</b> to reboard.</p>
     <p>Drag or use <b>arrow keys</b> to look around. Pinch, scroll or use <b>+ / −</b> to zoom. <b>Home</b> resets the view.</p>
     <button id="resume" class="primary">Resume <kbd>P</kbd></button>
+    <p id="save-status" hidden></p>
+    <button id="restart" hidden>Start fresh in orbit</button>
   </dialog>
   <p id="loading" role="status">Building Mars…</p>
   <script type="module" src="mars-explorer.mjs"></script>

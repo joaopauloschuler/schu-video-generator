@@ -1,0 +1,107 @@
+import { Vector3 } from 'three';
+import { clamp } from 'vidgen/music-time';
+import { advance, distance, MARS_RADIUS, tangentFrame } from 'vidgen/planet-surface';
+
+export const RATES = [1, 20, 500, 5000];
+const PARK = 10, CLEARANCE = 7.5, BOARD = 14;
+const vector = a => new Vector3(...a);
+
+export function deploy({up, forward}) {
+  const rear = advance(up,forward,-7);
+  const left = vector(up).cross(vector(forward));
+  return {up: advance(rear.up,left.toArray(),10).up, forward: rear.forward,
+    travel: 0, odometer: 0, speed: 0, steer: 0, rate: 1, cruise: false, returning: false};
+}
+
+/** Bearing to the parked lander in radians clockwise from the rover's nose. */
+export function navigation(rover, lander) {
+  const {up, forward} = rover;
+  const home = vector(lander.up), nose = vector(forward), right = nose.clone().cross(vector(up));
+  const {east, north} = tangentFrame(up);
+  const heading = (Math.atan2(nose.dot(vector(east)),nose.dot(vector(north)))*180/Math.PI+360)%360;
+  const range = distance(up,lander.up);
+  // At the antipode every initial heading is a shortest route.
+  const turn = range > Math.PI*MARS_RADIUS-.01 ? 0 : Math.atan2(home.dot(right),home.dot(nose));
+  return {heading, range, turn, canBoard: range <= BOARD && !rover.speed && !rover.returning};
+}
+
+export function stop(rover) {
+  Object.assign(rover, {speed: 0, steer: 0, cruise: false, returning: false, rate: 1});
+}
+
+function turn(rover, angle) {
+  rover.forward = vector(rover.forward).applyAxisAngle(vector(rover.up), -angle).normalize().toArray();
+}
+
+// Sweep the arc against the foot pads, including when a fast cruise crosses
+// the entire parking zone in one frame. Use cross-track distance near zero.
+function unobstructed(rover, lander, metres) {
+  const home = vector(lander.up), up = vector(rover.up);
+  const course = vector(rover.forward).multiplyScalar(Math.sign(metres));
+  const along = MARS_RADIUS*Math.atan2(home.dot(course),home.dot(up));
+  if (along <= 0 || along > Math.abs(metres)+CLEARANCE) return metres;
+  const across = MARS_RADIUS*Math.abs(home.dot(course.cross(up)));
+  if (across >= CLEARANCE) return metres;
+  const limit = along - Math.sqrt(CLEARANCE**2-across**2);
+  return Math.sign(metres)*clamp(limit,0,Math.abs(metres));
+}
+
+function travel(rover, metres) {
+  Object.assign(rover, advance(rover.up,rover.forward,metres));
+  rover.travel += metres;
+  rover.odometer += Math.abs(metres);
+}
+
+function driveHome(rover, lander, dt) {
+  const {turn: angle, range} = navigation(rover,lander);
+  if (range <= PARK+.01 || range <= BOARD && !rover.speed) return stop(rover);
+  const rotation = clamp(angle, -2*dt, 2*dt);
+  turn(rover,rotation);
+  if (rotation !== angle) {
+    rover.steer = Math.sign(angle);
+    return;
+  }
+  rover.steer = 0;
+  const remaining = range - PARK;
+  // Lower time compression progressively. Always cover the final metres at 1×.
+  const limit = [0, 120, 3000, 75000];
+  const i = limit.findLastIndex(d => remaining > d+.01);
+  rover.rate = RATES[i];
+  rover.speed = Math.min(24, Math.sqrt(28*remaining));
+  const metres = Math.min(remaining-limit[i], rover.speed*dt*rover.rate);
+  travel(rover,metres);
+  if (metres === remaining) stop(rover);
+}
+
+/** Advance one real-time interval. Time compression affects travel, leaving steering responsive. */
+export function drive(rover, lander, dt, {right = 0, forward = 0} = {}) {
+  if (rover.returning) {
+    if (!right && !forward) return driveHome(rover,lander,dt);
+    stop(rover);
+  }
+  if (forward) rover.cruise = false;
+  rover.steer = right;
+  if (right) turn(rover,right*dt*1.65/(1+.039*Math.abs(rover.speed)));
+  const target = rover.cruise ? 24 : forward*(forward > 0 ? 24 : 10);
+  let seconds = dt*rover.rate;
+  if (rover.speed*target < 0) {
+    // Count braking and reversing separately in the odometer.
+    const braking = Math.min(seconds, Math.abs(rover.speed)/18);
+    if (!move(rover,lander,braking,0,18)) return;
+    seconds -= braking;
+  }
+  if (seconds > 0) move(rover,lander,seconds,target,target ? 9 : 12);
+}
+
+function move(rover, lander, seconds, target, acceleration) {
+  const start = rover.speed, delta = target-start;
+  const ramp = Math.min(seconds,Math.abs(delta)/acceleration);
+  rover.speed = start + clamp(delta,-acceleration*seconds,acceleration*seconds);
+  if (Math.abs(rover.speed) < 1e-10) rover.speed = 0;
+  const metres = ramp*(start+rover.speed)*.5 + (seconds-ramp)*target;
+  if (!metres) return true;
+  const clear = unobstructed(rover,lander,metres);
+  travel(rover,clear);
+  if (clear !== metres) stop(rover);
+  return clear === metres;
+}

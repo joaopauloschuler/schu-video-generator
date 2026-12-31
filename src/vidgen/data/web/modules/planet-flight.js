@@ -136,7 +136,15 @@ export function createFlight(site = MARS_SITES[0]) {
       remaining: (ascending ? ASCENT_SECONDS : DESCENT_SECONDS) - seconds};
   }
 
-  const state = {mode: "orbit", elapsed: 0, site, descend, launch, step, sample};
+  /** Resume at an actual touchdown, retaining the selected site as the orbit destination. */
+  function restoreTouchdown({up, forward}) {
+    if (state.mode !== "orbit") return;
+    descend();
+    goal = {up, forward};
+    step(DESCENT_SECONDS);
+  }
+
+  const state = {mode: "orbit", elapsed: 0, site, descend, launch, step, sample, restoreTouchdown};
   return state;
 }
 
@@ -264,6 +272,16 @@ export function createLander() {
       }
     }
     object.visible = approach > .01;
+    ship.object.visible = true;
+  }
+
+  /** Keep a parked lander's lighting local to the rover. Hide it if it obstructs the camera. */
+  function parkedView(camera, roverPosition) {
+    fill.position.copy(roverPosition).normalize();
+    const sight = new THREE.Line3(camera.position,roverPosition);
+    const center = ship.object.position;
+    const near = sight.closestPointToPoint(center,true,new THREE.Vector3());
+    ship.object.visible = shadow.mesh.visible = near.distanceTo(center) > 4.5;
   }
   function dispose() {
     ship.dispose();
@@ -271,5 +289,5 @@ export function createLander() {
     fill.dispose();
     object.removeFromParent();
   }
-  return {object, update, dispose};
+  return {object, update, parkedView, dispose};
 }

@@ -86,6 +86,7 @@ another setting of one that exists a line in `PRESETS`, a new effect goes in `st
 | **Web pages** | | |
 | all motion: ranges, eases, values over time, shakes, a limb | `ramp`, `smooth`, `pop`, `track`, `curve`, `ring`, `joint` | `data/web/modules/motion.js` |
 | record a trip and sample poses at any time in a web scene | `journeyRecorder`, `journey` | `data/web/modules/journey.js` |
+| six-wheel rover on spherical Mars terrain | `createMarsRover` | `data/web/modules/planet-rover.js` |
 | guided Mars descent, touchdown and launch | `createFlight`, `pickSite`, `createLander` | `data/web/modules/planet-flight.js` |
 | adaptive Mars terrain, sky and lighting from orbit to the ground | `createMars`, `surfacePoint`, `sunAt` | `data/web/modules/planet-engine.js` |
 | cube faces, geodesic travel and Mars terrain in metres | `faceDirection`, `advance`, `marsHeight`, `marsSurface`, `marsGround` | `data/web/modules/planet-surface.js` |

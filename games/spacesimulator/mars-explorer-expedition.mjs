@@ -1,0 +1,115 @@
+import { Vector3 } from 'three';
+import { createFlight } from 'vidgen/planet-flight';
+import { advance, MARS_SITES } from 'vidgen/planet-surface';
+import { deploy, drive, navigation, stop } from './mars-explorer-rover.mjs';
+
+const KEY = 'schu.mars-explorer.expedition.v1';
+
+function readPose(pose) {
+  const unit = a => Array.isArray(a) && a.length === 3 && a.every(Number.isFinite)
+    && Math.abs(Math.hypot(...a)-1) < 1e-8;
+  if (!unit(pose?.up) || !unit(pose.forward)) return null;
+  if (Math.abs(new Vector3(...pose.up).dot(new Vector3(...pose.forward))) > 1e-8) return null;
+  return advance(pose.up,pose.forward,0);
+}
+
+function load(storage) {
+  try {
+    const save = JSON.parse(storage().getItem(KEY));
+    const lander = readPose(save?.lander);
+    if (!lander) return null;
+    const {id, lat, lon} = save.site;
+    const site = id === 'pin' && Number.isFinite(lat) && Number.isFinite(lon)
+      && Math.abs(lat) <= 90 && Math.abs(lon) <= 180 ?
+      {id, lat, lon, heading: 80, name: 'Custom landing'} : MARS_SITES.find(s => s.id === id);
+    if (!site) return null;
+    if (save.rover === null) return {site,lander};
+    const pose = readPose(save.rover);
+    if (!pose) return null;
+    const {travel, odometer} = save.rover;
+    if (!Number.isFinite(travel) || !Number.isFinite(odometer) || Math.abs(travel) > odometer+.001
+      || odometer < 0 || odometer > Number.MAX_SAFE_INTEGER) return null;
+    return {site,lander,rover: {...deploy(lander), ...pose, travel, odometer}};
+  } catch {
+    return null;
+  }
+}
+
+/** Flight and ground controls share one active expedition. Only surface poses persist. */
+export function createExpedition(storage = () => localStorage) {
+  const save = load(storage);
+  let flight = createFlight(save?.site), rover = save?.rover, landing, elapsed = 0;
+  if (save) {
+    flight.restoreTouchdown(save.lander);
+    landing = flight.sample();
+  }
+
+  function persist() {
+    elapsed = 0;
+    try {
+      if (!landing) storage().removeItem(KEY);
+      else {
+        const {up,forward} = landing;
+        const pose = rover ? {up: rover.up, forward: rover.forward, travel: rover.travel, odometer: rover.odometer} : null;
+        storage().setItem(KEY,JSON.stringify({site: flight.site, lander: {up,forward}, rover: pose}));
+      }
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  function step(dt, stick) {
+    if (rover) {
+      const moving = rover.speed || rover.steer || rover.cruise || rover.returning;
+      if (!moving && !stick?.forward && !stick?.right) return false;
+      drive(rover,landing,dt,stick);
+      elapsed += dt;
+      if (elapsed >= 1 || !rover.speed && !rover.steer) persist();
+      return true;
+    }
+    flight.step(dt,stick);
+    if (!landing && flight.mode === 'landed') {
+      landing = flight.sample();
+      persist();
+    }
+    return false;
+  }
+
+  return {
+    get mode() { return rover ? 'rover' : flight.mode; },
+    get site() { return flight.site; },
+    set site(site) { flight.site = site; },
+    get elapsed() { return flight.elapsed; },
+    get rover() { return rover; },
+    sample: seconds => landing ?? flight.sample(seconds),
+    descend: (...args) => flight.descend(...args),
+    launch(radius) {
+      if (!landing || rover) return;
+      flight.launch(radius);
+      landing = null;
+      persist();
+    },
+    step, persist,
+    deploy() {
+      if (!landing || rover) return;
+      rover = deploy(landing);
+      persist();
+    },
+    board() {
+      if (!rover || !navigation(rover,landing).canBoard) return;
+      rover = null;
+      persist();
+    },
+    returnHome() {
+      if (!rover) return;
+      stop(rover);
+      rover.returning = true;
+    },
+    restart() {
+      rover = landing = null;
+      flight = createFlight();
+      persist();
+    },
+  };
+}

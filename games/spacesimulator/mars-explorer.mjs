@@ -3,8 +3,11 @@ import { clamp, smoothstep } from 'vidgen/music-time';
 import { createMars, surfacePoint } from 'vidgen/planet-engine';
 import { MARS_RADIUS, MARS_SITES, latLon, marsHeight, onGlobe } from 'vidgen/planet-surface';
 import {
-  createFlight, createLander, orbitFrame, orbitSun, pickSite, DESCENT_SECONDS, ASCENT_SECONDS,
+  createLander, orbitFrame, orbitSun, pickSite, DESCENT_SECONDS, ASCENT_SECONDS,
 } from 'vidgen/planet-flight';
+import { createMarsRover } from 'vidgen/planet-rover';
+import { createExpedition } from './mars-explorer-expedition.mjs';
+import { navigation, RATES, stop } from './mars-explorer-rover.mjs';
 import { controls } from './mars-explorer-controls.mjs';
 
 const byId = id => document.getElementById(id);
@@ -15,7 +18,8 @@ const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(49, 1, .04
 const mars = createMars(renderer), lander = createLander();
 scene.add(mars.object, lander.object);
 
-export const flight = createFlight();
+export const flight = createExpedition();
+let vehicle, rate = 1, restarting = false;
 const orbit = {lat: flight.site.lat, lon: flight.site.lon, zoom: 1};
 const view = {yaw: 0, pitch: 0, zoom: 1};
 const layout = {};
@@ -110,23 +114,72 @@ function action() {
   if (flight.mode === 'orbit') {
     flight.descend(orbitFrame(orbit.lat, orbit.lon), orbitRadius());
     centerView();
+  } else if (flight.rover) {
+    stop(flight.rover);
+    input.release();
+    flight.persist();
+    dirty = true;
   } else if (flight.mode === 'landed') flight.launch(orbitRadius());
   canvas.focus();
 }
 byId('descend').onclick = byId('launch').onclick = action;
+function roverKey(code) {
+  const rover = flight.rover;
+  if (code === 'KeyR' && (rover || flight.mode === 'landed')) {
+    if (!rover) flight.deploy();
+    else if (navigation(rover,flight.sample()).canBoard) flight.board();
+    else if (rover.returning) stop(rover);
+    else flight.returnHome();
+  } else if (code === 'KeyC' && rover) {
+    if (rover.cruise || rover.returning) stop(rover);
+    else rover.cruise = true;
+  } else if (code === 'KeyT' && rover && !rover.returning) {
+    rover.rate = RATES[(RATES.indexOf(rover.rate)+1)%RATES.length];
+  } else return;
+  if (code !== 'KeyT') input.release();
+  dirty = true;
+  canvas.focus();
+}
+byId('deploy').onclick = byId('return').onclick = () => roverKey('KeyR');
+byId('cruise').onclick = () => roverKey('KeyC');
+byId('warp').onclick = () => roverKey('KeyT');
+
 function pause() {
   input.release();
   if (paused.open) {
     paused.close();
     lastTime = null;
     canvas.focus();
-  } else paused.showModal();
+  } else {
+    const surface = flight.rover || flight.mode === 'landed';
+    byId('restart').hidden = byId('save-status').hidden = !surface;
+    if (surface) {
+      restarting = false;
+      byId('restart').textContent = 'Start fresh in orbit';
+      byId('save-status').textContent = flight.persist() ?
+        'Expedition saved on this device.' : 'Local storage unavailable. Keep this tab open to continue.';
+    }
+    paused.showModal();
+  }
 }
+byId('restart').onclick = () => {
+  if (!restarting) {
+    restarting = true;
+    byId('restart').textContent = 'Discard expedition and restart';
+    return;
+  }
+  flight.restart();
+  choose(flight.site);
+  Object.assign(orbit,{lat: flight.site.lat, lon: flight.site.lon, zoom: 1});
+  centerView();
+  pause();
+};
+window.addEventListener('pagehide', () => { if (flight.rover) flight.persist(); });
 document.addEventListener('visibilitychange', () => {
   if (document.hidden && !paused.open && !coordinates.open && flight.mode !== 'orbit') pause();
 });
 const input = controls(canvas, {
-  action, pause, home: centerView,
+  action, pause, roverKey, home: centerView,
   zoom(amount) {
     if (flight.mode === 'orbit') orbit.zoom = clamp(orbit.zoom*amount,.72,3.7);
     else view.zoom = clamp(view.zoom*amount,.48,1.72);
@@ -138,6 +191,8 @@ const input = controls(canvas, {
       const scale = 53/(layout.radius*orbit.zoom);
       orbit.lat = clamp(orbit.lat+dy*scale, -90,90);
       orbit.lon -= dx*scale;
+    } else if (flight.rover && flight.rover.rate > 1) {
+      return;
     } else {
       view.yaw -= .007*dx;
       view.pitch = clamp(view.pitch+.005*dy,-.48,1.26);
@@ -183,7 +238,21 @@ function modeChanged() {
   document.body.dataset.mode = flight.mode;
   targeting.hidden = !orbiting;
   byId('telemetry').hidden = orbiting;
+  const driving = Boolean(flight.rover);
   byId('touchdown').hidden = !landed;
+  byId('flight-readout').hidden = driving;
+  byId('drive').hidden = byId('rover-readout').hidden = !driving;
+  byId('locator').setAttribute('hidden','');
+  if (driving) {
+    if (!vehicle) {
+      vehicle = createMarsRover();
+      scene.add(vehicle.object);
+    }
+    centerView();
+    view.yaw = innerWidth < innerHeight ? -.68 : -.46;
+    lander.update(flight.sample(),camera);
+  } else if (lastMode === 'rover') centerView();
+  if (vehicle) vehicle.object.visible = driving;
   pin.hidden = true;
   if (orbiting) {
     byId('phase').textContent = 'In orbit';
@@ -206,28 +275,62 @@ function instruments(frame) {
   byId('tip').textContent = steering ? 'WASD to steer  ·  Drag to look' : 'Drag to look  ·  Scroll to zoom';
 }
 
+function drawRover(frame) {
+  const {rover} = flight;
+  const {heading, turn, range, canBoard} = navigation(rover,frame);
+  const fast = rover.rate > 1;
+  const lens = fast ? {yaw: 0, pitch: 1.1, zoom: view.zoom/(18*rover.rate)} : view;
+  vehicle.update(rover,camera,lens);
+  lander.parkedView(camera,vehicle.object.position);
+  byId('phase').textContent = rover.returning ? 'Returning' : rover.cruise ? 'Cruise' : 'Rover';
+  byId('speed').textContent = rover.speed.toFixed(1)+' m/s';
+  byId('heading').textContent = String(Math.round(heading)%360).padStart(3,'0')+'°';
+  byId('trip').textContent = metres(rover.odometer);
+  byId('position').textContent = locationText(...latLon(rover.up));
+  document.querySelector('#beacon svg').style.transform = 'rotate('+turn+'rad)';
+  const angle = Math.round(Math.abs(turn)*180/Math.PI);
+  byId('bearing').textContent = 'Lander '+metres(range)+' · '+(angle < 2 ? 'ahead' : angle+'° '+(turn < 0 ? 'L' : 'R'));
+  byId('steer').hidden = false;
+  byId('locator').toggleAttribute('hidden',!fast);
+  byId('cruise').textContent = rover.cruise ? 'Stop' : 'Cruise';
+  byId('cruise').setAttribute('aria-pressed',rover.cruise);
+  byId('cruise').disabled = byId('warp').disabled = rover.returning;
+  byId('warp').textContent = rover.rate+'×';
+  byId('return').textContent = canBoard ? 'Reboard' : rover.returning ? 'Stop' : 'Return';
+  byId('tip').textContent = 'WASD to drive  ·  Space to stop';
+  // Keep distant expeditions in daylight even on the far side of Mars.
+  const up = new THREE.Vector3(...rover.up);
+  return frame.sun.clone().lerp(up,.85*smoothstep(.3,-.65,frame.sun.dot(up))).normalize();
+}
+
 /** Advance the simulation and render its current pose. Settle when seeking between distant views. */
 export function draw(dt = 0, settle = false) {
   if (paused.open || coordinates.open) return;
   const stick = input.stick(dt);
-  flight.step(dt, stick);
+  if (flight.step(dt, stick)) dirty = true;
+  const nextRate = flight.rover?.rate ?? 1;
+  if (nextRate !== rate || flight.rover && lastMode !== flight.mode) settle = true;
+  rate = nextRate;
   if (lastMode !== flight.mode) modeChanged();
   const orbiting = flight.mode === 'orbit';
-  if (!dirty && !pending && !settle && ((orbiting && !target) || flight.mode === 'landed')) return;
+  if (!dirty && !pending && !settle && ((orbiting && !target) || flight.mode === 'landed' || flight.rover)) return;
   const frame = orbiting ? null : flight.sample();
   const shift = orbiting ? 1 : smoothstep(4.4, 0, frame.t);
-  camera.setViewOffset(innerWidth,innerHeight,-layout.dx*shift,-layout.dy*shift,innerWidth,innerHeight);
+  const compact = flight.rover && rate === 1 && innerWidth < innerHeight && innerHeight < 640;
+  camera.setViewOffset(innerWidth,innerHeight,-layout.dx*shift,compact ? 15 : -layout.dy*shift,innerWidth,innerHeight);
   let sun;
   if (orbiting) {
     byId('steer').hidden = true;
     byId('tip').textContent = innerWidth < 760 ? 'Drag to rotate · Tap to pin' : 'Drag to rotate  ·  Click to place a pin';
     sun = drawOrbit(dt);
+  } else if (flight.rover) {
+    sun = drawRover(frame);
   } else {
     lander.update(frame,camera,view);
     instruments(frame);
     sun = frame.sun;
   }
-  pending = mars.update(camera,{sun, settle, budget: 8}).pending > 0;
+  pending = mars.update(camera,{sun, settle, budget: flight.rover ? 16 : 8}).pending > 0;
   renderer.render(scene,camera);
   dirty = false;
 }
@@ -239,6 +342,7 @@ function animate(now) {
 }
 window.addEventListener('resize', resize);
 choose(flight.site);
+if (flight.mode !== 'orbit') resize();
 draw(0,true);
 byId('loading').hidden = true;
 requestAnimationFrame(animate);

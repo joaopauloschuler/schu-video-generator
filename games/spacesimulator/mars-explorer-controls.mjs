@@ -3,7 +3,7 @@ import { clamp } from 'vidgen/music-time';
 const byId = id => document.getElementById(id);
 
 /** Canvas gestures, keyboard and independent steer buttons. Distances are screen pixels. */
-export function controls(canvas, {rotate, zoom, home, pin, action, pause}) {
+export function controls(canvas, {rotate, zoom, home, pin, action, pause, roverKey}) {
   const pointers = new Map(), holds = new Map();
   const buttons = Array.from(document.querySelectorAll('[data-key]'));
   const held = key => [...holds.values()].includes(key);
@@ -68,10 +68,14 @@ export function controls(canvas, {rotate, zoom, home, pin, action, pause}) {
     if (e.code === 'Space' && e.target.tagName === 'BUTTON' && e.target.matches(':focus-visible')) return;
     if (e.code === 'Space') {
       if (!e.repeat) action();
+    } else if (/^Key[RCT]$/.test(e.code)) {
+      if (!e.repeat) roverKey(e.code);
     } else if (e.code === 'Home') home();
     else if (e.key === '+' || e.key === '=') zoom(1.18);
     else if (e.key === '-') zoom(1/1.18);
-    else if (/^(Arrow(Left|Right|Up|Down)|Key[WASD])$/.test(e.code)) holds.set(e.code, e.code);
+    else if (/^(Arrow(Left|Right|Up|Down)|Key[WASD])$/.test(e.code)) {
+      if (!e.repeat) holds.set(e.code, e.code);
+    }
     else return;
     e.preventDefault();
   });

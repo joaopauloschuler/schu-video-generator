@@ -1,16 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {registerHooks} from "node:module";
-import {readFileSync} from "node:fs";
+import {planetImports} from "./planet-imports.mjs";
 
-// Exercise the actual game import map, including the lander's bundled Three addon.
-const page = new URL("../games/spacesimulator/mars-explorer.html", import.meta.url);
-const {imports} = JSON.parse(readFileSync(page, "utf8").split('<script type="importmap">')[1].split("</script>")[0]);
-const hook = registerHooks({resolve(name, context, next) {
-  const prefix = Object.keys(imports).find(key => key.endsWith("/") && name.startsWith(key));
-  const file = imports[name] ?? (prefix && imports[prefix] + name.slice(prefix.length));
-  return file ? {shortCircuit: true, url: new URL(file, page).href} : next(name,context);
-}});
+const hook = planetImports();
 const THREE = await import("three");
 const {createFlight, createLander, orbitFrame, pickSite, DESCENT_SECONDS, ASCENT_SECONDS} =
   await import("vidgen/planet-flight");
@@ -112,5 +104,15 @@ test("lander feet meet terrain and the chase camera clears it in portrait and la
     const pads = [[3.81,0],[-3.81,0],[0,3.81],[0,-3.81]].map(([x,y]) =>
       clearance(craft.object.localToWorld(new THREE.Vector3(x,y,-craft.size.length/2))));
     near(Math.min(...pads),0,.06);
+    const parked = craft.object.position.clone();
+    const ahead = new THREE.Vector3(...flight.sample().forward);
+    const rover = parked.clone().addScaledVector(ahead,12);
+    camera.position.copy(parked).addScaledVector(ahead,-8);
+    lander.parkedView(camera,rover);
+    assert.equal(craft.object.visible,false);
+    camera.position.copy(rover).addScaledVector(ahead,8);
+    lander.parkedView(camera,rover);
+    assert.equal(craft.object.visible,true);
+    near(craft.object.position.distanceTo(parked),0);
   }
 });
