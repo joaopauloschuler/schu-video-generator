@@ -293,7 +293,11 @@ input { margin-top: 7px; width: 100%; font: 16px Jet; cursor: text }
   #beacon { gap: 3px }
 }
 @media (max-height: 510px) and (max-width: 532px) {
-  [data-mode=rover] #phase { font-size: 10px; letter-spacing: .4px; left: 54% }
+  [data-mode=rover] #identity h1 { visibility: hidden }
+  [data-mode=rover] #insignia { display: none }
+  [data-mode=rover] #phase {
+    font-size: 10px; letter-spacing: .4px; left: var(--x); transform: none; max-width: 38vw;
+  }
 }
 
 #settlements { color: var(--accent) }
@@ -353,4 +357,11 @@ input { margin-top: 7px; width: 100%; font: 16px Jet; cursor: text }
 @media (max-width: 360px) {
   #garage button { padding-inline: 4px; font-size: 12px }
   #garage #race::before { display: none }
+}
+@media (max-height: 320px) and (max-width: 680px) {
+  :is([data-water=plane], [data-water=racer]) #telemetry { width: 174px; padding: 6px }
+  :is([data-water=plane], [data-water=racer]) #rover-readout .row { gap: 3px }
+  :is([data-water=plane], [data-water=racer]) #rover-readout output { font-size: 11px }
+  :is([data-water=plane], [data-water=racer]) #position, :is([data-water=plane], [data-water=racer]) #column { display: none }
+  :is([data-water=plane], [data-water=racer]) #beacon { margin-top: 4px; padding-top: 4px; font-size: 11px }
 }
