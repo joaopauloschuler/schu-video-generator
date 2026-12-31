@@ -1,0 +1,14 @@
+title: Mars Explorer
+output: mars_explorer
+format: {width: 1280, height: 720, fps: 24}
+preview: {width: 640, height: 360, fps: 12}
+theme: {preset: dark_tech}
+transition: cut
+
+scenes:
+  - id: marineris
+    type: web
+    duration: 16
+    params:
+      fade: false
+      script: marineris.js

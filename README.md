@@ -601,6 +601,9 @@ my_video/
   written as web pages: an HTML and CSS page whose cards come in on narration beats, a canvas
   drawing of a rain gauge with its text declared to lint, and a three.js planet written by hand; 16:9
   and a 9:16 variant, about 50 s with Kokoro narration.
+- [examples/mars-explorer](examples/mars-explorer/README.md) — a silent 16-second `web` film.
+  Follow the lander from orbit into Marineris Narrows, then track the six-wheel rover across the
+  landing site. Run `vidgen render examples/mars-explorer --preview` from the repository root.
 - [examples/three-finish](examples/three-finish/README.md) — "A still life in metal", one silent
   6 s `web` scene finished with vidgen's module `vidgen/three-finish`: brass gears and metal spheres
   in a baked studio, a focus pull, a fast gear in motion blur, bloom, ACES, a grade, vignette,
