@@ -1,0 +1,75 @@
+#world-roads, #world-shipyard { color: #ffe099; border-color: #fbce78b0; background: #322818db }
+#orbit-actions:has(#world-roads:not([hidden])) { grid-template-columns: 1fr 1fr }
+@media (max-width: 759px) and (orientation: portrait) {
+  [data-world=earth][data-mode=orbit] :is(#tip,#lens) { bottom: calc(var(--y) + 297px) }
+}
+@media (max-height: 360px) {
+  #orbit-actions:has(#world-roads:not([hidden])) button { min-height: 36px }
+}
+#world-plan {
+  max-width: 97vw; width: min(1030px,96vw); max-height: 95dvh;
+  padding: clamp(11px,2vw,22px); overflow-y: auto;
+  background: linear-gradient(130deg,#10283b,#0a1725 62%); color: #f1f7fb;
+  box-shadow: 0 24px 68px #0009;
+}
+#world-plan::backdrop { background: #010b15c4 }
+#world-layout {
+  display: grid; grid-template-columns: minmax(0,1fr) clamp(290px,33%,355px);
+  gap: clamp(12px,2vw,24px); margin-top: 14px;
+}
+#world-chart { position: relative; aspect-ratio: 2.35; overflow: hidden; border-radius: 10px; border: var(--line) }
+#world-map { position: absolute }
+#world-zoom, #map-hover { position: absolute; bottom: 5px; display: flex; gap: 4px }
+#world-zoom { right: 5px }
+#world-zoom button { padding: 0; min-width: 35px; min-height: 35px; font-size: 18px; background: #061422e0 }
+#map-hover { left: 5px; border-radius: 7px; background: #061422e0; font-size: 12px; padding: 7px; pointer-events: none }
+#world-key { display: flex; gap: 13px; margin: 8px 0 15px; font-size: 12px; color: #c3d5e6 }
+#world-key span::before { content: ''; display: inline-block; margin-right: 5px; width: 8px; height: 8px; border-radius: 50%; background: #daeef4 }
+#world-key span:first-child::before { background: #70f7d3 }
+#world-key span:nth-child(2)::before { width: 14px; height: 3px; vertical-align: middle; border-radius: 2px; background: #ffca62 }
+#world-key #world-you::before { background: #62b4ff }
+#world-km { color: #ffca62; font-size: 20px }
+#world-time { color: #b5c9dd; font: 12px Jet, monospace }
+#world-via { margin-top: 6px; font-size: 14px; line-height: 1.5 }
+#world-controls { display: grid; align-content: start; gap: 11px }
+#world-plan label { color: var(--muted); margin: 0; font-size: 13px }
+#world-plan select { width: 100%; min-width: 0; padding-inline: 7px; font-size: 14px; background: #0a1522 }
+#world-plan select:disabled { color: #c4d1df; opacity: .82; cursor: default }
+#world-plan #world-kind { color: var(--accent); border-color: #77e4cf87 }
+.world-end { display: grid; grid-template-columns: 1fr 1fr; gap: 3px 6px }
+.world-end label { grid-column: 1/-1 }
+#world-options { justify-content: start }
+#world-options label:last-child { margin-left: auto; cursor: pointer; display: flex; align-items: center; gap: 5px; color: var(--accent) }
+#world-traffic { margin: 0; min-height: 0; min-width: 0; padding: 0; width: 20px; height: 20px; accent-color: var(--accent); cursor: pointer }
+#world-options #world-rate { width: 92px }
+#world-plan p, #world-plan summary { margin: 8px 0 0; font-size: 13px; color: #b6c9db }
+#world-plan summary { cursor: pointer; color: var(--accent) }
+#world-plan #world-save { padding-top: 10px; margin-top: 14px; border-top: var(--line) }
+#world-speed { min-width: 80px; padding: 0 3px; font-size: 13px; margin-top: 7px; background: #103e3b; color: var(--accent) }
+#road-turns #world-exit { line-height: 1.2; overflow-wrap: anywhere }
+#road-direction { flex-wrap: wrap }
+#road-distance { white-space: nowrap }
+#road-tip { white-space: pre-wrap; text-align: center; width: calc(100% - 2*var(--x)); pointer-events: none }
+@media (max-width: 700px) and (orientation: portrait), (max-width: 569px) {
+  #world-plan { width: min(480px,96vw) }
+  #world-layout { grid-template-columns: minmax(0,1fr) }
+  #world-controls { gap: 7px }
+  #world-plan #world-hint { display: none }
+  #world-km { font-size: 17px }
+  #world-via { font-size: 12px }
+  #world-key { margin-bottom: 9px }
+  #world-time { font-size: 11px }
+}
+@media (max-height: 540px) {
+  #world-plan { padding: 10px 13px }
+  #world-layout { margin-top: 8px }
+  #world-plan #world-hint { display: none }
+  #world-controls { gap: 5px }
+  #world-plan select, #world-plan button { min-height: 36px; font-size: 13px }
+  #world-key { margin-bottom: 6px }
+  #world-via { font-size: 12px }
+}
+@media (max-width: 540px) {
+  #stop-actions #world-shipyard { width: calc(50% - 3px); padding: 4px; font-size: 13px }
+  #world-speed { margin-top: 4px; width: 100%; min-height: 37px }
+}

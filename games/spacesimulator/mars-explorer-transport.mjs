@@ -74,11 +74,14 @@ export function transport(scene,world,flight,{navigationPanel,metres,roverKey}) 
     byId('garage').hidden = !active || !!dive || !!plane && !plane.dock;
     byId('fly').hidden = !plane || !plane.targets.spaceport || plane.dock === 'spaceport';
     if (!active) return;
-    if (flight.mode === 'motorway') {
+    if (flight.mode === 'motorway' || flight.mode === 'journey') {
       byId('garage').hidden = true;
-      const road = world.motorway, trip = flight.motorway;
+      const {journey} = flight;
+      const road = journey ? journey.road ?? journey.hub : world.motorway;
+      const trip = journey?.trip ?? flight.motorway;
       const driveHeight = deckHeight(road,trip);
-      if (trip.navigation?.target === 'airport' && trip.navigation.metres != null)
+      if (journey ? journey.target === 'airport' && journey.index === journey.path.length-1 :
+          trip.navigation?.target === 'airport' && trip.navigation.metres != null)
         parkedPlane(rover,clock.seconds,sun);
       const model = modelFor(kind);
       model.update({...rover,seconds:clock.seconds,sun,driveHeight});

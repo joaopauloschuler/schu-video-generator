@@ -112,6 +112,7 @@ another setting of one that exists a line in `PRESETS`, a new effect goes in `st
 | exit ramps, return routes and service areas | `road.junctions`, `junction.route(direction, target, returnDirection)`, `junction.parking(direction, along, outward)` | `data/web/modules/planet-motorway-junctions.js`, `planet-motorway-access.js` |
 | two-way traffic, safe gaps and vehicle rendering | `createTraffic(road, driver)`, `laneClear`, `stepTraffic`, `view.update(camera, {traffic})` | `data/web/modules/planet-motorway-traffic.js`, `planet-motorway-fleet.js`, `planet-motorway-view.js` |
 | Earth journeys, W1 laps, changing exits and resuming a drive | `createExpedition`, `startJourney`, `routeJourney`, `resumeJourney` | `games/spacesimulator/mars-explorer-expedition.mjs`, `mars-explorer-journey.mjs` |
+| Earth route planner, city map and world driving controls | `worldRoads`, `roadMap`, `motorwayPanel` | `games/spacesimulator/mars-explorer-world-roads.mjs`, `mars-explorer-road-map.mjs`, `mars-explorer-motorway-view.mjs` |
 | motorway driving, guided turnoffs, charging and café visits | `driveMotorway`, `serviceBreak`, `upcomingTurns`, `selectExit`, `atStop`, `continueDrive`, `createExpedition` | `games/spacesimulator/mars-explorer-motorway.mjs`, `mars-explorer-expedition.mjs` |
 | roads, terrain grading, airport and spaceport | `settlementPlan`, `settledWorld`, `createCity` | `data/web/modules/planet-settlements.js`, `planet-city.js` |
 | guided descent, touchdown and launch | `createFlight`, `pickSite`, `createLander` | `data/web/modules/planet-flight.js` |

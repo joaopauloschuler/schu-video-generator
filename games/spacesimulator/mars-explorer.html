@@ -7,6 +7,7 @@
   <link rel="stylesheet" href="mars-explorer.css">
   <link rel="stylesheet" href="mars-explorer-discover.css">
   <link rel="stylesheet" href="mars-explorer-motorway.css">
+  <link rel="stylesheet" href="mars-explorer-world-roads.css">
   <link rel="icon" href="universe-mark.svg">
   <script type="importmap">
   {
@@ -132,6 +133,7 @@
         </button>
         <button id="orbit-ship" title="Board ship (B)" aria-haspopup="dialog">Board ship</button>
         <button id="motorway" aria-haspopup="dialog" hidden>Drive</button>
+        <button id="world-roads" aria-haspopup="dialog" hidden>World roads</button>
       </div>
     </section>
 
@@ -220,6 +222,8 @@
         <progress id="road-progress" max="1" aria-label="Motorway progress"></progress>
         <div id="road-next"></div>
         <div id="road-turns">
+          <button id="world-exit" title="Change the next exit (X)" hidden></button>
+          <select id="world-speed" title="Time multiplier (T)" aria-label="Time multiplier" hidden></select>
           <button id="next-exit" title="Take the next exit (X)" aria-keyshortcuts="X"></button>
           <button id="next-service" title="Stop at the next services (N)" aria-keyshortcuts="N"></button>
           <button id="cancel-exit" hidden></button>
@@ -258,6 +262,7 @@
         <button id="visit-cafe" hidden title="Rest until evening or morning (T)" aria-keyshortcuts="T"></button>
         <button id="continue-road" title="Continue on the motorway (R)" aria-keyshortcuts="R"></button>
         <button id="reverse-road"></button>
+        <a id="world-shipyard" href="shipyard.html" hidden>Open Shipyard</a>
         <button id="explore-stop" title="Drive freely here (G)" aria-keyshortcuts="G">Free drive</button>
         <button id="road-plane" title="Board plane (F)" aria-keyshortcuts="F">Board plane</button>
         <button id="road-ship" title="Board ship (B)" aria-keyshortcuts="B">Board ship</button>
@@ -412,6 +417,54 @@
         <button class="primary" type="submit">Set pin</button>
       </div>
     </form>
+  </dialog>
+  <dialog id="world-plan" aria-labelledby="world-title">
+    <div class="row">
+      <div><small id="world-status"></small><h2 id="world-title">World roads</h2></div>
+      <button id="world-close" autofocus aria-label="Close world roads">×</button>
+    </div>
+    <div id="world-layout">
+      <div>
+        <div id="world-chart">
+          <canvas id="world-map" aria-label="Map of Earth highways. Select a destination here or use the city menus."></canvas>
+          <div id="world-zoom">
+            <button id="map-out" aria-label="Zoom out">−</button>
+            <button id="map-in" aria-label="Zoom in">+</button>
+          </div>
+          <output id="map-hover" hidden></output>
+        </div>
+        <div id="world-key"><span>Departure</span><span>Route</span><span id="world-you">You</span><span>City</span></div>
+        <div class="row" id="world-summary"><strong id="world-km"></strong><span id="world-time"></span></div>
+        <div id="world-via"></div>
+        <p id="world-hint">Tap a city to set your destination. Drag to pan when zoomed in.</p>
+      </div>
+      <div id="world-controls">
+        <select id="world-kind" aria-label="Route type"></select>
+        <div id="world-start" class="world-end">
+          <label for="world-from">From</label>
+          <select id="world-from"></select><select id="world-origin" aria-label="Departure facility"></select>
+        </div>
+        <div id="world-turn" hidden>
+          <label for="world-link" id="world-junction"></label><select id="world-link"></select>
+        </div>
+        <div class="world-end">
+          <label for="world-to">To</label>
+          <select id="world-to"></select><select id="world-target" aria-label="Arrival facility"></select>
+        </div>
+        <div class="row" id="world-options">
+          <label for="world-rate">Time</label><select id="world-rate"></select>
+          <label><input type="checkbox" id="world-traffic" checked>Traffic ≤20×</label>
+        </div>
+        <button id="world-go" class="primary"></button>
+        <button id="world-resume"></button>
+        <button id="world-leave">Return to Planet Explorer</button>
+      </div>
+    </div>
+    <p id="world-save"></p>
+    <details><summary>Driving controls</summary>
+      <p><b>W/S</b> gas and brake · <b>Space</b> stop · <b>A/D</b> lanes · <b>C</b> cruise · <b>+/−</b> cruise speed · <b>T</b> time · <b>P</b> map and pause · <b>X</b> change exit.</p>
+      <p>The car steers and recharges automatically. Gas or brake returns to manual speed at 1×. Traffic runs at 1× and 20×.</p>
+    </details>
   </dialog>
   <dialog id="drive-plan" aria-labelledby="drive-title">
     <div class="row">

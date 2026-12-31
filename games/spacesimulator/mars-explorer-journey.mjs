@@ -117,7 +117,7 @@ export function startJourney(network,{lap = 0,from = 'london',to = lap ? from : 
 }
 
 /** Keep the current turn and link. An optional neighbour fixes the next exit before routing onward. */
-export function routeJourney(j,rover,to,target = 'city',via) {
+export function planTurn(j,to,target = 'city',via) {
   if (!j?.next || j.free || via != null && !j.exits.some(link => link.to === via)) return false;
   const {network,next,arrived} = j;
   const tail = network.graph.route(via ?? next,to);
@@ -126,8 +126,16 @@ export function routeJourney(j,rover,to,target = 'city',via) {
   const path = arrived ? tail : j.path.slice(0,j.index+1).concat(tail);
   const from = arrived ? j.to : j.from, origin = arrived ? j.target : j.origin;
   const plan = journey(network,path,{from,to,origin,target,rate:j.rate,traffic:j.trafficEnabled,lap:0});
+  if (!plan) return;
+  if (!arrived) Object.assign(plan,{index:j.index,extra:j.extra,road:j.road,trip:j.trip});
+  return plan;
+}
+
+export function routeJourney(j,rover,to,target = 'city',via) {
+  const plan = planTurn(j,to,target,via);
   if (!plan) return false;
-  if (arrived) {
+  const {path,from,origin} = plan;
+  if (j.arrived) {
     plan.trip = j.trip;
     enterHub(plan);
     Object.assign(j,{index:0,extra:0,charges:0,trip:plan.trip});

@@ -8,7 +8,9 @@ const {createEarth} = await import("vidgen/planet-network-world");
 const {distance} = await import("vidgen/planet-surface");
 const {createExpedition} = await import("../games/spacesimulator/mars-explorer-expedition.mjs");
 const {departurePad} = await import("../games/spacesimulator/mars-explorer-route.mjs");
-const {chaseMotorway,deckHeight} = await import("../games/spacesimulator/mars-explorer-motorway-view.mjs");
+const {planTurn} = await import("../games/spacesimulator/mars-explorer-journey.mjs");
+const {roadArc} = await import("../games/spacesimulator/mars-explorer-road-map.mjs");
+const {chaseMotorway,deckHeight,motorwayPanel} = await import("../games/spacesimulator/mars-explorer-motorway-view.mjs");
 const {PerspectiveCamera} = await import("three");
 hook.deregister();
 
@@ -178,4 +180,84 @@ test("world lap follows every W1 link back to the Shipyard, with both directions
   near(game.rover.odometer,j.length,.01);
   near(distance(game.rover.up,start,world.radius),0);
   assert.ok(resume().journey.arrived);
+});
+
+
+test("previewing an exit keeps the driver's current turn, distance and lane untouched",() => {
+  const {game} = expedition();
+  game.startJourney({from:"london",to:"berlin",rate:5000});
+  game.step(.55);
+  const j = game.journey, {trip,metres,path} = j;
+  assert.ok(j.road);
+  const plan = planTurn(j,"london","shipyard","london");
+  assert.deepEqual(plan.path,["london","amsterdam","london"]);
+  near(plan.metres,metres);
+  assert.equal(j.trip,trip);
+  assert.equal(j.path,path);
+  assert.ok(game.routeJourney("london","shipyard","london"));
+  near(j.remaining,plan.remaining);
+});
+
+test("the W1 map crosses the date line without a chord across the world",() => {
+  const edge = world.graph.edges.find(e => e.a === "kolyma" && e.b === "chukotka");
+  const arc = roadArc(world.graph,edge);
+  assert.ok(arc.at(-1)[0] > 180);
+  for (let i = 1; i < arc.length; i++) assert.ok(Math.abs(arc[i][0]-arc[i-1][0]) < 3);
+});
+
+test("World roads shares the dashboard and restores a lap separately from the A7",t => {
+  const {game} = expedition(), elements = new Map();
+  function element() {
+    return {options:[],add(item) {
+      if (!this.options.length) this.value = item.value;
+      this.options.push(item);
+    },replaceChildren(...items) { this.options = items; this.value = items[0]?.value; },
+    append() {},showModal() { this.open = true; },close() { this.open = false; },
+    getContext:() => ({createImageData:() => ({data:new Uint8Array(4)}),putImageData() {}})};
+  }
+  function get(id) {
+    if (!elements.has(id)) elements.set(id,element());
+    return elements.get(id);
+  }
+  const globals = {
+    document:{getElementById:get,createElement:element},
+    location:{href:"https://example.org/?world=earth"},
+    history:{replaceState(state,title,url) { location.href = url.href; }},
+    ResizeObserver:class { observe() {} },
+    Option:class { constructor(text,value) { Object.assign(this,{text,value}); } },
+  };
+  Object.assign(globalThis,globals);
+  t.after(() => { for (const name of Object.keys(globals)) delete globalThis[name]; });
+  const panel = motorwayPanel(world.motorway,game,{world:{...world,
+    earthMap:() => ({width:1,height:1,pixels:[0,0,0,0]})},release() {},refresh() {},focus() {}});
+  panel.modeChanged();
+  assert.equal(get("world-roads").hidden,false);
+  panel.world.open(true);
+  assert.ok(get("world-from").disabled && get("world-origin").disabled);
+  assert.equal(get("world-origin").value,"shipyard");
+  assert.equal(get("world-to").options.length,100);
+  const kind = get("world-kind");
+  kind.value = "-1";
+  kind.onchange();
+  get("world-go").onclick();
+  assert.equal(game.journey.lap,-1);
+  assert.match(location.href,/motorway=world/);
+  panel.press("KeyT");
+  assert.equal(game.journey.rate,20);
+  game.step(1);
+  panel.open();
+  assert.ok(panel.paused);
+  const travelled = game.journey.metres;
+  get("world-leave").onclick();
+  assert.equal(game.mode,"orbit");
+  assert.ok(!panel.paused);
+  get("world-roads").onclick();
+  assert.equal(kind.value,"saved");
+  get("world-go").onclick();
+  near(game.journey.metres,travelled);
+  assert.equal(game.journey.lap,-1);
+  panel.leave();
+  game.startMotorway();
+  panel.modeChanged();
+  assert.ok(get("world-roads").hidden);
 });

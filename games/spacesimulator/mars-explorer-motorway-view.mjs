@@ -1,5 +1,6 @@
 import { adjustCruise, atStop, continueDrive, driveDeck, fullRangeKm, guidedLane, plannedRoute,
   remaining, requestLane, reserveKmh, selectExit, setTraffic, upcomingTurns, vergePose } from './mars-explorer-motorway.mjs';
+import { worldRoads } from './mars-explorer-world-roads.mjs';
 import { stop } from './mars-explorer-rover.mjs';
 import { Vector3 } from 'three';
 import { clamp } from 'vidgen/music-time';
@@ -60,7 +61,7 @@ const branch = stop => stop.number ? 'Exit '+stop.number : 'Services';
 const distanceText = metres => metres >= 1000 ? km(metres) : Math.round(metres)+' m';
 
 /** Route picker and live dashboard. Starting another trip leaves the lander save alone. */
-export function motorwayPanel(road,flight,{release,refresh,focus,boardShip}) {
+export function motorwayPanel(road,flight,{release,refresh,focus,boardShip,world}) {
   const button = byId('motorway'), menu = byId('drive-plan');
   const resume = byId('continue-drive'), free = byId('free-drive');
   const assist = byId('road-cruise'), tip = byId('road-tip');
@@ -73,13 +74,19 @@ export function motorwayPanel(road,flight,{release,refresh,focus,boardShip}) {
   byId('traffic-label').textContent = 'Traffic on '+road.number;
   byId('drive-title').textContent = road.name;
 
+  const planner = world?.network && worldRoads(world,flight,{release,focus,change,leave});
+  function leave() {
+    change(flight.journey ? flight.leaveJourney : flight.leaveMotorway);
+  }
   function change(callback) {
-    callback();
+    callback?.();
     const url = new URL(location.href);
-    if (flight.motorway) url.searchParams.set('motorway',road.id);
+    const motorway = flight.journey ? 'world' : flight.motorway ? road.id : null;
+    if (motorway) url.searchParams.set('motorway',motorway);
     else url.searchParams.delete('motorway');
-    history.replaceState({motorway:flight.motorway ? road.id : null},'',url);
+    history.replaceState({motorway},'',url);
     menu.close();
+    planner?.menu.close();
     refresh();
   }
   function launch(s,direction,resume = false) {
@@ -140,6 +147,7 @@ export function motorwayPanel(road,flight,{release,refresh,focus,boardShip}) {
   }
 
   function open() {
+    if (flight.journey) return planner.open();
     release();
     const active = flight.mode === 'motorway';
     const trip = active ? flight.motorway : flight.savedMotorway;
@@ -179,20 +187,22 @@ export function motorwayPanel(road,flight,{release,refresh,focus,boardShip}) {
     if (turn) guide(turn.junction.stop.s,turn.junction.targets[0]);
   }
   function press(code) {
-    const {motorway:trip,rover} = flight;
-    if (!remaining(road,trip)) return;
-    if (atStop(road,trip)) {
-      if (code === 'KeyR') onward();
+    const {journey:j,rover} = flight, trip = j?.trip ?? flight.motorway;
+    if (!j && !remaining(road,trip)) return;
+    if (j ? j.arrived : atStop(road,trip)) {
+      if (code === 'KeyR') j ? open() : onward();
       if (code === 'KeyG') free.onclick();
-      if (code === 'KeyC' || code === 'KeyT') {
+      if (!j && (code === 'KeyC' || code === 'KeyT')) {
         if (flight.serviceBreak(code === 'KeyC' ? 'charge' : 'cafe')) focus();
       }
       if (code === 'KeyF' && !byId('road-plane').hidden) change(flight.boardPlane);
       return;
     }
-    if (code === 'KeyX' || code === 'KeyN') return quickTurn(code === 'KeyX' ? 'exit' : 'service');
+    if (j && code === 'KeyT') return planner.cycle();
+    if (code === 'KeyX' || code === 'KeyN') return j ? open() : quickTurn(code === 'KeyX' ? 'exit' : 'service');
     if (code === 'KeyA' || code === 'KeyD') {
-      if (!guidedLane(road,trip)) requestLane(road,trip,rover,code === 'KeyA' ? 0 : road.lanes.count-1);
+      if (j) flight.journeyLane(code === 'KeyA' ? 0 : 1);
+      else if (!guidedLane(road,trip)) requestLane(road,trip,rover,code === 'KeyA' ? 0 : road.lanes.count-1);
     } else if (code === 'KeyC') rover.cruise = !rover.cruise;
     else if (code === 'Equal' || code === 'Minus') adjustCruise(trip,rover,code === 'Equal' ? 10 : -10);
     else return;
@@ -206,39 +216,50 @@ export function motorwayPanel(road,flight,{release,refresh,focus,boardShip}) {
   nextExit.onclick = () => press('KeyX');
   nextService.onclick = () => press('KeyN');
   cancel.onclick = () => guide(null);
-  byId('continue-road').onclick = () => onward();
+  byId('continue-road').onclick = () => press('KeyR');
   byId('reverse-road').onclick = () => onward(true);
   byId('explore-stop').onclick = free.onclick;
   byId('charge-car').onclick = () => press('KeyC');
   byId('visit-cafe').onclick = () => press('KeyT');
   byId('road-plane').onclick = () => press('KeyF');
   byId('road-ship').onclick = boardShip;
-  byId('leave-drive').onclick = () => change(flight.leaveMotorway);
+  byId('leave-drive').onclick = leave;
   byId('road-menu').onclick = open;
   byId('drive-close').onclick = () => menu.close();
-  menu.onclose = focus;
-  menu.onkeydown = e => {
-    if (e.code === 'KeyP' && !e.repeat) {
-      e.stopPropagation();
-      menu.close();
-    }
-  };
+  for (const panel of planner ? [menu,planner.menu] : [menu]) {
+    panel.onclose = focus;
+    panel.onkeydown = e => {
+      if (e.code === 'KeyP' && !e.repeat) {
+        e.stopPropagation();
+        panel.close();
+      }
+    };
+  }
   assist.onclick = () => press('KeyC');
   byId('slower').onclick = () => press('Minus');
   byId('faster').onclick = () => press('Equal');
 
   function modeChanged() {
     const {mode,motorway:trip} = flight;
-    byId('motorway-hud').hidden = mode !== 'motorway';
+    const journey = mode === 'journey';
+    byId('motorway-hud').hidden = !journey && mode !== 'motorway';
     const target = mode === 'orbit' ? 'orbit-actions' : mode === 'landed' ? 'touchdown' : 'garage';
-    button.hidden = !!trip || !['orbit','landed','racer','rover'].includes(mode) || !!flight.race;
+    button.hidden = !!trip || !!flight.journey || !['orbit','landed','racer','rover'].includes(mode) || !!flight.race;
     button.textContent = 'Drive '+road.number;
     byId(target).append(button);
+    if (planner) {
+      byId('world-roads').hidden = button.hidden;
+      byId(target).append(byId('world-roads'));
+    }
+    if (!journey) {
+      byId('world-speed').hidden = byId('world-exit').hidden = byId('world-shipyard').hidden = true;
+      byId('road-number').textContent = road.number;
+    }
   }
 
-  function guidance(trip,parked) {
+  function guidance(trip,parked,locked) {
     const {s,direction,navigation:nav} = trip;
-    const path = plannedRoute(road,trip), locked = guidedLane(road,trip);
+    const path = plannedRoute(road,trip);
     const goal = destination(nav?.returnDirection ?? direction);
     const onAccess = nav?.metres != null;
     const travelled = road.length-Math.abs(destination(direction).s-s);
@@ -284,9 +305,7 @@ export function motorwayPanel(road,flight,{release,refresh,focus,boardShip}) {
       button.hidden = !turn;
       if (turn) button.textContent = branch(turn.junction.stop)+' ↗\n'+distanceText(turn.distance);
     }
-    byId('road-pad').hidden = parked;
-    byId('stop-actions').hidden = !parked;
-    for (const button of document.querySelectorAll('#road-pad > div:first-child button')) button.disabled = locked;
+    stopPanel(parked,locked,nav?.target,junction?.town?.airport);
     if (!parked) return;
     const charge = byId('charge-car'), cafe = byId('visit-cafe');
     charge.hidden = !service || !junction.stop.charge;
@@ -298,33 +317,59 @@ export function motorwayPanel(road,flight,{release,refresh,focus,boardShip}) {
     byId('continue-road').textContent = 'Continue → '+goal.name;
     byId('reverse-road').hidden = !junction.town;
     byId('reverse-road').textContent = 'Back to '+destination(-direction).name;
-    byId('road-plane').hidden = !junction.town?.airport || !['airport','spaceport'].includes(nav.target);
-    byId('road-ship').hidden = nav.target !== 'spaceport';
+  }
+  function stopPanel(parked,locked,target,airport) {
+    byId('road-pad').hidden = parked;
+    byId('stop-actions').hidden = !parked;
+    for (const button of document.querySelectorAll('#road-pad > div:first-child button')) button.disabled = locked;
+    if (!parked) return;
+    byId('road-plane').hidden = !airport || !['airport','spaceport'].includes(target);
+    byId('road-ship').hidden = target !== 'spaceport';
+  }
+  function worldGuidance(j,locked) {
+    const {number,title,line,remaining,progress} = planner.guidance(j);
+    byId('road-number').textContent = number;
+    byId('road-goal').textContent = title;
+    byId('road-distance').textContent = remaining;
+    byId('road-next').textContent = line;
+    byId('road-progress').value = progress;
+    cancel.hidden = nextExit.hidden = nextService.hidden = true;
+    stopPanel(j.arrived,locked,j.target,j.hub?.town?.airport);
+    if (!j.arrived) return;
+    byId('charge-car').hidden = byId('visit-cafe').hidden = byId('reverse-road').hidden = true;
+    byId('continue-road').textContent = 'Drive onward';
   }
   function update() {
-    const {motorway:trip,rover} = flight;
+    const {journey:j,rover} = flight, trip = j?.trip ?? flight.motorway;
+    const route = j ? j.road ?? j.hub : road;
     const {cruiseKmh} = trip;
-    const done = !remaining(road,trip), parked = atStop(road,trip);
-    guidance(trip,parked);
+    const done = j ? j.arrived : !remaining(road,trip), parked = atStop(route,trip);
+    const locked = guidedLane(route,trip);
+    if (j) worldGuidance(j,locked);
+    else guidance(trip,parked,locked);
     const percent = Math.floor(trip.battery*100);
     byId('battery-level').value = trip.battery;
     byId('road-battery').classList.toggle('low',percent < 15);
     byId('battery-range').textContent = trip.battery ?
       percent+'% · '+Math.floor(fullRangeKm*trip.battery)+' km' : 'Reserve · '+reserveKmh+' km/h';
     byId('kmh').textContent = Math.round(rover.speed*3.6);
-    byId('road-limit').textContent = driveDeck(road,trip).limit;
+    byId('road-limit').textContent = driveDeck(route,trip).limit;
     assist.setAttribute('aria-pressed',rover.cruise);
     assist.querySelector('span').textContent = rover.cruise ? (trip.following ? 'Following' : 'Cruise') : 'Set cruise';
     assist.querySelector('strong').textContent = cruiseKmh;
     byId('slower').disabled = done || cruiseKmh <= 60;
     byId('faster').disabled = done || cruiseKmh >= 130;
     assist.disabled = done;
+    if (j) {
+      tip.textContent = j.arrived ? 'R  Drive onward    G  Free drive    P  Map' :
+        (locked ? 'Steering assist' : 'A/D  Lanes')+'    W/S  Pedals    C  Cruise    T  Time    P  Map';
+      return;
+    }
     tip.textContent = done ? 'Arrived · Open Route for a new drive' :
       parked && trip.navigation.target === 'service' ? 'C  Charge    T  Café    R  Continue    G  Free drive' :
       parked ? 'R  Continue    G  Free drive    P  Route' :
-      (guidedLane(road,trip) ? 'Guidance on' : 'A/D  Lanes')+'    W/S  Gas & brake    C  Cruise    P  Route';
+      (locked ? 'Guidance on' : 'A/D  Lanes')+'    W/S  Gas & brake    C  Cruise    P  Route';
   }
-  return {open,press,modeChanged,update,get paused() { return menu.open; },
-    quickStart:resume => change(() => flight.startMotorway(undefined,1,resume)),
-    leave:() => change(flight.leaveMotorway)};
+  return {open,press,modeChanged,update,world:planner,leave,get paused() { return menu.open || !!planner?.menu.open; },
+    quickStart:resume => change(() => flight.startMotorway(undefined,1,resume))};
 }
