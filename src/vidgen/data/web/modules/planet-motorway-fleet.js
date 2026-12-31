@@ -1,0 +1,225 @@
+import * as THREE from "three";
+import {DISPLAY_GLSL,AIR_GLSL} from "vidgen/space-air";
+import {vehicleShell} from "vidgen/space-rover";
+import {ramp,hash} from "./planet-noise.js";
+import {trafficCapacity} from "./planet-motorway-traffic.js";
+
+const paint = -1, glass = -2, head = -3, tail = -4;
+const trim = 0x19202a, alloy = 0xc1cbd0, white = 0xe4ebed, amber = 0xffae31;
+const finishes = [0x29404d,0xe33e26,0xffbc2d,0x457cc1,0xf7f5eb,0x14a7c5,0x9faeb8,0x67a050];
+
+function body(kind) {
+  const points = [], colors = [], color = new THREE.Color();
+  function part(tint,geometry) {
+    color.setHex(tint < 0 ? 0xffffff : tint);
+    const {position} = geometry.attributes, {index} = geometry;
+    for (let i = 0; i < (index?.count ?? position.count); i++) {
+      const j = index ? index.getX(i) : i;
+      points.push(position.getX(j),position.getY(j),position.getZ(j));
+      colors.push(color.r,color.g,color.b,Math.max(0,-tint));
+    }
+    geometry.dispose();
+  }
+  const box = (tint,x,y,z,w,h,d) => part(tint,new THREE.BoxGeometry(w,h,d).translate(x,y,z));
+  const truck = kind === "lorry", estate = kind === "estate";
+  const width = truck ? 1.21 : .94, end = truck ? 6 : 2.25;
+  const axle = truck ? [-4.8,-2.3,3.68,4.95] : [-1.44,1.45];
+  const tyre = truck ? .51 : .345;
+  box(trim,0,tyre+.06,0,1.95*width,.32,end*1.93);
+  if (truck) {
+    box(paint,0,1.35,-4.7,2.38,1.57,2.55);
+    box(glass,0,2.43,-4.86,2.31,1.18,2.21);
+    box(paint,0,2.47,-3.75,2.38,1.32,.62);
+    box(paint,0,3.2,-4.69,2.39,.46,2.5);
+    box(trim,0,1.32,-5.99,1.53,.94,.07);
+    for (let i = 0; i < 4; i++) box(alloy,0,1.16+i*.14,-6.04,1.4,.032,.025);
+    box(white,0,2.4,1.41,2.46,2.98,9.14);
+    box(trim,0,1,1.41,2.5,.18,9.18);
+    box(paint,0,2.02,1.41,2.48,.55,9.17);
+    box(paint,0,3.74,1.41,2.48,.14,9.17);
+    box(trim,0,2.47,6,.037,2.74,.05);
+    for (const k of [-1,1]) {
+      box(trim,k*1.125,2.42,-5.89,.085,1,.18);
+      box(alloy,k*.68,2.46,6.02,.045,2.8,.045);
+      box(trim,k*.6,1.61,6.05,.28,.062,.08);
+      box(amber,k*1.08,3.77,6.02,.18,.1,.06);
+      for (let z = -3; z < 6; z += 2) box(amber,k*1.25,1,z,.05,.11,.17);
+    }
+  } else {
+    const roof = estate ? 1.65 : 1.42, back = estate ? 1.72 : .63;
+    part(paint,vehicleShell([[-2.25,.86,.28,.79],[-1.55,.95,.22,.93],
+      [-.83,.96,.22,1.01],[1.68,.96,.22,1.04],[2.25,.89,.3,.97]]));
+    part(glass,vehicleShell([[-1.34,.84,.87,.94],[-.49,.86,.92,roof],
+      [back,.85,.94,roof],[2,.84,.93,1.01]]));
+    box(paint,0,roof,-.21+back/2,1.33,.066,back+.53);
+    box(trim,0,.5,-2.25,1.08,.24,.04);
+    box(trim,0,.7,2.25,1.76,.18,.036);
+    box(alloy,0,.605,2.274,1.46,.024,.037);
+    box(alloy,0,.7,2.276,.12,.059,.03);
+    box(tail,0,roof-.015,back+.063,.54,.056,.044);
+    for (const k of [-1,1]) {
+      part(paint,new THREE.BoxGeometry(.086,.056,Math.hypot(2-back,roof-.99))
+        .rotateX(Math.atan2(roof-.99,2-back)).translate(k*.631,(roof+.99)/2,(2+back)/2));
+      box(trim,k*.836,1.125,.35,.072,.33,.12);
+      box(alloy,k*.95,.84,.26,.046,.055,.23);
+      box(trim,k*.91,.32,0,.1,.1,2.27);
+      if (estate) box(trim,k*.59,roof+.065,.65,.062,.07,1.91);
+    }
+  }
+  box(trim,0,.4,end,1.96*width,.17,.1);
+  box(white,0,.54,end+.06,.53,.13,.03);
+  for (const k of [-1,1]) {
+    box(trim,k*(width+.064),truck ? 2.32 : 1.04,truck ? -5.72 : -.88,.23,truck ? .54 : .13,.17);
+    box(head,k*width*.76,.675,-end,.44,.17,.095);
+    box(tail,k*width*.75,.72,end+.042,.46,.135,.08);
+    for (const z of axle) {
+      for (const [radius,length,tint] of [[1,.31,0x11141a],[.62,.33,alloy],[.4,.34,trim],[.19,.35,alloy]]) {
+        const r = tyre*radius;
+        part(tint,new THREE.CylinderGeometry(r,r,length,12).rotateZ(Math.PI/2)
+          .translate(k*(width-.113),tyre,z));
+      }
+    }
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute("position",new THREE.Float32BufferAttribute(points,3));
+  geometry.setAttribute("panel",new THREE.Float32BufferAttribute(colors,4));
+  return geometry;
+}
+
+const vertexShader = /* glsl */`
+#include <common>
+#include <logdepthbuf_pars_vertex>
+attribute vec4 lights;
+varying vec4 vLights, vPanel;
+varying vec3 vRay;
+#ifndef GROUND
+attribute vec4 panel;
+#endif
+void main() {
+  vLights = lights;
+  #ifdef GROUND
+    vPanel = vec4(position.xz,0.,0.);
+  #else
+    vPanel = vec4(panel.a == 1. ? instanceColor : panel.rgb,panel.a);
+  #endif
+  vec4 eye = modelViewMatrix * instanceMatrix * vec4(position,1.);
+  vRay = eye.xyz * mat3(viewMatrix);
+  gl_Position = projectionMatrix*eye;
+  #include <logdepthbuf_vertex>
+}`;
+
+const fragmentShader = /* glsl */`
+#include <logdepthbuf_pars_fragment>
+${DISPLAY_GLSL}
+#ifdef ATMOSPHERE
+${AIR_GLSL}
+#endif
+uniform vec3 uSun;
+uniform float uDisplay;
+varying vec4 vLights, vPanel;
+varying vec3 vRay;
+void main() {
+  #include <logdepthbuf_fragment>
+  float tunnel = vLights.x, braking = vLights.y, truck = vLights.z;
+  vec3 up = normalize(cameraPosition+vRay);
+  float day = smoothstep(-.1,.14,dot(uSun,up))*(1.-tunnel);
+  float d = length(vRay);
+  float alpha = (1.-smoothstep(420.,610.,d))*vLights.w;
+  vec3 col;
+  #ifdef GROUND
+    float width = mix(.96,1.26,truck), end = mix(2.25,6.,truck);
+    float x = abs(vPanel.x), z = vPanel.y;
+    vec2 delta = max(vec2(0.),vec2(x-width+.12,abs(z)-end+.33));
+    float shade = .83*(1.-smoothstep(.06,.76,length(delta)));
+    float spread = max(0.,-z-end);
+    float beam = smoothstep(0.,.9,spread)*(1.-smoothstep(.8,9.,spread));
+    beam *= (1.-smoothstep(.24,.97+spread*.21,abs(x-.77)))*(1.-day);
+    float stop = braking*(1.-smoothstep(.1,1.5,length(vec2(x-.78,z-end))));
+    col = vec3(.41,.44,.49)*beam+vec3(.89,.022,.003)*stop;
+    alpha *= max(shade,.58*max(stop,beam));
+  #else
+    vec3 normal = normalize(cross(dFdx(vRay),dFdy(vRay)));
+    if (dither(gl_FragCoord.xy) > alpha) discard;
+    alpha = 1.;
+    vec3 reflected = reflect(vRay/d,normal);
+    float sky = smoothstep(-.08,.44,dot(reflected,up));
+    float sun = max(0.,dot(normal,uSun));
+    float glint = pow(max(0.,dot(reflected,uSun)),44.);
+    vec3 light = mix(vec3(.095,.128,.19),vec3(.53,.41,.29),tunnel);
+    light = mix(light,vec3(.29,.37,.49)+sun*vec3(1.55,1.38,1.14),day);
+    col = vPanel.rgb*light;
+    float mode = floor(vPanel.a+.5);
+    if (mode == 1.) col += day*(.078*sky+glint*1.9);
+    if (mode == 2.) col = vec3(.06,.145,.24)*(.3+sky*1.7)*light+glint*day;
+    if (mode == 3.) col = vec3(3.,2.8,2.25);
+    if (mode == 4.) col = vec3(1.,.017,.006)*mix(.66,5.,braking);
+    #ifdef ATMOSPHERE
+      if (d > 90.) col = mix(col,airThrough(col,vRay),smoothstep(90.,240.,d)*(1.-tunnel));
+    #endif
+  #endif
+  gl_FragColor = vec4(uDisplay > .5 ? display(col) : col,alpha);
+}`;
+
+/** Three instanced bodies and one transparent batch for the contact and light on the road. */
+export function motorwayFleet(road,material) {
+  const object = new THREE.Group(), matrix = new THREE.Matrix4();
+  const point = new THREE.Vector3(), right = new THREE.Vector3(), up = new THREE.Vector3(), back = new THREE.Vector3();
+  const color = new THREE.Color();
+  function shader(ground) {
+    const skin = new THREE.ShaderMaterial({vertexShader,fragmentShader,side:THREE.DoubleSide,
+      defines:{GROUND:ground,ATMOSPHERE:!ground && material.defines.ATMOSPHERE},
+      uniforms:material.uniforms,transparent:ground,depthWrite:!ground,toneMapped:false});
+    skin.onBeforeRender = material.onBeforeRender;
+    return skin;
+  }
+  const metal = shader(false), contact = shader(true);
+  function batch(geometry,skin) {
+    geometry.setAttribute("lights",new THREE.InstancedBufferAttribute(new Float32Array(4*trafficCapacity),4));
+    const mesh = new THREE.InstancedMesh(geometry,skin,trafficCapacity);
+    mesh.frustumCulled = false;
+    object.add(mesh);
+    return mesh;
+  }
+  const bodies = new Map(["car","estate","lorry"].map(kind => [kind,batch(body(kind),metal)]));
+  const shadows = batch(new THREE.PlaneGeometry(6,32).rotateX(-Math.PI/2).translate(0,.037,-4),contact);
+  function update(eye,cars) {
+    object.position.copy(eye);
+    for (const mesh of object.children) mesh.count = 0;
+    for (const car of cars) {
+      const {s,direction,lateral,offset} = car;
+      const deck = road.sample(s,offset);
+      up.fromArray(deck.up);
+      point.copy(up).multiplyScalar(road.radius+deck.height).sub(eye);
+      if (point.lengthSq() > 630**2) continue;
+      right.fromArray(deck.right);
+      back.fromArray(deck.forward).addScaledVector(up,deck.grade).multiplyScalar(-direction)
+        .addScaledVector(right,-lateral).normalize();
+      right.crossVectors(up,back).normalize();
+      up.crossVectors(back,right);
+      matrix.makeBasis(right,up,back).setPosition(point);
+      const mesh = bodies.get(car.kind);
+      const tunnel = deck.structure === "tunnel" ? 1 : 0;
+      const visibility = ramp(5,75,direction > 0 ? road.length-s : s);
+      const shade = (hash(car.id+road.seed)>>>0)%finishes.length;
+      mesh.setColorAt(mesh.count,color.setHex(finishes[shade]));
+      for (const draw of [mesh,shadows]) {
+        draw.geometry.attributes.lights.setXYZW(draw.count,tunnel,Number(car.braking),Number(car.kind === "lorry"),visibility);
+        draw.setMatrixAt(draw.count++,matrix);
+      }
+    }
+    for (const mesh of object.children) {
+      mesh.visible = mesh.count > 0;
+      mesh.geometry.attributes.lights.needsUpdate = mesh.instanceMatrix.needsUpdate = true;
+      if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+    }
+  }
+  function dispose() {
+    for (const mesh of object.children) {
+      mesh.geometry.dispose();
+      mesh.dispose();
+    }
+    metal.dispose();
+    contact.dispose();
+  }
+  return {object,update,dispose};
+}

@@ -521,7 +521,7 @@ export function draw(dt = 0, settle = false) {
   }
   cities(camera);
   pending = planet.update(camera,{seconds,solarSeconds,weather,settle, budget: flight.rover ? 16 : 8}).pending > 0;
-  motorwayView?.update(camera);
+  motorwayView?.update(camera,{traffic:flight.mode === 'motorway' && flight.motorway.traffic});
   renderer.render(scene,camera);
   dirty = false;
 }

@@ -42,6 +42,8 @@
       "vidgen/planet-motorway-view": "../../src/vidgen/data/web/modules/planet-motorway-view.js",
       "vidgen/planet-motorway-mesh": "../../src/vidgen/data/web/modules/planet-motorway-mesh.js",
       "vidgen/planet-motorway-material": "../../src/vidgen/data/web/modules/planet-motorway-material.js",
+      "vidgen/planet-motorway-traffic": "../../src/vidgen/data/web/modules/planet-motorway-traffic.js",
+      "vidgen/planet-motorway-fleet": "../../src/vidgen/data/web/modules/planet-motorway-fleet.js",
       "vidgen/planet-motorway-signs": "../../src/vidgen/data/web/modules/planet-motorway-signs.js",
       "vidgen/planet-city": "../../src/vidgen/data/web/modules/planet-city.js",
       "vidgen/space-air": "../../src/vidgen/data/web/modules/space-air.js",
@@ -411,7 +413,8 @@
       </div>
       <p>Guidance sets cruise and moves right before the split. Press <b>X</b> for the next town or <b>N</b> for services.</p>
     </div>
-    <p id="drive-help">Lane guidance stays on. Tap <b>A/D</b> to change lanes. Use <b>W/S</b> for gas and brake, <b>Space</b> to stop, <b>C</b> for cruise and <b>+/−</b> for speed. <b>P</b> pauses.</p>
+    <label id="drive-traffic"><input type="checkbox" id="road-traffic" checked> Traffic on A7</label>
+    <p id="drive-help">Cruise follows slower vehicles. Tap <b>A/D</b> to change lanes. Use <b>W/S</b> for gas and brake, <b>Space</b> to stop, <b>C</b> for cruise and <b>+/−</b> for speed. <b>P</b> pauses.</p>
     <button id="continue-drive" class="primary"></button>
     <button id="free-drive">Free drive from the roadside</button>
     <p id="drive-save"></p>

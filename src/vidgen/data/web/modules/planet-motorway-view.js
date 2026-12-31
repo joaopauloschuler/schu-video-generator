@@ -5,6 +5,7 @@ import {mix,ramp,noise} from "./planet-noise.js";
 import {junctionMesh} from "./planet-motorway-access.js";
 import {roadChunk} from "./planet-motorway-mesh.js";
 import {motorwayMaterial} from "./planet-motorway-material.js";
+import {motorwayFleet} from "./planet-motorway-fleet.js";
 import {motorwaySigns} from "./planet-motorway-signs.js";
 
 function verge(world,up,d,out) {
@@ -64,7 +65,8 @@ export function motorwayWorld(world,road,towns = road.towns) {
 const chunk = 240, cacheLimit = 108;
 
 /** Add object to the untransformed planet scene and update after aiming the camera.
- * Each gap {start,end,side} omits the outer rail on one side (+1 right, −1 left). */
+ * Each gap {start,end,side} omits the outer rail on one side (+1 right, −1 left).
+ * Pass {traffic} to update for moving vehicles. */
 export function createMotorwayView(road,{air,gaps = []} = {}) {
   const object = new THREE.Group(), eye = new THREE.Vector3();
   const material = motorwayMaterial(road,air);
@@ -85,7 +87,8 @@ export function createMotorwayView(road,{air,gaps = []} = {}) {
     sections.push({start,junction,center:new THREE.Vector3(...p.up).multiplyScalar(road.radius+p.height)});
   }
 
-  function update(camera,{sun = air?.sun} = {}) {
+  let fleet;
+  function update(camera,{sun = air?.sun,traffic} = {}) {
     camera.getWorldPosition(eye);
     if (sun) material.uniforms.uSun.value.copy(sun);
     else material.uniforms.uSun.value.copy(eye).normalize();
@@ -111,12 +114,19 @@ export function createMotorwayView(road,{air,gaps = []} = {}) {
       mesh.geometry.dispose();
       cache.delete(key);
     }
-    return {visible:object.children.length,cached:cache.size,built};
+    const visible = object.children.length;
+    if (traffic?.cars?.length) {
+      fleet ??= motorwayFleet(road,material);
+      fleet.update(eye,traffic.cars);
+      object.add(fleet.object);
+    }
+    return {visible,cached:cache.size,built};
   }
   function dispose() {
     object.removeFromParent();
     object.clear();
     for (const mesh of cache.values()) mesh.geometry.dispose();
+    fleet?.dispose();
     material.dispose();
     cache.clear();
   }

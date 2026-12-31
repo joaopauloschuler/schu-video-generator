@@ -66,6 +66,7 @@ MODULES_FOLDER = "modules"
 #: ``vidgen/planet-motorway`` and ``vidgen/planet-motorway-path``: long-distance routes on a sphere;
 #: ``vidgen/planet-motorway-junctions`` and ``vidgen/planet-motorway-access``: ramps and city connections;
 #: ``vidgen/planet-motorway-view``, ``vidgen/planet-motorway-mesh`` and ``vidgen/planet-motorway-material``: roads and crossings;
+#: ``vidgen/planet-motorway-traffic`` and ``vidgen/planet-motorway-fleet``: two-way traffic and vehicles;
 #: ``vidgen/planet-motorway-signs``: direction boards, landmarks and speed limits;
 #: ``vidgen/planet-engine`` and ``vidgen/planet-tiles``: adaptive cube-sphere meshes, lighting and sky;
 #: ``vidgen/three-finish``: finishing for three.js scenes; ``vidgen/music-time``
@@ -127,6 +128,8 @@ VIDGEN_MODULES: dict[str, str] = {"vidgen/motion": "motion.js",
                                   "vidgen/planet-motorway-view": "planet-motorway-view.js",
                                   "vidgen/planet-motorway-mesh": "planet-motorway-mesh.js",
                                   "vidgen/planet-motorway-material": "planet-motorway-material.js",
+                                  "vidgen/planet-motorway-traffic": "planet-motorway-traffic.js",
+                                  "vidgen/planet-motorway-fleet": "planet-motorway-fleet.js",
                                   "vidgen/planet-motorway-signs": "planet-motorway-signs.js",
                                   "vidgen/planet-city": "planet-city.js",
                                   "vidgen/planet-amphibious": "planet-amphibious.js",

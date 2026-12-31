@@ -36,7 +36,7 @@ export function motorwaySigns(road,gaps = road.junctions.flatMap(j => j.gaps)) {
         add(boundary-1.1*direction,kind,{name,length});
       } else {
         const lead = direction*(boundary-road.showcase);
-        const s = lead > 100 && lead < 400 ? road.showcase+direction*18 : boundary-85*direction;
+        const s = lead > 100 && lead < 400 ? road.showcase+direction*26 : boundary-85*direction;
         if (clear(s)) add(s,kind,{name,length});
       }
     }

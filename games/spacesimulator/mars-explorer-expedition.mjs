@@ -5,7 +5,7 @@ import { conditionsAt, solarSecondsAt } from 'vidgen/planet-environment';
 import { deploy, drive, navigation, regulate, stop } from './mars-explorer-rover.mjs';
 import {restoreDive, startDive, stepDive, stopDive} from './mars-explorer-dive.mjs';
 import { aircraft, flyPlane, restorePlane, terminal } from './mars-explorer-aircraft.mjs';
-import { atStop, driveMotorway, motorwayTrip, positionCar, readTrip, reserveKmh, useBattery, vergePose } from './mars-explorer-motorway.mjs';
+import { atStop, driveMotorway, motorwayTrip, positionCar, readTrip, reserveKmh, setTraffic, useBattery, vergePose } from './mars-explorer-motorway.mjs';
 import { timeTrials } from './mars-explorer-race.mjs';
 
 function readPose(pose) {
@@ -101,11 +101,12 @@ export function createExpedition(storage = () => localStorage, world = MARS, {ar
 
   // A road trip gets its own support lander near the departure terminal. Keep the
   // original expedition intact, even when storage is denied or an arrival is pending.
-  function startMotorway(s = road?.showcase,direction = 1,resume = false) {
+  function startMotorway(s = road?.showcase,direction = 1,resume = false,traffic) {
     if (!road || !['orbit','landed'].includes(flight.mode)) return false;
     const state = resume && savedTrip();
     const trip = state ? state.motorway : motorwayTrip(road,s,direction);
     if (!trip) return false;
+    if (traffic !== undefined) setTraffic(road,trip,traffic);
     if (!suspended && rover && elapsed > 0) persist();
     suspended ??= {flight,landing,rover,dive,plane,race,previousSite,clock:{...clock}};
     previousSite = null;
@@ -181,6 +182,7 @@ export function createExpedition(storage = () => localStorage, world = MARS, {ar
     race = null;
     trip.cruiseKmh = motorway.cruiseKmh;
     trip.battery = motorway.battery;
+    if (!motorway.traffic) trip.traffic = false;
     motorway = trip;
     stop(rover);
     positionCar(road,motorway,rover);

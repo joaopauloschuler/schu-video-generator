@@ -10,7 +10,7 @@ const {createMotorway} = await import("vidgen/planet-motorway");
 const {motorwayWorld} = await import("vidgen/planet-motorway-view");
 const {createExpedition} = await import("../games/spacesimulator/mars-explorer-expedition.mjs");
 const {arrivalURL,departurePad} = await import("../games/spacesimulator/mars-explorer-route.mjs");
-const {adjustCruise,atStop,continueDrive,driveDeck,driveMotorway,plannedRoute,readTrip,remaining,selectExit,upcomingTurns} = await import("../games/spacesimulator/mars-explorer-motorway.mjs");
+const {adjustCruise,atStop,continueDrive,driveDeck,driveMotorway,plannedRoute,readTrip,remaining,selectExit,setTraffic,upcomingTurns} = await import("../games/spacesimulator/mars-explorer-motorway.mjs");
 const {createSettlements} = await import("../games/spacesimulator/mars-explorer-settlements.mjs");
 const {chaseMotorway,deckHeight,motorwayPanel} = await import("../games/spacesimulator/mars-explorer-motorway-view.mjs");
 hook.deregister();
@@ -28,6 +28,7 @@ for (const direction of [1,-1]) {
   test("cruise the full 500 km within every limit, stop clear of terminal, direction "+direction,() => {
     const {game} = expedition();
     game.startMotorway(direction > 0 ? 0 : road.length,direction);
+    setTraffic(road,game.motorway,false);
     const {rover,motorway:trip} = game;
     assert.equal(trip.cruiseKmh,110);
     assert.ok(rover.cruise && rover.racer);
@@ -52,6 +53,7 @@ test("smooth lane changes in driver coordinates, manual brakes, coasting and cru
   const {game} = expedition();
   for (const dir of [-1,1]) {
     game.startMotorway(road.showcase,dir);
+    setTraffic(road,game.motorway,false);
     const {rover,motorway:trip} = game;
     near(rover.speed*3.6,110);
     game.step(.6,{right:-1});
@@ -83,12 +85,14 @@ test("resume a lane change and a free drive without replacing the original rover
   assert.ok(original.odometer > 0);
   game.startMotorway();
   const [[key,stored]] = data;
+  setTraffic(road,game.motorway,false);
   game.step(1.3,{right:-1});
   const loaded = load();
   assert.equal(loaded.mode,"rover");
   near(loaded.rover.odometer,original.odometer);
   loaded.startMotorway(undefined,1,true);
   near(loaded.motorway.offset,game.motorway.offset);
+  assert.equal(loaded.motorway.traffic,false);
   near(loaded.rover.speed,game.rover.speed);
   game.leaveMotorway();
   assert.equal(original,game.rover);
@@ -167,6 +171,12 @@ test("route picker resumes from orbit and leaves a free drive after rejoining",t
   get("drive-starts").children[0].onclick();
   assert.equal(game.mode,"motorway");
   panel.open();
+  assert.deepEqual(game.savedMotorway.traffic,game.motorway.traffic);
+  const traffic = get("road-traffic");
+  assert.ok(traffic.checked);
+  traffic.checked = false;
+  traffic.onchange();
+  assert.equal(game.savedMotorway.traffic,false);
   get("free-drive").onclick();
   assert.equal(game.mode,"racer");
   game.rejoinMotorway();
@@ -178,6 +188,7 @@ test("route picker resumes from orbit and leaves a free drive after rejoining",t
   panel.open();
   get("continue-drive").onclick();
   assert.equal(game.mode,"motorway");
+  assert.equal(game.motorway.traffic,false);
 });
 
 test("a bad trip or unavailable storage leaves the quick drive usable",() => {
@@ -256,6 +267,7 @@ for (const [target,station,direction,back] of [
     const {game,load} = expedition();
     const junction = road.junctions.find(j => j.stop.s === station);
     game.startMotorway(junction.exitS(direction)-direction*1450,direction);
+    setTraffic(road,game.motorway,false);
     const {motorway:trip,rover} = game;
     adjustCruise(trip,rover,20);
     game.step(17,{right:-1});
@@ -349,6 +361,7 @@ test("reject malformed route saves before sampling an invalid leg",() => {
   game.startMotorway();
   const {motorway,rover} = game;
   selectExit(road,motorway,rover,250000,"service");
+  setTraffic(road,motorway,false);
   game.step(110);
   const good = {...motorway,speed:rover.speed};
   assert.ok(readTrip(road,good));
@@ -360,6 +373,7 @@ test("reject malformed route saves before sampling an invalid leg",() => {
 test("battery covers a 500 km cruise, with auxiliary power after depletion",() => {
   const {game} = expedition();
   game.startMotorway(0,1);
+  setTraffic(road,game.motorway,false);
   game.step(18000);
   assert.equal(remaining(road,game.motorway),0);
   near(game.motorway.battery,1-game.rover.odometer/560000);

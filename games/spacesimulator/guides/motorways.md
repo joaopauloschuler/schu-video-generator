@@ -3,7 +3,21 @@
 In [Planet Explorer](mars-explorer.md), choose **Drive A7** on Earth for a 500 km
 trip from Mont Brume to Osttal or the reverse. For a shorter drive,
 [start near Valnera Viaduct](http://127.0.0.1:8000/games/spacesimulator/mars-explorer.html?world=earth&motorway=alpine).
-You reach the Cima Verde services turnoff in about 100 seconds at cruise speed.
+The first turnoff leads to Cima Verde services, about 3 km ahead.
+
+## Overtake and cruise
+
+Traffic runs in both directions. **Following** means cruise has slowed behind
+another vehicle. It returns to your set speed when the lane clears, up to
+the posted limit. Press **A** to pass on the left and **D** to move back
+right. If **Lane busy** appears, wait for a gap and try again.
+
+Use **W/S** for gas and brakes, which cancel cruise. **Space** stops the car.
+Press **C** to resume cruise and **+/−** to set 60–130 km/h. Drag to look
+around and scroll or pinch to zoom.
+
+For an empty motorway, open **Route** (**P**) and turn off **Traffic on A7**.
+The drive save remembers your choice and the nearby traffic.
 
 ## Choose a stop
 
@@ -16,14 +30,11 @@ On a bridge or tunnel sign, the distance gives the length of the crossing.
 - For a different stop, open **Route** (**P**), choose a town centre, airport,
   spaceport or services and press **Go**. Only turnoffs at least 240 m ahead
   are offered for a new route.
-- The car sets cruise and takes the right lane 800 m before the split.
+- Guidance sets cruise and looks for a gap on the right in the last 800 m.
   Choose **Stay on A7** to cancel before the car leaves the motorway.
   On the slip road the distance changes to metres or kilometres to your stop.
 
-Use **A/D** to change lanes outside the guided approach. **W/S** control gas
-and brakes and cancel cruise. **Space** stops the car. Use **C** to resume
-cruise and **+/−** to set 60–130 km/h. The car slows for local limits and
-stops at your destination. Drag to look around and scroll or pinch to zoom.
+Guidance handles lane changes on the approach and stops at your destination.
 
 ## Charge or rest
 

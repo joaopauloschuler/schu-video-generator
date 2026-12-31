@@ -113,8 +113,8 @@ function chassis({height,glow,bodyName,bodyParts,wheelName,tire,axles,halfTrack,
 
 const vermilion=0xff3819,ivory=0xfff6e2;
 
-// Join bevelled cross sections from nose to tail. Each row gives z, half width, floor and roof.
-function shell(sections) {
+/** Join bevelled cross sections from nose to tail. Each row gives z, half width, floor and roof. */
+export function vehicleShell(sections) {
   const points=[],faces=[];
   for (const [z,w,lo,hi] of sections) {
     const i=points.length/3,mid=lo+.51*(hi-lo);
@@ -137,9 +137,9 @@ function shell(sections) {
 function racerBody({part,box,rod,sign},serial) {
   const spine=[[-2.49,.74,-.23,.03],[-1.35,.82,-.28,.33],[-.69,1,-.28,.36],
     [.6,1.01,-.28,.39],[1.42,.79,-.24,.39],[2.25,.95,-.14,.27]];
-  part(vermilion,shell(spine),[0,0,0]);
-  part(ivory,shell(spine.map(([z,,lo,hi])=>[z,.15,lo,hi+.009])),[0,0,-.006]);
-  part(0x153348,shell([[-1.28,.63,.31,.35],[-.46,.68,.32,.87],[.28,.65,.34,.89],
+  part(vermilion,vehicleShell(spine),[0,0,0]);
+  part(ivory,vehicleShell(spine.map(([z,,lo,hi])=>[z,.15,lo,hi+.009])),[0,0,-.006]);
+  part(0x153348,vehicleShell([[-1.28,.63,.31,.35],[-.46,.68,.32,.87],[.28,.65,.34,.89],
     [1.45,.52,.34,.42]]),[0,0,0]);
   box(ink,[1.72,.14,3.96],[0,-.29,-.23]);
   box(seam,[2.72,.09,.43],[0,-.245,-2.37]);
@@ -158,7 +158,7 @@ function racerBody({part,box,rod,sign},serial) {
     box(ink,[.077,.71,.14],[.65*s,.48,2.01],[.29,0,0]);
     box(vermilion,[.1,.36,.69],[1.48*s,.78,2.06],[-.14,0,0]);
     box(amber,[.111,.059,.54],[1.48*s,.856,2.06],[-.14,0,0]);
-    part(vermilion,shell([[-.94,.17,-.26,.12],[-.68,.31,-.26,.21],
+    part(vermilion,vehicleShell([[-.94,.17,-.26,.12],[-.68,.31,-.26,.21],
       [.56,.34,-.26,.35],[.92,.22,-.26,.19]]),[s*1.07,0,0]);
     box(seam,[.11,.25,1.09],[s*1.34,-.036,.12],[-.055,0,0]);
     box(cyan,[.21,.048,1.78],[s*1.33,-.23,0]);

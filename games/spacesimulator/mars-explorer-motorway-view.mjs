@@ -1,5 +1,5 @@
 import { adjustCruise, atStop, continueDrive, driveDeck, fullRangeKm, guidedLane, plannedRoute,
-  remaining, reserveKmh, selectExit, upcomingTurns, vergePose } from './mars-explorer-motorway.mjs';
+  remaining, requestLane, reserveKmh, selectExit, setTraffic, upcomingTurns, vergePose } from './mars-explorer-motorway.mjs';
 import { stop } from './mars-explorer-rover.mjs';
 import { Vector3 } from 'three';
 import { clamp } from 'vidgen/music-time';
@@ -64,7 +64,7 @@ export function motorwayPanel(road,flight,{release,refresh,focus,boardShip}) {
   const button = byId('motorway'), menu = byId('drive-plan');
   const resume = byId('continue-drive'), free = byId('free-drive');
   const assist = byId('road-cruise'), tip = byId('road-tip');
-  const picker = byId('drive-destination');
+  const picker = byId('drive-destination'), traffic = byId('road-traffic');
   const nextExit = byId('next-exit'), nextService = byId('next-service'), cancel = byId('cancel-exit');
   const junctionFor = nav => road.junctions.find(j => j.stop.s === nav?.station);
   const start = road.stops[0], finish = road.stops.at(-1);
@@ -81,9 +81,14 @@ export function motorwayPanel(road,flight,{release,refresh,focus,boardShip}) {
     menu.close();
     refresh();
   }
-  function launch(s,direction) {
-    change(() => flight.startMotorway(s,direction));
+  function launch(s,direction,resume = false) {
+    change(() => flight.startMotorway(s,direction,resume,traffic.checked));
   }
+  traffic.onchange = () => {
+    if (!flight.motorway) return;
+    setTraffic(road,flight.motorway,traffic.checked);
+    flight.persist();
+  };
   const starts = byId('drive-starts');
   function option(title,detail,s,direction) {
     const item = document.createElement('button'), note = document.createElement('span');
@@ -141,6 +146,7 @@ export function motorwayPanel(road,flight,{release,refresh,focus,boardShip}) {
     byId('drive-save').textContent = active ? (flight.persist() ?
       'Drive saved separately on this device.' : 'Storage unavailable. Keep this tab open to continue.') :
       'Starting a drive replaces your last road trip. Your expedition stays saved separately.';
+    traffic.checked = trip?.traffic !== false;
     resume.hidden = !trip;
     byId('new-drive').open = !active;
     chooseDestination(active && trip);
@@ -151,7 +157,7 @@ export function motorwayPanel(road,flight,{release,refresh,focus,boardShip}) {
         destination(trip.direction).name+' · '+km(travelled);
       resume.textContent = 'Resume '+label;
     }
-    resume.onclick = () => active ? menu.close() : change(() => flight.startMotorway(undefined,1,true));
+    resume.onclick = () => active ? menu.close() : launch(undefined,1,true);
     free.hidden = byId('leave-drive').hidden = !active;
     if (active) {
       free.disabled = !vergePose(road,trip);
@@ -185,7 +191,7 @@ export function motorwayPanel(road,flight,{release,refresh,focus,boardShip}) {
     }
     if (code === 'KeyX' || code === 'KeyN') return quickTurn(code === 'KeyX' ? 'exit' : 'service');
     if (code === 'KeyA' || code === 'KeyD') {
-      if (!guidedLane(road,trip)) trip.lane = code === 'KeyA' ? 0 : road.lanes.count-1;
+      if (!guidedLane(road,trip)) requestLane(road,trip,rover,code === 'KeyA' ? 0 : road.lanes.count-1);
     } else if (code === 'KeyC') rover.cruise = !rover.cruise;
     else if (code === 'Equal' || code === 'Minus') adjustCruise(trip,rover,code === 'Equal' ? 10 : -10);
     else return;
@@ -267,7 +273,8 @@ export function motorwayPanel(road,flight,{release,refresh,focus,boardShip}) {
     byId('road-goal').textContent = (parked ? '' : '→ ')+name;
     byId('road-distance').textContent = distance;
     byId('road-progress').value = progress;
-    byId('road-next').textContent = message;
+    byId('road-next').textContent = trip.blocked > 0 && !onAccess ?
+      (locked ? 'Waiting for a gap' : 'Lane busy · Stay in lane') : message;
     cancel.hidden = !nav || onAccess;
     cancel.textContent = 'Stay on '+road.number;
     const choices = nav ? [] : upcomingTurns(road,trip);
@@ -306,7 +313,7 @@ export function motorwayPanel(road,flight,{release,refresh,focus,boardShip}) {
     byId('kmh').textContent = Math.round(rover.speed*3.6);
     byId('road-limit').textContent = driveDeck(road,trip).limit;
     assist.setAttribute('aria-pressed',rover.cruise);
-    assist.querySelector('span').textContent = rover.cruise ? 'Cruise' : 'Set cruise';
+    assist.querySelector('span').textContent = rover.cruise ? (trip.following ? 'Following' : 'Cruise') : 'Set cruise';
     assist.querySelector('strong').textContent = cruiseKmh;
     byId('slower').disabled = done || cruiseKmh <= 60;
     byId('faster').disabled = done || cruiseKmh >= 130;
