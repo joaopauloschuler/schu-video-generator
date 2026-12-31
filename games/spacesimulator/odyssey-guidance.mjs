@@ -155,12 +155,12 @@ export function odysseyDetail(flight) {
     if (titanTransferring(flight)) return titanTransferHelp(flight);
     if (titanFlying(flight)) return titanFlightHelp(flight) + ' Open the atlas with M to set a waypoint.';
     if (titanDiving(flight)) return titanSubHelp(flight);
-    if (!result && stage === 'rollout') return 'Steer along the centerline with A or D. Hold Space to stop and deliver the sonar profile.';
+    if (!result && stage === 'rollout') return 'Steer along the centerline with A or D. Hold B to stop and deliver the sonar profile.';
   }
   if (landerDocking(flight)) {
     if (result === 'Propellant depleted') return 'The lander ran out of fuel. Coast between short thrust pulses. Save fuel for braking.';
     const cargo = flight.destination === 'europa' ? 'sealed vial' : 'core';
-    if (!result) return 'Dock the lander with the orbiter to bring the ' + cargo + ' home. Center the diamond with WASD. E moves forward and Q reverses thrust. Brake with Space. Meet all three limits at contact.';
+    if (!result) return 'Dock the lander with the orbiter to bring the ' + cargo + ' home. Center the diamond with A/D and R/F. Approach with W, reverse with S and brake with B. Meet all three limits at contact.';
   }
   if (flight.destination === 'europa') {
     if (result === 'Sample missing') return 'The sealed vial never reached Earth. Restore the checkpoint to bring it home.';
@@ -170,7 +170,7 @@ export function odysseyDetail(flight) {
     if (europaTransferring(flight)) return europaTransferHelp(flight);
     if (europaOnIce(flight)) return europaIceHelp(flight);
     if (europaDiving(flight)) return europaSubReport(flight);
-    if (!result && stage === 'rollout') return 'Steer along the centerline with A or D. Hold Space to stop and deliver the sealed vial.';
+    if (!result && stage === 'rollout') return 'Steer along the centerline with A or D. Hold B to stop and deliver the sealed vial.';
   }
   if (flight.destination === 'mars') {
     if (result === 'Sample missing') return 'The crew reached Earth without the sealed core. Restore the checkpoint to bring the sample home.';
@@ -180,20 +180,20 @@ export function odysseyDetail(flight) {
     if (marsTransferring(flight)) return marsTransferHelp(flight);
     if (marsFlying(flight)) return result ? marsFlightReport(flight) : marsFlightHelp(flight);
     if (marsDroning(flight)) return result || flight.drillLocked ? marsDroneReport(flight) : marsDroneHelp(flight);
-    if (!result && stage === 'rollout') return 'Steer along the centerline with A or D. Hold Space to stop on the runway and deliver the sealed core.';
+    if (!result && stage === 'rollout') return 'Steer along the centerline with A or D. Hold B to stop on the runway and deliver the sealed core.';
   }
   if (result === 'Propellant depleted') return 'Keep full power through the climb and level at 150 km. At Kestrel, coast between short thrust pulses. Braking also uses fuel.';
   if (result === 'Vehicle damaged') return 'Gentle docking and soft landings protect the hull. Slow the rover below 5 m/s on steep ground.';
   if (result === 'Landed') return 'The seismic station is transmitting from ' + LUNAR_SITES[flight.lunarSite].name + '. Your crew is back on Runway 36.';
-  if (result === 'Short of runway') return 'Raise the nose with W to extend your glide. Release Q near 90 m/s.';
+  if (result === 'Short of runway') return 'Raise the nose with S to extend your glide. Release B near 90 m/s.';
   if (stage === 'service') return 'Hold E for up to four seconds to refill the tanks and load the seismic kit. This is your only fuel stop. Press Space to plan the Moon transfer.';
   if (transferNode(flight)) return transferHelp;
   if (transferCoast(flight)) return 'Tap Q for slower time warp or E for faster. Space switches between the map and the ship. Time stops automatically on arrival.';
   if (stage === 'moonCapture') return 'Press Space to brake into lunar orbit. Choose a landing site with A or D.';
   if (stage === 'earthApproach') return 'Press Space to enter the atmosphere. Immediately hold A or D to limit heating until you reach 15 km.';
   if (lunarVisit(flight)) return result ? lunarVisitReport(flight) : lunarVisitHelp(flight);
-  if (!result && stage === 'entry') return 'Hold A or D to bank until 15 km. W and S adjust pitch. Space levels the wings and resets trim. At 225 m use Q to slow to 90 m/s.';
-  if (!result && stage === 'glide') return 'Use Q to slow to 90 m/s. Tap A or D to line up, then hold W at 12 m to flare. Use Space to brake after touchdown.';
-  if (!result && stage === 'rollout') return 'Steer along the centerline with A or D. Hold Space to stop on the runway and finish the Odyssey.';
+  if (!result && stage === 'entry') return 'Hold A or D to bank until 15 km. W lowers the nose and S raises it. Space levels the wings and resets trim. At 225 m use B to slow to 90 m/s.';
+  if (!result && stage === 'glide') return 'Use B to slow to 90 m/s. Tap A or D to line up, then hold S at 12 m to flare. Use B to brake after touchdown.';
+  if (!result && stage === 'rollout') return 'Steer along the centerline with A or D. Hold B to stop on the runway and finish the Odyssey.';
   return null;
 }

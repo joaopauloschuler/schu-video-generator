@@ -1,6 +1,6 @@
 import { carrierAt } from './titan-world.mjs';
 
-// Milliseconds and physical keys, as in journey-controls.test-helper.mjs.
+// Milliseconds and recorded commands, as in journey-controls.test-helper.mjs.
 export function splashTitan(hold) {
   hold(16000, 'S');
   hold(10500, 'Q');

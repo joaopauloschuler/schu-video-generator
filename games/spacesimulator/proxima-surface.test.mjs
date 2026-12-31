@@ -1,3 +1,4 @@
+import { promptedCommand } from './journey-controls.test-helper.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
@@ -167,10 +168,10 @@ test('a pilot following the turn and approach cues reaches both sites and lands'
   run(plane, 1.1, { up: 1 });
   for (let i = 0; i < 320 && !plane.result && plane.stage === 'proximaFlight'; i++) {
     const { message } = proximaSurfaceInstruments(plane);
-    const key = message.match(/(?:Hold|Turn) ([ADWEQS])/)?.[1];
+    const key = message.match(/(?:Hold|Turn) ([ADWEQSR+])/)?.[1];
     if (message.includes('Tap Space')) run(plane, 0, { brake: true });
     if (message.includes('Tap Q')) run(plane, 0, { forward: -1 });
-    run(plane, 0.25, controls(key));
+    run(plane, 0.25, controls(promptedCommand(plane, key)));
   }
   assert.equal(plane.result, null);
   assert.equal(plane.landings, 1, JSON.stringify(plane));
@@ -215,10 +216,10 @@ test('following the landing and construction cues in short holds reaches the air
   const f = start();
   for (let i = 0; i < 360 && !f.result && f.base < 5; i++) {
     const { message } = proximaSurfaceInstruments(f);
-    const key = message.match(/Hold (Space|[ADWEQS])/)?.[1];
+    const key = message.match(/Hold (Space|[ADWEQSR+])/)?.[1];
     if (f.stage === 'proximaRadio') run(f, 0, { brake: true });
     else if (message.includes('Tap Q')) run(f, 0, { forward: -1 });
-    else run(f, 0.25, controls(key === 'Space' ? ' ' : key));
+    else run(f, 0.25, controls(promptedCommand(f, key)));
   }
   assert.equal(f.result, null);
   assert.equal(f.base, 5, JSON.stringify(f));
@@ -230,11 +231,11 @@ test('rover and flight cues lead to the lab on successive surveys', () => {
   const f = saves.find(s => s.stage === 'proximaStrip' && s.landings === 1);
   for (let i = 0; i < 1000 && !f.result && f.reports < 2; i++) {
     const { message } = proximaSurfaceInstruments(f);
-    const key = message.match(/(?:Hold|Turn) (Space|[ADWEQS])/)?.[1];
+    const key = message.match(/(?:Hold|Turn) (Space|[ADWEQSR+])/)?.[1];
     if (message.includes('Tap Q')) run(f, 0, { forward: -1 });
     else if (message.includes('Tap Space')) run(f, 0, { brake: true });
     else if (message.includes('Tap E')) run(f, 0, { forward: 1 });
-    else run(f, 0.25, controls(key === 'Space' ? ' ' : key));
+    else run(f, 0.25, controls(promptedCommand(f, key)));
   }
   assert.equal(f.reports, 2, proximaSurfaceInstruments(f).message);
   assert.ok(safeProximaSurface(f));

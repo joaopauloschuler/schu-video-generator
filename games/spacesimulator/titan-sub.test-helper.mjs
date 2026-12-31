@@ -1,6 +1,6 @@
 import { titanSubTarget } from './titan-sub.mjs';
 
-// Milliseconds and physical keys, as in journey-controls.test-helper.mjs.
+// Milliseconds and recorded commands, as in journey-controls.test-helper.mjs.
 // Start at rest under the boat or at the last successful sounding.
 function travel(f, hold, target) {
   function leg(delta, rate, positive, negative) {

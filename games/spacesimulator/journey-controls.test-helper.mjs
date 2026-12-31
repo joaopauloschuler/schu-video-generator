@@ -1,4 +1,14 @@
 import assert from 'node:assert/strict';
+import { missionCommand } from './mission-keys.mjs';
+
+// Cue-following tests feed the same logged commands as scripted flights.
+export function promptedCommand({ stage }, key) {
+  if (!key) return;
+  const code = key === 'Space' ? key : key === '+' ? 'Equal' : 'Key' + key;
+  const command = missionCommand(stage, code);
+  assert.ok(command, key + ' at ' + stage);
+  return command === 'Space' ? ' ' : command.at(-1);
+}
 
 export function fly({ input }) {
   let now = 0;

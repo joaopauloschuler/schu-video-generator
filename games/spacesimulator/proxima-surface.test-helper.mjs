@@ -1,4 +1,4 @@
-// Milliseconds and physical keys as in journey-controls.test-helper.mjs.
+// Milliseconds and recorded commands as in journey-controls.test-helper.mjs.
 export function landProxima(hold) {
   hold(3000, 'A');
   hold(2000, 'W');

@@ -32,7 +32,7 @@ test('diagonal braking cues depend on total drift, even when each component is b
 
 test('urgent axial braking, active brakes, and a stop on target take priority', () => {
   const approach = { x: -0.5, vx: 1.5 };
-  assert.match(hint({ ...approach, range: 1, closing: 2 }), /^Brake now · Hold Space/);
+  assert.match(hint({ ...approach, range: 1, closing: 2 }), /^Brake now · Hold B/);
   assert.deepEqual(cue({ ...approach, range: 1.1, closing: 2 }, true), { message: 'Braking on all axes' });
   assert.match(hint(approach, true), /^Braking on all axes/);
   assert.match(hint({ ...approach, y: 0 }), /stop over the port/);
@@ -45,7 +45,7 @@ test('held brakes replace the axial warning with a countdown to a safe touch', (
   assert.deepEqual(cue(flight, true), { ...safe, contactTime: 'ETA 1.0 s' });
   for (let i = 0; i < 0.5 / STEP; i++) step(flight, { brake: true });
   assert.deepEqual(cue(flight, true), { ...safe, contactTime: 'ETA 0.5 s' });
-  assert.match(hint(flight), /^Brake now · Hold Space/);
+  assert.match(hint(flight), /^Brake now · Hold B/);
   for (let i = 0; i < 0.5 / STEP; i++) step(flight, { brake: true });
   assert.equal(flight.result, 'Docked');
   assert.deepEqual(cue(flight, true), { message: '' });
@@ -209,7 +209,7 @@ test('imminent on-target contact warns about total drift after higher priority c
   assert.match(hint({ ...approach, vy: 0.09 }), /^Ready for capture/);
   assert.match(hint({ ...approach, x: -0.5 }), /miss the port/);
   assert.match(hint(approach, true), /^Braking on all axes/);
-  assert.match(hint({ ...approach, closing: 1 }), /^Brake now · Hold Space/);
+  assert.match(hint({ ...approach, closing: 1 }), /^Brake now · Hold B/);
 });
 
 test('practice warnings check the full stop after half a second of outward coasting', () => {

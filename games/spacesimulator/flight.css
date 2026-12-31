@@ -96,12 +96,12 @@ button svg, .reticle svg, #target svg {
 .pad { grid-template-columns: repeat(3, var(--key)) }
 .pad button:first-child { grid-column: 2 }
 .pad button:nth-child(2) { grid-column: 1 }
-.pad span, .named-pad .pad i { display: none }
+.pad [data-command=KeyX] { grid-area: 1 / 3 }
+.pad kbd { border: 0; padding: 0 }
+.pad span { display: none }
 .named-pad .pad button { flex-direction: column; padding: 0; gap: 1px; font-size: 13px }
 .named-pad .pad span { display: block; font-size: 11px; line-height: 1.08; color: var(--mint) }
 .named-pad .pad :is(.pressed, :active) span { color: inherit }
-i { font: 16px Arial, sans-serif; color: var(--mint) }
-button.pressed i { color: inherit }
 .axial button, #brake { justify-content: start; gap: 11px; padding: 0 16px }
 kbd { font: 600 13px var(--mono); padding: 3px 6px; border: var(--edge); border-radius: 4px }
 #brake {
@@ -399,6 +399,10 @@ progress { flex: 1; width: 0; height: 7px; accent-color: var(--mint) }
   @media (max-width: 479px) {
     .axial button, #brake { min-width: var(--key); padding-inline: 3px; font-size: 12px }
     .controls { inset-inline: max(4px, var(--safe-side)); gap: 4px }
+    .controls:has([data-command=KeyX]:not([hidden])) {
+      &, .pad, .axial { gap: 2px }
+      .axial button, #brake { width: var(--key); padding: 0; font-size: 11px }
+    }
   }
 }
 
@@ -663,7 +667,7 @@ progress { flex: 1; width: 0; height: 7px; accent-color: var(--mint) }
 #odysseySave:not(.warning) { color: var(--mint) }
 .odyssey .axial:not(:has(button:not([hidden]))),
 .odyssey:is([data-stage=moonClimb], [data-stage=marsClimb], [data-stage=marsChute], [data-stage=europaClimb], [data-stage=proximaBrake]) #brake:disabled { display: none }
-.odyssey .pad:has([data-code=KeyW][hidden]) { grid-template-columns: repeat(2, var(--key)) }
+.odyssey .pad:has([data-command=KeyW][hidden]) { grid-template-columns: repeat(2, var(--key)) }
 @media (max-width: 580px), (max-height: 650px) {
   #odysseyHud { top: calc(max(12px, env(safe-area-inset-top)) + 50px) }
 }
@@ -695,7 +699,7 @@ progress { flex: 1; width: 0; height: 7px; accent-color: var(--mint) }
 }
 
 /* Paired commands like the flyby altitude and melt direction share a single row. */
-.named-pad .controls:has([data-code=KeyW][hidden]) {
+.named-pad:not(.chart) .controls:has([data-command=KeyW][hidden]) {
   justify-content: center;
   gap: 8px;
   .pad { display: flex }

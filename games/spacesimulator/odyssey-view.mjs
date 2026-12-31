@@ -49,7 +49,7 @@ const routes = {
   },
   titanFree: {
     brand: 'Titan', board: 'titan', legs: [], leg: titanLeg, labels: titanLabels, cargo: profileStatus,
-    brief: 'Start in the clouds over Kraken Mare. Fly, sail and dive at your own pace. Climb with W for your first view of Saturn.',
+    brief: 'Start in the clouds over Kraken Mare. Fly, sail and dive at your own pace. Climb with S for your first view of Saturn.',
     launch: 'Explore Kraken Mare', resume: 'Resume free exploration',
     confirm: 'Replace your free exploration checkpoint? The atlas and expedition stay intact.',
   },
@@ -105,7 +105,7 @@ export function journeyDeck(id, trip, fly, resume) {
       route.resume ?? (live ? 'Resume flight' : 'Resume from checkpoint');
     restore.onclick = live ? resume : () => fly(trip.resume());
     note.textContent = status !== 'new' ? checkpointNote(deck) : deck.board === 'titan' ? '' :
-      'Checkpoints save automatically when storage is available. Press P for help and R to restore.';
+      'Checkpoints save automatically when storage is available. Press P for help and Shift+R to restore.';
     note.classList.toggle('warning', status !== 'new' && !trip.saved);
     restart(status === 'new' ? '' : finished ? route.restart : 'Start over');
     if (!legs.length) return;
@@ -173,5 +173,5 @@ export function odysseyPanel(deck, flight, practice) {
   byId('odysseyReportTitle').textContent = label + ' · ' + missionClock(flight.missionTime);
   byId('odysseyStats').textContent = stats(deck, flight);
   byId('odysseyCheckpoint').textContent = (practice ? 'Practice · Official progress unchanged. ' : '') +
-    checkpointNote(deck) + (deck.trip.checkpoint ? ' · R to restore' : '');
+    checkpointNote(deck) + (deck.trip.checkpoint ? ' · Shift+R to restore' : '');
 }

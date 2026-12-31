@@ -11,7 +11,7 @@ export function titanSubHelp(f) {
   const survey = f.subSecond ? 'Profile stored. Carry it back to the boat.' : line ?
     'Stop in each amber circle at the marked depth. Tap Space for sonar at both ends to record the profile.' :
     'Tap Space to sound the seabed. Deploy near Echo Rings or Sunken Spires for a two-pass survey.';
-  return 'WASD moves by compass. Q dives and E rises. Release to stop. ' + survey +
+  return 'WASD moves by compass. F dives and R rises. Release to stop. ' + survey +
     ' To return, rise within 13 m of the boat and tap Space above 8 m depth.';
 }
 
@@ -19,16 +19,16 @@ function directions(f, { near, sound, dock, east, north, down, target, home, lin
   if (dock) return f.subSecond ? 'Tap Space to deliver the profile' : 'Space to dock without a profile';
   if (sound) return f.subFirst ? 'Tap Space · Complete the profile' : 'Tap Space · Record the first echo';
   if (near) return 'Release to hold position';
-  if (clearance < 8) return 'Hold E · Seabed close';
-  if (!line && range < home.radius) return 'Space to ping · E to return';
+  if (clearance < 8) return 'Hold R · Seabed close';
+  if (!line && range < home.radius) return 'Space to ping · R to return';
   const back = target === home;
-  if (back && down < -5) return 'Hold E to rise · ' + (f.subSecond ? 'Profile stored' : 'Return');
+  if (back && down < -5) return 'Hold R to rise · ' + (f.subSecond ? 'Profile stored' : 'Return');
   const across = Math.abs(east) > target.radius * 0.55;
   if (across || Math.abs(north) > target.radius * 0.55) {
     const key = across ? east > 0 ? 'D east' : 'A west' : north > 0 ? 'W north' : 'S south';
     return 'Hold ' + key + ' · ' + (back ? 'Boat' : line.site.name + ' ' + target.name);
   }
-  if (Math.abs(down) > target.tolerance * 0.6) return 'Hold ' + (down > 0 ? 'Q' : 'E') +
+  if (Math.abs(down) > target.tolerance * 0.6) return 'Hold ' + (down > 0 ? 'F' : 'R') +
     (back ? ' · Rise to boat' : ' · Aim for ' + target.depth + ' m');
   return 'Release to hold position';
 }

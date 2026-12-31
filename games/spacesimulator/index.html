@@ -60,7 +60,7 @@
         <button id="pause" aria-label="Pause and show help" title="Pause and show help (P)">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14M16 5v14" stroke-width="4"/></svg>
         </button>
-        <button id="reset" aria-label="Reset flight" title="Reset flight (R)">
+        <button id="reset" aria-label="Reset flight" title="Reset flight (Shift+R)" aria-keyshortcuts="Shift+R">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11a8 8 0 1 1 2 7M4 4v7h7"/></svg>
         </button>
       </nav>
@@ -116,16 +116,17 @@
     </section>
     <section class="controls" aria-label="Flight controls">
       <div class="pad">
-        <button data-code="KeyW" aria-label="Move up, W">W <i>↑</i><span></span></button>
-        <button data-code="KeyA" aria-label="Move left, A">A <i>←</i><span></span></button>
-        <button data-code="KeyS" aria-label="Move down, S">S <i>↓</i><span></span></button>
-        <button data-code="KeyD" aria-label="Move right, D">D <i>→</i><span></span></button>
+        <button data-command="KeyW"><kbd></kbd><span></span></button>
+        <button data-command="KeyA"><kbd></kbd><span></span></button>
+        <button data-command="KeyS"><kbd></kbd><span></span></button>
+        <button data-command="KeyD"><kbd></kbd><span></span></button>
+        <button data-command="KeyX" hidden><kbd></kbd><span></span></button>
       </div>
       <div class="axial">
-        <button data-code="KeyE"><kbd>E</kbd><span>Forward</span></button>
-        <button data-code="KeyQ"><kbd>Q</kbd><span>Reverse</span></button>
+        <button data-command="KeyE"><kbd></kbd><span></span></button>
+        <button data-command="KeyQ"><kbd></kbd><span></span></button>
       </div>
-      <button id="brake" data-code="Space"><kbd>Space</kbd><span>Brake</span></button>
+      <button id="brake" data-command="Space"><kbd></kbd><span></span></button>
     </section>
     <section id="recorder" hidden aria-label="Flight recorder">
       <button id="playback" title="Play or pause (P)" aria-keyshortcuts="P">
@@ -396,7 +397,7 @@
           <p>Use M to set a waypoint. The gold diamond marks your target. Climb for wider radar coverage, then descend to survey. Red patches mark storms. Press P for vehicle controls.</p>
         </details>
       </section>
-      <p class="titan-notes">The two flights save separately and share the atlas. Press P for help or R to restore a checkpoint.</p>
+      <p class="titan-notes">The two flights save separately and share the atlas. Press P for help or Shift+R to restore a checkpoint.</p>
       <section id="titanAtlas" aria-labelledby="titanAtlasHeading">
         <div class="atlas-heading">
           <h3 id="titanAtlasHeading">Survey atlas</h3>

@@ -7,7 +7,7 @@ import { PROXIMA_LEGS, proximaLeg, proximaLabels } from './proxima-legs.mjs';
 import { PROXIMA_TRANSFER_STAGES } from './proxima-transfer.mjs';
 import { PROXIMA_SURFACE_STAGES, safeProximaSurface } from './proxima-surface.mjs';
 import { proximaSurfaceInstruments } from './proxima-surface-guidance.mjs';
-import { dock, fly, launch } from './journey-controls.test-helper.mjs';
+import { dock, fly, launch, promptedCommand } from './journey-controls.test-helper.mjs';
 import { crossToProxima } from './proxima-transfer.test-helper.mjs';
 import { analyseProxima, buildProxima, landProxima, surveyProxima } from './proxima-surface.test-helper.mjs';
 
@@ -101,8 +101,8 @@ test('reload the first report and fly a second sortie using the live steering cu
   const session = trip.resume(), { flight: f } = session, hold = fly(session);
   for (let i = 0; i < 1000 && !f.result && f.reports < 2; i++) {
     const { message } = proximaSurfaceInstruments(f);
-    const [, action, key] = message.match(/(Tap|Hold|Turn) (Space|[ADWEQS])/) ?? [];
-    hold(action === 'Tap' ? 0 : 250, key === 'Space' ? ' ' : key);
+    const [, action, key] = message.match(/(Tap|Hold|Turn) (Space|[ADWEQSR+])/) ?? [];
+    hold(action === 'Tap' ? 0 : 250, promptedCommand(f, key));
   }
   assert.equal(f.result, null);
   assert.equal(trip.checkpoint.reports, 2, proximaSurfaceInstruments(f).message);

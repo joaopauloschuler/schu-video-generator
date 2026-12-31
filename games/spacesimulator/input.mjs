@@ -1,6 +1,6 @@
 import { committed, mounting } from './mountain.mjs';
 import { departing } from './departure.mjs';
-import { lunar } from './lunar.mjs';
+import { missionAxes, missionCode, missionCommand, missionCommands } from './mission-keys.mjs';
 import { inEntryCorridor } from './return.mjs';
 import { transferring } from './odyssey-transfer.mjs';
 import { marsTransferring } from './mars-transfer.mjs';
@@ -17,7 +17,7 @@ import { flightRecorder } from './recorder.mjs';
 
 const STEERING = ['KeyW', 'KeyS', 'KeyA', 'KeyD', 'Space'];
 const AXIAL = ['KeyQ', 'KeyE', 'Space'];
-const ALL_COMMANDS = [...STEERING, 'KeyQ', 'KeyE'];
+const recorded = [...missionCommands, 'KeyX'];
 const STAGE_COMMANDS = {
   drop: ['KeyQ', 'KeyE'],
   phase: ['KeyQ', 'KeyE'],
@@ -60,7 +60,7 @@ export function flightInput(flight, onTransition) {
   let previous;
   let remainder = 0;
   let paused = false;
-  const recorder = flightRecorder(flight, () => ALL_COMMANDS.filter(held));
+  const recorder = flightRecorder(flight, () => recorded.filter(held));
   let waitingForRetry = false;
   let retried = false;
   let nextSurvey = flight.elapsed + 8;
@@ -79,6 +79,7 @@ export function flightInput(flight, onTransition) {
   }
 
   function enabled(code) {
+    if (code === 'KeyX') return departing(flight);
     if (['moonClimb', 'marsChute', 'marsClimb', 'europaClimb'].includes(flight.stage) ||
         (flight.stage === 'proximaBrake' && flight.brakeRange)) {
       return waitingForRetry && code === 'Space';
@@ -99,7 +100,7 @@ export function flightInput(flight, onTransition) {
       if (code === 'KeyW' || code === 'KeyS') return !flight.breakout;
     }
     if (flight.stage === 'drop' && flight.elapsed && code === 'KeyE') return false;
-    return (STAGE_COMMANDS[flight.stage] ?? ALL_COMMANDS).includes(code);
+    return (STAGE_COMMANDS[flight.stage] ?? missionCommands).includes(code);
   }
 
   function clear() {
@@ -123,15 +124,7 @@ export function flightInput(flight, onTransition) {
     const previousStage = flight.stage;
     const milestone = crossing && proximaMilestone(flight);
     const { titanFinds, subFirst, subSecond } = flight;
-    const forward = held('KeyE'), reverse = held('KeyQ');
-    step(flight, {
-      right: held('KeyD') - held('KeyA'),
-      up: held('KeyW') - held('KeyS'),
-      // Q coasts in the lower orbit. On the Moon, E overrides a held rate trim.
-      forward: lunar(flight) && forward ? 1 : forward - (previousStage !== 'phase' && reverse),
-      fireQ: reverse, fireE: forward,
-      brake: held('Space'),
-    }, dt, recorder.record);
+    step(flight, missionAxes(previousStage, held), dt, recorder.record);
     const discovery = flight.titanFinds !== titanFinds;
     if (discovery && ((flight.titanFinds ^ titanFinds) & titanSite(flight.titanTarget)?.bit)) flight.titanTarget = '';
     const survey = surveying() && (discovery || flight.subFirst !== subFirst || flight.subSecond !== subSecond ||
@@ -147,7 +140,7 @@ export function flightInput(flight, onTransition) {
       nextSurvey = flight.elapsed + 8;
       onTransition?.(flight);
     }
-    recorder.record(tap);
+    recorder.record(tap, previousStage);
   }
 
   function advance(now, flush = false) {
@@ -169,12 +162,14 @@ export function flightInput(flight, onTransition) {
       // Keep pitch and power through liftoff. Release holds at a change of controls.
       // Socket and spin choices advance once per press.
       const reset = selecting || (flight.stage !== previousStage && !departing(flight));
+      const inactive = code => reset || !enabled(code) || (previousStage !== flight.stage &&
+        missionCode(previousStage, code) !== missionCode(flight.stage, code));
       for (const [source, code] of holds) {
-        if (reset || !enabled(code)) holds.delete(source);
+        if (inactive(code)) holds.delete(source);
       }
       remainder -= dt;
       for (const [code, duration] of pulses) {
-        if (reset || duration <= dt || !enabled(code)) pulses.delete(code);
+        if (duration <= dt || inactive(code)) pulses.delete(code);
         else pulses.set(code, duration - dt);
       }
     }
@@ -186,9 +181,20 @@ export function flightInput(flight, onTransition) {
     if (paused || holds.has(source) || tapped.has(source) || !enabled(code)) return false;
     const stage = flight.stage;
     advance(now, true);
-    if (flight.result || !enabled(code) || (flight.odyssey && stage !== flight.stage)) return false;
+    if (flight.result || !enabled(code) || (stage !== flight.stage &&
+      (flight.odyssey || missionCode(stage, code) !== missionCode(flight.stage, code)))) return false;
     previous = now;
     waitingForRetry = false;
+    if (code === 'KeyX') {
+      // A held throttle or a queued touch must not restart the engine.
+      for (const [id, command] of holds) if (command === 'KeyE') holds.delete(id);
+      pulses.delete('KeyE');
+      flight.throttle = 0;
+      pulses.set(code, STEP);
+      recorder.record(true);
+      pulses.delete(code);
+      return true;
+    }
     // Apply each discrete command at its actual timestamp, even if several
     // taps occur in one frame. A held key cannot repeat across the handoff.
     if (proximaTap(flight, code) || titanTap(flight, code) || europaTap(flight, code) || marsTransferring(flight) ||
@@ -238,6 +244,7 @@ export function flightInput(flight, onTransition) {
   }
 
   return {
+    pressKey: (source, code, now) => press(source, missionCommand(flight.stage, code), now),
     enabled, held, advance, press, release, pause, resume, target, takeOver, review: recorder.review,
     retry: () => takeOver(recorder.retryPoint()?.index),
     retrySeconds: () => recorder.retryPoint()?.seconds ?? 0,

@@ -19,20 +19,20 @@ export function proximaTransferLabels(f) {
 export function proximaTransferHelp(f) {
   switch (f.result) {
     case 'Module collision':
-      return 'The collars met off center or twisted. Release Space to stop. Center the module within 0.4 m with WASD and set roll to 0° with Q/E before docking.';
+      return 'The collars met off center or twisted. Release Space to stop. Center the module within 0.4 m with A/D and R/F and set roll to 0° with Q/E before docking.';
     case 'Laser lock lost':
       return 'The sail spent four seconds outside the beam. Steer the triangle into the moving blue band with short holds of A or D. Release to stop moving.';
     case 'Deflector breached':
       return 'Dust broke through the shield. Tap WASD once per square to cover the highlighted sector before each impact. Holding a key moves just one square.';
     case 'EVA timeout':
-      return f.patched ? 'Suit oxygen ran out. Fly back with WASD, release to stop inside the airlock ring and tap Space to board.' :
+      return f.patched ? 'Suit oxygen ran out. Fly back with A/D and R/F, release to stop inside the airlock ring and tap Space to board.' :
         'The coolant loop overheated. Stop inside the leak marker and hold Space for two seconds before the heat timer expires.';
     case 'Missed Proxima':
       return 'The ship passed the last safe braking point. Tap Space to arm, then tap again when the marker enters the green band.';
   }
   switch (f.stage) {
     case 'proximaDrive': case 'proximaHab': case 'proximaLab':
-      return 'Hold WASD to center the module within 0.4 m. Tap Q or E to level the collar at 0°. Hold Space to close the last metre. Release to stop before contact if you drift.';
+      return 'Hold A/D and R/F to center the module within 0.4 m. Tap Q or E to level the collar at 0°. Hold Space to close the last metre. Release to stop before contact if you drift.';
     case 'proximaSail':
       return 'Hold Space to unfurl the light sail. The giant laser array and the fusion brake are speculative technology. This flight stays below light speed.';
     case 'proximaBeam':
@@ -40,16 +40,17 @@ export function proximaTransferHelp(f) {
     case 'proximaCruise': case 'proximaCoast':
       return 'Tap WASD to steer the shield to the warned sector. The first tap starts the clock. Each miss costs 40% of the shield. At 0.8 c, stars crowd the bow and turn bluer. One Earth year takes 0.6 years aboard.';
     case 'proximaEva':
-      return 'A shard pierced the shield coolant line. Fly behind the shield on a 6 m tether. Hold WASD and release to brake. Stop by the leak and hold Space for two seconds before the loop overheats.';
+      return 'A shard pierced the shield coolant line. Fly behind the shield on a 6 m tether. Hold A/D and R/F and release to brake. Stop by the leak and hold Space for two seconds before the loop overheats.';
     case 'proximaReturn':
-      return 'Coolant sealed. Use WASD to fly back along the tether. Release to brake near the airlock and tap Space to board before suit oxygen runs out.';
+      return 'Coolant sealed. Use A/D and R/F to fly back along the tether. Release to brake near the airlock and tap Space to board before suit oxygen runs out.';
     case 'proximaBrake':
       if (f.brakeRange) return 'The fusion drive is slowing the ship automatically. Prepare to steer the lander with WASD over Dusk pad.';
       return 'Tap Space to arm the fusion drive. Tap again in the five-second window to stop at Proxima, 4.24 light-years from Earth. Start earlier for a gentler burn.';
   }
 }
 
-const direction = (x, y) => Math.abs(x) > 0.2 ? (x > 0 ? 'D' : 'A') : (y > 0 ? 'W' : 'S');
+const direction = (x, y, shield = false) => Math.abs(x) > 0.2 ? (x > 0 ? 'D' : 'A') :
+  shield ? (y > 0 ? 'W' : 'S') : (y > 0 ? 'R' : 'F');
 const seconds = n => Math.max(0, n).toFixed(1);
 const percent = n => Math.round(n * 100);
 const speed = (f, sunAU) => ['Speed', f.beta.toFixed(3), 'c',
@@ -69,7 +70,7 @@ function dockCue(f, p) {
 
 function dustCue(f, p) {
   const x = p.targetX - f.trimX, y = p.targetY - f.trimY;
-  const action = p.ready ? 'Shield aligned' : 'Tap ' + direction(x, y) + ' ×' + Math.abs(x || y);
+  const action = p.ready ? 'Shield aligned' : 'Tap ' + direction(x, y, true) + ' ×' + Math.abs(x || y);
   return { message: 'Dust ' + (p.band + 1) + '/4 · ' + action + ' · ' + seconds(p.secondsLeft) + ' s',
     warning: !p.ready, metrics: [speed(f), ...clocks(f),
       ['Shield', f.deflector, '%', !f.crossingTime ? 'tap to start' : p.ready ? 'covered' : 'exposed', !p.ready]] };
@@ -82,7 +83,7 @@ function evaCue(f, p) {
   return { message: (back ? 'Return to hatch' : 'Coolant leak') + ' · ' + action, warning: p.secondsLeft < 10, metrics: [
     [back ? 'Hatch' : 'Leak', p.distance.toFixed(1), 'm', 'stop ≤0.65'],
     ['Tether', Math.hypot(f.trimX, f.trimY).toFixed(1), 'm', p.tether + ' m limit'],
-    ['Patch', percent(p.progress), '%', p.ready ? 'in reach' : 'WASD'],
+    ['Patch', percent(p.progress), '%', p.ready ? 'in reach' : 'A/D and R/F'],
     [back ? 'Oxygen' : 'Heat in', Math.ceil(p.secondsLeft), 's', back ? 'to board' : 'to seal', p.secondsLeft < 10],
   ] };
 }

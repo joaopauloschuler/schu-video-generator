@@ -77,7 +77,8 @@ atmospheric entry restore 1×.
   and refuel at a station with an arm, undock or permanently weld the ships together.
   To rebuild a free orbital ship, choose **Refit in editor**, then **Fleet → Apply refit**.
 - **Missions.** Fly Kite through Kestrel’s gates or take an equipped design to Titan,
-  Europa or Proxima. Expeditions offer loaner ships. **Auto-fly** demonstrates each course.
+  Europa or Proxima. Expeditions offer loaner ships and use the [campaign controls](campaigns.md).
+  **Auto-fly** demonstrates each course.
   Trials and test flights leave fleet and story progress unchanged.
 
 ## Save a photo or movie

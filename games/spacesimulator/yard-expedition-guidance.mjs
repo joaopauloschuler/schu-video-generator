@@ -1,3 +1,4 @@
+import { missionAxes, missionCode, missionCommand } from './mission-keys.mjs';
 import { titanNavigation, titanObservation } from './titan-flight.mjs';
 import { titanHeight } from './titan-world.mjs';
 import { titanFlightInstruments, titanFlightLabels } from './titan-flight-guidance.mjs';
@@ -18,13 +19,22 @@ export function expeditionLabels(f) {
   return {KeyA,KeyD,KeyW,KeyS,KeyE,Space};
 }
 
+export function expeditionCommands(run) {
+  const f = run.flight;
+  return {
+    enabled:code => Object.hasOwn(expeditionLabels(f),missionCommand(f.stage,code)),
+    tap:code => run.tap(missionCommand(f.stage,code)),
+    read:held => missionAxes(f.stage,command => held(missionCode(f.stage,command))),
+  };
+}
+
 function survey(f) {
   const target = titanNavigation(f), data = titanFlightInstruments(f);
   const clearance = f.altitude-Math.max(0,titanHeight(f.x,f.y));
   const turn = (target.turn<0 ? 'A left ' : 'D right ')+Math.round(Math.abs(target.turn))+'°';
   const course = Math.abs(target.turn)>4 && target.distance>target.radius ? turn : 'Hold course';
   if (!data.warning) {
-    const action = clearance>1650 ? 'S down to 1,400 m' : 'Scan inside 730 m';
+    const action = clearance>1650 ? 'W down to 1,400 m' : 'Scan inside 730 m';
     data.message = titanObservation(f)?.id==='island' ? 'Tap Space to photograph Huygens Island' : course+' · '+action;
   }
   data.metrics[2] = ['Fuel', Math.floor(Object.values(f.fuelKg).reduce((a,b)=>a+b,0)), 'kg', Math.round(f.speed)+' m/s'];

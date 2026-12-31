@@ -159,7 +159,7 @@ function propel(f, { right = 0, up = 0, forward = 0 }, dt) {
   const underway = right || up || forward;
   f.subImpact = Math.max(0, f.subImpact - dt);
   if (!f.subImpact) f.subContact = '';
-  // Q floods and E blows the ballast tank. The jets partially counter a
+  // F floods and R blows the ballast tank. The jets partially counter a
   // cross-current under way and hold position when the pilot lets go.
   const drift = axis => axis ? 1 : underway ? 0.55 : 0;
   f.subBallast += clamp(-forward - f.subBallast, -3 * dt, 3 * dt);

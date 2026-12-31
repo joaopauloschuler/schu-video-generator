@@ -319,10 +319,10 @@ test('undocking releases reverse thrust and the burn requires a timely cutoff', 
   assert.equal(input.press(null, 'Space', 4100), false);
   assert.equal(flight.stage, 'burn');
   assert.equal(input.held('KeyQ'), false);
-  assert.match(returnInstruments(flight).message, /Hold E/);
+  assert.match(returnInstruments(flight).message, /Hold \+/);
   input.press('KeyE', 'KeyE', 4100);
   for (let t = 4350; t <= 7100; t += 250) input.advance(t);
-  assert.match(returnInstruments(flight).message, /Release E/);
+  assert.match(returnInstruments(flight).message, /Release \+/);
   for (let t = 7350; t <= 7850; t += 250) input.advance(t);
   assert.equal(flight.result, 'Burn too long');
   assert.ok(input.retry());
@@ -514,8 +514,8 @@ test('lunar rate hold can be overridden with lift and the HUD warns before touch
   pilot(flight, descent.slice(0, 2));
   const hud = lunarInstruments(flight, lunarProjection(flight));
   assert.equal(hud.warning, true);
-  assert.match(hud.message, /Lift with E/);
-  assert.match(hud.message, /Space/);
+  assert.match(hud.message, /Lift with R/);
+  assert.match(hud.message, /Hold B/);
   pilot(flight, [[1000, 'KeyQ', 'KeyE', 'Space'], [750]]);
   assert.equal(flight.result, 'Cargo delivered');
 });
@@ -724,7 +724,7 @@ test('stormrider accepts the forward axis for callers without separate trim and 
 test('stormrider warns before pressure failure and keeps trim active when the scoop seals', () => {
   const flight = missionFlight(saturn);
   pilot(flight, [[7500, 'KeyS']]);
-  assert.match(stormInstruments(flight).message, /Release S/);
+  assert.match(stormInstruments(flight).message, /Release W/);
   pilot(flight, [[2000, 'KeyQ']]);
   assert.match(stormInstruments(flight).message, /Stay level/);
   pilot(flight, [[1998, 'KeyE']]);

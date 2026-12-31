@@ -1,3 +1,5 @@
+import { missionKey } from './mission-keys.mjs';
+
 const byId = id => document.getElementById(id);
 const rates = [1, 2, 4, 0.5];
 
@@ -27,7 +29,7 @@ export function recorderControls(main, render, back, takeOver) {
   function update() {
     const { frame, index, playing } = review;
     const time = timestamp(frame.flight.elapsed);
-    const keys = frame.commands.map(code => code.replace('Key', '')).join(' ');
+    const keys = frame.commands.map(code => missionKey(frame.commandStage, code)).join(' ');
     byId('recordedKeys').textContent = keys || 'No input';
     byId('elapsed').textContent = time;
     timeline.value = index;

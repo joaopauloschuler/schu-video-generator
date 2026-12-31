@@ -14,7 +14,7 @@ export function marsDroneHelp({ stage }) {
   if (stage === 'droneDrill') return 'Pulse Space for about a second at a time to drill through dust and salt into clay. Release to cool. If the bit overheats, let it cool to 25% before drilling again. The tube seals at 60 cm.';
   const goal = stage === 'droneOut' ? 'Hold Space in the gold ring for two seconds to hover and scan the seam.' :
     'Lift off with WASD. Hold Space inside the ring above the lander to transfer the sealed tube.';
-  return 'WASD flies north, west, south and east. Hold E to boost or Q to slow down. Release to hover. The drone follows the terrain and corrects for wind at rest. ' + goal;
+  return 'WASD flies north, west, south and east. Hold + to boost or − to slow down. Release to hover. The drone follows the terrain and corrects for wind at rest. ' + goal;
 }
 
 export function marsDroneReport(flight) {
@@ -63,7 +63,7 @@ export function marsDroneInstruments(flight) {
   const windSpeed = Math.hypot(wind.east, wind.north);
   return { message: directions(flight, target), warning: false, metrics: [
     [sampleSealed ? 'Lander' : 'Seam', target.distance.toFixed(1), 'm', '≤ ' + target.radius + ' m'],
-    altitude, ['Speed', target.speed.toFixed(1), 'm/s', 'Q / E'],
+    altitude, ['Speed', target.speed.toFixed(1), 'm/s', '− / +'],
     target.inside || progress ? [sampleSealed ? 'Dock' : 'Scan', Math.floor(100 * progress), '%', 'Hold Space'] :
       ['Wind', windSpeed.toFixed(1), 'm/s', sampleSealed ? 'Tube aboard' : 'Crosswind'],
   ] };

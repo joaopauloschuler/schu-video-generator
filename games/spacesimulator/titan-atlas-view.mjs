@@ -11,7 +11,7 @@ const methods = {
   sample: 'Sail into the circle, release to stop and tap Q for a liquid sample.',
   photo: 'Tap Space to photograph this site within 1,800 m of the terrain.',
   'low pass': 'Fly within 550 m of the terrain and tap Space. Watch for ridges.',
-  sky: 'Climb above the clouds with W. Tap Space to scan the sky.',
+  sky: 'Climb above the clouds with S. Tap Space to scan the sky.',
 };
 
 function coordinates(site) {

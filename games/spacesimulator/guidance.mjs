@@ -180,7 +180,7 @@ export function flightCue(flight, { offset, drift, closing }, braking) {
   if (gate) return gateCue(flight, gate, stop);
   const tooFast = overLimit(closing, LIMITS.closing);
   if (tooFast && stop.range < Math.max(1, closing * 0.75)) {
-    return { message: 'Brake now · Hold Space to slow down', warning: true };
+    return { message: 'Brake now · Hold B to slow down', warning: true };
   }
 
   const excessDrift = overLimit(drift, LIMITS.drift);

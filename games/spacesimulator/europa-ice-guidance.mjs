@@ -16,24 +16,24 @@ export function europaIceLabels({ stage }) {
 
 const failures = {
   'Fractured ice': 'Use WASD to move the gold diamond inside the ring. Release the stick to brake.',
-  'Hard ice landing': 'Hold E from 9 m down. The rockets need time to reduce the sink rate below 1.8 m/s.',
-  'Skidded on ice': 'Release WASD as soon as the diamond is in the ring. Hold Space to stop and hover.',
-  'Ice descent fuel depleted': 'Hover spends fuel. Save the long E burn for the last 9 m.',
+  'Hard ice landing': 'Hold R from 9 m down. The rockets need time to reduce the sink rate below 1.8 m/s.',
+  'Skidded on ice': 'Release WASD as soon as the diamond is in the ring. Hold B to stop and hover.',
+  'Ice descent fuel depleted': 'Hover spends fuel. Save the long R burn for the last 9 m.',
   'Left ice field': 'Stay within 75 m of the landing site. D steers east and W steers north.',
   'Rock strike': 'Start the turn earlier. A and D both steer and melt. Keep clear of the orange edges.',
   'Cryobot overheated': 'Release all keys when heat reaches 75%. Let the probe cool before you continue.',
   'Cable snapped': 'Hold Q to slow the winch and ease tension on bends. Release both keys to rest the line.',
-  'Europa launch failed': 'Hold E until you clear 90 m, then press Space for the turn.',
+  'Europa launch failed': 'Hold + until you clear 90 m, then press Space for the turn.',
 };
 
 export function europaIceHelp({ stage, result }) {
   if (failures[result]) return failures[result];
   switch (stage) {
-    case 'europaDescent': return 'No air for a parachute. Use WASD to steer the gold stopping marker into the ring. Release to brake. Space hovers and Q descends faster. Hold E for thrust over the last 9 m.';
+    case 'europaDescent': return 'No air for a parachute. Use WASD to steer the gold stopping marker into the ring. Release to brake. B hovers and F descends faster. Hold R for thrust over the last 9 m.';
     case 'europaLanded': return 'Press Space to deploy the nuclear-powered cryobot. Its heated nose melts through six kilometres of ice. The cutaway enlarges the probe and its tether.';
     case 'iceMelt': return 'A melts left, D melts right and E melts straight. Pass the orange rock lenses on the open side. Release all keys to cool at 75% heat. One second of melting advances a day.';
     case 'iceWinch': return 'The vial follows your bore back to the lander. Hold E for speed on straight runs and Q for low tension around bends. Release to stop and ease tension. The cable snaps at 100%.';
-    case 'europaLift': return 'The sealed vial is aboard. Hold E to launch, then press Space above 90 m to turn into the guided climb.';
+    case 'europaLift': return 'The sealed vial is aboard. Hold + to launch, then press Space above 90 m to turn into the guided climb.';
     default: return 'The lander climbs to a 15 × 100 km orbit. At the top, press Space to match the orbiter’s speed and begin docking.';
   }
 }
@@ -44,10 +44,10 @@ function landing(flight) {
   const outside = Math.hypot(stopX, stopY) > ICE_SITE.offset - 1.5;
   const key = Math.abs(stopX) > 3 ? (stopX < 0 ? 'D' : 'A') : (stopY < 0 ? 'W' : 'S');
   const spare = iceDescentFuel(flight);
-  const message = outside ? 'Hold ' + key + ' toward ring · ' + (low ? 'Hold E for thrust' : 'Space hovers') :
-    low && sliding ? 'Hold Space to cancel drift' : low ? 'Hold E for a soft landing' : 'Release WASD · E at 9 m';
+  const message = outside ? 'Hold ' + key + ' toward ring · ' + (low ? 'Hold R for thrust' : 'B hovers') :
+    low && sliding ? 'Hold B to cancel drift' : low ? 'Hold R for a soft landing' : 'Release WASD · R at 9 m';
   return { message, warning: (low && (fast || sliding || outside)) || spare < 10, metrics: [
-    ['Radar', Math.max(0, clearance).toFixed(1), 'm', 'E at 9 m'],
+    ['Radar', Math.max(0, clearance).toFixed(1), 'm', 'R at 9 m'],
     ['Ring', offset.toFixed(1), 'm', '≤ ' + ICE_SITE.offset + ' m', low && offset > ICE_SITE.offset],
     ['Sink', sink.toFixed(1), 'm/s', '≤ ' + ICE_SITE.sink, low && fast],
     low ? ['Drift', drift.toFixed(1), 'm/s', '≤ ' + ICE_SITE.drift, sliding] :
@@ -97,11 +97,11 @@ export function europaIceInstruments(flight) {
     ['Drift', flight.iceDrift.toFixed(1), 'm/s', 'At landing'], fuel,
   ] };
   const lifting = stage === 'europaLift';
-  const message = lifting ? altitude >= EUROPA_TURN ? 'Press Space to turn east' : 'Hold E to launch · Space at 90 m' :
+  const message = lifting ? altitude >= EUROPA_TURN ? 'Press Space to turn east' : 'Hold + to launch · Space at 90 m' :
     stage === 'europaOrbit' ? 'Space to match orbit · Prepare to dock' : throttle ? 'Guided climb · Vial secure' : 'Coasting to 100 km';
   return { message, warning: lifting && flight.boostBurn > 0 && !throttle, metrics: [
     lifting ? ['Height', Math.floor(altitude), 'm', '↑ 90 m'] : ['Height', (altitude / 1000).toFixed(1), 'km', '100 km'],
-    lifting ? ['Climb', climb.toFixed(1), 'm/s', 'E to lift'] : ['Speed', Math.round(speed), 'm/s', 'Orbital'],
+    lifting ? ['Climb', climb.toFixed(1), 'm/s', '+ to lift'] : ['Speed', Math.round(speed), 'm/s', 'Orbital'],
     ['Engine', percent(throttle), '%', lifting ? 'Booster' : 'Guidance'], fuel,
   ] };
 }

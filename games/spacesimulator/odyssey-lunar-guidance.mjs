@@ -19,8 +19,8 @@ export function lunarVisitLabels(flight) {
 export function lunarVisitHelp(flight) {
   switch (flight.stage) {
     case 'moonSite': return 'A picks Echo Plain for a longer, smoother drive. D picks Dawn Rim for a shorter, rougher route in low sun. Space starts the descent. The budget protects the fuel needed for landing, ascent and Earth return.';
-    case 'lunar': return 'Hold Q to keep your sink rate. E adds lift, even over Q. Use WASD to steer toward the mint ring and Space to stop horizontal drift. The cross predicts touchdown in free fall. Aim for 1 m/s or less to protect the gear.';
-    case 'moonLift': return 'Hold E to climb. Once clear of the pad at ' + TURN_HEIGHT + ' m, press Space to turn toward orbit. The booster shuts down automatically when its tank empties.';
+    case 'lunar': return 'Hold Q to keep your sink rate. R adds lift, even over Q. Use WASD to steer toward the mint ring and B to stop horizontal drift. The cross predicts touchdown in free fall. Aim for 1 m/s or less to protect the gear.';
+    case 'moonLift': return 'Hold + to climb. Once clear of the pad at ' + TURN_HEIGHT + ' m, press Space to turn toward orbit. The booster shuts down automatically when its tank empties.';
     case 'moonClimb':
     case 'moonOrbit': return 'The flight computer guides the climb. At the top of the arc, press Space to circularize at 100 km and plan the Earth transfer.';
     default: return 'Space deploys the rover. Turn with A and D, drive with W and reverse with S. You can turn in place. Ease off W on steep slopes to protect the suspension. Hold Space to brake inside the gold circle and plant the seismic station. Drive back and hold Space near the lander to board.';
@@ -29,7 +29,7 @@ export function lunarVisitHelp(flight) {
 
 export function lunarVisitReport(flight) {
   return flight.stage === 'lunar' ? lunarReport(flight) :
-    'The lander fell back to the pad. Hold E until you reach ' + TURN_HEIGHT + ' m and press Space to start the turn.';
+    'The lander fell back to the pad. Hold + until you reach ' + TURN_HEIGHT + ' m and press Space to start the turn.';
 }
 
 function siteInstruments(flight) {
@@ -69,11 +69,11 @@ function launchInstruments(flight) {
   const lifting = stage === 'moonLift';
   const turning = lifting && altitude >= TURN_HEIGHT;
   const orbit = stage === 'moonOrbit';
-  const message = lifting ? (turning ? 'Space now · Turn toward orbit' : 'Hold E to launch · Space at ' + TURN_HEIGHT + ' m') :
+  const message = lifting ? (turning ? 'Space now · Turn toward orbit' : 'Hold + to launch · Space at ' + TURN_HEIGHT + ' m') :
     orbit ? 'Space to circularize · ' + CIRCULARIZE + ' m/s' : throttle ? 'Guided turn · Climbing east' : 'Coasting to 100 km';
   return { message, warning: lifting && boostBurn > 0 && !throttle, metrics: [
     ['Height', lifting ? Math.floor(altitude) : (altitude / 1000).toFixed(1), lifting ? 'm' : 'km', lifting ? '↑ ' + TURN_HEIGHT + ' m' : '100 km'],
-    [lifting ? 'Climb' : 'Speed', lifting ? climb.toFixed(1) : Math.round(speed), 'm/s', lifting ? 'E to lift' : 'Orbital'],
+    [lifting ? 'Climb' : 'Speed', lifting ? climb.toFixed(1) : Math.round(speed), 'm/s', lifting ? '+ to lift' : 'Orbital'],
     ['Engine', Math.round(throttle * 100), '%', orbit ? 'Insert' : lifting ? 'Booster' : 'Guidance'],
     ['Fuel', Math.floor(propellant), 'm/s', 'Δv left'],
   ] };

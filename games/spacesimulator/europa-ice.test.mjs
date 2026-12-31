@@ -1,3 +1,4 @@
+import { promptedCommand } from './journey-controls.test-helper.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { EUROPA_RCS, europaDescentFields, europaIceTap, europaOnIce, europaWinchFields,
@@ -43,7 +44,7 @@ function deploy() {
   hold(f, 4, 'D');
   hold(f, 3, 'W');
   hold(f, 5.5);
-  assert.match(europaIceInstruments(f).message, /Hold E/);
+  assert.match(europaIceInstruments(f).message, /Hold R/);
   hold(f, 9, 'E');
   check(f, 'europaLanded');
   assert.ok(f.iceLanded && f.iceSink > 0);
@@ -132,9 +133,9 @@ test('one thumb can follow the live steering, cooling and cable prompts', () => 
     const { message } = europaIceInstruments(f);
     if (f.stage === 'europaLanded') tap(f);
     else {
-      const key = message.match(/^Hold (\w+)/)?.[1];
-      if (key) assert.ok(europaIceLabels(f)[key === 'Space' ? key : 'Key' + key]);
-      const event = hold(f, 0.4, key);
+      const key = promptedCommand(f, message.match(/^Hold (\w+)/)?.[1]);
+      if (key) assert.ok(europaIceLabels(f)[key === ' ' ? 'Space' : 'Key' + key]);
+      const event = hold(f, 0.4, key === ' ' ? 'Space' : key);
       if (event === 'dive') Object.assign(f, europaWinchFields());
     }
   }

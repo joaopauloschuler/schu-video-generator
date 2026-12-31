@@ -35,7 +35,7 @@ test('pilot splashes down, sails, dives, then flies to a moving pickup at differ
     assert.equal(f.x, offset);
     assert.equal(f.altitude, 4000);
     assert.equal(titanNavigation(f).id, 'rings');
-    assert.match(titanFlightInstruments(f).message, /Hold S/);
+    assert.match(titanFlightInstruments(f).message, /Hold W/);
     const replay = { ...f };
     splashTitan(hold);
     assert.equal(f.stage, 'titanSail');
@@ -84,7 +84,7 @@ test('pilot splashes down, sails, dives, then flies to a moving pickup at differ
 test('splashdown carries heading and momentum into sailing, and waits for a slow boat to drop anchor', () => {
   const f = release(0, true), hold = pilot(f);
   hold(16000, 'S');
-  assert.match(titanFlightInstruments(f).message, /Hold Q/);
+  assert.match(titanFlightInstruments(f).message, /Hold −/);
   hold(8000, 'Q');
   assert.equal(f.stage, 'titanFlight');
   const before = { ...f };
@@ -123,7 +123,7 @@ test('standalone free flight keeps both clocks and guides a return to the sky sc
   f.heading = target.bearing;
   const { message, metrics } = titanFlightInstruments(f);
   assert.match(message, /Saturn Rise/);
-  assert.doesNotMatch(metrics[1][3], /Q/);
+  assert.doesNotMatch(metrics[1][3], /−/);
 });
 
 test('touch taps scan Saturn above the deck, photograph a cone and sample a river on the same chart', () => {
@@ -191,7 +191,7 @@ test('warn about terrain, explain hard impact, and bar recovery without evidence
   const f = release();
   pilot(f)(25000, 'S');
   assert.equal(f.result, 'Hard splashdown');
-  assert.match(titanFlightHelp(f), /Q/);
+  assert.match(titanFlightHelp(f), /−/);
   assert.ok(!safeTitanFlight(f));
   const { x, y } = titanSite('island');
   const land = { ...release(), x, y, altitude: titanHeight(x, y) + 2, climb: -25 };
@@ -218,7 +218,7 @@ test('free exploration can dive again, relaunch, land elsewhere and keep its dis
   assert.equal(f.titanDives, 2);
   assert.ok(safeTitanFlight(f));
   hold(0, 'E');
-  assert.match(titanFlightInstruments(f).message, /Hold W/);
+  assert.match(titanFlightInstruments(f).message, /Hold S/);
   hold(3000, 'W');
   hold(10500, 'Q');
   assert.equal(f.titanLandings, 2);

@@ -1,3 +1,4 @@
+import { promptedCommand } from './journey-controls.test-helper.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { boreFields, europaWinchFields, meltIce, validIcePath, winchVial } from './europa-bore.mjs';
@@ -105,9 +106,9 @@ test('one finger can follow the live prompts through each change of controls', (
     const f = start(), hold = pilot(f);
     for (let i = 0; i < 260 && !f.subDelivered && !f.result; i++) {
       const { message } = europaSubInstruments(f);
-      const key = message.match(/^(?:Tap|Hold) (\w+)/)?.[1];
-      if (key) assert.ok(europaSubLabels(f)[key === 'Space' ? key : 'Key' + key]);
-      hold(ms, key === 'Space' ? ' ' : key);
+      const key = promptedCommand(f, message.match(/^(?:Tap|Hold) (\w+)/)?.[1]);
+      if (key) assert.ok(europaSubLabels(f)[key === ' ' ? 'Space' : 'Key' + key]);
+      hold(ms, key);
     }
     assert.ok(subVialDelivered(f), JSON.stringify(f));
   }

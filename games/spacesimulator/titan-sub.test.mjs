@@ -1,3 +1,4 @@
+import { promptedCommand } from './journey-controls.test-helper.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { flyTitanFlight, safeTitanFlight, titanCanRecover, titanFlightFields, titanSailFields } from './titan-flight.mjs';
@@ -102,7 +103,7 @@ test('one finger can complete the survey by following the live guidance', () => 
       const { message } = titanSubInstruments(f);
       const key = message.match(/^(?:Tap|Hold) (\w+)/)?.[1];
       if (key === 'Space') hold(0, ' ');
-      else hold(ms, key);
+      else hold(ms, promptedCommand(f, key));
     }
     assert.ok(f.titanEvidence && f.subDocked && safeTitanSub(f), JSON.stringify(f));
   }

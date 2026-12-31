@@ -16,8 +16,8 @@ export function marsFlightHelp({ stage }) {
   switch (stage) {
     case 'marsEntry': return 'The orbiter stays above Mars. Hold A or D to bank the lander through peak heating. A shortens the final approach. The lander levels itself. Press Space below 540 m/s and above 3 km to deploy the parachute.';
     case 'marsChute': return 'The canopy opens in stages. At 480 m the rockets take over. At 42 m the clock waits for you to steer with WASD.';
-    case 'marsDescent': return 'Use WASD to move the gold marker into the mint circle. It shows where you will stop if you release the keys. Space brakes and hovers. Q speeds descent. Hold E for the last 8 m to land gently. Save fuel for the climb and docking.';
-    case 'marsLift': return 'Hold E to lift off with the core. Above 120 m press Space to turn east and begin the guided climb. The booster shuts down automatically when its tank empties.';
+    case 'marsDescent': return 'Use WASD to move the gold marker into the mint circle. It shows where you will stop if you release the keys. B brakes and hovers. F speeds descent. Hold R for the last 8 m to land gently. Save fuel for the climb and docking.';
+    case 'marsLift': return 'Hold + to lift off with the core. Above 120 m press Space to turn east and begin the guided climb. The booster shuts down automatically when its tank empties.';
     default: return 'Guidance takes the lander to a 90 × 250 km orbit. At the top of the arc, press Space to circularize and approach the orbiter.';
   }
 }
@@ -26,11 +26,11 @@ const failures = {
   'Mars shield lost': 'Hold A or D continuously from the start until the shield cools.',
   'Missed parachute': 'Press Space when speed drops to 540 m/s. The parachute needs at least 3 km to slow the lander.',
   'Missed lakebed': 'Steer with WASD until the gold marker rests inside the mint ring. Release the controls to brake.',
-  'Hard Mars landing': 'Hold E through the last 8 m to touch down below 2.2 m/s.',
-  'Lander tipped': 'Release WASD to brake before landing. Hold Space to hover if you are still drifting.',
+  'Hard Mars landing': 'Hold R through the last 8 m to touch down below 2.2 m/s.',
+  'Lander tipped': 'Release WASD to brake before landing. Hold B to hover if you are still drifting.',
   'Descent fuel depleted': 'Hover used the remaining descent fuel. Steer into the ring first and save the flare for the last 8 m.',
   'Left lakebed': 'Stay within 85 m of the landing site. W flies north and A flies west toward the target.',
-  'Launch failed': 'Keep E held from liftoff. Press Space above 120 m to start the guided turn.',
+  'Launch failed': 'Keep + held from liftoff. Press Space above 120 m to start the guided turn.',
 };
 
 export const marsFlightReport = flight => failures[flight.result] ?? marsFlightHelp(flight);
@@ -74,12 +74,12 @@ function descentInstruments(flight) {
   if (outside) {
     // Finish one axis before handing the pilot the next key.
     const key = Math.abs(stopY) > 2.5 ? (stopY > 0 ? 'S' : 'W') : (stopX > 0 ? 'A' : 'D');
-    message = 'Hold ' + key + ' toward ring · ' + (low ? 'Hold E to flare' : 'Space to hover');
-  } else if (low && drift > SITE.drift) message = 'Hold Space to stop drift and hover';
-  else if (low) message = 'Release WASD · Hold E to land softly';
-  else message = 'Release WASD · E at 8 m';
+    message = 'Hold ' + key + ' toward ring · ' + (low ? 'Hold R to flare' : 'B to hover');
+  } else if (low && drift > SITE.drift) message = 'Hold B to stop drift and hover';
+  else if (low) message = 'Release WASD · Hold R to land softly';
+  else message = 'Release WASD · R at 8 m';
   return { message, warning, metrics: [
-    ['Radar', Math.max(0, clearance).toFixed(1), 'm', 'E at 8 m'],
+    ['Radar', Math.max(0, clearance).toFixed(1), 'm', 'R at 8 m'],
     ['Ring', offset.toFixed(1), 'm', '≤ ' + SITE.offset + ' m', low && offset > SITE.offset],
     ['Sink', sink.toFixed(1), 'm/s', '≤ ' + SITE.sink + ' m/s', low && fast],
     low ? ['Drift', drift.toFixed(1), 'm/s', '≤ ' + SITE.drift + ' m/s', drift > SITE.drift] :
@@ -94,12 +94,12 @@ export function marsFlightInstruments(flight) {
   const { stage, altitude, climb, speed, throttle, boostBurn } = flight;
   const lifting = stage === 'marsLift';
   let message;
-  if (lifting) message = altitude >= TURN_HEIGHT ? 'Press Space to turn east' : 'Hold E to launch · Space at 120 m';
+  if (lifting) message = altitude >= TURN_HEIGHT ? 'Press Space to turn east' : 'Hold + to launch · Space at 120 m';
   else if (stage === 'marsOrbit') message = 'Space to insert · Burn ' + INSERTION + ' m/s';
   else message = throttle ? 'Guided climb · Heading east' : 'Coasting to 250 km';
   return { message, warning: lifting && boostBurn > 0 && !throttle, metrics: [
     ['Height', lifting ? Math.floor(altitude) : (altitude / 1000).toFixed(1), lifting ? 'm' : 'km', lifting ? '↑ 120 m' : '250 km'],
-    [lifting ? 'Climb' : 'Speed', lifting ? climb.toFixed(1) : Math.round(speed), 'm/s', lifting ? 'E to lift' : 'Orbital'],
+    [lifting ? 'Climb' : 'Speed', lifting ? climb.toFixed(1) : Math.round(speed), 'm/s', lifting ? '+ to lift' : 'Orbital'],
     ['Engine', Math.round(throttle * 100), '%', lifting ? 'Booster' : 'Guidance'], fuel(flight),
   ] };
 }

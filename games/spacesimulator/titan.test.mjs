@@ -283,7 +283,7 @@ test('stale sessions and practice after a hard splashdown leave both saves untou
   const { caption, checks } = debrief(live.f);
   assert.match(caption, /Kraken Mare/);
   assert.ok(checks.speed.exceeded && checks.sink.exceeded && !checks.bank.exceeded);
-  assert.match(odysseyDetail(live.f), /hold Q/);
+  assert.match(odysseyDetail(live.f), /hold −/);
   const count = writes.length;
   assert.ok(live.input.retry());
   live.hold(14000, 'W');

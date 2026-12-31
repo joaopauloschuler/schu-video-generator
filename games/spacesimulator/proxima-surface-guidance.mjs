@@ -23,20 +23,20 @@ export function proximaSurfaceLabels(f) {
 
 const stormHelp = ' Tap Q at a flare warning. Shutters block sensors and reopen when safe. Five exposed seconds are lethal.';
 export function proximaSurfaceHelp(f) {
-  if (f.result === 'Runway overrun') return 'The aircraft ran out of runway before reaching 27 m/s. Hold W continuously from the north stand until liftoff.';
+  if (f.result === 'Runway overrun') return 'The aircraft ran out of runway before reaching 27 m/s. Hold + continuously from the north stand until liftoff.';
   if (f.result === 'Beyond radio range') return 'The aircraft lost contact with Dusk field. Turn back with A or D before you fly 5 km from the runway.';
-  if (f.result === 'Proxima terrain strike') return 'The aircraft hit terrain outside the runway. Hold W to clear the ridges. Approach from the north or south and hold E when aligned.';
+  if (f.result === 'Proxima terrain strike') return 'The aircraft hit terrain outside the runway. Hold S to clear the ridges. Approach from the north or south and hold E when aligned.';
   if (f.result === 'Hard landing' && f.stage === 'proximaFlight') return 'Line up from 1.2 km north or south of Dusk field. Hold E through touchdown to level the wings and slow to landing speed.';
   if (f.result === 'Stellar flare') return 'Tap Q during the countdown or shelter at the habitat. The planet also shields you deep on the night side.';
-  if (f.stage === 'proximaDescent') return 'Set down on Dusk pad in permanent twilight. WASD adjusts east and north. Release to stop, then hold E below 12 m. Touch down within 7 m at ≤2.2 m/s sink and ≤1 m/s drift.';
+  if (f.stage === 'proximaDescent') return 'Set down on Dusk pad in permanent twilight. WASD adjusts east and north. Release to stop, then hold R below 12 m. Touch down within 7 m at ≤2.2 m/s sink and ≤1 m/s drift.';
   if (f.stage === 'proximaRadio') return EARTH_SIGNAL + ' Earth sent this message 4.24 years ago. A reply needs another 4.24 years to reach home. Tap Space to log it and resume construction.';
   if (f.stage === 'proximaRover') {
     if (f.base < 5) return 'Drive with WASD. Release to stop near a marker and hold Space to build. Stake the south end, survey the centerline northbound and pave from the far end.' + (f.base >= 2 ? stormHelp : '');
     const report = f.reports ? 'Pigments, oxygen and methane could point to life. Nonliving processes could also explain them. Repeat the study. ' : '';
     return report + 'Hold Space at Dusk spring to sample brine. Tap E on the runway to fly. Compare both aerial scans with the brine at the lab.' + stormHelp;
   }
-  if (f.stage === 'proximaStrip') return 'Hold W for takeoff. Release after liftoff to level at survey height. Tap E while parked to drive the rover.' + stormHelp;
-  return 'A/D turn, W climbs and S descends. Tap Space within 230 m of a site at 35–130 m clearance. From 1.2 km north or south, face the strip at 65–130 m clearance. Hold E through landing, even when tapping Q.' + stormHelp;
+  if (f.stage === 'proximaStrip') return 'Hold + for takeoff. Release after liftoff to level at survey height. Tap E while parked to drive the rover.' + stormHelp;
+  return 'A/D turn, S climbs and W descends. Tap Space within 230 m of a site at 35–130 m clearance. From 1.2 km north or south, face the strip at 65–130 m clearance. Hold E through landing, even when tapping Q.' + stormHelp;
 }
 
 const metres = n => Math.round(n);
@@ -48,9 +48,9 @@ const science = f => ['Evidence', PROXIMA_SITES.filter(s => f.samples & s.bit).l
 function landing(f, p) {
   const aligned = Math.hypot(p.dx, p.dy) < 3;
   const message = !aligned ? 'Dusk pad · Hold ' + axis(p.dx, p.dy) + ' to center' :
-    f.altitude < 13 ? 'Hold E through touchdown' : 'Release WASD · Hold E below 12 m';
+    f.altitude < 13 ? 'Hold R through touchdown' : 'Release WASD · Hold R below 12 m';
   return { message, warning: f.altitude < 10 && (!p.inside || f.climb < -2.2), metrics: [
-    distance(p), ['Height', f.altitude.toFixed(1), 'm', 'E at 12 m'],
+    distance(p), ['Height', f.altitude.toFixed(1), 'm', 'R at 12 m'],
     ['Drift', f.speed.toFixed(1), 'm/s', 'land ≤1', f.speed > 1],
     ['Sink', (-f.climb).toFixed(1), 'm/s', 'land ≤2.2', f.climb < -2.2],
   ] };
@@ -69,13 +69,13 @@ function roverCue(f, p) {
 function aircraftCue(f, p, height) {
   if (f.final) return 'On glide path · Hold E through landing';
   if (Math.hypot(f.x, f.y) > 3800) return 'Radio limit 5 km · Turn back now';
-  if (height < 30 && f.climb <= 0) return 'Terrain · Hold W to climb';
+  if (height < 30 && f.climb <= 0) return 'Terrain · Hold S to climb';
   const scan = proximaScan(f);
   if (scan) return 'Tap Space to scan ' + scan.name;
   if (p.inside && p.bit && f.shutters) return 'Shielded · Return after the flare';
-  if (p.inside && p.bit) return height < 35 ? 'Hold W to 65 m' : 'Hold S to 110 m';
+  if (p.inside && p.bit) return height < 35 ? 'Hold S to 65 m' : 'Hold W to 110 m';
   if (p.name === 'Runway') return 'Runway aligned · Hold E to land';
-  if (f.altitude > 145) return 'Hold S to 110 m · Release to level';
+  if (f.altitude > 145) return 'Hold W to 110 m · Release to level';
   if (p.name === 'Approach' && p.inside) {
     return 'Turn ' + (proximaApproach(f).turn > 0 ? 'D' : 'A') + ' to face the runway';
   }
@@ -105,7 +105,7 @@ export function proximaSurfaceInstruments(f) {
       f.base === 4 && f.surveyY < 120 ? ['Survey', metres(f.surveyY + 120), 'm', 'of 240 m'] :
         ['Work', metres(f.work * 100), '%', 'hold Space'], sky];
   } else if (f.stage === 'proximaStrip') {
-    message = f.speed || (f.samples & 3) !== 3 ? 'Runway 18 · Hold W through takeoff' :
+    message = f.speed || (f.samples & 3) !== 3 ? 'Runway 18 · Hold + through takeoff' :
       f.samples === 7 ? 'Tap E for rover · Return to the lab' : 'Tap E for rover · Sample Dusk spring';
     metrics = [['Speed', metres(f.speed), 'm/s', 'lift at 27'], ['Landings', f.landings, '', 'Runway 18'], science(f), sky];
   } else {

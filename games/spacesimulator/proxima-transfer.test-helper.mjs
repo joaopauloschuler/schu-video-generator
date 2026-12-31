@@ -1,4 +1,4 @@
-// Milliseconds and physical keys from journey-controls.test-helper.mjs.
+// Milliseconds and recorded commands from journey-controls.test-helper.mjs.
 export function crossToProxima(hold) {
   const tap = keys => { for (const key of keys) hold(0, key); };
   hold(1400, 'D');

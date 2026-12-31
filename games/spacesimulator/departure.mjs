@@ -93,14 +93,14 @@ export function departureCue(flight) {
       const turn = flight.crossTrack > 0 ? 'A · Steer left' : 'D · Steer right';
       return { message: turn + ' toward the centerline', warning: true };
     }
-    if (speed >= ROTATE) return { message: 'Rotate now · Hold W to pitch up to 30°', warning: true };
-    return { message: throttle < 0.99 ? 'Hold E for full power · Lift off at 80 m/s' : 'Runway 36 · At 80 m/s hold W to lift off' };
+    if (speed >= ROTATE) return { message: 'Rotate now · Hold S to pitch up to 30°', warning: true };
+    return { message: throttle < 0.99 ? 'Hold + for power · At 80 m/s hold S to lift off' : 'Runway 36 · At 80 m/s hold S to lift off' };
   }
   if (stage === 'insertion' && (Math.abs(pitch) > 5 || Math.abs(bank) > 5)) {
     return { message: 'Hold Level (Space) for orbit', warning: true };
   }
-  if (throttle < 0.99) return { message: 'Hold E for full power', warning: speed < ROTATE };
+  if (throttle < 0.99) return { message: 'Hold + for full power', warning: speed < ROTATE };
   if (stage === 'insertion') return { message: 'Hold level · Accelerate to 7,700 m/s for orbit' };
-  if (pitch < 20) return { message: 'Hold W to pitch up to 30°', warning: pitch < 0 };
+  if (pitch < 20) return { message: 'Hold S to pitch up to 30°', warning: pitch < 0 };
   return { message: 'Climb to 150 km · Then hold Level (Space)' };
 }

@@ -1,4 +1,4 @@
-// Milliseconds and physical keys, as in journey-controls.test-helper.mjs.
+// Milliseconds and recorded commands, as in journey-controls.test-helper.mjs.
 export function diveToVent(hold) {
   hold(0, ' ');
   hold(9700, 'Q');

@@ -34,18 +34,18 @@ up to 600×.
 
 ## Lunar Cargo Landing
 
-- Hold **Q** to maintain vertical speed. **E** adds lift and overrides **Q**. Release both
+- Hold **Q** to maintain vertical speed. **R** adds lift and overrides **Q**. Release both
   for free fall.
-- Steer with **WASD** and stop horizontal drift with **Space**. Every thruster uses fuel.
+- Steer with **WASD** and stop horizontal drift with **B**. Every thruster uses fuel.
   The cross and header predict where and when you would touch down if you cut thrust now.
 - Land within **6 m** of center, with at most **2.5 m/s** sink and **0.9 m/s** drift.
   Precision, gentle contact and fuel left earn points.
 
 ## Jupiter and Saturn Stormrider
 
-1. Dive with **S** and release to level. In the sample layer, hold **E** for two seconds.
+1. Dive with **W** and release to level. In the sample layer, hold **E** for two seconds.
    Deeper gas earns more points. Stay below 2.72 bar.
-2. Bank with **A/D** toward the arrows. Hold **W** inside the updraft to climb and **Q**
+2. Bank with **A/D** toward the arrows. Hold **S** inside the updraft to climb and **Q**
    to counter the wind. Saturn’s wind reverses between two jets. Follow the second set of
    arrows to break through the ammonia clouds.
 3. Get under the balloon carrier and hold **Space** inside its 38 m capture window for
@@ -53,11 +53,11 @@ up to 600×.
 
 ## The Last Signal
 
-1. Use **WASD** and **Space** to drop a relay inside each ring. Wider spacing speeds up
+1. Use **A/D** and **R/F** to align. Press **Space** to drop a relay inside each ring. Wider spacing speeds up
    reception. Steer to the image with the shorter delay and hold **Space** to tune in.
-2. Hold **E** to spiral below four horizon radii. Release to hold orbit. Hold **Space** to
+2. Hold **F** to spiral below four horizon radii. Release to hold orbit. Hold **Space** to
    recover at least half the data. A closer pass reveals more detail and costs more time.
-3. Hold **Q** to escape to eight radii. The fleet leaves at 52 seconds on its clock.
+3. Hold **R** to escape to eight radii. The fleet leaves at 52 seconds on its clock.
    **Margin** already subtracts the flight home. The assisted spiral approximates time
    dilation with a succession of circular orbits.
 

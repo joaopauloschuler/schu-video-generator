@@ -1,6 +1,7 @@
+import { missionCode, missionKey } from './mission-keys.mjs';
 import { starter } from './yard-blueprint.mjs';
 import { EXPEDITIONS, startExpedition } from './yard-expedition.mjs';
-import { expeditionLabels, expeditionPanel, expeditionPilot } from './yard-expedition-guidance.mjs';
+import { expeditionCommands, expeditionLabels, expeditionPanel, expeditionPilot } from './yard-expedition-guidance.mjs';
 import { createExpeditionView } from './yard-expedition-view.mjs';
 import { button, el, node } from './yard-ui.mjs';
 
@@ -38,9 +39,10 @@ function expeditionHud(s,mission,run,back) {
   const tag = node('small',run.equipment);
   tag.id = 'expeditionEquipment';
   el('flightName').append(tag);
-  let next = 0;
+  let next = 0, lastStage;
   return function update(now) {
-    if (now && now<next) return;
+    if (now && now<next && lastStage===f.stage) return;
+    lastStage = f.stage;
     next = (now??0)+80;
     const {title,message,metrics,warning} = expeditionPanel(f);
     el('flightLabel').textContent = title;
@@ -62,14 +64,16 @@ function expeditionHud(s,mission,run,back) {
       const code = pad.dataset.command;
       pad.hidden = !labels[code];
       if (pad.hidden) continue;
-      if (pad.dataset.action!==labels[code]) {
-        const key = code==='Space' ? 'Space' : code.at(-1);
+      const physical = missionCode(f.stage,code);
+      if (pad.dataset.action!==labels[code] || pad.dataset.hold!==physical) {
+        const key = missionKey(f.stage,code);
+        pad.dataset.hold = physical;
         pad.dataset.action = labels[code];
         pad.title = labels[code]+' ('+key+')';
         pad.replaceChildren(node('kbd',key),labels[code]);
       }
       pad.disabled = s.paused;
-      pad.classList.toggle('firing',s.controls.active(code));
+      pad.classList.toggle('firing',s.controls.active(physical));
     }
   };
 }
@@ -77,14 +81,7 @@ function expeditionHud(s,mission,run,back) {
 function launch(deck,mission,bp,options,open) {
   const run = startExpedition(bp,mission.id,options);
   const f = run.flight;
-  const commands = {
-    enabled:code => Object.hasOwn(expeditionLabels(f),code),
-    tap:run.tap,
-    read:held => ({
-      right:held('KeyD')-held('KeyA'),up:held('KeyW')-held('KeyS'),
-      forward:held('KeyE')-held('KeyQ'),brake:held('Space'),
-    }),
-  };
+  const commands = expeditionCommands(run);
   return deck.start(f,{
     title:mission.name, paused:true, commands, createView:createExpeditionView,
     createHud:s => expeditionHud(s,mission,run,() => { deck.exit(); open(); }),

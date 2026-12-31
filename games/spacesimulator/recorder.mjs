@@ -75,7 +75,7 @@ export function flightRecorder(flight, commands) {
   let frames = [];
   let boundary, leg, nextSample = flight.elapsed;
 
-  function record(tap = false) {
+  function record(tap = false, commandStage = flight.stage) {
     const current = activeLeg(flight);
     const last = frames.at(-1);
     let label = flight.result;
@@ -97,7 +97,7 @@ export function flightRecorder(flight, commands) {
     }
     if (flight.elapsed >= nextSample) nextSample += SAMPLE_SECONDS;
     leg = current;
-    frames.push({ flight: { ...flight }, commands: keys, label });
+    frames.push({ flight: { ...flight }, commands: keys, commandStage, label });
     if (frames.length > MAX_FRAMES) frames = compact(frames, boundary);
   }
 

@@ -5,7 +5,7 @@
 [Moon](#moon) · [Mars](#mars-sample-return) · [Europa](#europa) · [Titan](#titan) · [Interstellar](#interstellar)
 
 Choose a campaign in **Missions** (**M**) to launch from Runway 36 or resume.
-Press **P** for help and **R** to restore the latest safe checkpoint.
+Press **P** for help and **Shift+R** to restore the latest safe checkpoint.
 [Launch and dock at Kestrel](flight.md), then hold **E** to refuel and load any equipment.
 
 Moon, Mars and Europa save independently. Confirm a fresh start in **Missions** to restart.
@@ -26,7 +26,7 @@ storage, checkpoints last for this page only.
    separate descent allowance and [lunar landing controls](missions.md#lunar-cargo-landing).
 3. Press **Space** to deploy the rover. Turn with **A/D** and drive with **W/S**.
    Hold **Space** at the survey site to install the station, then at the lander to board.
-4. Hold **E** to launch. Press **Space** above 45 m to turn and again at 100 km to enter
+4. Hold **+** to launch. Press **Space** above 45 m to turn and again at 100 km to enter
    orbit. Plan the Earth transfer, bank immediately on reentry and brake to a stop on Runway 36.
 
 ## Mars Sample Return
@@ -36,11 +36,11 @@ storage, checkpoints last for this page only.
    **Q/E** and views with **Space**. Trim the midcourse pass with **A/D**. Press **Space**
    to confirm and again at arrival.
 2. Bank with **A/D**. Press **Space** at 540 m/s above 3 km for the chute. At 42 m, steer
-   the gold marker into the ring with **WASD**. **Space** hovers. Hold **E** for the last 8 m.
-3. Fly the drone with **WASD**. Hold **Space** over the seam to scan, tap to land, then
-   pulse to drill. Release to cool. Fly back and hold **Space** over the lander to deliver
-   the sealed core.
-4. Hold **E** to launch. Press **Space** above 120 m to turn and again at 250 km to enter
+   the gold marker into the ring with **WASD**. **B** hovers. Hold **R** for the last 8 m.
+3. Fly the drone with **WASD** and use **+/−** for speed. Hold **Space** over the seam to scan,
+   tap to land, then pulse to drill. Release to cool. Fly back and hold **Space** over the
+   lander to deliver the sealed core.
+4. Hold **+** to launch. Press **Space** above 120 m to turn and again at 250 km to enter
    orbit. Dock manually from 20 m, plan the Earth transfer, bank immediately on reentry
    and brake to a stop on Runway 36.
 
@@ -56,13 +56,13 @@ follow guided trajectories. The ice, ocean, vents and sonar contacts are specula
    **Space**. Choose a route through Jupiter’s radiation belts with **A/D**, balancing fuel
    against hull damage.
 3. Press **Space** to capture at Europa. Steer the gold marker into the ring with **WASD**.
-   Release to brake. Hold **E** for the last 9 m. Press **Space** to deploy the cryobot.
+   Release to brake. Hold **R** for the last 9 m. Press **Space** to deploy the cryobot.
    Melt left, straight or right with **A/E/D**. Avoid orange rocks and release to cool at 75% heat.
-4. Tap **Space** for sonar at the bore and again in the cave. Use **Q/E** to dive or rise
+4. Tap **Space** for sonar at the bore and again in the cave. Use **F/R** to dive or rise
    and **WASD** to steer. Release to stop near the vent. Tap **Space** to engage the arm,
    aim with the same keys and hold **Space** to seal the vial.
 5. Retrace the tether to the bore. Tap **Space** to dock. Hold **E** to winch the vial up
-   and **Q** to ease tension. Launch with **E**, press **Space** above 90 m to turn and again
+   and **Q** to ease tension. Launch with **+**, press **Space** above 90 m to turn and again
    at 100 km to enter orbit. Dock, fly home via Ganymede, bank on reentry and stop on Runway 36.
 
 ## Titan
@@ -75,11 +75,11 @@ Practice leaves it unchanged.
    During coasts, **Q/E** change time warp and **Space** switches views. Center the Cassini
    Division crossing with **A/D** and steepen with **W** while keeping enough fuel for Earth.
    Bank with **A/D** at Titan. Deploy the chute with **Space** at 400 m/s or slower, before 95 km.
-2. **Fly and sail.** Open the atlas with **M** to set a waypoint. Turn with **A/D**, climb
-   or descend with **W/S** and scan with **Space**. Over open sea, release **S** at 1,000 m
-   and hold **Q** through splashdown. Sail with **W/S**, release to stop and tap **Q** to sample.
+2. **Fly and sail.** Open the atlas with **M** to set a waypoint. Turn with **A/D**. Use **S** to climb,
+   **W** to descend, **+** to boost and **Space** to scan. Over open sea, release **W**
+   at 1,000 m and hold **−** through splashdown. Sail with **W/S**, release to stop and tap **Q** to sample.
 3. **Dive.** Stop over Echo Rings or Sunken Spires. Tap **Space** to dive. Use **WASD**
-   by compass and **Q/E** for depth. Stop in each amber circle at the indicated depth and
+   by compass and **R/F** for depth. Stop in each amber circle at the indicated depth and
    tap **Space** for sonar. Rise beside the boat and tap **Space** to dock.
 4. **Return.** Tap **E** to take off. With a profile aboard, use **Auto guidance** to find
    the carrier at 1,220 m. Tap **Space** within 500 m at cruise speed, then again to launch.
@@ -94,16 +94,16 @@ discoveries are speculative. The view of Saturn above the clouds is stylized.
 In **The First Crossing**, the browser saves your outpost and field reports when storage
 is available. Practice leaves them unchanged.
 
-1. After refueling, tap **Space** to start assembly. Center each module with **WASD**, tap
+1. After refueling, tap **Space** to start assembly. Center each module with **A/D** and **R/F**, tap
    **Q/E** to level it and hold **Space** to dock. Hold **Space** again to unfold the sail.
 2. Follow the beam with **A/D**. Tap **WASD** to move the dust shield. During the spacewalk,
-   steer with **WASD**, release to stop, hold **Space** to patch and tap it at the airlock.
+   steer with **A/D** and **R/F**, release to stop, hold **Space** to patch and tap it at the airlock.
    Tap **Space** to arm the brake and again in the green band.
-3. Center over Dusk pad with **WASD** and hold **E** below 12 m. Drive with **WASD** and
+3. Center over Dusk pad with **WASD** and hold **R** below 12 m. Drive with **WASD** and
    hold **Space** at each work site. Log the radio message with **Space**. Tap **Q** for
    flare protection.
-4. **E** switches between rover and aircraft on the runway. Hold **W** to launch, turn with
-   **A/D** and adjust height with **W/S**. Tap **Space** to scan each site at 35–130 m
+4. **E** switches between rover and aircraft on the runway. Hold **+** to launch, turn with
+   **A/D** and use **S** to climb or **W** to descend. Tap **Space** to scan each site at 35–130 m
    clearance. Hold **E** when aligned to land. In the rover, hold **Space** at the spring
    and then at the lab. Surveys can continue indefinitely.
 

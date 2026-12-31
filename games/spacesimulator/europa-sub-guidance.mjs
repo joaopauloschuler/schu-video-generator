@@ -13,12 +13,12 @@ export function europaSubLabels(f) {
 
 export function europaSubHelp(f) {
   if (f.result === 'Tether severed') return 'The data cable tore free. Stay within ' + TETHER_LENGTH + ' m of cable. Retrace your route as soon as the link weakens.';
-  if (f.result === 'Pressure hull crushed') return 'Blow ballast with E before 80 m. The middle cave runs at 53 m below the ice.';
+  if (f.result === 'Pressure hull crushed') return 'Blow ballast with R before 80 m. The middle cave runs at 53 m below the ice.';
   if (f.result === 'Sub battery empty') return 'Each ping and thruster burn draws power. Use two pings, one near the bore and one in the cave. Hard impacts drain the battery.';
-  if (f.stage === 'subArm') return 'Aim the robotic arm into the hot vent. W extends, S retracts, A and D swing sideways. Lower with Q and raise with E. Hold Space on target to fill and seal the vial.';
+  if (f.stage === 'subArm') return 'Aim the robotic arm into the hot vent. W extends, S retracts, A and D swing sideways. Lower with F and raise with R. Hold Space on target to fill and seal the vial.';
   const goal = f.subSealed ? 'Bring the sealed vial back through the cave and tap Space at the bore.' :
     'Ping again in the cave to find the vent. Stop within 5 m and tap Space to engage the arm.';
-  return 'Tap Space for sonar. Q floods the tanks to dive, E blows them to rise. Steer with WASD. Release to hold position against the current. ' + goal;
+  return 'Tap Space for sonar. F floods the tanks to dive, R blows them to rise. Steer with WASD. Release to hold position against the current. ' + goal;
 }
 
 export function europaSubReport(f) {
@@ -31,21 +31,21 @@ export function europaSubReport(f) {
 function armInstruments(f) {
   const { east, north, down, inside } = armTarget(f);
   const key = Math.abs(north) > 0.4 ? north > 0 ? 'W' : 'S' :
-    Math.abs(east) > 0.4 ? east > 0 ? 'D' : 'A' : down > 0 ? 'Q' : 'E';
-  const action = { W: 'Extend', S: 'Retract', Q: 'Lower', E: 'Raise', A: 'Swing left', D: 'Swing right' };
+    Math.abs(east) > 0.4 ? east > 0 ? 'D' : 'A' : down > 0 ? 'F' : 'R';
+  const action = { W: 'Extend', S: 'Retract', F: 'Lower', R: 'Raise', A: 'Swing left', D: 'Swing right' };
   const message = inside ? 'Hold Space to fill and seal the vial' :
     'Hold ' + key + ' · ' + action[key] + ' toward the vent';
   const error = (name, value, keys) => [name, Math.abs(value).toFixed(1), 'm', Math.abs(value) <= 0.4 ? 'Aligned' : keys[+(value > 0)]];
   return { message, warning: false, metrics: [
     error('Reach', north, ['S retract', 'W extend']), error('Swing', east, ['A left', 'D right']),
-    error('Depth', down, ['E raise', 'Q lower']), ['Vial', Math.floor(100 * f.subSample / SAMPLE_SECONDS), '%', inside ? 'Hold Space' : 'Aim first'],
+    error('Depth', down, ['R raise', 'F lower']), ['Vial', Math.floor(100 * f.subSample / SAMPLE_SECONDS), '%', inside ? 'Hold Space' : 'Aim first'],
   ] };
 }
 
 function directions(f, target, tether) {
   const { name, east, north, down, inside, ready } = target;
   if (f.subCoupling) return f.subSealed ? 'Docking · Transferring vial' : 'Locking onto the vent';
-  if (f.subDepth > CRUSH_DEPTH - 8) return 'Hold E to rise · Crush depth 80 m';
+  if (f.subDepth > CRUSH_DEPTH - 8) return 'Hold R to rise · Crush depth 80 m';
   if (tether.taut) {
     const anchor = tether.points.at(-2);
     const dx = anchor.x - f.subX, dy = anchor.y - f.subY;
@@ -57,12 +57,12 @@ function directions(f, target, tether) {
   if (ready) return f.subSealed ? 'Tap Space to transfer the vial' : 'Tap Space to engage the arm';
   if (inside && Math.hypot(east, north, down) < 4.5) return 'Release to hold position';
   const cave = name === 'Cave';
-  const dive = down > 0 ? 'Q' : 'E', steer = east > 0 ? 'D' : 'A', travel = north > 0 ? 'W' : 'S';
+  const dive = down > 0 ? 'F' : 'R', steer = east > 0 ? 'D' : 'A', travel = north > 0 ? 'W' : 'S';
   if (cave && Math.abs(down) > 5) return 'Hold ' + dive + (f.subEchoSeen && f.subTime < 8 ?
     ' · Unknown echo closing' : ' · Cave at ' + CAVE_DEPTH + ' m');
   if (cave && Math.abs(east) > 5) return 'Hold ' + steer + ' · Center in the cave';
   if (cave) return 'Hold ' + travel + ' through the cave';
-  if (f.subSealed && Math.hypot(north, east) < 8 && down < -3) return 'Hold E · Bore at 4 m';
+  if (f.subSealed && Math.hypot(north, east) < 8 && down < -3) return 'Hold R · Bore at 4 m';
   if (Math.abs(north) > 2.5) return 'Hold ' + travel + ' toward the ' + name.toLowerCase();
   if (Math.abs(east) > 2.5) return 'Hold ' + steer + ' toward the ' + name.toLowerCase();
   return 'Hold ' + dive + ' · ' + name + ' at ' + target.depth + ' m';

@@ -33,7 +33,9 @@ import { departing, departureCue, timeScale, RUNWAY, ROTATE, ORBIT_ALTITUDE, ORB
 import { returning } from './return.mjs';
 import { returnInstruments, returnHelp, returnResults } from './return-guidance.mjs';
 import { lunar, lunarProjection } from './lunar.mjs';
+import { lunarVisitLabels } from './odyssey-lunar-guidance.mjs';
 import { lunarHelp, lunarInstruments, lunarReport } from './lunar-guidance.mjs';
+import { missionCode, missionCommand, missionKey } from './mission-keys.mjs';
 import { flightInput } from './input.mjs';
 import { recorderControls } from './recorder-view.mjs';
 import { debrief, flightCue, formatTime, gateLabel, reading, rewindCue } from './guidance.mjs';
@@ -46,7 +48,7 @@ const main = document.querySelector('main');
 const header = document.querySelector('header');
 const panel = document.querySelector('.instruments');
 const controls = document.querySelector('.controls');
-const buttons = new Map([...document.querySelectorAll('[data-code]')].map(b => [b.dataset.code, b]));
+const buttons = new Map([...controls.querySelectorAll('[data-command]')].map(b => [b.dataset.command, b]));
 
 const log = pilotLog();
 const journey = expedition();
@@ -96,13 +98,40 @@ const recorder = recorderControls(main, render, () => {
   if (input.takeOver(index)) showFlight();
 });
 
-function labelCommand(code, label) {
+function labelCommand(code, label, stage) {
   const button = buttons.get(code);
-  const key = code.replace('Key', '');
+  const key = missionKey(stage, code);
+  button.dataset.code = missionCode(stage, code);
+  button.querySelector('kbd').textContent = key;
   button.setAttribute('aria-label', label + ', ' + key);
   button.title = label + ' (' + key + ')';
-  const action = button.querySelector('span');
-  if (action) action.textContent = label;
+  button.querySelector('span').textContent = label;
+}
+
+function standardLabels(flight) {
+  const { stage } = flight;
+  const runway = stage === 'runway';
+  const bank = { KeyA: 'Bank L', KeyD: 'Bank R' };
+  const steer = { KeyA: 'Steer L', KeyD: 'Steer R' };
+  const pitch = { KeyW: 'Nose ↑', KeyS: 'Nose ↓' };
+  const move = { KeyW: 'Up', KeyS: 'Down', KeyA: 'Left', KeyD: 'Right' };
+  const axial = { KeyE: 'Forward', KeyQ: 'Reverse', Space: 'Brake' };
+  if (departing(flight)) return { ...pitch, ...(runway ? steer : bank),
+    KeyE: 'Power +', KeyQ: 'Power −', KeyX: 'Cut', Space: runway ? 'Brake' : 'Level' };
+  if (stage === 'undock') return axial;
+  if (stage === 'burn') return { KeyE: 'Burn', Space: 'Coast' };
+  if (stage === 'entry' || stage === 'glide') return { ...pitch, ...bank,
+    ...(stage === 'glide' && { KeyQ: 'Airbrake' }), Space: 'Level' };
+  if (stage === 'rollout') return { ...steer, Space: 'Brake' };
+  if (storm(flight)) return { ...pitch, ...bank, KeyE: 'Scoop', KeyQ: 'Trim', Space: 'Hook' };
+  if (signal(flight)) return stage === 'skim' ? { KeyE: 'Dive', KeyQ: 'Exit', Space: 'Scan' } :
+    { ...move, Space: stage === 'trace' ? 'Tune' : 'Drop' };
+  if (mountain(flight)) return mounting(flight) ?
+    { KeyA: 'Prev', KeyD: 'Next', KeyW: 'Spin +', KeyS: 'Spin −', Space: 'Mount' } :
+    { KeyQ: 'Fire Q', KeyE: 'Fire E', Space: committed(flight) ? 'Coast' : 'Commit' };
+  if (onMap(flight)) return { KeyE: stage === 'drop' ? 'Economy' : 'Raise', KeyQ: 'Coast', Space: 'Match' };
+  if (lunar(flight)) return lunarVisitLabels(flight);
+  return { ...move, ...axial };
 }
 
 function needsMap(state) {
@@ -125,7 +154,6 @@ function showStage(flight) {
   const chart = onMap(flight);
   const moon = lunar(flight);
   const riding = storm(flight);
-  const runway = stage === 'runway';
   const orbit = stage === 'orbit';
   const leg = activeLeg(flight);
   const route = byId('route');
@@ -142,14 +170,14 @@ function showStage(flight) {
   main.dataset.stage = leg;
   const rock = mountain(flight);
   const labels = deck?.labels(flight);
-  main.classList.toggle('named-pad', (deck?.id === 'europa' || deck?.board === 'titan' || deck?.id === 'proxima') &&
-    Boolean(labels?.KeyA || labels?.KeyW));
+  const actions = labels ?? standardLabels(flight);
+  main.classList.toggle('named-pad', Boolean(actions.KeyA || actions.KeyW));
   if (deck?.board === 'titan') {
     byId('openMissions').querySelector('small').textContent = titanFlying(flight) || titanDiving(flight) ? 'Atlas ▾' : 'Missions ▾';
   }
   const alternate = home || chart || moon || riding || rock || signal(flight) || Boolean(labels);
   main.classList.toggle('departing', launch || alternate);
-  main.classList.toggle('chart', chart || (rock && !mounting(flight)) || Boolean(labels && !labels.KeyA && !labels.KeyW));
+  main.classList.toggle('chart', !actions.KeyA && !actions.KeyW);
   const map = byId('orbitMap');
   map.hidden = !needsMap(flight);
   map.setAttribute('aria-label', stage === 'subArm' ? 'Sonar paused for close-up sampling at the vent.' :
@@ -171,56 +199,10 @@ function showStage(flight) {
   else byId('missionName').textContent = orbit ?
     `Orbit · ${Math.round(flight.altitude / 1000)} km · ${(flight.speed / 1000).toFixed(1)} km/s` : mission.name;
   for (const [code, button] of buttons) {
-    button.hidden = Boolean(labels && !labels[code]);
-    button.removeAttribute('aria-label');
-    button.removeAttribute('title');
-    if (!labels || !labels[code]) continue;
-    labelCommand(code, labels[code]);
+    button.hidden = !actions[code];
+    if (button.hidden) delete button.dataset.code;
+    else labelCommand(code, actions[code], stage);
   }
-  if (labels) return;
-  const steering = runway || stage === 'rollout';
-  const horizontal = steering ? 'Steer' : launch || home || riding ? 'Bank' : 'Move';
-  const vertical = launch || home || riding ? 'Pitch' : 'Move';
-  for (const [key, name] of [
-    ['W', moon ? 'Move north' : vertical + ' up'], ['S', moon ? 'Move south' : vertical + ' down'],
-    ['A', horizontal + ' left'], ['D', horizontal + ' right'],
-  ]) buttons.get('Key' + key).setAttribute('aria-label', name + ', ' + key);
-  if (rock) {
-    for (const [key, name] of [['A', 'Previous socket'], ['D', 'Next socket'], ['W', 'Next spin'], ['S', 'Previous spin']]) {
-      buttons.get('Key' + key).setAttribute('aria-label', name + ', ' + key);
-    }
-    for (const key of ['Q', 'E']) buttons.get('Key' + key).querySelector('span').textContent = 'Fire ' + key;
-    byId('brake').querySelector('span').textContent = mounting(flight) ? 'Mount' : committed(flight) ? 'Coast' : 'Commit';
-    return;
-  }
-  if (signal(flight)) {
-    const diving = stage === 'skim';
-    buttons.get('KeyE').querySelector('span').textContent = 'Dive';
-    buttons.get('KeyQ').querySelector('span').textContent = 'Exit';
-    byId('brake').querySelector('span').textContent = diving ? 'Scan' : stage === 'trace' ? 'Tune' : 'Drop';
-    return;
-  }
-  if (riding) {
-    buttons.get('KeyE').querySelector('span').textContent = 'Scoop';
-    buttons.get('KeyQ').querySelector('span').textContent = 'Trim';
-    byId('brake').querySelector('span').textContent = 'Hook';
-    return;
-  }
-  if (moon) {
-    buttons.get('KeyE').querySelector('span').textContent = 'Lift';
-    buttons.get('KeyQ').querySelector('span').textContent = 'Hold rate';
-    byId('brake').querySelector('span').textContent = 'Stop';
-    return;
-  }
-  if (chart) {
-    buttons.get('KeyE').querySelector('span').textContent = stage === 'drop' ? 'Economy' : 'Raise';
-    byId('brake').querySelector('span').textContent = 'Match';
-    return;
-  }
-  const gliding = stage === 'entry' || stage === 'glide';
-  buttons.get('KeyE').querySelector('span').textContent = launch ? 'Power +' : stage === 'burn' ? 'Burn' : 'Forward';
-  buttons.get('KeyQ').querySelector('span').textContent = launch ? 'Power −' : gliding ? 'Airbrake' : 'Reverse';
-  byId('brake').querySelector('span').textContent = (launch && !runway) || gliding ? 'Level' : 'Brake';
 }
 
 function launchInstruments(flight) {
@@ -282,15 +264,11 @@ function instruments(flight, orbit, touchdown) {
   if (europaDiving(flight) || titanDiving(flight) || titanFlying(flight)) {
     // Transfer control to the active instrument or docking latch as soon as it is in range.
     const action = deck.labels(flight).Space;
-    if (byId('brake').querySelector('span').textContent !== action) labelCommand('Space', action);
+    if (byId('brake').querySelector('span').textContent !== action) labelCommand('Space', action, flight.stage);
   } else if (orbit) {
     const label = buttons.get('KeyQ').querySelector('span');
     const name = flight.stage === 'drop' && !flight.elapsed ? 'Fast' : 'Coast';
-    if (label.textContent !== name) label.textContent = name;
-  } else if (flight.stage === 'burn') {
-    const label = byId('brake').querySelector('span');
-    const name = input.enabled('Space') ? 'Coast' : 'Brake';
-    if (label.textContent !== name) label.textContent = name;
+    if (label.textContent !== name) labelCommand('KeyQ', name, flight.stage);
   }
   const clock = n => String(Math.floor(n)).padStart(2, '0');
   if (deck) updateOdysseyHud(flight, deck, recorder.frame, input.retried);
@@ -457,9 +435,9 @@ function showPanel() {
   const { result } = flight;
   const messages = {
     ...rescueResults,
-    'Left runway': 'Steer along the centerline with A and D. Pull up with W once you reach 80 m/s.',
-    'Runway overrun': 'The runway is 2 km long. Hold E for full power and rotate with W at 80 m/s.',
-    'Ground impact': 'Hold full power and raise the nose with W. Keep a positive pitch in the climb.',
+    'Left runway': 'Steer along the centerline with A and D. Pull up with S once you reach 80 m/s.',
+    'Runway overrun': 'The runway is 2 km long. Hold + for full power and rotate with S at 80 m/s.',
+    'Ground impact': 'Hold full power and raise the nose with S. Keep a positive pitch in the climb.',
     'Overshot orbit': 'Hold Space at 150 km to level out before you pass 300 km.',
     'Docked': 'Capture confirmed. All docking checks passed.',
     'Hard contact': 'Start braking earlier. Use a short forward pulse for the last metre.',
@@ -482,8 +460,8 @@ function showPanel() {
     lunar(flight) ? (result ? lunarReport(flight) : lunarHelp) :
     home ? (result ? returnResults[result] : returnHelp) :
     result ? messages[result] : onMap(flight) ? rescueHelp : departing(flight) ?
-    'Use E and Q to set power, A and D to steer or bank. At 80 m/s, raise the nose with W. S lowers it. Aim for 30°. Space brakes on the ground and levels in flight. Level at 150 km and reach 7,700 m/s. The climb speeds up to 12×.' :
-    'Use W A S D to follow the chevron and center the diamond. E moves forward and Q reverses thrust. Release to coast or hold Space to brake. ' + objective);
+    'Hold + for full power. Use − to reduce power or X to cut it. At 80 m/s hold S to raise the nose to 30°. W lowers it. A/D steer or bank. B brakes on the ground. Space levels in flight. Level at 150 km and reach 7,700 m/s. The climb speeds up to 12×.' :
+    'Center the diamond with A/D for left/right and R/F for up/down. W moves forward and S reverses thrust. Release to coast or hold B to brake. ' + objective);
   if (flight.odyssey) byId('award').hidden = true;
   else showAward();
   odysseyPanel(deck, flight, input.retried);
@@ -510,7 +488,7 @@ function showFlight() {
   updateButtons();
   const reset = byId('reset');
   const action = !deck ? 'Reset flight' : deck.trip.checkpoint ? 'Restore checkpoint' : 'View ' + deck.title;
-  reset.title = action + ' (R)';
+  reset.title = action + ' (Shift+R)';
   reset.setAttribute('aria-label', action);
   byId('practice').hidden = !input.retried;
   if (board.open) board.close();
@@ -552,7 +530,7 @@ function restartFlight() {
   if (attempt && journey.run.chosen !== mission.id) return showBoard();
   if (deck && !deck.trip.checkpoint) return showBoard();
   if (!dialog.open) {
-    // R restores the previous survey checkpoint. A normal pause saves the current position.
+    // Restart restores the previous survey checkpoint. A normal pause saves the current position.
     input.pause(performance.now(), { saveSurvey: false });
     if (flight.result) return showPanel();
   }
@@ -614,25 +592,27 @@ function bindControls() {
     // Holding Enter across a dialog close must not activate the restored focus.
     if (repeat && (activate || code === 'Space')) return event.preventDefault();
     if (recorder.frame) return recorder.keydown(event);
-    if (code === 'KeyR' && !repeat && !board.open) return restartFlight();
+    if (code === 'KeyR' && event.shiftKey && !repeat && !board.open) return restartFlight();
     if (code === 'KeyM' && !repeat) return board.open ? closeBoard() : showBoard();
     if (code === 'KeyP' && !repeat && !board.open) return dialog.open ? resume() : showPanel();
     if (board.open || dialog.open) return;
-    const command = activate ? event.target?.dataset?.code : code;
-    if (!buttons.has(command)) return;
+    const physical = activate ? event.target?.dataset?.code : code;
+    const command = missionCommand(flight.stage, physical);
+    // Space cannot activate a focused button when this stage uses B instead.
+    if (!buttons.has(command) && code !== 'Space') return;
     event.preventDefault();
-    if (!repeat && !buttons.get(command).disabled) {
-      input.press(code, command, performance.now());
+    if (!repeat && command) {
+      input.pressKey(code, physical, performance.now());
       refresh();
     }
   });
   window.addEventListener('keyup', event => release(event.code));
-  for (const [code, button] of buttons) {
+  for (const button of buttons.values()) {
     button.oncontextmenu = event => event.preventDefault();
     button.onpointerdown = event => {
       if (event.button !== 0 || dialog.open || button.disabled) return;
       event.preventDefault();
-      if (input.press(event.pointerId, code, performance.now())) button.setPointerCapture(event.pointerId);
+      if (input.pressKey(event.pointerId, button.dataset.code, performance.now())) button.setPointerCapture(event.pointerId);
       refresh();
     };
     button.onpointerup = button.onpointercancel = button.onlostpointercapture =
@@ -640,7 +620,7 @@ function bindControls() {
     button.onclick = event => {
       // Pointer clicks already have a measured hold. Assistive clicks have no duration.
       if (event.detail !== 0 || dialog.open || button.disabled) return;
-      input.press(null, code, performance.now());
+      input.pressKey(null, button.dataset.code, performance.now());
       refresh();
     };
   }

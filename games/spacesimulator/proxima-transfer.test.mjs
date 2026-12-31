@@ -181,8 +181,8 @@ test('following live steering cues in quarter-second holds clears the beam and r
     const f = stages.get(stage);
     for (let i = 0; i < 80 && f.stage === stage && !f.result; i++) {
       const { message } = proximaTransferInstruments(f);
-      const key = message.match(/Hold (Space|[WASD])/)?.[1];
-      press(f, 0.25, { right: (key === 'D') - (key === 'A'), up: (key === 'W') - (key === 'S'), brake: key === 'Space' });
+      const key = message.match(/Hold (Space|[RAFD])/)?.[1];
+      press(f, 0.25, { right: (key === 'D') - (key === 'A'), up: (key === 'R') - (key === 'F'), brake: key === 'Space' });
     }
     assert.equal(f.result, null);
     assert.equal(f.stage, stage === 'proximaBeam' ? 'proximaCruise' : 'proximaReturn');

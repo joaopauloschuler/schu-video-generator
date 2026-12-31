@@ -156,7 +156,7 @@ test('turning too early cannot skip launch, and losing thrust can bring the land
   assert.equal(flight.stage, 'moonLift');
   hold(flight, 7);
   assert.equal(flight.result, 'Liftoff failed');
-  assert.match(lunarVisitReport(flight), /Hold E/);
+  assert.match(lunarVisitReport(flight), /Hold \+/);
   near(flight.propellant, MIN_LUNAR - flight.boostBurn);
 });
 

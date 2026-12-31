@@ -66,7 +66,7 @@ for (const pass of [40, 45, 50]) {
     hold(flight, 3, { up: 1 });
     hold(flight, 2, { right: -1 });
     hold(flight, 5.2);
-    assert.match(marsFlightInstruments(flight).message, /Hold E/);
+    assert.match(marsFlightInstruments(flight).message, /Hold R/);
     assert.equal(hold(flight, 8, flare), 'landed');
     assert.equal(flyMarsFlight(flight, flare, STEP), undefined);
     const { x, y, landerFuel, condition } = flight;
@@ -116,7 +116,7 @@ test('directional guidance flies an opposite bank with touch-sized holds', () =>
   for (let i = 0; i < 80 && !flight.marsLanded && !flight.result; i++) {
     const { message } = marsFlightInstruments(flight);
     const controls = { right: -Number(message.startsWith('Hold A')), up: Number(message.startsWith('Hold W')),
-      forward: Number(message.includes('Hold E')) };
+      forward: Number(message.includes('Hold R')) };
     hold(flight, 0.3, controls);
   }
   assert.ok(flight.marsLanded);
