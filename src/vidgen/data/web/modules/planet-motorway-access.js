@@ -180,7 +180,22 @@ function counter({box},label) {
   }
 }
 
-function cafe(parts,detail,stop,label) {
+// Enclose the forecourt and counter on worlds without breathable air.
+function habitat({box}) {
+  box(0,12.8,2.7,23,.5,5.4,steel);
+  box(0,15,5.36,24,5.3,.32,beam);
+  for (const side of both) {
+    box(side*11,18.5,2.7,1,11.6,5.4,steel);
+    box(side*1.1,12.48,1.86,2.12,.2,3.42,beam);
+    box(side*1.1,12.35,2.5,1.37,.08,.67,0x65bade,LAMP);
+    for (const z of [4.6,7,9.4]) {
+      box(side*z,12.48,2.31,2.08,.21,1.46,charcoal);
+      box(side*z,12.34,2.31,1.75,.09,1.1,0xffba63,LAMP);
+    }
+  }
+}
+
+function cafe(parts,detail,stop,label,enclosed) {
   const {box} = parts;
   const fabric = [0xd44532,0x137f7b,0xe66f24,0x9c3056][Math.floor(stop.s/1000)%4];
   box(0,21,.04,23,17,.24,0xccbbae);
@@ -193,8 +208,9 @@ function cafe(parts,detail,stop,label) {
     box(side*10.35,21.34,1.86,1.3,5.41,3.58,wood);
     box(side*7.38,18.67,1.86,4.62,.14,3.23,0xeaa759,LAMP);
   }
+  if (enclosed) habitat(parts);
   if (detail) return;
-  label(0,16.62,4.43,11,1.4,"cafe",stop.name);
+  label(0,enclosed ? 12.47 : 16.62,4.43,11,1.4,"cafe",stop.name);
   box(0,23.81,1.86,10,.16,3.4,0xe9a560,LAMP);
   for (const side of both) {
     for (const d of [5,7.41,9.71]) box(d*side,18.5,1.89,.18,.47,3.52,charcoal);
@@ -208,7 +224,7 @@ function cafe(parts,detail,stop,label) {
     }
   }
   counter(parts,label);
-  terrace(parts,fabric);
+  if (!enclosed) terrace(parts,fabric);
 }
 
 function service(road,junction,batch,detail,direction,faces) {
@@ -237,7 +253,7 @@ function service(road,junction,batch,detail,direction,faces) {
       box(d,x,-.24,6,.62,.87,curb);
     }
   }
-  if (stop.cafe) cafe(parts,detail,stop,label);
+  if (stop.cafe) cafe(parts,detail,stop,label,road.enclosedCafe);
   if (detail > 1) return;
   if (stop.charge) {
     for (const pedestal of junction.chargers) charger(parts,pedestal);

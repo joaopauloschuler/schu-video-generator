@@ -4,9 +4,9 @@ import {planetImports} from "./planet-imports.mjs";
 
 const hook = planetImports();
 const {PerspectiveCamera,Vector3} = await import("three");
-const {EARTH,MOON} = await import("vidgen/planet-worlds");
+const {EARTH,MARS,MOON,worldById} = await import("vidgen/planet-worlds");
 const {createPlanetRover} = await import("vidgen/planet-rover");
-const {createMotorway} = await import("vidgen/planet-motorway");
+const {createMotorway,motorwayFor} = await import("vidgen/planet-motorway");
 const {motorwayWorld} = await import("vidgen/planet-motorway-view");
 const {createExpedition} = await import("../games/spacesimulator/mars-explorer-expedition.mjs");
 const {arrivalURL,departurePad} = await import("../games/spacesimulator/mars-explorer-route.mjs");
@@ -17,11 +17,61 @@ hook.deregister();
 
 const road = createMotorway(EARTH), world = motorwayWorld(EARTH,road);
 const near = (a,b,eps = 1e-5) => assert.ok(Math.abs(a-b) < eps,`${a} ≈ ${b}`);
-function expedition() {
+function expedition(planet = world) {
   const data = new Map();
   const storage = () => ({getItem:k => data.get(k),setItem:(k,v) => data.set(k,v),removeItem:k => data.delete(k)});
-  const load = arrival => createExpedition(storage,world,{arrival});
+  const load = arrival => createExpedition(storage,planet,{arrival});
   return {game:load(),data,load};
+}
+
+for (const base of [MARS,MOON,worldById("exo-12-b1")]) {
+  test(base.name+" drives end to end via charging, spaceport and town roads",() => {
+    const road = motorwayFor(base);
+    const book = createSettlements(base,() => null,road);
+    if (base === MOON) {
+      assert.equal(book.towns[0].site.id,"crisium");
+      assert.ok(book.towns[0].airport);
+    }
+    const {game,load} = expedition(book.world);
+    game.descend();
+    game.step(32);
+    game.deploy();
+    const original = game.rover;
+    for (const direction of [1,-1]) {
+      assert.ok(game.startMotorway(direction > 0 ? 0 : road.length,direction));
+      const {rover,motorway:trip} = game;
+      assert.ok(trip.traffic.cars.length);
+      setTraffic(road,trip,false);
+      const turns = upcomingTurns(road,{direction,s:road.showcase});
+      for (const target of direction > 0 ? ["service","spaceport"] : ["city"]) {
+        const {junction} = turns.find(t => t.junction.targets.includes(target));
+        assert.ok(selectExit(road,trip,rover,junction.stop.s,target));
+        game.step(road.length/20);
+        assert.ok(atStop(road,trip));
+        assert.deepEqual(load().savedMotorway.navigation,trip.navigation);
+        if (target === "service") {
+          assert.ok(game.serviceBreak("charge") && game.serviceBreak("cafe"));
+        } else if (target === "spaceport") {
+          assert.equal(departurePad(game).town,junction.town);
+          assert.equal(junction.targets.includes("airport"),!!base.climate.pressureKPa);
+          if (!base.climate.pressureKPa) {
+            game.boardPlane();
+            assert.equal(game.mode,"motorway");
+          }
+        }
+        assert.ok(continueDrive(road,trip,rover));
+        for (let i = 0; trip.navigation && i < 150; i++) game.step(4);
+        assert.ok(!trip.navigation);
+      }
+      game.step(road.length/20);
+      near(remaining(road,trip),0);
+      near(road.project(rover.up).offset,direction*road.lanes.centers.at(-1));
+      assert.equal(rover.speed,0);
+      game.leaveMotorway();
+      assert.equal(game.rover,original);
+      assert.equal(load().mode,"rover");
+    }
+  });
 }
 
 for (const direction of [1,-1]) {

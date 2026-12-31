@@ -14,9 +14,9 @@ function city(world,road,stop,height) {
   const {east,north} = tangentFrame(p.up), axis = vector(p.right).multiplyScalar(stop.side);
   const heading = (Math.atan2(axis.dot(vector(east)),axis.dot(vector(north)))*180/PI+360)%360;
   const site = {id:road.id+"-"+stop.s,name:stop.name,level:3,icon:"city",lat,lon,heading};
-  const town = settlementPlan(world,site,{height:height-.4,maxGrade:.04});
-  town.roads.push({points:[[-10,-180],[-10,-76]],width:13},
-    {points:[[-10,485],[20,485]],width:14});
+  const town = settlementPlan(world,site,{height:height-.4,maxGrade:.04,withAirport:!!world.climate?.pressureKPa});
+  town.roads.push({points:[[-10,-180],[-10,-76]],width:13});
+  if (town.airport) town.roads.push({points:[[-10,485],[20,485]],width:14});
   return town;
 }
 
@@ -91,7 +91,7 @@ function junction(world,road,stop) {
   }
 
   const paths = new Map();
-  const targets = town ? ["city","airport","spaceport"] : ["service"];
+  const targets = !town ? ["service"] : town.airport ? ["city","airport","spaceport"] : ["city","spaceport"];
   /** Distance loop in metres with an intermediate arrival. sample() includes
    * the speed limit in km/h and a braking envelope in m/s, excluding the stop. */
   function route(direction,target = targets[0],returnDirection = direction) {

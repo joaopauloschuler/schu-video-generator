@@ -4,10 +4,10 @@ import {planetImports} from "./planet-imports.mjs";
 
 const hook = planetImports();
 const THREE = await import("three");
-const {EARTH} = await import("vidgen/planet-worlds");
+const {EARTH,MOON} = await import("vidgen/planet-worlds");
 const {distance,headingVector,onGlobe,advance} = await import("vidgen/planet-surface");
 const {streetClearance} = await import("vidgen/planet-settlements");
-const {createMotorway} = await import("vidgen/planet-motorway");
+const {createMotorway,motorwayFor} = await import("vidgen/planet-motorway");
 const {motorwayWorld} = await import("vidgen/planet-motorway-view");
 const {junctionMesh} = await import("vidgen/planet-motorway-access");
 const {roadChunk} = await import("vidgen/planet-motorway-mesh");
@@ -149,6 +149,21 @@ test("the compact landing menu shows a motorway town selected from the directory
   choose(EARTH.sites[0]);
   assert.equal(picker.value,EARTH.sites[0].id);
   assert.equal(selected.hidden,true);
+});
+
+test("the lunar café entrances separate both parking bays from the counters",() => {
+  const road = motorwayFor(MOON), stop = road.junctions.find(j => j.stop.cafe);
+  const material = new THREE.MeshBasicMaterial({side:THREE.DoubleSide});
+  const mesh = junctionMesh(road,stop,0,material);
+  mesh.updateMatrixWorld();
+  for (const dir of directions) {
+    const p = stop.parking(dir);
+    const eye = vec(p.up).multiplyScalar(road.radius+p.height+1.75);
+    const hit = new THREE.Raycaster(eye,vec(p.right)).intersectObject(mesh)[0];
+    assert.ok(hit.distance > 12 && hit.distance < 13);
+  }
+  mesh.geometry.dispose();
+  material.dispose();
 });
 
 test("paired service buildings leave the bay clear and release their shared atlas",t => {

@@ -15,7 +15,7 @@ export function chaseMotorway(camera,road,trip,{yaw=0,pitch=0,zoom=1} = {}) {
     const cafe = trip.navigation.cafe;
     const here = (along,out,h) => center.clone().addScaledVector(nose,along)
       .addScaledVector(right,out-5.5).addScaledVector(up,h);
-    const depth = cafe ? 7.1/zoom : (21+8*portrait)/zoom;
+    const depth = cafe ? (road.enclosedCafe ? 6 : 7.1)/zoom : (21+8*portrait)/zoom;
     camera.position.copy(here(cafe ? 0 : -4.4+2*portrait,(cafe ? 21 : 16)-depth,cafe ? 1.75 : 3.45+portrait));
     camera.up.copy(up);
     camera.lookAt(here((cafe ? 0 : .4)+5*yaw,cafe ? 21 : 16,2+pitch*3));
@@ -44,7 +44,7 @@ export function chaseMotorway(camera,road,trip,{yaw=0,pitch=0,zoom=1} = {}) {
   camera.updateMatrixWorld();
 }
 
-/** Wheel contact follows the local tangent plane of the slip, including above the A7. */
+/** Wheel contact follows the local tangent plane of the slip, including above the main road. */
 export function deckHeight(road,trip) {
   if (trip.navigation?.metres == null) return up => road.project(up,trip.s).height;
   const deck = driveDeck(road,trip);
@@ -70,6 +70,7 @@ export function motorwayPanel(road,flight,{release,refresh,focus,boardShip}) {
   const start = road.stops[0], finish = road.stops.at(-1);
   const destination = direction => direction > 0 ? finish : start;
   byId('road-number').textContent = road.number;
+  byId('traffic-label').textContent = 'Traffic on '+road.number;
   byId('drive-title').textContent = road.name;
 
   function change(callback) {
@@ -97,7 +98,7 @@ export function motorwayPanel(road,flight,{release,refresh,focus,boardShip}) {
     item.onclick = () => launch(s,direction);
     starts.append(item);
   }
-  option('Viaduct & tunnel','Quick drive · '+km(road.showcase),road.showcase,1);
+  option(road.showcaseName ?? 'Viaduct & tunnel','Quick drive · '+km(road.showcase),road.showcase,1);
   for (const direction of [1,-1]) {
     const from = destination(-direction);
     option(from.name+' → '+destination(direction).name,'Full route · '+road.length/1000+' km',from.s,direction);
@@ -186,7 +187,7 @@ export function motorwayPanel(road,flight,{release,refresh,focus,boardShip}) {
       if (code === 'KeyC' || code === 'KeyT') {
         if (flight.serviceBreak(code === 'KeyC' ? 'charge' : 'cafe')) focus();
       }
-      if (code === 'KeyF') change(flight.boardPlane);
+      if (code === 'KeyF' && !byId('road-plane').hidden) change(flight.boardPlane);
       return;
     }
     if (code === 'KeyX' || code === 'KeyN') return quickTurn(code === 'KeyX' ? 'exit' : 'service');
@@ -297,7 +298,7 @@ export function motorwayPanel(road,flight,{release,refresh,focus,boardShip}) {
     byId('continue-road').textContent = 'Continue → '+goal.name;
     byId('reverse-road').hidden = !junction.town;
     byId('reverse-road').textContent = 'Back to '+destination(-direction).name;
-    byId('road-plane').hidden = !['airport','spaceport'].includes(nav.target);
+    byId('road-plane').hidden = !junction.town?.airport || !['airport','spaceport'].includes(nav.target);
     byId('road-ship').hidden = nav.target !== 'spaceport';
   }
   function update() {

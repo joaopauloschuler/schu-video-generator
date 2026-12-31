@@ -40,13 +40,14 @@ The offline globe uses [Natural Earth](https://www.naturalearthdata.com/)
 public-domain land and river data at 1:110 million. The engine generates local
 shorelines, river widths, heights, ocean depths and vegetation.
 
-## Alpine Motorway
+## Motorways
 
 Choose **Drive A7** in Earth orbit for a 500 km trip in either direction, or
 [start at the Valnera Viaduct approach](http://127.0.0.1:8000/games/spacesimulator/mars-explorer.html?world=earth&motorway=alpine).
 Tap **Services** (**N**) for Cima Verde or **Exit 6** (**X**) for Fontanella.
 Open **Route** (**P**) to pause, pick an airport or spaceport, or resume a saved drive.
-See [Motorway driving](motorways.md) for controls, exits and return trips.
+Try **Drive M4** on Mars or **Drive L1** on the Moon.
+See [Motorway driving](motorways.md) for routes, controls and return trips.
 
 ## Settlements
 

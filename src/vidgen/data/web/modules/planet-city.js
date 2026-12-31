@@ -130,11 +130,11 @@ function district(group,art,town,earth,random) {
     sign(text,18,2.8,[-10,9.5,.24-z]);
   }
   gantry(town.site.name,41);
-  gantry(town.airport ? "↑ Airport     Loop ↗" : "Circuit   ↗",207);
-  if (town.spaceport) gantry("↑ Runway    Port →",402);
+  gantry(town.airport ? "↑ Airport     Loop ↗" : town.spaceport ? "↑ Port     Loop ↗" : "Circuit   ↗",207);
+  if (town.spaceport) gantry(town.airport ? "↑ Runway    Port →" : "Spaceport →",402);
 }
 
-function transport(art,town) {
+function airport(art,town) {
   const {box,rod,sign,part:shape} = art;
   const {x,z,width:w,length:d} = town.runway;
   box(0x3e454e,[w,.04,d],[x,0,-z-d/2]);
@@ -164,8 +164,9 @@ function transport(art,town) {
   tower(12,1,45,lamp);
   rod(gold,[102,45,-509],[102,56,-509],.55);
   tower(1,1,56,red);
+}
 
-  if (!town.spaceport) return;
+function spaceport({box,sign,part:shape},town) {
   const {x:px,z:pz,radius:r} = town.spaceport;
   const y = town.grade(pz);
   shape(ink,new THREE.CylinderGeometry(r,r,.08,48),[px,y,-pz]);
@@ -200,7 +201,8 @@ export function createCity(world,town) {
   streets(object,town,random);
   const structures = kit.build("Settlement",art => {
     district(object,art,town,world.id === "earth",random);
-    if (town.airport) transport(art,town);
+    if (town.airport) airport(art,town);
+    if (town.spaceport) spaceport(art,town);
   });
   object.add(structures);
   function dispose() {

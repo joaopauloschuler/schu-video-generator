@@ -5,7 +5,7 @@ import { latLon, onGlobe } from 'vidgen/planet-surface';
 import {
   createLander, orbitFrame, pickSite, DESCENT_SECONDS, ASCENT_SECONDS,
 } from 'vidgen/planet-flight';
-import { createMotorway } from 'vidgen/planet-motorway';
+import { motorwayFor } from 'vidgen/planet-motorway';
 import { createMotorwayView } from 'vidgen/planet-motorway-view';
 import { motorwayPanel } from './mars-explorer-motorway-view.mjs';
 import { createOcean } from 'vidgen/planet-ocean';
@@ -29,7 +29,7 @@ const canvas = byId('vista'), targeting = byId('targeting'), pin = byId('pin');
 const paused = byId('paused'), coordinates = byId('coordinates');
 const url = new URL(location.href);
 const base = worldById(url.searchParams.get('world'));
-const road = base.id === 'earth' ? createMotorway(base) : null;
+const road = motorwayFor(base);
 export const settlements = createSettlements(base,undefined,road);
 export const world = settlements.world;
 const picker = byId('world');

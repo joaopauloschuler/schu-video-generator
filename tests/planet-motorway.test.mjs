@@ -3,14 +3,46 @@ import assert from "node:assert/strict";
 import {planetImports} from "./planet-imports.mjs";
 
 const hook = planetImports();
-const {EARTH,MARS} = await import("vidgen/planet-worlds");
+const {EARTH,MARS,MOON,worldById} = await import("vidgen/planet-worlds");
 const {advance,distance,latLon,onGlobe} = await import("vidgen/planet-surface");
-const {createMotorway} = await import("vidgen/planet-motorway");
+const {createMotorway,motorwayFor} = await import("vidgen/planet-motorway");
+const {motorwaySigns} = await import("vidgen/planet-motorway-signs");
 hook.deregister();
 
-const road = createMotorway(EARTH);
+const road = motorwayFor(EARTH);
 const dot = (u,v) => u[0]*v[0]+u[1]*v[1]+u[2]*v[2];
 const near = (a,b,tolerance = .00001) => assert.ok(Math.abs(a-b) < tolerance,`${a} ≈ ${b}`);
+
+test("regional drives follow their terrain without moving landing sites",() => {
+  for (const [base,number] of [[MARS,"M4"],[MOON,"L1"],[worldById("exo-12-e"),"X8"]]) {
+    const road = motorwayFor(base);
+    assert.equal(road.number,number);
+    assert.equal(road.seed,base.seed);
+    for (const site of base.sites) assert.equal(road.project(onGlobe(site.lat,site.lon)),null);
+    const signs = motorwaySigns(road);
+    assert.ok(signs.every(s => s.route === number));
+    for (const {start,end,name,kind} of road.features) {
+      const p = road.sample((start+end)/2);
+      assert.ok(start > road.showcase && p.structure === kind);
+      assert.equal(signs.filter(s => s.name === name).length,2);
+      if (base === MOON || base === MARS)
+        assert.equal(p.height > base.height(p.up),kind === "viaduct");
+    }
+    for (let s = 0; s <= road.length; s += 50) {
+      const p = road.sample(s);
+      near(road.project(p.up).s,s);
+      assert.ok(Math.abs(p.grade) <= .04 && Math.abs(p.curve) < 1/900);
+    }
+  }
+});
+
+test("only dry basalt and dune exoplanets get a seeded road",() => {
+  for (const id of ["mercury","io","titan","exo-12-b","exo-12-c","exo-12-d"])
+    assert.equal(motorwayFor(worldById(id)),null);
+  const drive = id => motorwayFor(worldById(id)).sample(1234);
+  assert.deepEqual(drive("exo-12-e"),drive("exo-12-e"));
+  assert.notDeepEqual(drive("exo-12-e"),drive("exo-0-c"));
+});
 
 test("survey the 500 km Alpine centreline in 3D, including altitude, grades and bends",() => {
   const {radius,length} = road;

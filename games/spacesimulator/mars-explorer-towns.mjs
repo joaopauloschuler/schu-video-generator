@@ -59,6 +59,7 @@ export function townPanel(book,flight,{open,close,choose,rebuild,locationText}) 
       : !allowed ? 'Finish your jump before building.'
       : !local ? 'Survey the ground ahead and build a road loop and the first blocks.'
       : local !== town ? 'Come within 400 m of the town centre to develop it.'
+      : town.spaceport && !town.airport ? 'Follow the avenue and turn right for the spaceport.'
       : town.spaceport ? 'Follow the avenue to the airport. Turn right before the runway for the spaceport.'
       : 'Expand the settlement here or return from orbit at any time.';
     byId('storage-warning').hidden = book.saved;

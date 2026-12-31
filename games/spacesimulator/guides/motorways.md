@@ -1,9 +1,17 @@
 # Motorway driving
 
-In [Planet Explorer](mars-explorer.md), choose **Drive A7** on Earth for a 500 km
-trip from Mont Brume to Osttal or the reverse. For a shorter drive,
-[start near Valnera Viaduct](http://127.0.0.1:8000/games/spacesimulator/mars-explorer.html?world=earth&motorway=alpine).
-The first turnoff leads to Cima Verde services, about 3 km ahead.
+In [Planet Explorer](mars-explorer.md), choose **Drive** and a direction for
+the full trip. Each quick drive starts near a viaduct. Press **N** to stop
+at the first services beyond the tunnel.
+
+| World | Route | Full trip | Quick drive |
+| --- | --- | --- | --- |
+| Earth | A7 Alpine | Mont Brume to Osttal, 500 km | [Valnera Viaduct](http://127.0.0.1:8000/games/spacesimulator/mars-explorer.html?world=earth&motorway=alpine) |
+| Mars | M4 Marineris | Noctis to Aurora, 180 km | [Chasma Viaduct](http://127.0.0.1:8000/games/spacesimulator/mars-explorer.html?world=mars&motorway=marineris) |
+| Moon | L1 Hadley | Imbrium to Serenity, 104 km | [Hadley Rille](http://127.0.0.1:8000/games/spacesimulator/mars-explorer.html?world=moon&motorway=hadley) |
+
+Basalt and dune worlds in [generated systems](exoplanets.md) have an 80 km
+route based on their seed. Try [X8 on Cerara e](http://127.0.0.1:8000/games/spacesimulator/mars-explorer.html?world=exo-12-e&motorway=frontier).
 
 ## Overtake and cruise
 
@@ -16,7 +24,7 @@ Use **W/S** for gas and brakes, which cancel cruise. **Space** stops the car.
 Press **C** to resume cruise and **+/−** to set 60–130 km/h. Drag to look
 around and scroll or pinch to zoom.
 
-For an empty motorway, open **Route** (**P**) and turn off **Traffic on A7**.
+For an empty motorway, open **Route** (**P**) and clear the traffic checkbox.
 The drive save remembers your choice and the nearby traffic.
 
 ## Choose a stop
@@ -27,11 +35,10 @@ On a bridge or tunnel sign, the distance gives the length of the crossing.
 
 - Tap **Services** (**N**) for the next parking area or **Exit** (**X**) for the
   next town centre. The buttons show the distance to each turnoff.
-- For a different stop, open **Route** (**P**), choose a town centre, airport,
-  spaceport or services and press **Go**. Only turnoffs at least 240 m ahead
-  are offered for a new route.
+- For a different stop, open **Route** (**P**), choose a destination and press
+  **Go**. New routes need at least 240 m before the turnoff.
 - Guidance sets cruise and looks for a gap on the right in the last 800 m.
-  Choose **Stay on A7** to cancel before the car leaves the motorway.
+  Choose **Stay on** followed by the route number to cancel before the split.
   On the slip road the distance changes to metres or kilometres to your stop.
 
 Guidance handles lane changes on the approach and stops at your destination.
@@ -50,8 +57,9 @@ to see your car. The drive save includes charge and local time.
 ## Continue your journey
 
 Choose **Continue** (**R**) to follow the return road and merge. In town you
-can also choose the opposite direction. **F** boards a plane at the airport
-or spaceport. At the spaceport **B** opens the ship departure menu.
+can also choose the opposite direction. At the spaceport **B** opens the ship
+departure menu. On worlds with air, **F** boards a plane at the airport
+or spaceport.
 
 Choose **Free drive** (**G**) to explore a stop. **Restore stop** (**R**) puts
 you back at the parked position. On open motorway, **Route** also offers
@@ -59,5 +67,5 @@ you back at the parked position. On open motorway, **Route** also offers
 
 **Route** pauses and saves the drive on this device when local storage is
 available. **Return to Planet Explorer** restores your separate expedition.
-Choose **Drive A7** and **Resume** to pick up your road trip. Starting a new
-drive replaces the road trip save.
+Choose **Drive** and **Resume** to pick up your road trip. A new drive
+replaces only that world's road trip save.

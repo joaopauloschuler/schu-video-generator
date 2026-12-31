@@ -1,9 +1,17 @@
-// Fictional cross-Alpine route. Distances are metres, limits are km/h.
+// Fictional routes. Distances are metres, limits are km/h.
 import {mix, ramp} from "./planet-noise.js";
 import {motorwayJunctions} from "./planet-motorway-junctions.js";
 import {motorwayPath} from "./planet-motorway-path.js";
 
 const {abs,min,max,floor,round} = Math;
+function routeStops(list) {
+  let exitNumber = 0;
+  return list.map(([s,name,kind],i) => ({
+    s,name,kind,number:kind === "exit" ? ++exitNumber : null,
+    side:i%2 ? -1 : 1,cafe:kind === "service",charge:kind === "service",
+  }));
+}
+
 const stops = [
   [0,"Mont Brume","terminal"], [28500,"Les Arolles","exit"],
   [61000,"Croix Blanche","service"], [94000,"Valdor","exit"],
@@ -16,19 +24,55 @@ const stops = [
   [436000,"Rosengrat","service"], [472000,"Tannenfeld","exit"],
   [500000,"Osttal","terminal"],
 ];
-let exitNumber = 0;
 export const ALPINE_ROUTE = Object.freeze({
   id:"alpine", name:"Alpine Motorway", number:"A7", length:500000,
   center:{lat:46.53,lon:9.17}, heading:76, showcase:246300,
-  stops:stops.map(([s,name,kind],i) => ({
-    s,name,kind,number:kind === "exit" ? ++exitNumber : null,
-    side:i%2 ? -1 : 1,cafe:kind === "service",charge:kind === "service",
-  })),
+  stops:routeStops(stops),
   features:[
     {start:246600,end:247200,kind:"viaduct",name:"Valnera Viaduct"},
     {start:247800,end:248500,kind:"tunnel",name:"Monte Ferro"},
   ],
 });
+
+// Survey the bridge at the geographic midpoint. Keep the quick drive between
+// two towns with a paired charging stop just beyond the tunnel.
+function regionalRoute({viaduct,tunnel,names,...spec}) {
+  const mid = spec.length/2;
+  const stations = [0,mid/4,mid/2,mid-3400,mid+3700,mid+7800,1.5*mid,1.75*mid,spec.length];
+  return {...spec,showcase:mid-700,showcaseName:viaduct,enclosedCafe:true,
+    stops:routeStops(stations.map((s,i) => [s,names[i],
+      i === 0 || i === stations.length-1 ? "terminal" : i%2 ? "exit" : "service"])),
+    features:[
+      {start:mid-400,end:mid+400,kind:"viaduct",name:viaduct},
+      {start:mid+850,end:mid+1550,kind:"tunnel",name:tunnel},
+    ],
+  };
+}
+
+/** Return the local road for Planet Explorer, or null outside surveyed worlds. */
+export function motorwayFor(world) {
+  if (world.id === "earth") return createMotorway(world);
+  if (world.id === "mars") return createMotorway(world,regionalRoute({
+    id:"marineris",name:"Marineris Motorway",number:"M4",length:180000,
+    center:{lat:-10.52,lon:-69.3},heading:66,
+    viaduct:"Chasma Viaduct",tunnel:"Ochre Ridge",
+    names:["Noctis","Aureum","Red Mesa","Eos","Phobos","Coprates","Sol","Capri","Aurora"],
+  }));
+  if (world.id === "moon") return createMotorway(world,regionalRoute({
+    id:"hadley",name:"Hadley Motorway",number:"L1",length:104000,
+    center:{lat:27.82,lon:3.559},heading:45,
+    viaduct:"Hadley Rille",tunnel:"Apennine Spur",
+    names:["Imbrium","Archimedes","Halo","Palus","Earthrise","Hadley","Crescent","Dorsa","Serenity"],
+  }));
+  if (world.systemSeed == null || world.liquid || !["basalt","ochre"].includes(world.kind)) return null;
+  const {seed} = world, rock = world.kind === "basalt" ? "Basalt" : "Dune";
+  return createMotorway(world,regionalRoute({
+    id:"frontier",name:world.name+" Traverse",number:"X"+(1+seed%9),length:80000,
+    center:{lat:-15,lon:seed%360-180},heading:55+seed%70,
+    viaduct:rock+" Arch",tunnel:rock+" Ridge",
+    names:[rock+" Gate","Argo","Comet","Meridian","Eclipse","Zenith","Glimmer","Kepler",rock+" End"],
+  }));
+}
 
 // Offsets increase to the right facing increasing s. Multiply by direction (+1 or −1)
 // for right-hand traffic. The median includes its barrier. Edge is the paved half-width.
