@@ -61,6 +61,17 @@ test("project both carriageways, verges and the wider corridor with or without a
   assert.equal(road.project(p.up.map(x => -x)),null);
 });
 
+test("the projection radius is 1800 deck metres above and below datum",() => {
+  const basin = createMotorway({...MARS,height:() => -5000},
+    {center:{lat:0,lon:0},heading:90,length:20000});
+  for (const route of [road,basin]) {
+    const s = route.length/2;
+    near(route.project(route.sample(s,1799.9).up).distance,1799.9);
+    near(route.project(route.sample(s,-1800).up).distance,1800);
+    assert.equal(route.project(route.sample(s,1800.1).up),null);
+  }
+});
+
 test("normal ground supports both shoulders, while viaducts and tunnels have separate decks",() => {
   const lengths = {};
   let previous = 0;

@@ -124,9 +124,13 @@ export function motorwayPath(world,{center,heading,length,seed,stops = []}) {
     return out;
   }
 
+  // The same deck distance spans a larger angle below datum. Allow a step of
+  // interpolation margin in the coarse bounds, then test the arc at the actual height.
+  const reach = 1800, minRadius = radius+h.reduce((a,b) => min(a,b))-step;
+  const horizon = cos((length*.51+reach)/minRadius), bound = reach*radius/minRadius;
+
   // Bounded yaw makes the chord coordinate strictly increasing along the entire route.
   // One bin lookup seeds Newton's nearest-point iteration, including across tile boundaries.
-  const reach = 1800, horizon = cos((length*.51+reach)/radius);
   const x = Float64Array.from(points,p => dot(axis,p.up)*radius);
   const bins = new Uint32Array(1+Math.ceil((x[n]-x[0])/step));
   for (let j = 0, i = 0; j < bins.length; j++) {
@@ -139,7 +143,7 @@ export function motorwayPath(world,{center,heading,length,seed,stops = []}) {
   function project(q,hintS,out = {}) {
     if (dot(q,up) < horizon) return null;
     const along = dot(axis,q)*radius;
-    if (along < x[0]-reach || along > x[n]+reach) return null;
+    if (along < x[0]-bound || along > x[n]+bound) return null;
     const index = bins[max(0,floor((min(along,x[n])-x[0])/step))];
     let u = Number.isFinite(hintS) && abs(hintS/step-index) < 3 ? hintS/step
       : index+(along-x[index])/(x[index+1]-x[index]);
@@ -157,16 +161,18 @@ export function motorwayPath(world,{center,heading,length,seed,stops = []}) {
         dist2 += d*d;
         speed2 += v*v;
       }
-      if (pass === 0 && dist2 > (3*reach)**2) return null;
+      if (pass === 0 && dist2 > (3*bound)**2) return null;
       if (slope > 0) right = u;
       else left = u;
       let next = min(n,max(0,u-slope/max(jacobian,.05*speed2)));
       if (next < left || next > right) next = (left+right)/2;
       if (abs(next-u) < 1e-9) {
-        if (dist2 > reach**2) return null;
-        out.s = u*step;
-        const r = radius+elevation(out.s,level).height;
-        out.distance = sqrt(dist2)*r/radius;
+        if (dist2 > bound**2) return null;
+        const s = u*step, r = radius+elevation(s,level).height;
+        const distance = 2*r*Math.asin(sqrt(dist2)/(2*radius));
+        if (distance > reach+1e-7) return null;
+        out.s = s;
+        out.distance = distance;
         // Use the small differences in the scalar triple product to retain lane precision.
         let side = 0;
         for (let k = 0; k < 3; k++) {
