@@ -1,11 +1,11 @@
 // World graph links use great-circle metres as stations, from edge.a towards edge.b.
 import {cross,dot,unit} from "vidgen/space-camera";
-import {advance,distance} from "./planet-surface.js";
+import {advance,distance,surfaceGrid} from "./planet-surface.js";
 import {highwayHub,trim} from "./planet-network-hub.js";
 import {hash} from "./planet-noise.js";
 import {deckProjection,projectionReach,surveyHighway} from "./planet-network-road.js";
 
-const {sin,cos,asin,sqrt,abs,atan2,floor,min,max} = Math;
+const {sin,cos,asin,sqrt,abs,atan2,min,max} = Math;
 const gridReach = 16000, sway = 50;
 
 function alignment(edge,a,b,radius,seed) {
@@ -93,31 +93,20 @@ function alignment(edge,a,b,radius,seed) {
   return {edge,a,b,seed,up,frame,near,station,locate};
 }
 
-// Sparse geocentric cells work unchanged across the date line and at the poles.
-// Pad a chord's box for the arc sagitta, lateral bends and camera search radius.
+// Pad the chord for the arc sagitta, lateral bends and camera search radius.
 function spatialIndex(paths,radius) {
-  const cells = new Map(), scale = radius/48000, pad = (gridReach+sway+100)/48000;
-  const key = (x,y,z) => (x*512+y)*512+z;
+  const grid = surfaceGrid(radius,48000);
   for (const path of paths) {
     const {length,normal} = path.edge, start = path.a.up, axis = cross(normal,start);
     const n = Math.ceil(length/48000);
     let last = start;
     for (let i = 1; i <= n; i++) {
       const q = advance(start,axis,length*i/n,radius).up;
-      const lo = q.map((v,j) => floor(min(last[j],v)*scale-pad));
-      const hi = q.map((v,j) => floor(max(last[j],v)*scale+pad));
-      for (let x = lo[0]; x <= hi[0]; x++) for (let y = lo[1]; y <= hi[1]; y++) {
-        for (let z = lo[2]; z <= hi[2]; z++) {
-          const id = key(x,y,z), list = cells.get(id);
-          if (!list) cells.set(id,[path]);
-          else if (list.at(-1) !== path) list.push(path);
-        }
-      }
+      grid.insert(path,last,q,gridReach+sway+100);
       last = q;
     }
   }
-  const empty = [];
-  return q => cells.get(key(floor(q[0]*scale),floor(q[1]*scale),floor(q[2]*scale))) ?? empty;
+  return grid.lookup;
 }
 
 /** Index a graph once. Only edgeRoad and project survey terrain. Keep eight
@@ -187,5 +176,5 @@ export function buildHighways(world,graph) {
     return deckProjection(out,road.profile(out.s,level).height,radius);
   }
   const station = (edge,up) => min(edge.length,max(0,byEdge.get(edge).station(up)));
-  return {edgeRoad,hubHeight,hub,trim,nearby,station,locate,project};
+  return {graph,edgeRoad,hubHeight,hub,trim,nearby,station,locate,project};
 }

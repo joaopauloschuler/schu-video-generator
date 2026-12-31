@@ -317,7 +317,7 @@ export function createPlanet(renderer, world = MARS, {sun = sunAt([1,0,0])} = {}
       uLayer: {value: layers}, uDisplay: {value: 1}}});
   material.onBeforeRender = r => { material.uniforms.uDisplay.value = Number(r.getRenderTarget() === null); };
   const terrain = createTerrain({material, radius, relief, surface, volcanic: Boolean(world.vents),
-    liquid: world.liquid, motorway: world.motorway});
+    liquid: world.liquid, motorway: world.motorway, coarseSurface: world.coarseSurface});
   let plants = world.vegetation ? createVegetation(world) : null;
   if (plants) object.add(plants.object);
   const clouds = climate.clouds ? createClouds(material.uniforms) : null;

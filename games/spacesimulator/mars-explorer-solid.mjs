@@ -1,12 +1,12 @@
 import * as THREE from 'three';
 import { clamp, smoothstep } from 'vidgen/music-time';
-import { createPlanet, surfacePoint } from 'vidgen/planet-engine';
+import { surfacePoint } from 'vidgen/planet-engine';
 import { latLon, onGlobe } from 'vidgen/planet-surface';
 import {
   createLander, orbitFrame, pickSite, DESCENT_SECONDS, ASCENT_SECONDS,
 } from 'vidgen/planet-flight';
 import { motorwayFor } from 'vidgen/planet-motorway';
-import { createMotorwayView } from 'vidgen/planet-motorway-view';
+import { createPlanetView } from 'vidgen/planet-network-view';
 import { motorwayPanel } from './mars-explorer-motorway-view.mjs';
 import { createOcean } from 'vidgen/planet-ocean';
 import { MIN_WATER, waterColumn } from './mars-explorer-dive.mjs';
@@ -18,7 +18,7 @@ import { headingDegrees, jump, navigation, RATES, stop } from './mars-explorer-r
 import { solarState } from 'vidgen/planet-environment';
 import { environmentPanel } from './mars-explorer-environment.mjs';
 import { createSettlements } from './mars-explorer-settlements.mjs';
-import { cityView, townPanel } from './mars-explorer-towns.mjs';
+import { townPanel } from './mars-explorer-towns.mjs';
 import { sharedPin } from './mars-explorer-atlas.mjs';
 import { readArrival } from './mars-explorer-route.mjs';
 import { transfers } from './mars-explorer-transfer.mjs';
@@ -36,11 +36,8 @@ const picker = byId('world');
 
 const renderer = new THREE.WebGLRenderer({canvas, antialias: true, logarithmicDepthBuffer: true});
 const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(49, 1, .04, 32*world.radius);
-const planet = createPlanet(renderer, world), lander = createLander(world);
+const planet = createPlanetView(renderer, world), lander = createLander(world);
 scene.add(planet.object, lander.object);
-const cities = cityView(scene,world);
-const motorwayView = road && createMotorwayView(road,{air:planet.air});
-if (motorwayView) scene.add(motorwayView.object);
 
 const arrival = readArrival(url,world);
 const shared = !arrival && sharedPin(url,world);
@@ -299,10 +296,8 @@ const travel = transfers(world,flight,arrival,{
   drawGlobe(lens,time,settle) {
     lander.object.visible = false;
     fleet.leavePad();
-    cities(lens);
     const {seconds,solarSeconds} = flight.clock;
     planet.update(lens,{seconds:seconds+time,solarSeconds,settle});
-    motorwayView?.update(lens);
     renderer.render(scene,lens);
   },
   finish() { dirty = true; lastTime = null; },
@@ -519,9 +514,8 @@ export function draw(dt = 0, settle = false) {
     settle = true;
     regraded = false;
   }
-  cities(camera);
-  pending = planet.update(camera,{seconds,solarSeconds,weather,settle, budget: flight.rover ? 16 : 8}).pending > 0;
-  motorwayView?.update(camera,{traffic:flight.mode === 'motorway' && flight.motorway.traffic});
+  pending = planet.update(camera,{seconds,solarSeconds,weather,settle,budget:flight.rover ? 16 : 8,
+    traffic:flight.mode === 'motorway' && flight.motorway.traffic}).pending > 0;
   renderer.render(scene,camera);
   dirty = false;
 }

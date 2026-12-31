@@ -101,6 +101,7 @@ another setting of one that exists a line in `PRESETS`, a new effect goes in `st
 | globe-based dives, seafloor and ice ceiling | `createOcean`, `createSeabed` | `data/web/modules/planet-ocean.js`, `planet-seabed.js` |
 | six-wheel rover on spherical terrain | `createPlanetRover`, `createMarsRover` | `data/web/modules/planet-rover.js` |
 | Earth cities, motorway junctions, weighted routes and a bidirectional world lap | `earthCivilization(world)` | `data/web/modules/planet-civilization.js` |
+| shared Earth with graded terrain, orbital lights, cities and streamed roads | `createEarth()`, `createPlanetView(renderer,world,{cities})`, `view.update(camera,{traffic,trafficRoad})` | `data/web/modules/planet-network-world.js`, `planet-network-view.js` |
 | Earth highway surveys and spatial lookup | `buildHighways(world, graph)`, `edgeRoad(edge)`, `hubHeight(node)`, `nearby(up, metres)`, `locate(up)`, `project(up)` | `data/web/modules/planet-network.js`, `planet-network-road.js` |
 | Earth roundabouts, city feeders and parking | `network.trim`, `network.hub(node)`, `hub.route(from,to)`, `hub.foundation(up,ground,out)`, `hubMesh(hub,detail,material)` | `data/web/modules/planet-network-hub.js`, `planet-network-hub-mesh.js` |
 | Earth districts, landmarks and night windows | `network.hub(node).town`, `createCity(world,town)`, `city.update(camera)` | `data/web/modules/planet-districts.js`, `planet-skyline.js`, `planet-city.js` |

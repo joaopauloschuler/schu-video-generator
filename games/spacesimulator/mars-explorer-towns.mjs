@@ -1,30 +1,6 @@
-import { createCity } from 'vidgen/planet-city';
+export { cityView } from 'vidgen/planet-network-view';
 
 const byId = id => document.getElementById(id);
-
-/** Keep only nearby cities resident, including on a steered approach from a different site. */
-export function cityView(scene,world) {
-  const visible = new Map();
-  return camera => {
-    const range = town => camera.position.distanceToSquared(town.origin);
-    const nearby = world.settlements.filter(town => range(town) < 20000**2)
-      .sort((a,b) => range(a)-range(b)).slice(0,4);
-    for (const town of nearby) {
-      if (visible.has(town)) continue;
-      const city = createCity(world,town);
-      scene.add(city.object);
-      visible.set(town,city);
-    }
-    for (const [town,city] of visible) {
-      if (nearby.includes(town)) {
-        city.update(camera);
-        continue;
-      }
-      city.dispose();
-      visible.delete(town);
-    }
-  };
-}
 
 /** Choose a destination from orbit, build on the ground or retarget the rover compass. */
 export function townPanel(book,flight,{open,close,choose,rebuild,locationText}) {

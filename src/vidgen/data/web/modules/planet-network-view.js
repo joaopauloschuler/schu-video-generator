@@ -1,0 +1,53 @@
+import {createPlanet} from "./planet-engine.js";
+import {createCity} from "./planet-city.js";
+import {createMotorwayView} from "./planet-motorway-view.js";
+
+/** Keep only nearby cities resident, including on a steered approach from a different site. */
+export function cityView(scene,world) {
+  const visible = new Map();
+  function update(camera) {
+    const range = town => camera.position.distanceToSquared(town.origin);
+    const nearby = world.settlements.filter(town => range(town) < 20000**2)
+      .sort((a,b) => range(a)-range(b)).slice(0,4);
+    for (const town of nearby) {
+      if (visible.has(town)) continue;
+      const city = createCity(world,town);
+      scene.add(city.object);
+      visible.set(town,city);
+    }
+    for (const [town,city] of visible) {
+      if (nearby.includes(town)) {
+        city.update(camera);
+        continue;
+      }
+      city.dispose();
+      visible.delete(town);
+    }
+  }
+  update.dispose = () => {
+    for (const city of visible.values()) city.dispose();
+    visible.clear();
+  };
+  return update;
+}
+
+/** Add object to the planet scene. Pass cities:false for an external cityView.
+ * update accepts createPlanet options plus optional traffic and trafficRoad. */
+export function createPlanetView(renderer,world,{cities = true,...options} = {}) {
+  const planet = createPlanet(renderer,world,options);
+  const towns = cities && world.settlements ? cityView(planet.object,world) : null;
+  const roads = world.motorway && createMotorwayView(world.motorway,{air:planet.air,network:world.network});
+  if (roads) planet.object.add(roads.object);
+  function update(camera,frame) {
+    const stats = planet.update(camera,frame);
+    towns?.(camera);
+    roads?.update(camera,{traffic:frame?.traffic,trafficRoad:frame?.trafficRoad});
+    return stats;
+  }
+  function dispose() {
+    towns?.dispose();
+    roads?.dispose();
+    planet.dispose();
+  }
+  return {...planet,roads,update,dispose};
+}

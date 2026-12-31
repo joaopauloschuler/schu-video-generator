@@ -1,6 +1,6 @@
 // Local street plans in metres. X runs right, Z runs forward along the landing heading.
 import {Vector3} from "three";
-import {distance, groundAt, headingVector, onGlobe} from "./planet-surface.js";
+import {distance, groundAt, headingVector, onGlobe, surfaceGrid} from "./planet-surface.js";
 import {mix, ramp} from "./planet-noise.js";
 
 const vec = a => new Vector3(...a);
@@ -17,6 +17,13 @@ function circuit() {
   });
   points.push(points[0]);
   return points;
+}
+
+/** Initial transport hubs on the catalogue worlds. */
+export function starterPlan(world) {
+  const id = {earth:"prairie",moon:"crisium"}[world.id];
+  const site = world.sites.find(s => s.id === id);
+  return site && settlementPlan(world,site);
 }
 
 /** The runway starts at its threshold and runs along +Z. The first road is a closed circuit. */
@@ -113,10 +120,17 @@ export function streetClearance(world,start,end,margin = 3) {
 /** Grade a settlement's foundations and blend the cut back into the surrounding terrain.
  * The supplied array stays live as the player builds. The catalogue world is unchanged. */
 export function settledWorld(world,settlements) {
-  const limit = Math.cos(4100/world.radius);
+  const limit = Math.cos(4100/world.radius), grid = surfaceGrid(world.radius,16000);
+  // Players append towns and replace plans at the same site when expanding.
+  let indexed = 0;
   function adjust(axis,h,out) {
     if (out && !world.motorway) out.graded = false;
-    for (const town of settlements) {
+    while (indexed < settlements.length) {
+      const {up} = settlements[indexed];
+      grid.insert(indexed++,up,up,4100);
+    }
+    for (const index of grid.lookup(axis)) {
+      const town = settlements[index];
       const cosine = dot(town.normal,axis);
       if (cosine < limit) continue;
       const {x,z} = town.local(axis);

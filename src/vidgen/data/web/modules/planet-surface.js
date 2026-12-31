@@ -28,6 +28,27 @@ export function latLon([x, y, z]) {
   return [Math.atan2(y, h) / RAD, h ? Math.atan2(-z, x) / RAD : 0];
 }
 
+/** Sparse cube cells for metre-scale searches, including across poles and the date line.
+ * Insert one item at a time, as one or more consecutive padded chords. */
+export function surfaceGrid(radius,spacing) {
+  const cells = new Map(), scale = radius/spacing, stride = 2*Math.ceil(scale)+8;
+  const key = (x,y,z) => (x*stride+y)*stride+z;
+  const empty = [];
+  function insert(item,a,b,padding) {
+    const lo = a.map((v,j) => Math.floor(Math.min(v,b[j])*scale-padding/spacing));
+    const hi = a.map((v,j) => Math.floor(Math.max(v,b[j])*scale+padding/spacing));
+    for (let x = lo[0]; x <= hi[0]; x++) for (let y = lo[1]; y <= hi[1]; y++) {
+      for (let z = lo[2]; z <= hi[2]; z++) {
+        const id = key(x,y,z), list = cells.get(id);
+        if (!list) cells.set(id,[item]);
+        else if (list.at(-1) !== item) list.push(item);
+      }
+    }
+  }
+  const lookup = q => cells.get(key(Math.floor(q[0]*scale),Math.floor(q[1]*scale),Math.floor(q[2]*scale))) ?? empty;
+  return {insert,lookup};
+}
+
 /** Local axes as in space-land.placeFrame. East × north points outwards. */
 export function tangentFrame(up) {
   const [x, y, z] = up, h = Math.hypot(x, z);

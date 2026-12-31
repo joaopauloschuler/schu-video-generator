@@ -1,4 +1,5 @@
 // Equidistant cylindrical atlas. A texel is 0.25 degrees at the equator.
+import {latLon} from "./planet-surface.js";
 import {rings, rivers} from "./planet-earth-data.js";
 import {clamp, mix, ramp} from "./planet-noise.js";
 
@@ -118,4 +119,35 @@ export function geography(lon,lat,out) {
     for (const line of nearby) squared = Math.min(squared,distance2(x,y,...line,cos));
   }
   out.river = 1000*km*Math.sqrt(squared);
+}
+
+/** Copy the coast atlas for rendering, storing light falloff in the spare alpha channel.
+ * Sample the graph's great circles at orbital scale without surveying any roads. */
+export function illuminatedMap(atlas,graph,road,towns) {
+  const pixels = atlas.pixels.slice();
+  function plot(a,b,reach,strength) {
+    const [lat,lon] = latLon(a), [endLat,endLon] = latLon(b);
+    const x = (lon+180)*scale-.5;
+    const dx = (endLon-lon)-360*Math.round((endLon-lon)/360);
+    trace(x,(lat+90)*scale-.5,x+dx*scale,(endLat+90)*scale-.5,reach,(i,r) => {
+      const k = 4*i+3;
+      pixels[k] = Math.min(pixels[k],255-strength*ramp(reach,0,r));
+    });
+  }
+  function line(length,at) {
+    const count = Math.ceil(length/55000);
+    let start = at(0);
+    for (let j = 1; j <= count; j++) {
+      const end = at(j/count);
+      plot(start,end,1.4,56);
+      start = end;
+    }
+  }
+  for (const edge of graph.edges) {
+    const a = graph.byId.get(edge.a).up, b = graph.byId.get(edge.b).up;
+    line(edge.length,t => a.map((x,i) => mix(x,b[i],t)));
+  }
+  line(road.length,t => road.sample(t*road.length).up);
+  for (const {city,up} of towns) plot(up,up,city ? 2.5+.5*city.importance : 1.6,city ? 255 : 105);
+  return {width,height,pixels};
 }

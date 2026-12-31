@@ -125,7 +125,7 @@ test("terminal aprons stay level and permanent towns never enter the player's sa
   const {town} = book.found("Dunes",{up,forward:headingVector(up,0)});
   assert.deepEqual(JSON.parse(data),[town.site]);
   const restored = createSettlements(EARTH,storage,road);
-  assert.equal(restored.towns.length,road.towns.length+2);
+  assert.equal(restored.towns.length,restored.world.graph.cities.length+road.towns.length+2);
   assert.ok(restored.world.sites.some(site => site.id === town.site.id));
   assert.ok(road.towns.every(t => restored.world.settlements.includes(t)));
 });

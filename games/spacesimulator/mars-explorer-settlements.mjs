@@ -1,9 +1,9 @@
 import { distance, latLon } from 'vidgen/planet-surface';
 import { motorwayWorld } from 'vidgen/planet-motorway-view';
-import { settlementPlan, settledWorld } from 'vidgen/planet-settlements';
+import { createEarth } from 'vidgen/planet-network-world';
+import { settlementPlan, settledWorld, starterPlan } from 'vidgen/planet-settlements';
 import { headingDegrees } from './mars-explorer-rover.mjs';
 
-const starters = {earth:'prairie', moon:'crisium'};
 const limit = 24;
 const valid = (n,max) => Number.isFinite(n) && Math.abs(n) <= max;
 export const validName = s => typeof s === 'string' && s.length <= 24 && /^[\p{L}\p{N}][\p{L}\p{N}\p{M} ._'-]*$/u.test(s);
@@ -44,9 +44,9 @@ function survey(world,plan,others,expanding) {
 /** Keep development separate from the active expedition, including on launch and restart. */
 export function createSettlements(base,storage = () => localStorage,road) {
   const key = 'schu.'+base.id+'-explorer.settlements.v1';
-  const starter = base.sites.find(s => s.id === starters[base.id]);
-  const towns = starter ? [settlementPlan(base,starter)] : [];
-  const player = () => towns.filter(t => t.site !== starter && !road?.towns.includes(t));
+  const initial = starterPlan(base), starter = initial?.site;
+  const towns = initial ? [initial] : [];
+  const player = () => towns.filter(t => t.site !== starter && !t.city && !road?.towns.includes(t));
   let saved = true;
 
   function plan(record,replacing) {
@@ -72,8 +72,14 @@ export function createSettlements(base,storage = () => localStorage,road) {
   } catch { saved = false; }
 
   // Register the permanent towns after loading older player records.
-  if (road) towns.push(...road.towns);
-  const world = road ? motorwayWorld(base,road,towns) : settledWorld(base,towns);
+  let world;
+  if (base.id === 'earth') {
+    world = createEarth(base,{towns,road});
+    road = world.motorway;
+  } else if (road) {
+    towns.push(...road.towns);
+    world = motorwayWorld(base,road,towns);
+  } else world = settledWorld(base,towns);
 
   function build(record,replacing,occupied) {
     const result = plan(record,replacing);
@@ -82,7 +88,9 @@ export function createSettlements(base,storage = () => localStorage,road) {
     if (road) for (const [left,right,back,front] of result.town.zones) {
       for (let z = back; z <= front+100; z += 100) {
         for (let x = left; x <= right+100; x += 100) {
-          if (road.project(result.town.pose(x,z).up))
+          const up = result.town.pose(x,z).up;
+          if (world.network?.locate(up)) return {error:'Leave room for the motorway and its approaches.'};
+          if (road.project(up))
             return {error:'Leave room for the '+road.number+' and its approaches.'};
         }
       }

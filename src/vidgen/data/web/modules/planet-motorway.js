@@ -207,7 +207,15 @@ export function surveyedMotorway(world,spec,path,structures) {
     return junction ? junction.foundation(s,offset,height,ground,out) : ground;
   }
 
-  const road = {...spec,stops,radius,seed,lanes,structures,limits,sample,profile,project:path.project,terrain};
+  /** Height of a pier footing in the graded valley or on the sea floor. */
+  function footing(s) {
+    const {up} = sample(s);
+    const raw = world.surface(up);
+    return terrain(s,0,raw.height)-(raw.depth ?? 0);
+  }
+
+  const road = {...spec,stops,radius,seed,lanes,structures,limits,sample,profile,section,footing,
+    project:path.project,terrain};
   const nearby = new Map();
   road.junctions = motorwayJunctions(road,world);
   for (const junction of road.junctions) {

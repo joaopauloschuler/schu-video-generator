@@ -20,7 +20,7 @@ export function roadBatch(road,station,material) {
     p.center = new THREE.Vector3(...p.up).multiplyScalar(road.radius+p.height);
     p.inside = 0;
     if (p.structure === "tunnel" && s < road.length) {
-      const bore = road.structures.find(span => s >= span.start && s < span.end);
+      const bore = road.section(s);
       p.inside = Math.min(s-bore.start,bore.end-s);
     }
     frames.set(s,p);
@@ -105,7 +105,7 @@ function railing({strip,box},a,b,side,barrier,near,bridge) {
 }
 
 function pier({box,quad},road,s) {
-  const drop = road.profile(s).height-road.terrain(s,0,0);
+  const drop = road.profile(s).height-road.footing(s);
   box(s,0,-3.1,4.6,24,1.8,concrete);
   for (const k of sides) {
     box(s,k*6,-drop/2-2,3.7,3.8,drop,concrete);
@@ -141,9 +141,10 @@ function bridgeSpan(batch,road,span,a,b) {
   batch.strip(a,b,[[-14.6,-.96],[-8,-2.55],[8,-2.55],[14.6,-.96]],0x697779);
   const bays = Math.round(length/60);
   const stayed = length >= 550;
-  for (let i = 1; i < bays; i++) {
+  for (let i = Math.max(1,Math.floor((a-start)*bays/length)); i < bays; i++) {
     const s = start+length*i/bays;
-    if (s < a || s >= b) continue;
+    if (s >= b) break;
+    if (s < a) continue;
     const separation = Math.min(i,bays-i)-Math.round(bays/3);
     if (stayed && Math.abs(separation) === 1) continue;
     pier(batch,road,s);
@@ -224,7 +225,12 @@ export function roadChunk(road,start,end,detail,material,gaps,signs = []) {
   const cuts = [start,end], step = [4,12,30][detail];
   const local = gaps.filter(g => start < g.end && end > g.start);
   for (let s = start+step; s < end; s += step) cuts.push(s);
-  for (const span of [...road.structures,...local]) {
+  const spans = [];
+  for (let span = road.section(start); ; span = road.section(span.end)) {
+    spans.push(span);
+    if (span.end >= end || span.end === road.length) break;
+  }
+  for (const span of [...spans,...local]) {
     if (span.start > start && span.start < end) cuts.push(span.start);
     if (span.end > start && span.end < end) cuts.push(span.end);
     if (span.kind !== "tunnel") continue;
@@ -232,11 +238,11 @@ export function roadChunk(road,start,end,detail,material,gaps,signs = []) {
     if (span.end > start && span.end <= end) portal(batch,span.end,-1);
   }
   cuts.sort((a,b) => a-b);
-  let span = road.structures.find(p => start < p.end);
+  let span = spans[0];
   for (let i = 1; i < cuts.length; i++) {
     const a = cuts[i-1], b = cuts[i];
     if (a === b) continue;
-    if (a >= span.end) span = road.structures.find(p => a < p.end);
+    if (a >= span.end) span = road.section(a);
     const bridge = span.kind === "viaduct";
     const openings = local.filter(g => a >= g.start && a < g.end);
     for (const side of sides) {

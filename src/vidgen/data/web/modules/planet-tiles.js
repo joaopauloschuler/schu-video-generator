@@ -28,7 +28,13 @@ const vector = () => new THREE.Vector3();
 const projectionScale = d => Math.max(Math.abs(d[0]), Math.abs(d[1]), Math.abs(d[2]));
 const attribute = n => new THREE.BufferAttribute(new Float32Array((GRID + rim.length)*n), n);
 
-function tileMesh(tile, parent, {radius, surface, material, volcanic, liquid, motorway}) {
+function tileSurface(options,width) {
+  return width > 5000 && options.coarseSurface || options.surface;
+}
+
+function tileMesh(tile, parent, options) {
+  const {radius, material, volcanic, liquid, motorway} = options;
+  const surface = tileSurface(options,tile.width);
   const geometry = new THREE.BufferGeometry();
   const position = attribute(3), normal = attribute(3), albedo = attribute(4);
   const collapse = attribute(4), lowNormal = attribute(3), lowAlbedo = attribute(4);
@@ -98,7 +104,8 @@ function tileMesh(tile, parent, {radius, surface, material, volcanic, liquid, mo
   return mesh;
 }
 
-function plan(camera, eye, {radius, relief, surface}) {
+function plan(camera, eye, options) {
+  const {radius, relief} = options;
   const frustum = new THREE.Frustum().setFromProjectionMatrix(
     new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
   const r = eye.length(), altitude = Math.max(0, r-radius);
@@ -117,7 +124,7 @@ function plan(camera, eye, {radius, relief, surface}) {
     const center = vector().fromArray(dir);
     const visible = center.dot(up) > Math.cos(Math.min(Math.PI, horizon + span*.71));
     if (!visible && parent) return;
-    surface(dir, sample);
+    tileSurface(options,width)(dir, sample);
     center.multiplyScalar(radius + sample.height);
     bounds.center.copy(center);
     bounds.radius = span*radius*.71*Math.min(1, scale+span*.71) + Math.min(2*relief, width*.58);
