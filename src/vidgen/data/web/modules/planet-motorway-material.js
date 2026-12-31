@@ -3,7 +3,7 @@ import * as THREE from "three";
 import {rng} from "vidgen/music-time";
 import {AIR_GLSL, DISPLAY_GLSL} from "vidgen/space-air";
 
-export const PAVEMENT = 1, LINING = 2, LAMP = 3;
+export const PAVEMENT = 1, LINING = 2, LAMP = 3, MERGE = 4, ACCESS = 5;
 
 const vertexShader = /* glsl */`
 #include <common>
@@ -59,21 +59,22 @@ void main() {
   float grit = texture2D(uGrain,vec2(x,s)/4.).r-.5;
   float mottling = texture2D(uGrain,vec2(s*.25,x)/120.).r-.5;
   float shine = 0.;
-  if (mode == ${PAVEMENT}.) {
+  bool merge = mode == ${MERGE}.;
+  if (mode == ${PAVEMENT}. || merge) {
     float left = uLanes.x, lane = uLanes.y, right = uLanes.z, edge = uLanes.w;
-    float paint = max(line(x-left,.09,px),line(x-right,.11,px));
+    float paint = max(line(x-left,.09,px),line(x-right,.11,px)*(merge ? line(cycle(s,6.),1.55,ps) : 1.));
     paint = max(paint,line(x-left-lane,.09,px)*line(cycle(s,16.),2.35,ps));
     paint *= 1.-smoothstep(.4,1.4,px);
     float rut = abs(abs(cycle(x-left-.5*lane,lane))-.795);
-    float shoulder = max(step(right,x),1.-step(left,x));
+    float shoulder = max(step(merge ? edge : right,x),1.-step(left,x));
     float wear = (1.-shoulder)*(1.-smoothstep(.03,.44,rut+.048*mottling));
     float seam = line(cycle(s+3.,80.),.017,ps)*(1.-smoothstep(.04,.5,ps));
     float bond = line(cycle(x-left,lane),.075,px);
     base *= 1. + .66*grit + .12*mottling - .17*wear - .14*shoulder - .36*seam - .2*bond;
     base = mix(base,vec3(.82,.83,.77)*(1.+.32*grit),paint);
     if (x < left-1.) base = vec3(.135,.145,.137)*(1.+grit);
-    if (x > edge) base = vec3(.26,.253,.219)*(1.+grit);
-    float shade = max(1.-smoothstep(.3,1.95,x),smoothstep(edge-1.8,edge+.4,x));
+    if (!merge && x > edge) base = vec3(.26,.253,.219)*(1.+grit);
+    float shade = max(1.-smoothstep(.3,1.95,x),merge ? 0. : smoothstep(edge-1.8,edge+.4,x));
     vec3 across = normalize(dFdx(vRay)*dFdy(s)-dFdy(vRay)*dFdx(s));
     float shift = clamp(dot(across,uSun)/max(mu,.17),-5.,5.);
     float rail = abs(abs(vRoad.x+.59*shift)-edge-.5);
@@ -81,8 +82,12 @@ void main() {
     float post = line(cycle(s,4.),.064,ps)*(1.-smoothstep(.2,.6,ps));
     post *= line(rail,.1+.57*abs(shift),px);
     float occlusion = max(median,max(post,line(rail,.067+.16*abs(shift),px+.054)));
+    if (merge) occlusion = median;
     base *= (1.-.47*shade)*(1.-.58*day*occlusion*(1.-tunnel));
     shine = (.017+.012*wear)*pow(1.-abs(dot(normal,vRay/d)),4.);
+  } else if (mode == ${ACCESS}.) {
+    base *= 1. + .64*grit + .12*mottling;
+    shine = .017*pow(1.-abs(dot(normal,vRay/d)),4.);
   } else if (mode == ${LINING}.) {
     float joint = max(line(cycle(s,3.),.019,ps),line(cycle(height,1.),.012,fwidth(height)));
     base = mix(vec3(.44,.48,.47),vec3(.104,.115,.134),smoothstep(3.9,4.05,height));

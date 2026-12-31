@@ -6,7 +6,7 @@ import {
   createLander, orbitFrame, pickSite, DESCENT_SECONDS, ASCENT_SECONDS,
 } from 'vidgen/planet-flight';
 import { createMotorway } from 'vidgen/planet-motorway';
-import { createMotorwayView, motorwayWorld } from 'vidgen/planet-motorway-view';
+import { createMotorwayView } from 'vidgen/planet-motorway-view';
 import { motorwayPanel } from './mars-explorer-motorway-view.mjs';
 import { createOcean } from 'vidgen/planet-ocean';
 import { MIN_WATER, waterColumn } from './mars-explorer-dive.mjs';
@@ -31,7 +31,7 @@ const url = new URL(location.href);
 const base = worldById(url.searchParams.get('world'));
 const road = base.id === 'earth' ? createMotorway(base) : null;
 export const settlements = createSettlements(base,undefined,road);
-export const world = road ? motorwayWorld(settlements.world,road) : settlements.world;
+export const world = settlements.world;
 const picker = byId('world');
 
 const renderer = new THREE.WebGLRenderer({canvas, antialias: true, logarithmicDepthBuffer: true});
@@ -39,7 +39,7 @@ const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(49, 1, .04
 const planet = createPlanet(renderer, world), lander = createLander(world);
 scene.add(planet.object, lander.object);
 const cities = cityView(scene,world);
-const motorwayView = road && createMotorwayView(road,{air:planet.air,gaps:[]});
+const motorwayView = road && createMotorwayView(road,{air:planet.air});
 if (motorwayView) scene.add(motorwayView.object);
 
 const arrival = readArrival(url,world);

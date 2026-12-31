@@ -20,10 +20,10 @@ function circuit() {
 }
 
 /** The runway starts at its threshold and runs along +Z. The first road is a closed circuit. */
-export function settlementPlan(world,site) {
+export function settlementPlan(world,site,{height,maxGrade = Infinity} = {}) {
   const {lat,lon,heading,level = 3} = site;
   const up = onGlobe(lat,lon), forward = vec(headingVector(up,heading)), normal = vec(up);
-  const right = forward.clone().cross(normal), radius = world.radius+world.height(up);
+  const right = forward.clone().cross(normal), radius = world.radius+(height ?? world.height(up));
   const origin = normal.clone().multiplyScalar(radius);
   const loop = circuit(), roads = [{points:loop,width:18}];
   const airport = level >= 2 ? {x:-10,z:475} : null;
@@ -38,7 +38,8 @@ export function settlementPlan(world,site) {
   const direction = (x,z,y) => origin.clone().addScaledVector(right,x).addScaledVector(forward,z)
     .addScaledVector(normal,y).normalize();
   const pad = spaceport && direction(spaceport.x,spaceport.z,0);
-  const rise = pad ? (world.radius+world.height(pad.toArray()))*pad.dot(normal)-radius : 0;
+  const change = pad ? (world.radius+world.height(pad.toArray()))*pad.dot(normal)-radius : 0;
+  const rise = Math.max(-1430*maxGrade,Math.min(1430*maxGrade,change));
   const grade = z => rise*Math.min(1,Math.max(0,(z-1660)/1430));
   function pose(x,z,bearing = 0) {
     const axis = direction(x,z,grade(z));
@@ -114,7 +115,7 @@ export function streetClearance(world,start,end,margin = 3) {
 export function settledWorld(world,settlements) {
   const limit = Math.cos(4100/world.radius);
   function adjust(axis,h,out) {
-    if (out) out.graded = false;
+    if (out && !world.motorway) out.graded = false;
     for (const town of settlements) {
       const cosine = dot(town.normal,axis);
       if (cosine < limit) continue;

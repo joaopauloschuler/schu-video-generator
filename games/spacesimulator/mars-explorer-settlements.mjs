@@ -1,4 +1,5 @@
 import { distance, latLon } from 'vidgen/planet-surface';
+import { motorwayWorld } from 'vidgen/planet-motorway-view';
 import { settlementPlan, settledWorld } from 'vidgen/planet-settlements';
 import { headingDegrees } from './mars-explorer-rover.mjs';
 
@@ -45,8 +46,7 @@ export function createSettlements(base,storage = () => localStorage,road) {
   const key = 'schu.'+base.id+'-explorer.settlements.v1';
   const starter = base.sites.find(s => s.id === starters[base.id]);
   const towns = starter ? [settlementPlan(base,starter)] : [];
-  const world = settledWorld(base,towns);
-  const player = () => towns.filter(t => t.site !== starter);
+  const player = () => towns.filter(t => t.site !== starter && !road?.towns.includes(t));
   let saved = true;
 
   function plan(record,replacing) {
@@ -70,6 +70,10 @@ export function createSettlements(base,storage = () => localStorage,road) {
       if (town) towns.push(town);
     }
   } catch { saved = false; }
+
+  // Register the permanent towns after loading older player records.
+  if (road) towns.push(...road.towns);
+  const world = road ? motorwayWorld(base,road,towns) : settledWorld(base,towns);
 
   function build(record,replacing,occupied) {
     const result = plan(record,replacing);

@@ -1,6 +1,7 @@
 // Coordinates are [station, offset right, lift above deck], all in metres.
 import * as THREE from "three";
-import {PAVEMENT,LINING,LAMP} from "./planet-motorway-material.js";
+import {advance} from "./planet-surface.js";
+import {PAVEMENT,LINING,LAMP,MERGE,ACCESS} from "./planet-motorway-material.js";
 
 const sides = [-1,1], steel = 0xa8b9bf, concrete = 0xb3b0a7, dark = 0x37444b, ivory = 0xe8ece4;
 const amber = 0xff880f, red = 0xef3921;
@@ -14,6 +15,7 @@ export function roadBatch(road,station,material) {
   function frame(s) {
     if (frames.has(s)) return frames.get(s);
     const p = road.sample(s);
+    if (s !== p.s) p.up = advance(p.up,p.forward,s-p.s,road.radius+p.height).up;
     p.center = new THREE.Vector3(...p.up).multiplyScalar(road.radius+p.height);
     p.inside = 0;
     if (p.structure === "tunnel" && s < road.length) {
@@ -25,7 +27,8 @@ export function roadBatch(road,station,material) {
   }
   const origin = frame(station).center;
   function vertex([s,x,y],mode) {
-    const {center,right,up,inside} = frame(s);
+    const {center,right,up,inside,height} = frame(s);
+    y -= x*x/(2*(road.radius+height));
     vertices.push(center.x-origin.x+x*right[0]+y*up[0],center.y-origin.y+x*right[1]+y*up[1],
       center.z-origin.z+x*right[2]+y*up[2]);
     coords.push(x,y,s-phase,inside);
@@ -179,12 +182,31 @@ function tunnel({strip,box},a,b,detail) {
   }
 }
 
+// Continue the pavement into a turning apron beyond each signed route end.
+function terminal({strip,box},s,direction) {
+  const end = s+32*direction;
+  strip(s,end,[[-17,-.6],[-17,0],[17,0],[17,-.6]],0x50535a,ACCESS);
+  box(end,0,-.18,.55,34,.84,concrete);
+  for (const k of sides) {
+    strip(s,end,[[k*16.5,-.4],[k*16.5,.21],[k*17,.21],[k*17,-.4]],concrete);
+    box(s+direction*1.5,k*6.25,.015,.32,7.5,.025,ivory);
+  }
+  for (let x = -15; x <= 15; x += 3) {
+    box(end-direction*3,x,.02,5.64,.15,.025,ivory);
+    box(end,x,.53,.16,.16,1.06,dark);
+    box(end,x,.96,.18,.18,.16,amber,LAMP);
+  }
+}
+
 /** Build one local mesh. Detail 0 includes the rail posts, 1 keeps reflectors, 2 the silhouette. */
 export function roadChunk(road,start,end,detail,material,gaps) {
   const batch = roadBatch(road,start,material), {strip} = batch;
+  if (!start && road.stops[0]?.kind === "terminal") terminal(batch,0,-1);
+  if (end === road.length && road.stops.at(-1)?.kind === "terminal") terminal(batch,end,1);
   const cuts = [start,end], step = [4,12,30][detail];
+  const local = gaps.filter(g => start < g.end && end > g.start);
   for (let s = start+step; s < end; s += step) cuts.push(s);
-  for (const span of [...road.structures,...gaps]) {
+  for (const span of [...road.structures,...local]) {
     if (span.start > start && span.start < end) cuts.push(span.start);
     if (span.end > start && span.end < end) cuts.push(span.end);
     if (span.kind !== "tunnel") continue;
@@ -198,9 +220,10 @@ export function roadChunk(road,start,end,detail,material,gaps) {
     if (a === b) continue;
     if (a >= span.end) span = road.structures.find(p => a < p.end);
     const bridge = span.kind === "viaduct";
-    strip(a,b,[[-14.6,0],[14.6,0]],0x50535a,PAVEMENT);
+    const openings = local.filter(g => a >= g.start && a < g.end);
     for (const side of sides) {
-      const x = side*14.6;
+      const x = side*14.6, gap = openings.find(g => g.side === side);
+      strip(a,b,[[0,0],[x,0]],0x50535a,gap?.merge ? MERGE : PAVEMENT);
       strip(a,b,[[x,0],[x,-.96]],concrete);
       if (detail === 2 || span.kind === "tunnel") continue;
       strip(a,b,[[side*.64,0],[side*.4,.36],[side*.29,.96],[0,.96]],concrete);
@@ -208,7 +231,7 @@ export function roadChunk(road,start,end,detail,material,gaps) {
         batch.box(s,side*.36,.79,.15,.12,.28,dark);
         batch.box(s,side*.36,.8,.16,.1,.12,ivory,LAMP);
       }
-      if (!gaps.some(g => g.side === side && a >= g.start && a < g.end))
+      if (!gap)
         railing(batch,a,b,side,road.lanes.barrier,detail === 0,bridge);
     }
     if (bridge) bridgeSpan(batch,road,span,a,b);

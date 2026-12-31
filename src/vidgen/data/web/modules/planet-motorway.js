@@ -1,5 +1,6 @@
 // Fictional cross-Alpine route. Distances are metres, limits are km/h.
 import {mix, ramp} from "./planet-noise.js";
+import {motorwayJunctions} from "./planet-motorway-junctions.js";
 import {motorwayPath} from "./planet-motorway-path.js";
 
 const {abs,min,max,floor,round} = Math;
@@ -134,7 +135,7 @@ export function createMotorway(world,spec = ALPINE_ROUTE) {
 
   const level = {};
   /** Ground beneath or above the deck. Pass project().distance too at rounded ends. */
-  function terrain(s,offset,rawHeight,distance = abs(offset)) {
+  function terrain(s,offset,rawHeight,distance = abs(offset),out) {
     if (distance >= 1750) return rawHeight;
     const {start,end,kind} = section(s);
     const inside = min(s-start,end-s);
@@ -147,8 +148,17 @@ export function createMotorway(world,spec = ALPINE_ROUTE) {
       bed -= (8*ramp(0,40,inside)+57*ramp(0,320,inside))*ramp(550,70,distance);
     } else if (kind === "cut") bed += 15*bank;
     else if (kind === "embankment") bed -= 9*bank;
-    return mix(bed,rawHeight,ramp(48,1750,distance));
+    const ground = mix(bed,rawHeight,ramp(48,1750,distance));
+    const junction = nearby.get(round(s/1000));
+    return junction ? junction.foundation(s,offset,height,ground,out) : ground;
   }
 
-  return {...spec,stops,radius,seed,lanes,structures,limits,sample,profile,project:path.project,terrain};
+  const road = {...spec,stops,radius,seed,lanes,structures,limits,sample,profile,project:path.project,terrain};
+  const nearby = new Map();
+  road.junctions = motorwayJunctions(road,world);
+  for (const junction of road.junctions) {
+    for (let i = -1; i <= 1; i++) nearby.set(round(junction.stop.s/1000)+i,junction);
+  }
+  road.towns = road.junctions.flatMap(j => j.town ? [j.town] : []);
+  return road;
 }
