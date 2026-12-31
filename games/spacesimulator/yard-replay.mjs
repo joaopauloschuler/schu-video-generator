@@ -1,4 +1,5 @@
 import { Quaternion } from '../../src/vidgen/data/three/three.core.js';
+import { EARTH_RADIUS } from './yard-earth.mjs';
 
 const SECONDS = 30;
 const FPS = 30;
@@ -19,7 +20,13 @@ function pose(a,b,t) {
   };
   if (a.sweep!==undefined) f.sweep = a.sweep+(b.sweep-a.sweep)*t;
   if (a.eva && b.eva) f.eva = {...a.eva,position:blend(a.eva.position,b.eva.position)};
-  if (a.skyZ!==undefined && b.skyZ!==undefined) f.skyZ = a.skyZ+(b.skyZ-a.skyZ)*t;
+  // Across the antipode the shortest-arc chart changes sign. Continue the
+  // same bearing through π instead of sweeping the replay back over London.
+  if (a.site && Math.hypot(a.position[0]-b.position[0],a.position[2]-b.position[2])>Math.PI*EARTH_RADIUS) {
+    const [x,y,z] = b.position;
+    const k = 1-2*Math.PI*EARTH_RADIUS/Math.hypot(x,z);
+    f.position = blend(a.position,[x*k,y,z*k]);
+  }
   return f;
 }
 

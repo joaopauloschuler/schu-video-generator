@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { button, el, node } from './yard-ui.mjs';
 import { REACH, evaDistance, resolveHatch } from './yard-flight.mjs';
 import { spacewalk } from './yard-spacewalk.mjs';
-import { shipPicker } from './yard-scene.mjs';
+import { shipPicker } from './yard-viewport.mjs';
 import { hullOf } from './universe-voyage.mjs';
 import { face } from './universe-walk.mjs';
 import { approachPath, suitInput, roomLabel, frameSuit } from './universe-response.mjs';

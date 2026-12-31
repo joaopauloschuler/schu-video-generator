@@ -11,13 +11,18 @@ function socketField() {
   const material = new THREE.ShaderMaterial({
     transparent:true, depthWrite:false, uniforms:{ pixels:{value:24} },
     vertexShader:`
+      #include <common>
+      #include <logdepthbuf_pars_vertex>
       uniform float pixels;
       void main() {
         gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.);
         gl_PointSize = pixels;
+        #include <logdepthbuf_vertex>
       }`,
     fragmentShader:`
+      #include <logdepthbuf_pars_fragment>
       void main() {
+        #include <logdepthbuf_fragment>
         vec2 p = abs(gl_PointCoord-.5)*2.;
         float d = length(p);
         float rim = 1.-smoothstep(.045,.12,abs(d-.85));
@@ -62,7 +67,7 @@ function disposeTree(tree) {
 
 /** Event-driven canvas. Host UI owns edit commands and tap / drag recognition. */
 export function createHangar(canvas, initial, options = {}) {
-  const renderer = options.renderer ?? new THREE.WebGLRenderer({canvas,antialias:true});
+  const renderer = options.renderer ?? new THREE.WebGLRenderer({canvas,antialias:true,logarithmicDepthBuffer:true});
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(36,1,.04,2500);
   const controls = new OrbitControls(camera,canvas);

@@ -322,7 +322,7 @@ export function stepFlight(f, controls = {}, dt = STEP) {
   const velocity = new Vector3(...f.velocity);
   const sailplane = f.environment === 'air' && isSailplane(f.blueprint);
   const parked = !f.site && sailplane && !velocity.lengthSq() && !omega.lengthSq() &&
-    f.position[1] <= groundContact(ship,q).height;
+    f.position[1] <= groundContact(ship,q,f).height;
   const bodyVelocity = velocity.clone().applyQuaternion(q.clone().conjugate());
   const input = new Vector3(axis(controls.right), axis(controls.up), -axis(controls.forward)).clampLength(0,1);
   if (f.eva) {

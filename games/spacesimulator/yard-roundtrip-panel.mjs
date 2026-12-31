@@ -1,5 +1,5 @@
 import { starter } from './yard-blueprint.mjs';
-import { EARTH_RADIUS, ION_ALTITUDE, ION_RADIUS, ION_SPEED } from './yard-earth.mjs';
+import { ION_ALTITUDE, ION_SPEED } from './yard-earth.mjs';
 import { createFlight, inspectFlight, STEP } from './yard-flight.mjs';
 import { ION_PERIOD } from './yard-ion.mjs';
 import { advanceRoundTrip, cancelRoundTrip, startRoundTrip, stationFix } from './yard-roundtrip.mjs';
@@ -32,18 +32,15 @@ export function tripGuidance(f,trip) {
 
 /** Keep pilot time and weather motion smooth without changing any navigation coordinates. */
 export function tripDisplay(f,trip) {
-  let time = f.elapsed, skyZ = f.position[2], last = f.elapsed, z = skyZ, arc = 0;
+  let time = f.elapsed, last = f.elapsed;
   let station, centre, fixTime;
   function advance() {
     time += STEP;
-    skyZ -= (trip.arcM-arc)*EARTH_RADIUS/ION_RADIUS*Math.min(1,2/trip.warp);
-    arc = trip.arcM;
-    z = f.position[2];
     last = f.elapsed;
   }
   function displayFlight() {
     // After a takeover continue from here at the normal flight rate.
-    return {...f, elapsed:time+(f.elapsed-last), skyZ:skyZ+(f.position[2]-z)};
+    return {...f, elapsed:time+(f.elapsed-last)};
   }
   function nearby() {
     // Keep tracking the same visitor when the pilot takes over during the pass.

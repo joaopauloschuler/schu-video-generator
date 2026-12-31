@@ -6,7 +6,7 @@ import { RINGS, ZONE } from './yard-soaring.mjs';
 
 /** Render a route in the active ship's floating frame, including replay seeks. */
 function gateScene(view,course,gates,scenery) {
-  view.scene.add(scenery);
+  view.local.add(scenery);
   const display = gateDisplay(scenery);
   const target = new THREE.Vector3();
   let previous = 0;

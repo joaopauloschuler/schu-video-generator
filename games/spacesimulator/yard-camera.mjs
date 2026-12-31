@@ -1,7 +1,7 @@
 import { Box3, MathUtils, Matrix4, Object3D, Quaternion, Vector3 } from '../../src/vidgen/data/three/three.core.js';
 import { bounds, frameCamera, placeBlock } from './yard-spatial.mjs';
 import { centre } from './yard-docking.mjs';
-import { PAD, surfaceHeight } from './yard-launch.mjs';
+import { PAD, flightFloor } from './yard-launch.mjs';
 import { RUNWAY_Z } from './yard-glide.mjs';
 
 export const VIEW_NAMES = Object.freeze({
@@ -66,7 +66,7 @@ function hull(bp) {
 }
 
 // The tripod stays in world coordinates. The scene translates around the grid origin.
-function trackingCamera(camera) {
+function trackingCamera(camera,floorAt) {
   const anchor = new Vector3(), origin = new Vector3(), centre = new Vector3();
   const direction = new Vector3(), side = new Vector3();
   let range = 0, previous;
@@ -90,7 +90,7 @@ function trackingCamera(camera) {
       anchor.copy(origin).add(centre).addScaledVector(direction,lead)
         .addScaledVector(side.normalize(),lead*.52);
       anchor.y += lead*.15;
-      if (f.environment==='air') anchor.y = Math.max(anchor.y,surfaceHeight(anchor.x,anchor.z)+3);
+      if (f.environment==='air') anchor.y = Math.max(anchor.y,floorAt(f,anchor.x-origin.x,anchor.z-origin.z)+3);
       range = lead*1.8;
     }
     previous = f.elapsed;
@@ -106,13 +106,13 @@ function trackingCamera(camera) {
 }
 
 /** Frame the hull in body coordinates or track it from a world position. Insets are CSS pixels. */
-export function flightCamera(camera) {
+export function flightCamera(camera,floorAt=flightFloor) {
   const back = new Vector3(), target = new Vector3(), point = new Vector3();
   const attitude = new Quaternion(), inverse = new Quaternion();
   const transform = new Matrix4(), turn = new Quaternion(), unit = new Vector3(1,1,1);
   const suit = new Box3(), extent = new Vector3(2.3,2.35,2.3);
   const shapes = [], visitors = [];
-  const track = trackingCamera(camera);
+  const track = trackingCamera(camera,floorAt);
   return function aim(f, view, width, height, {
     left=0, right=0, top=0, bottom=0, orbit=orbitHome, nearby=[], targetBox, time=f.elapsed,
     yaw=0, pitch=0, zoom=1,
@@ -198,7 +198,7 @@ export function flightCamera(camera) {
     }
     camera.position.applyQuaternion(attitude);
     camera.quaternion.premultiply(attitude);
-    const floor = f.site ? surfaceHeight(f.position[0]+camera.position.x,f.position[2]+camera.position.z) : 0;
+    const floor = air ? floorAt(f,camera.position.x,camera.position.z) : 0;
     if (air && camera.position.y+f.position[1]<floor+.3) {
       camera.position.y = floor+.3-f.position[1];
       if (!pilot) {

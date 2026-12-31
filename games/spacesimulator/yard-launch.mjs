@@ -6,6 +6,20 @@ import { PAD, RUNWAY_Z, surfaceHeight } from '../../src/vidgen/data/web/modules/
 
 export { PAD, surfaceHeight };
 
+// Keep terrain and its tile caches out of saved flights and replay frames.
+const surfaces = new WeakMap();
+
+export function setFlightSurface(f,floor) {
+  if (floor) surfaces.set(f,floor);
+  else surfaces.delete(f);
+}
+
+export function flightFloor(f,dx,dz) {
+  const floor = surfaces.get(f);
+  if (floor) return floor(f,dx,dz);
+  return f?.site ? surfaceHeight(f.position[0]+dx,f.position[2]+dz) : 0;
+}
+
 /** Choose a test environment without changing the design or the specialist flight defaults. */
 export function siteEnvironment(site) {
   if (site==='orbit') return 'orbit';
@@ -23,7 +37,7 @@ export function groundContact(ship,q,f) {
     const hull = upright ? b.radiusM ?? .8 : b.bellyDepthM ?? .8;
     const depth = (wheel ? gear : hull) * b.part.scale;
     const at = b.at.clone().applyQuaternion(q);
-    const surface = f?.site ? surfaceHeight(f.position[0]+at.x,f.position[2]+at.z) : 0;
+    const surface = flightFloor(f,at.x,at.z);
     const height = surface + depth - at.y;
     if (!contact || height > contact.height) contact = { b,wheel,height };
     if (!b.pressure || !h) continue;
@@ -31,7 +45,7 @@ export function groundContact(ship,q,f) {
     for (const sample of wingPoints(b.part,f?.sweep)) {
       const point = new Vector3(...orient(b.part,sample)).add(b.at);
       at.copy(point).applyQuaternion(q);
-      const floor = f?.site ? surfaceHeight(f.position[0]+at.x,f.position[2]+at.z) : 0;
+      const floor = flightFloor(f,at.x,at.z);
       const tipHeight = floor + .12*b.part.scale - at.y;
       if (tipHeight > contact.height) contact = { b, wheel:false, height:tipHeight, point };
     }

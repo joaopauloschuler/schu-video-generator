@@ -74,7 +74,7 @@ test('formation and replay use the real station centre and the viewing clock thr
     options.advance();
   }
   assert.equal(f.position[2],z);
-  assert.ok(Math.abs(options.displayFlight().skyZ-z)<2000);
+  assert.deepEqual(options.displayFlight().position,f.position);
   Object.assign(trip,{phase:'rendezvous',warp:20,insertionTime:f.elapsed,stationPhase:50/ION_RADIUS});
   trip.station = stationFix(f,trip);
   tape.record();

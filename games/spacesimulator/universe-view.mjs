@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { createShip } from './yard-ship.mjs';
 import { flightCamera } from './yard-camera.mjs';
-import { viewport } from './yard-scene.mjs';
+import { viewport } from './yard-viewport.mjs';
 import { bounds } from './yard-spatial.mjs';
 import { createSky } from './universe-sky.mjs';
 import { crossing, HOME, portraitYaw } from './universe-bearing.mjs';

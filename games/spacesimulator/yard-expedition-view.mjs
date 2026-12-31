@@ -3,7 +3,7 @@ import { craftKit } from 'vidgen/space-craft';
 import { planet } from 'vidgen/space-bodies';
 import { bounds } from './yard-spatial.mjs';
 import { createShip } from './yard-ship.mjs';
-import { viewport } from './yard-scene.mjs';
+import { viewport } from './yard-viewport.mjs';
 import { createTitanFlightView } from './titan-flight-view.mjs';
 import { createSaturnGlobe } from './titan-transfer-view.mjs';
 import { createJupiterGlobe } from './europa-transfer-view.mjs';

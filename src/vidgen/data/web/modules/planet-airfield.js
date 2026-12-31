@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { texture } from 'vidgen/space-fittings';
 import { rng } from 'vidgen/music-time';
-import { RUNWAY, RUNWAY_WIDTH, RUNWAY_Z, PAD } from './planet-shipyard.js';
+import { RUNWAY, RUNWAY_WIDTH, RUNWAY_LEAD_IN, RUNWAY_Z, PAD } from './planet-shipyard.js';
 
 /** Runway 36 in threshold metres. Omit the surrounding scenery on surveyed terrain. */
 export function runway({ terrain = true, buildings = true } = {}) {
@@ -22,7 +22,7 @@ export function runway({ terrain = true, buildings = true } = {}) {
     for (let i = 0; i < 36; i++) ctx.fillRect(256 + (random() - 0.5) * 90, random() * 512, 3, 280);
   });
   surface.wrapT = THREE.RepeatWrapping;
-  const depth = RUNWAY + 80, center = 80 - depth / 2;
+  const depth = RUNWAY + RUNWAY_LEAD_IN, center = RUNWAY_LEAD_IN - depth / 2;
   surface.repeat.y = RUNWAY / RUNWAY_WIDTH;
   const strip = new THREE.Mesh(new THREE.PlaneGeometry(RUNWAY_WIDTH, depth),
     new THREE.MeshStandardMaterial({ map: surface, roughness: 0.85 }));

@@ -1,18 +1,28 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {planetImports} from "./planet-imports.mjs";
-import {PAD,surfaceHeight} from "../games/spacesimulator/yard-launch.mjs";
+import {PerspectiveCamera,Vector3} from "../src/vidgen/data/three/three.core.js";
+import {starter} from "../games/spacesimulator/yard-blueprint.mjs";
+import {createFlight,stepFlight} from "../games/spacesimulator/yard-flight.mjs";
+import {flightTape} from "../games/spacesimulator/yard-replay.mjs";
+import {flightCamera} from "../games/spacesimulator/yard-camera.mjs";
+import {flightGeography} from "../games/spacesimulator/yard-geography.mjs";
+import {ION_ALTITUDE,ION_SPEED,ION_RADIUS,stepEarth} from "../games/spacesimulator/yard-earth.mjs";
+import {PAD,setFlightSurface,surfaceHeight} from "../games/spacesimulator/yard-launch.mjs";
 import {RUNWAY_Z} from "../games/spacesimulator/yard-glide.mjs";
 import {RUNWAY} from "../games/spacesimulator/departure.mjs";
 
 const hook = planetImports();
-const {createEarth} = await import("vidgen/planet-network-world");
+const {flightEarth} = await import("../games/spacesimulator/yard-airspace.mjs");
 const {streetClearance} = await import("vidgen/planet-settlements");
-const {distance,tangentFrame} = await import("vidgen/planet-surface");
+const {distance,tangentFrame,onGlobe} = await import("vidgen/planet-surface");
 const {dot} = await import("vidgen/space-camera");
 hook.deregister();
 
-const world = createEarth(), {network,graph,shipyard} = world;
+const saved = {lat:24.99743,lon:8,heading:30,level:1,name:"Desert airfield"};
+const world = flightEarth(() => ({getItem:() => JSON.stringify([saved])}));
+const {network,graph,shipyard} = world;
+const {pose,toLocal,floor} = flightGeography(world);
 const hub = network.hub(graph.byId.get("london")), {town} = hub;
 const near = (a,b,eps = .00001) => assert.ok(Math.abs(a-b) < eps,`${a} ≈ ${b}`);
 
@@ -68,4 +78,65 @@ test("Shipyard flight coordinates meet the graded runway and raised deck",() => 
       previous = axis;
     }
   }
+});
+
+test("Shipyard uses the saved towns, exact London launch plane and continuous Earth altitude",() => {
+  const town = world.settlements.find(t => t.site.name===saved.name);
+  near(pose(toLocal(town.origin)).position.distanceTo(town.origin),0);
+  for (const point of [[PAD.x,PAD.height,PAD.z],[0,0,RUNWAY_Z],[0,10,RUNWAY_Z-RUNWAY]]) {
+    const at = pose(point);
+    near(at.position.distanceTo(shipyard.toEarth(point)),0);
+    near(at.quaternion.angleTo(shipyard.quaternion),0);
+    near(floor({position:point}),surfaceHeight(point[0],point[2]));
+  }
+  for (const y of [0,5000,6000,10000,12000,28000,40000,58000,100000,ION_ALTITUDE]) {
+    const point = [0,y,RUNWAY_Z], at = pose(point);
+    toLocal(at.position).forEach((value,i) => near(value,point[i]));
+    const next = pose([0,y+.1,RUNWAY_Z]);
+    near(next.position.distanceTo(at.position),.1,.003);
+    near(next.quaternion.angleTo(at.quaternion),0);
+    if (y>=40000) near(at.position.length(),world.radius+y);
+  }
+});
+
+test("an orbital lap carries the same Earth under the ship, including an antipode replay seek",() => {
+  const period = 2*Math.PI*ION_RADIUS/ION_SPEED;
+  const p = new Vector3(0,ION_ALTITUDE,0), v = new Vector3(.6*ION_SPEED,0,-.8*ION_SPEED);
+  const start = pose(p.toArray()), zero = new Vector3();
+  for (let i=1;i<=600;i++) {
+    stepEarth(p,v,zero,period/600);
+    const at = pose(p.toArray()), angle = 2*Math.PI*i/600;
+    near(at.position.length(),ION_RADIUS);
+    near(at.position.dot(start.position)/ION_RADIUS**2,Math.cos(angle));
+    near(at.position.clone().normalize().distanceTo(new Vector3(0,1,0).applyQuaternion(at.quaternion)),0);
+  }
+  near(pose(p.toArray()).position.distanceTo(start.position),0,.001);
+  const flight = createFlight(starter("tug"),{site:"orbit"});
+  flight.position[2] = 50-Math.PI*world.radius;
+  const clip = flightTape({flight,options:{}});
+  flight.elapsed = .1;
+  flight.position[2] *= -1;
+  clip.record();
+  const middle = pose(clip.at(.05).flight.position);
+  near(middle.position.clone().normalize().dot(start.position.clone().normalize()),-1);
+});
+
+test("Alpine terrain stays fixed under the chase camera and stops the descending hull",() => {
+  const up = onGlobe(46.58,9.31), height = world.height(up);
+  assert.ok(height>1000);
+  const f = createFlight(starter("explorer"),{site:"runway"});
+  f.grounded = false;
+  f.position = toLocal(new Vector3(...up).multiplyScalar(world.radius+height));
+  setFlightSurface(f,floor);
+  for (const clearance of [700,200,85,1,0]) {
+    f.position[1] = height+clearance;
+    near(floor(f),height);
+  }
+  const camera = new PerspectiveCamera();
+  flightCamera(camera)(f,"orbit",760,430,{orbit:new Vector3(0,-1,.1).normalize()});
+  assert.ok(camera.position.y+height>=floor(f,camera.position.x,camera.position.z)+.299);
+  f.velocity[1] = -35;
+  stepFlight(f);
+  assert.equal(f.result,"Crashed");
+  assert.ok(f.position[1]>height && f.position[1]<height+15);
 });

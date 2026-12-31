@@ -3,6 +3,7 @@
 export const SHIPYARD_CITY = "london";
 export const RUNWAY = 2000;
 export const RUNWAY_WIDTH = 48;
+export const RUNWAY_LEAD_IN = 80;
 export const RUNWAY_Z = -2100;
 export const PAD = Object.freeze({x:190,z:RUNWAY_Z,radius:16,height:1.6});
 
