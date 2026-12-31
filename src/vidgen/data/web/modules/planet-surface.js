@@ -228,14 +228,15 @@ function terrain(up, seed, out) {
       + 0.33*ramp(4300, 7200, chasm) + 0.24*ramp(1000, 12000, lava));
     const dust = clamp(0.5 + 0.31*erosion + 0.19*drift + 0.16*wave*sand + 0.1*gravel + 0.08*stones);
     const value = (0.74 + 0.52*dust) * (1 - 0.32*rock);
+    const iceValue = Math.min(value, 1 / 0.89);
     out.height = h;
     out.dark = dark;
     out.ice = ice;
     out.sand = sand;
     out.rock = rock;
-    out.r = mix(value * mix(0.63, 0.112, dark), 0.89*value, ice);
-    out.g = mix(value * mix(0.158 + 0.107*dust, 0.055, dark), 0.85*value, ice);
-    out.b = mix(value * mix(0.055 + 0.049*dust, 0.043, dark), 0.82*value, ice);
+    out.r = mix(value * mix(0.63, 0.112, dark), 0.89*iceValue, ice);
+    out.g = mix(value * mix(0.158 + 0.107*dust, 0.055, dark), 0.85*iceValue, ice);
+    out.b = mix(value * mix(0.055 + 0.049*dust, 0.043, dark), 0.82*iceValue, ice);
   }
   return h;
 }

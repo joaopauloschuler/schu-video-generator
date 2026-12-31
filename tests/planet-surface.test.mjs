@@ -123,6 +123,14 @@ test("a version and seed reproduce the same metre heights independent of order a
   assert.deepEqual(marsSurface(up, MARS_SEED, buffer), a);
 });
 
+test("bright polar ice stays within unit albedo and retains its tint", () => {
+  const {ice, r, g, b} = marsSurface(onGlobe(88, -69));
+  assert.equal(ice, 1);
+  assert.ok(r <= 1 && r > g && g > b && b > 0);
+  near(g / r, 0.85 / 0.89);
+  near(b / r, 0.82 / 0.89);
+});
+
 test("landing sites lie on gentle ground beside the named landforms", () => {
   const sites = {};
   for (const {id, lat, lon, heading} of MARS_SITES) {
