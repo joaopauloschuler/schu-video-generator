@@ -432,7 +432,7 @@ export function createHud(s) {
       if (testGravity) {
         el('flightGravity').disabled = locked || eva;
         el('flightGravity').value = f.gravity ?? '';
-        write('gravityReadout',reading(report.gravity,2)+' m/s² · '+force(report.contra.liftN)+' lift');
+        write('gravityReadout',reading(report.gravity,2)+' m/s² · '+force(report.contra?.liftN ?? 0)+' lift');
       }
       batteryControls(f,report,locked);
       reactorControls(f,report.thermalReactor,locked);

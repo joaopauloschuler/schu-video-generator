@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { edit, newBlueprint, starter } from './yard-blueprint.mjs';
+import { canTestGravity } from './yard-controls.mjs';
 import { board, createFlight, impact, inspectFlight, repair, restoreFlight, startEVA, stepFlight } from './yard-flight.mjs';
 import { createLibrary } from './yard-library.mjs';
 import { installVoyage } from './yard-voyage.mjs';
@@ -38,6 +39,16 @@ test('an unsaved Earth ship keeps the exact orbital pose and ship systems across
   const resumed=reload(voyageFromEarth(next,v));
   assert.deepEqual(resumed.crew,v.crew);
   assert.deepEqual(earthFlight(resumed),restoreFlight(next));
+});
+
+test('a pilot can switch a transferred gravity preset back to local Earth gravity',()=>{
+  const trial=createFlight(starter('blackSwan'),{site:'orbit',gravity:0});
+  const flight=earthFlight(reload(voyageFromEarth(trial)));
+  const options={voyage:true};
+  assert.ok(canTestGravity({options,flight}));
+  delete flight.gravity;
+  assert.ok(!canTestGravity({options,flight}));
+  assert.ok(inspectFlight(earthFlight(reload(voyageFromEarth(flight)))).gravity>0);
 });
 
 test('departure forgets the Earth frame, returning to a circular orbit without repairs or refills',()=>{
