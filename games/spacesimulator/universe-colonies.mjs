@@ -123,9 +123,14 @@ function consoleView(app,body,data={}) {
   const pages={};
   if (survey) pages.survey='Survey';
   for (const world of WORLDS) if (g.colonies[world] || world===here) pages[world]=DESTINATIONS[world];
+  if (!Object.keys(pages).length) {
+    const next=objective(v);
+    body.append(node('p','Survey asteroids for ore and take a landing kit to Mars.'),
+      courseButton(app,next.to),tenderTitle(g),stock(g));
+    return;
+  }
   const command=data.command??objective(v).command;
-  const hereWorld=WORLDS.includes(here);
-  const initial=command?.rock?'survey':hereWorld?here:survey?'survey':'proxima';
+  const initial=command?.rock && survey?'survey':pages[here]?here:survey?'survey':pages.proxima?'proxima':'mars';
   const s={rock:command?.rock};
   const ui={app,g,s,render,go};
   function go(page) {

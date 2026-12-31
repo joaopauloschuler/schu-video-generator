@@ -3,8 +3,14 @@
 [Simulator quickstart](../README.md) · [Open Universe](http://127.0.0.1:8000/games/spacesimulator/universe.html)
 
 Choose **Missions → Universe** to start at Saturn aboard Solstice or resume your voyage.
-From [Shipyard](shipyard.md), choose **Universe → Continue** to keep your progress.
-You can borrow Cirrus with any ship.
+In [Shipyard](shipyard.md), choose **Universe** from assembly or an Earth orbital test
+to start at Earth in your own ship. If you have a voyage, choose **Continue saved voyage**
+or **Change ships** in Earth orbit. You can borrow Cirrus with any ship.
+
+Choose **Navigation → Earth**, then **Pilot over Earth in Shipyard** from the helm.
+Resume to fly. **Universe** takes you back with your ship’s fuel, heat, power and damage.
+Shipyard saves the flight in orbit with everyone aboard. If you leave during reentry or a
+spacewalk, you resume from the last orbital save. A return from another world starts at 200 km.
 
 ## Drive and dive at Glass Lake
 

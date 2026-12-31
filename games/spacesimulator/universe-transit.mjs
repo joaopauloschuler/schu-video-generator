@@ -3,12 +3,10 @@ import { vehicle } from './yard-engineering.mjs';
 import { STEP, worldDirection } from './yard-flight.mjs';
 import { runSystems } from './yard-systems.mjs';
 import { hullCapacityKJ } from './yard-thermal.mjs';
-import { MAX_MONTH, KIT, RESOURCES, SETTLERS, advanceGenesis } from './universe-genesis.mjs';
+import { DESTINATIONS, MAX_MONTH, KIT, RESOURCES, SETTLERS, advanceGenesis } from './universe-genesis.mjs';
 import { shipStatus, startIncident } from './universe-watch.mjs';
 
-export const DESTINATIONS = Object.freeze({
-  saturn:'Saturn',mars:'Mars',proxima:'Proxima b',ember:'Ember',
-});
+export { DESTINATIONS };
 
 export const kitAboard = g => g.colonists >= SETTLERS && RESOURCES.every(k => g.hold[k] >= KIT[k]);
 
@@ -79,6 +77,7 @@ export function depart(v, to) {
     Object.assign(v.flight,{ fuelKg,batteryKWh,heat,velocity,readings:null });
     if (boost.thermalKWh) v.flight.thermalKWh = boost.thermalKWh;
   }
+  delete v.earthPose;
   v.transit = {
     to,drive:quote.drive,months:quote.months,ticks:quote.ticks,navigator:quote.navigator,
     start:v.genesis.month,elapsed:0,
@@ -102,7 +101,7 @@ export function stepTransit(v, skip = false) {
   if (v.here === 'proxima' && !v.events.breach) {
     v.events.breach = true;
     startIncident(v,'breach');
-  } else if (v.events.breach && !v.events.blackout && ['mars','saturn'].includes(v.here)) {
+  } else if (v.events.breach && !v.events.blackout && !['ember','proxima'].includes(v.here)) {
     v.events.blackout = true;
     startIncident(v,'blackout');
   }

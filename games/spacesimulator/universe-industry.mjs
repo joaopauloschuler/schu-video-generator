@@ -1,3 +1,6 @@
+export const DESTINATIONS = Object.freeze({
+  saturn:'Saturn',mars:'Mars',earth:'Earth',proxima:'Proxima b',ember:'Ember',
+});
 export const WORLDS = ['mars','proxima'];
 export const RESOURCES = ['ore','parts','fuel','food','oxygen'];
 export const DEPOT_LIMIT = 1200;

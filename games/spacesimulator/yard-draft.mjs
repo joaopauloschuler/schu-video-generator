@@ -1,10 +1,6 @@
-import { createEditor, edit, isSailplane, rotated, starter, validateBlueprint } from './yard-blueprint.mjs';
+import { createEditor, edit, isSailplane, rotated, sameDesign, starter, validateBlueprint } from './yard-blueprint.mjs';
 import { analyze } from './yard-flight.mjs';
 import { branch, positionSection, section, sectionChoices, sectionOffsets, sectionSockets } from './yard-section.mjs';
-
-function sameDesign(a, b) {
-  return a === b || JSON.stringify(a) === JSON.stringify(b);
-}
 
 /** Current immutable design, selection and a reversible placement tool. */
 export function createDraft(library) {

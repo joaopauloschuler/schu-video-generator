@@ -89,6 +89,13 @@ function initialFlight(bp, options) {
   return f;
 }
 
+/** Put an existing vehicle in a 200 km Earth orbit without replacing its stores. */
+export function placeInOrbit(f, velocity = [0,0,-ION_SPEED]) {
+  Object.assign(f,{ site:'orbit',environment:'orbit',grounded:false,altitudeGravity:true,
+    position:[0,ION_ALTITUDE,0],velocity,readings:null });
+  f.position[1] += ION_ALTITUDE-vehicle(f.blueprint,f).report.altitude;
+}
+
 /** Position is the grid origin in metres. Velocity is world COM m/s. Omega is body rad/s. */
 export function createFlight(blueprint, options = {}) {
   const bp = validateBlueprint(blueprint);
@@ -98,17 +105,13 @@ export function createFlight(blueprint, options = {}) {
     const grounded = environment==='air';
     const fraction = number(options.orbitSpeed ?? 100,0,200)/100;
     options = { ...options, environment, grounded, field:0,
-      ...(!grounded && { position:options.position ?? [0,ION_ALTITUDE,0],
-        velocity:options.velocity ?? [0,0,-ION_SPEED*fraction || 0] }),
+      ...(!grounded && { velocity:options.velocity ?? [0,0,-ION_SPEED*fraction || 0] }),
     };
   }
   const f = initialFlight(bp, options);
   if (f.grounded) placeOnGround(f,vehicle(bp,f));
-  else if (f.site) {
-    const { altitude } = vehicle(bp,f).report;
-    if (defaultOrbit) f.position[1] += ION_ALTITUDE-altitude;
-    f.environment = earthEnvironment(defaultOrbit ? ION_ALTITUDE : altitude);
-  }
+  else if (defaultOrbit) placeInOrbit(f,f.velocity);
+  else if (f.site) f.environment = earthEnvironment(vehicle(bp,f).report.altitude);
   const report = analyze(bp, { ...f, budget: options.budget });
   if (!report.canLaunch) throw new Error(report.errors.join(' '));
   f.batteryKWh = report.batteryKWh;

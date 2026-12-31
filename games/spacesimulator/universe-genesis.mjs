@@ -1,6 +1,6 @@
 import {
   ACCORDS, BUILDINGS, DEPOT_LIMIT, GREEN, HUB_PLOT, KIT, PHASES, PLOTS, RESOURCES, SETTLERS, SITES, WORLDS,
-  BERTHS, HOLD_LIMIT, MAX_ADVANCE, MAX_MONTH, ROCKS,
+  BERTHS, DESTINATIONS, HOLD_LIMIT, MAX_ADVANCE, MAX_MONTH, ROCKS,
   build, check, dismantle, emptyStock, integer, known, pay, plainName, production, settlement,
 } from './universe-industry.mjs';
 import { colonyGrid, removeSpoke, startPort } from './universe-ports.mjs';
@@ -8,7 +8,7 @@ import { fleetCommand, launchFreighter, reservations, stepFreight } from './univ
 import { directWorks } from './universe-stellar.mjs';
 import { restoreGenesis } from './universe-genesis-save.mjs';
 
-export { BERTHS, HOLD_LIMIT, MAX_ADVANCE, MAX_MONTH, ROCKS };
+export { BERTHS, DESTINATIONS, HOLD_LIMIT, MAX_ADVANCE, MAX_MONTH, ROCKS };
 export { ACCORDS, BUILDINGS, DEPOT_LIMIT, GREEN, HUB_PLOT, KIT, PHASES, PLOTS, RESOURCES, SETTLERS, SITES, WORLDS };
 export { plotOutput } from './universe-industry.mjs';
 export { MAX_FREIGHTERS, freighterReport, freighterStats } from './universe-freight.mjs';
@@ -174,7 +174,7 @@ function transfer(g, here, cmd) {
 }
 
 function command(g, here, cmd) {
-  check(['saturn',...WORLDS,'ember'].includes(here),'Choose the current orbit.');
+  check(known(DESTINATIONS,here),'Choose the current orbit.');
   const local = ['load','unload','embark'].includes(cmd.op);
   if (local || cmd.op === 'found') {
     check(cmd.world === undefined || cmd.world === here,'Enter local orbit before transferring settlers or cargo.');

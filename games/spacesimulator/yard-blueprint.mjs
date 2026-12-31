@@ -101,6 +101,10 @@ export function importBlueprint(text) {
   return validateBlueprint(design);
 }
 
+export function sameDesign(a, b) {
+  return a === b || JSON.stringify(a) === JSON.stringify(b);
+}
+
 export const exportBlueprint = bp => JSON.stringify(validateBlueprint(bp), null, 2);
 
 function makePart(id, { type, at, rotation = [0,0,0], scale = 1, stage = 0 }) {

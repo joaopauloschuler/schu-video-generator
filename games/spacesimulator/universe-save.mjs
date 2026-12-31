@@ -94,11 +94,21 @@ function restoreTransit(v, raw) {
   return { to,drive,navigator,start,months,ticks,elapsed };
 }
 
+/** Only the Earth coordinates are parked. Ship systems belong to the voyage flight. */
+export function earthPose({ site,position,velocity,quaternion,omega,gravity }) {
+  check(site !== undefined);
+  return { site,position,velocity,quaternion,omega,...(gravity!==undefined && {gravity}) };
+}
+
+export function resumeOrbit(flight,pose) {
+  return restoreFlight({ ...flight,...earthPose(pose),grounded:false });
+}
+
 /** Reconstruct bounded plain data. No scene, camera, clock or external campaign state is saved. */
 export function restoreVoyage(raw) {
   check(raw?.version === 1 && place(raw.here) && flag(raw.autopilot));
   const flight = restoreFlight(raw.flight), genesis = restoreGenesis(raw.genesis);
-  check(flight.environment === 'orbit' && flight.mode === 'creative' && !flight.loads.length);
+  check(flight.environment === 'orbit' && !flight.site && !flight.loads.length);
   const { breach,blackout } = raw.events, { ember,mirror } = raw.upgrades;
   check([breach,blackout,ember,mirror].every(flag));
   check(!blackout || breach);
@@ -119,6 +129,10 @@ export function restoreVoyage(raw) {
   v.incident = restoreFault(v,raw.incident,raw.closed);
   v.crew = restoreCrew(v,raw.crew);
   v.transit = restoreTransit(v,raw.transit);
+  if (raw.earthPose!==undefined) {
+    check(v.here==='earth' && !v.transit);
+    v.earthPose = earthPose(resumeOrbit(flight,raw.earthPose));
+  }
   return v;
 }
 

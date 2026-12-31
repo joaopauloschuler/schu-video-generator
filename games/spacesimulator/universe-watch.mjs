@@ -112,14 +112,18 @@ function finishRepair(v, id) {
     v.incident = null;
     v.closed = [];
   }
+  finishAssignments(v);
+  return replaced ? 'Replaced' : 'Repaired';
+}
+
+export function finishAssignments(v) {
   for (const c of v.crew) {
-    if (c.job === 'repair' && c.target === id) {
+    if (c.job === 'repair' && v.flight.health[c.target] === 1) {
       c.job = 'station';
       c.target = c.next ?? c.room;
       c.work = 0;
     }
   }
-  return replaced ? 'Replaced' : 'Repaired';
 }
 
 function patch(v, id) {

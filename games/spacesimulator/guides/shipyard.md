@@ -12,6 +12,9 @@ a command root. **Edit** lets you rotate, resize, mirror, move or inspect a bloc
 **Creative** lets you launch with warnings. **Engineering** checks the 65,000-credit budget,
 power, fuel and joint loads. Both simulate off-center thrust, fuel use, heat and damage.
 
+Choose **Drive** to leave the ship in assembly and join the road outside Shipyard.
+**Universe** takes your draft or orbital flight into a [voyage](universe.md).
+
 ### Move a wing or branch
 
 1. Choose a block under **Edit → Move section**. Tap adjacent blocks to adjust the selection,

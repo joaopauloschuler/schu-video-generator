@@ -3,6 +3,7 @@ import { installFlight } from './yard-pilot.mjs';
 import { installOrbit } from './yard-orbit.mjs';
 import { installTrials } from './yard-trials.mjs';
 import { installExpeditions } from './yard-expeditions.mjs';
+import { installVoyage } from './yard-voyage.mjs';
 import { installCinema } from './yard-cinema.mjs';
 
 export const yard = createWorkbench();
@@ -11,3 +12,4 @@ export const fleet = installOrbit(yard,deck);
 export const trials = installTrials(yard,deck);
 installExpeditions(trials);
 installCinema(yard,deck);
+installVoyage(yard,deck);

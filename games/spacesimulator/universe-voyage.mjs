@@ -1,15 +1,16 @@
 import { rememberGreeting } from './universe-sea.mjs';
 import { stepAscent } from './universe-ascent.mjs';
 import { catalog, nameSpecies, study } from './universe-journal.mjs';
-import { starter, stats } from './yard-blueprint.mjs';
-import { STEP, createFlight, stepFlight, worldDirection } from './yard-flight.mjs';
+import { sameDesign, starter, stats } from './yard-blueprint.mjs';
+import { STEP, createFlight, restoreFlight, placeInOrbit, stepFlight, worldDirection } from './yard-flight.mjs';
 import {
   BUILDINGS, GREEN, KIT, PLOTS, advanceGenesis, colonyReport, createGenesis, performGenesis, previewGenesis, prospects, setAccord,
 } from './universe-genesis.mjs';
-import { atRoom, hullOf, muster, shipStatus, stepWatch, watchAction } from './universe-watch.mjs';
+import { atRoom, finishAssignments, hullOf, muster, shipStatus, stepWatch, watchAction } from './universe-watch.mjs';
 import { DESTINATIONS, depart, kitAboard, stepTransit } from './universe-transit.mjs';
 import { beginApproach, createContact, DOCKED, receive } from './universe-signal.mjs';
 import { MACHINES, createArchive, requireCouncil, requireDock, strike } from './universe-vault.mjs';
+import { earthPose, restoreVoyage, resumeOrbit } from './universe-save.mjs';
 
 export { STEP };
 export { hullOf, shipStatus, canCross, crossDoor, repairTime } from './universe-watch.mjs';
@@ -17,14 +18,62 @@ export { DESTINATIONS, course, kitAboard } from './universe-transit.mjs';
 export { createVoyageStore, restoreVoyage } from './universe-save.mjs';
 
 export function createVoyage(blueprint = starter('flagship')) {
-  const flight = createFlight(blueprint);
+  return beginVoyage(createFlight(blueprint,{ environment:'orbit' }),'saturn');
+}
+
+function beginVoyage(flight,here) {
   const v = {
     version:1,flight,journal:[],greetings:{},genesis:createGenesis(),contact:createContact(),archive:createArchive(),
-    here:'saturn',transit:null,autopilot:false,
+    here,transit:null,autopilot:false,
     player:atRoom(flight.blueprint.root,true),incident:null,closed:[],
     events:{ breach:false,blackout:false },upgrades:{ ember:false,mirror:false },
   };
   v.crew = muster(hullOf(v));
+  return v;
+}
+
+/** Transfer the helm only in a clear orbit with the player in the command seat. */
+export function helmIssue(v,here) {
+  const issue=localIssue(v);
+  if (issue) return issue;
+  if (!v.player.seated) return 'Return to the helm first.';
+  if (v.here!==here) return 'Fly to '+DESTINATIONS[here]+' first.';
+}
+
+function requireEarth(v) {
+  const issue=helmIssue(v,'earth');
+  if (issue) throw new Error(issue);
+}
+
+/** Resume the exact Earth pose until departure. Arrivals start in circular orbit. */
+export function earthFlight(v) {
+  requireEarth(v);
+  const {flight,earthPose}=restoreVoyage(v);
+  if (earthPose) return resumeOrbit(flight,earthPose);
+  placeInOrbit(flight);
+  return flight;
+}
+
+/** Transfer a live Earth flight into the local orbital frame, retaining the campaign. */
+export function voyageFromEarth(raw,previous=null) {
+  const flight=restoreFlight(raw);
+  if (!flight.site || flight.environment!=='orbit' || flight.eva || flight.loads.length) {
+    throw new Error('Return to Earth orbit and board an undocked ship first.');
+  }
+  const pose=earthPose(flight);
+  for (const key of ['site','grounded','altitudeGravity','gravity']) delete flight[key];
+  Object.assign(flight,{ position:[0,0,0],velocity:[0,0,0],omega:[0,0,0] });
+  const v=previous ? restoreVoyage(previous) : beginVoyage(flight,'earth');
+  requireEarth(v);
+  const changed=!sameDesign(v.flight.blueprint,flight.blueprint);
+  v.flight=flight;
+  v.earthPose=pose;
+  if (changed) {
+    v.player=atRoom(flight.blueprint.root,true);
+    v.crew=muster(hullOf(v));
+  }
+  // A pilot may have completed an officer's repair during a Shipyard spacewalk.
+  finishAssignments(v);
   return v;
 }
 
@@ -52,10 +101,15 @@ export function stepVoyage(v, controls = {}) {
   return v;
 }
 
+function localIssue(v) {
+  if (v.transit) return 'Wait for arrival or skip the crossing.';
+  if (v.flight.eva) return 'Board the ship first.';
+  if (v.incident) return 'Resolve the alarm first.';
+}
+
 function local(v) {
-  if (v.transit) throw new Error('Wait for arrival or skip the crossing.');
-  if (v.flight.eva) throw new Error('Board the ship first.');
-  if (v.incident) throw new Error('Resolve the alarm first.');
+  const issue=localIssue(v);
+  if (issue) throw new Error(issue);
 }
 
 export function previewOrder(v, command) {

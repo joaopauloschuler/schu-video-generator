@@ -79,7 +79,10 @@
         <button id="library" data-icon="folder" aria-haspopup="dialog">Library</button>
         <button id="save" data-icon="save" title="Save blueprint to library (Ctrl+S)">Save</button>
       </nav>
-      <div id="yardActions" class="row"><a id="universeLink" href="universe.html#voyage"><img src="universe-mark.svg" alt="">Universe</a></div>
+      <div id="yardActions" class="row">
+        <button id="driveShipyard" aria-label="Drive from Shipyard" title="Drive from Shipyard on Earth">Drive<span> from Shipyard</span></button>
+        <button id="universeLink"><img src="universe-mark.svg" alt="">Universe</button>
+      </div>
     </header>
 
     <nav class="sheets" aria-label="Workbench panels">
@@ -226,6 +229,7 @@
         <nav class="row flight-nav" aria-label="Flight actions">
           <button id="flightHelp" data-icon="help" aria-label="Flight controls" title="Flight controls" aria-haspopup="dialog"></button>
           <button id="flightPause" title="Pause or resume (P)">Pause</button>
+          <button id="flightUniverse" class="ready" hidden>Universe</button>
           <button id="flightRetry" data-icon="turn">Retry</button>
           <button id="flightExit" data-icon="box">Hangar</button>
         </nav>
@@ -559,6 +563,13 @@
     <div id="starters"></div>
     <h3>Saved on this device</h3>
     <div id="saved"></div>
+  </dialog>
+  <dialog id="yardVoyage" aria-labelledby="voyageTitle">
+    <div class="row">
+      <h2 id="voyageTitle" data-icon="orbit">Universe</h2>
+      <button data-close data-icon="close" aria-label="Close voyage options"></button>
+    </div>
+    <div id="voyageOptions"></div>
   </dialog>
   <dialog id="decision" aria-labelledby="question">
     <form>

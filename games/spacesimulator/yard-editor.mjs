@@ -345,6 +345,7 @@ export function createWorkbench() {
   return {
     h, canvas, library, main, notice, configure, open:shelf.open,
     get bp() { return draft.bp; },
+    get placing() { return draft.placing; },
     get options() { return draft.options; },
     get report() { return draft.report; },
     get active() { return active; },

@@ -2,7 +2,7 @@ import { button, node, el, number } from './yard-ui.mjs';
 import { createLibrary } from './yard-library.mjs';
 import { starter } from './yard-blueprint.mjs';
 import { inspectFlight } from './yard-flight.mjs';
-import { DESTINATIONS, course, STEP } from './universe-voyage.mjs';
+import { DESTINATIONS, course, helmIssue, STEP } from './universe-voyage.mjs';
 import { calendar } from './universe-bearing.mjs';
 
 const drives = {main:'Main engines',tender:'Tender tow',sail:'Beam sail',mirror:'Mirror drive'};
@@ -13,6 +13,19 @@ function option(label,detail,action) {
   control.append(node('small',detail));
   control.setAttribute('aria-label',label+' · '+detail);
   return control;
+}
+
+function shipyard(app,body) {
+  if (app.v.here!=='earth' || app.v.transit) return;
+  const issue=helmIssue(app.v,'earth');
+  const pilot=option('Pilot over Earth in Shipyard',issue ?? (app.v.earthPose ?
+    'Resume the saved Earth flight' : 'Take the helm in a 200 km orbit'),()=>{
+    if (app.save()) location.assign('shipyard.html#pilot');
+    else app.notice(app.store.reason,true);
+  });
+  pilot.id='pilotEarth';
+  pilot.disabled=!!issue;
+  body.append(pilot);
 }
 
 function routes(app,body,request) {
@@ -28,7 +41,9 @@ function routes(app,body,request) {
   }
   const report = inspectFlight(v.flight);
   const quote = number(report.fuelKg,1)+' kg of fuel · '+number(report.deltaV)+' m/s estimated Δv';
-  body.append(node('strong',DESTINATIONS[v.here]+' orbit'),node('p',quote),node('h3','Choose a destination'));
+  body.append(node('strong',DESTINATIONS[v.here]+' orbit'),node('p',quote));
+  shipyard(app,body);
+  body.append(node('h3','Choose a destination'));
   const keys = Object.keys(DESTINATIONS).filter(to => to!==v.here && (to!=='ember' || v.upgrades.ember));
   const first = keys.includes(request?.to) ? request.to : keys.find(to => course(v,to).ok);
   for (const to of keys) {
@@ -78,6 +93,7 @@ function voyage(app,body) {
   resume.id='continue';
   body.append(resume,node('p',store.saved ? 'Autosaved on this device.' : store.reason),
     node('p','Keep your ship and colonies with Continue. You can borrow Cirrus on a Saturn expedition or at a city launch pad.'));
+  shipyard(app,body);
   const links = node('div','','row');
   links.append(link('Mission board','index.html#missions'),link('Shipyard','shipyard.html'));
   body.append(links,node('h3','New voyage'),node('p','Choose a ship to start at Saturn. Your Shipyard designs and other missions stay intact.'));
