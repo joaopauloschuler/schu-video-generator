@@ -78,6 +78,18 @@ function junction(world,road,stop) {
     return {...p,height,grade:0,curve:direction*p.curve,forward:p.forward.map(v => direction*v),right:p.right.map(v => direction*v)};
   }
 
+  const chargers = stop.charge ? directions.map(k => ({along:4.85*k,outward:9.4})) : [];
+  // Conservative distance to the paired forecourts in the road survey. Allow
+  // for shorter arcs on the inside of a bend and a 3 m vehicle radius.
+  function parkingClearance(station,offsetRight) {
+    const z = station-s, x = abs(offsetRight)-offset(0);
+    const gap = (dz,dx) => max(.8*dz,dx)-3;
+    let clear = stop.cafe ? gap(abs(z)-11.5,abs(x-21)-8.5) : Infinity;
+    for (const {along,outward} of chargers)
+      clear = min(clear,gap(abs(z-along)-.84,abs(x-outward)-.58));
+    return clear;
+  }
+
   const paths = new Map();
   const targets = town ? ["city","airport","spaceport"] : ["service"];
   /** Distance loop in metres with an intermediate arrival. sample() includes
@@ -114,7 +126,8 @@ function junction(world,road,stop) {
     const center = s+delta*678;
     gaps.push({side,start:center-78,end:center+78,merge:true});
   }
-  return {stop,height,town,targets,gaps,foundation,slip,link,parking,route,exitS:direction => s-direction*reach};
+  return {stop,height,town,targets,gaps,foundation,slip,link,parking,route,chargers,parkingClearance,
+    exitS:direction => s-direction*reach};
 }
 
 // Round right-angle street corners inside their paved widths. The return through

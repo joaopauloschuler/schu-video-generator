@@ -25,6 +25,17 @@ and brakes and cancel cruise. **Space** stops the car. Use **C** to resume
 cruise and **+/−** to set 60–130 km/h. The car slows for local limits and
 stops at your destination. Drag to look around and scroll or pinch to zoom.
 
+## Charge or rest
+
+The battery display shows charge and estimated range. A full battery covers
+560 km at 110 km/h. Faster driving uses more charge. If the battery runs out,
+reserve power keeps the car moving at up to 70 km/h.
+
+At a guided **Services** stop, choose **Charge** (**C**) to fill the battery.
+A full charge from empty advances local time by 45 minutes. **Rest at café**
+(**T**) takes you to the counter until evening or morning. Press **T** again
+to see your car. The drive save includes charge and local time.
+
 ## Continue your journey
 
 Choose **Continue** (**R**) to follow the return road and merge. In town you

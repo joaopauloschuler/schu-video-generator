@@ -109,6 +109,17 @@ function symbol(c,x,kind) {
 
 // Faces use a common 384 × 144 drawing grid, including the retroreflective rim.
 function paint(c,{kind,route,destination,name,number,distance,length,limit,cafe,charge}) {
+  if (kind === "cafe") {
+    plate(c,0,0,384,144,0,"#142731");
+    label(c,"Café "+name,192,73,367,101,"#ffe0a6");
+    return;
+  }
+  if (kind === "menu") {
+    plate(c,0,0,384,144,0,"#10252b");
+    label(c,"ESPRESSO    •    LATTE",192,43,350,36);
+    label(c,"Fresh croissants",192,102,346,39,"#ffc381");
+    return;
+  }
   if (kind === "limit") {
     plate(c,1,1,142,142,71,white);
     plate(c,3,3,138,138,69,"#df0014");
@@ -201,6 +212,12 @@ export function addSigns(batch,lanes,signs,detail) {
       face(8.14,5.95,9.68,3.23,sign);
     }
   }
+  return signedMesh(batch,faces);
+}
+
+/** Draw front-facing labels in one lazy atlas shared by the fixtures in a batch. */
+export function signedMesh(batch,faces) {
+  if (!faces.length) return batch.mesh();
   const width = faces.every(f => f.round) ? 144 : 384, height = 144*faces.length;
   faces.forEach(({points,round},i) => {
     batch.sign(...points,0,1-(i+1)/faces.length,(round ? 144 : 384)/width,1-i/faces.length);

@@ -26,6 +26,10 @@
 #road-next { color: var(--accent) }
 #road-progress { margin: 6px 0; height: 5px }
 #road-instruments { right: var(--x); padding: 7px 8px 7px 14px; gap: 14px }
+#road-readings { display: grid; grid-template-columns: 1fr auto; gap: 5px 12px; align-items: center }
+#road-battery { grid-column: span 2; display: flex; align-items: center; gap: 6px; color: var(--accent); font: 12px Jet, monospace; white-space: nowrap }
+#road-battery.low { --accent: #ffbb72 }
+#battery-level { flex: 1; min-width: 12px; width: 0; height: 9px; margin: 0 }
 #road-speed { font-size: 13px; gap: 4px; align-items: baseline }
 #kmh { font: 700 36px/1 Inter; letter-spacing: -.8px; min-width: 1.8em; text-align: right }
 #road-limit { display: grid; place-items: center; width: 43px; height: 43px; border-radius: 50%;
@@ -62,13 +66,16 @@
   #road-distance, #road-next { font-size: 12px }
   #road-progress { margin: 4px 0 }
   #kmh { font-size: 27px }
+  #road-readings { gap: 3px 5px }
+  #road-battery { font-size: 11px }
   #road-limit { width: 37px; height: 37px; font-size: 14px; border-width: 4px }
   #road-pad > div { gap: 4px }
   #road-cruise { min-width: 88px; padding: 0 3px }
 }
 @media (max-width: 540px) {
   #road-instruments { flex-wrap: wrap; width: 135px; gap: 4px; justify-content: space-between; padding: 5px }
-  #road-menu { width: 100% }
+  #road-menu, #road-readings { width: 100% }
+  #road-battery { font-size: 10px; gap: 4px }
   #road-speed { font-size: 11px }
   #road-next { font-size: 11px }
   #road-assist { position: absolute; bottom: 55px; left: 50%; transform: translateX(-50%) }
@@ -105,6 +112,8 @@
   flex-wrap: wrap;
 }
 #stop-actions button { background: var(--glass); min-height: 48px }
+#stop-actions #charge-car { color: var(--accent); border-color: var(--accent) }
+#stop-actions #visit-cafe { color: #ffe099; border-color: #fbce78b0 }
 #stop-actions #continue-road, #drive-navigation #drive-guide { background: var(--accent); color: #061826 }
 #stop-actions #road-plane, #stop-actions #road-ship { border-color: var(--accent); color: var(--accent) }
 #drive-navigation label { display: block; margin: 14px 0 6px; color: var(--accent); font-weight: bold }
@@ -112,6 +121,9 @@
 #drive-plan #drive-navigation #drive-guide { width: 56px; margin: 0 }
 #new-drive summary { color: var(--muted); cursor: pointer; font-size: 14px; padding: 9px 0 }
 #road-goal { flex: 1 }
+@media (max-width: 740px) {
+  #stop-actions button { font-size: 13px; padding: 4px 7px }
+}
 @media (max-width: 650px) {
   #road-heading { width: calc(100% - 2*var(--x) - 243px) }
   #road-direction { flex-wrap: wrap; gap: 4px }

@@ -102,9 +102,9 @@ another setting of one that exists a line in `PRESETS`, a new effect goes in `st
 | six-wheel rover on spherical terrain | `createPlanetRover`, `createMarsRover` | `data/web/modules/planet-rover.js` |
 | spherical motorway, lane offsets, grades, crossings and stops | `createMotorway(world, spec)`, `ALPINE_ROUTE` | `data/web/modules/planet-motorway.js` |
 | graded terrain and streamed roadway, tunnels and viaducts | `motorwayWorld(world, road)`, `createMotorwayView(road, {air, gaps})`, `roadBatch` | `data/web/modules/planet-motorway-view.js`, `planet-motorway-mesh.js` |
-| distance boards, gantries, portal names and speed limits | `motorwaySigns(road)` | `data/web/modules/planet-motorway-signs.js` |
+| distance boards, gantries, speed limits and shared sign textures | `motorwaySigns(road)`, `signedMesh(batch, faces)` | `data/web/modules/planet-motorway-signs.js` |
 | exit ramps, return routes and service areas | `road.junctions`, `junction.route(direction, target, returnDirection)`, `junction.parking(direction, along, outward)` | `data/web/modules/planet-motorway-junctions.js`, `planet-motorway-access.js` |
-| motorway driving, cruise control and guided turnoffs | `driveMotorway`, `upcomingTurns`, `selectExit`, `atStop`, `continueDrive`, `createExpedition` | `games/spacesimulator/mars-explorer-motorway.mjs`, `mars-explorer-expedition.mjs` |
+| motorway driving, guided turnoffs, charging and café visits | `driveMotorway`, `serviceBreak`, `upcomingTurns`, `selectExit`, `atStop`, `continueDrive`, `createExpedition` | `games/spacesimulator/mars-explorer-motorway.mjs`, `mars-explorer-expedition.mjs` |
 | roads, terrain grading, airport and spaceport | `settlementPlan`, `settledWorld`, `createCity` | `data/web/modules/planet-settlements.js`, `planet-city.js` |
 | guided descent, touchdown and launch | `createFlight`, `pickSite`, `createLander` | `data/web/modules/planet-flight.js` |
 | adaptive terrain, sky and lighting from orbit to the ground | `createPlanet`, `createMars`, `surfacePoint`, `sunAt` | `data/web/modules/planet-engine.js` |

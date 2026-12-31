@@ -5,7 +5,7 @@ import { conditionsAt, solarSecondsAt } from 'vidgen/planet-environment';
 import { deploy, drive, navigation, regulate, stop } from './mars-explorer-rover.mjs';
 import {restoreDive, startDive, stepDive, stopDive} from './mars-explorer-dive.mjs';
 import { aircraft, flyPlane, restorePlane, terminal } from './mars-explorer-aircraft.mjs';
-import { atStop, driveMotorway, motorwayTrip, positionCar, readTrip, vergePose } from './mars-explorer-motorway.mjs';
+import { atStop, driveMotorway, motorwayTrip, positionCar, readTrip, useBattery, vergePose } from './mars-explorer-motorway.mjs';
 import { timeTrials } from './mars-explorer-race.mjs';
 
 function readPose(pose) {
@@ -37,7 +37,7 @@ function load(storage, key, world) {
     const rover = {...deploy(lander,world), ...pose, travel, odometer, racer:save.rover.racer === true};
     const dive = save.dive && restoreDive(rover,save.dive,readPose(save.dive));
     const plane = !dive && save.plane && restorePlane(world,save.plane,readPose(save.plane));
-    return {site,lander,rover,dive,plane,race:save.race,motorway:save.motorway};
+    return {site,lander,rover,dive,plane,race:save.race,motorway:save.motorway,roadTime:save.roadTime};
   } catch {
     return null;
   }
@@ -83,7 +83,8 @@ export function createExpedition(storage = () => localStorage, world = MARS, {ar
           lift:plane.lift,speed:plane.speed,dock:plane.dock,takeoff:plane.takeoff,assist:plane.assist} : null;
         const trip = motorway && {...motorway,speed:onRoad() ? rover.speed : 0,cruise:rover.cruise};
         storage().setItem(motorway ? tripKey : key,JSON.stringify({site:flight.site,lander:{up,forward},
-          rover:pose,dive:sub,plane:craft,race:lap,motorway:trip}));
+          rover:pose,dive:sub,plane:craft,race:lap,motorway:trip,
+          roadTime:motorway ? clock.solarSeconds : undefined}));
       }
       return true;
     } catch {
@@ -124,7 +125,27 @@ export function createExpedition(storage = () => localStorage, world = MARS, {ar
       positionCar(road,trip,rover);
     }
     clock.rate = 0;
-    setHour(10);
+    if (Number.isFinite(state?.roadTime)) clock.solarSeconds = state.roadTime;
+    else setHour(10);
+    persist();
+    return true;
+  }
+
+  function serviceBreak(action) {
+    if (!onRoad() || !atStop(road,motorway) || motorway.navigation.target !== 'service') return false;
+    const nav = motorway.navigation;
+    const {stop} = road.junctions.find(j => j.stop.s === nav.station);
+    if (action === 'charge' && stop.charge && motorway.battery < 1) {
+      // A full charge takes 45 local minutes. Skip the wait in real time.
+      setHour(weather().hour+.75*(1-motorway.battery));
+      motorway.battery = 1;
+    } else if (action === 'cafe' && stop.cafe) {
+      nav.cafe = !nav.cafe;
+      if (nav.cafe) {
+        const minutes = Math.round(weather().hour*60);
+        setHour(minutes >= 8*60 && minutes < 18.5*60 ? 18.5 : 8);
+      }
+    } else return false;
     persist();
     return true;
   }
@@ -147,6 +168,7 @@ export function createExpedition(storage = () => localStorage, world = MARS, {ar
       stop(rover);
     }
     Object.assign(rover,{up:pose.up,forward:pose.forward});
+    if (motorway.navigation) delete motorway.navigation.cafe;
     motorway.free = true;
     persist();
   }
@@ -158,6 +180,7 @@ export function createExpedition(storage = () => localStorage, world = MARS, {ar
     if (!trip) return;
     race = null;
     trip.cruiseKmh = motorway.cruiseKmh;
+    trip.battery = motorway.battery;
     motorway = trip;
     stop(rover);
     positionCar(road,motorway,rover);
@@ -199,7 +222,9 @@ export function createExpedition(storage = () => localStorage, world = MARS, {ar
       }
       const moving = rover.speed || rover.steer || rover.cruise || rover.returning || rover.airtime;
       if (!moving && !stick?.forward && !stick?.right) return stress !== rover.stress;
+      const start = rover.odometer;
       drive(rover,landing,dt,stick);
+      if (motorway) useBattery(motorway,rover.odometer-start,rover.speed);
       if (race && navigation(rover,race.gates.at(-1)).range > 50) race = null;
       elapsed += dt;
       if (elapsed >= 1 || !rover.airtime && !rover.speed && !rover.steer) persist();
@@ -218,7 +243,7 @@ export function createExpedition(storage = () => localStorage, world = MARS, {ar
     clock, setHour, weather,
     get motorway() { return motorway; },
     get savedMotorway() { return savedTrip()?.motorway; },
-    startMotorway, leaveMotorway, freeDrive, rejoinMotorway,
+    startMotorway, leaveMotorway, freeDrive, rejoinMotorway, serviceBreak,
     get mode() {
       if (onRoad()) return 'motorway';
       if (dive) return dive.drilled < dive.ice ? 'drill' : 'dive';

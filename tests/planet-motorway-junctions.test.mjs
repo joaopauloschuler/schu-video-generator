@@ -150,3 +150,32 @@ test("the compact landing menu shows a motorway town selected from the directory
   assert.equal(picker.value,EARTH.sites[0].id);
   assert.equal(selected.hidden,true);
 });
+
+test("paired service buildings leave the bay clear and release their shared atlas",t => {
+  const labels = [];
+  const ctx = {beginPath() {},roundRect() {},fill() {},translate() {},fillText(name) { labels.push(name); }};
+  globalThis.document = {createElement:() => ({getContext:() => ctx})};
+  t.after(() => { delete globalThis.document; });
+  const material = {uniforms:{uSigns:{value:null}}};
+  const services = road.junctions.filter(j => !j.town);
+  assert.equal(services.length,7);
+  for (const j of services) for (const dir of directions) {
+    const path = j.route(dir);
+    for (let delta = -30; delta <= 30; delta++) {
+      const hit = road.project(path.sample(path.arrival+delta).up);
+      assert.ok(j.parkingClearance(hit.s,hit.offset) > 0);
+    }
+  }
+  const j = services[3], mesh = junctionMesh(road,j,0,material);
+  const {position} = mesh.geometry.attributes;
+  assert.ok(position.count < 90000);
+  mesh.onBeforeRender();
+  const atlas = material.uniforms.uSigns.value;
+  let disposed = 0;
+  atlas.addEventListener("dispose",() => disposed++);
+  mesh.onBeforeRender();
+  assert.equal(labels.filter(s => s === "Café "+j.stop.name).length,2);
+  mesh.geometry.dispose();
+  assert.equal(material.uniforms.uSigns.value,null);
+  assert.equal(disposed,1);
+});

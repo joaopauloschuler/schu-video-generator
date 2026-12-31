@@ -5,11 +5,22 @@ const buffer = 4; // Keep both axles and the nose clear of the end of the deck.
 const validDirection = d => d === 1 || d === -1;
 const laneGuidance = 800, minimumNotice = 240; // Metres before the slip, even at 130 km/h.
 
+export const fullRangeKm = 560;
+export const reserveKmh = 70;
+
+/** Battery fraction for the distance driven in metres, with extra drag above cruise speed. */
+export function useBattery(trip,metres,speed) {
+  const drag = 1+.6*Math.max(0,(speed*3.6/110)**2-1);
+  trip.battery = Math.max(0,trip.battery-drag*metres/(fullRangeKm*1000));
+}
+
 export function motorwayTrip(road,s = road.showcase,direction = 1) {
   if (!Number.isFinite(s) || !validDirection(direction)) return;
   const lane = road.lanes.count-1;
+  const travelled = direction > 0 ? s : road.length-s;
   return {s:clamp(s,buffer,road.length-buffer),direction,lane,
-    offset:direction*road.lanes.centers[lane],lateral:0,cruiseKmh:110,free:false};
+    offset:direction*road.lanes.centers[lane],lateral:0,cruiseKmh:110,free:false,
+    battery:clamp(1-travelled/(fullRangeKm*1000))};
 }
 
 /** Reachable turns in driving order, measured to the split rather than the bridge. */
@@ -60,6 +71,7 @@ export function continueDrive(road,trip,rover,direction = trip.direction) {
   const navigation = {...trip.navigation,returnDirection:direction,returning:true};
   const path = plannedRoute(road,{...trip,navigation});
   if (!path) return false;
+  delete navigation.cafe;
   navigation.metres = path.arrival;
   trip.navigation = navigation;
   rover.cruise = true;
@@ -69,15 +81,16 @@ export function continueDrive(road,trip,rover,direction = trip.direction) {
 /** Validate station, lateral motion and speed separately from the ordinary rover save. */
 export function readTrip(road,data) {
   if (!data) return;
-  const {s,direction,lane,offset,lateral,cruiseKmh,free,speed,cruise,navigation} = data;
+  const {s,direction,lane,offset,lateral,cruiseKmh,free,speed,cruise,navigation,battery = 1} = data;
   const centers = road.lanes.centers;
   if (!validDirection(direction) || !Number.isFinite(s) || s < buffer || s > road.length-buffer ||
       !Number.isInteger(lane) || centers[lane] == null || !Number.isFinite(offset) ||
       direction*offset < centers[0] || direction*offset > centers.at(-1) ||
       !Number.isFinite(lateral) || Math.abs(lateral) > .3 ||
       !Number.isFinite(speed) || speed < 0 || speed > road.profile(s).limit/3.6 ||
+      !Number.isFinite(battery) || battery < 0 || battery > 1 ||
       !Number.isInteger(cruiseKmh) || cruiseKmh < 60 || cruiseKmh > 130) return;
-  const trip = {s,direction,lane,offset,lateral,cruiseKmh,free:free === true,speed,cruise:cruise === true};
+  const trip = {s,direction,lane,offset,lateral,cruiseKmh,battery,free:free === true,speed,cruise:cruise === true};
   if (navigation != null) {
     const {station,target,metres,returning,returnDirection} = navigation;
     if (typeof target !== 'string' || typeof returning !== 'boolean' || !validDirection(returnDirection) ||
@@ -92,6 +105,8 @@ export function readTrip(road,data) {
         (returning ? metres < path.arrival : metres > path.arrival) ||
         offset !== direction*centers.at(-1) || lateral !== 0 || lane !== centers.length-1 ||
         speed > path.sample(metres).limit/3.6 || atStop(road,trip) && speed || free && !atStop(road,trip)) return;
+    if (navigation.cafe === true && !free && target === 'service' && atStop(road,trip))
+      trip.navigation.cafe = true;
   }
   return trip;
 }
@@ -164,6 +179,7 @@ export function driveMotorway(road,trip,rover,seconds,{right = 0,forward = 0} = 
     let cap = access ? path.sample(nav.metres).speed : speedCap(road,trip);
     if (access && !nav.returning) cap = Math.min(cap,Math.sqrt(4*edge));
     else if (path && !access && edge < 350) cap = Math.min(cap,Math.sqrt(path.sample(0).speed**2+4*edge));
+    if (!trip.battery) cap = Math.min(cap,reserveKmh/3.6);
     const target = Math.min(cap,rover.cruise ? trip.cruiseKmh/3.6 : forward > 0 ? Infinity : 0);
     const start = rover.speed;
     const brake = forward < 0 ? 8 : rover.cruise || start >= cap ? 3 : 1.1;
@@ -194,6 +210,7 @@ export function driveMotorway(road,trip,rover,seconds,{right = 0,forward = 0} = 
         trip.lateral = nav.metres = 0;
       }
     }
+    useBattery(trip,distance,(start+rover.speed)/2);
     rover.odometer += distance;
     rover.travel += distance;
   }

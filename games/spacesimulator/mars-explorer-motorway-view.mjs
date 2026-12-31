@@ -1,5 +1,5 @@
-import { adjustCruise, atStop, continueDrive, driveDeck, guidedLane, plannedRoute,
-  remaining, selectExit, upcomingTurns, vergePose } from './mars-explorer-motorway.mjs';
+import { adjustCruise, atStop, continueDrive, driveDeck, fullRangeKm, guidedLane, plannedRoute,
+  remaining, reserveKmh, selectExit, upcomingTurns, vergePose } from './mars-explorer-motorway.mjs';
 import { stop } from './mars-explorer-rover.mjs';
 import { Vector3 } from 'three';
 import { clamp } from 'vidgen/music-time';
@@ -11,6 +11,17 @@ export function chaseMotorway(camera,road,trip,{yaw=0,pitch=0,zoom=1} = {}) {
   const right = new Vector3(...deck.right);
   const center = up.clone().multiplyScalar(road.radius+deck.height);
   const portrait = clamp((1-camera.aspect)*2);
+  if (trip.navigation?.target === 'service' && atStop(road,trip)) {
+    const cafe = trip.navigation.cafe;
+    const here = (along,out,h) => center.clone().addScaledVector(nose,along)
+      .addScaledVector(right,out-5.5).addScaledVector(up,h);
+    const depth = cafe ? 7.1/zoom : (21+8*portrait)/zoom;
+    camera.position.copy(here(cafe ? 0 : -4.4+2*portrait,(cafe ? 21 : 16)-depth,cafe ? 1.75 : 3.45+portrait));
+    camera.up.copy(up);
+    camera.lookAt(here((cafe ? 0 : .4)+5*yaw,cafe ? 21 : 16,2+pitch*3));
+    camera.updateMatrixWorld();
+    return;
+  }
   const range = (10.2+4*portrait)/clamp(zoom,.82,1.17);
   const height = clamp(3.58+portrait*.52+pitch*3.5,2.55,5);
   const side = clamp(yaw*5-trip.direction*trip.lateral*7,-2,2);
@@ -166,6 +177,9 @@ export function motorwayPanel(road,flight,{release,refresh,focus,boardShip}) {
     if (atStop(road,trip)) {
       if (code === 'KeyR') onward();
       if (code === 'KeyG') free.onclick();
+      if (code === 'KeyC' || code === 'KeyT') {
+        if (flight.serviceBreak(code === 'KeyC' ? 'charge' : 'cafe')) focus();
+      }
       if (code === 'KeyF') change(flight.boardPlane);
       return;
     }
@@ -188,6 +202,8 @@ export function motorwayPanel(road,flight,{release,refresh,focus,boardShip}) {
   byId('continue-road').onclick = () => onward();
   byId('reverse-road').onclick = () => onward(true);
   byId('explore-stop').onclick = free.onclick;
+  byId('charge-car').onclick = () => press('KeyC');
+  byId('visit-cafe').onclick = () => press('KeyT');
   byId('road-plane').onclick = () => press('KeyF');
   byId('road-ship').onclick = boardShip;
   byId('leave-drive').onclick = () => change(flight.leaveMotorway);
@@ -243,7 +259,12 @@ export function motorwayPanel(road,flight,{release,refresh,focus,boardShip}) {
         next ? next.junction.stop.name+' · '+distanceText(next.distance) :
         'Terminus · '+distanceText(remaining(road,trip));
     }
-    byId('road-goal').textContent = '→ '+name;
+    const service = parked && nav.target === 'service';
+    if (service) {
+      distance = byId('local-time').textContent;
+      message = nav.cafe ? 'Café · Rested' : 'Parked · Services';
+    }
+    byId('road-goal').textContent = (parked ? '' : '→ ')+name;
     byId('road-distance').textContent = distance;
     byId('road-progress').value = progress;
     byId('road-next').textContent = message;
@@ -259,6 +280,13 @@ export function motorwayPanel(road,flight,{release,refresh,focus,boardShip}) {
     byId('stop-actions').hidden = !parked;
     for (const button of document.querySelectorAll('#road-pad > div:first-child button')) button.disabled = locked;
     if (!parked) return;
+    const charge = byId('charge-car'), cafe = byId('visit-cafe');
+    charge.hidden = !service || !junction.stop.charge;
+    charge.disabled = trip.battery >= 1;
+    const gain = Math.ceil(fullRangeKm*(1-trip.battery));
+    charge.textContent = gain ? 'Charge +'+gain+' km' : 'Fully charged';
+    cafe.hidden = !service || !junction.stop.cafe;
+    cafe.textContent = nav.cafe ? 'Back to car' : 'Rest at café';
     byId('continue-road').textContent = 'Continue → '+goal.name;
     byId('reverse-road').hidden = !junction.town;
     byId('reverse-road').textContent = 'Back to '+destination(-direction).name;
@@ -270,6 +298,11 @@ export function motorwayPanel(road,flight,{release,refresh,focus,boardShip}) {
     const {cruiseKmh} = trip;
     const done = !remaining(road,trip), parked = atStop(road,trip);
     guidance(trip,parked);
+    const percent = Math.floor(trip.battery*100);
+    byId('battery-level').value = trip.battery;
+    byId('road-battery').classList.toggle('low',percent < 15);
+    byId('battery-range').textContent = trip.battery ?
+      percent+'% · '+Math.floor(fullRangeKm*trip.battery)+' km' : 'Reserve · '+reserveKmh+' km/h';
     byId('kmh').textContent = Math.round(rover.speed*3.6);
     byId('road-limit').textContent = driveDeck(road,trip).limit;
     assist.setAttribute('aria-pressed',rover.cruise);
@@ -279,6 +312,7 @@ export function motorwayPanel(road,flight,{release,refresh,focus,boardShip}) {
     byId('faster').disabled = done || cruiseKmh >= 130;
     assist.disabled = done;
     tip.textContent = done ? 'Arrived · Open Route for a new drive' :
+      parked && trip.navigation.target === 'service' ? 'C  Charge    T  Café    R  Continue    G  Free drive' :
       parked ? 'R  Continue    G  Free drive    P  Route' :
       (guidedLane(road,trip) ? 'Guidance on' : 'A/D  Lanes')+'    W/S  Gas & brake    C  Cruise    P  Route';
   }

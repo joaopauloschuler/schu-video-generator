@@ -53,6 +53,24 @@ export function roadBatch(road,station,material) {
     vertex(d,SIGN,left,top);
     indices.push(i,i+1,i+2,i,i+2,i+3);
   }
+  function mesh() {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute("position",new THREE.Float32BufferAttribute(vertices,3));
+    g.setAttribute("road",new THREE.Float32BufferAttribute(coords,4));
+    g.setAttribute("tint",new THREE.Float32BufferAttribute(colors,4));
+    g.setIndex(indices);
+    const object = new THREE.Mesh(g,material);
+    object.position.copy(origin);
+    return object;
+  }
+  // Keep horizontal foundations level when the motorway itself is on a grade.
+  function local(point) {
+    return primitives((a,b,c,d,color,mode) => quad(point(...a),point(...b),point(...c),point(...d),color,mode));
+  }
+  return {...primitives(quad),local,sign,mesh};
+}
+
+function primitives(quad) {
   function strip(start,end,profile,color,mode = 0) {
     let [x,y] = profile[0];
     for (let i = 1; i < profile.length; i++) {
@@ -67,17 +85,7 @@ export function roadBatch(road,station,material) {
     strip(a,b,[[l,h],[l,t],[r,t],[r,h],[l,h]],color,mode);
     for (const z of [a,b]) quad([z,l,h],[z,r,h],[z,r,t],[z,l,t],color,mode);
   }
-  function mesh() {
-    const g = new THREE.BufferGeometry();
-    g.setAttribute("position",new THREE.Float32BufferAttribute(vertices,3));
-    g.setAttribute("road",new THREE.Float32BufferAttribute(coords,4));
-    g.setAttribute("tint",new THREE.Float32BufferAttribute(colors,4));
-    g.setIndex(indices);
-    const object = new THREE.Mesh(g,material);
-    object.position.copy(origin);
-    return object;
-  }
-  return {quad,strip,box,sign,mesh};
+  return {quad,strip,box};
 }
 
 function railing({strip,box},a,b,side,barrier,near,bridge) {

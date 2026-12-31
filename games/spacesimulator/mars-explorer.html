@@ -211,8 +211,14 @@
         </div>
       </div>
       <div id="road-instruments">
-        <div id="road-speed"><output id="kmh"></output> km/h</div>
-        <output id="road-limit" aria-label="Speed limit"></output>
+        <div id="road-readings">
+          <div id="road-speed"><output id="kmh"></output> km/h</div>
+          <output id="road-limit" aria-label="Speed limit"></output>
+          <div id="road-battery">
+            <progress id="battery-level" max="1" aria-label="Battery charge"></progress>
+            <span id="battery-range"></span>
+          </div>
+        </div>
         <button id="road-menu" title="Route and pause (P)" aria-haspopup="dialog">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path stroke-width="4" d="M8 5v14m8-14v14"/></svg>Route
         </button>
@@ -233,6 +239,8 @@
         </div>
       </div>
       <div id="stop-actions" hidden>
+        <button id="charge-car" hidden title="Charge the battery (C)" aria-keyshortcuts="C"></button>
+        <button id="visit-cafe" hidden title="Rest until evening or morning (T)" aria-keyshortcuts="T"></button>
         <button id="continue-road" title="Continue on the motorway (R)" aria-keyshortcuts="R"></button>
         <button id="reverse-road"></button>
         <button id="explore-stop" title="Drive freely here (G)" aria-keyshortcuts="G">Free drive</button>

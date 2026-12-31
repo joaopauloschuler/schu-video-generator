@@ -157,7 +157,21 @@ function roadsideClearance({world,up,forward},metres) {
       }
       if (Math.abs(hit.height-world.height(at)) < 4) return sign*Math.max(0,d-.1);
       d += 3;
-    } else d += hit.distance-edge;
+    } else {
+      let gap = hit.distance-edge;
+      for (const j of road.junctions) {
+        if (j.town || Math.abs(hit.s-j.stop.s) > 2*gap+30) continue;
+        gap = Math.min(gap,j.parkingClearance(hit.s,hit.offset));
+      }
+      if (!d && gap < 0) return metres; // Let a vehicle landed in a footprint escape.
+      if (gap <= .01) {
+        if (d) return sign*Math.max(0,d-.1);
+        const next = road.project(advance(up,forward,.1*sign,world.radius).up);
+        if (road.junctions.some(j => !j.town && j.parkingClearance(next.s,next.offset) < gap)) return 0;
+        gap = .1;
+      }
+      d += gap;
+    }
   }
   return metres;
 }

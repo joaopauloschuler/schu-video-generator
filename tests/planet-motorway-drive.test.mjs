@@ -356,3 +356,77 @@ test("reject malformed route saves before sampling an invalid leg",() => {
     {metres:null},{station:254000},{returnDirection:-1},{returning:true}])
     assert.ok(!readTrip(road,{...good,navigation:{...good.navigation,...patch}}),JSON.stringify(patch));
 });
+
+test("battery covers a 500 km cruise, with auxiliary power after depletion",() => {
+  const {game} = expedition();
+  game.startMotorway(0,1);
+  game.step(18000);
+  assert.equal(remaining(road,game.motorway),0);
+  near(game.motorway.battery,1-game.rover.odometer/560000);
+  game.startMotorway();
+  const trip = game.motorway;
+  for (const battery of [NaN,null,-.01,1.1]) assert.ok(!readTrip(road,{...trip,speed:0,battery}));
+  assert.equal(readTrip(road,{...trip,speed:0,battery:undefined}).battery,1);
+  trip.battery = .00001;
+  game.step(20);
+  assert.equal(trip.battery,0);
+  near(game.rover.speed*3.6,70);
+});
+
+test("charge and café visits require parking and resume with their time and view",() => {
+  const {game,load} = expedition();
+  game.startMotorway();
+  const {motorway:trip,rover} = game;
+  assert.ok(selectExit(road,trip,rover,250000,"service"));
+  const initial = trip.battery;
+  assert.ok(!game.serviceBreak("charge"));
+  assert.ok(!game.serviceBreak("cafe"));
+  game.step(245);
+  assert.ok(atStop(road,trip));
+  assert.ok(trip.battery > 0 && trip.battery < initial);
+  const camera = new PerspectiveCamera(49,1.7,.04,5e7);
+  chaseMotorway(camera,road,trip);
+  const bay = camera.position.clone();
+  const hour = game.weather().hour, missing = 1-trip.battery;
+  assert.ok(game.serviceBreak("charge"));
+  near(game.weather().hour,hour+.75*missing);
+  assert.equal(trip.battery,1);
+  assert.ok(!game.serviceBreak("charge"));
+  assert.ok(game.serviceBreak("cafe"));
+  near(game.weather().hour,18.5);
+  const resumed = load();
+  resumed.startMotorway(undefined,1,true);
+  near(resumed.weather().hour,18.5);
+  assert.equal(resumed.motorway.battery,1);
+  chaseMotorway(camera,road,resumed.motorway);
+  assert.ok(camera.position.distanceTo(bay) > 12);
+  assert.ok(resumed.serviceBreak("cafe"));
+  chaseMotorway(camera,road,resumed.motorway);
+  near(camera.position.distanceTo(bay),0);
+  assert.ok(resumed.serviceBreak("cafe"));
+  near(resumed.weather().hour,8);
+  assert.ok(continueDrive(road,resumed.motorway,resumed.rover));
+  assert.ok(!resumed.serviceBreak("cafe"));
+  resumed.step(20);
+  assert.ok(resumed.motorway.battery < 1);
+});
+
+test("free driving stops at chargers and terraces on either carriageway",() => {
+  const {game} = expedition(), j = road.junctions.find(j => j.stop.s === 250000);
+  for (const dir of [-1,1]) for (const along of [0,j.chargers[0].along]) {
+    game.startMotorway(j.exitS(dir)-dir*360,dir);
+    assert.ok(selectExit(road,game.motorway,game.rover,j.stop.s,"service"));
+    game.step(200);
+    game.freeDrive();
+    assert.ok(!game.serviceBreak("charge"));
+    const point = j.parking(dir,along,5.5), before = game.motorway.battery;
+    game.rover.up = point.up;
+    game.rover.forward = point.right;
+    game.step(2,{forward:1});
+    const x = dir*(road.project(game.rover.up).offset-j.parking(dir).offset);
+    assert.ok(along ? x > 5.5 && x < 6 : x > 9 && x < 10);
+    assert.equal(game.rover.speed,0);
+    game.rejoinMotorway();
+    assert.ok(game.motorway.battery < before);
+  }
+});
