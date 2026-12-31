@@ -1,3 +1,8 @@
+import { boarding } from './mars-explorer-voyage.mjs';
+import { calendar } from './universe-bearing.mjs';
+import { course, destinationName, helmIssue } from './universe-voyage.mjs';
+import { createFlight, inspectFlight } from './yard-flight.mjs';
+import { number } from './yard-ui.mjs';
 import { createLibrary } from './yard-library.mjs';
 import { starter } from './yard-blueprint.mjs';
 import { arrivalURL, departurePad, destination, destinations, LEG_SECONDS } from './mars-explorer-route.mjs';
@@ -12,38 +17,94 @@ export function transfers(world,flight,arrival,{renderer,drawGlobe,release,finis
   const route = byId('fly-world'), design = byId('ship-design');
   const next = byId('journey-next'), pause = byId('journey-pause');
   let view, pad, ships, elapsed, paused, crossing, target;
+  const voyage = boarding(world.id), {store} = voyage;
+  const current = store.voyage, helm = byId('helm'), take = byId('take-helm');
+  const depart = byId('depart'), report = byId('course');
   const defaultShip = starter('carrier');
+  const where = current && destinationName(current.transit?.to ?? current.here);
+  const berth = current?.transit ? 'En route to '+where : where+' orbit';
+  const unsaved = 'Could not save the expedition or settlements. Keep this tab open.';
+  helm.hidden = !current;
+  if (current) helm.title = current.flight.blueprint.name+' · '+berth;
+  let saved;
+  function canLeave() {
+    return (!(flight.rover || flight.mode === 'landed') || flight.persist()) && (canSave?.() ?? true);
+  }
+  helm.onclick = event => {
+    if (!canLeave()) {
+      event.preventDefault();
+      window.alert(unsaved);
+    }
+  };
   for (const body of destinations) {
     if (body.id !== world.id) route.add(new Option(body.name,body.id));
   }
   if (arrival?.from.systemSeed != null) route.add(new Option(arrival.from.name,arrival.from.id));
   route.value = arrival?.from.id ?? (world.id === 'earth' ? 'moon' : 'earth');
 
+  function blueprint() {
+    return current?.flight.blueprint ?? ships[design.selectedIndex];
+  }
+  function problem(error) {
+    report.textContent = error.message;
+    depart.disabled = true;
+    if (!current && !store.invalid) take.disabled = true;
+  }
+  function quote() {
+    depart.disabled = take.disabled = !saved;
+    if (!saved) return;
+    try {
+      const v = voyage.prepare(blueprint());
+      const leg = course(v,route.value);
+      report.textContent = leg.ok ? calendar(v.genesis.month)+' · '+number(inspectFlight(v.flight).fuelKg,1)+
+        ' kg fuel · '+v.crew.length+' crew · '+leg.months+' months to arrival · '+number(leg.burnKg,2)+' kg burn' : leg.reason;
+      depart.disabled = !leg.ok;
+    } catch (error) { problem(error); }
+  }
   function boardShip() {
     pad = departurePad(flight);
     if (!pad && flight.mode !== 'orbit') return;
     release();
-    ships = createLibrary().list;
-    design.replaceChildren(new Option(defaultShip.name,''));
-    for (const ship of ships) design.add(new Option(ship.name,ship.id));
-    if (ships.some(ship => ship.id === arrival?.ship)) design.value = arrival.ship;
+    const library = !current && createLibrary();
+    ships = current ? [current.flight.blueprint] : [defaultShip,...library.list];
+    design.replaceChildren(...ships.map(ship => new Option(ship.name,ship.id)));
+    if (!current && library.draft) {
+      ships.push(library.draft);
+      design.add(new Option('Draft · '+library.draft.name,'draft'));
+    }
+    if (!current && library.list.some(ship => ship.id === arrival?.ship)) design.value = arrival.ship;
+    design.disabled = !!current;
+    byId('design-source').textContent = current ? 'Universe · '+berth : 'New voyage · Starts here with this ship';
     byId('berth').textContent = pad ? pad.town.site.name+' · Spaceport' : world.name+' orbit';
-    byId('depart').textContent = pad ? 'Launch' : 'Depart';
-    const saved = (!pad || flight.persist()) && (canSave?.() ?? true);
-    byId('departure-note').textContent = !saved ?
-      'Local save unavailable. Leaving can lose unsaved progress.' :
+    depart.textContent = pad ? 'Launch' : 'Depart';
+    take.textContent = current ? 'Return to helm · '+berth : store.invalid ? 'Manage voyage' : 'Start voyage at the helm';
+    saved = canLeave();
+    report.textContent = '';
+    byId('departure-note').textContent = !saved ? unsaved :
       pad && flight.journey ? 'Choose World roads on your return to resume at this spaceport.' :
       pad && flight.motorway ? 'Your drive stays saved here. Choose Drive '+world.motorway.number+' to resume it on your return.' :
       pad ? 'Your expedition stays at the pad. Choose a landing site on arrival.' :
       'Choose a landing or entry site on arrival.';
+    quote();
     board.showModal();
   }
+  design.onchange = route.onchange = quote;
   byId('board-ship').onclick = byId('orbit-ship').onclick = boardShip;
   byId('cancel-trip').onclick = () => board.close();
-  byId('depart').onclick = () => {
-    board.close();
-    const ship = ships.find(candidate => candidate.id === design.value) ?? defaultShip;
-    start(world,destination(route.value),ship);
+  take.onclick = () => {
+    try {
+      if (store.invalid) return location.assign('universe.html#voyage');
+      if (!current) voyage.takeHelm(blueprint());
+      location.assign('universe.html');
+    } catch (error) { problem(error); }
+  };
+  depart.onclick = () => {
+    try {
+      const to = destination(route.value);
+      const ship = voyage.depart(blueprint(),to?.id);
+      board.close();
+      start(world,to,ship);
+    } catch (error) { problem(error); }
   };
 
   function start(from,to,ship) {
@@ -52,7 +113,7 @@ export function transfers(world,flight,arrival,{renderer,drawGlobe,release,finis
     elapsed = 0;
     view = transferView(renderer,drawGlobe,world,flight.site,ship,pad,from.id !== world.id);
     byId('journey-route').textContent = from.name+' → '+to.name;
-    byId('journey-ship').textContent = ship.name;
+    byId('journey-ship').textContent = ship.blueprint.name;
     byId('resume-expedition').hidden = true;
     byId('journey-progress').value = 0;
     pause.textContent = 'Pause';
@@ -103,7 +164,15 @@ export function transfers(world,flight,arrival,{renderer,drawGlobe,release,finis
     if (!arrived && elapsed === duration) {
       crossing = true;
       byId('journey-stage').textContent = 'Approaching '+target.name+'…';
-      location.replace(arrivalURL(location.href,world,target,design.value));
+      try {
+        const v = voyage.arrive();
+        location.replace(v.incident ? 'universe.html' : arrivalURL(location.href,world,target));
+      } catch (error) {
+        byId('journey-stage').textContent = error.message;
+        pause.hidden = true;
+        next.textContent = 'Return to helm';
+        next.onclick = () => location.assign('universe.html');
+      }
       return true;
     }
     const frame = view.draw(elapsed,innerWidth,innerHeight,settle);
@@ -126,8 +195,15 @@ export function transfers(world,flight,arrival,{renderer,drawGlobe,release,finis
     url.searchParams.delete('from');
     url.searchParams.delete('ship');
     history.replaceState(null,'',url);
-    const ship = createLibrary().list.find(candidate => candidate.id === arrival.ship) ?? defaultShip;
-    start(arrival.from,world,ship);
+    if (current && !helmIssue(current,world.id)) start(arrival.from,world,current.flight);
+    else {
+      // A legacy trip link can replay the approach, but never edits a voyage.
+      const design = createLibrary().list.find(candidate => candidate.id === arrival.ship);
+      let ship;
+      try { ship = createFlight(design ?? defaultShip); }
+      catch { ship = createFlight(defaultShip); }
+      start(arrival.from,world,ship);
+    }
   }
   return {draw,boardShip,get busy() { return byId('atlas').open || board.open || journey.open || byId('replace-save').open; }};
 }

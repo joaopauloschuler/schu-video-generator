@@ -1,17 +1,11 @@
-import { exoplanet } from 'vidgen/planet-exoplanets';
-import { WORLDS } from 'vidgen/planet-worlds';
-import { GIANTS } from 'vidgen/planet-giants';
+import { destination } from 'vidgen/planet-worlds';
 import { latLon } from 'vidgen/planet-surface';
 import { ASCENT_SECONDS, createFlight } from 'vidgen/planet-flight';
 import { atStop } from './mars-explorer-motorway.mjs';
 import { terminal } from './mars-explorer-aircraft.mjs';
 
-export const destinations = [...WORLDS,...GIANTS];
+export { destination, destinations } from 'vidgen/planet-worlds';
 export const LEG_SECONDS = 6;
-
-export function destination(id) {
-  return destinations.find(body => body.id === id) ?? exoplanet(id);
-}
 
 /** A spaceport can serve a surface vehicle even in vacuum. */
 export function departurePad(flight) {

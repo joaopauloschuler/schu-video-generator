@@ -7,14 +7,13 @@ import { restoreFlight } from './yard-flight.mjs';
 import { MAX_MONTH, restoreGenesis } from './universe-genesis.mjs';
 import { isolate, pressureZone } from './universe-hull.mjs';
 import { canCross, hullOf, muster, repairTime } from './universe-watch.mjs';
-import { DESTINATIONS, itinerary, kitAboard } from './universe-transit.mjs';
+import { destinationName, itinerary, kitAboard } from './universe-transit.mjs';
 
 const KEY = 'schu-space-simulator/universe';
 const MAX_LENGTH = 2 * 1024 * 1024;
 const flag = x => typeof x === 'boolean';
 const integer = (n, max) => Number.isSafeInteger(n) && n >= 0 && n <= max;
 const bounded = (n, max) => Number.isFinite(n) && Math.abs(n) <= max;
-const place = x => typeof x === 'string' && Object.hasOwn(DESTINATIONS,x);
 
 function check(ok) {
   if (!ok) throw new Error('Invalid voyage data.');
@@ -84,7 +83,7 @@ function restoreTransit(v, raw) {
   if (raw === null) return null;
   check(v.autopilot && !v.flight.eva && !v.incident);
   const { to,drive,navigator,start,elapsed } = raw;
-  check(place(to) && to !== v.here && (to !== 'ember' || v.upgrades.ember));
+  check(destinationName(to) && to !== v.here && (to !== 'ember' || v.upgrades.ember));
   if (to === 'proxima' && !v.genesis.colonies.proxima) check(v.genesis.colonies.mars && kitAboard(v.genesis));
   check(['tender','main','sail','mirror'].includes(drive) && (drive === 'mirror') === v.upgrades.mirror);
   check(navigator === null || v.crew.some(c => c.id === navigator));
@@ -106,7 +105,7 @@ export function resumeOrbit(flight,pose) {
 
 /** Reconstruct bounded plain data. No scene, camera, clock or external campaign state is saved. */
 export function restoreVoyage(raw) {
-  check(raw?.version === 1 && place(raw.here) && flag(raw.autopilot));
+  check(raw?.version === 1 && destinationName(raw.here) && flag(raw.autopilot));
   const flight = restoreFlight(raw.flight), genesis = restoreGenesis(raw.genesis);
   check(flight.environment === 'orbit' && !flight.site && !flight.loads.length);
   const { breach,blackout } = raw.events, { ember,mirror } = raw.upgrades;

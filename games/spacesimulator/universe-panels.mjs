@@ -2,7 +2,9 @@ import { button, node, el, number } from './yard-ui.mjs';
 import { createLibrary } from './yard-library.mjs';
 import { starter } from './yard-blueprint.mjs';
 import { inspectFlight } from './yard-flight.mjs';
-import { DESTINATIONS, course, helmIssue, STEP } from './universe-voyage.mjs';
+import { destination } from '../../src/vidgen/data/web/modules/planet-worlds.js';
+import { discoveries } from './mars-explorer-atlas.mjs';
+import { destinationName, DESTINATIONS, course, helmIssue, STEP } from './universe-voyage.mjs';
 import { calendar } from './universe-bearing.mjs';
 
 const drives = {main:'Main engines',tender:'Tender tow',sail:'Beam sail',mirror:'Mirror drive'};
@@ -15,24 +17,31 @@ function option(label,detail,action) {
   return control;
 }
 
-function shipyard(app,body) {
-  if (app.v.here!=='earth' || app.v.transit) return;
-  const issue=helmIssue(app.v,'earth');
-  const pilot=option('Pilot over Earth in Shipyard',issue ?? (app.v.earthPose ?
-    'Resume the saved Earth flight' : 'Take the helm in a 200 km orbit'),()=>{
-    if (app.save()) location.assign('shipyard.html#pilot');
-    else app.notice(app.store.reason,true);
-  });
-  pilot.id='pilotEarth';
-  pilot.disabled=!!issue;
-  body.append(pilot);
+function localFlights(app,body) {
+  const {v}=app, world=destination(v.here);
+  if (v.transit || !world) return;
+  const issue=helmIssue(v,world.id);
+  function link(id,label,detail,url) {
+    const control=option(label,issue ?? detail,()=>{
+      if (app.v!==v || helmIssue(v,world.id)) return;
+      if (app.save()) location.assign(url);
+      else app.notice(app.store.reason,true);
+    });
+    control.id=id;
+    control.disabled=!!issue;
+    body.append(control);
+  }
+  link('exploreWorld','Explore '+world.name,'Planet Explorer · Choose a site or board this ship',
+    'mars-explorer.html?world='+world.id+(world.climate?'&orbit':''));
+  if (world.id==='earth') link('pilotEarth','Pilot over Earth in Shipyard',v.earthPose ?
+    'Resume the saved Earth flight' : 'Take the helm in a 200 km orbit','shipyard.html#pilot');
 }
 
 function routes(app,body,request) {
   const { v } = app;
   if (v.transit) {
     const {to,drive,start,months} = v.transit;
-    body.append(node('strong',DESTINATIONS[v.here]+' → '+DESTINATIONS[to]),
+    body.append(node('strong',destinationName(v.here)+' → '+destinationName(to)),
       node('p',drives[drive]+' · Arrival '+calendar(start+months)));
     const skip = button('Skip crossing',() => el('skip').click());
     skip.className='primary';
@@ -41,16 +50,20 @@ function routes(app,body,request) {
   }
   const report = inspectFlight(v.flight);
   const quote = number(report.fuelKg,1)+' kg of fuel · '+number(report.deltaV)+' m/s estimated Δv';
-  body.append(node('strong',DESTINATIONS[v.here]+' orbit'),node('p',quote));
-  shipyard(app,body);
+  body.append(node('strong',destinationName(v.here)+' orbit'),node('p',quote));
+  localFlights(app,body);
   body.append(node('h3','Choose a destination'));
-  const keys = Object.keys(DESTINATIONS).filter(to => to!==v.here && (to!=='ember' || v.upgrades.ember));
+  const chart = discoveries(), recent=chart.entries.slice(0,16);
+  const names = new Map(recent.map(world=>[world.id,chart.name(world)+' · '+world.systemSeed]));
+  const ports = new Set(['saturn','mars','earth','proxima','ember',...Object.keys(DESTINATIONS),...names.keys()]);
+  const keys = [...ports].filter(to => to!==v.here && (to!=='ember' || v.upgrades.ember));
   const first = keys.includes(request?.to) ? request.to : keys.find(to => course(v,to).ok);
   for (const to of keys) {
+    const name = names.get(to) ?? destinationName(to);
     const leg = course(v,to);
     if (!leg.ok) {
       const locked = node('div','','locked');
-      locked.append(node('strong',DESTINATIONS[to]),node('p',leg.reason));
+      locked.append(node('strong',name),node('p',leg.reason));
       body.append(locked);
       continue;
     }
@@ -58,7 +71,7 @@ function routes(app,body,request) {
     const pilot = v.crew.find(person => person.id===navigator);
     const detail = [drives[drive],months+' months',burnKg ? number(burnKg,2)+' kg burn' : 'No fuel cost',
       ticks*STEP+' s',pilot ? pilot.name : ''].filter(Boolean).join(' · ');
-    const depart = option('Depart for '+DESTINATIONS[to],detail,() => {
+    const depart = option('Depart for '+name,detail,() => {
       if (app.act('depart',{to})) {
         app.close();
         app.pause(false);
@@ -84,7 +97,7 @@ function routes(app,body,request) {
 function voyage(app,body) {
   const {v,store} = app, bp = v.flight.blueprint;
   const link = (title,href) => Object.assign(node('a',title,'link'),{href});
-  const here = DESTINATIONS[v.transit?.to ?? v.here];
+  const here = destinationName(v.transit?.to ?? v.here);
   const place = v.transit ? 'En route to '+here : here+' orbit';
   const resume = option('Continue · '+bp.name,place+' · '+calendar(v.genesis.month),() => {
     app.close();
@@ -93,7 +106,7 @@ function voyage(app,body) {
   resume.id='continue';
   body.append(resume,node('p',store.saved ? 'Autosaved on this device.' : store.reason),
     node('p','Keep your ship and colonies with Continue. You can borrow Cirrus on a Saturn expedition or at a city launch pad.'));
-  shipyard(app,body);
+  localFlights(app,body);
   const links = node('div','','row');
   links.append(link('Mission board','index.html#missions'),link('Shipyard','shipyard.html'));
   body.append(links,node('h3','New voyage'),node('p','Choose a ship to start at Saturn. Your Shipyard designs and other missions stay intact.'));

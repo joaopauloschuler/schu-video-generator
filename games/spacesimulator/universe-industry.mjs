@@ -1,6 +1,13 @@
+import { destination, destinations } from '../../src/vidgen/data/web/modules/planet-worlds.js';
+
 export const DESTINATIONS = Object.freeze({
-  saturn:'Saturn',mars:'Mars',earth:'Earth',proxima:'Proxima b',ember:'Ember',
+  ...Object.fromEntries(destinations.map(({id,name})=>[id,name])),proxima:'Proxima b',ember:'Ember',
 });
+
+export function destinationName(id) {
+  return known(DESTINATIONS,id) ? DESTINATIONS[id] : destination(id)?.name;
+}
+
 export const WORLDS = ['mars','proxima'];
 export const RESOURCES = ['ore','parts','fuel','food','oxygen'];
 export const DEPOT_LIMIT = 1200;

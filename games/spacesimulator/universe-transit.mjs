@@ -3,15 +3,15 @@ import { vehicle } from './yard-engineering.mjs';
 import { STEP, worldDirection } from './yard-flight.mjs';
 import { runSystems } from './yard-systems.mjs';
 import { hullCapacityKJ } from './yard-thermal.mjs';
-import { DESTINATIONS, MAX_MONTH, KIT, RESOURCES, SETTLERS, advanceGenesis } from './universe-genesis.mjs';
+import { destinationName, DESTINATIONS, MAX_MONTH, KIT, RESOURCES, SETTLERS, advanceGenesis } from './universe-genesis.mjs';
 import { shipStatus, startIncident } from './universe-watch.mjs';
 
-export { DESTINATIONS };
+export { destinationName, DESTINATIONS };
 
 export const kitAboard = g => g.colonists >= SETTLERS && RESOURCES.every(k => g.hold[k] >= KIT[k]);
 
 function locked(v, to) {
-  if (typeof to !== 'string' || !Object.hasOwn(DESTINATIONS,to)) return 'Choose a destination.';
+  if (!destinationName(to)) return 'Choose a destination.';
   if (v.transit) return 'Already under way.';
   if (v.here === to) return 'Already in orbit.';
   if (v.flight.eva) return 'Board the ship before departure.';

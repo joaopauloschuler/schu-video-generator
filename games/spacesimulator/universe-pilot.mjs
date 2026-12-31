@@ -1,6 +1,6 @@
 import { addSteering, showTranslation } from './yard-controls.mjs';
 import { el, icon, number } from './yard-ui.mjs';
-import { DESTINATIONS, shipStatus } from './universe-voyage.mjs';
+import { destinationName, shipStatus } from './universe-voyage.mjs';
 import { calendar, crossing, guidance } from './universe-bearing.mjs';
 
 function write(id,value) {
@@ -78,7 +78,7 @@ export function installPilot(app) {
   function refresh() {
     const {v,controls} = app, f=v.flight, ready = live();
     const t = v.transit, pilot = v.autopilot;
-    const current = DESTINATIONS[v.here], target = DESTINATIONS[t?.to];
+    const current = destinationName(v.here), target = destinationName(t?.to);
     write('flightState',t ? 'From '+current : 'In orbit');
     write('world',t ? target : current);
     write('calendar',calendar(v.genesis.month));

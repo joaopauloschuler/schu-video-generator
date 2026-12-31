@@ -41,7 +41,11 @@ scene.add(planet.object, lander.object);
 
 const arrival = readArrival(url,world);
 const shared = !arrival && sharedPin(url,world);
-export const flight = createExpedition(undefined, world,{arrival:arrival || shared});
+export const flight = createExpedition(undefined,world,{arrival:arrival || shared || url.searchParams.has('orbit')});
+if (url.searchParams.has('orbit')) {
+  url.searchParams.delete('orbit');
+  history.replaceState(null,'',url);
+}
 const routeId = !arrival && !shared && url.searchParams.get('motorway');
 const quickDrive = road && routeId === road.id;
 const worldRoads = world.network && ['world','shipyard'].includes(routeId);

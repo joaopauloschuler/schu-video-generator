@@ -420,6 +420,12 @@ input { margin-top: 7px; width: 100%; font: 16px Jet; cursor: text }
 #orbit-actions { display: grid; grid-template-columns: 1.1fr 1fr; gap: 7px }
 #orbit-actions button { padding: 0 5px; font-size: 14px; gap: 5px }
 #board-ship, #orbit-ship, #journey-next { color: var(--accent); border-color: var(--accent) }
+#helm { padding: 0 5px }
+#helm:not([hidden]) + #insignia { display: none }
+#helm, #course { color: var(--accent) }
+#take-helm { width: 100%; margin: 0 0 10px }
+#boarding :disabled { opacity: .7; cursor: default }
+#boarding p { font-size: 13px; margin: 10px 0 }
 #boarding select { display: block; width: 100%; margin-top: 4px }
 #boarding small, #journey-ship { overflow: hidden; white-space: nowrap; text-overflow: ellipsis }
 #replace-save .row { margin-top: 10px }

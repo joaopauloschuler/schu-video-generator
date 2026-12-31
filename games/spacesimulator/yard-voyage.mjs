@@ -3,7 +3,7 @@ import { createFlight } from './yard-flight.mjs';
 import { earthTrial } from './yard-path-panel.mjs';
 import { ask } from './yard-shelf.mjs';
 import { el, button, node } from './yard-ui.mjs';
-import { createVoyageStore, DESTINATIONS, earthFlight, helmIssue, voyageFromEarth } from './universe-voyage.mjs';
+import { createVoyageStore, destinationName, earthFlight, helmIssue, voyageFromEarth } from './universe-voyage.mjs';
 
 const inOrbit = f => f.site && f.environment==='orbit' && !f.eva && !f.result;
 
@@ -89,7 +89,7 @@ export function installVoyage(yard,deck) {
     options.replaceChildren();
     const name=(s?.flight.blueprint ?? yard.bp).name;
     if (current) {
-      const saved=current.flight.blueprint.name, where=DESTINATIONS[current.transit?.to ?? current.here];
+      const saved=current.flight.blueprint.name, where=destinationName(current.transit?.to ?? current.here);
       options.append(node('strong',saved+' · '+(current.transit?'En route to '+where:where+' orbit')));
       choice('Continue saved voyage',()=>enter(current),'primary');
       const issue=helmIssue(current,'earth');

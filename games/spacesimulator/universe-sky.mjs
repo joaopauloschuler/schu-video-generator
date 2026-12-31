@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { spaceSky } from 'vidgen/space-sky';
 import { star } from 'vidgen/space-light';
-import { planet } from 'vidgen/space-bodies';
+import { destination } from '../../src/vidgen/data/web/modules/planet-worlds.js';
+import { PRESETS, planet } from 'vidgen/space-bodies';
 import { rng } from 'vidgen/music-time';
 import { bearings, crossing } from './universe-bearing.mjs';
 import { ICE_BELT,solarWorks } from './universe-heavens.mjs';
@@ -20,6 +21,16 @@ const saturn = {
   rings:{gaps:17,opacity:.86,color:0xffdfbb,dust:.16},
 };
 
+/** Use the standard globe materials with the catalogue seed for bodies without a preset. */
+export function orbitalBody(key) {
+  if (Object.hasOwn(PRESETS,key)) return key;
+  const {kind,seed,rings,liquid} = destination(key);
+  const surface = liquid ? {type:'ocean',lights:0,palette:kind==='violet'?'verdant':'earth'} :
+    kind==='basalt' ? {type:'rocky'} : kind==='ochre' ? {type:'desert',palette:'ochre'} :
+    {type:'icy',palette:key==='enceladus'?'snow':'glacier'};
+  return {...surface,seed:seed%1e9,rings:rings ?? null};
+}
+
 export function globe(renderer,key,green,belt=false) {
   const common = { quality:'fast', size:256 };
   if (belt) common.rings=ICE_BELT;
@@ -29,11 +40,11 @@ export function globe(renderer,key,green,belt=false) {
     : key==='proxima'
     ? planet(renderer,{ ...common,type:'ocean',seed:424,palette:'rust',clouds:.42,lights:0,
       ice:1.2,land:.54,wet:.22,air:{like:'earth',height:.005,density:1.65} })
-    : planet(renderer,key,key==='saturn' ? {...common,...saturn} : common);
+    : planet(renderer,orbitalBody(key),key==='saturn' ? {...common,...saturn} : common);
   body.green=green;
   body.fill.color.setRGB(.023,.046,.10);
   body.belt=belt;
-  if (body.rings && !belt) {
+  if (key==='saturn' && body.rings && !belt) {
     // Cool outer ice, amber B ring, slate inner dust. The gas giant and
     // both halves of the rings sample the same optical-depth profile.
     const { data,width } = body.rings.texture.image;

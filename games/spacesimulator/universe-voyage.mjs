@@ -1,3 +1,4 @@
+import { destination } from '../../src/vidgen/data/web/modules/planet-worlds.js';
 import { rememberGreeting } from './universe-sea.mjs';
 import { stepAscent } from './universe-ascent.mjs';
 import { catalog, nameSpecies, study } from './universe-journal.mjs';
@@ -7,18 +8,19 @@ import {
   BUILDINGS, GREEN, KIT, PLOTS, advanceGenesis, colonyReport, createGenesis, performGenesis, previewGenesis, prospects, setAccord,
 } from './universe-genesis.mjs';
 import { atRoom, finishAssignments, hullOf, muster, shipStatus, stepWatch, watchAction } from './universe-watch.mjs';
-import { DESTINATIONS, depart, kitAboard, stepTransit } from './universe-transit.mjs';
+import { destinationName, depart, kitAboard, stepTransit } from './universe-transit.mjs';
 import { beginApproach, createContact, DOCKED, receive } from './universe-signal.mjs';
 import { MACHINES, createArchive, requireCouncil, requireDock, strike } from './universe-vault.mjs';
 import { earthPose, restoreVoyage, resumeOrbit } from './universe-save.mjs';
 
 export { STEP };
 export { hullOf, shipStatus, canCross, crossDoor, repairTime } from './universe-watch.mjs';
-export { DESTINATIONS, course, kitAboard } from './universe-transit.mjs';
+export { destinationName, DESTINATIONS, course, kitAboard } from './universe-transit.mjs';
 export { createVoyageStore, restoreVoyage } from './universe-save.mjs';
 
-export function createVoyage(blueprint = starter('flagship')) {
-  return beginVoyage(createFlight(blueprint,{ environment:'orbit' }),'saturn');
+export function createVoyage(blueprint = starter('flagship'), here = 'saturn') {
+  if (!destination(here)) throw new Error('Choose a starting orbit.');
+  return beginVoyage(createFlight(blueprint,{ environment:'orbit' }),here);
 }
 
 function beginVoyage(flight,here) {
@@ -37,7 +39,7 @@ export function helmIssue(v,here) {
   const issue=localIssue(v);
   if (issue) return issue;
   if (!v.player.seated) return 'Return to the helm first.';
-  if (v.here!==here) return 'Fly to '+DESTINATIONS[here]+' first.';
+  if (v.here!==here) return 'Fly to '+destinationName(here)+' first.';
 }
 
 function requireEarth(v) {
@@ -200,7 +202,7 @@ export function installMirror(v) {
 }
 
 const order = (title,command) => ({ panel:'genesis',title,command });
-const travel = to => ({ panel:'navigation',title:'Fly to '+DESTINATIONS[to],to });
+const travel = to => ({ panel:'navigation',title:'Fly to '+destinationName(to),to });
 
 // A large settlement can consume all of the hub's food or oxygen every month.
 function supplyObjective(v, mars) {
@@ -218,7 +220,7 @@ function supplyObjective(v, mars) {
 
 /** A suggestion, never a scripted lock. Follow actual cargo, construction and location. */
 export function objective(v) {
-  if (v.transit) return { panel:'navigation',title:'En route to '+DESTINATIONS[v.transit.to] };
+  if (v.transit) return { panel:'navigation',title:'En route to '+destinationName(v.transit.to) };
   if (v.incident) {
     const { kind,id } = v.incident;
     const job = kind === 'breach' ? 'Patch leak' : 'Restore power';

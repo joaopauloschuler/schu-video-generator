@@ -1,5 +1,5 @@
 import { el,node,button } from './yard-ui.mjs';
-import { hullOf,crossDoor,DESTINATIONS } from './universe-voyage.mjs';
+import { hullOf,crossDoor,destinationName } from './universe-voyage.mjs';
 import { bearings } from './universe-bearing.mjs';
 import { cabinView } from './universe-cabins.mjs';
 import { installDirectory } from './universe-directory.mjs';
@@ -81,7 +81,7 @@ function hud(app,actions) {
     write(name,p.ring?'Gravity deck':room.name);
     write(info,'Deck '+room.deck+' · '+mode+' · '+speed.toFixed(1)+' m/s');
     journey.hidden=!transit;
-    if (transit) write(journey,DESTINATIONS[transit.to]+' · Skip →');
+    if (transit) write(journey,destinationName(transit.to)+' · Skip →');
     grip.title=p.ring?'Jump (G)':'Grab a rail or push off (G)';
     write(grip,p.ring?'Jump':speed>.001?'Grab':'Push');
     spin.hidden=room.type!=='ring' || ascending || !!trip;

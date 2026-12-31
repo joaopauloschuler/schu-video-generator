@@ -2,11 +2,13 @@ import { distance, latLon } from 'vidgen/planet-surface';
 import { motorwayWorld } from 'vidgen/planet-motorway-view';
 import { createEarth } from 'vidgen/planet-network-world';
 import { settlementPlan, settledWorld, starterPlan } from 'vidgen/planet-settlements';
+import { validName } from './mars-explorer-atlas.mjs';
 import { headingDegrees } from './mars-explorer-rover.mjs';
+
+export { validName };
 
 const limit = 24;
 const valid = (n,max) => Number.isFinite(n) && Math.abs(n) <= max;
-export const validName = s => typeof s === 'string' && s.length <= 24 && /^[\p{L}\p{N}][\p{L}\p{N}\p{M} ._'-]*$/u.test(s);
 
 function encroaches(plan,town,radius) {
   if (distance(plan.up,town.up,radius) > plan.maxZ+town.maxZ+1800) return false;

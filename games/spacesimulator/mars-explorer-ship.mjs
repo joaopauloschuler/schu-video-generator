@@ -3,13 +3,14 @@ import { smoothstep } from 'vidgen/music-time';
 import { ASCENT_SECONDS, orbitFrame } from 'vidgen/planet-flight';
 import { surfacePoint } from 'vidgen/planet-engine';
 import { latLon } from 'vidgen/planet-surface';
-import { stats } from './yard-blueprint.mjs';
+import { inspectFlight } from './yard-flight.mjs';
 import { createShip } from './yard-ship.mjs';
 import { bounds } from './yard-spatial.mjs';
 import { departure, LEG_SECONDS } from './mars-explorer-route.mjs';
 
 /** A separate metre-scale pass keeps tiny Shipyard fittings sharp above a giant's unit globe. */
-export function transferView(renderer,drawGlobe,world,site,blueprint,pad,inbound) {
+export function transferView(renderer,drawGlobe,world,site,flight,pad,inbound) {
+  const {blueprint} = flight;
   const ship = createShip(blueprint), hull = bounds(blueprint);
   const size = hull.getSize(new THREE.Vector3()), centre = hull.getCenter(new THREE.Vector3());
   const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(49,1,.04,4096);
@@ -18,14 +19,7 @@ export function transferView(renderer,drawGlobe,world,site,blueprint,pad,inbound
   sun.position.set(4,5,3);
   rim.position.set(-2,2,-4);
   scene.add(ship.object,sun,rim,new THREE.HemisphereLight(0xd9ebff,0x9dadcf,1.5));
-  const health = {}, fuelKg = {};
-  let thrust = 0;
-  for (const part of blueprint.parts) {
-    const spec = stats(part);
-    health[part.id] = 1;
-    fuelKg[part.id] = spec.fuelKg;
-    if (!spec.airOnly) thrust += spec.thrustN;
-  }
+  const thrust = inspectFlight(flight).grossThrustN;
   const radius = world.climate ? world.radius : 1;
   const globe = new THREE.PerspectiveCamera(49,1,radius === 1 ? .003 : .04,32*radius);
   const origin = pad ? orbitFrame(...latLon(pad.up)) : orbitFrame(site.lat,site.lon);
@@ -42,8 +36,8 @@ export function transferView(renderer,drawGlobe,world,site,blueprint,pad,inbound
       1.83+.32*orbit, 0, -1.36*orbit, 'ZXY'))
       .multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,0,1),.45+.64*orbit+.42*far));
     const position = centre.clone().negate().applyQuaternion(attitude);
-    ship.update({blueprint,position:position.toArray(),quaternion:attitude.toArray(),
-      health,fuelKg,elapsed:seconds,sweep:0,readings:{thrustN:thrust*(frame ?
+    ship.update({...flight,position:position.toArray(),quaternion:attitude.toArray(),
+      elapsed:flight.elapsed+seconds,readings:{thrustN:thrust*(frame ?
         smoothstep(0,.7,seconds) : smoothstep(.88,.2,far)*.67)}});
     // Start just behind the pad, climb through the local horizon and pan past the limb.
     const dx = Math.min(width,height)*.19;

@@ -1,6 +1,7 @@
-import { exoplanet } from 'vidgen/planet-exoplanets';
-import { latLon } from 'vidgen/planet-surface';
-import { validName } from './mars-explorer-settlements.mjs';
+import { exoplanet } from '../../src/vidgen/data/web/modules/planet-exoplanets.js';
+import { latLon } from '../../src/vidgen/data/web/modules/planet-surface.js';
+
+export const validName = s => typeof s === 'string' && s.length <= 24 && /^[\p{L}\p{N}][\p{L}\p{N}\p{M} ._'-]*$/u.test(s);
 
 const key = 'schu.explorer.discoveries.v1';
 

@@ -12,6 +12,7 @@ const {readArrival,arrivalURL,departurePad,departure,LEG_SECONDS} =
   await import("../games/spacesimulator/mars-explorer-route.mjs");
 const {transferView} = await import("../games/spacesimulator/mars-explorer-ship.mjs");
 const {createLibrary} = await import("../games/spacesimulator/yard-library.mjs");
+const {createFlight} = await import("../games/spacesimulator/yard-flight.mjs");
 const {starter} = await import("../games/spacesimulator/yard-blueprint.mjs");
 hook.deregister();
 
@@ -108,7 +109,7 @@ test("a saved Shipyard design keeps its blocks and centre in view on ascent and 
   assert.equal(readArrival(url,MOON),undefined);
   const arrival = readArrival(url,giant);
   assert.equal(arrival.from,MOON);
-  const ship = createLibrary(storage).load(arrival.ship);
+  const ship = createFlight(createLibrary(storage).load(arrival.ship));
   const renderer = {autoClear:true,clearDepth() {},render(scene,camera) {
     camera.updateMatrixWorld();
     scene.updateMatrixWorld();

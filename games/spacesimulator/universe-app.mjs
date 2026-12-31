@@ -1,6 +1,6 @@
 import { el } from './yard-ui.mjs';
 import { pilotControls } from './yard-controls.mjs';
-import { createVoyage, createVoyageStore, glassLakeVoyage, performVoyage, stepVoyage, STEP, DESTINATIONS } from './universe-voyage.mjs';
+import { createVoyage, createVoyageStore, glassLakeVoyage, performVoyage, stepVoyage, STEP, destinationName } from './universe-voyage.mjs';
 import { createView } from './universe-view.mjs';
 import { installPanels } from './universe-panels.mjs';
 import { installPilot } from './universe-pilot.mjs';
@@ -100,7 +100,7 @@ function createBridge() {
   function arrival() {
     clear();
     emit('arrival',v.here);
-    app.notice(DESTINATIONS[v.here]+' orbit · '+(v.incident ? 'Alarm on board' : 'Autopilot holding'),!!v.incident);
+    app.notice(destinationName(v.here)+' orbit · '+(v.incident ? 'Alarm on board' : 'Autopilot holding'),!!v.incident);
   }
   function act(op,fields={}) {
     let result;
