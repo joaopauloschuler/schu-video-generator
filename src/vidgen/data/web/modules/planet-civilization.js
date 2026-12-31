@@ -9,6 +9,7 @@ import {cities, corridors, waypoints} from "./planet-civilization-data.js";
 
 const {radius} = EARTH;
 const rad = Math.PI/180, maxCosine = Math.cos(30*rad), clearance = 20000;
+const maxConstruction = 3200000, detour = 1.55;
 const separation = (a,b) => distance(a,b,radius);
 
 function drySite(city,seed) {
@@ -40,13 +41,17 @@ function drySite(city,seed) {
   throw new Error(`No dry site for ${city.name}`);
 }
 
+function projectsInside(start,end,normal,up,epsilon = 0) {
+  return dot(cross(start,up),normal) > epsilon && dot(cross(up,end),normal) > epsilon;
+}
+
 /** Strict intersection of two minor arcs between unit directions. Interpolate
  * chord CD at the plane of AB, then exclude the opposite-hemisphere solution. */
 export function arcIntersection(a,b,c,d) {
   const normal = cross(a,b), u = dot(normal,c), v = dot(normal,d);
   if (u*v >= 0 || Math.min(Math.abs(u),Math.abs(v)) < 1e-14) return null;
   const up = unit(c.map((x,i) => x*Math.abs(v)+d[i]*Math.abs(u)));
-  return dot(cross(a,up),normal) > 1e-14 && dot(cross(up,b),normal) > 1e-14 ? up : null;
+  return projectsInside(a,b,normal,up,1e-14) ? up : null;
 }
 
 function survey(a,b,corridor) {
@@ -77,6 +82,20 @@ function connect(adjacency,edge) {
   const {a,b} = edge;
   adjacency.get(a).push({edge,to:b,sign:1});
   adjacency.get(b).push({edge,to:a,sign:-1});
+}
+
+function interchange(id,up,number) {
+  const [lat,lon] = latLon(up);
+  return {id,name:`Interchange ${number}`,kind:"junction",lat,lon,up};
+}
+
+function canLeave(exits,normal,sign) {
+  return exits.length < 4 && exits.every(link =>
+    dot(normal,link.edge.normal)*sign*link.sign <= maxCosine);
+}
+
+function passesNear(start,end,normal,up) {
+  return Math.abs(dot(normal,up))*radius <= clearance && projectsInside(start,end,normal,up);
 }
 
 // Dijkstra. The same weights decide which detours justify another motorway.
@@ -110,15 +129,10 @@ function plan(nodes,byId,sites) {
   const adjacency = junctions(nodes), lines = [];
   function accept(edge) {
     const {a,b,normal} = edge, start = byId.get(a).up, end = byId.get(b).up;
-    for (const id of [a,b]) {
-      const exits = adjacency.get(id), dir = a === id ? 1 : -1;
-      if (exits.length >= 4 || exits.some(link =>
-        dot(normal,link.edge.normal)*dir*link.sign > maxCosine)) return false;
-    }
+    if (!canLeave(adjacency.get(a),normal,1) || !canLeave(adjacency.get(b),normal,-1)) return false;
     // Keep through traffic away from unrelated junctions, even on near misses.
     for (const node of nodes) {
-      if (node.id === a || node.id === b || Math.abs(dot(normal,node.up))*radius > clearance) continue;
-      if (dot(cross(start,node.up),normal) > 0 && dot(cross(node.up,end),normal) > 0) return false;
+      if (node.id !== a && node.id !== b && passesNear(start,end,normal,node.up)) return false;
     }
     const crossings = [];
     for (const line of lines) {
@@ -134,8 +148,7 @@ function plan(nodes,byId,sites) {
     const cuts = [];
     for (const {line,up} of crossings) {
       const id = "x-"+[line.edge.id,edge.id].sort().join("_");
-      const [lat,lon] = latLon(up);
-      const node = {id,name:`Interchange ${nodes.length+1}`,kind:"junction",lat,lon,up};
+      const node = interchange(id,up,nodes.length+1);
       byId.set(id,node);
       nodes.push(node);
       cuts.push(node);
@@ -171,11 +184,50 @@ function plan(nodes,byId,sites) {
       if (pass === "second" && left.length >= 2 && right.length >= 2) continue;
       if (pass === "connect" && shortest(adjacency,a,b)) continue;
       if (pass === "detour" &&
-          (edge.construction > 3200000 || shortest(adjacency,a,b)?.cost <= cost*1.55)) continue;
+          (edge.construction > maxConstruction || shortest(adjacency,a,b)?.cost <= cost*detour)) continue;
       accept(edge);
     }
   }
   return lines;
+}
+
+// Project onto each existing motorway after splitting its crossings. Compare the
+// travel saved to either end with the cost of building just the new city spur.
+function addSpurs(sites,nodes,byId,edges,adjacency) {
+  const point = id => byId.get(id).up;
+  for (const edge of edges.slice()) {
+    const a = byId.get(edge.a), b = byId.get(edge.b);
+    let best;
+    for (const city of sites) {
+      const exits = adjacency.get(city.id);
+      if (exits.length >= 4 || city === a || city === b ||
+          Math.abs(dot(city.up,edge.normal))*radius > edge.length ||
+          !projectsInside(a.up,b.up,edge.normal,city.up)) continue;
+      const up = square(city.up,edge.normal);
+      const node = interchange("t-"+city.id+"_"+edge.id,up,nodes.length+1);
+      const spur = survey(city,node,"Regional");
+      if (spur.length >= edge.length || spur.construction > maxConstruction ||
+          !canLeave(exits,spur.normal,1)) continue;
+      if (nodes.some(n => separation(n.up,up) <= clearance ||
+          (n !== city && passesNear(city.up,up,spur.normal,n.up)))) continue;
+      if (edges.some(e => e !== edge && (passesNear(point(e.a),point(e.b),e.normal,up) ||
+          arcIntersection(city.up,up,point(e.a),point(e.b))))) continue;
+      const left = survey(a,node,edge.corridor), right = survey(node,b,edge.corridor);
+      const saved = Math.max(shortest(adjacency,city.id,a.id).cost-left.cost,
+        shortest(adjacency,city.id,b.id).cost-right.cost)-spur.cost;
+      const gain = saved/spur.construction;
+      if (gain > (best?.gain ?? detour-1)) best = {node,spur,left,right,gain};
+    }
+    if (!best) continue;
+    const {node,spur,left,right} = best;
+    nodes.push(node);
+    byId.set(node.id,node);
+    adjacency.set(node.id,[]);
+    for (const id of [a.id,b.id]) adjacency.set(id,adjacency.get(id).filter(l => l.edge !== edge));
+    edges.splice(edges.indexOf(edge),1,left,right);
+    edges.push(spur);
+    for (const part of [left,right,spur]) connect(adjacency,part);
+  }
 }
 
 function cityHeading(city,exits,byId) {
@@ -205,7 +257,7 @@ export function earthCivilization(world = EARTH) {
     ({id,name,lat,lon,up:onGlobe(lat,lon),kind:"waypoint"})));
   const byId = new Map(nodes.map(n => [n.id,n]));
   const lines = plan(nodes,byId,sites);
-  const adjacency = junctions(nodes), edges = [], itinerary = [corridors["World Lap"][0]];
+  const adjacency = junctions(nodes), edges = [];
   for (const {edge,cuts} of lines) {
     const a = byId.get(edge.a), b = byId.get(edge.b);
     cuts.sort((u,v) => separation(a.up,u.up)-separation(a.up,v.up));
@@ -214,9 +266,11 @@ export function earthCivilization(world = EARTH) {
       const part = cuts.length ? survey(path[i-1],path[i],edge.corridor) : edge;
       connect(adjacency,part);
       edges.push(part);
-      if (part.corridor === "World Lap") itinerary.push(part.b);
     }
   }
+  addSpurs(sites,nodes,byId,edges,adjacency);
+  const itinerary = [corridors["World Lap"][0]];
+  for (const edge of edges) if (edge.corridor === "World Lap") itinerary.push(edge.b);
   for (const city of sites) city.heading = cityHeading(city,adjacency.get(city.id),byId);
   const route = (from,to) => shortest(adjacency,from,to)?.path ?? [];
   const lap = (sign = 1) => sign < 0 ? itinerary.slice().reverse() : itinerary.slice();

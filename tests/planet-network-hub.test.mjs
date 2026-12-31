@@ -55,8 +55,9 @@ function joins(p,{edge,sign},direction) {
 }
 
 test("any approach joins every departure, including the opposite lane on the same arm",() => {
-  const crossing = graph.nodes.find(n => n.kind === "junction");
-  for (const node of [crossing,graph.byId.get("london"),graph.byId.get("dezhnev")]) {
+  const junction = count => graph.nodes.find(n =>
+    n.kind === "junction" && graph.adjacency.get(n.id).length === count);
+  for (const node of [junction(3),junction(4),graph.byId.get("london"),graph.byId.get("dezhnev")]) {
     const hub = network.hub(node), links = graph.adjacency.get(node.id);
     for (const a of links) for (const b of links) {
       const path = hub.route(a.edge,b.edge);

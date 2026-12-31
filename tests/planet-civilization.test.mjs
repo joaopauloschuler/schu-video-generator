@@ -71,11 +71,42 @@ test("all links are reversible, unique, and have space for a hub and an alternat
   for (const {id,kind} of nodes) {
     const exits = adjacency.get(id);
     assert.ok(exits.length >= 2 && exits.length <= 4,id);
-    if (kind === "junction") assert.equal(exits.length,4);
+    if (kind === "junction") assert.ok(exits.length === 3 || exits.length === 4,id);
     for (const a of exits) for (const b of exits) if (a !== b) {
       assert.ok(a.sign*b.sign*dot(a.edge.normal,b.edge.normal) <= Math.cos(Math.PI/6),id);
     }
   }
+});
+
+test("city spurs meet both halves of a motorway at a three-arm junction",() => {
+  const tees = nodes.filter(n => n.kind === "junction" && adjacency.get(n.id).length === 3);
+  const sizes = new Set();
+  for (const {id} of tees) {
+    const links = adjacency.get(id);
+    const spur = links.find(link => links.every(other => other === link ||
+      Math.abs(dot(link.edge.normal,other.edge.normal)) < 1e-10));
+    assert.ok(spur,id);
+    const city = byId.get(spur.to);
+    assert.equal(city.kind,"city");
+    sizes.add(city.importance);
+    const [a,b] = links.filter(link => link !== spur);
+    assert.equal(a.edge.corridor,b.edge.corridor);
+    assert.equal(a.sign,-b.sign);
+    assert.equal(hop(a.to,b.to),undefined);
+    assert.ok(Math.abs(a.edge.length+b.edge.length-length(point(a.to),point(b.to))) < .001);
+    assert.deepEqual(route(a.to,b.to),[a.to,id,b.to]);
+    assert.deepEqual(route(b.to,a.to),[b.to,id,a.to]);
+  }
+  assert.ok(sizes.size > 1);
+});
+
+test("Houston reaches Mexico City in either direction without detouring through Dallas",() => {
+  const path = route("houston","mexico-city");
+  assert.equal(path.length,3);
+  const [,id] = path;
+  assert.equal(byId.get(id).kind,"junction");
+  assert.deepEqual(route("mexico-city","houston"),path.slice().reverse());
+  assert.ok(hop("houston",id).edge.cost < hop("houston","dallas").edge.cost+hop("dallas",id).edge.cost);
 });
 
 test("crossing minor arcs intersect across the date line and exclude shared endpoints",() => {
