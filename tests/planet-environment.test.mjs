@@ -132,7 +132,7 @@ test("jumps use local gravity, with no double jumps or boarding in the air", () 
 test("the instrument panel changes solar time and switches rover protection", t => {
   const elements = new Map();
   function get(id) {
-    if (!elements.has(id)) elements.set(id,{hidden:true,setAttribute() {},classList:{toggle() {}}});
+    if (!elements.has(id)) elements.set(id,{hidden:true,querySelector:get,setAttribute() {},classList:{toggle() {}}});
     return elements.get(id);
   }
   globalThis.document = {getElementById:get};
@@ -149,6 +149,10 @@ test("the instrument panel changes solar time and switches rover protection", t 
   assert.equal(get("thermal").hidden,false);
   get("protection").onclick();
   assert.equal(game.rover.protected,false);
+  game.drive("racer");
+  update(game.weather());
+  assert.equal(get("thermal").hidden,true);
+  game.drive("rover");
   get("sunrise").onclick();
   assert.ok(facedSunrise && get("conditions").hidden);
   game.step(1);

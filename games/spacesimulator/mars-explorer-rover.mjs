@@ -1,4 +1,5 @@
 import { Vector3 } from 'three';
+import { detour } from './mars-explorer-return.mjs';
 import { streetClearance } from 'vidgen/planet-settlements';
 import { clamp } from 'vidgen/music-time';
 import { advance, distance, MARS, tangentFrame } from 'vidgen/planet-surface';
@@ -23,7 +24,7 @@ export function jump(rover) {
 
 /** Reserve motor power for heating or cooling. Re-enable it to recover full drive. */
 export function regulate(rover, weather, dt) {
-  if (!rover.world.climate.thermal) return;
+  if (!rover.world.climate.thermal || rover.racer) return;
   const excess = Math.max(0, weather.temperatureC-70, -80-weather.temperatureC);
   const load = excess ? .02 + excess/5000 + weather.windMps*.005 : -.05;
   rover.stress = clamp(rover.stress + dt*(rover.protected ? -.18 : load));
@@ -49,7 +50,7 @@ export function navigation(rover, lander, radius = rover.world.radius) {
 }
 
 export function stop(rover) {
-  Object.assign(rover, {speed: 0, steer: 0, cruise: false, returning: false, rate: 1});
+  Object.assign(rover, {speed: 0, steer: 0, cruise: false, returning: false, route: null, rate: 1});
 }
 
 export function turn(rover, angle) {
@@ -76,8 +77,11 @@ function travel(rover, metres) {
 }
 
 function driveHome(rover, lander, dt) {
-  const {turn: angle, range} = navigation(rover,lander);
-  if (range <= PARK+.01 || range <= BOARD && !rover.speed) return stop(rover);
+  const home = navigation(rover,lander);
+  if (home.range <= PARK+.01 || home.range <= BOARD && !rover.speed) return stop(rover);
+  const waypoint = rover.route?.at(-1);
+  const {turn: angle, range} = waypoint ? navigation(rover,waypoint) : home;
+  if (waypoint && range < .01) return rover.route.pop();
   const rotation = clamp(angle, -2*dt, 2*dt);
   turn(rover,rotation);
   if (rotation !== angle) {
@@ -85,15 +89,27 @@ function driveHome(rover, lander, dt) {
     return;
   }
   rover.steer = 0;
-  const remaining = range - PARK;
+  const remaining = waypoint ? range : range-PARK;
   // Lower time compression progressively. Always cover the final metres at 1×.
   const limit = [0, 120, 3000, 75000];
   const i = limit.findLastIndex(d => remaining > d+.01);
   rover.rate = RATES[i];
   rover.speed = Math.min(24, Math.sqrt(28*remaining));
   const metres = Math.min(remaining-limit[i], rover.speed*dt*rover.rate);
-  travel(rover,metres);
-  if (metres === remaining) stop(rover);
+  if (rover.world.settlements?.length) {
+    const route = detour(rover,Math.min(remaining,Math.max(metres,4500)));
+    if (!route) return stop(rover);
+    if (route.length) {
+      rover.route = [...(rover.route ?? []), ...route];
+      rover.speed = 0;
+      return;
+    }
+  }
+  travel(rover,Math.min(metres,home.range-PARK));
+  if (metres === remaining) {
+    if (waypoint) rover.route.pop();
+    else stop(rover);
+  }
 }
 
 /** Advance one real-time interval. Time compression affects travel, leaving steering responsive. */
@@ -108,17 +124,19 @@ export function drive(rover, lander, dt, {right = 0, forward = 0} = {}) {
   }
   if (forward) rover.cruise = false;
   rover.steer = right;
-  if (right) turn(rover,right*dt*1.65/(1+.039*Math.abs(rover.speed)));
-  const limit = rover.limited ? 6 : rover.protected ? 24 : 32;
+  const racer = rover.racer;
+  if (right) turn(rover,right*dt*(racer ? 2 : 1.65)/(1+.039*Math.abs(rover.speed)));
+  const limit = racer ? 46 : rover.limited ? 6 : rover.protected ? 24 : 32;
   const target = rover.cruise ? limit : forward*(forward > 0 ? limit : Math.min(10, limit));
   let seconds = dt*rover.rate;
   if (rover.speed*target < 0) {
     // Count braking and reversing separately in the odometer.
-    const braking = Math.min(seconds, Math.abs(rover.speed)/18);
-    if (!move(rover,lander,braking,0,18)) return;
+    const brake = racer ? 25 : 18;
+    const braking = Math.min(seconds, Math.abs(rover.speed)/brake);
+    if (!move(rover,lander,braking,0,brake)) return;
     seconds -= braking;
   }
-  if (seconds > 0) move(rover,lander,seconds,target,target ? 9 : 12);
+  if (seconds > 0) move(rover,lander,seconds,target,target ? (racer ? 19 : 9) : 12);
 }
 
 function move(rover, lander, seconds, target, acceleration) {

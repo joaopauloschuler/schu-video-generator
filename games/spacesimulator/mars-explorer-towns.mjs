@@ -107,6 +107,6 @@ export function townPanel(book,flight,{open,close,choose,rebuild,locationText}) 
   return {
     get beacon() { return beacon; },
     reset() { beacon = null; },
-    update() { button.disabled = !['orbit','landed','rover'].includes(flight.mode); },
+    update() { button.disabled = !['orbit','landed','rover','racer'].includes(flight.mode) || !!flight.race || !!flight.rover?.returning; },
   };
 }

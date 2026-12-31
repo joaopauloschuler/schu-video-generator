@@ -3,7 +3,7 @@ import * as THREE from "three";
 import {clamp} from "vidgen/music-time";
 import {surfacePoint} from "vidgen/planet-engine";
 import {MARS} from "vidgen/planet-surface";
-import {createRover} from "vidgen/space-rover";
+import {createRacer,createRover} from "vidgen/space-rover";
 import {createWaterKit} from "./planet-amphibious.js";
 
 export const VERSION = 2;
@@ -16,7 +16,7 @@ export function createMarsRover({seed = MARS.seed, serial} = {}) {
 /** Add object to the world scene. Supply up and forward unit arrays from advance(),
  * signed travel in metres, speed in m/s and steer in [-1, 1]. Pass a camera for
  * a chase view with yaw and pitch offsets in radians and zoom as magnification. */
-export function createPlanetRover(world = MARS, {serial = world.name.toUpperCase() + " • 06"} = {}) {
+export function createPlanetRover(world = MARS, {racer = false, serial = world.name.toUpperCase() + " • 06"} = {}) {
   const object = new THREE.Group(), basis = new THREE.Matrix4();
   const up = new THREE.Vector3(), right = new THREE.Vector3(), back = new THREE.Vector3();
   const point = new THREE.Vector3();
@@ -25,7 +25,7 @@ export function createPlanetRover(world = MARS, {serial = world.name.toUpperCase
     point.copy(object.position).addScaledVector(right,x).addScaledVector(back,z).normalize();
     return (world.radius + world.height(point.toArray()))*point.dot(up) - object.position.length();
   }
-  const rover = createRover({serial, height});
+  const rover = (racer ? createRacer : createRover)({serial, height});
   object.add(rover.object);
   const kit = world.liquid || world.oceanDepth ? createWaterKit(world) : null;
   if (kit) object.add(kit.object);

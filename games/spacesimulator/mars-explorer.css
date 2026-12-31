@@ -322,3 +322,35 @@ input { margin-top: 7px; width: 100%; font: 16px Jet; cursor: text }
 @media (max-width: 354px) {
   nav a { display: none }
 }
+
+#garage {
+  display: flex;
+  position: absolute;
+  top: calc(var(--y) + 76px);
+  right: var(--x);
+  gap: 6px;
+}
+#garage :is(#race,#board-plane), #fly { color: var(--accent); border-color: var(--accent) }
+#garage #race::before {
+  content: "";
+  width: 16px;
+  height: 12px;
+  background: repeating-conic-gradient(var(--accent) 0 25%, transparent 0 50%) 0 0/8px 8px;
+}
+@media (max-height: 510px), (max-width: 630px) {
+  #garage { top: calc(var(--y) + 52px); flex-direction: column }
+  #garage button { font-size: 13px; padding: 0 9px }
+}
+@media (max-width: 510px) and (orientation: portrait) {
+  #garage { top: calc(var(--y) + 88px); max-width: 31vw }
+  [data-mode=rover] #telemetry { width: 59vw; padding: 9px }
+  #rover-readout output, #rover-readout #column { font-size: 11px }
+  #rover-readout small { letter-spacing: .4px }
+  #rover-readout .row { gap: 3px }
+  #beacon { font-size: 11px; gap: 4px }
+  #position { font-size: 10px }
+}
+@media (max-width: 360px) {
+  #garage button { padding-inline: 4px; font-size: 12px }
+  #garage #race::before { display: none }
+}

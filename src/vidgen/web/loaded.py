@@ -59,7 +59,7 @@ MODULES_FOLDER = "modules"
 #: ``vidgen/planet-environment``: solar time and weather, with dust and plumes in ``vidgen/planet-particles``;
 #: ``vidgen/planet-rover`` and ``vidgen/planet-amphibious``: six-wheel rover, pontoons and ice drill;
 #: ``vidgen/planet-ocean`` and ``vidgen/planet-seabed``: survey ROV and submarine terrain;
-#: ``vidgen/planet-flight``: guided lander and chase camera;
+#: ``vidgen/planet-flight`` and ``vidgen/planet-aircraft``: guided lander and atmospheric plane;
 #: ``vidgen/planet-settlements`` and ``vidgen/planet-city``: graded streets, towns and transport hubs;
 #: ``vidgen/planet-engine`` and ``vidgen/planet-tiles``: adaptive cube-sphere meshes, lighting and sky;
 #: ``vidgen/three-finish``: finishing for three.js scenes; ``vidgen/music-time``
@@ -107,6 +107,7 @@ VIDGEN_MODULES: dict[str, str] = {"vidgen/motion": "motion.js",
                                   "vidgen/planet-particles": "planet-particles.js",
                                   "vidgen/planet-noise": "planet-noise.js",
                                   "vidgen/planet-flight": "planet-flight.js",
+                                  "vidgen/planet-aircraft": "planet-aircraft.js",
                                   "vidgen/planet-settlements": "planet-settlements.js",
                                   "vidgen/planet-city": "planet-city.js",
                                   "vidgen/planet-amphibious": "planet-amphibious.js",

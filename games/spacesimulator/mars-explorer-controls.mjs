@@ -68,7 +68,7 @@ export function controls(canvas, {rotate, zoom, home, pin, action, pause, roverK
     if (e.code === 'Space' && e.target.tagName === 'BUTTON' && e.target.matches(':focus-visible')) return;
     if (e.code === 'Space') {
       if (!e.repeat) action();
-    } else if (/^Key[RCTJVF]$/.test(e.code)) {
+    } else if (/^Key[RCTJVFGL]$/.test(e.code)) {
       if (!e.repeat) roverKey(e.code);
     } else if (e.code === 'Home') home();
     else if (e.key === '+' || e.key === '=') zoom(1.18);

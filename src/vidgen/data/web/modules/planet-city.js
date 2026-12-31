@@ -185,13 +185,17 @@ function transport(art,town) {
   }
 }
 
+function placeTown(object,town) {
+  object.position.copy(town.origin);
+  object.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(
+    town.right,town.normal,town.forward.clone().negate()));
+}
+
 /** Draw one surveyed plan. Dispose it when leaving the district or changing its level. */
 export function createCity(world,town) {
   const object = new THREE.Group(), kit = cabinArt();
   object.name = town.site.name;
-  object.position.copy(town.origin);
-  object.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(
-    town.right,town.normal,town.forward.clone().negate()));
+  placeTown(object,town);
   const random = rng(world.seed ^ Math.round(town.site.lon*10000));
   streets(object,town,random);
   const structures = kit.build("Settlement",art => {
@@ -215,4 +219,39 @@ export function createCity(world,town) {
     object.clear();
   }
   return {object,dispose};
+}
+
+/** Timing gates facing along the road's local tangents. Highlight the next crossing. */
+export function createCircuit(town,gates) {
+  const object = new THREE.Group(), kit = cabinArt();
+  placeTown(object,town);
+  const markers = gates.map(({x,z,dx,dz},i) => {
+    const gate = kit.build("Gate "+i,({box,sign}) => {
+      for (const side of both) {
+        box(ink,[.48,6.6,.48],[9*side,3.3,0]);
+        for (let j = 0; j < 5; j++) box(cyan,[.5,.6,.5],[9*side,.5+j*1.2,0]);
+      }
+      box(ink,[18.5,1.55,.45],[0,6.4,0]);
+      sign(i+1 === gates.length ? "Finish" : "Gate "+(i+1),8,1.55,[0,6.4,.24]);
+      if (i+1 === gates.length) for (let j = 0; j < 24; j++) {
+        for (const k of [0,1]) box((k+j)%2 ? lamp : ink,[.75,.02,.75],[(j-11.5)*.75,.07,.75*k]);
+      }
+    });
+    gate.position.set(x,0,-z);
+    gate.rotation.y = -Math.atan2(dx,dz);
+    object.add(gate);
+    return gate;
+  });
+  const active = kit.build("Next gate",({box}) => {
+    for (const side of both) {
+      box(amber,[4.8,.3,.52],[side*6.5,6.8,0]);
+      for (const slope of both) box(amber,[1.8,.4,.5],[side*8,3+slope*.6,0],[0,0,side*slope*.75]);
+    }
+    box(amber,[18,.02,.28],[0,.083,0]);
+  });
+  function update(next) {
+    markers.forEach((gate,i) => { gate.visible = i >= next && (next > 0 || i+1 < gates.length); });
+    if (markers[next] && active.parent !== markers[next]) markers[next].add(active);
+  }
+  return {object, update, dispose() { object.removeFromParent(); kit.dispose(); }};
 }

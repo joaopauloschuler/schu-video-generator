@@ -25,6 +25,8 @@
       "vidgen/space-rover": "../../src/vidgen/data/web/modules/space-rover.js",
       "vidgen/space-cabin": "../../src/vidgen/data/web/modules/space-cabin.js",
       "vidgen/space-fittings": "../../src/vidgen/data/web/modules/space-fittings.js",
+      "vidgen/planet-aircraft": "../../src/vidgen/data/web/modules/planet-aircraft.js",
+      "vidgen/space-plane": "../../src/vidgen/data/web/modules/space-plane.js",
       "vidgen/planet-flight": "../../src/vidgen/data/web/modules/planet-flight.js",
       "vidgen/planet-settlements": "../../src/vidgen/data/web/modules/planet-settlements.js",
       "vidgen/planet-city": "../../src/vidgen/data/web/modules/planet-city.js",
@@ -138,7 +140,14 @@
         Return to orbit
       </button>
     </section>
+    <div id="garage" hidden>
+      <button id="race" title="Time trial (L)">Race lap</button>
+      <button id="board-plane" title="Board plane (F)">Board plane</button>
+      <button id="car" title="Switch vehicle (G)">Race car</button>
+      <button id="rover" title="Drive the rover (V)">Rover</button>
+    </div>
     <div id="drive" hidden>
+      <button id="fly" title="Fly to the spaceport (F)" hidden>Fly to port</button>
       <button id="cruise" title="Cruise or stop (C)">Cruise</button>
       <button id="warp" title="Change time warp (T)" aria-label="Change time warp">1×</button>
       <button id="floor" title="Assisted dive to the floor (F)" hidden>Floor</button>
@@ -243,6 +252,9 @@
     <p>Press <b>Space</b> to descend or launch. Guidance manages altitude. Steer with <b>WASD</b> or the flight pad to adjust your landing point.</p>
     <p>Open <b>Settlements</b> to visit a town or build on dry ground. Try Great Plains on Earth or Mare Crisium on the Moon.</p>
     <p>After landing, press <b>R</b> to deploy. Drive and turn with <b>WASD</b> or the pad. Use <b>C</b> for cruise, <b>T</b> for time warp and <b>Space</b> to stop.</p>
+    <p><b>G</b> switches between the race car and rover. Near a settlement, press <b>L</b> to start a timed lap. Hold <b>W</b> through the gates. Press <b>C</b> to toggle steering assistance.</p>
+    <p>On worlds with air, drive to the runway. <b>F</b> boards a plane. Press <b>F</b> again to fly to the spaceport or <b>R</b> to fly back to the runway.</p>
+    <p>Fly manually with <b>W/S</b> for speed, <b>A/D</b> to turn and <b>Q/E</b> to climb or descend. <b>Space</b> hovers. After landing, press <b>G</b> for the car or <b>V</b> for the rover.</p>
     <p>Press <b>J</b> to jump at 1×. Open the sun menu for local time, weather and rover protection against extreme temperatures.</p>
     <p>On water the rover floats. In at least 3 m of liquid, press <b>V</b> at 1× to dive. On Europa <b>V</b> drills through the ice.</p>
     <p>Steer the ROV with <b>WASD</b>. Hold <b>Q</b> to rise or <b>E</b> to sink. Press <b>F</b> to approach the floor, <b>R</b> to surface or recover through the borehole. <b>Space</b> stops or cancels drilling.</p>

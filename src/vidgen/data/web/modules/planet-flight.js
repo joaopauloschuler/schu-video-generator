@@ -154,7 +154,7 @@ export function orbitSun(rotation) {
 
 // space-craft uses standard depth. Include Three's matching logarithmic chunks for the
 // engine and running lights, and keep the plume's eye in local, metre-scale coordinates.
-function flightLights(ship) {
+export function flightLights(ship) {
   ship.object.traverse(node => {
     if (!node.material?.isShaderMaterial) return;
     node.material.onBeforeCompile = shader => {
@@ -169,7 +169,7 @@ function flightLights(ship) {
 
 // Follow the terrain with a soft contact patch. Its small local coordinates retain
 // centimetres even on the far side of the globe.
-function contactShadow(world) {
+export function contactShadow(world) {
   const geometry = new THREE.PlaneGeometry(12, 12, 24, 24);
   const {position, uv} = geometry.attributes;
   const color = new THREE.BufferAttribute(new Float32Array(position.count*4), 4);

@@ -1,0 +1,119 @@
+import { createCircuit } from 'vidgen/planet-city';
+import { createAircraft } from 'vidgen/planet-aircraft';
+import { createPlanetRover } from 'vidgen/planet-rover';
+import { localCircuit } from './mars-explorer-race.mjs';
+import { navigation } from './mars-explorer-rover.mjs';
+import { terminal } from './mars-explorer-aircraft.mjs';
+
+const byId = id => document.getElementById(id);
+
+/** Keep the surface vehicles and timing gates in the lander's body-fixed scene. */
+export function transport(scene,world,flight,{navigationPanel,metres,roverKey}) {
+  let gates, course;
+  const models = new Map();
+
+  for (const [id,key] of Object.entries({race:'L','board-plane':'F',car:'G',rover:'V',fly:'F'})) {
+    byId(id).onclick = () => roverKey('Key'+key);
+  }
+
+  function modelFor(kind) {
+    if (!models.has(kind)) {
+      const vehicle = kind === 'plane' ? createAircraft(world) : createPlanetRover(world,{racer:kind === 'racer'});
+      models.set(kind,vehicle);
+      scene.add(vehicle.object);
+    }
+    return models.get(kind);
+  }
+
+  function parkedPlane(rover,seconds,sun) {
+    if (!world.climate.pressureKPa || rover.rate !== 1) return;
+    for (const town of world.settlements) {
+      if (!town.airport) continue;
+      const {x,z} = town.airport;
+      const apron = town.pose(x+28,z+33);
+      const {range} = navigation(rover,apron);
+      if (range > 250 || range < 12) continue;
+      const vehicle = modelFor('plane');
+      vehicle.object.visible = true;
+      vehicle.update({...apron,seconds,sun,lift:0,speed:0,pitch:0,bank:0});
+      break;
+    }
+  }
+
+  function update(camera,lens,sun) {
+    const {plane,rover,race,clock,dive} = flight;
+    const kind = plane ? 'plane' : rover?.racer ? 'racer' : 'rover';
+    const active = rover && flight.mode !== 'dive';
+    for (const [key,model] of models) model.object.visible = !!active && kind === key;
+    if (race?.town !== course) {
+      gates?.dispose();
+      course = race?.town;
+      gates = course && createCircuit(course,race.gates);
+      if (gates) scene.add(gates.object);
+    }
+    gates?.update(race.next);
+    byId('garage').hidden = !active || !!dive || !!plane && !plane.dock;
+    byId('fly').hidden = !plane || !plane.targets.spaceport || plane.dock === 'spaceport';
+    if (!active) return;
+    const car = byId('car');
+    car.textContent = !plane && rover.racer ? 'Rover' : 'Race car';
+    car.disabled = !!rover.airtime;
+    byId('rover').hidden = !plane;
+    byId('race').hidden = !!plane || !localCircuit(rover);
+    byId('race').textContent = race ? 'Retry' : 'Race lap';
+    byId('board-plane').hidden = !!plane || !terminal(rover);
+    if (!dive && !plane && !race) parkedPlane(rover,clock.seconds,sun);
+    const model = modelFor(kind);
+    model.update({...(plane ?? rover),seconds:clock.seconds,drilling:!!dive,sun},camera,lens);
+    return model.object.position;
+  }
+
+  function planePanel() {
+    const {plane} = flight;
+    const {assist,takeoff,dock,targets,lift} = plane;
+    const goal = assist || (targets.spaceport && dock !== 'spaceport' ? 'spaceport' : 'airport');
+    const label = goal === 'airport' ? 'Airport' : 'Spaceport';
+    navigationPanel(plane,targets[goal],metres(lift),label+' ');
+    byId('phase').textContent = dock ? (dock === 'airport' ? 'Airport' : 'Spaceport')
+      : takeoff ? 'Takeoff' : assist ? 'Autopilot' : 'Plane';
+    byId('steer').hidden = byId('column').hidden = false;
+    byId('column').textContent = dock ? 'W / ↑ to take off' : assist ? 'Auto landing · steer to cancel'
+      : 'Q climb · E descend · Space hover';
+    byId('fly').textContent = assist === 'spaceport' ? 'Cancel' : 'Fly to port';
+    byId('return').hidden = dock === 'airport';
+    byId('return').textContent = assist === 'airport' ? 'Cancel' : 'Airport';
+    byId('brake').hidden = !!dock || !!takeoff;
+    byId('tip').textContent = 'W / S  Speed  ·  A / D  Turn';
+  }
+
+  function roadPanel() {
+    const {rover,race} = flight;
+    const circuit = localCircuit(rover);
+    if (!race) {
+      if (!rover.airtime && !rover.returning && rover.racer && !rover.world.isLiquid(rover.up)) byId('phase').textContent = 'Race car';
+      if (circuit?.airport && world.climate.pressureKPa) {
+        const {x,z} = circuit.airport;
+        const {range} = navigation(rover,circuit.pose(x,z));
+        byId('column').hidden = false;
+        byId('column').textContent = 'Airport '+metres(range)+' · F to board';
+      }
+      return;
+    }
+    const {next,gates,seconds,best,record,assist} = race;
+    const finished = next === gates.length;
+    if (!finished) navigationPanel(rover,gates[next],seconds.toFixed(2)+' s','Gate '+(next+1)+'/'+gates.length+' ');
+    else byId('trip').textContent = seconds.toFixed(2)+' s';
+    byId('trip-label').textContent = 'Lap';
+    byId('phase').textContent = finished ? (record ? 'New best' : 'Finished') : 'Time trial';
+    byId('column').hidden = false;
+    byId('column').textContent = (seconds ? '' : 'Hold ↑ · ')+(best ? 'Best '+best.toFixed(2)+' s' : 'Set a best time');
+    byId('cruise').textContent = assist ? 'Assist on' : 'Manual';
+    byId('cruise').setAttribute('aria-pressed',assist);
+    byId('cruise').title = 'Toggle steering assistance (C)';
+    byId('warp').hidden = byId('jump').hidden = byId('dive').hidden = true;
+    byId('cruise').disabled = finished;
+    byId('tip').textContent = 'C  Steering assist  ·  L  Retry';
+  }
+
+  return {update,planePanel,roadPanel};
+}

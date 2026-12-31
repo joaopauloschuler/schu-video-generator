@@ -38,7 +38,7 @@ export function environmentPanel(world, flight, refresh, faceSunrise) {
     const {rover} = flight;
     const minutes = Math.round(weather.hour*60)%1440;
     const local = digits(Math.floor(minutes/60))+':'+digits(minutes%60);
-    const warning = rover?.limited || rover?.stress > .7;
+    const warning = !flight.plane && !rover?.racer && (rover?.limited || rover?.stress > .7);
     button.classList.toggle('warning',Boolean(warning));
     byId('local-time').textContent = warning ? 'Thermal' : local;
     if (panel.hidden) return;
@@ -54,7 +54,7 @@ export function environmentPanel(world, flight, refresh, faceSunrise) {
     const label = weather.temperatureC > 100 ? 'Hot wind' : 'Wind';
     byId('weather').textContent = wind ? label+' · '+wind.toFixed(1)+' m/s toward '+Math.round(weather.bearing)+'°'
       : world.vents ? 'Volcanic plumes · No wind' : 'Airless · No wind';
-    byId('thermal').hidden = !rover || !thermal || !!flight.dive;
+    byId('thermal').hidden = !rover || !thermal || !!flight.dive || !!flight.plane || !!rover.racer;
     if (!rover || !thermal) return;
     byId('stress').textContent = 'Stress '+Math.round(rover.stress*100)+'%';
     protection.textContent = 'Protection '+(rover.protected ? 'on' : 'off');

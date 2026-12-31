@@ -23,7 +23,7 @@ Use the world menu in orbit or on the ground to switch destinations.
    500× and 5000×. The camera pulls back at higher rates. The arrow on the
    terrain marks the rover. **Space** stops it and restores 1×.
 4. The lander arrow shows the turn from the rover's nose. Choose **Return** (**R**)
-   to follow the shortest route home. Steering cancels assistance. Once stopped
+   to head home around buildings. Steering cancels assistance. Once stopped
    within 14 m, press **R** to reboard and **Space** to launch.
 
 ## Earth
@@ -52,6 +52,34 @@ spaceport. Leave space for expansion inland and away from volcanic vents.
 Use **Settlements** to point the rover compass to a destination. In orbit,
 pick a settlement and choose **Set landing site**. Each world can store
 24 player settlements locally. Launching or restarting keeps them.
+
+## Racing
+
+Press **G** to switch between the rover and the race car. Within 400 m of
+a settlement centre at 1×, choose **Race lap** (**L**) to line up at the
+start. Hold **W** or **↑** on the pad. The timer starts when you drive.
+Pass all 16 gates in order, following the amber lights. **L** restarts
+the lap. **G** returns to the rover.
+
+Steering assistance follows the circuit at up to 32 m/s. Press **C** to
+turn it off and try to beat your best at up to 46 m/s. Check the next
+gate and your time above the compass. Each circuit keeps its own record.
+
+## Flying
+
+Drive straight from Great Plains to the runway at 1×. Choose **Board plane**
+(**F**), then **Fly to port** (**F**) to take off and land at the spaceport.
+Choose **Airport** (**R**) for the flight back. After landing, choose
+**Race car** (**G**) or **Rover** (**V**) to drive away. Planes also serve
+airports you build on worlds with air, including Titan.
+
+- Press **W** or **↑** to take off without a destination. The plane rolls
+  down the runway and climbs to 120 m. It lifts vertically from the pad.
+- After takeoff, use **W/S** for speed, **A/D** to turn and **Q/E** to
+  rise or descend. The altitude reading shows height above terrain.
+  Steering cancels assisted flight.
+- Press **Space** to hover above the runway or the pad, then hold **E**
+  or **Sink** to touch down. Use **F** or **R** for an assisted approach.
 
 ## Ice worlds
 
@@ -101,7 +129,7 @@ below 40%. **Return** still brings you home.
 ## Saving
 
 **P** pauses and shows controls. With local storage available, the browser saves
-one expedition per world, including drill progress or ROV depth.
-Revisit a world to resume drilling or take control of the stopped vehicle.
+one expedition per world, including timed laps, flights, drill progress and
+ROV depth. Revisit a world to resume. Ground vehicles restart at rest.
 Launching clears only that world's save.
 To start over from the surface, pause and confirm **Start fresh in orbit**.
