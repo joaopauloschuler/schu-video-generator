@@ -120,7 +120,7 @@ function stones(world) {
       if (stone.hidden) continue;
       if (!stone.point) {
         const up = at.clone().normalize(), s = world.ground(up.toArray(), .14);
-        if (s.depth || s.grass > .15 && stone.value > .57) {
+        if (s.graded || s.depth || s.grass > .15 && stone.value > .57) {
           stone.hidden = true;
           continue;
         }
@@ -281,7 +281,8 @@ export function createMars(renderer, {seed = MARS.seed, sun} = {}) {
 /** Add object to an untransformed scene. Includes sky and lights for other meshes. */
 export function createPlanet(renderer, world = MARS, {sun = sunAt([1,0,0])} = {}) {
   const {radius, seed, relief, surface, climate} = world;
-  const object = new THREE.Group(), gravel = stones(world);
+  const object = new THREE.Group();
+  let gravel = stones(world);
   const stars = spaceSky(renderer, {seed, size: 192, limit: 6.6, brightness: .46, milkyWay: .55});
   // space-air needs nonzero optical depth to draw the Sun. An exosphere
   // keeps its disc and lights while the airless terrain bypasses scattering.
@@ -297,7 +298,7 @@ export function createPlanet(renderer, world = MARS, {sun = sunAt([1,0,0])} = {}
       uLayer: {value: layers}, uDisplay: {value: 1}}});
   material.onBeforeRender = r => { material.uniforms.uDisplay.value = Number(r.getRenderTarget() === null); };
   const terrain = createTerrain({material, radius, relief, surface, volcanic: Boolean(world.vents), liquid: world.liquid});
-  const plants = world.vegetation ? createVegetation(world) : null;
+  let plants = world.vegetation ? createVegetation(world) : null;
   if (plants) object.add(plants.object);
   const clouds = climate.clouds ? createClouds(material.uniforms) : null;
   if (clouds) object.add(clouds.object);
@@ -326,6 +327,21 @@ export function createPlanet(renderer, world = MARS, {sun = sunAt([1,0,0])} = {}
     return terrain.update(camera, {settle, budget});
   }
 
+  /** Rebuild cached ground samples and nearby scatter after terrain work. */
+  function refreshGround() {
+    terrain.dispose();
+    object.remove(gravel.mesh,gravel.shadow);
+    gravel.dispose();
+    gravel = stones(world);
+    object.add(gravel.mesh,gravel.shadow);
+    if (plants) {
+      object.remove(plants.object);
+      plants.dispose();
+      plants = createVegetation(world);
+      object.add(plants.object);
+    }
+  }
+
   function dispose() {
     object.removeFromParent();
     gravel.dispose();
@@ -340,5 +356,5 @@ export function createPlanet(renderer, world = MARS, {sun = sunAt([1,0,0])} = {}
     sky.dispose();
     object.clear();
   }
-  return {object, world, air: sky, update, dispose};
+  return {object, world, air: sky, update, refreshGround, dispose};
 }

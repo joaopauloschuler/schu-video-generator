@@ -58,7 +58,7 @@ export function controls(canvas, {rotate, zoom, home, pin, action, pause, roverK
     button.onpointerup = button.onpointercancel = button.onlostpointercapture = e => holds.delete(e.pointerId);
   }
   window.addEventListener('keydown', e => {
-    if (e.ctrlKey || e.metaKey || e.altKey || byId('coordinates').open) return;
+    if (e.ctrlKey || e.metaKey || e.altKey || byId('coordinates').open || byId('towns').open) return;
     if (e.code === 'KeyP' || e.key === '?' || e.key === 'Escape') {
       e.preventDefault();
       if (!e.repeat) pause();

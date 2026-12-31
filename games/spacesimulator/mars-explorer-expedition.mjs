@@ -19,9 +19,11 @@ function load(storage, key, world) {
     const lander = readPose(save?.lander);
     if (!lander) return null;
     const {id, lat, lon} = save.site;
-    const site = id === 'pin' && Number.isFinite(lat) && Number.isFinite(lon)
-      && Math.abs(lat) <= 90 && Math.abs(lon) <= 180 ?
-      {id, lat, lon, heading: 80, name: 'Custom landing'} : world.sites.find(s => s.id === id);
+    let site = world.sites.find(s => s.id === id);
+    // A player's development save can be missing even when their expedition survived.
+    if (!site && (id === 'pin' || id === 'town-'+lat+','+lon) && Number.isFinite(lat) &&
+      Number.isFinite(lon) && Math.abs(lat) <= 90 && Math.abs(lon) <= 180)
+      site = {id:'pin', lat, lon, heading:80, name:'Custom landing'};
     if (!site) return null;
     if (save.rover === null) return {site,lander};
     const pose = readPose(save.rover);

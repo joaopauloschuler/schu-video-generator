@@ -37,6 +37,22 @@ The offline globe uses [Natural Earth](https://www.naturalearthdata.com/)
 public-domain land and river data at 1:110 million. The engine generates local
 shorelines, river widths, heights, ocean depths and vegetation.
 
+## Settlements
+
+Choose **Great Plains · City** on Earth or **Mare Crisium · Base** on the
+Moon. Let guidance land, deploy and drive straight for about 480 m to the
+airport. Follow the right bend before the airport to run the circuit, or
+turn right just before the runway and follow the highway to the spaceport.
+
+Open **Settlements** (the buildings icon) on dry, gently sloping ground.
+Name an outpost and choose **Build here**. The first avenue follows your
+heading. Stay within 400 m of the centre to add an airport and then a
+spaceport. Leave space for expansion inland and away from volcanic vents.
+
+Use **Settlements** to point the rover compass to a destination. In orbit,
+pick a settlement and choose **Set landing site**. Each world can store
+24 player settlements locally. Launching or restarting keeps them.
+
 ## Ice worlds
 
 - On [Europa](http://127.0.0.1:8000/games/spacesimulator/mars-explorer.html?world=europa),

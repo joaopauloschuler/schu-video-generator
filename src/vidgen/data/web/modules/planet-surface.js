@@ -212,7 +212,8 @@ export function marsGround(up, seed = MARS_SEED, reach = 1) {
   return groundAt(up, reach, MARS_RADIUS, marsSurface(up, seed), point => marsHeight(point, seed));
 }
 
-function groundAt(up, reach, radius, surface, height) {
+/** Estimate a radial surface normal and slope by sampling heights one reach away in metres. */
+export function groundAt(up, reach, radius, surface, height) {
   if (!(Number.isFinite(reach) && reach > 0)) throw new RangeError("Ground needs a positive sampling distance");
   // Differentiate in fixed body axes, then project to the tangent plane.
   // A compass-aligned stencil would spin with longitude at either pole.

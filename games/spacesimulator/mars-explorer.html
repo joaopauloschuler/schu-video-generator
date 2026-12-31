@@ -26,6 +26,8 @@
       "vidgen/space-cabin": "../../src/vidgen/data/web/modules/space-cabin.js",
       "vidgen/space-fittings": "../../src/vidgen/data/web/modules/space-fittings.js",
       "vidgen/planet-flight": "../../src/vidgen/data/web/modules/planet-flight.js",
+      "vidgen/planet-settlements": "../../src/vidgen/data/web/modules/planet-settlements.js",
+      "vidgen/planet-city": "../../src/vidgen/data/web/modules/planet-city.js",
       "vidgen/space-air": "../../src/vidgen/data/web/modules/space-air.js",
       "vidgen/space-bodies": "../../src/vidgen/data/web/modules/space-bodies.js",
       "vidgen/space-scale": "../../src/vidgen/data/web/modules/space-scale.js",
@@ -52,6 +54,10 @@
         <select id="world" aria-label="Choose world"></select>
       </div>
       <nav>
+        <button id="settlements" aria-haspopup="dialog" aria-label="Settlements" title="Settlements">
+          <svg viewBox="0 0 24 24"><path d="M2 21h20M3 21V9h6v12m0 0V3h7v18m0-9h5v9M12 7h1m-1 4h1m-1 4h1M6 13v2"/></svg>
+          <span>Settlements</span>
+        </button>
         <button id="environment" aria-expanded="false" aria-controls="conditions" title="Time and weather" aria-label="Time and weather">
           <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 1v3m0 16v3M1 12h3m16 0h3M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2"/></svg>
           <span id="local-time"></span>
@@ -185,6 +191,36 @@
     </section>
   </main>
 
+  <dialog id="towns" aria-labelledby="towns-title">
+    <div class="row">
+      <h2 id="towns-title">Settlements</h2>
+      <button id="town-close" aria-label="Close settlements">×</button>
+    </div>
+    <div id="directory">
+      <select id="town" aria-label="Settlement"></select>
+      <p id="town-info"></p>
+      <button class="primary" id="visit">Set landing site</button>
+      <div id="bearings">
+        <small>Point the rover compass to</small>
+        <div id="route">
+          <button data-target="centre">Centre</button>
+          <button data-target="airport" id="to-airport">Airport</button>
+          <button data-target="spaceport" id="to-port">Spaceport</button>
+          <button data-target="lander">Lander</button>
+        </div>
+      </div>
+    </div>
+    <p id="town-tip"></p>
+    <form id="found">
+      <label>Settlement name
+        <input type="text" id="town-name" required maxlength="24" autocomplete="off">
+      </label>
+      <button class="primary">Build here</button>
+    </form>
+    <button class="primary" id="grow"></button>
+    <p role="status" id="construction-status"></p>
+    <p id="storage-warning" hidden>Local storage unavailable. Settlements last until you reload or switch worlds.</p>
+  </dialog>
   <dialog id="coordinates" aria-label="Enter coordinates">
     <form>
       <h2>Set landing coordinates</h2>
@@ -205,6 +241,7 @@
     <h2>Explorer controls</h2>
     <p>Switch worlds in orbit or on the ground. Choose a site or tap the globe to drop a pin. Use Coordinates for an exact location.</p>
     <p>Press <b>Space</b> to descend or launch. Guidance manages altitude. Steer with <b>WASD</b> or the flight pad to adjust your landing point.</p>
+    <p>Open <b>Settlements</b> to visit a town or build on dry ground. Try Great Plains on Earth or Mare Crisium on the Moon.</p>
     <p>After landing, press <b>R</b> to deploy. Drive and turn with <b>WASD</b> or the pad. Use <b>C</b> for cruise, <b>T</b> for time warp and <b>Space</b> to stop.</p>
     <p>Press <b>J</b> to jump at 1×. Open the sun menu for local time, weather and rover protection against extreme temperatures.</p>
     <p>On water the rover floats. In at least 3 m of liquid, press <b>V</b> at 1× to dive. On Europa <b>V</b> drills through the ice.</p>

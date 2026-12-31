@@ -1,4 +1,5 @@
 import { Vector3 } from 'three';
+import { streetClearance } from 'vidgen/planet-settlements';
 import { clamp } from 'vidgen/music-time';
 import { advance, distance, MARS, tangentFrame } from 'vidgen/planet-surface';
 
@@ -127,7 +128,12 @@ function move(rover, lander, seconds, target, acceleration) {
   if (Math.abs(rover.speed) < 1e-10) rover.speed = 0;
   const metres = ramp*(start+rover.speed)*.5 + (seconds-ramp)*target;
   if (!metres) return true;
-  const clear = unobstructed(rover,lander,metres);
+  let clear = unobstructed(rover,lander,metres);
+  if (rover.world.settlements?.length) {
+    const end = advance(rover.up,rover.forward,clear,rover.world.radius);
+    const fraction = streetClearance(rover.world,rover.up,end.up);
+    if (fraction < 1) clear = Math.sign(clear)*Math.max(0,Math.abs(clear)*fraction-.05);
+  }
   travel(rover,clear);
   if (clear !== metres) stop(rover);
   return clear === metres;

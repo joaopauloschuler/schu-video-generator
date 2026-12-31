@@ -98,6 +98,7 @@ another setting of one that exists a line in `PRESETS`, a new effect goes in `st
 | amphibious rover, pontoons and ice drill | `createWaterKit` | `data/web/modules/planet-amphibious.js` |
 | globe-based dives, seafloor and ice ceiling | `createOcean`, `createSeabed` | `data/web/modules/planet-ocean.js`, `planet-seabed.js` |
 | six-wheel rover on spherical terrain | `createPlanetRover`, `createMarsRover` | `data/web/modules/planet-rover.js` |
+| roads, terrain grading, airport and spaceport | `settlementPlan`, `settledWorld`, `createCity` | `data/web/modules/planet-settlements.js`, `planet-city.js` |
 | guided descent, touchdown and launch | `createFlight`, `pickSite`, `createLander` | `data/web/modules/planet-flight.js` |
 | adaptive terrain, sky and lighting from orbit to the ground | `createPlanet`, `createMars`, `surfacePoint`, `sunAt` | `data/web/modules/planet-engine.js` |
 | cube faces, geodesic travel and radial terrain in metres | `defineWorld`, `faceDirection`, `advance`, `marsHeight`, `marsSurface`, `marsGround` | `data/web/modules/planet-surface.js` |

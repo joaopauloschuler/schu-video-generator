@@ -1,0 +1,218 @@
+// From the landing heading into Three's Y-up convention. Keep meshes in local metres.
+import * as THREE from "three";
+import {rng} from "vidgen/music-time";
+import {texture, part} from "vidgen/space-fittings";
+import {cabinArt, amber, both, cyan, lamp, red, ink, blue, white, steel, gold} from "vidgen/space-cabin";
+
+function asphalt(random) {
+  const map = texture(512,384,c => {
+    c.fillStyle = "#454a54";
+    c.fillRect(0,0,512,384);
+    for (let i = 0; i < 18000; i++) {
+      c.fillStyle = random() < .5 ? "#00061938" : "#e9f2ff25";
+      c.fillRect(random()*512,random()*384,2,3);
+    }
+    for (const x of [6,500]) {
+      c.fillStyle = "#edf5ef";
+      c.fillRect(x,0,6,384);
+    }
+    c.fillStyle = "#ffcf62";
+    c.fillRect(252,0,8,214);
+  });
+  map.wrapT = THREE.RepeatWrapping;
+  return map;
+}
+
+// Join bends at their angle bisectors to avoid gaps at full steering lock.
+function streets(group,town,random) {
+  const vertices = [], uv = [], indices = [];
+  town.roads.forEach(({width,points},road) => {
+    const line = (a,b) => new THREE.Vector2(b[0]-a[0],b[1]-a[1]).normalize();
+    let length = 0;
+    points.forEach(([x,z],i) => {
+      const a = points[i-1], b = points[i+1];
+      const incoming = a && line(a,points[i]), outgoing = b && line(points[i],b);
+      const mid = incoming && outgoing ? incoming.clone().add(outgoing).normalize() : incoming || outgoing;
+      mid.multiplyScalar(.5*width/mid.dot(incoming || outgoing));
+      if (a) length += Math.hypot(x-a[0],z-a[1]);
+      const k = vertices.length/3;
+      for (const side of both) {
+        const t = z-side*mid.x;
+        vertices.push(x+side*mid.y,town.grade(t)+.026+.003*road,-t);
+        uv.push((1+side)/2,length/12);
+      }
+      if (b) indices.push(k,k+1,k+2,k+2,k+1,k+3);
+    });
+  });
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute("position",new THREE.Float32BufferAttribute(vertices,3));
+  geo.setAttribute("uv",new THREE.Float32BufferAttribute(uv,2));
+  geo.setIndex(indices);
+  geo.computeVertexNormals();
+  part(group,geo,new THREE.MeshLambertMaterial({map:asphalt(random)}));
+}
+
+function facade(index,random) {
+  const colors = ["#b8c9d1","#a85439","#e6d6b3","#538da1"];
+  const map = texture(512,1024,c => {
+    c.fillStyle = colors[index];
+    c.fillRect(0,0,512,1024);
+    for (let i = 0; i < 20; i++) for (let j = 0; j < 10; j++) {
+      const x = 51*j+(index === 3 ? 1 : 5), y = 51*i+8;
+      c.fillStyle = "#24394b";
+      c.fillRect(x,y,44,36);
+      c.fillStyle = random() < .1 ? "#ffdfa6" : random() < .3 ? "#476479" : "#84a8b7";
+      c.fillRect(x+3,y+4,38,25);
+      c.fillStyle = "#2d425a";
+      c.fillRect(x+20,y+1,2,33);
+    }
+  });
+  return new THREE.MeshLambertMaterial({map,emissiveMap:map,emissive:0x313440});
+}
+
+function district(group,art,town,earth,random) {
+  const {box,rod,sign,part:shape} = art;
+  box(steel,[14,.036,22],[4,0,0]);
+  shape(white,new THREE.RingGeometry(5.4,5.8,32),[2,.024,0],[-Math.PI/2,0,0]);
+  for (const z of [84,104,208,228]) {
+    for (let i = -4; i <= 4; i++) box(white,[.84,.02,3.3],[-10+i*1.8,.045,-z]);
+  }
+  const faces = earth ? [0,1,2,3].map(i => facade(i,random)) : [];
+  for (const [i,{x,z,width:w,depth:d}] of town.blocks.entries()) {
+    box(steel,[w+3,.14,d+3],[x,.04,-z]);
+    const hue = i%3 ? blue : gold;
+    if (earth) {
+      const h = 15+Math.floor(18*random()**2)*4;
+      const glass = new THREE.BoxGeometry(w-3,h,d-4);
+      const uv = glass.attributes.uv;
+      for (let j = 0; j < uv.count; j++) uv.setY(j,uv.getY(j)*Math.round(h/4)/20);
+      part(group,glass,faces[i%4],x,4+h/2,-z);
+      box(ink,[w-2,4,d-3],[x,2,-z]);
+      box(white,[w,1,d],[x,4,-z]);
+      box(white,[w-2,.9,d-2],[x,h+4,-z]);
+      box(steel,[w*.53,3,12],[x,h+5.7,-z]);
+      for (const side of both) {
+        box(hue,[1,h,1],[x+side*(w-3)/2,h/2+4,-z+(d-4)/2]);
+        for (let k = -2; k <= 2; k++)
+          box(k ? blue : amber,[.3,2.5,4],[x+side*(w-2)/2,2,-z+6*k]);
+      }
+      if (h > 48) {
+        rod(steel,[x,h+6,-z],[x,h+18,-z],.3);
+        box(red,[.8,.8,.8],[x,h+18,-z]);
+      }
+    } else {
+      const h = 5+3*(i%3);
+      shape(white,new THREE.CylinderGeometry(14,15,h,16),[x,h/2,-z]);
+      shape(blue,new THREE.CylinderGeometry(14.3,14.6,2.4,16),[x,h-1.5,-z]);
+      shape(hue,new THREE.SphereGeometry(13,18,8,0,Math.PI*2,0,Math.PI/2),[x,h,-z]);
+      for (const k of both) {
+        box(white,[8,5,5],[x+12*k,2.5,-z]);
+        box(cyan,[.5,1,5],[x+16*k,4,-z]);
+      }
+      rod(white,[x,h+12,-z],[x,h+22,-z],.28);
+      box(red,[.8,.8,.8],[x,h+22,-z]);
+    }
+  }
+  for (const side of both) for (const z of [32,74,116,158,200,333]) {
+    const x = -10+side*11;
+    rod(ink,[x,0,-z],[x,8,-z],.15);
+    box(ink,[3,.22,.5],[x-side*1.4,8,-z]);
+    box(lamp,[2,.1,.4],[x-side*1.8,7.8,-z]);
+    if (earth) {
+      const y = 5+random()*2;
+      rod(0x694234,[x+side*5,0,-z],[x+side*5,y,-z],.28);
+      shape(0x408044,new THREE.DodecahedronGeometry(3,0),[x+side*5,y,-z]);
+    }
+  }
+  function gantry(text,z) {
+    for (const side of both) rod(steel,[-10+side*10,0,-z],[-10+side*10,11,-z],.22);
+    box(ink,[21,3,.4],[-10,9.5,-z]);
+    sign(text,18,2.8,[-10,9.5,.24-z]);
+  }
+  gantry(town.site.name,41);
+  gantry(town.airport ? "↑ Airport     Loop ↗" : "Circuit   ↗",207);
+  if (town.spaceport) gantry("↑ Runway    Port →",402);
+}
+
+function transport(art,town) {
+  const {box,rod,sign,part:shape} = art;
+  const {x,z,width:w,length:d} = town.runway;
+  box(0x3e454e,[w,.04,d],[x,0,-z-d/2]);
+  box(steel,[125,.018,106],[x+80,0,-z+16]);
+  for (let j = 65; j < d-30; j += 32) box(white,[1,.025,17],[x,.036,-z-j]);
+  for (const side of both) {
+    box(white,[.5,.025,d],[x+side*21,.036,-z-d/2]);
+    for (let j = 0; j <= d; j += 20) box(j > d-160 ? red : cyan,[.55,.4,.55],[x+side*22,.24,-z-j]);
+    for (let k = 2; k <= 6; k++) {
+      for (const t of [14,d-14]) box(white,[1.6,.025,19],[x+side*k*3,.036,-z-t]);
+    }
+  }
+  for (let i = 0; i < 4; i++) {
+    const t = z+52+i*97;
+    box(white,[58,19,60],[84,9.5,-t]);
+    box(blue,[60,2,64],[84,20,-t]);
+    box(ink,[1,13,50],[55,6.5,-t]);
+    box(amber,[1,.8,50],[55,13,-t]);
+  }
+  box(white,[44,12,19],[53,6,-513]);
+  box(blue,[45,6,20],[53,8,-513]);
+  sign("Airport",27,4,[53,8,-502]);
+  const tower = (r,h,y,color) => shape(color,new THREE.CylinderGeometry(r,r,h,12),[102,y,-509]);
+  tower(5,38,19,white);
+  tower(11,3,38,steel);
+  tower(10,6,42,blue);
+  tower(12,1,45,lamp);
+  rod(gold,[102,45,-509],[102,56,-509],.55);
+  tower(1,1,56,red);
+
+  if (!town.spaceport) return;
+  const {x:px,z:pz,radius:r} = town.spaceport;
+  const y = town.grade(pz);
+  shape(ink,new THREE.CylinderGeometry(r,r,.08,48),[px,y,-pz]);
+  for (const size of [r*.6,r*.92]) {
+    shape(cyan,new THREE.RingGeometry(size-1.2,size,56),[px,y+.06,-pz],[-Math.PI/2,0,0]);
+  }
+  for (const side of both) {
+    const k = px+side*64;
+    for (let j = 0; j < 8; j++) {
+      box(j%2 ? white : gold,[9,10,9],[k,y+5+j*10,-pz]);
+      box(ink,[12,.9,12],[k,y+j*10,-pz]);
+    }
+    box(red,[1.6,2,1.6],[k,y+81,-pz]);
+    box(steel,[58,19,42],[k,y+9.5,-pz-79]);
+    box(white,[62,1,46],[k,y+19,-pz-79]);
+    sign("Spaceport",40,6,[k,y+12,-pz-57]);
+  }
+}
+
+/** Draw one surveyed plan. Dispose it when leaving the district or changing its level. */
+export function createCity(world,town) {
+  const object = new THREE.Group(), kit = cabinArt();
+  object.name = town.site.name;
+  object.position.copy(town.origin);
+  object.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(
+    town.right,town.normal,town.forward.clone().negate()));
+  const random = rng(world.seed ^ Math.round(town.site.lon*10000));
+  streets(object,town,random);
+  const structures = kit.build("Settlement",art => {
+    district(object,art,town,world.id === "earth",random);
+    if (town.airport) transport(art,town);
+  });
+  object.add(structures);
+  function dispose() {
+    object.removeFromParent();
+    object.remove(structures);
+    kit.dispose();
+    const materials = new Set();
+    for (const mesh of object.children) {
+      mesh.geometry.dispose();
+      materials.add(mesh.material);
+    }
+    for (const material of materials) {
+      material.map?.dispose();
+      material.dispose();
+    }
+    object.clear();
+  }
+  return {object,dispose};
+}

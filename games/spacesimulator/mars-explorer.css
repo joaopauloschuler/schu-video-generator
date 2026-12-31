@@ -295,3 +295,30 @@ input { margin-top: 7px; width: 100%; font: 16px Jet; cursor: text }
 @media (max-height: 510px) and (max-width: 532px) {
   [data-mode=rover] #phase { font-size: 10px; letter-spacing: .4px; left: 54% }
 }
+
+#settlements { color: var(--accent) }
+#towns { padding: 16px 19px; max-height: 94dvh; overflow-y: auto }
+#town-close { background: none; border: none; font-size: 22px; margin-right: -10px }
+#town { width: 100%; margin-top: 8px }
+#towns p { margin: 12px 0 }
+#towns #town-info { font-size: 13px; color: var(--accent) }
+#towns #construction-status:empty { display: none }
+#towns input { user-select: text }
+#route { display: grid; grid-template-columns: 1fr 1fr; gap: 5px }
+#destination, #pin b, #sites button { overflow: hidden; white-space: nowrap; text-overflow: ellipsis }
+#pin b { max-width: 210px }
+#destination { max-width: 73% }
+@media (max-width: 1340px) {
+  #settlements span { display: none }
+}
+@media (max-width: 1110px) {
+  nav a span { display: none }
+}
+@media (max-width: 460px) {
+  #help, #insignia { display: none }
+  #world { width: min(32vw, 138px) }
+  nav button, nav a { padding-inline: 6px }
+}
+@media (max-width: 354px) {
+  nav a { display: none }
+}

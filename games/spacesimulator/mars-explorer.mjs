@@ -13,13 +13,17 @@ import { createExpedition } from './mars-explorer-expedition.mjs';
 import { headingDegrees, jump, navigation, RATES, stop } from './mars-explorer-rover.mjs';
 import { solarState } from 'vidgen/planet-environment';
 import { environmentPanel } from './mars-explorer-environment.mjs';
+import { createSettlements } from './mars-explorer-settlements.mjs';
+import { cityView, townPanel } from './mars-explorer-towns.mjs';
 import { controls } from './mars-explorer-controls.mjs';
 
 const byId = id => document.getElementById(id);
 const canvas = byId('vista'), targeting = byId('targeting'), pin = byId('pin');
 const paused = byId('paused'), coordinates = byId('coordinates');
 const url = new URL(location.href);
-export const world = worldById(url.searchParams.get('world'));
+const base = worldById(url.searchParams.get('world'));
+export const settlements = createSettlements(base);
+export const world = settlements.world;
 const picker = byId('world');
 for (const {id, name} of WORLDS) picker.add(new Option(name,id));
 picker.value = world.id;
@@ -36,13 +40,14 @@ const renderer = new THREE.WebGLRenderer({canvas, antialias: true, logarithmicDe
 const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(49, 1, .04, 32*world.radius);
 const planet = createPlanet(renderer, world), lander = createLander(world);
 scene.add(planet.object, lander.object);
+const cities = cityView(scene,world);
 
 export const flight = createExpedition(undefined, world);
 let vehicle, ocean, rate = 1, restarting = false;
 const orbit = {lat: flight.site.lat, lon: flight.site.lon, zoom: 1};
 const view = {yaw: 0, pitch: 0, zoom: 1};
 const layout = {};
-let target, dirty = true, pending = true, lastTime, lastMode;
+let target, dirty = true, pending = true, regraded = false, lastTime, lastMode;
 
 const environment = environmentPanel(world,flight,focus => {
   dirty = true;
@@ -56,6 +61,7 @@ const environment = environmentPanel(world,flight,focus => {
 });
 
 const symbols = {
+  city: "M2 21h20M3 21V9h6v12m0 0V3h7v18m0-9h5v9M12 7h1m-1 4h1m-1 4h1M6 13v2",
   forest: "M7 4 2 12h3l-4 6h12l-4-6h3zM7 18v4M14 9l3-6 5 9h-3l4 6h-8m2 0v4",
   sea: "M2 9q3-4 6 0t6 0 7 0M2 14q3-4 6 0t6 0 7 0M2 19q3-4 6 0t6 0 7 0",
   rays: 'M12 2v4M12 18v4M2 12h4M18 12h4M5 5l3 3m8 8 3 3M5 19l3-3m8-8 3-3M9 12a3 3 0 1 0 6 0 3 3 0 1 0-6 0',
@@ -67,20 +73,39 @@ const symbols = {
   ice: 'M12 2v20M3 7l18 10M3 17 21 7M9 4l3 3 3-3M9 20l3-3 3 3M4 11l3-2V6m10 0v3l3 2M4 13l3 2v3m10 0v-3l3-2',
 };
 const sitePicker = byId('site');
-const sites = world.sites.map(site => {
+const sites = base.sites.map(site => {
   const button = document.createElement('button');
-  const path = symbols[site.icon ?? site.id] ?? symbols.gale;
+  const starter = settlements.starter === site;
+  const path = starter ? symbols.city : symbols[site.icon ?? site.id] ?? symbols.gale;
+  const label = site.name + (starter ? (world.id === 'earth' ? ' · City' : ' · Base') : '');
   button.innerHTML = '<svg aria-hidden="true" viewBox="0 0 24 24"><path d="'+path+'"/></svg>';
-  button.append(site.name);
+  button.append(label);
   button.onclick = () => choose(site);
   byId('sites').append(button);
-  sitePicker.add(new Option(site.name,site.id));
+  sitePicker.add(new Option(label,site.id));
   return button;
 });
 const custom = new Option('Custom landing','pin');
 custom.disabled = true;
 sitePicker.add(custom);
-sitePicker.onchange = () => choose(world.sites[sitePicker.selectedIndex]);
+sitePicker.onchange = () => choose(base.sites[sitePicker.selectedIndex]);
+const townOption = new Option('Settlement','town');
+townOption.disabled = true;
+sitePicker.add(townOption);
+const towns = townPanel(settlements,flight,{
+  choose,locationText,
+  open() { input.release(); },
+  close() {
+    lastTime = null;
+    dirty = true;
+    canvas.focus();
+  },
+  rebuild() {
+    regraded = true;
+    flight.persist();
+    dirty = true;
+  },
+});
 
 function locationText(lat, lon) {
   return Math.abs(lat).toFixed(4)+'°'+(lat < 0 ? 'S' : 'N')+'  '+Math.abs(lon).toFixed(4)+'°'+(lon < 0 ? 'W' : 'E');
@@ -93,8 +118,10 @@ function choose(site) {
   flight.site = site;
   target = site;
   const {lat, lon, name} = site;
-  sites.forEach((button,i) => button.setAttribute('aria-pressed', site === world.sites[i]));
-  sitePicker.value = site.id;
+  sites.forEach((button,i) => button.setAttribute('aria-pressed', site === base.sites[i]));
+  townOption.text = name;
+  townOption.hidden = !site.id.startsWith('town-');
+  sitePicker.value = townOption.hidden ? site.id : 'town';
   byId('coords').textContent = locationText(lat,lon);
   const elevation = Math.round(world.height(onGlobe(lat,lon)));
   byId('elevation').textContent = 'Elevation  '+elevation.toLocaleString('en-US')+' m · '+world.gravity.toFixed(2)+' m/s²';
@@ -223,7 +250,7 @@ byId('restart').onclick = () => {
 };
 window.addEventListener('pagehide', () => { if (flight.rover) flight.persist(); });
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden && !paused.open && !coordinates.open && flight.mode !== 'orbit') pause();
+  if (document.hidden && !paused.open && !coordinates.open && !byId('towns').open && flight.mode !== 'orbit') pause();
 });
 const input = controls(canvas, {
   action, pause, roverKey, home: centerView,
@@ -288,6 +315,8 @@ function modeChanged() {
   picker.disabled = !orbiting && !landed && !flight.rover;
   byId('telemetry').hidden = orbiting;
   const driving = Boolean(flight.rover);
+  towns.update();
+  if (!driving) towns.reset();
   byId('touchdown').hidden = !landed;
   byId('flight-readout').hidden = driving;
   byId('jump').hidden = !driving || !!flight.dive;
@@ -307,7 +336,8 @@ function modeChanged() {
       scene.add(vehicle.object);
     }
     centerView();
-    view.yaw = diving ? -.32 : innerWidth < innerHeight ? -.68 : -.46;
+    const nearby = settlements.nearest(flight.rover.up).range < 400;
+    view.yaw = diving ? -.32 : nearby ? 0 : innerWidth < innerHeight ? -.68 : -.46;
     if (drilling) view.pitch = .12;
   } else if (['rover','dive','drill'].includes(lastMode)) centerView();
   if (vehicle) vehicle.object.visible = driving;
@@ -387,7 +417,9 @@ function drawRover(frame) {
   }
   byId('phase').textContent = rover.airtime ? 'Jump · '+metres(rover.lift) : rover.returning ? 'Returning'
     : rover.limited ? 'Thermal limit' : rover.cruise ? 'Cruise' : floating ? 'Boat' : 'Rover';
-  const canBoard = navigationPanel(rover,frame,metres(rover.odometer));
+  const beacon = !rover.returning && towns.beacon;
+  const nearby = navigationPanel(rover,beacon || frame,metres(rover.odometer),beacon?.label);
+  const canBoard = beacon ? navigation(rover,frame).canBoard : nearby;
   byId('column').hidden = !floating;
   if (floating) byId('column').textContent = (world.liquidName ?? 'Water')+' · '+metres(depth)+' deep';
   byId('dive').hidden = !world.oceanDepth && !floating;
@@ -410,7 +442,7 @@ function drawRover(frame) {
 
 /** Advance the simulation and render its current pose. Settle when seeking between distant views. */
 export function draw(dt = 0, settle = false) {
-  if (paused.open || coordinates.open) return;
+  if (paused.open || coordinates.open || byId('towns').open) return;
   const stick = input.stick(dt);
   if (flight.step(dt, stick)) dirty = true;
   const nextRate = flight.rover?.rate ?? 1;
@@ -443,6 +475,12 @@ export function draw(dt = 0, settle = false) {
     lander.update(frame,camera,view);
     instruments(frame);
   }
+  if (regraded) {
+    planet.refreshGround();
+    settle = true;
+    regraded = false;
+  }
+  cities(camera);
   pending = planet.update(camera,{seconds,solarSeconds,weather,settle, budget: flight.rover ? 16 : 8}).pending > 0;
   renderer.render(scene,camera);
   dirty = false;
