@@ -168,6 +168,10 @@ const vertexShader = /* glsl */`
 #include <logdepthbuf_pars_vertex>
 attribute vec4 albedo, lowAlbedo, collapse;
 attribute vec3 lowNormal;
+#ifdef MOTORWAY
+attribute vec3 corridor;
+varying vec3 vCorridor;
+#endif
 #ifdef LIQUID
 attribute vec2 water;
 varying float vWater;
@@ -186,6 +190,10 @@ void main() {
   vRay = eye.xyz * mat3(viewMatrix);
   vNormal = mix(normal, lowNormal, f);
   vSoil = mix(albedo, lowAlbedo, f);
+  #ifdef MOTORWAY
+  vCorridor = corridor;
+  vCorridor.y += dot(collapse.xyz,normalize(cameraPosition+vRay))*f;
+  #endif
   #ifdef LIQUID
   vWater = mix(water.x, water.y, f);
   #endif
@@ -209,10 +217,17 @@ varying float vHeat;
 #endif
 varying vec3 vRay, vNormal;
 varying vec4 vSoil;
+#ifdef MOTORWAY
+varying vec3 vCorridor;
+#endif
 ${WATER_GLSL}
 
 void main() {
   #include <logdepthbuf_fragment>
+  #ifdef MOTORWAY
+  // Open the two tunnel bores through the rising terrain, keeping the roof and valley floor.
+  if (vCorridor.z > .999 && abs(vCorridor.x) < 14.3 && vCorridor.y > -.16 && vCorridor.y < 10.5) discard;
+  #endif
   vec3 up = normalize(cameraPosition + vRay);
   vec3 weights = pow(abs(up), vec3(6.));
   weights /= dot(weights, vec3(1.));
@@ -295,12 +310,14 @@ export function createPlanet(renderer, world = MARS, {sun = sunAt([1,0,0])} = {}
   const soil = regolith(seed), layers = periods.map(period => new THREE.Vector4(0,0,0,1/period));
   const map = world.earthMap ? coastTexture(world.earthMap()) : null;
   const material = new THREE.ShaderMaterial({vertexShader, fragmentShader, toneMapped: false,
-    defines: {AIRLESS: !climate.air, VOLCANIC: Boolean(world.vents), LIQUID: Boolean(world.liquid), EARTH_MAP: Boolean(map)},
+    defines: {AIRLESS: !climate.air, VOLCANIC: Boolean(world.vents), LIQUID: Boolean(world.liquid),
+      EARTH_MAP: Boolean(map), MOTORWAY: Boolean(world.motorway)},
     uniforms: {...sky.uniforms, uRadius: {value: radius}, uDust: {value: climate.dust ?? 0},
       uMap: {value: map}, uSoil: {value: soil}, uRange: {value: new THREE.Vector2()}, uTime: {value: 0},
       uLayer: {value: layers}, uDisplay: {value: 1}}});
   material.onBeforeRender = r => { material.uniforms.uDisplay.value = Number(r.getRenderTarget() === null); };
-  const terrain = createTerrain({material, radius, relief, surface, volcanic: Boolean(world.vents), liquid: world.liquid});
+  const terrain = createTerrain({material, radius, relief, surface, volcanic: Boolean(world.vents),
+    liquid: world.liquid, motorway: world.motorway});
   let plants = world.vegetation ? createVegetation(world) : null;
   if (plants) object.add(plants.object);
   const clouds = climate.clouds ? createClouds(material.uniforms) : null;

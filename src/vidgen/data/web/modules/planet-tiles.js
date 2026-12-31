@@ -28,12 +28,13 @@ const vector = () => new THREE.Vector3();
 const projectionScale = d => Math.max(Math.abs(d[0]), Math.abs(d[1]), Math.abs(d[2]));
 const attribute = n => new THREE.BufferAttribute(new Float32Array((GRID + rim.length)*n), n);
 
-function tileMesh(tile, parent, {radius, surface, material, volcanic, liquid}) {
+function tileMesh(tile, parent, {radius, surface, material, volcanic, liquid, motorway}) {
   const geometry = new THREE.BufferGeometry();
   const position = attribute(3), normal = attribute(3), albedo = attribute(4);
   const collapse = attribute(4), lowNormal = attribute(3), lowAlbedo = attribute(4);
   const heat = volcanic ? attribute(2) : null;
   const water = liquid ? attribute(2) : null;
+  const corridor = motorway ? attribute(3) : null;
   const {face, u, v, span, center} = tile;
   const step = span/CELLS, stride = ROW+2, border = new Float32Array(stride*stride*3);
   const up = [0, 0, 0], sample = {}, p = vector(), east = vector(), down = vector();
@@ -47,6 +48,7 @@ function tileMesh(tile, parent, {radius, surface, material, volcanic, liquid}) {
       position.setXYZ(i, p.x, p.y, p.z);
       albedo.setXYZW(i, sample.r, sample.g, sample.b, sample.rock);
       if (water) water.setX(i, Number(sample.depth > 0));
+      if (corridor) corridor.setXYZ(i,sample.roadOffset,sample.aboveDeck,sample.onRoute);
       if (heat) heat.setX(i, sample.heat ?? 0);
     }
   }
@@ -78,11 +80,13 @@ function tileMesh(tile, parent, {radius, surface, material, volcanic, liquid}) {
   const attributes = {position, normal, albedo, collapse, lowNormal, lowAlbedo};
   if (heat) attributes.heat = heat;
   if (water) attributes.water = water;
+  if (corridor) attributes.corridor = corridor;
   rim.forEach((i, j) => {
     const dst = GRID + j;
     for (const attr of Object.values(attributes)) attr.copyAt(dst, attr, i);
     p.fromBufferAttribute(position, i);
     p.addScaledVector(east.copy(p).add(center).normalize(), -tile.width/CELLS*.65);
+    if (corridor) corridor.setY(dst,corridor.getY(i)-tile.width/CELLS*.65);
     position.setXYZ(dst, p.x, p.y, p.z);
   });
   for (const [name, attr] of Object.entries(attributes)) geometry.setAttribute(name, attr);

@@ -172,6 +172,7 @@ export function motorwayPath(world,{center,heading,length,seed,stops = []}) {
         const distance = 2*r*Math.asin(sqrt(dist2)/(2*radius));
         if (distance > reach+1e-7) return null;
         out.s = s;
+        out.height = level.height;
         out.distance = distance;
         // Use the small differences in the scalar triple product to retain lane precision.
         let side = 0;

@@ -101,6 +101,7 @@ another setting of one that exists a line in `PRESETS`, a new effect goes in `st
 | globe-based dives, seafloor and ice ceiling | `createOcean`, `createSeabed` | `data/web/modules/planet-ocean.js`, `planet-seabed.js` |
 | six-wheel rover on spherical terrain | `createPlanetRover`, `createMarsRover` | `data/web/modules/planet-rover.js` |
 | spherical motorway, lane offsets, grades, crossings and stops | `createMotorway(world, spec)`, `ALPINE_ROUTE` | `data/web/modules/planet-motorway.js` |
+| graded terrain and streamed roadway, tunnels and viaducts | `motorwayWorld(world, road)`, `createMotorwayView(road, {air, gaps})`, `roadBatch` | `data/web/modules/planet-motorway-view.js`, `planet-motorway-mesh.js` |
 | roads, terrain grading, airport and spaceport | `settlementPlan`, `settledWorld`, `createCity` | `data/web/modules/planet-settlements.js`, `planet-city.js` |
 | guided descent, touchdown and launch | `createFlight`, `pickSite`, `createLander` | `data/web/modules/planet-flight.js` |
 | adaptive terrain, sky and lighting from orbit to the ground | `createPlanet`, `createMars`, `surfacePoint`, `sunAt` | `data/web/modules/planet-engine.js` |
