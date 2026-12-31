@@ -14,7 +14,7 @@ export function transport(scene,world,flight,{navigationPanel,metres,roverKey}) 
   let gates, course;
   const models = new Map();
 
-  for (const [id,key] of Object.entries({race:'L','board-plane':'F',car:'G',rover:'V',fly:'F'})) {
+  for (const [id,key] of Object.entries({race:'L','board-plane':'F',car:'G',rover:'V',fly:'O'})) {
     byId(id).onclick = () => roverKey('Key'+key);
   }
 
@@ -111,13 +111,13 @@ export function transport(scene,world,flight,{navigationPanel,metres,roverKey}) 
     byId('phase').textContent = dock ? (dock === 'airport' ? 'Airport' : 'Spaceport')
       : takeoff ? 'Takeoff' : assist ? 'Autopilot' : 'Plane';
     byId('steer').hidden = byId('column').hidden = false;
-    byId('column').textContent = dock ? 'W / ↑ to take off' : assist ? 'Auto landing · steer to cancel'
-      : 'Q climb · E descend · Space hover';
+    byId('column').textContent = dock ? '+ or R to take off' : assist ? 'Auto landing · steer to cancel'
+      : 'R/F rise or sink · B hover';
     byId('fly').textContent = assist === 'spaceport' ? 'Cancel' : 'Fly to port';
     byId('return').hidden = dock === 'airport';
     byId('return').textContent = assist === 'airport' ? 'Cancel' : 'Airport';
     byId('brake').hidden = !!dock || !!takeoff;
-    byId('tip').textContent = 'W / S  Speed  ·  A / D  Turn';
+    byId('tip').textContent = 'W/S  Pitch  ·  A/D  Bank  ·  Q/E  Yaw  ·  +/−  Speed';
   }
 
   function roadPanel() {

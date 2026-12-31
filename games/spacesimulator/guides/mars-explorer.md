@@ -80,18 +80,18 @@ gate and your time above the compass. Each circuit keeps its own record.
 ## Flying
 
 Drive straight from Great Plains to the runway at 1×. Choose **Board plane**
-(**F**), then **Fly to port** (**F**) to take off and land at the spaceport.
-Choose **Airport** (**R**) for the flight back. After landing, choose
+(**F**), then **Fly to port** (**O**) to take off and land at the spaceport.
+Choose **Airport** (**L**) for the flight back. After landing, choose
 **Race car** (**G**) or **Rover** (**V**) to drive away. Planes also serve
 airports you build on worlds with air, including Titan.
 
-- Press **W** or **↑** to take off without a destination. The plane rolls
-  down the runway and climbs to 120 m. It lifts vertically from the pad.
-- After takeoff, use **W/S** for speed, **A/D** to turn and **Q/E** to
-  rise or descend. The altitude reading shows height above terrain.
-  Steering cancels assisted flight.
-- Press **Space** to hover above the runway or the pad, then hold **E**
-  or **Sink** to touch down. Use **F** or **R** for an assisted approach.
+- Hold **+** to take off without a destination. The plane rolls down the
+  runway and climbs to 120 m. It lifts vertically from the pad.
+- Use **+/−** for speed, **W/S** to pitch down or up, **A/D** to bank and
+  **Q/E** to yaw. **R/F** raises or lowers the plane. Steering cancels guidance.
+  Look around with the arrow keys. **Home** resets the camera.
+- **X** cuts thrust. Press **B** or **Space** to hover above the runway or the
+  pad, then hold **F** to touch down. **O** and **L** start assisted approaches.
 
 ## Ice worlds
 
@@ -131,13 +131,14 @@ or [Neptune](http://127.0.0.1:8000/games/spacesimulator/mars-explorer.html?world
 These worlds have no ground. Start at **Ringside** on Saturn and press **Space**.
 Guidance releases the sailplane at one bar, the zero mark on the altimeter.
 
-- Use **W/S** to trim airspeed and **A/D** to bank. **T** speeds horizontal travel.
-  Drag to look around. **Home** resets the camera.
-- Hold **Sink** (**E**) to reach 1.6 bar. Release it to power the sampler.
-  At 4 Wh, press **F** to dock with the drifting research lab. Steering cancels
-  guidance. Press **F** again to undock.
-- **Rise** (**Q**) increases lift. A safety climb starts at 2.72 bar.
-  **R** calls a tug back to orbit, where you can switch worlds.
+- Use **W/S** to pitch down or up, **A/D** to bank and **Q/E** to yaw.
+  **+/−** trims airspeed and **B** slows the glider. **T** speeds horizontal
+  travel. Drag or use the arrows to look around. **Home** resets the camera.
+- Hold **F** to sink to 1.6 bar. Release it to power the sampler.
+  At 4 Wh, press **L** to dock with the drifting research lab. Steering cancels
+  guidance. Press **L** again to undock.
+- **R** increases lift. A safety climb starts at 2.72 bar.
+  **O** calls a tug back to orbit, where you can switch worlds.
 
 The fictional counterentropic collector converts absorbed heat to electricity
 at 40% efficiency. Each watt of absorbed heat also supplies 1 N of lift at

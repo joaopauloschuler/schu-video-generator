@@ -135,18 +135,18 @@ function voyage(app,body) {
 function help(app,body) {
   const keys = node('dl');
   for (const [action,key] of [
-    ['Thrust · Cut · Brake','+ − · X · B'],['Nose down · Up','W S or ↓ ↑'],['Bank left · Right','A D'],
-    ['Yaw left · Right','Q E or ← →'],['Translate','Z'],['Thrust up · Down','R F'],
+    ['Thrust · Cut · Brake','+ − · X · B'],['Nose down · Up','W S'],['Bank left · Right','A D'],
+    ['Yaw left · Right','Q E'],['Translate','Z'],['Thrust up · Down','R F'],
     ['Change view · Reset','V · Home'],['Pause · Close','P · Esc'],
   ]) keys.append(node('dt',action),node('dd',key));
   body.append(node('h3','Getting started'),
     node('p','Follow the amber objective or use Navigation to change orbits. Try Expedition at Saturn or Genesis → Visit city above a settlement. Clear any crew alarms first. Scroll the top bar for more stations.'),
     node('h3','Piloting'),
-    node('p','Drag to orbit the ship. Pinch or scroll to zoom. Select Steer for touch controls. Tap to make small turns or hold to turn faster. Toggle Translate (Z) for thrusters. W/S move forward or back and A/D move left or right. Hold Brake to spend thruster fuel slowing down.'),
+    node('p','Drag or use the arrow keys to orbit the ship. Pinch or scroll to zoom. Select Steer for touch controls. Tap to make small turns or hold to turn faster. Toggle Translate (Z) for thrusters. W/S move forward or back and A/D move left or right. Hold Brake to spend thruster fuel slowing down.'),
     keys,node('p','Assist damps rotation when you release the controls. Autopilot cuts the engines, steadies the ship and takes over for crossings.'),
     node('h3','Saturn expedition'),
     node('p','Choose Expedition in Saturn orbit to borrow a Cirrus skiff. Watch an adult and a calf feed within 43 m of you. Their combs open in the rising spore streams.'),
-    node('p','Tap a grazer or use Follow (G) and Next (N). V switches to the skiff view. Drag or use arrows to steer, WASD to fly, R and F to rise and dive. Esc returns to orbit.'),
+    node('p','Tap a grazer or use Follow (G) and Next (N). V switches to the skiff view. Use the flight keys above. Drag to steer. Arrows turn the camera. Move (Z) switches WASD to thrusters. Esc returns to orbit.'),
     node('p','The fictional Contraentropic Devices turn heat from the air into electricity and silent lift. Cold air weakens the field. Jets (J) burn fuel and scatter nearby grazers.'),
     node('h3','Field journal'),
     node('p','Use Photo (C) when the brackets turn turquoise. Name the species and download the full image before another shot or reload. Photograph two life stages or behaviors, then analyze the pair in Journal at the bridge or a lab.'),
@@ -162,7 +162,7 @@ function help(app,body) {
     node('h3','Visit city'),
     node('p','On Deck, drag to look, pinch or scroll to zoom and tap the frame icon (F) to hide controls. Sunset replays the evening. Take Lift to street (E). Walk with WASD or the arrow pad. Use Find a place to reach the lab, café or hangar. Press E to enter and again to interact.'),
     node('p','Choose Rover, select a trail and tap Guide. E lets you hike. Use +1 mo to follow the seasons. At Lantern grove use Wildlife (N) to frame a photo. Stop at Glass Lake to Dive (B). Ship or Esc returns to orbit.'),
-    node('p','Choose Fly or board in the hangar. On the pad choose Try Cirrus → Hot vent. Adjust Field with [ and ] to change lift. Use Hover (G), Orbit (O) or Land (L) for assisted flight.'),
+    node('p','Choose Fly or board in the hangar. On the pad choose Try Cirrus → Hot vent. The throttle controls vertical thrust. Use Move (Z) and WASD to fly across the city. Adjust Field with [ and ] to change lift. Use Hover (G), Orbit (O) or Land (L) for assisted flight.'),
     node('h3','Planetary engineering'),
     node('p','In Genesis → Station & elevator, complete the Spin ring to unlock spokes and a space elevator. Watch construction from Deck as you advance years. Ride the elevator from the city when it opens.'),
     node('p','In Comets, mirrors & swarm, steer a comet into a reservoir or ice ring. Aim mirrors at Glass Lake to warm it or route Dyson swarm power to your settlement.'),

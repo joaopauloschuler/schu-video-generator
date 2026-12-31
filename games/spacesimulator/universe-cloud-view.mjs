@@ -39,16 +39,16 @@ export function cloudView(s) {
   });
   function aim(aspect) {
     const portrait=THREE.MathUtils.smoothstep(1.18-aspect,0,.84);
-    const pitch=s.pitch-(s.close?-.092:.125);
+    const pitch=s.pitch-(s.close?-.092:.125), yaw=s.yaw+s.orbit;
     camera.aspect=aspect;
     camera.fov=53+38*portrait;
     camera.updateProjectionMatrix();
-    camera.rotation.set(pitch,-s.yaw,0,'YXZ');
+    camera.rotation.set(pitch,-yaw,0,'YXZ');
     // Orbit the skiff vertically so pitching the camera keeps it in the lower third.
     const offset=s.close?0:19+5*portrait;
     const a=.38+.11*portrait-s.pitch;
-    camera.position.set(s.x-offset*Math.sin(s.yaw)*Math.cos(a),
-      s.y+offset*Math.sin(a)+(s.close?1.7:0),s.z+offset*Math.cos(s.yaw)*Math.cos(a));
+    camera.position.set(s.x-offset*Math.sin(yaw)*Math.cos(a),
+      s.y+offset*Math.sin(a)+(s.close?1.7:0),s.z+offset*Math.cos(yaw)*Math.cos(a));
     camera.updateMatrixWorld();
   }
   return {

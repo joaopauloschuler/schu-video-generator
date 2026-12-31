@@ -41,8 +41,8 @@ function drift(body,angle) {
   }
 }
 
-function glide(s,dt,{right = 0,forward = 0,sink = 0}) {
-  if (right || forward || sink) s.assist = false;
+function glide(s,dt,{right = 0,forward = 0,sink = 0,yaw = 0}) {
+  if (right || forward || sink || yaw) s.assist = false;
   s.air = weather(s);
   const {gust,jet} = s.air;
   const nav = navigation(s,s.platform);
@@ -52,8 +52,7 @@ function glide(s,dt,{right = 0,forward = 0,sink = 0}) {
   if (s.depth >= CRUSH) s.recovering = true;
 
   const steer = s.assist ? clamp(nav.turn*3,-1,1) : right;
-  const yaw = s.assist ? clamp(nav.turn,-dt,dt) : dt*(steer*.63+gust*.036);
-  turn(s,yaw);
+  turn(s,s.assist ? clamp(nav.turn,-dt,dt) : dt*(clamp(steer+yaw,-1,1)*.63+gust*.036));
   s.bank += (steer*.74+.09*gust-s.bank)*dt*3.2;
   // Trim the wing for a glide speed relative to the air. Only the vertical
   // integrator above consumes field lift. There is no propulsor on the sailplane.

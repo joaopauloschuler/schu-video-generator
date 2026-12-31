@@ -44,6 +44,7 @@ Tap for fine control or hold to turn faster. The highest numbered stage drops fi
 | Pitch down/up, bank, yaw | **W/S**, **A/D**, **Q/E** |
 | Switch to **Translate** | **Z** |
 | Move in **Translate** or EVA | **WASD** (**W** forward), **R/F** up/down |
+| Increase or decrease throttle | **+/−** |
 | Brake, cut thrust, pause | **B**, **X**, **P** |
 
 In Earth tests, keep **Assist** on. Choose **Prograde** to face along your velocity or

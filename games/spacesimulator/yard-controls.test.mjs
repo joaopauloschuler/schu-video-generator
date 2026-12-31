@@ -133,7 +133,6 @@ test('air trial trim holds the winged explorer in stable flight', () => {
 test('each flight key rotates one body axis without spending thruster fuel', () => {
   for (const [code,axis,sign] of [
     ['KeyW',0,-1],['KeyS',0,1],['KeyA',2,1],['KeyD',2,-1],['KeyQ',1,1],['KeyE',1,-1],
-    ['ArrowUp',0,1],['ArrowDown',0,-1],['ArrowLeft',1,1],['ArrowRight',1,-1],
   ]) {
     const f = createFlight(starter());
     const pilot = pilotControls(f,input => stepFlight(f,input));
@@ -170,7 +169,7 @@ test('simultaneous holds build independently and quick taps return to neutral', 
   assert.equal(last().pitch,0);
 });
 
-test('switching to docking rejects held steering and accepts fresh translation with arrows', () => {
+test('switching to docking rejects held steering and accepts fresh translation without steering on arrows', () => {
   let input;
   const pilot = pilotControls(createFlight(starter()),data => { input=data; });
   pilot.advance(0);
@@ -187,7 +186,7 @@ test('switching to docking rejects held steering and accepts fresh translation w
   pilot.press(4,'ArrowRight');
   pilot.advance(50);
   assert.deepEqual([input.forward,input.right,input.up],[1,-1,1]);
-  assert.ok(input.yaw>0 && input.pitch===0 && input.roll===0);
+  assert.deepEqual([input.yaw,input.pitch,input.roll],[0,0,0]);
   pilot.toggleTranslation();
   pilot.advance(65);
   assert.equal(input.pitch,0);

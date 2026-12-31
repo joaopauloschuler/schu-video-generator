@@ -146,7 +146,7 @@ export function cityControls(app,visit) {
       e.preventDefault();
       if (!e.repeat) app.controls.press(e.code,e.code);
     }
-    if (e.code==='KeyF' && ['deck','rover','hike','flight','elevator','sea'].includes(visit.pose.view) && !e.repeat) visit.frame();
+    if (e.code==='KeyF' && ['deck','rover','hike','elevator','sea'].includes(visit.pose.view) && !e.repeat) visit.frame();
     if (e.code==='KeyN' && visit.pose.stop && !e.repeat) visit.watch();
     if (e.code==='KeyE' && !e.repeat) visit.interact();
     if (e.code==='Escape') visit.leave();
@@ -160,9 +160,9 @@ export function cityControls(app,visit) {
         c.lift=Math.max(0,c.lift-dt);
         return;
       }
+      if (c.view==='flight') return turn(-input.lookRight*dt*2,input.lookUp*dt*2);
       turn(-input.yaw*dt*2,input.pitch*dt*2);
       if (c.view==='sea') return stepDive(c,input,dt);
-      if (c.view==='flight') return;
       if (c.view==='elevator') {
         turn(-input.right*dt,0);
         zoom(Math.exp(-input.forward*dt));

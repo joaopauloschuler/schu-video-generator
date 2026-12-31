@@ -463,3 +463,16 @@ input { margin-top: 7px; width: 100%; font: 16px Jet; cursor: text }
 @media (max-width: 410px) {
   #journey-footer > .row { flex-direction: column; gap: 12px }
 }
+
+#steer:not(.flying) .air-key, #steer.flying button:not(.air-key) { display: none }
+#steer.flying { grid-template-columns: repeat(4,42px); gap: 3px }
+#steer .air-key { padding: 0; font: 600 11px Inter }
+#steer .air-key:nth-last-child(4n+1) { color: var(--accent); font-size: 20px }
+#steer .air-key.active { color: #1c1c24 }
+@media (max-height: 680px), (max-width: 759px) {
+  #steer.flying { grid-template-columns: repeat(4,40px) }
+}
+@media (max-height: 510px) {
+  #steer.flying { grid-template-columns: repeat(4,34px) }
+  #steer .air-key { font-size: 10px }
+}

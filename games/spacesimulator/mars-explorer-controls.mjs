@@ -1,22 +1,55 @@
 import { clamp } from 'vidgen/music-time';
+import { flightKeys as k, flightAxes, flightCode, flightHold, cameraAxes, cameraArrow, keyLabel, steering } from './flight-keys.mjs';
 
 const byId = id => document.getElementById(id);
 
 /** Canvas gestures, keyboard and independent steer buttons. Distances are screen pixels. */
-export function controls(canvas, {rotate, zoom, home, pin, action, pause, roverKey, boardShip, roadKey}) {
+export function controls(canvas, {flight, rotate, zoom, home, pin, action, pause, roverKey, boardShip, roadKey}) {
   const pointers = new Map(), holds = new Map();
+  const pad = byId('steer');
+  for (const [code,label] of [...steering.slice(0,3),[k.increase,'+'],...steering.slice(3),[k.decrease,'−']]) {
+    const button = document.createElement('button');
+    button.textContent = label;
+    button.dataset.key = code;
+    button.className = 'air-key';
+    const name = code===k.increase ? 'Speed up' : code===k.decrease ? 'Slow down' : label;
+    button.title = name+' ('+keyLabel(code)+')';
+    button.setAttribute('aria-label',button.title);
+    pad.append(button);
+  }
   const buttons = Array.from(document.querySelectorAll('[data-key]'));
   const held = key => [...holds.values()].includes(key);
-  const axis = (a,b) => Number(held(a))-Number(held(b));
+  let lastMode;
+  function aircraft() {
+    const mode = flight.mode;
+    const flying = mode==='plane' || mode==='glide';
+    if (lastMode!==mode) {
+      release();
+      lastMode = mode;
+      pad.classList.toggle('flying',flying);
+      byId('plus').title = flying ? 'Zoom in' : 'Zoom in (+)';
+      byId('minus').title = flying ? 'Zoom out' : 'Zoom out (−)';
+    }
+    return flying;
+  }
   function release() {
     pointers.clear();
     holds.clear();
   }
   function stick(dt) {
-    const dx = axis('ArrowRight', 'ArrowLeft'), dy = axis('ArrowUp', 'ArrowDown');
-    if (dx || dy) rotate(-dx*260*dt, dy*260*dt);
+    const flying = aircraft();
+    const {lookRight,lookUp} = cameraAxes(held);
+    if (lookRight || lookUp) rotate(-lookRight*260*dt, lookUp*260*dt);
     for (const button of buttons) button.classList.toggle('active', held(button.dataset.key));
-    return {right: axis('KeyD','KeyA'), forward: axis('KeyW','KeyS'), sink: axis('KeyE','KeyQ')};
+    if (flying) {
+      const {pitch,roll,yaw,up,thrust,brake} = flightAxes(held);
+      return {right:roll,forward:brake ? -1 : thrust,sink:0-clamp(pitch+up,-1,1),yaw};
+    }
+    if (flight.mode==='descent') {
+      const {pitch,roll} = flightAxes(held);
+      return {right:roll,forward:-pitch};
+    }
+    return {right:held('KeyD')-held('KeyA'), forward:held('KeyW')-held('KeyS'), sink:held('KeyE')-held('KeyQ')};
   }
   function spread() {
     const [a,b] = pointers.values();
@@ -53,33 +86,38 @@ export function controls(canvas, {rotate, zoom, home, pin, action, pause, roverK
       if (e.button !== 0) return;
       e.preventDefault();
       button.setPointerCapture(e.pointerId);
-      if (['KeyA','KeyD'].includes(button.dataset.key)) roadKey?.(button.dataset.key);
+      if (!aircraft() && ['KeyA','KeyD'].includes(button.dataset.key)) roadKey?.(button.dataset.key);
       holds.set(e.pointerId, button.dataset.key);
     };
     button.onpointerup = button.onpointercancel = button.onlostpointercapture = e => holds.delete(e.pointerId);
   }
   window.addEventListener('keydown', e => {
-    if (e.ctrlKey || e.metaKey || e.altKey || document.querySelector('dialog[open]:not(#paused)')) return;
+    if (e.defaultPrevented || e.isComposing || e.ctrlKey || e.metaKey || e.altKey || document.querySelector('dialog[open]:not(#paused)')) return;
     if (e.code === 'KeyP' || e.key === '?' || e.key === 'Escape') {
       e.preventDefault();
       if (!e.repeat) pause();
       return;
     }
-    if (byId('paused').open || e.target.matches('select, input')) return;
+    if (byId('paused').open || e.target.matches('select, input, textarea, [contenteditable]')) return;
     if (e.code === 'Space' && e.target.tagName === 'BUTTON' && e.target.matches(':focus-visible')) return;
-    if (e.code === 'Space') {
+    const flying = aircraft(), code = flightCode(e.code);
+    if (flying && flight.mode==='plane' && (code===k.cut || code===k.brake && !flight.plane.dock)) {
+      if (!e.repeat) action();
+    } else if (flying && flightHold(code) && !(code===k.brake && flight.plane?.dock)) {
+      if (!e.repeat) holds.set(e.code,code);
+    } else if (e.code === 'Space') {
       if (!e.repeat) action();
     } else if (e.code === 'KeyB') {
       if (!e.repeat) boardShip();
     } else if (e.code === 'KeyX' || e.code === 'KeyN') {
       if (!e.repeat && !roadKey?.(e.code)) return;
-    } else if (/^Key[RCTJVFGL]$/.test(e.code)) {
+    } else if (/^Key[RCTJVFGL]$/.test(e.code) || code==='KeyO' && (flying || flight.mode==='docked')) {
       if (!e.repeat) roverKey(e.code);
-    } else if (e.code === 'Home') home();
+    } else if (e.code === k.home) home();
     else if (['+','=','-'].includes(e.key)) {
       if (!roadKey?.(e.key === '-' ? 'Minus' : 'Equal')) zoom(e.key === '-' ? 1/1.18 : 1.18);
     }
-    else if (/^(Arrow(Left|Right|Up|Down)|Key[WASDQE])$/.test(e.code)) {
+    else if (cameraArrow(code) || /^Key[WASDQE]$/.test(e.code)) {
       if (!e.repeat) {
         if (['KeyA','KeyD'].includes(e.code)) roadKey?.(e.code);
         holds.set(e.code,e.code);
@@ -97,5 +135,6 @@ export function controls(canvas, {rotate, zoom, home, pin, action, pause, roverK
   // Pointer users can resume flight with Space. Tab users keep the focused lens button.
   byId('lens').onclick = e => { if (e.detail) canvas.focus(); };
   byId('help').onclick = byId('pause').onclick = byId('resume').onclick = pause;
+  aircraft();
   return {release, stick};
 }

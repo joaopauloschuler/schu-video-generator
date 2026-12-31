@@ -1,3 +1,4 @@
+import { throttleStep } from './flight-keys.mjs';
 import { starter, stats } from './yard-blueprint.mjs';
 import { createFlight, inspectFlight } from './yard-flight.mjs';
 import { contraPerformance, G } from './yard-contra.mjs';
@@ -94,7 +95,7 @@ export function cloudFlight() {
   const s={
     flight,tank,engine:stats(part('chemical')),emptyKg:report.massKg-flight.fuelKg[tank],
     intakeKW:report.contra.intakeKW,elapsed:0,x:0,y:0,z:0,vx:0,vy:0,vz:-4,
-    yaw:0,pitch:0,bank:0,target:0,jets:false,follow:false,close:false,
+    yaw:0,pitch:0,orbit:0,bank:0,throttle:0,target:0,jets:false,follow:false,close:false,
     observed:{adult:0,calf:0},
     herd:[[0,0,4,1],[.035,-21,9,.54],[.41,26,13,.86],[.58,2,2,.48]].map(
       ([phase,lane,level,size],id) => ({
@@ -180,20 +181,29 @@ function contain(s) {
 
 /** Fixed-step controls from the same clock as the ship in orbit. */
 export function stepClouds(s,input,dt) {
-  const {right=0,forward=0,up=0,yaw=0,pitch=0}=input;
+  const {up=0,yaw=0,pitch=0,roll=0,thrust=0,brake,lookRight=0,lookUp=0}=input;
+  s.orbit=angle(s.orbit+lookRight*dt*1.5);
+  s.pitch=clamp(s.pitch+lookUp*dt,.68);
+  if (brake || thrust) {
+    s.follow=false;
+    s.throttle=throttleStep(s.throttle,input,dt);
+  }
+  if (s.follow) s.throttle=0;
+  const forward=brake?0:input.forward||s.throttle;
+  const right=brake?0:input.right||0;
   s.flight.elapsed=s.elapsed+=dt;
   for (const g of s.herd) swim(s,g,dt);
   const g=s.herd[s.target];
-  if (right || forward || up || yaw || pitch) steerClouds(s,yaw*dt*2,pitch*dt);
+  if (right || forward || up || yaw || pitch || roll) steerClouds(s,clamp(yaw+roll,1)*dt*1.5,0);
   const guide=s.follow?shadow(s,g):null;
-  let turn=yaw;
+  let turn=roll;
   if (guide) {
     const aim=grazerRange(s);
     turn=clamp(aim.turn*3,1.45);
     s.yaw=angle(s.yaw+turn*dt);
     s.pitch+=(clamp((aim.elevation-.17)*.54,.49)-s.pitch)*dt*3;
   }
-  const speed=drive(s,guide?.climb??up*12,dt);
+  const speed=drive(s,guide?.climb??clamp(up+pitch,1)*12,dt);
   const vx=guide?.vx??speed*(right*cos(s.yaw)+forward*sin(s.yaw));
   const vz=guide?.vz??speed*(right*sin(s.yaw)-forward*cos(s.yaw));
   const fraction=Math.min(1,speed/Math.max(.01,hypot(vx,vz)));

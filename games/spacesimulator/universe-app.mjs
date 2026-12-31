@@ -126,7 +126,7 @@ function createBridge() {
   }
   function frame(now) {
     if (!document.hidden) {
-      if (!(paused || app.frozen)) controls.advance(now,mode==='flight');
+      pilot.advance(now);
       if (v.flight.elapsed-lastSave>=5) save();
       if (now-lastHUD>=90) { pilot.refresh(); lastHUD=now; }
       const {width,height}=view.resize();
@@ -146,7 +146,7 @@ function createBridge() {
     controls=pilotControls(v.flight,tick);
     installPanels(app);
     pilot=installPilot(app);
-    app.registerMode('flight',{draw(width,height) {
+    app.registerMode('flight',{clear:pilot.camera.clear,draw(width,height) {
       const floor=el('deck').offsetHeight+10+(el('steering').hidden ? 0 : el('steering').offsetHeight);
       view.draw(v,width,height,floor,el('mast').offsetHeight);
     }});

@@ -178,8 +178,8 @@ function roverKey(code) {
     else if (code === 'KeyV' || code === 'KeyR') flight.submersible('recover');
     else return;
   } else if (flight.plane) {
-    if (code === 'KeyF') flight.flyTo('spaceport');
-    else if (code === 'KeyR') flight.flyTo('airport');
+    if (code === 'KeyO') flight.flyTo('spaceport');
+    else if (code === 'KeyL') flight.flyTo('airport');
     else if (code === 'KeyG' || code === 'KeyV') flight.drive(code === 'KeyG' ? 'racer' : 'rover');
     else return;
   } else if (code === 'KeyG' && rover) {
@@ -217,7 +217,7 @@ byId('floor').onclick = () => roverKey('KeyF');
 byId('dive').onclick = () => roverKey('KeyV');
 byId('brake').onclick = action;
 byId('jump').onclick = () => roverKey('KeyJ');
-byId('deploy').onclick = byId('return').onclick = () => roverKey('KeyR');
+byId('deploy').onclick = byId('return').onclick = () => roverKey(flight.plane ? 'KeyL' : 'KeyR');
 byId('cruise').onclick = () => roverKey('KeyC');
 byId('warp').onclick = () => roverKey('KeyT');
 
@@ -269,7 +269,7 @@ const input = controls(canvas, {
     dashboard.press(code);
     return true;
   },
-  action, pause, roverKey, home: centerView,
+  flight, action, pause, roverKey, home: centerView,
   zoom(amount) {
     if (flight.mode === 'orbit') orbit.zoom = clamp(orbit.zoom*amount,.72,3.7);
     else if (guided()) view.zoom = clamp(view.zoom*amount,.82,1.17);
@@ -354,10 +354,10 @@ function modeChanged() {
   byId('drill-readout').hidden = !drilling;
   byId('rise').hidden = byId('sink').hidden = !diving && !plane;
   byId('return').hidden = byId('return').disabled = false;
-  byId('return').title = plane ? 'Fly to the airport (R)' : flight.dive ?
+  byId('return').title = plane ? 'Fly to the airport (L)' : flight.dive ?
     'Recover or cancel (R)' : 'Return to the lander or reboard (R)';
   byId('brake').textContent = plane ? 'Hover' : 'Stop';
-  byId('brake').title = byId('brake').textContent+' (Space)';
+  byId('brake').title = plane ? 'Hover (B or Space)' : 'Stop (Space)';
   byId('cruise').title = 'Cruise or stop (C)';
   byId('floor').hidden = byId('brake').hidden = !diving;
   byId('cruise').hidden = byId('warp').hidden = !!flight.dive || plane;

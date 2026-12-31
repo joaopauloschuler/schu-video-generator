@@ -107,3 +107,19 @@ test('the tender carries a station to orbit, through a manual diversion and back
   assert.equal(range(descent,PAD),0);
   assert.equal(descent.guide,null);
 });
+
+test('manual pitch and lift leave the view independent and brake holds the current height',()=>{
+  const v=createVoyage(),c=launchPose(),ascent=flight(c);
+  Object.assign(c,{y:100,parkedOnPad:false});
+  stepAscent(v.flight,ascent,{pitch:-1,roll:1});
+  assert.ok(c.vy<0 && c.bank<0 && c.yaw<0);
+  assert.equal(c.pitch,0);
+  for (let i=0;i<30;i++) stepAscent(v.flight,ascent,{up:1});
+  assert.ok(c.vy>0);
+  const height=c.y;
+  stepAscent(v.flight,ascent,{brake:true});
+  assert.equal(c.hold,height);
+  assert.equal(c.guide,'hover');
+  stepAscent(v.flight,ascent,{thrust:1});
+  assert.ok(c.throttle>0 && !c.guide);
+});

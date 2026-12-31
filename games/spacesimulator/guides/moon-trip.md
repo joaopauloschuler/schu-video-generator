@@ -7,7 +7,7 @@ in [Planet Explorer](mars-explorer.md).
 1. Choose **Great Plains · City** and press **Space**. Let guidance land, then
    deploy the rover (**R**) and switch to the race car (**G**). Hold **W** or
    the forward button for about 12 seconds. Stay straight past the road bend.
-2. When **Board plane** appears, press **F**. Choose **Fly to port** (**F**)
+2. When **Board plane** appears, press **F**. Choose **Fly to port** (**O**)
    and let the plane land. At the spaceport choose **Board ship** (**B**).
 3. Select **Moon** and **Wayfarer** or a design you saved in
    [Shipyard](shipyard.md) in the same browser. Choose **Launch**. Guidance

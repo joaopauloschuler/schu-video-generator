@@ -56,8 +56,14 @@ Follow the amber objective. Choose **Steer** or use the keyboard.
 | --- | --- |
 | Pitch down/up, bank, yaw | **W/S**, **A/D**, **Q/E** |
 | Switch **WASD** to thrusters | **Translate** (**Z**) |
+| Throttle, cut thrust | **+/−**, **X** |
+| Look around, reset the view | **Arrow keys**, **Home** |
 | Move up/down, brake | **R/F**, **B** |
 | Pause, open the guide | **P**, **?** |
+
+The same keys fly the Saturn skiff and city launch. Press **Z** or tap **Move**
+to use **WASD** for horizontal movement. The city launch directs engine thrust
+upward. Use **G** to hover before moving away from the pad.
 
 **Aboard** engages autopilot. Drag to look, push off with **G** or use **Rooms** to reach
 a gravity ring or hatch. Open **Crew** for alarms, repairs and spacewalks.

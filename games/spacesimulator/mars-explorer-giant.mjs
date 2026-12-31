@@ -30,9 +30,9 @@ function flightPanel(world) {
   byId('resume').insertAdjacentHTML('beforebegin',`
     <p>Press <b>B</b> in orbit to board a ship and fly to another world.</p>
     <p>Pick an entry point. <b>Space</b> begins the guided dive. The sailplane takes over at one bar. There is no ground.</p>
-    <p>Trim airspeed with <b>W/S</b>, bank with <b>A/D</b>. <b>Q/E</b> raises or lowers the counterentropic lift. Warm, dense air provides more heat for lift and electricity.</p>
-    <p>Sink past <b>${SAMPLE_BAR} bar</b>, then release E. Power the sampler with ${SAMPLE_WH} Wh and bring it to the lab. A safety climb starts at 2.72 bar.</p>
-    <p><b>F</b> guides you to the drifting lab or releases the clamps. Steer to cancel. <b>T</b> speeds up horizontal travel. <b>R</b> calls the orbital tug.</p>
+    <p>Pitch down or up with <b>W/S</b>, bank with <b>A/D</b> and yaw with <b>Q/E</b>. Use <b>R/F</b> to rise or sink, <b>+/−</b> to trim airspeed and <b>B</b> to slow down. Warm, dense air provides more heat for lift and electricity.</p>
+    <p>Sink past <b>${SAMPLE_BAR} bar</b>, then release F. Power the sampler with ${SAMPLE_WH} Wh and bring it to the lab. A safety climb starts at 2.72 bar.</p>
+    <p><b>L</b> guides you to the drifting lab or releases the clamps. Steer to cancel. <b>T</b> speeds up horizontal travel. <b>O</b> calls the orbital tug.</p>
     <p>Drag or use arrow keys to look around. Pinch or scroll to zoom. <b>Home</b> resets the view.</p>`);
   byId('telemetry').innerHTML = `
     <div class="row"><b id="bar"></b><span id="depth"></span></div>
@@ -42,9 +42,9 @@ function flightPanel(world) {
     <div id="lab"></div><div id="survey"></div>`;
   byId('telemetry').insertAdjacentHTML('afterend',`
     <section id="soar" hidden>
-      <button id="dock" title="Guide to research lab (F)">Dock</button>
+      <button id="dock" title="Guide to research lab (L)">Dock</button>
       <button id="rate" title="Speed up horizontal travel (T)"></button>
-      <button id="orbit" title="Return to orbit (R)">Orbit ↑</button>
+      <button id="orbit" title="Return to orbit (O)">Orbit ↑</button>
     </section>`);
   return s => {
     const orbiting = s.mode === 'orbit', active = s.mode === 'glide', docked = s.mode === 'docked';
@@ -58,7 +58,7 @@ function flightPanel(world) {
       s.mode === 'ascent' ? 'Orbital tow' : docked ? 'Docked' : s.recovering ? 'Safety climb' :
       s.assist ? 'Approach' : 'Sailplane';
     byId('tip').textContent = orbiting ? 'Drag to rotate · Tap to pin' :
-      active ? 'WASD  Glide  ·  Q/E  Lift  ·  F  Dock  ·  R  Orbit' : 'Drag to look · Scroll to zoom';
+      active ? 'W/S  Pitch  ·  A/D  Bank  ·  R/F  Lift  ·  L  Dock  ·  O  Orbit' : 'Drag to look · Scroll to zoom';
     if (orbiting) return;
     byId('pin').hidden = true;
     const {bar,altitude,temperatureK,windMS} = s.air;
@@ -118,8 +118,8 @@ export function giantExplorer(world) {
     } else pauseMenu.showModal();
   }
   function command(code) {
-    if (code === 'KeyR') flight.launch();
-    else if (code === 'KeyF') flight.dock();
+    if (code === 'KeyO') flight.launch();
+    else if (code === 'KeyL') flight.dock();
     else if (code === 'KeyT') flight.warp();
     else return;
     input.release();
@@ -134,7 +134,7 @@ export function giantExplorer(world) {
   }
   const input = controls(canvas,{
     boardShip: () => travel.boardShip(),
-    pause,action,home,roverKey:command,
+    flight,pause,action,home,roverKey:command,
     zoom(factor) {
       if (flight.mode === 'orbit') orbit.zoom = clamp(orbit.zoom*factor,.7,3.2);
       else lens.zoom = clamp(lens.zoom*factor,.52,1.8);
@@ -158,8 +158,8 @@ export function giantExplorer(world) {
     },
   });
   byId('descend').onclick = action;
-  byId('orbit').onclick = () => command('KeyR');
-  byId('dock').onclick = () => command('KeyF');
+  byId('orbit').onclick = () => command('KeyO');
+  byId('dock').onclick = () => command('KeyL');
   byId('rate').onclick = () => command('KeyT');
   document.addEventListener('visibilitychange',()=>{
     if (document.hidden && !travel.busy && !pauseMenu.open && !coordinates.open && flight.mode!=='orbit') pause();

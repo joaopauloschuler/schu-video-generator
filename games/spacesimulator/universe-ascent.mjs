@@ -1,3 +1,4 @@
+import { throttleStep } from './flight-keys.mjs';
 import { MathUtils,Vector3 } from '../../src/vidgen/data/three/three.core.js';
 import { starter } from './yard-blueprint.mjs';
 import { createFlight,STEP } from './yard-flight.mjs';
@@ -27,26 +28,35 @@ export function guideAscent(c,guide) {
 }
 
 function steer(c,plan,field,input) {
-  const {forward=0,right=0}=input;
-  if ((forward||right) && c.guide && c.guide!=='hover') guideAscent(c,'hover');
+  const {forward=0,right=0,roll=0,yaw=0,pitch=0,up=0,brake}=input;
+  const climb=clamp(pitch+up,-1,1);
+  if (brake || climb) {
+    if (c.guide!=='hover') guideAscent(c,'hover');
+    c.hold=c.y;
+  } else if (input.thrust) {
+    if (c.guide) guideAscent(c,null);
+    c.throttle=throttleStep(c.throttle,input,STEP);
+  } else if ((forward||right||roll||yaw) && c.guide && c.guide!=='hover') guideAscent(c,'hover');
   const destination=c.guide==='land'?PAD:c.guide==='vent'?VENT:null;
   const d=destination?range(c,destination):0;
   const cruising=c.y>=CRUISE-2 || range(c,PAD)>2;
   const speed=cruising?Math.min(57,1.5*d)/(d||1):0;
   const dx=destination?(destination.x-c.x)*speed:0,dz=destination?(destination.z-c.z)*speed:0;
   const turn=destination&&d>6?Math.atan2(-dx,-dz)-c.yaw:0;
-  const rate=destination?clamp(Math.atan2(Math.sin(turn),Math.cos(turn))*2,-1,1):-right*1.5;
-  c.yaw+=rate*STEP;
-  c.bank=damp(c.bank,.24*rate,4,STEP);
-  const target=cruising?42*forward:0;
-  c.vx=damp(c.vx,dx-Math.sin(c.yaw)*target,3.4,STEP);
-  c.vz=damp(c.vz,dz-Math.cos(c.yaw)*target,3.4,STEP);
+  const bank=destination?clamp(Math.atan2(Math.sin(turn),Math.cos(turn))*2,-1,1):-roll*1.5;
+  c.yaw+=(bank-yaw*1.5)*STEP;
+  c.bank=damp(c.bank,.24*bank,4,STEP);
+  const target=cruising&&!brake?42/Math.max(1,Math.hypot(forward,right)):0;
+  const sin=Math.sin(c.yaw),cos=Math.cos(c.yaw);
+  c.vx=damp(c.vx,dx+(right*cos-forward*sin)*target,3.4,STEP);
+  c.vz=damp(c.vz,dz-(forward*cos+right*sin)*target,3.4,STEP);
   c.x=clamp(c.x+c.vx*STEP,-540,540);
   c.z=clamp(c.z+c.vz*STEP,-540,540);
   const edge=Math.max(plan.west-c.x,c.x-plan.east,plan.north-c.z,c.z-plan.south);
   const ground=field.height(c.x,c.z);
   const below=range(c,PAD)<=2?PAD.y:Math.max(ground+12,CRUISE*(1-smoothstep(edge,1,42)));
   c.floor=below;
+  if (climb && !brake) return climb*27;
   if (c.guide==='orbit') return 285;
   if (!c.guide) return null;
   let height=c.hold;

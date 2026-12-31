@@ -1,10 +1,10 @@
+import { aircraftPad } from './universe-pilot.mjs';
 import { button, el, kW, node, reading } from './yard-ui.mjs';
 import { discovery, evolution } from './universe-journal.mjs';
 import { cloudFlight, grazerRange, LINEAGE, plumeBearing, OBSERVE_SECONDS, steerClouds, stepClouds } from './universe-cloud-flight.mjs';
 import { cloudView } from './universe-cloud-view.mjs';
 
 const controls={KeyG:'cloudFollow',KeyN:'cloudNext',KeyJ:'cloudJets',KeyV:'cloudLook',Escape:'cloudOrbit'};
-const moves=['KeyW','KeyA','KeyS','KeyD','KeyR','KeyF','ArrowUp','ArrowLeft','ArrowDown','ArrowRight'];
 
 function cloudHUD(app,visit) {
   const hud=node('section');
@@ -30,23 +30,8 @@ function cloudHUD(app,visit) {
   },'turn','Follow the next grazer (N)');
   const jets=key('Jets','Jets',s=>s.jets=!s.jets,'pulse','Toggle noisy jets or silent lift (J)');
   const look=key('Look','Close view',s=>s.close=!s.close,'eye','Toggle view from skiff (V)');
-  const hint=node('span','WASD fly  ·  R / F rise or dive  ·  Drag to look','cloudHint');
-  for (const [code,arrow,name] of [
-    ['A','←','Left'],['W','↑','Forward'],['D','→','Right'],
-    ['R','Up','Rise'],['S','↓','Back'],['F','Down','Dive'],
-  ]) {
-    const key=button(arrow,null,null,name+' ('+code+')');
-    key.dataset.cloud=code;
-    key.onpointerdown=e=>{
-      if (e.button || app.blocked) return;
-      key.setPointerCapture(e.pointerId);
-      app.controls.press(e.pointerId,'Key'+code);
-    };
-    key.onpointerup=key.onpointercancel=key.onlostpointercapture=e=>app.controls.release(e.pointerId);
-    key.oncontextmenu=e=>e.preventDefault();
-    key.onclick=e=>{if (!e.detail && !app.blocked) app.controls.press(null,'Key'+code);};
-    pad.append(key);
-  }
+  const hint=node('span','W/S pitch · A/D bank · Q/E yaw · +/− thrust · Z move','cloudHint');
+  const refreshPad=aircraftPad(app,pad,()=>visit.state,true);
   const tools=node('div','','cloudTools');
   gauges.append(drive,field,air,current);
   tools.append(orbit);
@@ -56,6 +41,7 @@ function cloudHUD(app,visit) {
   hud.append(head,foot);
 
   function refresh() {
+    refreshPad();
     const s=visit.state,g=s.herd[s.target], {range,turn}=grazerRange(s);
     const entry=discovery(app.v,LINEAGE);
     title.textContent='Saturn  /  '+(entry?.name??'Sky grazers');
@@ -82,7 +68,7 @@ function cloudHUD(app,visit) {
     field.textContent=s.jets?'Jets · '+Math.ceil(s.flight.fuelKg[s.tank])+' kg left':
       'Silent · '+kW(c.outputKW,0)+' · '+reading(100*c.relief)+'% lift';
     const band=s.air.heat>.44?'Updraft':s.air.temperatureK<267?'Cool hollow':'Cloud belt';
-    air.textContent=band+' · '+Math.round(s.air.temperatureK)+' K · '+Math.round(Math.hypot(s.vx,s.vy,s.vz))+' m/s';
+    air.textContent=band+' · '+Math.round(s.air.temperatureK)+' K · '+Math.round(Math.hypot(s.vx,s.vy,s.vz))+' m/s · '+Math.round(s.throttle*100)+'%';
     for (const [key,value] of [[follow,s.follow],[jets,s.jets],[look,s.close]]) {
       key.setAttribute('aria-pressed',String(value));
     }
@@ -99,11 +85,10 @@ function bindSkiff(app,visit) {
   document.addEventListener('keydown',e=>{
     if (!active() || e.defaultPrevented || e.altKey || e.metaKey || e.ctrlKey || e.isComposing ||
         e.target.closest('dialog,select,input,textarea,[contenteditable]')) return;
-    if (!controls[e.code] && !moves.includes(e.code)) return;
+    if (!controls[e.code]) return;
     e.preventDefault();
     if (e.repeat) return;
-    if (controls[e.code]) el(controls[e.code]).click();
-    else app.controls.press(e.code,e.code);
+    el(controls[e.code]).click();
   });
   canvas.addEventListener('pointerdown',e=>{
     if (!active() || e.button || drag) return;

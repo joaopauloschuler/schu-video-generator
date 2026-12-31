@@ -1,3 +1,4 @@
+import { aircraftPad } from './universe-pilot.mjs';
 import { button,node,el,number } from './yard-ui.mjs';
 import { calendar } from './universe-bearing.mjs';
 import { DESTINATIONS } from './universe-voyage.mjs';
@@ -35,7 +36,7 @@ function cityHUD(app,visit,controls) {
   frame.id='cityFrame';
   function setFrame(on) {
     hud.toggleAttribute('data-frame',on);
-    frame.title=on?'Show controls (F)':'Hide controls (F)';
+    frame.title=(on?'Show controls':'Hide controls')+(visit.pose.view==='flight'?'':' (F)');
     frame.setAttribute('aria-label',frame.title);
     frame.setAttribute('aria-pressed',String(on));
   }
@@ -47,9 +48,12 @@ function cityHUD(app,visit,controls) {
   const modes=node('div','','cityGroup'), lights=node('div','','cityGroup');
   const years=node('div','','cityGroup');
   const pad=node('div','','cityPad');
+  const pilot=node('div','','cityPad launchPad');
+  const refreshPad=aircraftPad(app,pilot,()=>visit.pose);
   const hint=node('span','','cityHint');
   const doors=cityDoors(app,visit,focus,setView);
   function setView(view,site) {
+    if (visit.pose?.view==='flight') app.clear();
     if (visit.pose?.view==='sea') sea.detach();
     if (view==='resume') {
       const {plan,view:scene}=visit;
@@ -87,7 +91,9 @@ function cityHUD(app,visit,controls) {
     hud.dataset.view=view;
     frame.hidden=!deck&&view!=='sea'&&view!=='rover'&&view!=='hike'&&view!=='flight'&&view!=='elevator';
     setFrame(false);
-    pad.hidden=view!=='sea'&&view!=='hike'&&view!=='street'&&view!=='rover'&&view!=='flight';
+    pad.hidden=view!=='sea'&&view!=='hike'&&view!=='street'&&view!=='rover';
+    pilot.hidden=view!=='flight';
+    if (!pilot.hidden) refreshPad();
     if (view==='skyline'||deck||view==='rover'||focus.value==='rover'||focus.value.startsWith('works-')) focus.value='';
     for (const b of modes.children) b.setAttribute('aria-pressed',String(b.dataset.cityView===view));
     hint.textContent=deck?'Drag to look · Ship model and street lift behind you':
@@ -182,7 +188,7 @@ function cityHUD(app,visit,controls) {
     pad.append(key);
   }
   foot.append(modes,lights,years);
-  hud.append(head,doors.row,pad,hint,foot);
+  hud.append(head,doors.row,pad,pilot,hint,foot);
   const trip=roverControls(app,visit,hud,tools,foot,hint,setView);
   const sea=seaControls(app,visit,hud,tools,foot,hint,setView);
   const launch=ascentControls(app,visit,hud,tools,foot,hint,setView);
@@ -221,7 +227,10 @@ function cityHUD(app,visit,controls) {
   }
   return {hud,refresh,setView,setLight,grove:trip.grove,drawSea:sea.draw,
     detach() { trip.detach(); sea.detach(); },
-    update() { doors.update(); trip.update(); sea.update(); launch.update(); elevator.update(); },
+    update() {
+      doors.update(); trip.update(); sea.update(); launch.update(); elevator.update();
+      if (!pilot.hidden) refreshPad();
+    },
   };
 }
 

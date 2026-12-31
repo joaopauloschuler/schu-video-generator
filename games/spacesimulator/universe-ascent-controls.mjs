@@ -37,7 +37,10 @@ export function ascentControls(app,visit,hud,tools,foot,hint,setView) {
   readout.append(name,alt,status,fieldInfo);
   hud.querySelector('.cityHead').prepend(readout);
   const swap=button('Try Cirrus',()=>{
-    if (!app.blocked && visit.pose.parkedOnPad) visit.pose=launchPose(!visit.pose.loan);
+    if (!app.blocked && visit.pose.parkedOnPad) {
+      app.clear();
+      visit.pose=launchPose(!visit.pose.loan);
+    }
   },null,'Switch between your ship and the Cirrus antigravity skiff on the pad');
   swap.id='launchCraft';
   const hangar=button('Hangar',()=>{
@@ -58,6 +61,7 @@ export function ascentControls(app,visit,hud,tools,foot,hint,setView) {
     const b=button(text,()=>{
       if (app.blocked) return;
       const c=visit.pose;
+      app.clear();
       guideAscent(c,c.guide===id?null:id);
     },id==='orbit'?'up':null,help);
     b.id='launch'+id[0].toUpperCase()+id.slice(1);
@@ -80,16 +84,15 @@ export function ascentControls(app,visit,hud,tools,foot,hint,setView) {
     if (app.mode!=='surface'||visit.pose.view!=='flight'||app.blocked||e.defaultPrevented||
         e.altKey||e.metaKey||e.ctrlKey||e.isComposing||e.target.closest('input,select,dialog,textarea,[contenteditable]')) return;
     const guide={KeyG:'hover',KeyO:'orbit',KeyL:'land'}[e.code];
-    const level={Equal:throttle,Minus:throttle,BracketRight:field,BracketLeft:field}[e.code];
+    const level={BracketRight:field,BracketLeft:field}[e.code];
     if (guide && !e.repeat) guides[guide].click();
     if (level && !level.label.hidden) {
       const s=level.slider;
-      if (e.code==='Equal'||e.code==='BracketRight') s.stepUp(5);
+      if (e.code==='BracketRight') s.stepUp(5);
       else s.stepDown(5);
       s.dispatchEvent(new Event('input'));
     }
-    if (e.code==='KeyX') manual('throttle',0);
-    if (guide||level||e.code==='KeyX') e.preventDefault();
+    if (guide||level) e.preventDefault();
   });
   app.on('step',()=>{
     if (app.mode!=='surface') return;
@@ -125,7 +128,7 @@ export function ascentControls(app,visit,hud,tools,foot,hint,setView) {
       ' · '+reading((r?.relief??0)*100)+'% lift':idle?'Try Cirrus for antigravity':
         number((c.readings?.thrustN??0)/1000,1)+' kN thrust · '+number(f.heat*100)+'% heat');
     write(hint,idle?'Raise throttle or use Hover to launch · Orbit flies automatically':
-      'W / S fly · A / D turn · Drag to look · + / − throttle · X cut · G hover · L land');
+      'W/S pitch · A/D bank · Q/E yaw · R/F lift · Z move · +/− throttle · X cut · G hover · L land');
     for (const [id,b] of Object.entries(guides)) {
       if (b.getAttribute('aria-pressed')!==String(id===c.guide)) b.setAttribute('aria-pressed',String(id===c.guide));
     }

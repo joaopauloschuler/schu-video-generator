@@ -80,8 +80,8 @@ function approachDock(plane,dt) {
   return {right:rotation/(dt*.65),metres:Math.min(plane.speed*dt,range)};
 }
 
-function fly(plane,dt,{forward = 0,right = 0,sink = 0}) {
-  if (forward || right || sink) plane.assist = null;
+function fly(plane,dt,{forward = 0,right = 0,sink = 0,yaw = 0}) {
+  if (forward || right || sink || yaw) plane.assist = null;
   const altitude = plane.lift;
   let metres;
   if (plane.dock) {
@@ -98,7 +98,7 @@ function fly(plane,dt,{forward = 0,right = 0,sink = 0}) {
     ({right,metres} = approachDock(plane,dt));
   } else {
     plane.speed = clamp(plane.speed+forward*32*dt,0,MAX_SPEED);
-    turn(plane,right*dt*45/(75+plane.speed));
+    turn(plane,clamp(right+yaw,-1,1)*dt*45/(75+plane.speed));
     plane.lift = clamp(plane.lift-sink*32*dt,0,CEILING);
   }
   if (plane.dock) return;

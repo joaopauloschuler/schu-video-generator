@@ -1,19 +1,10 @@
+import {
+  flightKeys as k, flightCode, keyLabel, flightAxes, flightHold, throttleStep, cameraAxes, cameraArrow, steering, movement,
+} from './flight-keys.mjs';
 import { isSailplane } from './yard-blueprint.mjs';
 import { STEP } from './yard-flight.mjs';
 import { canHoldVelocity, crossedStop } from './yard-velocity.mjs';
 import { button, el, node } from './yard-ui.mjs';
-
-const movement = [
-  ['KeyA','Left'], ['KeyW','Fwd'], ['KeyR','Up'],
-  ['KeyD','Right'], ['KeyS','Back'], ['KeyF','Down'],
-];
-const steering = [
-  ['KeyQ','Yaw L'], ['KeyW','Nose ↓','Fwd'], ['KeyE','Yaw R'],
-  ['KeyA','Bank L','Left'], ['KeyS','Nose ↑','Back'], ['KeyD','Bank R','Right'],
-];
-const arrows = new Set(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight']);
-const codes = new Set([...movement,...steering].map(([code]) => code).concat(
-  'KeyB','KeyT','Equal','Minus'));
 
 export function canTestGravity({options,flight}) {
   // A transferred preset stays active even after reentry or staging away the device.
@@ -23,7 +14,7 @@ export function canTestGravity({options,flight}) {
 }
 
 function addPad(container, [code,label,translation]) {
-  const key = code.at(-1);
+  const key = keyLabel(code);
   const pad = button(label,null,null,label+' ('+key+')');
   pad.dataset.hold = code;
   if (translation) {
@@ -48,7 +39,7 @@ export function showTranslation(toggle,container,translate) {
   for (const pad of container.querySelectorAll('[data-steer]')) {
     const text = translate ? pad.dataset.translate : pad.dataset.steer;
     pad.lastChild.textContent = text;
-    pad.title = text+' ('+pad.dataset.hold.at(-1)+')';
+    pad.title = text+' ('+keyLabel(pad.dataset.hold)+')';
     pad.setAttribute('aria-label',pad.title);
   }
 }
@@ -66,9 +57,8 @@ export function pilotControls(f, step, commands) {
   let assist = true, velocityHold = null;
   let pitch = 0, roll = 0, yaw = 0;
   const active = code => pulses.has(code) || [...held.values()].includes(code);
-  const axis = (plus,minus) => active(plus) - active(minus);
   const gliding = () => f.environment==='air' && isSailplane(f.blueprint);
-  const steers = code => arrows.has(code) || steering.some(([key,,translation]) =>
+  const steers = code => steering.some(([key,,translation]) =>
     key===code && !(controls.translate && translation));
   function setThrottle(value) {
     throttle = f.eva || f.ion?.coast || gliding() ? 0 : Math.max(0, Math.min(1, value));
@@ -87,33 +77,29 @@ export function pilotControls(f, step, commands) {
   }
   function shipInput(piloting) {
     if (velocityHold && (!piloting || !canHoldVelocity(f))) velocityHold = null;
-    const move = !piloting || f.eva || controls.translate;
-    const input = {
-      right:move ? axis('KeyD','KeyA') : 0,
-      forward:move ? axis('KeyW','KeyS') : 0,
-      up:axis('KeyR','KeyF'),
-    };
-    if (f.eva) return { ...input, reel:active('KeyT') };
+    const axes = flightAxes(active,!piloting || f.eva || controls.translate);
+    const {right,forward,up,brake} = axes;
+    if (f.eva) return {right,forward,up,reel:active('KeyT')};
+    const input = {right,forward,up,brake};
     const rate = f.environment==='air' ? .3 : .75;
-    input.brake = active('KeyB');
-    setThrottle(input.brake ? 0 : throttle + axis('Equal','Minus') * STEP * .25);
+    setThrottle(throttleStep(throttle,axes,STEP));
     if (piloting) {
-      pitch = deflect(pitch, (active('ArrowUp') || (!move && active('KeyS'))) -
-        (active('ArrowDown') || (!move && active('KeyW'))));
-      yaw = deflect(yaw, (active('ArrowRight') || active('KeyE')) - (active('ArrowLeft') || active('KeyQ')));
-      roll = deflect(roll, move ? 0 : axis('KeyD','KeyA'));
+      pitch = deflect(pitch,axes.pitch);
+      yaw = deflect(yaw,axes.yaw);
+      roll = deflect(roll,axes.roll);
     } else {
-      // Universe walk, survey and vehicle modes consume immediate direction inputs.
-      pitch = axis('ArrowUp','ArrowDown');
-      yaw = axis('ArrowRight','ArrowLeft');
-      roll = axis('KeyE','KeyQ');
+      // Walking and ground vehicles use immediate camera and movement inputs.
+      const {lookRight,lookUp} = cameraAxes(active);
+      pitch = lookUp;
+      yaw = lookRight;
+      roll = axes.yaw;
     }
     if (pitch || yaw || roll) velocityHold = null;
     if (velocityHold) input.velocityHold = velocityHold;
     return { ...input, pitch:rate*pitch, yaw:rate*yaw, roll:rate*roll, throttle, assist };
   }
-  function tick(piloting) {
-    const input = commands ? commands.read(active) : shipInput(piloting);
+  function tick(piloting,read) {
+    const input = read ? read(active) : shipInput(piloting);
     for (const [code,seconds] of pulses) {
       if (seconds <= STEP) pulses.delete(code);
       else pulses.set(code, seconds - STEP);
@@ -154,7 +140,7 @@ export function pilotControls(f, step, commands) {
       controls.onManual?.();
       translate = !translate;
       // A held key or queued tap must never fire a thruster on switching modes.
-      for (const code of ['KeyW','KeyA','KeyS','KeyD']) forget(code);
+      for (const [code,,moves] of steering) if (moves) forget(code);
       pitch = roll = 0;
     },
     get throttle() { return throttle; },
@@ -162,29 +148,29 @@ export function pilotControls(f, step, commands) {
       controls.onManual?.();
       throttle = 0;
       // Require a fresh throttle command after cutoff, even between ticks.
-      forget('Equal');
+      forget(k.increase);
     },
     press(source,code) {
-      if (f.ion && (f.ion.auto || (code!=='Equal' && code!=='Minus'))) return;
+      if (f.ion && (f.ion.auto || (code!==k.increase && code!==k.decrease))) return;
       if (commands) {
         if (!commands.enabled(code)) return;
         if (commands.tap(code)) {
           step({...commands.read(key => key===code),tap:true});
           return;
         }
-      } else if (!codes.has(code) && !arrows.has(code)) return; // Universe also steers with arrows.
+      } else if (!flightHold(code) && !cameraArrow(code) && code!=='KeyT') return;
       controls.onManual?.();
       if (velocityHold && steers(code)) velocityHold = null;
       if (source !== null) held.set(source, code);
       pulses.set(code, source === null ? .12 : .05);
     },
     release(source) { held.delete(source); },
-    advance(now,piloting=true) {
+    advance(now,piloting=true,read=commands?.read) {
       remainder += Math.max(0, Math.min(.125, (now - (previous ?? now)) / 1000));
       previous = now;
       while (remainder >= STEP) {
         remainder -= STEP;
-        tick(piloting);
+        tick(piloting,read);
         // A callback may clear the clock on docking, pause or boarding.
         if (f.result) clear();
       }
@@ -198,10 +184,9 @@ export function cameraKeys(orbit) {
   const held = new Set();
   let previous;
   function turn(keys,angle) {
-    const yaw = keys.has('ArrowLeft')-keys.has('ArrowRight');
-    const pitch = keys.has('ArrowUp')-keys.has('ArrowDown');
-    if (yaw) orbit.rotateLeft(yaw*angle);
-    if (pitch) orbit.rotateUp(pitch*angle);
+    const {lookRight,lookUp} = cameraAxes(code => keys.has(code));
+    if (lookRight) orbit.rotateLeft(-lookRight*angle);
+    if (lookUp) orbit.rotateUp(lookUp*angle);
   }
   return {
     press(code) {
@@ -218,6 +203,18 @@ export function cameraKeys(orbit) {
   };
 }
 
+export function bindHold(pad,press,release) {
+  const code = () => pad.dataset.hold ?? pad.dataset.command;
+  pad.onpointerdown = e => {
+    if (e.button !== 0) return;
+    pad.setPointerCapture(e.pointerId);
+    press(e.pointerId,code());
+  };
+  pad.onpointerup = pad.onpointercancel = pad.onlostpointercapture = e => release(e.pointerId);
+  pad.oncontextmenu = e => e.preventDefault();
+  pad.onclick = e => { if (!e.detail) press(null,code()); };
+}
+
 /** Bind the shared, persistent controls once. Each session supplies a new flight clock. */
 export function bindPilotControls(canvas, current) {
   for (const entry of movement) addPad(el('flightMove'),entry);
@@ -227,40 +224,33 @@ export function bindPilotControls(canvas, current) {
   function press(source,code) {
     const s = current();
     // The guided Ion Swan has no RCS, and the tether is only for EVA.
-    if (s?.trip?.active && ['KeyR','KeyF','KeyB','KeyT'].includes(code)) return;
+    if (s?.trip?.active && [k.up,k.down,k.brake,'KeyT'].includes(code)) return;
     if (s && !s.paused && !s.locked) s.controls.press(source,code);
   }
   const release = source => current()?.controls.release(source);
   for (const pad of el('flightDeck').querySelectorAll('[data-hold],[data-command]')) {
-    const code = pad.dataset.hold ?? pad.dataset.command;
-    pad.onpointerdown = e => {
-      if (e.button !== 0) return;
-      pad.setPointerCapture(e.pointerId);
-      press(e.pointerId,code);
-    };
-    pad.onpointerup = pad.onpointercancel = pad.onlostpointercapture = e => release(e.pointerId);
-    pad.oncontextmenu = e => e.preventDefault();
-    pad.onclick = e => { if (!e.detail) press(null,code); };
+    bindHold(pad,press,release);
   }
   document.addEventListener('keydown',e => {
     const s = current();
-    const shortcut = (e.code==='KeyP' || e.code==='KeyX') &&
+    const code = flightCode(e.code);
+    const shortcut = (code==='KeyP' || code===k.cut) &&
       ((s?.flight.ion && (e.target===el('ionWarp') || e.target===el('flightThrottle'))) ||
         (s?.trip?.active && e.target.closest('select, input[type=range]')));
     if (!s || e.defaultPrevented || e.isComposing || e.altKey || e.ctrlKey || e.metaKey ||
         document.querySelector('dialog[open]') || (!shortcut && e.target.closest('textarea, [contenteditable], select, input'))) return;
-    if (s.options.commands && e.code!=='KeyP') {
-      if (s.options.commands.enabled(e.code) || e.code==='Space') {
+    if (s.options.commands && code!=='KeyP') {
+      if (s.options.commands.enabled(code) || code==='Space') {
         e.preventDefault();
-        if (!e.repeat) press(e.code,e.code);
+        if (!e.repeat) press(e.code,code);
       }
       return;
     }
-    if (arrows.has(e.code) || ['KeyC','KeyV','Home'].includes(e.code)) {
+    if (cameraArrow(code) || ['KeyC','KeyV',k.home].includes(code)) {
       e.preventDefault();
       if (e.repeat) return;
-      if (arrows.has(e.code)) s.camera.press(e.code);
-      else if (e.code==='Home') s.setView(s.view.view);
+      if (cameraArrow(code)) s.camera.press(code);
+      else if (code===k.home) s.setView(s.view.view);
       else {
         const views = [...el('flightView').options].filter(option => !option.disabled);
         const index = views.findIndex(option => option.selected);
@@ -269,29 +259,29 @@ export function bindPilotControls(canvas, current) {
       return;
     }
     if (!el('fieldControl').hidden && !s.locked && !el('flightField').disabled) {
-      const preset = e.code==='KeyG' ? 'flightHover' : !el('flightPresets').hidden &&
-        { KeyR:'flightRise', KeyX:'flightGlide' }[e.code];
+      const preset = code==='KeyG' ? 'flightHover' : !el('flightPresets').hidden &&
+        { [k.up]:'flightRise', [k.cut]:'flightGlide' }[code];
       if (preset) {
         e.preventDefault();
         if (!e.repeat) el(preset).click();
         return;
       }
-      if (e.code==='BracketLeft' || e.code==='BracketRight') {
+      if (code==='BracketLeft' || code==='BracketRight') {
         e.preventDefault();
         const field = el('flightField');
-        if (e.code==='BracketRight') field.stepUp(5);
+        if (code==='BracketRight') field.stepUp(5);
         else field.stepDown(5);
         field.dispatchEvent(new Event('input'));
         return;
       }
     }
-    const action = { KeyP:'flightPause', KeyX:'flightCut', KeyZ:'flightTranslate', KeyH:'flightSweep' }[e.code];
+    const action = { KeyP:'flightPause', [k.cut]:'flightCut', [k.translate]:'flightTranslate', KeyH:'flightSweep' }[code];
     if (action==='flightSweep' && el(action).hidden) return;
-    if (!codes.has(e.code) && !action) return;
+    if (!flightHold(code) && code!=='KeyT' && !action) return;
     e.preventDefault();
     if (e.repeat) return;
     if (action) el(action).click();
-    else press(e.code,e.code);
+    else press(e.code,code);
   });
   document.addEventListener('keyup',e => {
     current()?.camera?.release(e.code);
