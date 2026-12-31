@@ -1,6 +1,7 @@
 // World graph links use great-circle metres as stations, from edge.a towards edge.b.
 import {cross,dot,unit} from "vidgen/space-camera";
 import {advance,distance} from "./planet-surface.js";
+import {highwayHub,trim} from "./planet-network-hub.js";
 import {hash} from "./planet-noise.js";
 import {deckProjection,projectionReach,surveyHighway} from "./planet-network-road.js";
 
@@ -136,6 +137,15 @@ export function buildHighways(world,graph) {
     if (!levels.has(node)) levels.set(node,max(30,world.height(node.up)+.4));
     return levels.get(node);
   }
+  const hubs = new Map();
+  function hub(node) {
+    if (!hubs.has(node)) {
+      const links = graph.adjacency.get(node.id).map(link => ({...link,
+        number:byEdge.get(link.edge).number,name:graph.byId.get(link.to).name}));
+      hubs.set(node,highwayHub(world,node,hubHeight(node),links));
+    }
+    return hubs.get(node);
+  }
   let last;
   function edgeRoad(edge) {
     if (last?.edge === edge) return last;
@@ -177,5 +187,5 @@ export function buildHighways(world,graph) {
     return deckProjection(out,road.profile(out.s,level).height,radius);
   }
   const station = (edge,up) => min(edge.length,max(0,byEdge.get(edge).station(up)));
-  return {edgeRoad,hubHeight,nearby,station,locate,project};
+  return {edgeRoad,hubHeight,hub,trim,nearby,station,locate,project};
 }

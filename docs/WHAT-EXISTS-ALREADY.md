@@ -102,6 +102,7 @@ another setting of one that exists a line in `PRESETS`, a new effect goes in `st
 | six-wheel rover on spherical terrain | `createPlanetRover`, `createMarsRover` | `data/web/modules/planet-rover.js` |
 | Earth cities, motorway junctions, weighted routes and a bidirectional world lap | `earthCivilization(world)` | `data/web/modules/planet-civilization.js` |
 | Earth highway surveys and spatial lookup | `buildHighways(world, graph)`, `edgeRoad(edge)`, `hubHeight(node)`, `nearby(up, metres)`, `locate(up)`, `project(up)` | `data/web/modules/planet-network.js`, `planet-network-road.js` |
+| Earth roundabouts, city feeders and parking | `network.trim`, `network.hub(node)`, `hub.route(from,to)`, `hub.foundation(up,ground,out)`, `hubMesh(hub,detail,material)` | `data/web/modules/planet-network-hub.js`, `planet-network-hub-mesh.js` |
 | regional routes, lane offsets, grades, crossings and stops | `motorwayFor(world)`, `createMotorway(world, spec)`, `ALPINE_ROUTE` | `data/web/modules/planet-motorway.js` |
 | graded terrain and streamed roadway, tunnels and viaducts | `motorwayWorld(world, road)`, `createMotorwayView(road, {air, gaps})`, `roadBatch` | `data/web/modules/planet-motorway-view.js`, `planet-motorway-mesh.js` |
 | distance boards, gantries, speed limits and shared sign textures | `motorwaySigns(road)`, `signedMesh(batch, faces)` | `data/web/modules/planet-motorway-signs.js` |

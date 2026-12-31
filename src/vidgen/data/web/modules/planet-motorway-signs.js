@@ -131,7 +131,11 @@ function paint(c,{kind,route,destination,name,number,distance,length,limit,cafe,
   plate(c,0,0,384,144,7,black);
   plate(c,6,6,372,132,8,service || landmark ? blue : green,5);
   label(c,name ?? destination ?? route ?? "",192,43,342,63);
-  if (kind === "through" || kind === "confirm") {
+  if (kind === "roundabout") {
+    c.fillStyle = white;
+    c.fill(new Path2D("M95 80A23 23 0 1 0 107 115L115 120L116 99L96 109L102 112A15 15 0 1 1 95 89Z"));
+    label(c,distance+" m",237,102,176,48);
+  } else if (kind === "through" || kind === "confirm") {
     if (route) {
       const x = kind === "through" ? 192 : 65;
       plate(c,x-38,79,76,48,10,"#cf101a",3);

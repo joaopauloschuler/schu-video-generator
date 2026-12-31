@@ -76,7 +76,7 @@ export function motorwayFor(world) {
 
 // Offsets increase to the right facing increasing s. Multiply by direction (+1 or −1)
 // for right-hand traffic. The median includes its barrier. Edge is the paved half-width.
-const lanes = Object.freeze({median:3,inner:1,count:2,laneWidth:3.75,shoulder:3,
+export const lanes = Object.freeze({median:3,inner:1,count:2,laneWidth:3.75,shoulder:3,
   centers:[4.375,8.125],edge:13,barrier:13.5});
 
 function crossings({ground,h,step},{length,stops,features = []}) {

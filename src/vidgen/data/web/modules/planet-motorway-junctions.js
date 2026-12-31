@@ -9,13 +9,15 @@ const {abs,min,max,cos,sin,PI} = Math;
 const directions = [-1,1], reach = 760, lane = 2.4, avenue = 640;
 const vector = a => new Vector3(...a);
 
-function city(world,road,stop,height) {
-  const p = road.sample(stop.s,stop.side*avenue), [lat,lon] = latLon(p.up);
-  const {east,north} = tangentFrame(p.up), axis = vector(p.right).multiplyScalar(stop.side);
+export {lane as streetLane};
+
+/** Orient a level city and extend its streets to the feeder and terminal apron. */
+export function motorwayTown(world,{id,name},up,axis,height) {
+  const [lat,lon] = latLon(up), {east,north} = tangentFrame(up);
   const heading = (Math.atan2(axis.dot(vector(east)),axis.dot(vector(north)))*180/PI+360)%360;
-  const site = {id:road.id+"-"+stop.s,name:stop.name,level:3,icon:"city",lat,lon,heading};
+  const site = {id,name,level:3,icon:"city",lat,lon,heading};
   const town = settlementPlan(world,site,{height:height-.4,maxGrade:.04,withAirport:!!world.climate?.pressureKPa});
-  town.roads.push({points:[[-10,-180],[-10,-76]],width:13});
+  town.roads.push({points:[[-10,-180],[-10,0]],width:13});
   if (town.airport) town.roads.push({points:[[-10,485],[20,485]],width:14});
   return town;
 }
@@ -23,7 +25,9 @@ function city(world,road,stop,height) {
 function junction(world,road,stop) {
   const {s,side} = stop, exit = stop.kind === "exit";
   const height = road.profile(s).height+(exit ? 8.3 : 0);
-  const town = exit ? city(world,road,stop,height) : null;
+  const center = exit && road.sample(s,side*avenue);
+  const town = exit ? motorwayTown(world,{id:road.id+"-"+s,name:stop.name},center.up,
+    vector(center.right).multiplyScalar(side),height) : null;
   const offset = r => road.lanes.centers.at(-1)+4.25*ramp(reach,640,r)+101*ramp(690,76,r);
   const deck = (r,h) => mix(h,height,ramp(426,112,r));
 
@@ -132,7 +136,7 @@ function junction(world,road,stop) {
 
 // Round right-angle street corners inside their paved widths. The return through
 // town uses the opposite lanes. The airport loop turns on the terminal apron.
-function streets(road,town,target) {
+export function streets(road,town,target,curbside = false) {
   const points = [];
   function add(x,z,limit = 35,arrival = false) {
     const {up} = town.pose(x,z);
@@ -147,7 +151,9 @@ function streets(road,town,target) {
   }
   const inward = -10+lane, back = -10-lane;
   add(inward,-160);
-  add(inward,0,35,target === "city");
+  if (target === "city" && curbside) {
+    for (let z = -40; z <= 40; z += 4) add(inward+2.5*ramp(40,6,abs(z)),z,18,z === 0);
+  } else add(inward,0,35,target === "city");
   if (target === "city") {
     bend(inward,218-lane,0,1,1,0);
     bend(110-lane,218-lane,1,0,0,-1);
@@ -195,7 +201,7 @@ export function motorwayJunctions(road,world) {
 
 // Interpolate the actual 3D chord lengths. Short tangents at street corners
 // keep the nose continuous without bowing the long straights into buildings.
-function drivePath(road,points,direction,returnDirection) {
+export function drivePath(road,points,direction = 1,returnDirection = 1) {
   let length = 0, arrival;
   const nodes = [];
   for (const p of points) {
