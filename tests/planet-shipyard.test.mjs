@@ -11,6 +11,7 @@ import {ION_ALTITUDE,ION_SPEED,ION_RADIUS,stepEarth} from "../games/spacesimulat
 import {PAD,setFlightSurface,surfaceHeight} from "../games/spacesimulator/yard-launch.mjs";
 import {RUNWAY_Z} from "../games/spacesimulator/yard-glide.mjs";
 import {RUNWAY,runwayPosition} from "../games/spacesimulator/departure.mjs";
+import {flyReturn} from "../games/spacesimulator/return.mjs";
 import {MISSIONS,missionFlight} from "../games/spacesimulator/missions.mjs";
 import {flightRecorder} from "../games/spacesimulator/recorder.mjs";
 import {journeyFlight} from "../games/spacesimulator/journey.mjs";
@@ -128,6 +129,19 @@ test("mission, campaign and replay distances share the Shipyard threshold and no
   assert.deepEqual(runwayPosition(replay.frame.flight),runwayPosition(orbit));
   replay.seek(0);
   assert.deepEqual(runwayPosition(replay.frame.flight),threshold);
+});
+
+test("Earth keeps moving from undocking through the deorbit burn",() => {
+  const flight = missionFlight(MISSIONS.find(m => m.id==="return"));
+  for (let i=0;i<15;i++) flyReturn(flight,{forward:-1},.25);
+  const before = runwayPosition(flight)[2];
+  assert.equal(flight.stage,"undock");
+  flyReturn(flight,{forward:-1},.25);
+  assert.equal(flight.stage,"burn");
+  const clear = runwayPosition(flight)[2];
+  near(before-clear,7700*12*.25);
+  flyReturn(flight,{forward:1},.25);
+  near(clear-runwayPosition(flight)[2],before-clear);
 });
 
 test("an orbital lap carries the same Earth under the ship, including an antipode replay seek",() => {

@@ -21,7 +21,9 @@ export const atStation = ({ stage }) => ['orbit', 'service', 'undock'].includes(
 // camera travels with the station while the docking gates stay local.
 export function runwayPosition(flight) {
   const { crossTrack, altitude, distance, speed, elapsed, orbitTime } = flight;
-  const coast = atStation(flight) ? (elapsed - orbitTime) * speed * timeScale(flight) : 0;
+  // Follow Kestrel's orbit through the short burn until guidance sets the entry distance.
+  const coastSpeed = flight.stage === 'burn' ? ORBIT_SPEED : atStation(flight) ? speed : 0;
+  const coast = coastSpeed ? (elapsed - orbitTime) * coastSpeed * timeScale(flight) : 0;
   return [crossTrack, altitude, RUNWAY_Z - distance - coast];
 }
 
