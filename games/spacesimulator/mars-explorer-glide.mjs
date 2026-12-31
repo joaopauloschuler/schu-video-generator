@@ -1,11 +1,11 @@
 import { clamp, smoothstep } from 'vidgen/music-time';
 import { advance, headingVector, onGlobe } from 'vidgen/planet-surface';
 import { contraPerformance } from './yard-contra.mjs';
-import { CRUSH, SAMPLE, pressure } from './storm.mjs';
+import { CRUSH, pressure } from './storm.mjs';
 import { navigation, RATES, turn } from './mars-explorer-rover.mjs';
 
 export const ENTRY_SECONDS = 15, RETURN_SECONDS = 9;
-export const SAMPLE_WH = 4;
+export const SAMPLE_BAR = 1.6, SAMPLE_WH = 4;
 const massKg = 700;
 const {sin, cos} = Math;
 
@@ -50,9 +50,6 @@ function glide(s,dt,{right = 0,forward = 0,sink = 0}) {
   const vertical = s.assist ? clamp(s.depth*1500,-85,85) : -85*sink+gust*5;
   trim(s,s.recovering ? 85 : vertical,dt);
   if (s.depth >= CRUSH) s.recovering = true;
-  if (s.depth >= SAMPLE && !s.recovering) {
-    s.sampleWh = Math.min(SAMPLE_WH,s.sampleWh+s.contra.outputKW*dt/3.6);
-  }
 
   const steer = s.assist ? clamp(nav.turn*3,-1,1) : right;
   const yaw = s.assist ? clamp(nav.turn,-dt,dt) : dt*(steer*.63+gust*.036);
@@ -74,6 +71,9 @@ function glide(s,dt,{right = 0,forward = 0,sink = 0}) {
   s.windAngle += angle;
   drift(s.platform,angle);
   s.air = weather(s);
+  if (s.air.bar >= SAMPLE_BAR && !s.recovering) {
+    s.sampleWh = Math.min(SAMPLE_WH,s.sampleWh+s.contra.outputKW*dt/3.6);
+  }
   const near = navigation(s,s.platform).range < 2;
   if (near && Math.abs(s.air.altitude) < 2 && s.speed < 4 && Math.abs(s.climbMS) < 1) {
     Object.assign(s,s.platform,{mode:'docked',speed:0,bank:0,depth:0,climbMS:0,assist:false});
@@ -126,6 +126,7 @@ export function giantFlight(world) {
         s.windAngle += angle;
         Object.assign(s,s.platform);
         s.air = weather(s);
+        trim(s,0,0);
       } else {
         const returning = s.mode === 'ascent';
         s.progress = clamp(s.progress+(returning ? -dt/RETURN_SECONDS : dt/ENTRY_SECONDS));

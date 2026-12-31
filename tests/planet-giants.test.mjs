@@ -45,6 +45,18 @@ test("giant catalogue stays separate from terrain and the lift field only acts v
   }
 });
 
+test("the sampler waits for 1.6 bar",() => {
+  for (const world of GIANTS) {
+    const f = enter(world);
+    f.depth = Math.log(1.59);
+    f.step(1/30);
+    assert.equal(f.sampleWh,0);
+    f.depth = Math.log(1.61);
+    f.step(1/30);
+    assert.ok(f.sampleWh > 0);
+  }
+});
+
 test("a dive charges the sampler from the atmosphere, then pressure forces a climb",() => {
   for (const world of GIANTS) {
     const f = enter(world);
@@ -75,6 +87,8 @@ test("follow a drifting station, cancel with manual controls, dock and return",(
     assert.equal(f.mode,"docked");
     f.step(1);
     assert.equal(distance(f.up,f.platform.up),0);
+    assert.equal(f.contra.temperatureK,f.air.temperatureK);
+    assert.equal(f.contra.densityKgM3,f.air.densityKgM3);
     f.dock();
     assert.equal(f.mode,"glide");
     f.launch();

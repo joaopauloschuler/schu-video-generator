@@ -7,7 +7,7 @@ import { stormLayers } from 'vidgen/planet-storms';
 import { sailplaneView } from 'vidgen/planet-aerostat';
 import { controls } from './mars-explorer-controls.mjs';
 import { locationText, metres, orbitLayout, placePin, targetPanel } from './mars-explorer-targeting.mjs';
-import { giantFlight, SAMPLE_WH } from './mars-explorer-glide.mjs';
+import { giantFlight, SAMPLE_BAR, SAMPLE_WH } from './mars-explorer-glide.mjs';
 import { navigation } from './mars-explorer-rover.mjs';
 
 const byId = id => document.getElementById(id);
@@ -28,7 +28,7 @@ function flightPanel(world) {
   byId('resume').insertAdjacentHTML('beforebegin',`
     <p>Pick an entry point. <b>Space</b> begins the guided dive. The sailplane takes over at one bar. There is no ground.</p>
     <p>Trim airspeed with <b>W/S</b>, bank with <b>A/D</b>. <b>Q/E</b> raises or lowers the counterentropic lift. Warm, dense air provides more heat for lift and electricity.</p>
-    <p>Sink past <b>1.6 bar</b>, then release E. Power the sampler with 4 Wh and bring it to the lab. A safety climb starts at 2.72 bar.</p>
+    <p>Sink past <b>${SAMPLE_BAR} bar</b>, then release E. Power the sampler with ${SAMPLE_WH} Wh and bring it to the lab. A safety climb starts at 2.72 bar.</p>
     <p><b>F</b> guides you to the drifting lab or releases the clamps. Steer to cancel. <b>T</b> speeds up horizontal travel. <b>R</b> calls the orbital tug.</p>
     <p>Drag or use arrow keys to look around. Pinch or scroll to zoom. <b>Home</b> resets the view.</p>`);
   byId('telemetry').innerHTML = `
@@ -78,7 +78,7 @@ function flightPanel(world) {
     byId('lab').textContent = docked ? 'Research lab' : 'Lab '+metres(range)+' · '+(angle<2 ? 'Ahead' : angle+'° '+(turn<0?'L':'R'));
     byId('survey').textContent = s.recovering ? 'Pressure limit · Rising' :
       s.sampleWh === SAMPLE_WH ? docked ? 'Survey delivered' : 'Sample ready · Dock' :
-      bar < 1.59 ? 'Sample at 1.6 bar ↓' : 'Sampler '+Math.floor(100*s.sampleWh/SAMPLE_WH)+'%';
+      bar < SAMPLE_BAR ? 'Sample at '+SAMPLE_BAR+' bar ↓' : 'Sampler '+Math.floor(100*s.sampleWh/SAMPLE_WH)+'%';
   };
 }
 
