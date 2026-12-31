@@ -9,7 +9,7 @@ one commit `Step N: <summary>`). When a step is finished, its items are removed 
 if only part is done, the item stays as `[~]` with a note on what is left. Work that downloads
 or calls a paid or remote service stays optional and is mocked in tests.
 
-**Next step number: 817** (the last completed step is 816). Each step raises this number in its commit.
+**Next step number: 818** (the last completed step is 817). Each step raises this number in its commit.
 
 ## Phase E — Outputs, extras, guidance
 
@@ -841,3 +841,4 @@ Nice-to-have / performance
 - [ ] Page modules ignore a misspelled option in silence in `three-kit`, `music-time`, `space-scene`, `space-scene-air`, `parts` (`buildPart`), `cardLayout` of `title-cards`, `softShadows`, `studioEnvironment`, `nebulaSky` and `surfaceFinish` of `three-finish`, and the helper functions of the `space-*` modules that take `{...} = {}`; use `optionsOf` of `vidgen/checks`, after a check that no film passes an unknown one. The did-you-mean copied into `parts`, `camera-looks`, `title-cards`, `three-finish` and most `space-*` modules can go to it too, and their errors print NaN as `null` (`shown` of `vidgen/checks`)
 - [ ] `track` of `vidgen/motion` takes `undefined` as a value (a misspelled `poses.lfet`) and switches to it in silence; only `null` should mean "nothing"
 - [ ] A theme that names the default style of a variable font installed on the computer, not one in `fonts/` (`Figtree Light`), gets weight 400 in Manim text; the project's own files are right (`_split_default_style`, `fonts.py`)
+- [ ] A `web` scene whose browser page dies during a render (Chromium's renderer process is gone: kill it, or draw frames of about 25 s each with software WebGL) hangs `vidgen render` for ever, with no message; listen to the page's `crash` event and stop with an error that names the frame (`three_d/browser.py`)
