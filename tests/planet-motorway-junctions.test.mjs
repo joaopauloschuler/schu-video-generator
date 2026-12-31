@@ -129,3 +129,24 @@ test("terminal aprons stay level and permanent towns never enter the player's sa
   assert.ok(restored.world.sites.some(site => site.id === town.site.id));
   assert.ok(road.towns.every(t => restored.world.settlements.includes(t)));
 });
+
+test("the compact landing menu shows a motorway town selected from the directory",async t => {
+  const options = [], picker = {add(option) { options.push(option); }};
+  const element = {append() {},setAttribute() {},focus() {},querySelector() { return {}; }};
+  globalThis.document = {getElementById:id => id === "site" ? picker : element,createElement:() => ({...element})};
+  globalThis.Option = class {
+    constructor(text,value) { Object.assign(this,{text,value}); }
+  };
+  const hook = planetImports();
+  t.after(() => { hook.deregister(); delete globalThis.document; delete globalThis.Option; });
+  const {targetPanel} = await import("../games/spacesimulator/mars-explorer-targeting.mjs");
+  const choose = targetPanel(EARTH,{},{change() {}});
+  const site = road.towns[0].site;
+  choose(site);
+  const selected = options.find(o => o.value === picker.value);
+  assert.equal(selected?.text,site.name);
+  assert.equal(selected.hidden,false);
+  choose(EARTH.sites[0]);
+  assert.equal(picker.value,EARTH.sites[0].id);
+  assert.equal(selected.hidden,true);
+});

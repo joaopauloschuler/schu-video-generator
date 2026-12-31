@@ -83,7 +83,7 @@ export function targetPanel(base,flight,{starter,change,release,giant = false}) 
     const {lat, lon, name} = site;
     sites.forEach((button,i) => button.setAttribute('aria-pressed', site === base.sites[i]));
     townOption.text = name;
-    townOption.hidden = !site.id.startsWith('town-');
+    townOption.hidden = site.id === 'pin' || base.sites.some(s => s.id === site.id);
     sitePicker.value = townOption.hidden ? site.id : 'town';
     byId('coords').textContent = locationText(lat,lon);
     pin.querySelector('b').textContent = name;
