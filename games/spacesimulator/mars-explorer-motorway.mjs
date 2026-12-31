@@ -207,6 +207,8 @@ export function vergePose(road,trip) {
     if (atStop(road,trip)) return driveDeck(road,trip);
     return;
   }
+  // Both the exit and the merge cross the 23 m parking offset.
+  if (road.junctions.some(j => s >= j.exitS(1) && s <= j.exitS(-1))) return;
   if ([-45,0,45].some(delta => road.profile(s+delta).structure !== 'pass')) return;
   const {up,forward} = road.sample(s,23*direction);
   return {up,forward:forward.map(v => v*direction)};

@@ -134,6 +134,17 @@ test("verge free drive stops at the guardrail and keeps new towns off the deck",
   assert.ok(book.world.sites.includes(site));
 });
 
+test("verge parking stays clear of slip roads on both sides of a junction",() => {
+  const {game} = expedition();
+  for (const station of [245000,250000]) for (const direction of [-1,1]) {
+    for (const offset of [-588,588]) {
+      game.startMotorway(station+offset,direction);
+      game.freeDrive();
+      assert.equal(game.mode,"motorway");
+    }
+  }
+});
+
 test("route picker resumes from orbit and leaves a free drive after rejoining",t => {
   const {game} = expedition();
   const elements = new Map();
