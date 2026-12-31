@@ -4,7 +4,7 @@ import {motorwayJunctions} from "./planet-motorway-junctions.js";
 import {motorwayPath} from "./planet-motorway-path.js";
 
 const {abs,min,max,floor,round} = Math;
-function routeStops(list) {
+export function routeStops(list) {
   let exitNumber = 0;
   return list.map(([s,name,kind],i) => ({
     s,name,kind,number:kind === "exit" ? ++exitNumber : null,
@@ -155,13 +155,31 @@ function indexSections(list,length) {
   };
 }
 
+function regionalTerrain(kind,inside,height,rawHeight,distance) {
+  const bank = ramp(17,58,distance)*ramp(0,120,inside);
+  let bed = height-.4;
+  if (kind === "tunnel") {
+    bed += (14*ramp(0,20,inside)+94*ramp(0,320,inside))*ramp(380,38,distance);
+  } else if (kind === "viaduct") {
+    bed -= (8*ramp(0,40,inside)+57*ramp(0,320,inside))*ramp(550,70,distance);
+  } else if (kind === "cut") bed += 15*bank;
+  else if (kind === "embankment") bed -= 9*bank;
+  return mix(bed,rawHeight,ramp(48,1750,distance));
+}
+
 /** Build a seeded route for a region of one world. The centre is the geographic midpoint.
  * Custom specs provide center {lat,lon}, heading in degrees and length in metres. */
 export function createMotorway(world,spec = ALPINE_ROUTE) {
   const {radius} = world, {length,seed = world.seed,stops = []} = spec;
   if (!(length >= 1000 && length < radius)) throw new RangeError("Route length must be at least 1 km and below the world radius");
   const path = motorwayPath(world,{...spec,seed,stops});
-  const structures = sections(path,{...spec,stops}), limits = speedLimits(structures);
+  return surveyedMotorway(world,spec,path,sections(path,{...spec,stops}));
+}
+
+/** Bind a surveyed path and ordered construction spans to lanes, signs and junctions. */
+export function surveyedMotorway(world,spec,path,structures) {
+  const {radius} = world, {length,seed = world.seed,stops = []} = spec;
+  const limits = speedLimits(structures);
   const section = indexSections(structures,length), speeds = indexSections(limits,length);
 
   /** Deck elevation, fractional grade, construction type and posted speed. */
@@ -177,22 +195,14 @@ export function createMotorway(world,spec = ALPINE_ROUTE) {
     return path.frame(profile(s),offset);
   }
 
-  const level = {};
+  const level = {}, earthworks = path.earthworks ?? regionalTerrain;
   /** Ground beneath or above the deck. Pass project().distance too at rounded ends. */
   function terrain(s,offset,rawHeight,distance = abs(offset),out) {
     if (distance >= 1750) return rawHeight;
     const {start,end,kind} = section(s);
     const inside = min(s-start,end-s);
     const height = path.elevation(s,level).height;
-    const bank = ramp(17,58,distance)*ramp(0,120,inside);
-    let bed = height-.4;
-    if (kind === "tunnel") {
-      bed += (14*ramp(0,20,inside)+94*ramp(0,320,inside))*ramp(380,38,distance);
-    } else if (kind === "viaduct") {
-      bed -= (8*ramp(0,40,inside)+57*ramp(0,320,inside))*ramp(550,70,distance);
-    } else if (kind === "cut") bed += 15*bank;
-    else if (kind === "embankment") bed -= 9*bank;
-    const ground = mix(bed,rawHeight,ramp(48,1750,distance));
+    const ground = earthworks(kind,inside,height,rawHeight,distance);
     const junction = nearby.get(round(s/1000));
     return junction ? junction.foundation(s,offset,height,ground,out) : ground;
   }

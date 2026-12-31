@@ -33,7 +33,7 @@ function trace(origin,angles,h,step,radius) {
   return points;
 }
 
-function smooth(values,span) {
+export function smooth(values,span) {
   const n = values.length, out = new Float64Array(n);
   let sum = span*values[0];
   for (let i = -span; i < n; i++) {
@@ -47,21 +47,38 @@ function smooth(values,span) {
 // Two slope-limited envelopes bracket the high ridges and valley bottoms. Favour the
 // lower envelope so the surrounding terrain still rises above the road.
 function verticalProfile(ground,step,stops) {
-  const rolling = smooth(ground,6), low = rolling.slice(), high = low.slice();
+  const rolling = smooth(ground,6);
   const rise = rolling.map((h,i) => step*(.027+.011*Math.tanh((h-rolling[max(0,i-6)])/50)));
   for (const {s} of stops) {
     for (let i = max(0,floor((s-1200)/step)); i < rise.length && i*step <= s+1200; i++) {
       rise[i] *= mix(.24,1,ramp(200,1200,abs(i*step-s)));
     }
   }
+  return smooth(smooth(gradeEnvelope(rolling,rise,.16),11),11);
+}
+
+// rise[i] bounds the height change from sample i−1 to i in both directions.
+export function gradeEnvelope(rolling,rise,weight) {
+  const low = rolling.slice(), high = low.slice();
   for (const d of [1,-1]) {
     for (let i = d > 0 ? 1 : low.length-2; i >= 0 && i < low.length; i += d) {
       low[i] = min(low[i],low[i-d]+rise[max(i,i-d)]);
       high[i] = max(high[i],high[i-d]-rise[max(i,i-d)]);
     }
   }
-  const target = low.map((h,i) => mix(h,high[i],.16));
-  return smooth(smooth(target,11),11);
+  return low.map((h,i) => mix(h,high[i],weight));
+}
+
+// Cubic Hermite interpolation with a continuous grade at every survey station.
+export function deckElevation(h,grade,step) {
+  const n = h.length-1;
+  return function elevation(s,out) {
+    const i = min(n-1,floor(s/step)), t = s/step-i;
+    const d = (h[i+1]-h[i])/step, c = 3*d-2*grade[i]-grade[i+1], b = grade[i]+grade[i+1]-2*d;
+    out.height = h[i]+step*t*(grade[i]+t*(c+t*b));
+    out.grade = grade[i]+t*(2*c+t*3*b);
+    return out;
+  };
 }
 
 const stride = 12;
@@ -96,13 +113,7 @@ export function motorwayPath(world,{center,heading,length,seed,stops = []}) {
   const points = trace(origin,angles,h,step,radius);
   const path = coefficients(points,h,grade,radius,step);
 
-  function elevation(s,out) {
-    const i = min(n-1,floor(s/step)), t = s/step-i;
-    const d = (h[i+1]-h[i])/step, c = 3*d-2*grade[i]-grade[i+1], b = grade[i]+grade[i+1]-2*d;
-    out.height = h[i]+step*t*(grade[i]+t*(c+t*b));
-    out.grade = grade[i]+t*(2*c+t*3*b);
-    return out;
-  }
+  const elevation = deckElevation(h,grade,step);
 
   function frame(out,offset) {
     const u = out.s/step, i = min(n-1,floor(u)), t = u-i;
