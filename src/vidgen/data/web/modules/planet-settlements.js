@@ -1,6 +1,6 @@
 // Local street plans in metres. X runs right, Z runs forward along the landing heading.
 import {Vector3} from "three";
-import {groundAt, headingVector, onGlobe} from "./planet-surface.js";
+import {distance, groundAt, headingVector, onGlobe} from "./planet-surface.js";
 import {mix, ramp} from "./planet-noise.js";
 
 const vec = a => new Vector3(...a);
@@ -45,13 +45,13 @@ export function settlementPlan(world,site) {
     const nose = forward.clone().applyAxisAngle(normal,-bearing*Math.PI/180).projectOnPlane(axis).normalize();
     return {up:axis.toArray(),forward:nose.toArray()};
   }
-  function local(axis) {
+  function local(axis,height) {
     const cosine = dot(normal,axis);
     if (cosine <= 0) return null;
     const dz = dot(forward,axis)/cosine;
     const z = dz*radius;
     // Invert the perspective projection on the ramp, including on small moons.
-    const height = z <= 1660 ? 0 : dz*(radius+rise) >= 3090 ? rise : (z-1660)*rise/(1430-dz*rise);
+    height ??= z <= 1660 ? 0 : dz*(radius+rise) >= 3090 ? rise : (z-1660)*rise/(1430-dz*rise);
     return {x:dot(right,axis)*(radius+height)/cosine,z:dz*(radius+height)};
   }
 
@@ -87,17 +87,23 @@ export function settlementPlan(world,site) {
 export function streetClearance(world,start,end,margin = 3) {
   let fraction = 1;
   for (const town of world.settlements ?? []) {
-    const a = town.local(start), b = town.local(end);
+    const a = town.local(start,0), b = town.local(end,0);
     if (!a || !b || Math.min(a.x,b.x) > 400 || Math.max(a.x,b.x) < -200 ||
         Math.min(a.z,b.z) > town.maxZ || Math.max(a.z,b.z) < -200) continue;
-    const dx = b.x-a.x, dz = b.z-a.z;
     for (const block of town.buildings) {
-      const x = block.x-a.x, z = block.z-a.z;
+      // A great circle projects to a line on the building's foundation plane.
+      const height = town.grade(block.z);
+      const from = height ? town.local(start,height) : a, to = height ? town.local(end,height) : b;
+      const dx = to.x-from.x, dz = to.z-from.z;
+      const x = block.x-from.x, z = block.z-from.z;
       const w = block.width/2+margin, d = block.depth/2+margin;
       if (!dx && Math.abs(x) >= w || !dz && Math.abs(z) >= d) continue;
       const first = Math.max(dx ? (x-Math.sign(dx)*w)/dx : -Infinity,dz ? (z-Math.sign(dz)*d)/dz : -Infinity);
       const last = Math.min(dx ? (x+Math.sign(dx)*w)/dx : Infinity,dz ? (z+Math.sign(dz)*d)/dz : Infinity);
-      if (first >= 0 && first <= last && first < fraction) fraction = first;
+      if (first >= 0 && first <= last && first < 1) {
+        const hit = town.pose(from.x+first*dx,from.z+first*dz).up;
+        fraction = Math.min(fraction,distance(start,hit,world.radius)/distance(start,end,world.radius));
+      }
     }
   }
   return fraction;

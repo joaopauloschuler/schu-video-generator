@@ -7,19 +7,27 @@ const limit = 24;
 const valid = (n,max) => Number.isFinite(n) && Math.abs(n) <= max;
 const validName = s => typeof s === 'string' && s.length <= 24 && /^[\p{L}\p{N}][\p{L}\p{N}\p{M} ._'-]*$/u.test(s);
 
-function survey(world,plan,others) {
+function encroaches(plan,town,radius) {
+  if (distance(plan.up,town.up,radius) > plan.maxZ+town.maxZ+1800) return false;
+  for (let z = 0; z <= plan.maxZ+200; z += 300) {
+    const p = plan.pose(0,z).up;
+    if (distance(town.up,p,radius) > town.maxZ+1400) continue;
+    const {x,z:along} = town.local(p);
+    if (Math.abs(x) < 1300 && along > -1300 && along < town.maxZ+1300) return true;
+  }
+  return false;
+}
+
+function survey(world,plan,others,expanding) {
   const {up,pose,zones,maxZ} = plan;
   if (world.isLiquid(up)) return 'Choose a dry landing site.';
   if (world.ground(up,12).slope > .4) return 'Move to gentler terrain.';
-  for (let z = 0; z <= maxZ+200; z += 300) {
+  // A rotated neighbour can fail its own survey on reload after this plan expands.
+  if (others.some(town => encroaches(plan,town,world.radius) ||
+      expanding && encroaches(town,plan,world.radius))) return 'Leave more space between settlements.';
+  if (world.vents) for (let z = 0; z <= maxZ+200; z += 300) {
     const p = pose(0,z).up;
-    if (world.vents?.some(v => distance(v.up,p,world.radius) < 1800)) return 'Move farther from the vents.';
-    for (const town of others) {
-      if (distance(town.up,p,world.radius) > town.maxZ+1400) continue;
-      const {x,z:along} = town.local(p);
-      if (Math.abs(x) < 1300 && along > -1300 && along < town.maxZ+1300)
-        return 'Leave more space between settlements.';
-    }
+    if (world.vents.some(v => distance(v.up,p,world.radius) < 1800)) return 'Move farther from the vents.';
   }
   if (world.liquid) {
     for (const [left,right,back,front] of zones) {
@@ -52,7 +60,7 @@ export function createSettlements(base,storage = () => localStorage) {
       return {error:'Choose a different settlement name.'};
     const site = {id:'town-'+lat+','+lon,name,lat,lon,heading,level,icon:'city'};
     const town = settlementPlan(base,site);
-    const error = survey(base,town,others);
+    const error = survey(base,town,others,!!replacing);
     return error ? {error} : {town};
   }
   try {

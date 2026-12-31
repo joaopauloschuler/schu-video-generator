@@ -4,7 +4,7 @@ import {planetImports} from "./planet-imports.mjs";
 
 const hook = planetImports();
 const {EARTH,MOON,MARS,IO,TITAN,ENCELADUS} = await import("vidgen/planet-worlds");
-const {headingVector,onGlobe} = await import("vidgen/planet-surface");
+const {advance,headingVector,onGlobe} = await import("vidgen/planet-surface");
 const {settlementPlan,settledWorld,streetClearance} = await import("vidgen/planet-settlements");
 const {surfacePoint} = await import("vidgen/planet-engine");
 const {createCity} = await import("vidgen/planet-city");
@@ -105,6 +105,15 @@ test("found, grow and revisit a named settlement independently of rover saves an
   assert.equal(saved[1].site.level,1);
 });
 
+test("expanding an older outpost cannot invalidate a rotated neighbour on reload",() => {
+  const storage = memory();
+  const book = createSettlements(MARS,storage);
+  const first = book.found("First",pose(MARS.sites[0])).town;
+  const second = book.found("Second",first.pose(1100,2760,45)).town;
+  assert.match(book.grow(first).error,/space between settlements/);
+  assert.deepEqual(createSettlements(MARS,storage).towns.map(t => t.site),[first.site,second.site]);
+});
+
 test("reject seas, live vents and corrupt records, and keep a playable session without storage",() => {
   for (const [world,id] of [[EARTH,"coral"],[TITAN,"ligeia"],[IO,"pele"]]) {
     const book = createSettlements(world,memory());
@@ -165,6 +174,17 @@ test("building clearance stops a turning rover but leaves the full circuit unobs
   near(town.local(flight.rover.up).x,11.95,.01);
   flight.step(1,{forward:-1});
   assert.ok(flight.rover.speed < 0);
+});
+
+test("a high-warp crossing on a small moon stops at the first building's margin",() => {
+  const town = settlementPlan(ENCELADUS,ENCELADUS.sites[0]);
+  const world = settledWorld(ENCELADUS,[town]);
+  const {up,forward} = town.pose(-20000,66,90);
+  const travel = 32*5000*.16;
+  const end = advance(up,forward,travel,world.radius);
+  const fraction = streetClearance(world,up,end.up);
+  const hit = advance(up,forward,travel*fraction,world.radius);
+  near(town.local(hit.up).x,-69);
 });
 
 test("the settlement panel builds at the lander, expands, retargets and selects a return flight",t => {
