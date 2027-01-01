@@ -68,11 +68,7 @@ export function motorwayPanel(road,flight,{release,refresh,focus,boardShip,world
   const picker = byId('drive-destination'), traffic = byId('road-traffic');
   const nextExit = byId('next-exit'), nextService = byId('next-service'), cancel = byId('cancel-exit');
   const junctionFor = nav => road.junctions.find(j => j.stop.s === nav?.station);
-  const start = road.stops[0], finish = road.stops.at(-1);
-  const destination = direction => direction > 0 ? finish : start;
-  byId('road-number').textContent = road.number;
-  byId('traffic-label').textContent = 'Traffic on '+road.number;
-  byId('drive-title').textContent = road.name;
+  const destination = direction => road.stops.at(direction > 0 ? -1 : 0);
 
   const planner = world?.network && worldRoads(world,flight,{release,focus,change,leave});
   function leave() {
@@ -105,10 +101,16 @@ export function motorwayPanel(road,flight,{release,refresh,focus,boardShip,world
     item.onclick = () => launch(s,direction);
     starts.append(item);
   }
-  option(road.showcaseName ?? 'Viaduct & tunnel','Quick drive · '+km(road.showcase),road.showcase,1);
-  for (const direction of [1,-1]) {
-    const from = destination(-direction);
-    option(from.name+' → '+destination(direction).name,'Full route · '+road.length/1000+' km',from.s,direction);
+  if (road) {
+    byId('road-number').textContent = road.number;
+    byId('traffic-label').textContent = 'Traffic on '+road.number;
+    byId('drive-title').textContent = road.name;
+    button.textContent = 'Drive '+road.number;
+    option(road.showcaseName ?? 'Viaduct & tunnel','Quick drive · '+km(road.showcase),road.showcase,1);
+    for (const direction of [1,-1]) {
+      const from = destination(-direction);
+      option(from.name+' → '+destination(direction).name,'Full route · '+road.length/1000+' km',from.s,direction);
+    }
   }
 
   function guide(station,target) {
@@ -147,7 +149,7 @@ export function motorwayPanel(road,flight,{release,refresh,focus,boardShip,world
   }
 
   function open() {
-    if (flight.journey) return planner.open();
+    if (flight.journey || !road) return planner.open();
     release();
     const active = flight.mode === 'motorway';
     const trip = active ? flight.motorway : flight.savedMotorway;
@@ -245,16 +247,16 @@ export function motorwayPanel(road,flight,{release,refresh,focus,boardShip,world
     const journey = mode === 'journey';
     byId('motorway-hud').hidden = !journey && mode !== 'motorway';
     const target = mode === 'orbit' ? 'orbit-actions' : mode === 'landed' ? 'touchdown' : 'garage';
-    button.hidden = !!trip || !!flight.journey || !['orbit','landed','racer','rover'].includes(mode) || !!flight.race;
-    button.textContent = 'Drive '+road.number;
+    const hidden = !!trip || !!flight.journey || !['orbit','landed','racer','rover'].includes(mode) || !!flight.race;
+    button.hidden = !road || hidden;
     byId(target).append(button);
     if (planner) {
-      byId('world-roads').hidden = button.hidden;
+      byId('world-roads').hidden = hidden;
       byId(target).append(byId('world-roads'));
     }
     if (!journey) {
       byId('world-speed').hidden = byId('world-exit').hidden = byId('world-shipyard').hidden = true;
-      byId('road-number').textContent = road.number;
+      if (road) byId('road-number').textContent = road.number;
     }
   }
 

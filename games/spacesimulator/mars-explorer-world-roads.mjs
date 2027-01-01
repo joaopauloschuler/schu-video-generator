@@ -1,7 +1,7 @@
-import { SHIPYARD_CITY } from 'vidgen/planet-shipyard';
 import { RATES } from './mars-explorer-rover.mjs';
-import { planTurn, startJourney } from './mars-explorer-journey.mjs';
+import { journeyDefaults, planTurn, startJourney } from './mars-explorer-journey.mjs';
 import { roadMap } from './mars-explorer-road-map.mjs';
+import { discoveries } from './mars-explorer-atlas.mjs';
 
 const byId = id => document.getElementById('world-'+id);
 const facility = {city:'City centre',airport:'Airport',spaceport:'Spaceport',shipyard:'Shipyard'};
@@ -18,11 +18,12 @@ function duration(metres,kmh,rate) {
 /** World planner and road-specific controls. The regional dashboard owns the shared instruments. */
 export function worldRoads(world,flight,{change,release,focus,leave}) {
   const {graph,network} = world, node = id => graph.byId.get(id);
+  const defaults = journeyDefaults(network);
   const menu = byId('plan'), kind = byId('kind'), link = byId('link');
   const from = byId('from'), origin = byId('origin'), to = byId('to'), target = byId('target');
   const rate = byId('rate'), traffic = byId('traffic'), speed = byId('speed');
   const go = byId('go'), resume = byId('resume'), exit = byId('exit');
-  let map, current, locked, saved, persisted, preview, options;
+  let map, current, locked, saved, persisted, preview, options, worldName;
   const cities = [...graph.cities].sort((a,b) => a.name.localeCompare(b.name));
   for (const city of cities) for (const select of [from,to]) select.add(new Option(city.name,city.id));
   for (const value of RATES) for (const select of [rate,speed]) select.add(new Option(value+'×',value));
@@ -79,17 +80,17 @@ export function worldRoads(world,flight,{change,release,focus,leave}) {
     byId('save').textContent = current && !persisted ? 'Storage unavailable. Keep this tab open.' :
       editing ? 'Drive saved · '+current.charges+' charging stops · '+distance(current.metres)+' driven' :
       restoring ? 'Saved drive · '+distance(saved.metres)+' driven' :
-      'New drives replace your World roads save. Your A7 trip and expedition stay separate.';
+      'New drives replace the World roads save on '+worldName+'. '+
+      (world.motorway ? 'Your '+world.motorway.number+' trip and expedition stay separate.' : 'Your expedition stays separate.');
   }
 
   function configure() {
     const source = kind.value === 'edit' ? current : kind.value === 'saved' ? saved : null;
     const lap = Number(kind.value) || 0, onward = kind.value === 'edit' && current.arrived;
-    const start = onward ? source.to : source?.from ?? SHIPYARD_CITY;
-    from.value = start;
-    facilities(from,origin,onward ? source.target : source?.origin ?? 'shipyard');
-    to.value = lap ? SHIPYARD_CITY : onward ? source.from : source?.to ?? 'tokyo';
-    facilities(to,target,lap ? 'shipyard' : onward ? source.origin : source?.target ?? 'city');
+    from.value = onward ? source.to : source?.from ?? defaults.from;
+    facilities(from,origin,onward ? source.target : source?.origin ?? defaults.origin);
+    to.value = lap ? from.value : onward ? source.from : source?.to ?? defaults.to;
+    facilities(to,target,lap ? origin.value : onward ? source.origin : source?.target ?? 'city');
     if (source) {
       rate.value = source.rate;
       traffic.checked = source.trafficEnabled;
@@ -104,10 +105,12 @@ export function worldRoads(world,flight,{change,release,focus,leave}) {
   function open(shipyard = false) {
     release();
     current = flight.journey;
-    locked = shipyard;
+    locked = shipyard && !!world.shipyard;
     persisted = current && flight.persist();
     saved = !current && !locked && flight.savedJourney;
-    byId('status').textContent = 'Earth · '+graph.cities.length+' cities'+(current ? ' · Paused' : '');
+    worldName = world.systemSeed == null ? world.name : discoveries().name(world);
+    byId('status').textContent = worldName+' · '+graph.cities.length+' cities'+(current ? ' · Paused' : '');
+    byId('map').ariaLabel = worldName+' highway map. Select a destination here or use the city menus.';
     kind.replaceChildren();
     if (current) kind.add(new Option(current.arrived ? 'Continue from '+node(current.to).name :
       current.lap ? 'Current W1 lap · '+(current.lap > 0 ? 'East' : 'West') : 'Current route','edit'));
@@ -176,7 +179,7 @@ export function worldRoads(world,flight,{change,release,focus,leave}) {
     exit.textContent = turn ? '↗ '+node(turn).name : '↗ '+destination;
     speed.hidden = j.arrived;
     if (+speed.value !== j.rate) speed.value = j.rate;
-    byId('shipyard').hidden = !j.arrived || j.target !== 'shipyard';
+    byId('shipyard').hidden = !world.shipyard || !j.arrived || j.target !== 'shipyard';
     return {number:road?.number ?? arm?.number ?? 'City',title,line,
       remaining:j.arrived ? 'Arrived' : distance(j.remaining),progress:j.metres/j.length};
   }

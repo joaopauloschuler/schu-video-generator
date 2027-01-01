@@ -5,7 +5,6 @@ import { latLon, onGlobe } from 'vidgen/planet-surface';
 import {
   createLander, orbitFrame, pickSite, DESCENT_SECONDS, ASCENT_SECONDS,
 } from 'vidgen/planet-flight';
-import { motorwayFor } from 'vidgen/planet-motorway';
 import { createPlanetView } from 'vidgen/planet-network-view';
 import { motorwayPanel } from './mars-explorer-motorway-view.mjs';
 import { createOcean } from 'vidgen/planet-ocean';
@@ -29,9 +28,9 @@ const canvas = byId('vista'), targeting = byId('targeting'), pin = byId('pin');
 const paused = byId('paused'), coordinates = byId('coordinates');
 const url = new URL(location.href);
 const base = worldById(url.searchParams.get('world'));
-const road = motorwayFor(base);
-export const settlements = createSettlements(base,undefined,road);
+export const settlements = createSettlements(base);
 export const world = settlements.world;
+const road = world.motorway;
 const picker = byId('world');
 
 const renderer = new THREE.WebGLRenderer({canvas, antialias: true, logarithmicDepthBuffer: true});
@@ -48,7 +47,7 @@ if (url.searchParams.has('orbit')) {
 }
 const routeId = !arrival && !shared && url.searchParams.get('motorway');
 const quickDrive = road && routeId === road.id;
-const worldRoads = world.network && ['world','shipyard'].includes(routeId);
+const worldRoads = world.network && (routeId === 'world' || routeId === 'shipyard' && world.shipyard);
 if (!quickDrive && !worldRoads && url.searchParams.has('motorway')) {
   url.searchParams.delete('motorway');
   history.replaceState(null,'',url);
@@ -68,7 +67,7 @@ const layout = {};
 let lastRace, target, dirty = true, pending = true, regraded = false, lastTime, lastMode;
 
 const guided = () => flight.mode === 'motorway' || flight.mode === 'journey';
-const dashboard = road && motorwayPanel(road,flight,{
+const dashboard = (road || world.network) && motorwayPanel(road,flight,{
   world,
   release:() => input.release(),
   boardShip:() => travel.boardShip(),
@@ -525,8 +524,8 @@ export function draw(dt = 0, settle = false) {
     regraded = false;
   }
   pending = planet.update(camera,{seconds,solarSeconds,weather,settle,budget:flight.rover ? 16 : 8,
-    driving,traffic:driving && (flight.journey?.traffic ?? flight.motorway.traffic),
-    trafficRoad:driving && flight.journey?.road}).pending > 0;
+    driving,traffic:driving && (flight.journey ?? flight.motorway).traffic,
+    trafficRoad:flight.journey ? flight.journey.road : road}).pending > 0;
   renderer.render(scene,camera);
   dirty = false;
 }

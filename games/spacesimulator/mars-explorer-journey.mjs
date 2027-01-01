@@ -105,11 +105,21 @@ function journey(network,path,{from,to,origin,target,lap,rate,traffic}) {
   };
 }
 
-/** Start at a city facility. A lap starts and ends at London's Shipyard by default. */
-export function startJourney(network,{lap = 0,from = 'london',to = lap ? from : undefined,
-  origin = lap ? 'shipyard' : 'city',target = lap ? origin : 'city',rate = 1,traffic = true} = {}) {
+/** Use the first city on W1. Some stops along the lap are offshore relays. */
+export function journeyDefaults(network) {
+  const {graph} = network, loop = graph.lap(), from = loop[0];
+  const yard = network.hub(graph.byId.get(from)).town.shipyard;
+  const to = yard ? 'tokyo' : loop.find(id => id !== from && graph.byId.get(id).kind === 'city')
+    ?? graph.cities.find(city => city.id !== from).id;
+  return {from,to,origin:yard ? 'shipyard' : 'city'};
+}
+
+/** Start at a city facility. A lap returns to the departure facility by default. */
+export function startJourney(network,options = {}) {
   if (!network) return;
-  const {graph} = network;
+  const {graph} = network, defaults = journeyDefaults(network);
+  const {lap = 0,from = defaults.from,to = lap ? from : defaults.to,origin = lap ? defaults.origin : 'city',
+    target = lap ? origin : 'city',rate = 1,traffic = true} = options;
   const path = lap ? graph.lap(lap) : graph.route(from,to);
   const j = journey(network,path,{from,to,origin,target,lap,rate,traffic});
   if (j) enterHub(j);

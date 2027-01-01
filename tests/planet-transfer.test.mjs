@@ -27,7 +27,7 @@ function surface(base) {
   f.step(32);
   if (!book.starter) book.grow(book.grow(book.found("Vale",f.sample()).town).town);
   f.deploy();
-  return {f,load,town:book.towns[0],storage};
+  return {f,load,town:book.nearest(f.rover.up).town,storage};
 }
 
 test("launch starts on the exact pad and leaves the surface flight parked there",() => {

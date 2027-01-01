@@ -42,13 +42,22 @@ shorelines, river widths, heights, ocean depths and vegetation.
 
 ## World roads
 
-Open [World roads](http://127.0.0.1:8000/games/spacesimulator/mars-explorer.html?world=earth&motorway=world)
-on Earth. Choose **W1 · World lap eastbound** or **westbound**, then **Start W1 lap**.
-A new drive replaces the saved World roads trip. The car steers and charges automatically.
-Use **W/S** for gas and brake, **A/D** for lanes, **C** for cruise, **T** for time
-and **P** to pause and open the map. **Auto steering** handles junctions and charging
-stops. Hold **A** or **D** to change lanes when the car rejoins the motorway and
-traffic clears. Release the key to cancel a pending change.
+Open **World roads** in orbit or on the ground on any solid world, including
+[generated planets and moons](exoplanets.md). Try [Mars](http://127.0.0.1:8000/games/spacesimulator/mars-explorer.html?world=mars&motorway=world),
+[Enceladus](http://127.0.0.1:8000/games/spacesimulator/mars-explorer.html?world=enceladus&motorway=world)
+or the ocean moon [Cerara c2](http://127.0.0.1:8000/games/spacesimulator/mars-explorer.html?world=exo-0-c2&motorway=world).
+
+1. Pick a departure city and tap a destination on the map. Choose the facilities
+   and **Start drive**. For a full circuit, choose **W1 · World lap eastbound**
+   or **westbound**, then **Start W1 lap**.
+2. The car steers and charges automatically. Use **W/S** for gas and brake,
+   hold **A/D** to change lanes when clear and press **C** for cruise. **T**
+   speeds up long trips. Traffic runs at 1× and 20×.
+3. Open **Route** (**P**) to pause, change the next exit or return to your
+   expedition. When parked, press **R** to drive onward or **G** to explore.
+
+Each world saves its World roads trip separately from the regional drive and
+expedition. Reopen **World roads** to resume.
 
 ## Motorways
 

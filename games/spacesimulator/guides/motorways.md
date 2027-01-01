@@ -12,6 +12,9 @@ at the first services beyond the tunnel.
 
 Basalt and dune worlds in [generated systems](exoplanets.md) have an 80 km
 route based on their seed. Try [X8 on Cerara e](http://127.0.0.1:8000/games/spacesimulator/mars-explorer.html?world=exo-12-e&motorway=frontier).
+Other solid worlds offer a 48 or 24 km traverse where it fits on dry land.
+Try [Cerara c2](http://127.0.0.1:8000/games/spacesimulator/mars-explorer.html?world=exo-0-c2&motorway=frontier).
+For city trips and full laps, open [World roads](mars-explorer.md#world-roads).
 
 ## Overtake and cruise
 

@@ -18,6 +18,7 @@ const pose = ({lat,lon,heading}) => {
   const up = onGlobe(lat,lon);
   return {up,forward:headingVector(up,heading)};
 };
+const playerTowns = book => book.towns.filter(t => t.site.id.startsWith("town-"));
 function memory() {
   const data = new Map();
   return () => ({
@@ -83,7 +84,7 @@ test("found, grow and revisit a named settlement independently of rover saves an
   const town = book.grow(next).town;
   assert.ok(town.spaceport && book.grow(town).error);
   assert.ok(book.found("Outpost",pose(MARS.sites[2])).town);
-  assert.equal(createSettlements(MOON,storage).towns.length,1);
+  assert.equal(playerTowns(createSettlements(MOON,storage)).length,0);
   const flight = createExpedition(storage,book.world);
   flight.site = town.site;
   flight.descend();
@@ -99,7 +100,7 @@ test("found, grow and revisit a named settlement independently of rover saves an
   trip.board();
   trip.launch();
   trip.restart();
-  const saved = createSettlements(MARS,storage).towns;
+  const saved = playerTowns(createSettlements(MARS,storage));
   assert.equal(saved.length,2);
   assert.deepEqual(saved[0].site,town.site);
   assert.equal(saved[1].site.level,1);
@@ -111,7 +112,21 @@ test("expanding an older outpost cannot invalidate a rotated neighbour on reload
   const first = book.found("First",pose(MARS.sites[0])).town;
   const second = book.found("Second",first.pose(1100,2760,45)).town;
   assert.match(book.grow(first).error,/space between settlements/);
-  assert.deepEqual(createSettlements(MARS,storage).towns.map(t => t.site),[first.site,second.site]);
+  assert.deepEqual(playerTowns(createSettlements(MARS,storage)).map(t => t.site),[first.site,second.site]);
+});
+
+test("an older lunar outpost takes priority over a generated road and remains the only player record",() => {
+  const storage = memory(), book = createSettlements(ENCELADUS,storage);
+  const {center,heading} = book.world.motorway, site = {...center,heading,level:1,name:"Old Base"};
+  assert.match(book.found(site.name,pose(site)).error,/motorway/);
+  const key = "schu.enceladus-explorer.settlements.v1";
+  storage().setItem(key,JSON.stringify([site]));
+  const restored = createSettlements(ENCELADUS,storage);
+  assert.equal(restored.towns,restored.world.settlements);
+  assert.notDeepEqual(restored.world.motorway.center,center);
+  const town = restored.grow(restored.towns[0]).town;
+  assert.equal(town.site.level,2);
+  assert.deepEqual(JSON.parse(storage().getItem(key)),[town.site]);
 });
 
 test("reject seas, live vents and corrupt records, and keep a playable session without storage",() => {
@@ -130,7 +145,7 @@ test("reject seas, live vents and corrupt records, and keep a playable session w
   const data = [null,{...record,name:"<tag>"},{...record,level:9},{...record,lon:365},
     {...record,heading:null},record,record];
   const book = createSettlements(MARS,() => ({getItem:() => JSON.stringify(data)}));
-  assert.equal(book.towns.length,1);
+  assert.equal(playerTowns(book).length,1);
   assert.equal(book.towns[0].site.name,"Aurora");
   const denied = createSettlements(MARS,() => { throw Error("blocked"); });
   assert.ok(denied.found("New Base",pose(MARS.sites[0])).town);
@@ -191,12 +206,17 @@ test("the settlement panel builds at the lander, expands, retargets and selects 
   const elements = new Map();
   const get = id => {
     if (!elements.has(id)) elements.set(id,{
-      showModal() {},close() {},replaceChildren(...list) { this.selectedIndex = list.length ? 0 : -1; },
+      showModal() {},close() {},replaceChildren(...list) { this.options = list; this.selectedIndex = list.length ? 0 : -1; },
+      get value() { return this.options?.[this.selectedIndex]?.value ?? this.text; },
+      set value(id) {
+        if (this.options) this.selectedIndex = this.options.findIndex(option => option.value === id);
+        else this.text = id;
+      },
     });
     return elements.get(id);
   };
   globalThis.document = {getElementById:get};
-  globalThis.Option = class {};
+  globalThis.Option = class { constructor(text,value) { this.value = value; } };
   t.after(() => {delete globalThis.document; delete globalThis.Option;});
   const storage = memory(), book = createSettlements(MARS,storage);
   const flight = createExpedition(storage,book.world);
@@ -216,10 +236,11 @@ test("the settlement panel builds at the lander, expands, retargets and selects 
   get("settlements").onclick();
   assert.equal(get("bearings").hidden,false);
   get("route").onclick({target:{dataset:{target:"spaceport"},textContent:"Spaceport"}});
-  near(book.towns[0].local(ui.beacon.up).z,3260);
+  near(playerTowns(book)[0].local(ui.beacon.up).z,3260);
   flight.restart();
   get("settlements").onclick();
   assert.equal(get("visit").hidden,false);
+  get("town").value = playerTowns(book)[0].site.id;
   get("visit").onclick();
   assert.equal(flight.site.name,"Borealis");
 });

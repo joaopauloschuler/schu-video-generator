@@ -3,10 +3,11 @@ import assert from "node:assert/strict";
 import {planetImports} from "./planet-imports.mjs";
 
 const hook = planetImports();
-const {EARTH} = await import("vidgen/planet-worlds");
+const {MARS,ENCELADUS,destination} = await import("vidgen/planet-worlds");
 const {createEarth} = await import("vidgen/planet-network-world");
 const {distance} = await import("vidgen/planet-surface");
 const {createExpedition} = await import("../games/spacesimulator/mars-explorer-expedition.mjs");
+const {createSettlements} = await import("../games/spacesimulator/mars-explorer-settlements.mjs");
 const {departurePad} = await import("../games/spacesimulator/mars-explorer-route.mjs");
 const {planTurn} = await import("../games/spacesimulator/mars-explorer-journey.mjs");
 const {roadArc} = await import("../games/spacesimulator/mars-explorer-road-map.mjs");
@@ -212,32 +213,57 @@ test("the W1 map crosses the date line without a chord across the world",() => {
   for (let i = 1; i < arc.length; i++) assert.ok(Math.abs(arc[i][0]-arc[i-1][0]) < 3);
 });
 
-test("World roads shares the dashboard and restores a lap separately from the A7",t => {
-  const {game} = expedition(), elements = new Map();
+test("W1 in both directions returns to the same city on an airless moon",() => {
+  const {world} = createSettlements(ENCELADUS,() => ({getItem() {}}));
+  const {game,resume} = expedition(world);
+  for (const lap of [1,-1]) {
+    assert.ok(game.startJourney({lap,rate:5000}));
+    const j = game.journey, start = j.deck.up;
+    assert.deepEqual(j.path,world.graph.lap(lap));
+    assert.equal(j.origin,"city");
+    assert.equal(j.target,"city");
+    game.step(.12);
+    resume();
+    for (let i = 0; !j.arrived && i < 200; i++) game.step(.2);
+    assert.ok(j.arrived && j.charges > 0);
+    near(j.metres,j.length,.001);
+    near(distance(start,j.deck.up,world.radius),0);
+    assert.ok(resume().journey.arrived);
+    game.leaveJourney();
+  }
+});
+
+function dashboard(t,planet) {
+  const {game} = expedition(planet), elements = new Map();
   function element() {
     return {options:[],add(item) {
       if (!this.options.length) this.value = item.value;
       this.options.push(item);
     },replaceChildren(...items) { this.options = items; this.value = items[0]?.value; },
     append() {},showModal() { this.open = true; },close() { this.open = false; },
-    getContext:() => ({createImageData:() => ({data:new Uint8Array(4)}),putImageData() {}})};
+    classList:{toggle() {}},setAttribute() {},querySelector:get,
+    getContext:() => ({createImageData:(w,h) => ({data:new Uint8ClampedArray(w*h*4)}),putImageData() {}})};
   }
   function get(id) {
     if (!elements.has(id)) elements.set(id,element());
     return elements.get(id);
   }
   const globals = {
-    document:{getElementById:get,createElement:element},
-    location:{href:"https://example.org/?world=earth"},
+    document:{getElementById:get,createElement:element,querySelectorAll:() => []},
+    location:{href:"https://example.org/?world="+planet.id},
     history:{replaceState(state,title,url) { location.href = url.href; }},
     ResizeObserver:class { observe() {} },
     Option:class { constructor(text,value) { Object.assign(this,{text,value}); } },
   };
   Object.assign(globalThis,globals);
   t.after(() => { for (const name of Object.keys(globals)) delete globalThis[name]; });
-  const panel = motorwayPanel(world.motorway,game,{world:{...world,
-    earthMap:() => ({width:1,height:1,pixels:[0,0,0,0]})},release() {},refresh() {},focus() {}});
+  const panel = motorwayPanel(planet.motorway,game,{world:planet,release() {},refresh() {},focus() {}});
   panel.modeChanged();
+  return {game,panel,get};
+}
+
+test("World roads shares the dashboard and restores a lap separately from the A7",t => {
+  const {game,panel,get} = dashboard(t,{...world,earthMap:() => ({width:1,height:1,pixels:[0,0,0,0]})});
   assert.equal(get("world-roads").hidden,false);
   panel.world.open(true);
   assert.ok(get("world-from").disabled && get("world-origin").disabled);
@@ -274,3 +300,73 @@ test("World roads shares the dashboard and restores a lap separately from the A7
   panel.modeChanged();
   assert.ok(get("world-roads").hidden);
 });
+
+test("gas giants have no surface settlements or road planner",() => {
+  assert.equal(createSettlements(destination("saturn")),null);
+});
+
+for (const base of [MARS,destination("exo-0-c2"),ENCELADUS]) {
+  test(base.name+" map, changing exits, traffic and resuming a city trip",t => {
+    const {world} = createSettlements(base,() => ({getItem() {}}));
+    let samples = 0, detailed = 0;
+    const planet = {...world,motorway:base === ENCELADUS ? null : world.motorway,
+      coarseSurface(up,out) { samples++; return world.coarseSurface(up,out); },
+      surface(up,out) { detailed++; return world.surface(up,out); }};
+    const {game,panel,get} = dashboard(t,planet);
+    assert.equal(get("world-roads").hidden,false);
+    assert.equal(get("motorway").hidden,!planet.motorway);
+    panel.world.open(true);
+    const start = world.graph.lap()[0], end = get("world-to").value;
+    assert.equal(get("world-from").value,start);
+    assert.equal(get("world-from").disabled,false);
+    assert.notEqual(end,start);
+    assert.equal(world.graph.byId.get(end).kind,"city");
+    assert.ok(get("world-status").textContent.includes(base.name));
+    assert.ok(get("world-map").ariaLabel.includes(base.name));
+    assert.doesNotMatch(get("world-save").textContent,/A7/);
+    assert.deepEqual(get("world-origin").options.map(o => o.value),
+      base.climate.pressureKPa ? ["city","airport","spaceport"] : ["city","spaceport"]);
+    const count = samples;
+    assert.ok(count > 0 && count < 40000);
+    assert.equal(detailed,0,"The planner must not survey detailed roads");
+    get("world-go").onclick();
+    assert.equal(game.mode,"journey");
+    game.setJourneyRate(20);
+    for (let i = 0; !game.journey.road && i < 60; i++) game.step(.5);
+    const j = game.journey;
+    assert.ok(j.road && j.traffic.cars.length);
+    panel.open();
+    const to = get("world-to");
+    to.value = start;
+    to.onchange();
+    get("world-target").value = "spaceport";
+    get("world-rate").value = "5000";
+    get("world-rate").onchange();
+    get("world-go").onclick();
+    assert.equal(j.to,start);
+    assert.equal(j.target,"spaceport");
+    assert.equal(samples,count);
+    const travelled = j.metres;
+    panel.leave();
+    get("world-roads").onclick();
+    get("world-go").onclick();
+    near(game.journey.metres,travelled);
+    for (let i = 0; !game.journey.arrived && i < 300; i++) game.step(.2);
+    assert.ok(game.journey.arrived);
+    assert.equal(departurePad(game).town,world.network.hub(world.graph.byId.get(start)).town);
+    panel.modeChanged();
+    panel.update();
+    assert.equal(get("world-shipyard").hidden,true);
+    assert.equal(get("road-plane").hidden,!base.climate.pressureKPa);
+    assert.equal(get("road-ship").hidden,false);
+    if (!base.climate.pressureKPa) {
+      game.boardPlane();
+      assert.equal(game.mode,"journey");
+    }
+    panel.press("KeyR");
+    assert.equal(get("world-origin").value,"spaceport");
+    get("world-go").onclick();
+    assert.equal(game.journey.origin,"spaceport");
+    assert.ok(!game.journey.arrived);
+  });
+}

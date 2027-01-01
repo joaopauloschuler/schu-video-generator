@@ -28,7 +28,7 @@ function start(base = EARTH) {
     book.grow(district);
   }
   game.deploy();
-  return {game,reload,town:book.towns[0]};
+  return {game,reload,town:book.nearest(game.rover.up).town};
 }
 
 test("Earth and Moon laps count ordered gates, pause at rest before starting and keep a best per town",() => {

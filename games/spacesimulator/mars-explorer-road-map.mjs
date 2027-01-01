@@ -1,12 +1,10 @@
-import { latLon } from 'vidgen/planet-surface';
+import { latLon, onGlobe } from 'vidgen/planet-surface';
 import { clamp } from 'vidgen/music-time';
 
-// The terrain atlas stores signed coast distance, rivers and relief south to north.
-function terrain({width,height,pixels}) {
-  const tile = document.createElement('canvas');
-  tile.width = width;
-  tile.height = height;
-  const ctx = tile.getContext('2d'), image = ctx.createImageData(width,height);
+const longitudeNear = (lon,center) => lon-360*Math.round((lon-center)/360);
+
+// Earth's atlas stores signed coast distance, rivers and relief south to north.
+function atlasTerrain({width,height,pixels},image) {
   for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
     const i = 4*(y*width+x), k = 4*((height-y-1)*width+x);
     const coast = pixels[i], light = 1-Math.abs(coast-128)/128;
@@ -17,6 +15,34 @@ function terrain({width,height,pixels}) {
     image.data[k+2] = land ? 85+shade : 54+light*26;
     image.data[k+3] = 255;
   }
+}
+
+// Sample the ungraded surface once per map. Use the world's own linear colours
+// and shade the relief from the north-west, including terrain below datum.
+function terrain(world) {
+  const atlas = world.earthMap?.();
+  const tile = document.createElement('canvas');
+  const width = tile.width = atlas?.width ?? 224, height = tile.height = atlas?.height ?? 112;
+  const ctx = tile.getContext('2d'), image = ctx.createImageData(width,height);
+  if (atlas) atlasTerrain(atlas,image);
+  else {
+    const north = new Float32Array(width), sample = {};
+    for (let y = 0; y < height; y++) {
+      let west;
+      for (let x = 0; x < width; x++) {
+        const up = onGlobe(90-180*(y+.5)/height,360*(x+.5)/width-180);
+        const {height:h,r,g,b,depth} = world.coarseSurface(up,sample);
+        const rise = (x ? h-west : 0)+(y ? h-north[x] : 0);
+        const light = depth > 0 ? 96 : 137+clamp((h+rise*2)*100/world.relief,-42,39);
+        const k = 4*(y*width+x);
+        image.data[k] = 5+light*Math.sqrt(r);
+        image.data[k+1] = 12+light*Math.sqrt(g);
+        image.data[k+2] = 20+light*Math.sqrt(b);
+        image.data[k+3] = 255;
+        north[x] = west = h;
+      }
+    }
+  }
   ctx.putImageData(image,0,0);
   return tile;
 }
@@ -24,17 +50,18 @@ function terrain({width,height,pixels}) {
 /** Unwrap each great circle at the date line. Paint adjacent copies to clip both shores. */
 export function roadArc(graph,edge) {
   const a = graph.byId.get(edge.a), b = graph.byId.get(edge.b);
-  const count = Math.ceil(edge.length/75000);
+  const span = Math.max(Math.abs(a.lat-b.lat),Math.abs(longitudeNear(b.lon,a.lon)-a.lon));
+  const count = Math.ceil(Math.max(edge.length/75000,span/2));
   return Array.from({length:count+1},(_,n) => {
     const [lat,lon] = latLon(a.up.map((v,i) => v+(b.up[i]-v)*n/count));
-    return [lon-360*Math.round((lon-a.lon)/360),lat];
+    return [longitudeNear(lon,a.lon),lat];
   });
 }
 
 /** Interactive overview using only unsurveyed graph edges, even at maximum zoom. */
 export function roadMap(canvas,world,pick) {
   const {graph} = world, ctx = canvas.getContext('2d');
-  const background = terrain(world.earthMap());
+  const background = terrain(world);
   const arcs = new Map(graph.edges.map(edge => [edge,roadArc(graph,edge)]));
   const label = document.getElementById('map-hover');
   const plus = document.getElementById('map-in'), minus = document.getElementById('map-out');
@@ -42,7 +69,7 @@ export function roadMap(canvas,world,pick) {
   let plan, here, width, height, scale, drag, zoom = 1, lon = 0, lat = 7;
   const x = degrees => width/2+(degrees-lon)*scale;
   const y = degrees => height/2-(degrees-lat)*scale;
-  const wrap = degrees => degrees-360*Math.round((degrees-lon)/360);
+  const wrap = degrees => longitudeNear(degrees,lon);
 
   function draw() {
     if (!plan || !canvas.clientWidth) return;
@@ -54,7 +81,7 @@ export function roadMap(canvas,world,pick) {
     scale = width*zoom/360;
     const margin = Math.max(0,90-height/(2*scale));
     lat = clamp(lat,-margin,margin);
-    lon -= 360*Math.round(lon/360);
+    lon = longitudeNear(lon,0);
     ctx.scale(ratio,ratio);
     ctx.lineJoin = ctx.lineCap = 'round';
     for (const offset of [-360,0,360]) {
@@ -97,7 +124,8 @@ export function roadMap(canvas,world,pick) {
       ctx.fill();
       ctx.stroke();
     }
-    for (const city of graph.cities) dot(city,clamp(scale*.6,1.85,3.6),'#daeef4',ink);
+    const cityRadius = clamp(scale*.6,world.earthMap ? 1.85 : 2.75,3.6);
+    for (const city of graph.cities) dot(city,cityRadius,'#daeef4',ink);
     function pin(node,title,color,below) {
       dot(node,5,color,ink);
       ctx.font = 'bold 12px Inter, sans-serif';
@@ -126,7 +154,8 @@ export function roadMap(canvas,world,pick) {
   // A short pair of city markers would obscure the entire road at world scale.
   function fitRoute() {
     const points = plan.path.map(id => graph.byId.get(id));
-    const xs = points.map(n => n.lon), ys = points.map(n => n.lat);
+    const xs = [], ys = points.map(n => n.lat);
+    for (const point of points) xs.push(longitudeNear(point.lon,xs.at(-1) ?? point.lon));
     const west = Math.min(...xs), east = Math.max(...xs);
     const north = Math.max(...ys), south = Math.min(...ys);
     zoom = 1;

@@ -1,7 +1,6 @@
 import { distance, latLon } from 'vidgen/planet-surface';
-import { motorwayWorld } from 'vidgen/planet-motorway-view';
-import { createEarth } from 'vidgen/planet-network-world';
-import { settlementPlan, settledWorld, starterPlan } from 'vidgen/planet-settlements';
+import { createNetworkWorld } from 'vidgen/planet-network-world';
+import { settlementPlan, starterPlan } from 'vidgen/planet-settlements';
 import { validName } from './mars-explorer-atlas.mjs';
 import { headingDegrees } from './mars-explorer-rover.mjs';
 
@@ -45,6 +44,7 @@ function survey(world,plan,others,expanding) {
 
 /** Keep development separate from the active expedition, including on launch and restart. */
 export function createSettlements(base,storage = () => localStorage,road) {
+  if (!base?.surface) return null;
   const key = 'schu.'+base.id+'-explorer.settlements.v1';
   const initial = starterPlan(base), starter = initial?.site;
   const towns = initial ? [initial] : [];
@@ -74,25 +74,20 @@ export function createSettlements(base,storage = () => localStorage,road) {
   } catch { saved = false; }
 
   // Register the permanent towns after loading older player records.
-  let world;
-  if (base.id === 'earth') {
-    world = createEarth(base,{towns,road});
-    road = world.motorway;
-  } else if (road) {
-    towns.push(...road.towns);
-    world = motorwayWorld(base,road,towns);
-  } else world = settledWorld(base,towns);
+  const world = createNetworkWorld(base,{towns,road});
+  road = world.motorway;
 
   function build(record,replacing,occupied) {
     const result = plan(record,replacing);
     if (result.error) return result;
     // Screen new foundations only. Always keep towns from older saves.
-    if (road) for (const [left,right,back,front] of result.town.zones) {
+    if (world.townConflict?.(result.town.up)) return {error:'Leave room for the motorway and its approaches.'};
+    if (road || world.network) for (const [left,right,back,front] of result.town.zones) {
       for (let z = back; z <= front+100; z += 100) {
         for (let x = left; x <= right+100; x += 100) {
           const up = result.town.pose(x,z).up;
           if (world.network?.locate(up)) return {error:'Leave room for the motorway and its approaches.'};
-          if (road.project(up))
+          if (road?.project(up))
             return {error:'Leave room for the '+road.number+' and its approaches.'};
         }
       }

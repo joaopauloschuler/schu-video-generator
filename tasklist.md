@@ -9,7 +9,7 @@ one commit `Step N: <summary>`). When a step is finished, its items are removed 
 if only part is done, the item stays as `[~]` with a note on what is left. Work that downloads
 or calls a paid or remote service stays optional and is mocked in tests.
 
-**Next step number: 849** (the last completed step is 848). Each step raises this number in its commit.
+**Next step number: 850** (the last completed step is 849). Each step raises this number in its commit.
 
 ## Phase E — Outputs, extras, guidance
 
@@ -414,6 +414,7 @@ Not done in the roadmap; each is one line, with where it came from. Bugs first, 
 then nice-to-have.
 
 Bugs / correctness
+- [ ] On `exo-170-c2` an existing regional approach dips 0.65 mm below terrain. Keep saved driving distances when adjusting the road surface.
 - [ ] a `cut:` that starts at a later beat of a `web` film scene (`start:`, `duration:`) counts the lines from that beat, but the page still draws from `t` = 0, so picture and lines no longer match unless the cut gives the page its own `params: {data: ...}` offset
 - [ ] `clip_plan` (`browser/timing.py`) rounds the fade-out up without the 1e-9 tolerance `videoplan.py` uses, so a custom subclass with an unusual `outro` (1.1 s at 50 fps) gets one frame too many
 - [ ] `connect`: with three arrows in one full code window, a label can sit on the window's edge, away from its arrow

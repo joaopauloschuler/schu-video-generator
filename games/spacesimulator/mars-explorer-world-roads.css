@@ -1,7 +1,12 @@
 #world-roads, #world-shipyard { color: #ffe099; border-color: #fbce78b0; background: #322818db }
 #orbit-actions:has(#world-roads:not([hidden])) { grid-template-columns: 1fr 1fr }
+#orbit-actions:has(#motorway[hidden]) #world-roads { grid-column: 1/-1 }
 @media (max-width: 759px) and (orientation: portrait) {
-  [data-world=earth][data-mode=orbit] :is(#tip,#lens) { bottom: calc(var(--y) + 297px) }
+  [data-mode=orbit]:has(#world-roads:not([hidden])) :is(#tip,#lens) { bottom: calc(var(--y) + 297px) }
+}
+@media (max-height: 510px) and (orientation: landscape) {
+  #touchdown:has(#world-roads:not([hidden])) { grid-template-columns: 1fr 1fr }
+  #touchdown:has(#world-roads:not([hidden])) button { font-size: 13px; padding-inline: 4px }
 }
 @media (max-height: 360px) {
   #orbit-actions:has(#world-roads:not([hidden])) button { min-height: 36px }
@@ -31,12 +36,12 @@
 #world-km { color: #ffca62; font-size: 20px }
 #world-time { color: #b5c9dd; font: 12px Jet, monospace }
 #world-via { margin-top: 6px; font-size: 14px; line-height: 1.5 }
-#world-controls { display: grid; align-content: start; gap: 11px }
+#world-controls { display: grid; grid-template-columns: minmax(0,1fr); align-content: start; gap: 11px }
 #world-plan label { color: var(--muted); margin: 0; font-size: 13px }
 #world-plan select { width: 100%; min-width: 0; padding-inline: 7px; font-size: 14px; background: #0a1522 }
 #world-plan select:disabled { color: #c4d1df; opacity: .82; cursor: default }
 #world-plan #world-kind { color: var(--accent); border-color: #77e4cf87 }
-.world-end { display: grid; grid-template-columns: 1fr 1fr; gap: 3px 6px }
+.world-end { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 3px 6px }
 .world-end label { grid-column: 1/-1 }
 #world-options { justify-content: start }
 #world-options label:last-child { margin-left: auto; cursor: pointer; display: flex; align-items: center; gap: 5px; color: var(--accent) }
