@@ -213,6 +213,19 @@ export function createVoyageStore(storage = () => globalThis.localStorage,{glass
     return records[id] ?? null;
   }
 
+  function conflict(target,replace=false) {
+    if (!replace && legacy?.changed(target) || target.getItem(key)!==previous) {
+      return 'Voyage changed in another tab. Reload to resume.';
+    }
+  }
+
+  /** Check a paused flight or a pending offer without writing or adopting a different snapshot. */
+  function issue() {
+    if (!readable || invalid) return reason;
+    try { return conflict(storage()); }
+    catch { return 'Local storage unavailable.'; }
+  }
+
   function save(v, { replace = false } = {}) {
     saved = false;
     if (!readable || invalid && !replace) return false;
@@ -232,9 +245,9 @@ export function createVoyageStore(storage = () => globalThis.localStorage,{glass
       }
       const text = JSON.stringify(next);
       check(text.length <= (next.operations ? limit : MAX_LENGTH));
-      const changed=legacy && !replace && legacy.changed(target);
-      if (changed || target.getItem(key) !== previous) {
-        reason = 'Voyage changed in another tab. Reload to resume.';
+      const issue=conflict(target,replace);
+      if (issue) {
+        reason=issue;
         return false;
       }
       if (text !== previous) target.setItem(key,text);
@@ -252,7 +265,7 @@ export function createVoyageStore(storage = () => globalThis.localStorage,{glass
   }
 
   return {
-    save,prepare,record,
+    save,prepare,record,issue,
     get voyage() { return voyage; },
     get saved() { return saved; },
     get invalid() { return invalid; },

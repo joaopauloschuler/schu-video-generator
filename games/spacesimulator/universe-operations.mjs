@@ -16,7 +16,12 @@ import { COURSES } from './yard-course.mjs';
 const PREFIX='schu-space-simulator/';
 export const SHIPYARD_FLIGHT=PREFIX+'shipyard-flight';
 const FLEET=PREFIX+'shipyard-fleet', DISCOVERIES='schu.explorer.discoveries.v1';
-const journeys={odyssey,mars:marsJourney,europa:europaJourney,titan:titanJourney,titanFree:titanExploration,proxima:proximaJourney};
+export const journeys=Object.freeze({odyssey,mars:marsJourney,europa:europaJourney,titan:titanJourney,titanFree:titanExploration,proxima:proximaJourney});
+
+/** The site flight owns the actual ship until Shipyard checks it back in. */
+export function shipyardIssue(v) {
+  if (v.operations?.records?.[SHIPYARD_FLIGHT]) return 'Resume the ship in Shipyard and return it to orbit first.';
+}
 const slots=new Map([
   ...Object.entries(journeys).map(([id,open])=>[PREFIX+(id==='titanFree'?'titan-free':id),open]),
   [PREFIX+'expedition',expedition],[FLEET,createFleet],

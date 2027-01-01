@@ -99,20 +99,23 @@ export function journey(key, initial, safe, storage = () => globalThis.localStor
     } catch { saved = false; }
   }
 
-  function resume() {
+  function resume(onTransition) {
     if (!checkpoint) return null;
     const flight = { ...checkpoint };
     prepare?.(flight);
     active = flight;
     const input = flightInput(flight, () => {
-      if (flight === active) save(flight);
+      if (flight !== active) return;
+      // A voyage commits this handoff and its ship costs in the same transaction.
+      if (onTransition) onTransition(flight, () => save(flight));
+      else save(flight);
     });
     onResume?.(input);
     return { flight, input };
   }
 
   return {
-    start() { save(initial(), true); return resume(); },
+    start(onTransition) { save(initial(), true); return resume(onTransition); },
     resume,
     get checkpoint() { return checkpoint; },
     get status() { return status; },

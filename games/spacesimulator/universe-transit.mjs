@@ -5,12 +5,15 @@ import { runSystems } from './yard-systems.mjs';
 import { hullCapacityKJ } from './yard-thermal.mjs';
 import { destinationName, DESTINATIONS, MAX_MONTH, KIT, RESOURCES, SETTLERS, advanceGenesis } from './universe-genesis.mjs';
 import { shipStatus, startIncident } from './universe-watch.mjs';
+import { shipyardIssue } from './universe-operations.mjs';
 
 export { destinationName, DESTINATIONS };
 
 export const kitAboard = g => g.colonists >= SETTLERS && RESOURCES.every(k => g.hold[k] >= KIT[k]);
 
 function locked(v, to) {
+  const parked=shipyardIssue(v);
+  if (parked) return parked;
   if (!destinationName(to)) return 'Choose a destination.';
   if (v.transit) return 'Already under way.';
   if (v.here === to) return 'Already in orbit.';

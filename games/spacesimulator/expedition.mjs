@@ -90,6 +90,8 @@ export function expedition(storage = () => globalThis.localStorage) {
   return {
     get run() { return run; },
     get saved() { return saved; },
+    canLaunch: id => !!run && allowed(run, id),
+    get canSkipHalo() { return !!run && allowed(run, 'halo') && !run.chosen; },
     start: () => launch('runway', initial()),
     launch: id => launch(id),
     skipHalo,

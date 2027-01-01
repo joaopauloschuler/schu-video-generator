@@ -62,6 +62,7 @@ export function flightInput(flight, onTransition) {
   let previous;
   let remainder = 0;
   let paused = false;
+  let halted = false;
   const pilot = missionPilot(flight);
   let physical = false;
   const recorder = flightRecorder(flight, () => recorded.filter(held), pilot);
@@ -74,7 +75,7 @@ export function flightInput(flight, onTransition) {
 
   // A chart selection works while paused. Keep it on the recorder clock.
   function target(id) {
-    if (!surveying() || (id !== '' && !titanSite(id))) return false;
+    if (halted || !surveying() || (id !== '' && !titanSite(id))) return false;
     if (flight.titanTarget === id) return true;
     flight.titanTarget = id;
     if (!retried) onTransition?.(flight);
@@ -116,6 +117,7 @@ export function flightInput(flight, onTransition) {
   }
 
   function takeOver(index) {
+    if (halted) return false;
     const frame = recorder.rewind(index);
     if (!frame) return false;
     clear();
@@ -146,7 +148,7 @@ export function flightInput(flight, onTransition) {
     const survey = surveying() && (discovery || flight.subFirst !== subFirst || flight.subSecond !== subSecond ||
       flight.elapsed >= nextSurvey);
     let transition = flight.stage !== previousStage || flight.result || survey;
-    if (crossing && !retried && proximaSurface(flight)) {
+    if (crossing && !retried && !flight.result && proximaSurface(flight)) {
       // A scan can happen in a climb or a landing during a flare. Wait for a safe pose.
       pendingMilestone ||= transition || milestone !== proximaMilestone(flight);
       transition = pendingMilestone && safeProximaSurface(flight);
@@ -171,7 +173,7 @@ export function flightInput(flight, onTransition) {
       const selecting = mounting(flight);
       tick(dt);
       moved = true;
-      if (flight.result) {
+      if (flight.result || halted) {
         clear();
         break;
       }
@@ -196,7 +198,7 @@ export function flightInput(flight, onTransition) {
     const mode = pilot.mode;
     if (paused || !mode || flight.result) return false;
     advance(now, true);
-    if (flight.result || mode !== pilot.mode) return false;
+    if (halted || flight.result || mode !== pilot.mode) return false;
     if (!physical) {
       clear();
       pilot.restore();
@@ -232,7 +234,7 @@ export function flightInput(flight, onTransition) {
     if (paused || holds.has(source) || tapped.has(source) || !enabled(code)) return false;
     const stage = flight.stage;
     advance(now, true);
-    if (flight.result || (fromKey && pilot.mode) || !enabled(code) || (stage !== flight.stage &&
+    if (halted || flight.result || (fromKey && pilot.mode) || !enabled(code) || (stage !== flight.stage &&
       (flight.odyssey || missionCode(stage, code) !== missionCode(flight.stage, code)))) return false;
     // Scripted pilots use logical mission commands. Real controls stay physical during coasts.
     if (physical && !fromKey) pilot.clear();
@@ -298,12 +300,15 @@ export function flightInput(flight, onTransition) {
   }
 
   function resume(now) {
+    if (halted) return;
     paused = false;
     if (previous !== undefined) previous = now;
   }
 
   return {
     pilot, pressKey, setThrottle, toggleAssist,
+    halt() { halted = paused = true; clear(); },
+    get halted() { return halted; },
     enabled, held, advance, press, release, pause, resume, target, takeOver, review: recorder.review,
     retry: () => takeOver(recorder.retryPoint()?.index),
     retrySeconds: () => recorder.retryPoint()?.seconds ?? 0,

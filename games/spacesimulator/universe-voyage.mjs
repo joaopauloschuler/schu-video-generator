@@ -14,13 +14,13 @@ import { destinationName, depart, kitAboard, stepTransit } from './universe-tran
 import { beginApproach, createContact, DOCKED, receive } from './universe-signal.mjs';
 import { MACHINES, createArchive, requireCouncil, requireDock, strike } from './universe-vault.mjs';
 import { createVoyageStore, earthPose, restoreVoyage, resumeOrbit } from './universe-save.mjs';
-import { operationKey } from './universe-operations.mjs';
+import { operationKey, shipyardIssue } from './universe-operations.mjs';
 
 export { STEP };
 export { hullOf, shipStatus, canCross, crossDoor, repairTime } from './universe-watch.mjs';
 export { destinationName, DESTINATIONS, course, kitAboard } from './universe-transit.mjs';
 export { createVoyageStore, restoreVoyage };
-export { SHIPYARD_FLIGHT } from './universe-operations.mjs';
+export { SHIPYARD_FLIGHT, shipyardIssue } from './universe-operations.mjs';
 
 /** Share one store with existing storage-based games. Opening the board never writes. */
 export function createVoyageSession(storage,{store=createVoyageStore(storage),initial}={}) {
@@ -91,8 +91,12 @@ function beginVoyage(flight,here) {
 
 /** Transfer the helm only in a clear orbit with the player in the command seat. */
 export function helmIssue(v,here) {
+  if (!v) return 'Open the voyage at the helm first.';
   const issue=localIssue(v);
   if (issue) return issue;
+  if (v.flight.environment!=='orbit' || v.flight.grounded || v.flight.result || v.flight.loads.length) {
+    return 'Return the ship to free orbit first.';
+  }
   if (!v.player.seated) return 'Return to the helm first.';
   if (v.here!==here) return 'Fly to '+destinationName(here)+' first.';
 }
@@ -121,6 +125,7 @@ export function voyageCourse(store,id) {
 
   function save() {
     if (current!==store.voyage) throw new Error('Voyage changed. Reopen the mission board.');
+    requireEarth(current);
     if (flight.blueprint!==source.blueprint || flight.eva) throw new Error('Keep the ship and crew together during docking.');
     const {position,velocity,quaternion,omega}=source;
     const next={...current,flight:restoreFlight({
@@ -181,6 +186,7 @@ export function glassLakeVoyage() {
 
 /** The caller runs one fixed-step accumulator. No calendar time elapses just by piloting. */
 export function stepVoyage(v, controls = {}) {
+  if (shipyardIssue(v)) return v;
   const f = v.flight;
   const manual = !v.autopilot && v.player.seated && (!v.incident || shipStatus(v).helm);
   const input = f.eva || manual ? controls : {};
@@ -193,6 +199,8 @@ export function stepVoyage(v, controls = {}) {
 }
 
 function localIssue(v) {
+  const parked=shipyardIssue(v);
+  if (parked) return parked;
   if (v.transit) return 'Wait for arrival or skip the crossing.';
   if (v.flight.eva) return 'Board the ship first.';
   if (v.incident) return 'Resolve the alarm first.';
@@ -223,6 +231,8 @@ function replenish(v) {
 
 /** Actions mutate one voyage and throw a player-facing error if unavailable. */
 export function performVoyage(v, cmd) {
+  const parked=shipyardIssue(v);
+  if (parked) throw new Error(parked);
   switch (cmd.op) {
     case 'greeting': local(v); return rememberGreeting(v,cmd);
     case 'sighting': local(v); return catalog(v,cmd);
