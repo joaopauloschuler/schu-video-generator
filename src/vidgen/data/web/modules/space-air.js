@@ -1038,8 +1038,10 @@ export class Air {
   // the sky table for the height and sun the uniforms now state, into `target`
   _drawView(target, inside) {
     const r = this.renderer, before = r.getRenderTarget(), auto = r.autoClear;
+    const face = r.getActiveCubeFace?.(), level = r.getActiveMipmapLevel?.();
     this._quad.material.uniforms.uSpread.value = inside ? 0.5 : 0;
-    r.autoClear = true; r.setRenderTarget(target); r.render(this._scene, this._camera); r.setRenderTarget(before); r.autoClear = auto;
+    try { r.autoClear = true; r.setRenderTarget(target); r.render(this._scene, this._camera); }
+    finally { r.setRenderTarget(before, face, level); r.autoClear = auto; }
   }
 
   /** The sky as it is seen from another height over the same place (`height` metres; 0: from the ground), under

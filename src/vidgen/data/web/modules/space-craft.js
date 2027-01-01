@@ -1441,13 +1441,13 @@ export function airEnvironment(sky) {
     blending:THREE.NoBlending,depthTest:false,depthWrite:false,toneMapped:false});
   const capture = new THREE.Scene();
   capture.add(new THREE.Mesh(sky.geometry,dome));
-  const x = V3(), z = V3(), basis = new THREE.Matrix4(), previous = new THREE.Euler();
+  const x = V3(), z = V3(), basis = new THREE.Matrix4(), previous = new THREE.Euler(), applied = new THREE.Euler();
   const uRadiance = {value:null}, uRadianceRotation = {value:new THREE.Matrix3()}, uRadianceGain = {value:0};
   let env, key, owner;
   function detach() {
-    if (owner && owner.environment === env.texture) {
-      owner.environment = null;
-      owner.environmentRotation.copy(previous);
+    if (owner) {
+      if (owner.environment === env.texture) owner.environment = null;
+      if (owner.environmentRotation.equals(applied)) owner.environmentRotation.copy(previous);
     }
     owner = null;
     uRadianceGain.value = 0;
@@ -1492,6 +1492,7 @@ export function airEnvironment(sky) {
       scene.environment = env.texture;
     }
     scene.environmentRotation.setFromRotationMatrix(basis);
+    applied.copy(scene.environmentRotation);
     uRadianceRotation.value.setFromMatrix4(basis).transpose();
     uRadianceGain.value = scene.environmentIntensity;
   }
@@ -1722,8 +1723,8 @@ export function paintedEnvironment(renderer, options = {}) {
         gl_FragColor = vec4(c, 1.0); }`});
   const scene = new THREE.Scene(), ball = new THREE.Mesh(new THREE.SphereGeometry(10, 24, 12), material), target = new THREE.WebGLCubeRenderTarget(options.size ?? 64, {type: THREE.HalfFloatType});
   scene.add(ball);
-  const camera = new THREE.CubeCamera(0.1, 100, target), pmrem = new THREE.PMREMGenerator(renderer), before = renderer.getRenderTarget();
-  camera.update(renderer, scene); renderer.setRenderTarget(before);
+  const camera = new THREE.CubeCamera(0.1, 100, target), pmrem = new THREE.PMREMGenerator(renderer);
+  camera.update(renderer, scene);
   const made = pmrem.fromCubemap(target.texture);
   target.dispose(); pmrem.dispose(); material.dispose(); ball.geometry.dispose();
   return {texture: made.texture, dispose() { made.dispose(); }};

@@ -195,13 +195,46 @@ test("settled seeks repeat the same meshes, evict old geometry and release the l
 });
 
 function recordingRenderer() {
-  let target = null;
+  let target = null, face = 0, level = 0;
   return {isWebGLRenderer:true,coordinateSystem:THREE.WebGLCoordinateSystem,autoClear:true,
     shadowMap:{autoUpdate:true},xr:{enabled:false},extensions:{has:name=>name==="EXT_color_buffer_float"},
-    state:{buffers:{depth:{getReversed:()=>false}}},getRenderTarget:()=>target,getActiveCubeFace:()=>0,
-    getActiveMipmapLevel:()=>0,setRenderTarget:next=>{target=next;},faces:[],
+    state:{buffers:{depth:{getReversed:()=>false}}},getRenderTarget:()=>target,getActiveCubeFace:()=>face,
+    getActiveMipmapLevel:()=>level,setRenderTarget(next,f=0,l=0) { target=next; face=f; level=l; },faces:[],
     render(scene) { if (target?.isWebGLCubeRenderTarget) this.faces.push(scene); }};
 }
+
+test("standalone lighting preserves the active cube face and hands rotation back to a replacement map", t => {
+  const renderer = recordingRenderer(), scene = new THREE.Scene();
+  const sky = air(renderer,"earth",{sun:[0,0,1],quality:"fast",shadows:false});
+  const reflections = airEnvironment(sky), target = new THREE.WebGLCubeRenderTarget(32);
+  const replacement = new THREE.Texture(), original = scene.environmentRotation.set(.4,.2,0).clone();
+  t.after(()=>{ reflections.dispose(); sky.dispose(); target.dispose(); replacement.dispose(); });
+  renderer.setRenderTarget(target,4,2);
+  renderer.autoClear = false;
+  function checkTarget() {
+    assert.equal(renderer.getRenderTarget(),target);
+    assert.equal(renderer.getActiveCubeFace(),4);
+    assert.equal(renderer.getActiveMipmapLevel(),2);
+    assert.equal(renderer.autoClear,false);
+  }
+  reflections.update(scene);
+  checkTarget();
+  assert.ok(!scene.environmentRotation.equals(original));
+  scene.environment = replacement;
+  reflections.update(scene);
+  assert.equal(scene.environment,replacement);
+  assert.ok(scene.environmentRotation.equals(original));
+  scene.environment = null;
+  reflections.update(scene);
+  scene.environment = replacement;
+  const authored = scene.environmentRotation.set(.2,.6,.1).clone();
+  reflections.detach();
+  assert.ok(scene.environmentRotation.equals(authored));
+  scene.environment = null;
+  scene.add(new THREE.HemisphereLight());
+  rigEnvironment(renderer,scene).dispose();
+  checkTarget();
+});
 
 test("HDR sky follows the local horizon, shares one filtered texture and leaves the scene and lights intact", t => {
   const renderer = recordingRenderer(), scene = new THREE.Scene(), other = new THREE.Scene();
