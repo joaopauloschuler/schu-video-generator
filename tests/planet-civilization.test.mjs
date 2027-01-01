@@ -3,10 +3,11 @@ import assert from "node:assert/strict";
 import {planetImports} from "./planet-imports.mjs";
 
 const hook = planetImports();
-const {EARTH} = await import("vidgen/planet-worlds");
+const {EARTH,MARS,ENCELADUS,WORLDS,destination} = await import("vidgen/planet-worlds");
+const {exoplanet} = await import("vidgen/planet-exoplanets");
 const {distance,onGlobe,offsetDirection,headingVector,advance} = await import("vidgen/planet-surface");
 const {cross,dot,scale,unit} = await import("vidgen/space-camera");
-const {earthCivilization,arcIntersection} = await import("vidgen/planet-civilization");
+const {earthCivilization,planetCivilization,arcIntersection} = await import("vidgen/planet-civilization");
 hook.deregister();
 
 const {cities,nodes,edges,byId,adjacency,lap,route} = earthCivilization();
@@ -171,4 +172,90 @@ test("both world laps wind once, with real connections at each sea crossing",() 
   assert.equal(hop("gibraltar","tangier").edge.corridor,"Strait of Gibraltar");
   assert.equal(hop("panama-city","darien").edge.corridor,"Pan-American");
   assert.equal(hop("timor","darwin").edge.corridor,"Sunda");
+});
+
+test("the common entry point preserves Earth and skips gas giants and submerged worlds",() => {
+  const graph = planetCivilization(EARTH);
+  assert.deepEqual(graph.nodes,nodes);
+  assert.deepEqual(graph.edges,edges);
+  assert.deepEqual(graph.lap(),lap());
+  assert.equal(planetCivilization(destination("jupiter")),null);
+  assert.equal(planetCivilization({...MARS,liquid:true,floor:() => -500}),null);
+});
+
+test("solid worlds have connected roads measured at the local radius and one eastbound lap",() => {
+  for (const world of WORLDS.filter(w => w !== EARTH).concat(exoplanet("exo-0-d"),exoplanet("exo-170-c2"))) {
+    const graph = planetCivilization(world), {cities,nodes,byId,edges,adjacency,lap,route} = graph;
+    assert.ok(cities.length >= 6,world.id);
+    assert.equal(new Set(cities.map(c => c.name)).size,cities.length);
+    assert.equal(new Set(cities.map(c => c.seed)).size,cities.length);
+    assert.equal(nodes.length,byId.size);
+    assert.ok(!byId.has("london"));
+    const path = lap(), start = path[0];
+    assert.equal(byId.get(start).kind,"city");
+    assert.equal(path.at(-1),start);
+    assert.equal(new Set(path).size,path.length-1);
+    assert.deepEqual(lap(-1),path.slice().reverse());
+    let longitude = 0;
+    for (let i = 1; i < path.length; i++) {
+      const a = path[i-1], b = path[i];
+      assert.ok(adjacency.get(a).some(l => l.to === b && l.sign === 1 && l.edge.corridor === "World Lap"));
+      longitude += (byId.get(b).lon-byId.get(a).lon+540)%360-180;
+    }
+    assert.ok(Math.abs(longitude-360) < 1e-8,world.id);
+    for (const {id} of nodes) {
+      const exits = adjacency.get(id);
+      assert.ok(exits.length >= 2 && exits.length <= 4,id);
+      for (const a of exits) for (const b of exits) if (a !== b)
+        assert.ok(a.sign*b.sign*dot(a.edge.normal,b.edge.normal) <= Math.cos(Math.PI/6),id);
+      assert.equal(route(start,id).at(-1),id);
+    }
+    for (const edge of edges) {
+      const a = byId.get(edge.a).up, b = byId.get(edge.b).up;
+      assert.equal(edge.length,distance(a,b,world.radius));
+      assert.ok(edge.length > 20000 && edge.length < Math.PI*world.radius);
+      assert.ok(Math.abs(world.height(a)-world.height(b)) < .033*(edge.length-8000));
+      assert.ok(edge.construction >= edge.cost && edge.cost >= edge.length);
+      assert.ok(adjacency.get(edge.b).some(l => l.edge === edge && l.sign === -1));
+    }
+    for (const city of cities) {
+      assert.ok(city.architecture && city.climate && city.district && city.region);
+      assert.ok(city.population > 0 && city.importance >= 1 && city.importance <= 5);
+      assert.ok(city.heading >= 0 && city.heading < 360);
+      assert.ok(!world.isLiquid(city.up));
+      for (const site of world.sites)
+        assert.ok(distance(city.up,onGlobe(site.lat,site.lon),world.radius) > 10000);
+    }
+  }
+});
+
+test("seeded ocean moon roads cross water and leave the town and spaceport dry",() => {
+  const world = exoplanet("exo-0-c2"), graph = planetCivilization(world);
+  assert.ok(world.liquid && world.parentId);
+  assert.ok(graph.edges.some(e => e.waterFraction > .5));
+  assert.ok(graph.nodes.some(n => n.kind === "waypoint"));
+  assert.deepEqual(planetCivilization(exoplanet(world.id)).nodes,graph.nodes);
+  assert.notDeepEqual(planetCivilization(world.withSeed(world.seed+1)).cities,graph.cities);
+  for (const city of graph.cities) {
+    const forward = headingVector(city.up,city.heading);
+    for (let z = 0; z <= 4800; z += 100)
+      assert.ok(!world.isLiquid(advance(city.up,forward,z,world.radius).up),city.name);
+  }
+});
+
+test("old towns and regional roads are protected while unrelated player changes keep addresses",() => {
+  const g = planetCivilization(ENCELADUS);
+  const anchor = g.cities[0], town = {up:anchor.up};
+  const rebuilt = planetCivilization(ENCELADUS,{towns:[town]});
+  assert.ok(rebuilt.nodes.every(n => distance(n.up,town.up,ENCELADUS.radius) > 6000));
+  assert.deepEqual(planetCivilization(ENCELADUS,{towns:[{...town,level:3}]}).edges,rebuilt.edges);
+  const road = {length:80000,sample:s => advance(anchor.up,headingVector(anchor.up,90),s,ENCELADUS.radius)};
+  const protectedGraph = planetCivilization(ENCELADUS,{road});
+  for (let s = 0; s <= road.length; s += 2000) {
+    const {up} = road.sample(s);
+    for (const {a,b,length} of protectedGraph.edges) {
+      const p = protectedGraph.byId.get(a).up, q = protectedGraph.byId.get(b).up;
+      assert.ok(distance(p,up,ENCELADUS.radius)+distance(q,up,ENCELADUS.radius) > length+100);
+    }
+  }
 });

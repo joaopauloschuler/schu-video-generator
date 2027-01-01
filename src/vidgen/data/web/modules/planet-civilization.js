@@ -1,18 +1,17 @@
-// SCHU Civilization Engine · Earth. Cities have real coordinates and a nearby dry
-// site on the simulated planet. Motorway stations measure great-circle metres.
+// SCHU Civilization Engine. Motorway stations measure great-circle metres on the host world.
 import {cross, dot, square, unit} from "vidgen/space-camera";
 import {EARTH} from "./planet-earth.js";
 import {geography} from "./planet-earth-map.js";
 import {advance, distance, latLon, offsetDirection, onGlobe, tangentFrame} from "./planet-surface.js";
 import {hash} from "./planet-noise.js";
+import {colonies, reservations, reservedRadius} from "./planet-colonies.js";
 import {cities, corridors, waypoints} from "./planet-civilization-data.js";
 
-const {radius} = EARTH;
 const rad = Math.PI/180, maxCosine = Math.cos(30*rad), clearance = 20000;
-const maxConstruction = 3200000, detour = 1.55;
-const separation = (a,b) => distance(a,b,radius);
+const detour = 1.55;
 
 function drySite(city,seed) {
+  const {radius} = EARTH;
   const {sourceLat,sourceLon,id} = city, origin = onGlobe(sourceLat,sourceLon);
   const sample = {};
   // Leave room for both the terrain noise and a runway or launch pad in any direction.
@@ -54,18 +53,28 @@ export function arcIntersection(a,b,c,d) {
   return projectsInside(a,b,normal,up,1e-14) ? up : null;
 }
 
-function survey(a,b,corridor) {
+// Sample an approximate construction cost. The full deck survey stays lazy.
+function survey(world,a,b,corridor) {
+  const {radius} = world, earth = world.id === EARTH.id;
   const normal = unit(cross(a.up,b.up)), forward = cross(normal,a.up);
-  const length = separation(a.up,b.up), steps = Math.ceil(length/55000);
+  const length = distance(a.up,b.up,radius);
+  const steps = earth ? Math.ceil(length/55000) : Math.max(6,Math.min(32,Math.ceil(length/30000)));
   let wet = 0, mountains = 0;
   const sample = {};
-  // The same offline atlas drives the coastline and the mountain belts of EARTH.
+  let previous = earth ? 0 : world.height(a.up);
   for (let i = 0; i < steps; i++) {
     const up = advance(a.up,forward,(i+.5)*length/steps,radius).up;
-    const [lat,lon] = latLon(up);
-    geography(lon,lat,sample);
-    if (sample.coast < 0 || sample.river < 1090) wet++;
-    else mountains += sample.belt;
+    if (earth) {
+      const [lat,lon] = latLon(up);
+      geography(lon,lat,sample);
+      if (sample.coast < 0 || sample.river < 1090) wet++;
+      else mountains += sample.belt;
+    } else {
+      world.surface(up,sample);
+      if (sample.depth > 0) wet++;
+      else mountains += Math.min(1,Math.abs(sample.height-previous)/(length/steps*.03));
+      previous = sample.height;
+    }
   }
   const waterFraction = wet/steps, relief = mountains/steps;
   // Water and rugged terrain cost more to build across than to drive across.
@@ -94,8 +103,18 @@ function canLeave(exits,normal,sign) {
     dot(normal,link.edge.normal)*sign*link.sign <= maxCosine);
 }
 
-function passesNear(start,end,normal,up) {
-  return Math.abs(dot(normal,up))*radius <= clearance && projectsInside(start,end,normal,up);
+function planningArea(world,reserved) {
+  const {radius} = world, earth = world.id === EARTH.id;
+  const passesNear = (start,end,normal,up,metres = clearance) =>
+    Math.abs(dot(normal,up))*radius <= metres && projectsInside(start,end,normal,up);
+  return {
+    radius,passesNear,earth,
+    separation:(a,b) => distance(a,b,radius),
+    survey:(a,b,name) => survey(world,a,b,name),
+    blocked:(a,b,normal) => reserved.some(up => passesNear(a,b,normal,up,reservedRadius)),
+    maxLink:earth ? 3400000 : 1.3*radius,
+    maxConstruction:earth ? 3200000 : 1.25*radius,
+  };
 }
 
 // Dijkstra. The same weights decide which detours justify another motorway.
@@ -125,11 +144,13 @@ function shortest(adjacency,from,to) {
   return null;
 }
 
-function plan(nodes,byId,sites) {
+function plan(nodes,byId,sites,corridors,area) {
+  const {separation,survey,passesNear,blocked,maxLink,maxConstruction} = area;
   const adjacency = junctions(nodes), lines = [];
   function accept(edge) {
     const {a,b,normal} = edge, start = byId.get(a).up, end = byId.get(b).up;
     if (!canLeave(adjacency.get(a),normal,1) || !canLeave(adjacency.get(b),normal,-1)) return false;
+    if (blocked(start,end,normal)) return false;
     // Keep through traffic away from unrelated junctions, even on near misses.
     for (const node of nodes) {
       if (node.id !== a && node.id !== b && passesNear(start,end,normal,node.up)) return false;
@@ -162,16 +183,16 @@ function plan(nodes,byId,sites) {
   for (const [name,path] of Object.entries(corridors)) {
     for (let i = 1; i < path.length; i++) {
       const edge = survey(byId.get(path[i-1]),byId.get(path[i]),name);
-      if (!accept(edge)) throw new Error(`Conflicting corridor at ${edge.id}`);
+      if (!accept(edge)) return null;
     }
   }
 
   const candidates = [];
   sites.forEach((a,i) => {
     for (const b of sites.slice(i+1)) {
-      if (separation(a.up,b.up) > 3400000) continue;
+      if (separation(a.up,b.up) > maxLink) continue;
       const edge = survey(a,b,"Regional");
-      candidates.push({edge,priority:edge.construction/(1+.03*(a.importance+b.importance))});
+      candidates.push({edge,priority:edge.construction/(1+.03*((a.importance ?? 0)+(b.importance ?? 0)))});
     }
   });
   candidates.sort((a,b) => a.priority-b.priority);
@@ -188,12 +209,16 @@ function plan(nodes,byId,sites) {
       accept(edge);
     }
   }
+  const reached = new Set([corridors["World Lap"][0]]);
+  for (const id of reached) for (const {to} of adjacency.get(id)) reached.add(to);
+  if (reached.size !== adjacency.size || sites.some(n => adjacency.get(n.id).length < 2)) return null;
   return lines;
 }
 
 // Project onto each existing motorway after splitting its crossings. Compare the
 // travel saved to either end with the cost of building just the new city spur.
-function addSpurs(sites,nodes,byId,edges,adjacency) {
+function addSpurs(sites,nodes,byId,edges,adjacency,area) {
+  const {radius,separation,survey,passesNear,blocked,maxConstruction} = area;
   const point = id => byId.get(id).up;
   for (const edge of edges.slice()) {
     const a = byId.get(edge.a), b = byId.get(edge.b);
@@ -207,7 +232,7 @@ function addSpurs(sites,nodes,byId,edges,adjacency) {
       const node = interchange("t-"+city.id+"_"+edge.id,up,nodes.length+1);
       const spur = survey(city,node,"Regional");
       if (spur.length >= edge.length || spur.construction > maxConstruction ||
-          !canLeave(exits,spur.normal,1)) continue;
+          !canLeave(exits,spur.normal,1) || blocked(city.up,up,spur.normal)) continue;
       if (nodes.some(n => separation(n.up,up) <= clearance ||
           (n !== city && passesNear(city.up,up,spur.normal,n.up)))) continue;
       if (edges.some(e => e !== edge && (passesNear(point(e.a),point(e.b),e.normal,up) ||
@@ -248,15 +273,12 @@ function cityHeading(city,exits,byId) {
   return heading;
 }
 
-/** Build the Earth graph. route and lap return ordered node IDs. Each adjacency
- * entry gives the next ID, edge and sign (+1 from edge.a to edge.b). */
-export function earthCivilization(world = EARTH) {
-  if (world.id !== EARTH.id) throw new RangeError("Earth civilization requires Earth");
-  const sites = cities.map(city => drySite(city,world.seed));
-  const nodes = sites.concat(waypoints.map(([id,name,lat,lon]) =>
-    ({id,name,lat,lon,up:onGlobe(lat,lon),kind:"waypoint"})));
+function graph(area,nodes,corridors) {
+  const {separation,survey} = area;
+  const sites = nodes.filter(n => n.kind === "city");
   const byId = new Map(nodes.map(n => [n.id,n]));
-  const lines = plan(nodes,byId,sites);
+  const lines = plan(nodes,byId,area.earth ? sites : nodes.slice(),corridors,area);
+  if (!lines) return null;
   const adjacency = junctions(nodes), edges = [];
   for (const {edge,cuts} of lines) {
     const a = byId.get(edge.a), b = byId.get(edge.b);
@@ -268,11 +290,54 @@ export function earthCivilization(world = EARTH) {
       edges.push(part);
     }
   }
-  addSpurs(sites,nodes,byId,edges,adjacency);
+  addSpurs(sites,nodes,byId,edges,adjacency,area);
   const itinerary = [corridors["World Lap"][0]];
   for (const edge of edges) if (edge.corridor === "World Lap") itinerary.push(edge.b);
   for (const city of sites) city.heading = cityHeading(city,adjacency.get(city.id),byId);
   const route = (from,to) => shortest(adjacency,from,to)?.path ?? [];
   const lap = (sign = 1) => sign < 0 ? itinerary.slice().reverse() : itinerary.slice();
   return {cities:sites,nodes,edges,byId,adjacency,route,lap};
+}
+
+/** Build the Earth graph. route and lap return ordered node IDs. Each adjacency
+ * entry gives the next ID, edge and sign (+1 from edge.a to edge.b). */
+export function earthCivilization(world = EARTH) {
+  if (world.id !== EARTH.id) throw new RangeError("Earth civilization requires Earth");
+  const sites = cities.map(city => drySite(city,world.seed));
+  const nodes = sites.concat(waypoints.map(([id,name,lat,lon]) =>
+    ({id,name,lat,lon,up:onGlobe(lat,lon),kind:"waypoint"})));
+  const result = graph(planningArea(world,[]),nodes,corridors);
+  if (!result) throw new Error("Conflicting Earth corridors");
+  return result;
+}
+
+// Reserve 8 km for the level approaches and charging stop on a short link.
+// The detailed survey allows a 3.3% grade between those sections.
+function feasibleGrades(world,{nodes,edges}) {
+  const heights = new Map(nodes.map(node => [node.id,world.height(node.up)]));
+  return edges.every(({a,b,length}) => length > clearance &&
+    Math.abs(heights.get(a)-heights.get(b)) <= .028*(length-8000));
+}
+
+// Check complete proposals so new settlements clear of the existing roads
+// cannot change the random sequence, the network or saved journey addresses.
+function overlapsTown({nodes,edges,byId},towns,area) {
+  return towns.some(({up}) => nodes.some(n => area.separation(n.up,up) < 6000) ||
+    edges.some(e => area.passesNear(byId.get(e.a).up,byId.get(e.b).up,e.normal,up,6000)));
+}
+
+/** Build the graph on an ungraded world. Pass the existing regional motorway and
+ * restored town plans. Return null for atmospheric destinations or unsuitable land. */
+export function planetCivilization(world,{road,towns = []} = {}) {
+  if (!world?.surface) return null;
+  if (world.id === EARTH.id) return earthCivilization(world);
+  const reserved = reservations(world,road), area = planningArea(world,reserved);
+  for (let attempt = 0; attempt < 24+4*towns.length; attempt++) {
+    const layout = colonies(world,reserved,attempt);
+    if (!layout) continue;
+    const result = graph(area,layout.nodes,layout.corridors);
+    if (result && result.cities.length >= 3 && feasibleGrades(world,result) &&
+        !overlapsTown(result,towns,area)) return result;
+  }
+  return null;
 }

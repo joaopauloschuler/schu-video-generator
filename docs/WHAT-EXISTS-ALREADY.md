@@ -100,7 +100,7 @@ another setting of one that exists a line in `PRESETS`, a new effect goes in `st
 | amphibious rover, pontoons and ice drill | `createWaterKit` | `data/web/modules/planet-amphibious.js` |
 | globe-based dives, seafloor and ice ceiling | `createOcean`, `createSeabed` | `data/web/modules/planet-ocean.js`, `planet-seabed.js` |
 | six-wheel rover on spherical terrain | `createPlanetRover`, `createMarsRover` | `data/web/modules/planet-rover.js` |
-| Earth cities, motorway crossings and city spurs, weighted routes and a bidirectional world lap | `earthCivilization(world)` | `data/web/modules/planet-civilization.js` |
+| Dry cities, motorway junctions, weighted routes and a reversible lap on solid worlds | `planetCivilization(world,{road,towns})`, `earthCivilization(world)` | `data/web/modules/planet-civilization.js`, `planet-colonies.js` |
 | shared Earth with graded terrain, orbital lights, cities, streamed roads and night driving | `createEarth()`, `createPlanetView(renderer,world,{cities})`, `view.update(camera,{driving,traffic,trafficRoad})` | `data/web/modules/planet-network-world.js`, `planet-network-view.js` |
 | Earth highway surveys and spatial lookup | `buildHighways(world, graph)`, `edgeRoad(edge)`, `hubHeight(node)`, `nearby(up, metres)`, `locate(up)`, `project(up)` | `data/web/modules/planet-network.js`, `planet-network-road.js` |
 | Earth roundabouts, city feeders and parking | `network.trim`, `network.hub(node)`, `hub.route(from,to)`, `hub.foundation(up,ground,out)`, `hubMesh(hub,detail,material)` | `data/web/modules/planet-network-hub.js`, `planet-network-hub-mesh.js` |
