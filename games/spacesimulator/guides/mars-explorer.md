@@ -4,15 +4,18 @@
 after [starting the simulator](../README.md#start-the-simulator). The SCHU Planet
 Engine generates terrain and weather from seeds.
 
-Open Mars by default, or go straight to
+On a first visit, choose a ship and **Start voyage here**. The default is Mars.
+A saved voyage opens at the ship’s current world. You can also request
 [Earth](http://127.0.0.1:8000/games/spacesimulator/mars-explorer.html?world=earth),
 the [Moon](http://127.0.0.1:8000/games/spacesimulator/mars-explorer.html?world=moon),
 [Mercury](http://127.0.0.1:8000/games/spacesimulator/mars-explorer.html?world=mercury),
 [Venus](http://127.0.0.1:8000/games/spacesimulator/mars-explorer.html?world=venus)
 or [Io](http://127.0.0.1:8000/games/spacesimulator/mars-explorer.html?world=io).
-Use the world menu in orbit or on the ground to switch destinations.
+The world menu and **Board ship** (**B**) plan flights from orbit or a spaceport.
+Review fuel and travel time before you depart. Links to other worlds also ask
+before moving your ship. Choose **Continue** to return to your active trip or
+**Universe helm** to park it and fly the ship yourself.
 Open the ringed planet icon to [generate exoplanets](exoplanets.md) and share a landing site.
-Choose **Board ship** (**B**) at a spaceport or in orbit to fly between worlds.
 Try the [Earth to Moon round trip](moon-trip.md).
 
 1. Choose a site, tap the globe or enter coordinates. Press **Space** to descend.
@@ -59,6 +62,7 @@ or the ocean moon [Cerara c2](http://127.0.0.1:8000/games/spacesimulator/mars-ex
 In London, **Airport** and **Shipyard** use the same apron. Press **F** there to
 board on Runway 36, the 2 km northbound runway used by Shipyard and missions.
 Press **O** to fly to the spaceport or **L** to return to Runway 36.
+At the Shipyard stop, **Open Shipyard** takes you to the hangar.
 
 Each world saves its World roads trip separately from the regional drive and
 expedition. Reopen **World roads** to resume.
@@ -86,7 +90,8 @@ spaceport. Leave space for expansion inland and away from volcanic vents.
 
 Use **Settlements** to point the rover compass to a destination. In orbit,
 pick a settlement and choose **Set landing site**. Each world can store
-24 player settlements locally. Launching or restarting keeps them.
+24 player settlements. Earth settlements also appear on Shipyard and mission flights.
+Launching or restarting an expedition keeps them.
 
 ## Racing
 
@@ -187,8 +192,9 @@ below 40%. **Return** still brings you home.
 
 ## Saving
 
-**P** pauses and shows controls. With local storage available, the browser saves
-one expedition per solid world, including timed laps, flights, drill progress and
-ROV depth. Revisit a world to resume. Ground vehicles restart at rest.
-Launching the lander clears that world's expedition. Boarding a ship at a spaceport keeps it. Atmospheric expeditions last until you leave the page.
-To start over from the surface, pause and confirm **Start fresh in orbit**.
+**P** pauses. The voyage saves surface expeditions, drives, lap records,
+weather clocks, atmospheric flights and discoveries in this browser.
+Choose **Continue** on the mission board to resume the active vehicle.
+Parked rovers restart at rest. Launching the lander clears that expedition.
+Boarding at a spaceport keeps it. To start over from the surface, pause and
+confirm **Start fresh in orbit**.

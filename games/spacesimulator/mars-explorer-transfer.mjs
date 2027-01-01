@@ -1,10 +1,8 @@
 import { boarding } from './mars-explorer-voyage.mjs';
 import { calendar } from './universe-bearing.mjs';
-import { course, destinationName, helmIssue } from './universe-voyage.mjs';
-import { createFlight, inspectFlight } from './yard-flight.mjs';
-import { number } from './yard-ui.mjs';
-import { createLibrary } from './yard-library.mjs';
-import { starter } from './yard-blueprint.mjs';
+import { course, voyagePlace } from './universe-voyage.mjs';
+import { inspectFlight } from './yard-flight.mjs';
+import { number, reading } from './yard-ui.mjs';
 import { arrivalURL, departurePad, destination, destinations, LEG_SECONDS } from './mars-explorer-route.mjs';
 import { transferView } from './mars-explorer-ship.mjs';
 import { metres } from './mars-explorer-targeting.mjs';
@@ -12,28 +10,26 @@ import { metres } from './mars-explorer-targeting.mjs';
 const byId = id => document.getElementById(id);
 
 /** Keep the expedition frozen at its last dock while the guided ship flies the route. */
-export function transfers(world,flight,arrival,{renderer,drawGlobe,release,finish,canSave}) {
+export function transfers(world,flight,visit,{renderer,drawGlobe,release,finish,canSave}) {
   const board = byId('boarding'), journey = byId('journey');
   const route = byId('fly-world'), design = byId('ship-design');
   const next = byId('journey-next'), pause = byId('journey-pause');
-  let view, pad, ships, elapsed, paused, crossing, target;
-  const voyage = boarding(world.id), {store} = voyage;
-  const current = store.voyage, helm = byId('helm'), take = byId('take-helm');
+  let view, pad, elapsed, paused, crossing, target, departed = false;
+  const {arrival,session} = visit;
+  const voyage = boarding(world.id,session.store);
+  const helm = byId('helm'), take = byId('take-helm');
   const depart = byId('depart'), report = byId('course');
-  const defaultShip = starter('carrier');
-  const where = current && destinationName(current.transit?.to ?? current.here);
-  const berth = current?.transit ? 'En route to '+where : where+' orbit';
   const unsaved = 'Could not save the expedition or settlements. Keep this tab open.';
-  helm.hidden = !current;
-  if (current) helm.title = current.flight.blueprint.name+' · '+berth;
-  let saved;
+  helm.hidden = false;
+  helm.title = session.voyage.flight.blueprint.name+' · '+voyagePlace(session.voyage);
+  let quoted, selected;
   function canLeave() {
-    return (!(flight.rover || flight.mode === 'landed') || flight.persist()) && (canSave?.() ?? true);
+    return !visit.stopped && !departed && flight.checkpoint() && (canSave?.() ?? true);
   }
   helm.onclick = event => {
     if (!canLeave()) {
       event.preventDefault();
-      window.alert(unsaved);
+      if (!visit.stopped) window.alert(unsaved);
     }
   };
   for (const body of destinations) {
@@ -42,45 +38,48 @@ export function transfers(world,flight,arrival,{renderer,drawGlobe,release,finis
   if (arrival?.from.systemSeed != null) route.add(new Option(arrival.from.name,arrival.from.id));
   route.value = arrival?.from.id ?? (world.id === 'earth' ? 'moon' : 'earth');
 
-  function blueprint() {
-    return current?.flight.blueprint ?? ships[design.selectedIndex];
-  }
   function problem(error) {
     report.textContent = error.message;
     depart.disabled = true;
-    if (!current && !store.invalid) take.disabled = true;
   }
   function quote() {
-    depart.disabled = take.disabled = !saved;
-    if (!saved) return;
     try {
-      const v = voyage.prepare(blueprint());
-      const leg = course(v,route.value);
+      const v = voyage.prepare();
+      selected = route.value;
+      quoted = session.voyage;
+      const leg = course(v,selected);
       report.textContent = leg.ok ? calendar(v.genesis.month)+' · '+number(inspectFlight(v.flight).fuelKg,1)+
-        ' kg fuel · '+v.crew.length+' crew · '+leg.months+' months to arrival · '+number(leg.burnKg,2)+' kg burn' : leg.reason;
+        ' kg fuel · '+v.crew.length+' crew · '+leg.drive+' · '+leg.months+' months to arrival · '+
+        reading(leg.burnKg,2)+' kg burn' : leg.reason;
       depart.disabled = !leg.ok;
     } catch (error) { problem(error); }
   }
-  function boardShip() {
+  function boardShip(id) {
+    if (visit.stopped || departed || board.open || journey.open) return;
     pad = departurePad(flight);
-    if (!pad && flight.mode !== 'orbit') return;
-    release();
-    const library = !current && createLibrary();
-    ships = current ? [current.flight.blueprint] : [defaultShip,...library.list];
-    design.replaceChildren(...ships.map(ship => new Option(ship.name,ship.id)));
-    if (!current && library.draft) {
-      ships.push(library.draft);
-      design.add(new Option('Draft · '+library.draft.name,'draft'));
+    if (!pad && flight.mode !== 'orbit') {
+      if (id) window.alert('Board at a spaceport or return to orbit to travel to another world.');
+      return;
     }
-    if (!current && library.list.some(ship => ship.id === arrival?.ship)) design.value = arrival.ship;
-    design.disabled = !!current;
-    byId('design-source').textContent = current ? 'Universe · '+berth : 'New voyage · Starts here with this ship';
+    if (id) {
+      const body = destination(id);
+      if (!body || id === world.id) return;
+      if (![...route.options].some(option => option.value === id)) route.add(new Option(body.name,id));
+      route.value = id;
+    }
+    release();
+    if (!canLeave()) {
+      if (!visit.stopped) window.alert(unsaved);
+      return;
+    }
+    const v = session.voyage;
+    design.replaceChildren(new Option(v.flight.blueprint.name));
+    design.disabled = true;
+    byId('design-source').textContent = 'Universe · '+voyagePlace(v);
     byId('berth').textContent = pad ? pad.town.site.name+' · Spaceport' : world.name+' orbit';
     depart.textContent = pad ? 'Launch' : 'Depart';
-    take.textContent = current ? 'Return to helm · '+berth : store.invalid ? 'Manage voyage' : 'Start voyage at the helm';
-    saved = canLeave();
-    report.textContent = '';
-    byId('departure-note').textContent = !saved ? unsaved :
+    take.textContent = 'Return to helm · '+voyagePlace(v);
+    byId('departure-note').textContent =
       pad && flight.journey ? 'Choose World roads on your return to resume at this spaceport.' :
       pad && flight.motorway ? 'Your drive stays saved here. Choose Drive '+world.motorway.number+' to resume it on your return.' :
       pad ? 'Your expedition stays at the pad. Choose a landing site on arrival.' :
@@ -88,20 +87,20 @@ export function transfers(world,flight,arrival,{renderer,drawGlobe,release,finis
     quote();
     board.showModal();
   }
-  design.onchange = route.onchange = quote;
-  byId('board-ship').onclick = byId('orbit-ship').onclick = boardShip;
+  route.onchange = quote;
+  byId('board-ship').onclick = byId('orbit-ship').onclick = () => boardShip();
   byId('cancel-trip').onclick = () => board.close();
-  take.onclick = () => {
-    try {
-      if (store.invalid) return location.assign('universe.html#voyage');
-      if (!current) voyage.takeHelm(blueprint());
-      location.assign('universe.html');
-    } catch (error) { problem(error); }
-  };
+  take.onclick = () => helm.click();
   depart.onclick = () => {
+    if (!board.open || depart.disabled || departed || visit.stopped) return;
     try {
-      const to = destination(route.value);
-      const ship = voyage.depart(blueprint(),to?.id);
+      if (session.voyage !== quoted || route.value !== selected)
+        throw new Error('The route changed. Reopen Board ship.');
+      if (pad ? departurePad(flight)?.town !== pad.town : flight.mode !== 'orbit')
+        throw new Error('Board at a spaceport or return to orbit first.');
+      const to = destination(selected);
+      const ship = voyage.depart(null,to?.id);
+      departed = true;
       board.close();
       start(world,to,ship);
     } catch (error) { problem(error); }
@@ -149,13 +148,14 @@ export function transfers(world,flight,arrival,{renderer,drawGlobe,release,finis
   journey.onkeydown = e => {
     if (e.code === 'KeyP' && !pause.hidden && !e.repeat) togglePause();
   };
-  byId('resume-expedition').onclick = () => location.reload();
+  byId('resume-expedition').onclick = byId('load-save').onclick = () =>
+    location.replace('mars-explorer.html?world='+world.id+'&expedition');
   document.addEventListener('visibilitychange',() => {
     if (document.hidden && journey.open && !paused && !pause.hidden) togglePause();
   });
 
   function draw(dt,settle) {
-    if (byId('atlas').open || board.open || byId('replace-save').open || crossing) return true;
+    if (visit.stopped || byId('atlas').open || board.open || byId('replace-save').open || crossing) return true;
     if (!view) return false;
     if (!settle && (paused || pause.hidden)) return true;
     const duration = view.launch+LEG_SECONDS;
@@ -190,20 +190,7 @@ export function transfers(world,flight,arrival,{renderer,drawGlobe,release,finis
     return true;
   }
 
-  if (arrival) {
-    const url = new URL(location.href);
-    url.searchParams.delete('from');
-    url.searchParams.delete('ship');
-    history.replaceState(null,'',url);
-    if (current && !helmIssue(current,world.id)) start(arrival.from,world,current.flight);
-    else {
-      // A legacy trip link can replay the approach, but never edits a voyage.
-      const design = createLibrary().list.find(candidate => candidate.id === arrival.ship);
-      let ship;
-      try { ship = createFlight(design ?? defaultShip); }
-      catch { ship = createFlight(defaultShip); }
-      start(arrival.from,world,ship);
-    }
-  }
-  return {draw,boardShip,get busy() { return byId('atlas').open || board.open || journey.open || byId('replace-save').open; }};
+  if (arrival) start(arrival.from,world,session.voyage.flight);
+  return {draw,boardShip,get departed() { return departed; },
+    get busy() { return byId('atlas').open || board.open || journey.open || byId('replace-save').open; }};
 }

@@ -10,7 +10,7 @@ import { motorwayPanel } from './mars-explorer-motorway-view.mjs';
 import { createOcean } from 'vidgen/planet-ocean';
 import { MIN_WATER, waterColumn } from './mars-explorer-dive.mjs';
 import { transport } from './mars-explorer-transport.mjs';
-import { worldById } from 'vidgen/planet-worlds';
+import { visit } from './mars-explorer-entry.mjs';
 import { locationText, metres, orbitLayout, placePin, targetPanel } from './mars-explorer-targeting.mjs';
 import { createExpedition } from './mars-explorer-expedition.mjs';
 import { headingDegrees, jump, navigation, RATES, stop } from './mars-explorer-rover.mjs';
@@ -18,8 +18,6 @@ import { solarState } from 'vidgen/planet-environment';
 import { environmentPanel } from './mars-explorer-environment.mjs';
 import { createSettlements } from './mars-explorer-settlements.mjs';
 import { townPanel } from './mars-explorer-towns.mjs';
-import { sharedPin } from './mars-explorer-atlas.mjs';
-import { readArrival } from './mars-explorer-route.mjs';
 import { transfers } from './mars-explorer-transfer.mjs';
 import { controls } from './mars-explorer-controls.mjs';
 
@@ -27,8 +25,8 @@ const byId = id => document.getElementById(id);
 const canvas = byId('vista'), targeting = byId('targeting'), pin = byId('pin');
 const paused = byId('paused'), coordinates = byId('coordinates');
 const url = new URL(location.href);
-const base = worldById(url.searchParams.get('world'));
-export const settlements = createSettlements(base);
+const {base,storage,arrival,shared,orbit:inOrbit,road:routeId,resume} = visit;
+export const settlements = createSettlements(base,storage);
 export const world = settlements.world;
 const road = world.motorway;
 const picker = byId('world');
@@ -38,27 +36,14 @@ const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(49, 1, .04
 const planet = createPlanetView(renderer, world), lander = createLander(world);
 scene.add(planet.object, lander.object);
 
-const arrival = readArrival(url,world);
-const shared = !arrival && sharedPin(url,world);
-export const flight = createExpedition(undefined,world,{arrival:arrival || shared || url.searchParams.has('orbit')});
-if (url.searchParams.has('orbit')) {
-  url.searchParams.delete('orbit');
-  history.replaceState(null,'',url);
-}
-const routeId = !arrival && !shared && url.searchParams.get('motorway');
+export const flight = createExpedition(storage,world,{arrival:inOrbit,resume});
 const quickDrive = road && routeId === road.id;
 const worldRoads = world.network && (routeId === 'world' || routeId === 'shipyard' && world.shipyard);
 if (!quickDrive && !worldRoads && url.searchParams.has('motorway')) {
   url.searchParams.delete('motorway');
   history.replaceState(null,'',url);
 }
-if (shared) {
-  flight.site = shared;
-  // A reload must resume the existing expedition, including after a new touchdown.
-  url.searchParams.delete('lat');
-  url.searchParams.delete('lon');
-  history.replaceState(null,'',url);
-}
+if (shared) flight.site = shared;
 const fleet = transport(scene,world,flight,{navigationPanel,metres,roverKey});
 let ocean, rate = 1, restarting = false;
 const orbit = {lat: flight.site.lat, lon: flight.site.lon, zoom: 1};
@@ -68,7 +53,7 @@ let lastRace, target, dirty = true, pending = true, regraded = false, lastTime, 
 
 const guided = () => flight.mode === 'motorway' || flight.mode === 'journey';
 const dashboard = (road || world.network) && motorwayPanel(road,flight,{
-  world,
+  world,storage,
   release:() => input.release(),
   boardShip:() => travel.boardShip(),
   focus() {
@@ -138,7 +123,6 @@ function centerView() {
 }
 const replace = byId('replace-save');
 byId('keep-save').onclick = () => replace.close();
-byId('load-save').onclick = () => location.reload();
 byId('new-landing').onclick = () => {
   replace.close();
   action(true);
@@ -258,9 +242,8 @@ byId('restart').onclick = () => {
   centerView();
   pause();
 };
-window.addEventListener('pagehide', () => { if (flight.rover) flight.persist(); });
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden && !dashboard?.paused && !travel.busy && !paused.open && !coordinates.open && !byId('towns').open && flight.mode !== 'orbit') pause();
+  if (document.hidden && !visit.stopped && !dashboard?.paused && !travel.busy && !paused.open && !coordinates.open && !byId('towns').open && flight.mode !== 'orbit') pause();
 });
 const input = controls(canvas, {
   boardShip: () => travel.boardShip(),
@@ -300,7 +283,7 @@ const input = controls(canvas, {
   },
 });
 
-const travel = transfers(world,flight,arrival,{
+export const travel = transfers(world,flight,visit,{
   renderer, release:input.release, canSave:() => settlements.saved,
   drawGlobe(lens,time,settle) {
     lander.object.visible = false;
@@ -537,9 +520,9 @@ function animate(now) {
 }
 window.addEventListener('resize', () => { resize(); if (travel.busy) travel.draw(0,true); });
 choose(flight.site);
-if (quickDrive) dashboard.quickStart(history.state?.motorway === road.id);
+if (quickDrive && !flight.motorway) dashboard.quickStart(!!flight.savedMotorway);
 if (flight.mode !== 'orbit' || arrival) resize();
 draw(0,true);
-if (worldRoads) dashboard.world.open(routeId === 'shipyard');
+if (worldRoads && !flight.journey) dashboard.world.open(routeId === 'shipyard');
 byId('loading').hidden = true;
 requestAnimationFrame(animate);

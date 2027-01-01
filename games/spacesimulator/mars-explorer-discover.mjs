@@ -9,19 +9,16 @@ const node = (tag,text) => {
 };
 
 /** Keep the map, world menu and boarding destinations on the same seed. */
-export function discoveryPanel(world,flight) {
-  const book = discoveries();
+export function discoveryPanel(world,flight,storage,boardShip) {
+  const book = discoveries(storage);
   book.visit(world);
   const atlas = byId('atlas'), seed = byId('seed'), recent = byId('discoveries');
   const picker = byId('world'), routes = byId('fly-world');
   const alias = byId('alias'), status = byId('name-status'), address = byId('share-address');
   let system;
   function visit(id) {
-    if (id === world.id) return atlas.close();
-    const url = new URL(location.href);
-    url.search = '';
-    url.searchParams.set('world',id);
-    location.replace(url);
+    atlas.close();
+    if (id !== world.id) boardShip(id);
   }
   function catalogue(select) {
     const selected = select.value;

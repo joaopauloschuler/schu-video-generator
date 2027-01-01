@@ -16,7 +16,7 @@ function duration(metres,kmh,rate) {
 }
 
 /** World planner and road-specific controls. The regional dashboard owns the shared instruments. */
-export function worldRoads(world,flight,{change,release,focus,leave}) {
+export function worldRoads(world,flight,{change,release,focus,leave,storage}) {
   const {graph,network} = world, node = id => graph.byId.get(id);
   const defaults = journeyDefaults(network);
   const menu = byId('plan'), kind = byId('kind'), link = byId('link');
@@ -108,7 +108,7 @@ export function worldRoads(world,flight,{change,release,focus,leave}) {
     locked = shipyard && !!world.shipyard;
     persisted = current && flight.persist();
     saved = !current && !locked && flight.savedJourney;
-    worldName = world.systemSeed == null ? world.name : discoveries().name(world);
+    worldName = world.systemSeed == null ? world.name : discoveries(storage).name(world);
     byId('status').textContent = worldName+' · '+graph.cities.length+' cities'+(current ? ' · Paused' : '');
     byId('map').ariaLabel = worldName+' highway map. Select a destination here or use the city menus.';
     kind.replaceChildren();

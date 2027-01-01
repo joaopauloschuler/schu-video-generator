@@ -6,9 +6,8 @@ tap the die. Each seed gives you three to five planets and their moons.
 The list shows surface gravity and radius. Indented moons follow their
 parent planet.
 
-Tap a world to visit it directly. To travel by ship, close the list and
-choose **Board ship** in orbit or at a spaceport. The system you generated
-appears in the destination menu alongside the Solar System.
+Tap a world to review the flight from orbit or a spaceport.
+The **Board ship** menu also lists the system alongside the Solar System.
 
 ## Two sunsets on Caelan b
 
@@ -33,7 +32,8 @@ to give it a local name. **Revisit a discovery** keeps your named worlds
 and the last 16 you visited in this browser.
 
 Choose **Copy link** in orbit to share your pin, or on the surface to
-share your vehicle's coordinates. A visitor opens that location in orbit.
+share your vehicle's coordinates. A visitor can start there or
+confirm a crossing with their existing ship.
 If they already have a saved expedition there, the explorer asks before
 replacing it. The link carries the world code, seed and coordinates.
 Names, settlements and vehicles stay on your device. For a local server,

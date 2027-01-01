@@ -2,17 +2,18 @@
 
 [Start the simulator](../README.md#start-the-simulator) and open
 [Earth](http://127.0.0.1:8000/games/spacesimulator/mars-explorer.html?world=earth)
-in [Planet Explorer](mars-explorer.md).
+in [Planet Explorer](mars-explorer.md). On your first visit, choose a ship
+and **Start voyage here**. With an existing ship, confirm any flight to Earth.
 
 1. Choose **Great Plains · City** and press **Space**. Let guidance land, then
    deploy the rover (**R**) and switch to the race car (**G**). Hold **W** or
    the forward button for about 12 seconds. Stay straight past the road bend.
 2. When **Board plane** appears, press **F**. Choose **Fly to port** (**O**)
    and let the plane land. At the spaceport choose **Board ship** (**B**).
-3. Select **Moon** and **Wayfarer** or a design you saved in
-   [Shipyard](shipyard.md) in the same browser. Choose **Launch**. Guidance
-   flies your design to orbit and across to the Moon on a compressed timeline.
-   The ship's fuel and power budgets don't limit the trip. **P** pauses it.
+3. Select **Moon**. Check your ship’s fuel and the crossing time.
+   Choose **Launch**. Guidance flies the ship to orbit and across to the
+   Moon. **P** pauses the flight. If you reload, finish the crossing at
+   the Universe helm.
 4. Select **Choose landing site**, then **Mare Crisium · Base**. Descend,
    deploy and choose **Race lap** (**L**). Hold **W** or the forward button
    through all 16 gates, then release it.

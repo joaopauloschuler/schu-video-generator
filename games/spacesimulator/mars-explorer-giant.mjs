@@ -5,7 +5,6 @@ import { orbitFrame } from 'vidgen/planet-flight';
 import { giantGlobe } from 'vidgen/planet-giants';
 import { stormLayers } from 'vidgen/planet-storms';
 import { sailplaneView } from 'vidgen/planet-aerostat';
-import { readArrival } from './mars-explorer-route.mjs';
 import { transfers } from './mars-explorer-transfer.mjs';
 import { controls } from './mars-explorer-controls.mjs';
 import { locationText, metres, orbitLayout, placePin, targetPanel } from './mars-explorer-targeting.mjs';
@@ -86,9 +85,9 @@ function flightPanel(world) {
 }
 
 /** Pilot an atmospheric sortie from the same picker and input devices as the surface expeditions. */
-export function giantExplorer(world) {
+export function giantExplorer(world,visit) {
   const canvas = byId('vista'), pauseMenu = byId('paused'), coordinates = byId('coordinates');
-  const flight = giantFlight(world), panel = flightPanel(world);
+  const flight = giantFlight(world,visit.storage,{arrival:visit.orbit}), panel = flightPanel(world);
   const renderer = new THREE.WebGLRenderer({canvas,antialias:true});
   const camera = new THREE.PerspectiveCamera(49,1,.003,64);
   const chase = new THREE.PerspectiveCamera(58,1,.11,4900);
@@ -115,7 +114,10 @@ export function giantExplorer(world) {
       pauseMenu.close();
       canvas.focus();
       lastTime = null;
-    } else pauseMenu.showModal();
+    } else {
+      flight.checkpoint();
+      pauseMenu.showModal();
+    }
   }
   function command(code) {
     if (code === 'KeyO') flight.launch();
@@ -125,8 +127,21 @@ export function giantExplorer(world) {
     input.release();
     canvas.focus();
   }
-  function action() {
+  const replace = byId('replace-save');
+  byId('keep-save').onclick = () => replace.close();
+  byId('new-landing').onclick = () => {
+    replace.close();
+    action(true);
+  };
+  function action(confirmed = false) {
     if (flight.mode !== 'orbit') return;
+    if (flight.previousSite && confirmed !== true) {
+      input.release();
+      replace.querySelector('p').textContent = 'Descending replaces your atmospheric flight at '+flight.previousSite.name+'.';
+      byId('new-landing').textContent = 'Descend and replace save';
+      replace.showModal();
+      return;
+    }
     Object.assign(lens,{yaw:0,pitch:0,zoom:1});
     flight.descend();
     canvas.focus();
@@ -162,7 +177,7 @@ export function giantExplorer(world) {
   byId('dock').onclick = () => command('KeyL');
   byId('rate').onclick = () => command('KeyT');
   document.addEventListener('visibilitychange',()=>{
-    if (document.hidden && !travel.busy && !pauseMenu.open && !coordinates.open && flight.mode!=='orbit') pause();
+    if (document.hidden && !visit.stopped && !travel.busy && !pauseMenu.open && !coordinates.open && flight.mode!=='orbit') pause();
   });
   function orbitView() {
     const {progress,site} = flight;
@@ -183,7 +198,7 @@ export function giantExplorer(world) {
     globe.draw(camera);
     if (flight.mode === 'orbit') placePin(camera,new THREE.Vector3(...onGlobe(site.lat,site.lon)));
   }
-  const travel = transfers(world,flight,readArrival(new URL(location.href),world),{
+  const travel = transfers(world,flight,visit,{
     renderer, drawGlobe:globe.draw, release:input.release,
     finish() { dirty = true; lastTime = null; },
   });
@@ -224,5 +239,5 @@ export function giantExplorer(world) {
   draw();
   byId('loading').hidden = true;
   requestAnimationFrame(animate);
-  return {flight,world,draw};
+  return {flight,world,draw,travel};
 }

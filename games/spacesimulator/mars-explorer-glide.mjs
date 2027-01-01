@@ -1,5 +1,6 @@
 import { clamp, smoothstep } from 'vidgen/music-time';
 import { advance, headingVector, onGlobe } from 'vidgen/planet-surface';
+import { validGlide } from './universe-operations.mjs';
 import { contraPerformance } from './yard-contra.mjs';
 import { CRUSH, pressure } from './storm.mjs';
 import { navigation, RATES, turn } from './mars-explorer-rover.mjs';
@@ -82,10 +83,42 @@ function glide(s,dt,{right = 0,forward = 0,sink = 0,yaw = 0}) {
 }
 
 /** One atmospheric sortie. Up and forward are body-fixed unit vectors. */
-export function giantFlight(world) {
+export function giantFlight(world,storage,{arrival = false} = {}) {
   const s = {mode:'orbit', world, site:world.sites[0], progress:0};
+  const key = 'schu.'+world.id+'-explorer.glide.v1';
+  const fields = ['mode','progress','up','forward','platform','rate','elapsed','speed','windAngle',
+    'climbMS','bank','travel','sampleWh','depth','exitDepth','recovering','assist'];
+  const state = data => Object.fromEntries(fields.map(name => [name,data[name]]));
+  let lastSave = 0;
+  if (storage) {
+    const saved = JSON.parse(storage().getItem(key));
+    if (validGlide(saved)) {
+      const {lat,lon} = saved.site;
+      const site = world.sites.find(site => site.id === saved.site.id) ?? {id:'pin',name:'Custom entry',lat,lon};
+      if (arrival) s.previousSite = site;
+      else {
+        const {up,forward} = saved.platform;
+        Object.assign(s,state(saved),{site,platform:{up,forward}});
+        s.air = weather(s);
+        trim(s,0,0);
+        lastSave = s.elapsed;
+      }
+    }
+  }
+  function checkpoint(completed = false) {
+    if (!storage) return true;
+    try {
+      if (completed) storage().removeItem(key);
+      else if (s.mode !== 'orbit') {
+        storage().setItem(key,JSON.stringify({...state(s),site:s.site}));
+        lastSave = s.elapsed;
+      }
+      return true;
+    } catch { return false; }
+  }
   function descend() {
     if (s.mode !== 'orbit') return;
+    s.previousSite = null;
     const {lat,lon} = s.site;
     const up = onGlobe(lat,lon), forward = headingVector(up,lat > 0 ? 156 : 24);
     const platform = {up,forward};
@@ -94,6 +127,7 @@ export function giantFlight(world) {
     Object.assign(s,{mode:'descent',up,forward,platform,rate:1,elapsed:0,progress:0,
       speed:108,windAngle:0,climbMS:0,bank:0,travel:0,sampleWh:0,depth:-3,recovering:false,assist:false});
     s.air = weather(s);
+    checkpoint();
   }
   function dock() {
     if (s.mode === 'docked') {
@@ -114,6 +148,7 @@ export function giantFlight(world) {
     }
   }
   function step(seconds,input = {}) {
+    const before = s.mode;
     while (seconds > 1e-9 && s.mode !== 'orbit') {
       const dt = Math.min(1/30,seconds);
       seconds -= dt;
@@ -140,6 +175,8 @@ export function giantFlight(world) {
         }
       }
     }
+    if (s.mode === 'orbit' && before !== 'orbit') checkpoint(true);
+    else if (s.mode !== before || s.elapsed-lastSave >= 2) checkpoint();
   }
-  return Object.assign(s,{descend,launch,dock,warp,step});
+  return Object.assign(s,{descend,launch,dock,warp,step,checkpoint});
 }

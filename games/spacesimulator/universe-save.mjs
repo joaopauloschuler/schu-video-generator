@@ -190,7 +190,7 @@ function parkLake(v,lake) {
 /** Guard the last observed contents, including a deliberate replacement after a failed restore. */
 export function createVoyageStore(storage = () => globalThis.localStorage) {
   let voyage = null, previous = null, saved = false, invalid = false, reason = '';
-  let readable=false, legacy=null;
+  let readable=false, legacy=null, fresh=false;
   try {
     previous = storage().getItem(KEY);
     readable=true;
@@ -227,6 +227,7 @@ export function createVoyageStore(storage = () => globalThis.localStorage) {
       reason='Unable to read saved activities. Reload to resume.';
       return;
     }
+    fresh=!voyage && !initial && !lake;
     voyage??=initial ? initial() : lake ?? fallback();
     voyage.operations=legacy.operations;
     if (lake && lake!==voyage) parkLake(voyage,lake);
@@ -279,6 +280,7 @@ export function createVoyageStore(storage = () => globalThis.localStorage) {
       }
       if (text !== previous) target.setItem(KEY,text);
       previous = text;
+      fresh=false;
       legacy=null;
       if (next.operations) v.operations=next.operations;
       if (replace) delete v.trip;
@@ -295,6 +297,7 @@ export function createVoyageStore(storage = () => globalThis.localStorage) {
     save,prepare,record,issue,
     get voyage() { return voyage; },
     get saved() { return saved; },
+    get fresh() { return fresh; },
     get invalid() { return invalid; },
     get reason() { return reason; },
   };

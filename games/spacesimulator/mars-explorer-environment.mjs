@@ -19,22 +19,28 @@ export function environmentPanel(world, flight, refresh, faceSun) {
     flight.setHour(hour.valueAsNumber/60);
     refresh(false);
   };
+  hour.onchange = flight.checkpoint;
   cycle.onchange = () => {
     clock.rate = cycle.value === 'fast' ? solarDaySeconds/120 : cycle.value === 'real' ? 1 : 0;
+    flight.checkpoint();
     refresh(true);
   };
   const sunset = byId('sunset');
   sunset.hidden = world.systemSeed == null;
-  byId('sunrise').onclick = sunset.onclick = event => {
-    const dusk = event.currentTarget === sunset;
+  byId('sunrise').onclick = () => setSun(false);
+  sunset.onclick = () => setSun(true);
+  function setSun(dusk) {
     flight.setHour(dusk ? 17.25 : 5.8);
     cycle.value = 'fast';
     cycle.onchange();
     faceSun(dusk);
     toggle();
-  };
+  }
   protection.onclick = () => {
-    if (flight.rover) flight.rover.protected = !flight.rover.protected;
+    if (flight.rover) {
+      flight.rover.protected = !flight.rover.protected;
+      flight.checkpoint();
+    }
     refresh(true);
   };
   return function update(weather) {
@@ -48,7 +54,7 @@ export function environmentPanel(world, flight, refresh, faceSun) {
     hour.value = minutes;
     byId('hour-text').textContent = local;
     hour.setAttribute('aria-valuetext',local);
-    if (!clock.rate) cycle.value = 'fixed';
+    cycle.value = !clock.rate ? 'fixed' : clock.rate === 1 ? 'real' : 'fast';
     byId('conditions').querySelector('h2').textContent = flight.dive ? 'Surface conditions' : 'Local solar time';
     byId('temperature').textContent = Math.round(weather.temperatureC)+' °C';
     const pressure = weather.pressureKPa;

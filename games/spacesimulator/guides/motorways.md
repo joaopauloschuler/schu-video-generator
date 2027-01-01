@@ -1,8 +1,8 @@
 # Motorway driving
 
 In [Planet Explorer](mars-explorer.md), choose **Drive** and a direction for
-the full trip. Each quick drive starts near a viaduct. Press **N** to stop
-at the first services beyond the tunnel.
+the full trip. Quick links resume a saved drive or start near a viaduct.
+Press **N** to stop at the first services beyond the tunnel.
 
 | World | Route | Full trip | Quick drive |
 | --- | --- | --- | --- |

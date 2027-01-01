@@ -61,7 +61,7 @@ const branch = stop => stop.number ? 'Exit '+stop.number : 'Services';
 const distanceText = metres => metres >= 1000 ? km(metres) : Math.round(metres)+' m';
 
 /** Route picker and live dashboard. Starting another trip leaves the lander save alone. */
-export function motorwayPanel(road,flight,{release,refresh,focus,boardShip,world}) {
+export function motorwayPanel(road,flight,{release,refresh,focus,boardShip,world,storage}) {
   const button = byId('motorway'), menu = byId('drive-plan');
   const resume = byId('continue-drive'), free = byId('free-drive');
   const assist = byId('road-cruise'), tip = byId('road-tip');
@@ -70,7 +70,7 @@ export function motorwayPanel(road,flight,{release,refresh,focus,boardShip,world
   const junctionFor = nav => road.junctions.find(j => j.stop.s === nav?.station);
   const destination = direction => road.stops.at(direction > 0 ? -1 : 0);
 
-  const planner = world?.network && worldRoads(world,flight,{release,focus,change,leave});
+  const planner = world?.network && worldRoads(world,flight,{release,focus,change,leave,storage});
   function leave() {
     change(flight.journey ? flight.leaveJourney : flight.leaveMotorway);
   }

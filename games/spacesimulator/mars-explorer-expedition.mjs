@@ -18,25 +18,34 @@ function readPose(pose) {
   return advance(pose.up,pose.forward,0);
 }
 
+function readSite(world,{id,lat,lon}) {
+  const site = world.sites.find(s => s.id === id);
+  if (site) return site;
+  // A player's development save can be missing even when their expedition survived.
+  if ((id === 'pin' || id === 'town-'+lat+','+lon) && Number.isFinite(lat) &&
+      Number.isFinite(lon) && Math.abs(lat) <= 90 && Math.abs(lon) <= 180)
+    return {id:'pin',lat,lon,heading:80,name:'Custom landing'};
+}
+
 function load(storage, key, world) {
   try {
     const save = JSON.parse(storage().getItem(key));
     const lander = readPose(save?.lander);
     if (!lander) return null;
-    const {id, lat, lon} = save.site;
-    let site = world.sites.find(s => s.id === id);
-    // A player's development save can be missing even when their expedition survived.
-    if (!site && (id === 'pin' || id === 'town-'+lat+','+lon) && Number.isFinite(lat) &&
-      Number.isFinite(lon) && Math.abs(lat) <= 90 && Math.abs(lon) <= 180)
-      site = {id:'pin', lat, lon, heading:80, name:'Custom landing'};
+    const site = readSite(world,save.site);
     if (!site) return null;
-    if (save.rover === null) return {site,lander};
+    if (save.rover === null) return {site,lander,clock:save.clock};
     const pose = readPose(save.rover);
     if (!pose) return null;
     const {travel, odometer} = save.rover;
     if (!Number.isFinite(travel) || !Number.isFinite(odometer) || Math.abs(travel) > odometer+.001
       || odometer < 0 || odometer > Number.MAX_SAFE_INTEGER) return null;
     const rover = {...deploy(lander,world), ...pose, travel, odometer, racer:save.rover.racer === true};
+    if (typeof save.rover.protected === 'boolean') rover.protected = save.rover.protected;
+    if (Number.isFinite(save.rover.stress) && save.rover.stress >= 0 && save.rover.stress <= 1) {
+      rover.stress = save.rover.stress;
+      rover.limited = rover.stress >= .4 && !!save.rover.limited;
+    }
     const dive = save.dive && restoreDive(rover,save.dive,readPose(save.dive));
     const plane = !dive && save.plane && restorePlane(world,save.plane,readPose(save.plane));
     return {site,lander,rover,dive,plane,race:save.race,motorway:save.motorway,roadTime:save.roadTime,
@@ -47,8 +56,9 @@ function load(storage, key, world) {
 }
 
 /** Flight and ground controls share one active expedition. The lander stays at its actual touchdown pose. */
-export function createExpedition(storage = () => localStorage, world = MARS, {arrival = false} = {}) {
+export function createExpedition(storage = () => localStorage, world = MARS, {arrival = false,resume} = {}) {
   const key = `schu.${world.id}-explorer.expedition.v1`;
+  const clockKey = `schu.${world.id}-explorer.clock.v1`;
   const road = world.motorway;
   const tripKey = road && `schu.${world.id}-explorer.motorway.${road.id}.v1`;
   const journeyKey = `schu.${world.id}-explorer.journey.v1`;
@@ -72,7 +82,28 @@ export function createExpedition(storage = () => localStorage, world = MARS, {ar
     clock.solarSeconds = solarSecondsAt(world,location(),hour);
   }
   const weather = () => conditionsAt(world,location(),clock.seconds,clock.solarSeconds);
+  function restoreClock(data) {
+    if (!data || ![data.seconds,data.solarSeconds,data.rate].every(Number.isFinite) ||
+        data.seconds < 0 || ![0,1,(world.climate.solarDaySeconds ?? 86400)/120].includes(data.rate)) return false;
+    Object.assign(clock,{seconds:data.seconds,solarSeconds:data.solarSeconds,rate:data.rate});
+    return true;
+  }
   setHour(9);
+  if (save) restoreClock(save.clock);
+  else {
+    try {
+      const data = JSON.parse(storage().getItem(clockKey));
+      if (restoreClock(data) && resume === 'orbit' && data.site) flight.site = readSite(world,data.site) ?? flight.site;
+    } catch { /* Keep the local morning when no clock is available. */ }
+  }
+
+  function checkpoint() {
+    if (landing) return persist();
+    try {
+      storage().setItem(clockKey,JSON.stringify({...clock,site:flight.site}));
+      return true;
+    } catch { return false; }
+  }
 
   function persist() {
     elapsed = 0;
@@ -81,14 +112,15 @@ export function createExpedition(storage = () => localStorage, world = MARS, {ar
       if (!landing) storage().removeItem(key);
       else {
         const {up,forward} = landing;
-        const pose = rover ? {up: rover.up, forward: rover.forward, travel: rover.travel, odometer: rover.odometer, racer:rover.racer} : null;
+        const pose = rover ? {up: rover.up, forward: rover.forward, travel: rover.travel, odometer: rover.odometer, racer:rover.racer,
+          protected:rover.protected,stress:rover.stress,limited:rover.limited} : null;
         const sub = dive ? {up:dive.up, forward:dive.forward, drilled:dive.drilled, depth:dive.depth} : null;
         const lap = race ? {id:race.town.site.id,next:race.next,seconds:race.seconds,assist:race.assist} : null;
         const craft = plane ? {id:plane.town.site.id,up:plane.up,forward:plane.forward,
           lift:plane.lift,speed:plane.speed,dock:plane.dock,takeoff:plane.takeoff,assist:plane.assist} : null;
         const trip = motorway && {...motorway,speed:onRoad() ? rover.speed : 0,cruise:rover.cruise};
         storage().setItem(journey ? journeyKey : motorway ? tripKey : key,JSON.stringify({site:flight.site,lander:{up,forward},
-          journey:journey ? saveJourney(journey,rover) : undefined,clock:journey ? clock : undefined,
+          journey:journey ? saveJourney(journey,rover) : undefined,clock,
           rover:pose,dive:sub,plane:craft,race:lap,motorway:trip,
           roadTime:motorway ? clock.solarSeconds : undefined}));
       }
@@ -107,9 +139,10 @@ export function createExpedition(storage = () => localStorage, world = MARS, {ar
 
   // A road trip gets its own support lander near the departure terminal. Keep the
   // original expedition intact, even when storage is denied or an arrival is pending.
-  function startMotorway(s = road?.showcase,direction = 1,resume = false,traffic) {
+  function startMotorway(s = road?.showcase,direction = 1,resume = false,traffic,restoring = false) {
     if (journey || !road || !['orbit','landed'].includes(flight.mode)) return false;
     const state = resume && savedTrip();
+    if (restoring && !state) return false;
     const trip = state ? state.motorway : motorwayTrip(road,s,direction);
     if (!trip) return false;
     if (traffic !== undefined) setTraffic(road,trip,traffic);
@@ -121,9 +154,11 @@ export function createExpedition(storage = () => localStorage, world = MARS, {ar
       rover.speed = trip.speed ?? (s === road.showcase ? Math.min(trip.cruiseKmh,road.profile(s).limit)/3.6 : 0);
       positionCar(road,trip,rover);
     }
-    if (Number.isFinite(state?.roadTime)) clock.solarSeconds = state.roadTime;
-    else setHour(10);
-    persist();
+    if (!restoreClock(state?.clock)) {
+      if (Number.isFinite(state?.roadTime)) clock.solarSeconds = state.roadTime;
+      else setHour(10);
+    }
+    if (!restoring) persist();
     return true;
   }
 
@@ -153,7 +188,7 @@ export function createExpedition(storage = () => localStorage, world = MARS, {ar
     if (saved) return {...state,journey:saved,clock:{seconds,solarSeconds,rate}};
   }
 
-  function beginJourney(options,resume = false) {
+  function beginJourney(options,resume = false,restoring = false) {
     if (motorway || !world.network || options === null || !['orbit','landed'].includes(flight.mode)) return false;
     const state = resume && savedJourney();
     const j = resume ? state?.journey : startJourney(world.network,options);
@@ -168,7 +203,7 @@ export function createExpedition(storage = () => localStorage, world = MARS, {ar
     }
     if (state) Object.assign(clock,state.clock);
     else setHour(10);
-    persist();
+    if (!restoring) persist();
     return true;
   }
 
@@ -209,7 +244,8 @@ export function createExpedition(storage = () => localStorage, world = MARS, {ar
     persist();
     ({flight,landing,rover,dive,plane,race,previousSite} = suspended);
     Object.assign(clock,suspended.clock);
-    motorway = journey = suspended = null;
+    motorway = journey = suspended = undefined;
+    checkpoint();
   }
 
   function freeDrive(pose) {
@@ -307,8 +343,10 @@ export function createExpedition(storage = () => localStorage, world = MARS, {ar
     return false;
   }
 
+  if (resume === 'journey') beginJourney(undefined,true,true);
+  if (resume === 'motorway') startMotorway(undefined,1,true,undefined,true);
   return {
-    clock, setHour, weather,
+    clock, setHour, weather, checkpoint,
     get motorway() { return motorway; },
     get savedMotorway() { return savedTrip()?.motorway; },
     startMotorway, leaveMotorway:leaveDrive, freeDrive, rejoinMotorway, serviceBreak,

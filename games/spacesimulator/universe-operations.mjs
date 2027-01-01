@@ -51,10 +51,12 @@ function explorerKey(key) {
   const match=/^schu\.([a-z0-9-]+)-explorer\.(.+)$/.exec(key);
   if (!match) return;
   const [,world,slot]=match;
-  if (!destination(world)?.surface) return;
+  const base=destination(world);
+  if (!base) return;
+  if (!base.surface) return slot==='glide.v1' ? 'glide' : undefined;
   if (slot.startsWith('lap.') && circuit(world,slot.slice(4))) return 'lap';
   if (slot==='motorway.'+route(world)+'.v1') return 'motorway';
-  if (['journey.v1','settlements.v1','expedition.v1'].includes(slot)) return slot.split('.')[0];
+  if (['journey.v1','settlements.v1','expedition.v1','clock.v1'].includes(slot)) return slot.split('.')[0];
 }
 
 function pose(p) {
@@ -62,9 +64,21 @@ function pose(p) {
   return unit(p?.up) && unit(p.forward) && Math.abs(p.up.reduce((dot,n,i)=>dot+n*p.forward[i],0))<1e-8;
 }
 
+export function validGlide(s) {
+  return pose(s) && pose(s.platform) && bounded(s.site?.lat,90) && bounded(s.site.lon,180) &&
+    typeof s.assist==='boolean' && typeof s.recovering==='boolean' &&
+    ['descent','glide','ascent','docked'].includes(s.mode) && bounded(s.progress,1) && s.progress>=0 &&
+    [1,20,500,5000].includes(s.rate) && bounded(s.speed,500) && s.speed>=0 &&
+    bounded(s.climbMS,500) && bounded(s.bank,2) && bounded(s.depth,10) &&
+    (s.mode!=='ascent' || bounded(s.exitDepth,10)) && bounded(s.sampleWh,4) && s.sampleWh>=0 &&
+    bounded(s.travel,1e18) && bounded(s.elapsed,1e12) && s.elapsed>=0 && bounded(s.windAngle,1e12);
+}
+
 // Explorer rebuilds the road, terrain, aircraft and race from these records on arrival.
 function explorerRecord(slot,data) {
   if (slot==='lap') return best(data);
+  if (slot==='glide') return validGlide(data);
+  if (slot==='clock') return [data.seconds,data.solarSeconds,data.rate].every(Number.isFinite);
   if (slot==='settlements') return Array.isArray(data) && data.length<=24 &&
     data.every(t=>validName(t?.name) && bounded(t.lat,90) && bounded(t.lon,180) &&
       bounded(t.heading,360) && t.heading>=0 && integer(t.level,1,3));
