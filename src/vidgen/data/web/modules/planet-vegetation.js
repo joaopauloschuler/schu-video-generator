@@ -81,7 +81,8 @@ function plantGeometry(kind,seed,violet) {
     }
   } else {
     if (kind === "fir") {
-      crown(0,-.068,0,.018,1,6,[.18,.098,.052],.72);
+      // The highest branch can start at 1.005 above ground.
+      crown(0,-.068,0,.018,1.075,6,[.18,.098,.052],.72);
       for (let j = 0; j < 8; j++) boughs(j);
     } else {
       crown(0,-.068,0,.032,.87,6,[.122,.065,.032],.72);

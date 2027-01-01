@@ -106,7 +106,14 @@ test("fir sprays have seeded mipmapped openings and release their shared texture
   function sprays(seed) {
     const plants = createVegetation(EARTH.withSeed(seed));
     const {material,geometry} = plants.object.children[0], map = material.map;
-    assert.equal(geometry.attributes.uv.count,geometry.attributes.position.count);
+    const {uv,position} = geometry.attributes;
+    assert.equal(uv.count,position.count);
+    let trunk = 0, highestRoot = 0;
+    for (let i = 0; i < position.count; i += 3) {
+      if (uv.getY(i+2)) highestRoot = Math.max(highestRoot,position.getY(i));
+      else trunk = Math.max(trunk,position.getY(i),position.getY(i+1),position.getY(i+2));
+    }
+    assert.ok(highestRoot > 0 && highestRoot <= trunk);
     assert.equal(map.minFilter,THREE.LinearMipmapLinearFilter);
     const alpha = map.image.data.filter((_,i) => i%4 === 3);
     const open = alpha.filter(a => a < material.alphaTest*255).length;
