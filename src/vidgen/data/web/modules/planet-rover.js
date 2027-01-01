@@ -53,6 +53,7 @@ export function createPlanetRover(world = MARS, {
   if (kit) object.add(kit.object);
 
   function update(frame, camera, {yaw = 0, pitch = 0, zoom = 1} = {}) {
+    rover.lamps.tunnel = frame.tunnel;
     up.fromArray(frame.up);
     back.fromArray(frame.forward).negate();
     right.crossVectors(up, back);
@@ -89,5 +90,5 @@ export function createPlanetRover(world = MARS, {
     glow?.dispose();
     kit?.dispose();
   }
-  return {object, update, dispose};
+  return {object, lamps:rover.lamps, update, dispose};
 }

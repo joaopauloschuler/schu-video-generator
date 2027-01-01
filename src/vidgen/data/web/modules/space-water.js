@@ -1,15 +1,19 @@
 import * as THREE from 'three';
 import { noiseTile } from 'vidgen/space-clouds';
 
-export const lighting = `
-  uniform vec3 lamps[2], axes[2];
-  uniform vec4 ping;
+export const spotGLSL = `
   float spot(vec3 delta, vec3 axis) {
     float z = dot(delta, axis);
     vec3 miss = delta - z * axis;
     float width = 0.13 + 0.175 * max(0., z);
     return exp(-dot(miss, miss) / (width * width)) * smoothstep(0., 0.3, z) / (1. + 0.0026*z*z);
   }
+`;
+
+export const lighting = `
+  uniform vec3 lamps[2], axes[2];
+  uniform vec4 ping;
+  ${spotGLSL}
   float pulse(vec3 p) {
     return 1. - smoothstep(0., 1.35, abs(length(p - ping.xyz) - ping.w));
   }

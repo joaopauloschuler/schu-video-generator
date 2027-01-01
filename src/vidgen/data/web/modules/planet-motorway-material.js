@@ -161,6 +161,9 @@ void main() {
   #ifdef ATMOSPHERE
   if (d > 90.) col = mix(col,airThrough(col,vRay),smoothstep(90.,240.,d)*(1.-tunnel));
   #endif
+  #ifdef VEHICLE_LIGHTS
+  col += lampLight(vRay,base);
+  #endif
   gl_FragColor = vec4(uDisplay > .5 ? display(col)+(dither(gl_FragCoord.xy)-.5)/255. : col,1.);
 }`;
 
@@ -172,6 +175,8 @@ export function motorwayMaterial({seed,lanes},air) {
     defines:{ATMOSPHERE:Boolean(air),REFLECTIONS:Boolean(air?.reflections)},
     uniforms:{...air?.uniforms,...air?.reflections?.uniforms,uGrain:{value:grain},uLanes:{value:edges},
       uSun:{value:new THREE.Vector3()},uDisplay:{value:1},uSigns:{value:null}}});
+  if (air?.shadowsOn) air.shadowsInto(material);
+  air?.lamps?.bind(material);
   material.onBeforeRender = r => { material.uniforms.uDisplay.value = Number(r.getRenderTarget() === null); };
   material.addEventListener("dispose",() => grain.dispose());
   return material;

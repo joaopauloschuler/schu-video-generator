@@ -911,6 +911,14 @@ for the deck on bridges and inside tunnels. Import `createPlanetView` from
 With HDR support, the planet supplies `scene.environment` unless you set your own.
 Vehicles, traffic and steel rails share the filtered sky and ground light. The map
 turns with the local horizon. Call `view.dispose()` when leaving the scene.
+
+Earth’s drifting cirrus casts shadows in the air. To see a headlight or landing beam,
+update a `createPlanetRover` or `createAircraft` model first, then pass the model as
+`vehicle` and the result of `conditionsAt` as `weather` to `view.update`. Set
+`tunnel:true` on the rover frame inside a bore. Try dusk near the ground. Mist makes
+the beams stronger. The nearest traffic vehicle also casts beams. The renderer clips
+scattering at the visible surface and uses no separate shadow map for each lamp.
+
 The world seed fixes the grain and roughness of rock, soil and ice. On Earth it also
 sets the pattern of forest clearings and the needles on fir branches. Tyre tracks and
 asphalt repairs change how the road reflects sunlight. For matching parts, import

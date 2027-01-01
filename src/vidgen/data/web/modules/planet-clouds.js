@@ -19,24 +19,65 @@ void main() {
   #include <logdepthbuf_vertex>
   #endif
 }`;
+const cloudField = /* glsl */`
+uniform sampler2D uSoil;
+uniform float uTime, uRadius;
+// A shadow step covers hundreds of metres. Explicit mips keep the
+// jittered ray samples from choosing unrelated levels across a quad.
+vec4 cloudRead(vec2 p, float level) {
+  #ifdef CLOUD_SHADOW
+  return textureLod(uSoil,p,level);
+  #else
+  return texture2D(uSoil,p);
+  #endif
+}
+float field(vec2 p, float level) {
+  vec2 bend = cloudRead(p*.46,level).rr + cloudRead(p.yx*.79+.23,level).rr*.44;
+  vec2 q = p + .069*bend;
+  return .58*cloudRead(q,level).r + .32*cloudRead(q.yx*3.1,level+1.6).r + .1*cloudRead(q*12.4,level+3.6).r;
+}
+
+vec2 cloudDeck(vec3 up, float range) {
+  vec2 p = vec2(up.x+.67*up.z,up.y-.19*up.z);
+  vec2 wind = uTime*vec2(.0000025,-.0000007);
+  float weather = field(p*vec2(.95,2.1)+wind+.32*sin(6.*up.zy),-3.);
+  float region = field(p*18.+17.*wind,0.);
+  float mist = field(p*270.+163.*wind,3.5);
+  float front = mix(weather,.55*weather+.45*region,1.-smoothstep(3.e5,2.e6,range));
+  float storm = front+.24*(mist-.5)-.035*cos(up.y*14.);
+  return vec2(.8*smoothstep(.52,.703,storm),.83+.24*mist+.22*region);
+}`;
+
+const cirrusShadow = /* glsl */`
+#define CLOUD_SHADOW
+${cloudField}
+${SHELL_GLSL}
+uniform vec2 uCirrus;
+float cirrusSun(vec3 w, float h) {
+  vec3 eye = uAirUp*(uRadius+uAirGeo.y/uAirGeo.w);
+  float mu = dot(normalize(eye+w),uAirSun);
+  if (mu <= -.025) return 1.;
+  vec2 span = shellSpan(uRadius,h,mu,uCirrus.x,uCirrus.y);
+  vec3 hit = w+uAirSun*(.5*(span.x+span.y));
+  float cloud = cloudDeck(normalize(eye+hit),length(hit)).x;
+  float depth = ${DECKS.cirrus.density}*clamp(span.y-span.x,0.,2400.);
+  return 1.-smoothstep(-.025,.025,mu)*cloud*(1.-exp(-depth));
+}
+float cirrusSky(vec3 w, float h) { return 1.; }
+`;
+
 const fragmentShader = /* glsl */`
 #include <logdepthbuf_pars_fragment>
 ${AIR_GLSL}
 ${DISPLAY_GLSL}
-uniform sampler2D uSoil;
-uniform float uTime, uDisplay, uRadius;
+${cloudField}
+uniform float uDisplay;
 varying vec3 vRay;
 #ifdef CIRRUS
 ${SHELL_GLSL}
 uniform vec2 uCirrus;
 uniform mat4 projectionMatrix;
 #endif
-
-float field(vec2 p) {
-  vec2 bend = texture2D(uSoil,p*.46).rr + texture2D(uSoil,p.yx*.79+.23).rr*.44;
-  vec2 q = p + .069*bend;
-  return .58*texture2D(uSoil,q).r + .32*texture2D(uSoil,q.yx*3.1).r + .1*texture2D(uSoil,q*12.4).r;
-}
 
 void main() {
   #ifdef CIRRUS
@@ -64,30 +105,29 @@ void main() {
   float shade = mix(.47,.98,smoothstep(uRadius+3200.,uRadius+6200.,length(cameraPosition)));
   #endif
   vec3 up = normalize(cameraPosition+ray);
-  vec2 p = vec2(up.x+.67*up.z,up.y-.19*up.z);
-  vec2 wind = uTime*vec2(.0000025,-.0000007);
-  float weather = field(p*vec2(.95,2.1)+wind+.32*sin(6.*up.zy));
-  float region = field(p*18.+17.*wind);
-  float mist = field(p*270.+163.*wind);
-  float front = mix(weather,.55*weather+.45*region,1.-smoothstep(3.e5,2.e6,length(ray)));
-  float storm = front+.24*(mist-.5)-.035*cos(up.y*14.);
-  float alpha = .8*coverage*smoothstep(.52,.703,storm);
+  vec2 deck = cloudDeck(up,length(ray));
+  float alpha = coverage*deck.x;
   if (alpha < .004) discard;
   float mu = dot(up,uAirSun);
   float day = smoothstep(-.085,.085,mu);
-  float density = .83+.24*mist+.22*region;
   vec3 lit = vec3(.15,.17,.22)+exp(-airTau(level,max(.01,mu)))*max(mu,0.);
-  vec3 col = airThrough(lit*uAirLight*density*shade*day,ray);
+  vec3 col = airThrough(lit*uAirLight*deck.y*shade*day,ray);
   gl_FragColor = vec4(uDisplay>.5 ? display(col) : col,alpha);
 }`;
 
 /** A cloud deck with absolute-time advection, sharing the terrain's noise and sky uniforms. */
-export function createClouds(uniforms, world) {
+export function createClouds(uniforms, world, sky) {
   const cirrus = world?.id === "earth";
   const geometry = cirrus ? new THREE.PlaneGeometry(2,2) : new THREE.SphereGeometry(uniforms.uRadius.value+5300,288,144);
   if (cirrus) uniforms = {...uniforms,uCirrus:{value:new THREE.Vector2(DECKS.cirrus.base,DECKS.cirrus.top)}};
   const material = new THREE.ShaderMaterial({vertexShader,fragmentShader,uniforms,defines:{CIRRUS:cirrus},
     transparent:true,side:cirrus ? THREE.FrontSide : THREE.DoubleSide,depthWrite:false,toneMapped:false,forceSinglePass:true});
+  if (cirrus && sky?.shadowsOn) {
+    const {uSoil,uTime,uRadius,uCirrus} = uniforms;
+    sky.addCaster({name:"cirrus",glsl:cirrusShadow,top:DECKS.cirrus.top,diffuse:.18,
+      uniforms:{uSoil,uTime,uRadius,uCirrus}});
+    sky.shadowsInto(material);
+  }
   const object = new THREE.Mesh(geometry,material);
   object.frustumCulled = !cirrus;
   return {object,dispose() { geometry.dispose(); material.dispose(); }};

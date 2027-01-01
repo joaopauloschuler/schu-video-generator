@@ -158,11 +158,16 @@ function body(kind,build) {
     }
     geometry.dispose();
   }
-  const box = (tint,x,y,z,w,h,d) => part(tint,new THREE.BoxGeometry(w,h,d).translate(x,y,z));
+  const lamp = new THREE.Vector3();
+  function box(tint,x,y,z,w,h,d) {
+    if (tint === head) lamp.set(x,y,z-d/2);
+    part(tint,new THREE.BoxGeometry(w,h,d).translate(x,y,z));
+  }
   const wheels = build(kind,part,box);
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute("position",new THREE.Float32BufferAttribute(points,3));
   geometry.setAttribute("panel",new THREE.Float32BufferAttribute(colors,4));
+  geometry.userData.lamp = lamp;
   geometry.computeVertexNormals();
   bodyOcclusion(geometry,windows,...wheels);
   geometry.deleteAttribute("normal");
@@ -264,6 +269,9 @@ void main() {
     if (mode == 3.) col = vec3(3.,2.8,2.25);
     if (mode == 4.) col = vec3(1.,.017,.006)*mix(.66,5.,braking);
     if (mode == 5.) col = vec3(.066,1.7,2.2);
+    #ifdef VEHICLE_LIGHTS
+      col += lampLight(vRay,vPanel.rgb);
+    #endif
     #ifdef ATMOSPHERE
       if (d > 90.) col = mix(col,airThrough(col,vRay),smoothstep(90.,240.,d)*(1.-tunnel));
     #endif
@@ -272,7 +280,7 @@ void main() {
 }`;
 
 /** Three instanced bodies and one transparent batch for the contact and light on the road. */
-export function motorwayFleet(road,material) {
+export function motorwayFleet(road,material,air) {
   const object = new THREE.Group(), matrix = new THREE.Matrix4();
   const point = new THREE.Vector3(), right = new THREE.Vector3(), up = new THREE.Vector3(), back = new THREE.Vector3();
   const color = new THREE.Color();
@@ -286,6 +294,8 @@ export function motorwayFleet(road,material) {
     return skin;
   }
   const metal = shader(false), contact = shader(true);
+  if (air?.shadowsOn) air.shadowsInto(metal);
+  air?.lamps?.bind(metal);
   function batch(geometry,skin) {
     geometry.setAttribute("lights",new THREE.InstancedBufferAttribute(new Float32Array(4*trafficCapacity),4));
     const mesh = new THREE.InstancedMesh(geometry,skin,trafficCapacity);
@@ -314,6 +324,7 @@ export function motorwayFleet(road,material) {
       const mesh = bodies.get(car.kind);
       const tunnel = deck.structure === "tunnel" ? 1 : 0;
       const visibility = ramp(5,75,direction > 0 ? road.length-s : s);
+      air?.lamps?.traffic(matrix,mesh.geometry.userData.lamp,tunnel,visibility);
       const shade = (hash(car.id+road.seed)>>>0)%finishes.length;
       mesh.setColorAt(mesh.count,color.setHex(finishes[shade]));
       for (const draw of [mesh,shadows]) {

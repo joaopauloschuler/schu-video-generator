@@ -17,6 +17,7 @@ import {solarState} from "./planet-environment.js";
 import {scatter, shadowDisks} from "./planet-scatter.js";
 import {createVegetation} from "./planet-vegetation.js";
 import {WATER_GLSL, coastTexture} from "./planet-water.js";
+import {vehicleLights} from "./planet-lamps.js";
 import {createClouds} from "./planet-clouds.js";
 import {createParticles} from "./planet-particles.js";
 import {createRings} from "./planet-rings.js";
@@ -309,6 +310,9 @@ void main() {
   #endif
   // Near-field instrument lights keep the ground legible on night drives.
   col += base*vec3(.35,.46,.67)*(1.-day)*(1.-smoothstep(8.,70.,d));
+  #ifdef VEHICLE_LIGHTS
+  col += lampLight(vRay,base);
+  #endif
   float noise = dither(gl_FragCoord.xy)-.5;
   gl_FragColor = vec4(uDisplay > .5 ? display(col)+noise/255. : col, 1.);
 }`;
@@ -328,9 +332,12 @@ export function createPlanet(renderer, world = MARS, {sun = sunAt([1,0,0])} = {}
   // space-air needs nonzero optical depth to draw the Sun. An exosphere
   // keeps its disc and lights while the airless terrain bypasses scattering.
   const gas = climate.air || {like: "thin", density: 1e-10};
-  const sky = air(renderer, climate.preset ?? {air: gas}, {sun, radius, ground: false, shadows: false,
+  const cirrus = world.id === "earth" && climate.air && climate.clouds;
+  const shadows = cirrus ? {share:.125,steps:24,reach:48000} : false;
+  const sky = air(renderer, climate.preset ?? {air: gas}, {sun, radius, ground: false, shadows,
     quality: "fast", exposure: "camera", light: climate.light, sunSize: climate.sunSize, air: gas});
   sky.reflections = airEnvironment(sky);
+  if (climate.air) sky.lamps = vehicleLights(sky);
   if (sky.reflections) object.addEventListener("removed",sky.reflections.detach);
   const rings = world.rings || world.binary ? createRings(world,sky) : null;
   if (rings) object.add(rings.object);
@@ -344,20 +351,22 @@ export function createPlanet(renderer, world = MARS, {sun = sunAt([1,0,0])} = {}
       uMap: {value: map}, uSoil: {value: soil}, uRange: {value: new THREE.Vector2()}, uTime: {value: 0},
       uLayer: {value: layers}, uEyeHeight:{value:0}, uDisplay: {value: 1}}});
   material.onBeforeRender = r => { material.uniforms.uDisplay.value = Number(r.getRenderTarget() === null); };
+  sky.lamps?.bind(material);
   const terrain = createTerrain({material, radius, relief, surface, volcanic: Boolean(world.vents),
     liquid: world.liquid, motorway, coarseSurface: world.coarseSurface});
   let plants = world.vegetation ? createVegetation(world) : null;
   if (plants) object.add(plants.object);
-  const clouds = climate.clouds ? createClouds(material.uniforms,world) : null;
+  const clouds = climate.clouds ? createClouds(material.uniforms,world,sky) : null;
   if (clouds) object.add(clouds.object);
+  if (cirrus) sky.shadowsInto(material);
   const particles = world.vents || climate.windMps ? createParticles(world) : null;
   if (particles) object.add(particles.object);
   object.add(stars.object, sky.object, sky.light.sun, sky.light.sun.target, sky.light.sky, terrain.object, gravel.mesh, gravel.shadow);
   const eye = new THREE.Vector3();
 
   /** Settle builds a complete view. Supply absolute seconds for effects, solarSeconds
-   * for the Sun and stars, and optionally conditionsAt() for local weather. */
-  function update(camera, {sun, seconds = 0, solarSeconds, weather, settle = false, budget = 8} = {}) {
+   * for the Sun and stars, conditionsAt() for weather and an updated vehicle for lamps. */
+  function update(camera, {sun, seconds = 0, solarSeconds, weather, vehicle, settle = false, budget = 8} = {}) {
     const solar = solarSeconds == null ? null : solarState(world, solarSeconds);
     stars.object.rotation.y = solar?.starAngle ?? 0;
     sky.update(seconds, {camera, sun: sun ?? solar?.sun, center: [0,0,0]});
@@ -365,6 +374,7 @@ export function createPlanet(renderer, world = MARS, {sun = sunAt([1,0,0])} = {}
     material.uniforms.uEyeHeight.value = eye.length()-radius;
     material.uniforms.uDust.value = weather?.haze ?? climate.dust ?? 0;
     material.uniforms.uTime.value = seconds;
+    sky.lamps?.update(eye,material.uniforms.uDust.value,vehicle);
     let scene = object.parent;
     while (scene && !scene.isScene) scene = scene.parent;
     sky.reflections?.update(scene,material.uniforms.uDust.value);

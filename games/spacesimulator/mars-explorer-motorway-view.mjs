@@ -21,7 +21,7 @@ export function chaseMotorway(camera,road,trip,{yaw=0,pitch=0,zoom=1} = {}) {
     camera.up.copy(up);
     camera.lookAt(here((cafe ? 0 : .4)+5*yaw,cafe ? 21 : 16,2+pitch*3));
     camera.updateMatrixWorld();
-    return;
+    return deck;
   }
   const range = (10.2+4*portrait)/clamp(zoom,.82,1.17);
   const height = clamp(3.58+portrait*.52+pitch*3.5,2.55,5);
@@ -43,6 +43,7 @@ export function chaseMotorway(camera,road,trip,{yaw=0,pitch=0,zoom=1} = {}) {
   camera.up.copy(up);
   camera.lookAt(aim);
   camera.updateMatrixWorld();
+  return deck;
 }
 
 /** Wheel contact follows the local tangent plane of the slip, including above the main road. */

@@ -4,6 +4,8 @@ import {planetImports} from "./planet-imports.mjs";
 
 const hook = planetImports();
 const {PerspectiveCamera,Scene,Vector3} = await import("three");
+const {createAircraft} = await import("vidgen/planet-aircraft");
+const {createPlanetRover} = await import("vidgen/planet-rover");
 const {transport} = await import("../games/spacesimulator/mars-explorer-transport.mjs");
 const {EARTH,MOON,TITAN} = await import("vidgen/planet-worlds");
 const {distance} = await import("vidgen/planet-surface");
@@ -270,4 +272,24 @@ test("gate and vehicle meshes follow the selected mode and flight controls at ea
   assert.equal(get("fly").hidden,true);
   assert.equal(get("board-ship").hidden,false);
   assert.equal(get("return").textContent,"Airport");
+});
+
+test("dipped beams follow the hatchback and landing lights bank with the wing",t => {
+  vehicleControls(t);
+  const world = {...EARTH,height:()=>30,isLiquid:()=>false};
+  const car = createPlanetRover(world,{roadCar:true}), plane = createAircraft(world);
+  t.after(()=>{ car.dispose(); plane.dispose(); });
+  const frame = {up:[0,1,0],forward:[0,0,-1],lift:0,bank:0,pitch:0,seconds:0,speed:0};
+  car.update({...frame,tunnel:true});
+  assert.equal(car.lamps.tunnel,true);
+  const nose = car.lamps.mount.localToWorld(car.lamps.lamp.clone()).sub(car.object.position);
+  assert.ok(nose.z < -2.1 && nose.y > .6 && nose.y < .8);
+  plane.update({...frame,lift:25,bank:.5});
+  assert.ok(plane.lamps.landing > 0);
+  const {mount,lamp} = plane.lamps;
+  const left = mount.localToWorld(lamp.clone());
+  const right = mount.localToWorld(lamp.clone().setX(-lamp.x));
+  assert.ok(Math.abs(left.y-right.y)>1);
+  plane.update({...frame,lift:500});
+  assert.equal(plane.lamps.landing,0);
 });

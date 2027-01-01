@@ -5,7 +5,7 @@ import {createMotorwayView} from "./planet-motorway-view.js";
 import {RUNWAY_Z} from "./planet-shipyard.js";
 
 /** Keep only nearby cities resident, including on a steered approach from a different site. */
-export function cityView(scene,world) {
+export function cityView(scene,world,lamps) {
   const visible = new Map();
   const london = world.settlements.find(t => t.shipyard);
   const strip = london && new Line3(london.shipyard.toEarth([0,0,RUNWAY_Z]),
@@ -22,6 +22,7 @@ export function cityView(scene,world) {
     for (const town of nearby) {
       if (visible.has(town)) continue;
       const city = createCity(world,town);
+      lamps?.lightCity(city.object);
       scene.add(city.object);
       visible.set(town,city);
     }
@@ -45,7 +46,7 @@ export function cityView(scene,world) {
  * update accepts createPlanet options plus optional driving, traffic and trafficRoad. */
 export function createPlanetView(renderer,world,{cities = true,...options} = {}) {
   const planet = createPlanet(renderer,world,options);
-  const towns = cities && world.settlements ? cityView(planet.object,world) : null;
+  const towns = cities && world.settlements ? cityView(planet.object,world,planet.air.lamps) : null;
   const roads = (world.motorway || world.network) &&
     createMotorwayView(world.motorway,{air:planet.air,network:world.network});
   if (roads) planet.object.add(roads.object);

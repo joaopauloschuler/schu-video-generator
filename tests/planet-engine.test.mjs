@@ -9,6 +9,8 @@ const {createTerrain} = await import("../src/vidgen/data/web/modules/planet-tile
 const {faceDirection, headingVector, marsHeight, marsSurface, MARS_RADIUS, MARS_SITES, onGlobe} =
   await import("vidgen/planet-surface");
 const {air} = await import("vidgen/space-air");
+const {createClouds} = await import("../src/vidgen/data/web/modules/planet-clouds.js");
+const {vehicleLights} = await import("../src/vidgen/data/web/modules/planet-lamps.js");
 const {airEnvironment,rigEnvironment} = await import("vidgen/space-craft");
 const {lanes} = await import("vidgen/planet-motorway");
 const {motorwayMaterial} = await import("vidgen/planet-motorway-material");
@@ -308,4 +310,72 @@ test("authored vehicle lights bake once and release the HDR target on scene remo
   scene.clear();
   assert.equal(disposed,1);
   assert.equal(scene.environment,null);
+});
+
+test("cirrus casts into the camera atmosphere with the visible deck's wind and altitude", t => {
+  const renderer = recordingRenderer(), camera = new THREE.PerspectiveCamera();
+  renderer.getDrawingBufferSize = size => size.set(160,90);
+  const sky = air(renderer,"earth",{ground:false,quality:"fast",shadows:{share:.125,reach:48000}});
+  const radius = sky.model.radius, data = new THREE.Texture();
+  const uniforms = {...sky.uniforms,uTime:{value:90},uRadius:{value:radius},uSoil:{value:data}};
+  const clouds = createClouds(uniforms,{id:"earth"},sky);
+  t.after(()=>{ clouds.dispose(); sky.dispose(); data.dispose(); });
+  const [caster] = sky.casters;
+  assert.equal(caster.top,clouds.object.material.uniforms.uCirrus.value.y);
+  for (const name of ["uTime","uRadius","uSoil","uCirrus"])
+    assert.equal(caster.uniforms[name],clouds.object.material.uniforms[name]);
+  const target = new THREE.WebGLCubeRenderTarget(32);
+  t.after(()=>target.dispose());
+  renderer.setRenderTarget(target,3,1);
+  renderer.autoClear = false;
+  camera.position.set(0,radius+32,0);
+  sky.update(0,{camera,sun:[0,.2,1],center:[0,0,0]}).drawShadows();
+  assert.equal(sky.uniforms.uAirShade.value.x,1);
+  assert.equal(sky.uniforms.uAirShadow.value.image.width,20);
+  assert.equal(renderer.getRenderTarget(),target);
+  assert.equal(renderer.getActiveCubeFace(),3);
+  assert.equal(renderer.getActiveMipmapLevel(),1);
+  assert.equal(renderer.autoClear,false);
+  sky.update(1,{camera,sun:[0,-1,0]}).drawShadows();
+  assert.equal(sky.uniforms.uAirShade.value.x,0);
+  camera.position.y += 200000;
+  sky.update(2,{camera,sun:[0,1,0]}).drawShadows();
+  assert.equal(sky.uniforms.uAirShade.value.x,0);
+});
+
+test("vehicle lights track their mount in metres, follow haze and reset between views",t => {
+  const sky = air(recordingRenderer(),"earth",{shadows:false});
+  const beams = vehicleLights(sky);
+  const {uLampCount,uLamp,uLampAxis,uLampMist} = beams.uniforms;
+  const mount = new THREE.Group(), eye = new THREE.Vector3(6371003,0,0);
+  const vehicle = {object:mount,lamps:{mount,lamp:new THREE.Vector3(.61,.7,-2.3)}};
+  t.after(()=>sky.dispose());
+  mount.position.copy(eye).add(new THREE.Vector3(-2.4,0,-10));
+  mount.rotation.z = -Math.PI/2;
+  sky.uniforms.uAirMap.value.w = -.5;
+  beams.update(eye,0,vehicle);
+  const clear = uLampMist.value;
+  beams.update(eye,.09,vehicle);
+  assert.ok(uLampMist.value > 10*clear);
+  assert.equal(uLampCount.value,2);
+  assert.ok(Math.abs(uLamp.value[0].x+1.7) < 1e-7);
+  assert.equal(uLamp.value[0].z,-12.3);
+  assert.ok(uLampAxis.value[0].z < -.99 && uLampAxis.value[0].x < 0);
+  for (const z of [-32,-15,-20]) beams.traffic(new THREE.Matrix4().makeTranslation(0,0,z),vehicle.lamps.lamp,false,1);
+  assert.equal(uLampCount.value,4);
+  assert.equal(uLamp.value[2].z,-17.3);
+  assert.ok(uLamp.value[2].w > 0);
+  beams.traffic(new THREE.Matrix4().makeTranslation(0,0,15),vehicle.lamps.lamp,false,1);
+  assert.equal(uLamp.value[2].w,0);
+  sky.uniforms.uAirMap.value.w = .7;
+  beams.update(eye,.03,vehicle);
+  assert.equal(uLampCount.value,0);
+  vehicle.lamps.tunnel = true;
+  beams.update(eye,.03,vehicle);
+  assert.equal(uLampCount.value,2);
+  beams.update(eye,.08);
+  assert.equal(uLampCount.value,0);
+  sky.state.height = 100000;
+  beams.update(eye,.08,vehicle);
+  assert.equal(uLampCount.value,0);
 });

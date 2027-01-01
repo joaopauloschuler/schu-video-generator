@@ -8,10 +8,20 @@ import { flightLights, contactShadow } from "./planet-flight.js";
 export function createAircraft(world) {
   const craft = plane("skiff",{seed:17, scheme:"paint", accent:0xee5424});
   flightLights(craft);
+  const edge = craft.anchors.leadingEdges[0].points;
+  const lamp = new THREE.Vector3(...edge[Math.floor(.37*edge.length)]);
+  const lamps = {mount:craft.object,lamp,landing:0};
+  const lens = new THREE.Mesh(new THREE.SphereGeometry(.105,8,6),new THREE.MeshBasicMaterial({color:0xfff3d4}));
+  lens.position.copy(lamp);
+  const other = lens.clone();
+  other.position.x *= -1;
+  craft.object.add(lens,other);
   const object = new THREE.Group(), shadow = contactShadow(world);
   object.add(craft.object,shadow.mesh);
   function update(frame,camera,{yaw = 0,pitch = 0,zoom = 1} = {}) {
     const {lift,speed,bank} = frame;
+    lamps.landing = 1.75*smoothstep(300,60,lift);
+    lens.visible = other.visible = lamps.landing > .01;
     const up = new THREE.Vector3(...frame.up), nose = new THREE.Vector3(...frame.forward);
     const left = up.clone().cross(nose);
     const ground = surfacePoint(frame.up,0,world);
@@ -39,8 +49,11 @@ export function createAircraft(world) {
   }
   function dispose() {
     object.removeFromParent();
+    craft.object.remove(lens,other);
+    lens.geometry.dispose();
+    lens.material.dispose();
     craft.dispose();
     shadow.dispose();
   }
-  return {object,update,dispose};
+  return {object,lamps,update,dispose};
 }

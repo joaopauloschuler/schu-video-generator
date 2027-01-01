@@ -90,7 +90,8 @@ another setting of one that exists a line in `PRESETS`, a new effect goes in `st
 | seeded exoplanet systems, moons and canonical world IDs | `generateSystem(seed)`, `exoplanet(id)` | `data/web/modules/planet-exoplanets.js` |
 | Earth, major rivers, coasts and biomes | `EARTH` | `data/web/modules/planet-earth.js` |
 | liquid contact and floor elevations, depth in metres | `world.isLiquid(up)`, `world.height(up)`, `world.floor(up)`, `world.depth(up)` | `data/web/modules/planet-surface.js` |
-| instanced plants and spherical clouds | `createVegetation`, `createClouds(uniforms, world)` | `data/web/modules/planet-vegetation.js`, `planet-clouds.js` |
+| instanced plants and spherical clouds | `createVegetation`, `createClouds(uniforms, world, sky)` | `data/web/modules/planet-vegetation.js`, `planet-clouds.js` |
+| sunlight through Earth cirrus, headlights and landing lights in mist | `Air.addCaster`, `Air.shadowsInto`, `vehicleLights(sky)`, `view.update(camera,{vehicle,weather})` | `data/web/modules/space-air.js`, `planet-clouds.js`, `planet-lamps.js` |
 | cloud altitudes and ray intersections in metres | `DECKS`, `shellSpan`, `SHELL_GLSL` | `data/web/modules/space-clouds.js` |
 | local time, body rotation, surface temperature, pressure and wind | `solarSecondsAt`, `solarState`, `conditionsAt` | `data/web/modules/planet-environment.js` |
 | icy moons, Pluto, methane lakes and Europa’s buried ocean | `TITAN`, `EUROPA.iceThickness`, `EUROPA.oceanDepth(up)` | `data/web/modules/planet-ice.js` |

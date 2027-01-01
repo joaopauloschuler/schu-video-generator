@@ -598,6 +598,9 @@ void main() {
   float off = max(ang - uSun.x, 0.0) / uSun.x;
   col += (1.0 - disc) * (1.0 - cover) * step(1e-6, uSun.x) * sunColour * min(bright, 4.0) * (0.3 / (1.0 + off + off * off) + 0.05 / (1.0 + off * off));
   alpha = max(alpha, disc);
+  #ifdef VEHICLE_LIGHTS
+  col += lampLight(rd*256.,vec3(0.));
+  #endif
   float n = dither(gl_FragCoord.xy) + dither(gl_FragCoord.xy * 1.7 + 91.0) - 1.0;
   // straight to the canvas what is behind (the stars) is added after the tone curve: it is let through as
   // much less as the curve would have flattened it over a bright sky
@@ -902,6 +905,7 @@ export class Air {
     if (!material || !material.isMaterial) throw fail("shadowsInto(material): a THREE.Material");
     if (this._into.has(material)) return material;
     this._into.add(material);
+    material.addEventListener("dispose", () => this._into.delete(material));
     const earlier = material.onBeforeCompile, key = material.customProgramCacheKey.bind(material);
     material.onBeforeCompile = (shader, renderer) => {
       if (earlier) earlier.call(material, shader, renderer);
@@ -954,12 +958,14 @@ export class Air {
     this.uniforms.uAirShadeView.value.copy(cam.projectionMatrix).multiply(new THREE.Matrix4().extractRotation(cam.matrixWorldInverse));
     this.uniforms.uAirShadow.value = NO_SHADOW;
     const r = this.renderer, before = r.getRenderTarget(), auto = r.autoClear;
+    const face = r.getActiveCubeFace?.(), level = r.getActiveMipmapLevel?.();
     sh.march.material.uniformsNeedUpdate = true;
-    r.autoClear = true;
-    r.setRenderTarget(sh.raw); r.render(sh.march.scene, this._camera);
-    r.setRenderTarget(sh.out); r.render(sh.blur.scene, this._camera);
-    r.setRenderTarget(before); r.autoClear = auto;
-    this.uniforms.uAirShadow.value = sh.out.texture;
+    try {
+      r.autoClear = true;
+      r.setRenderTarget(sh.raw); r.render(sh.march.scene, this._camera);
+      r.setRenderTarget(sh.out); r.render(sh.blur.scene, this._camera);
+      this.uniforms.uAirShadow.value = sh.out.texture;
+    } finally { r.setRenderTarget(before, face, level); r.autoClear = auto; }
     return this;
   }
 

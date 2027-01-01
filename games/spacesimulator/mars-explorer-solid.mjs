@@ -507,7 +507,7 @@ export function draw(dt = 0, settle = false) {
     settle = true;
     regraded = false;
   }
-  pending = planet.update(camera,{seconds,solarSeconds,weather,settle,budget:flight.rover ? 16 : 8,
+  pending = planet.update(camera,{seconds,solarSeconds,weather,settle,vehicle:fleet.vehicle,budget:flight.rover ? 16 : 8,
     driving,traffic:driving && (flight.journey ?? flight.motorway).traffic,
     trafficRoad:flight.journey ? flight.journey.road : road}).pending > 0;
   renderer.render(scene,camera);

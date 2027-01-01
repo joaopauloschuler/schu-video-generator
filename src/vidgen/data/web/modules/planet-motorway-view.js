@@ -198,7 +198,7 @@ export function createMotorwayView(road,{air,gaps = [],network} = {}) {
     if (traffic?.cars?.length) {
       if (activeRoad !== trafficRoad) {
         fleet?.dispose();
-        fleet = motorwayFleet(trafficRoad,material);
+        fleet = motorwayFleet(trafficRoad,material,air);
         activeRoad = trafficRoad;
       }
       fleet.update(eye,traffic.cars);

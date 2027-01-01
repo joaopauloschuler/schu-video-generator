@@ -3,7 +3,7 @@ import { cabinArt,both,alloy,ink,steel,white,gold,blue,cyan,seam,red,lamp,amber 
 import { lampTexture,span } from 'vidgen/space-fittings';
 import { bakeOcclusion,boxSpheres,vertexOcclusion } from 'vidgen/space-craft';
 
-function cabin({box,rod,part,sign},serial) {
+function cabin({headlamp,box,rod,part,sign},serial) {
   box(ink,[2.03,.48,4.08],[0,0,0]);
   box(white,[2.12,.24,4.25],[0,.23,0]);
   box(gold,[1.94,.76,2.14],[0,.63,-.81]);
@@ -26,7 +26,7 @@ function cabin({box,rod,part,sign},serial) {
     rod(ink,[x,1.65,.19],[x,.61,.65],.083);
     rod(ink,[x,.61,.65],[x,.61,2.02],.083);
     box(red,[.31,.15,.095],[x*.84,.23,2.15]);
-    box(lamp,[.46,.19,.074],[x*.72,.24,-2.15]);
+    headlamp([.46,.19,.074],[x*.72,.24,-2.15]);
     box(lamp,[.24,.14,.15],[x*.79,1.65,-1.8]);
     for (const z of [-1.47,0,1.47]) box(gold,[.81,.095,1.22],[x*1.24,.15,z]);
     for (let i=0;i<3;i++) box(white,[.84,.12,.26],[x,.12,.43+i*.34]);
@@ -76,7 +76,12 @@ export function bodyOcclusion(geometry,glass,axles,halfTrack,radius,ride=0) {
 
 function chassis({height,glow,bodyName,bodyParts,wheelName,tire,axles,halfTrack,radius,ride,turn,lean,
   shadowSize=[5.6,8],plating=true}) {
-  const kit=cabinArt({plating}),body=kit.build(bodyName,bodyParts),root=new THREE.Group();
+  const kit=cabinArt({plating}),root=new THREE.Group(),lens=new THREE.Vector3();
+  const body=kit.build(bodyName,parts=>bodyParts({...parts,headlamp(size,at) {
+    parts.box(lamp,size,at);
+    lens.fromArray(at);
+    lens.z-=size[2]/2;
+  }}));
   root.add(body);
   const axle=new THREE.Mesh(new THREE.CylinderGeometry(.125,.125,1,8),new THREE.MeshPhongMaterial({color:steel}));
   const shade=new THREE.Mesh(new THREE.PlaneGeometry(...shadowSize).rotateX(-Math.PI/2),
@@ -138,7 +143,7 @@ function chassis({height,glow,bodyName,bodyParts,wheelName,tire,axles,halfTrack,
     shade.material.dispose();
   }
   update();
-  return {object:root,update,dispose};
+  return {object:root,lamps:{mount:body,lamp:lens},update,dispose};
 }
 
 const vermilion=0xff3819,ivory=0xfff6e2;
@@ -185,7 +190,7 @@ export function servicePort(part,x,y,z,r,light=cyan,sides=24) {
   }
 }
 
-function surveyCabin({part,box,rod,sign},serial) {
+function surveyCabin({headlamp,part,box,rod,sign},serial) {
   part(ink,vehicleShell([[-2.21,.86,-.18,.16],[-1.81,1.03,-.24,.39],
     [1.77,1.03,-.24,.39],[2.18,.94,-.19,.28]]),[0,0,0]);
   pressureCabin(part,{nose:-2.15,tail:1.03,base:.25,roof:1.61,width:1.12,paint:ivory});
@@ -205,7 +210,7 @@ function surveyCabin({part,box,rod,sign},serial) {
     for (const h of [.59,1.34]) part(gold,new THREE.CylinderGeometry(.29,.29,.15,16),[x,h,1.594]);
     rod(steel,[x,.43,1.92],[x,1.53,1.92],.037);
     box(red,[.28,.129,.075],[x,.206,2.14]);
-    box(lamp,[.48,.154,.12],[s*.612,.062,-2.235]);
+    headlamp([.48,.154,.12],[s*.612,.062,-2.235]);
     box(cyan,[.56,.05,.08],[s*.57,.33,-2.16]);
     box(ink,[.54,.19,.26],[.63*s,1.55,-1.48]);
     box(lamp,[.43,.12,.09],[.63*s,1.55,-1.62]);
@@ -224,7 +229,7 @@ function surveyCabin({part,box,rod,sign},serial) {
 }
 
 const orange=0xff591d;
-function sprintPod({part,box,rod,sign},serial) {
+function sprintPod({headlamp,part,box,rod,sign},serial) {
   part(ink,vehicleShell([[-2.51,.56,-.17,.04],[-1.32,.91,-.29,.31],
     [.79,.96,-.29,.39],[2.32,.72,-.19,.29]]),[0,0,0]);
   pressureCabin(part,{nose:-2.42,tail:1.89,base:.147,roof:1.21,width:.87,paint:ivory});
@@ -254,7 +259,7 @@ function sprintPod({part,box,rod,sign},serial) {
     box(ink,[.092,.415,1.455],[1.411*s,.011,-.036]);
     box(cyan,[.084,.063,1.555],[1.43*s,-.126,-.036]);
     for (let i=0;i<4;i++) box(steel,[.105,.231,.077],[1.427*s,.094,-.453+.245*i],[-.4,0,0]);
-    box(lamp,[.429,.106,.082],[s*1.083,.015,-2.55]);
+    headlamp([.429,.106,.082],[s*1.083,.015,-2.55]);
     box(cyan,[.39,.044,.066],[s*.476,.19,-2.433]);
     part(ivory,new THREE.CylinderGeometry(.404,.31,.99,12).rotateX(Math.PI/2),[s*.887,.416,1.807]);
     servicePort(part,.887*s,.416,2.306,.381);
@@ -273,7 +278,7 @@ function sprintPod({part,box,rod,sign},serial) {
 
 const roadRadius=.33, roadAxle=1.32, roadRide=.46;
 
-function hatchback({part,box,rod,sign},serial) {
+function hatchback({headlamp,part,box,rod,sign},serial) {
   const paint=0xa4d3ef,glass=0x385974,trim=0x17212b;
   // Cut the wheel openings into the side profile before rounding the shoulders.
   const side=new THREE.Shape();
@@ -313,7 +318,7 @@ function hatchback({part,box,rod,sign},serial) {
     box(red,[.064,.113,.187],[s*.889,.366,1.975]);
     box(0xc82724,[.179,.034,.029],[s*.676,-.064,2.207]);
     box(trim,[.398,.147,.085],[s*.627,.22,-2.132]);
-    box(lamp,[.371,.116,.049],[s*.63,.22,-2.159]);
+    headlamp([.371,.116,.049],[s*.63,.22,-2.159]);
   }
   box(trim,[.842,.144,.047],[0,.213,-2.156]);
   box(trim,[1.24,.171,.053],[0,-.013,-2.174]);
@@ -345,7 +350,7 @@ export function createRoadCar({height=()=>0,glow,serial='EARTH • 06'}={}) {
     ride:roadRide,turn:z=>z<0?-.41:0,lean:.00083,shadowSize:[3.63,6.81],plating:false});
 }
 
-function racerBody({part,box,rod,sign},serial) {
+function racerBody({headlamp,part,box,rod,sign},serial) {
   const spine=[[-2.49,.74,-.23,.03],[-1.35,.82,-.28,.33],[-.69,1,-.28,.36],
     [.6,1.01,-.28,.39],[1.42,.79,-.24,.39],[2.25,.95,-.14,.27]];
   part(vermilion,vehicleShell(spine),[0,0,0]);
@@ -375,7 +380,7 @@ function racerBody({part,box,rod,sign},serial) {
     box(cyan,[.21,.048,1.78],[s*1.33,-.23,0]);
     for (let i=0;i<3;i++) box(ivory,[.1,.25,.056],[s*1.37,-.044,.21+i*.141],[-.42,0,0]);
     box(vermilion,[.58,.17,.4],[s*1.04,-.115,-2.345]);
-    box(lamp,[.51,.084,.088],[s*1.04,-.064,-2.545]);
+    headlamp([.51,.084,.088],[s*1.04,-.064,-2.545]);
     box(red,[.75,.082,.071],[s*.77,.177,2.319]);
     for (let i=0;i<3;i++) box(red,[.059,.16,.068],[s*(.784+i*.133),.059,2.32],[0,0,-.42*s]);
   }

@@ -11,7 +11,7 @@ const byId = id => document.getElementById(id);
 
 /** Keep the surface vehicles and timing gates in the lander's body-fixed scene. */
 export function transport(scene,world,flight,{navigationPanel,metres,roverKey}) {
-  let gates, course;
+  let gates, course, vehicle;
   const models = new Map();
   const earth = world.id === 'earth';
   const carLabel = earth ? 'Hatchback' : 'Race car';
@@ -67,6 +67,7 @@ export function transport(scene,world,flight,{navigationPanel,metres,roverKey}) 
     const carKind = earth && !race ? 'car' : 'racer';
     const kind = plane ? 'plane' : rover?.racer ? carKind : 'rover';
     const active = rover && flight.mode !== 'dive';
+    vehicle = active ? modelFor(kind) : null;
     for (const [key,model] of models) model.object.visible = !!active && kind === key;
     if (race?.town !== course) {
       gates?.dispose();
@@ -88,10 +89,9 @@ export function transport(scene,world,flight,{navigationPanel,metres,roverKey}) 
       if (journey ? ['airport','shipyard'].includes(journey.target) && journey.index === journey.path.length-1 :
           trip.navigation?.target === 'airport' && trip.navigation.metres != null)
         parkedPlane(rover,clock.seconds,sun);
-      const model = modelFor(kind);
-      model.update({...rover,seconds:clock.seconds,sun,driveHeight});
-      chaseMotorway(camera,road,trip,lens);
-      return model.object.position;
+      const deck = chaseMotorway(camera,road,trip,lens);
+      vehicle.update({...rover,seconds:clock.seconds,sun,driveHeight,tunnel:deck.structure === 'tunnel'});
+      return vehicle.object.position;
     }
     const car = byId('car');
     car.textContent = !plane && rover.racer ? 'Rover' : carLabel;
@@ -101,10 +101,9 @@ export function transport(scene,world,flight,{navigationPanel,metres,roverKey}) 
     byId('race').textContent = race ? 'Retry' : 'Race lap';
     byId('board-plane').hidden = !!plane || !terminal(rover);
     if (!dive && !plane && !race) parkedPlane(rover,clock.seconds,sun);
-    const model = modelFor(kind);
     const driveHeight = !plane ? parkingHeight(flight.motorway) : undefined;
-    model.update({...(plane ?? rover),seconds:clock.seconds,drilling:!!dive,sun,driveHeight},camera,lens);
-    return model.object.position;
+    vehicle.update({...(plane ?? rover),seconds:clock.seconds,drilling:!!dive,sun,driveHeight},camera,lens);
+    return vehicle.object.position;
   }
 
   function planePanel() {
@@ -157,5 +156,5 @@ export function transport(scene,world,flight,{navigationPanel,metres,roverKey}) 
   function leavePad() {
     for (const model of models.values()) model.object.visible = false;
   }
-  return {update,planePanel,roadPanel,leavePad};
+  return {update,planePanel,roadPanel,leavePad,get vehicle() { return vehicle; }};
 }
