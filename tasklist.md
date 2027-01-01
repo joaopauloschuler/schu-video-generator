@@ -9,7 +9,7 @@ one commit `Step N: <summary>`). When a step is finished, its items are removed 
 if only part is done, the item stays as `[~]` with a note on what is left. Work that downloads
 or calls a paid or remote service stays optional and is mocked in tests.
 
-**Next step number: 873** (the last completed step is 872). Each step raises this number in its commit.
+**Next step number: 874** (the last completed step is 873). Each step raises this number in its commit.
 
 ## Phase E — Outputs, extras, guidance
 

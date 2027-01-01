@@ -282,8 +282,50 @@ const stand = (p, n, u = Z) => frameOf(n, u).setPosition(p);
 // a rod's matrix: a cylinder of length |b - a| made along +y, from a to b
 const between = (a, b) => stand(a.clone().add(b).multiplyScalar(0.5), b.clone().sub(a), X);
 const flat = (g) => { const f = g.toNonIndexed(); f.computeVertexNormals(); return f; };
-const lathe = (profile, sides) => new THREE.LatheGeometry(profile.map(([r, y]) => new THREE.Vector2(Math.max(r, 1e-4), y)), sides);
+/** Revolve [radius, height] pairs about the Y axis. */
+export const lathe = (profile, sides) => new THREE.LatheGeometry(profile.map(([r, y]) => new THREE.Vector2(Math.max(r, 1e-4), y)), sides);
 const profileLength = (profile) => profile.slice(1).reduce((s, p, i) => s + Math.hypot(p[0] - profile[i][0], p[1] - profile[i][1]), 0);
+
+// A sheet of rows x cols points: at(row, col) -> Vector3, skinOf(row, col) -> the surface of the quad from
+// (row, col) to (row + 1, col + 1) or null for a hole. The normals are those of the whole sheet (smooth over the
+// borders between surfaces); `wrap`: the first and last columns are the same line. `flip`: the other winding, or
+// a direction the sheet faces. `uv(row, col, p)` -> [u, v]; `tint(skin)` -> what Bins.add takes.
+export function sheet(b, rows, cols, at, skinOf, {flip = false, uv = null, tint = null, wrap = false} = {}) {
+  const n = rows * cols, pos = new Float32Array(n * 3), uvs = new Float32Array(n * 2);
+  for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) {
+    const k = j * cols + i, q = at(j, i);
+    pos[3 * k] = q.x; pos[3 * k + 1] = q.y; pos[3 * k + 2] = q.z;
+    if (uv) { const w = uv(j, i, q); uvs[2 * k] = w[0]; uvs[2 * k + 1] = w[1]; }
+  }
+  if (flip && flip.isVector3) {
+    const P = (k) => V3(pos[3 * k], pos[3 * k + 1], pos[3 * k + 2]), sum = V3();
+    for (let j = 0; j < rows - 1; j++) for (let i = 0; i < cols - 1; i++) { const a = j * cols + i; sum.add(P(a + cols).sub(P(a)).cross(P(a + 1).sub(P(a)))); }
+    flip = sum.dot(flip) < 0;
+  }
+  const all = [], by = new Map();
+  for (let j = 0; j < rows - 1; j++) for (let i = 0; i < cols - 1; i++) {
+    const a = j * cols + i, c = a + cols, quad = flip ? [a, a + 1, c, c, a + 1, c + 1] : [a, c, a + 1, c, c + 1, a + 1], skin = skinOf(j, i);
+    all.push(...quad);
+    if (skin) { if (!by.has(skin)) by.set(skin, []); by.get(skin).push(...quad); }
+  }
+  const whole = new THREE.BufferGeometry();
+  whole.setAttribute("position", new THREE.BufferAttribute(pos, 3)); whole.setIndex(all); whole.computeVertexNormals();
+  const nor = whole.attributes.normal.array;
+  if (wrap) for (let j = 0; j < rows; j++) {
+    const a = 3 * j * cols, c = 3 * (j * cols + cols - 1), m = V3(nor[a] + nor[c], nor[a + 1] + nor[c + 1], nor[a + 2] + nor[c + 2]).normalize();
+    nor[a] = nor[c] = m.x; nor[a + 1] = nor[c + 1] = m.y; nor[a + 2] = nor[c + 2] = m.z;
+  }
+  for (const [skin, index] of by) {
+    const map = new Map(), order = [];
+    const local = index.map((k) => { if (!map.has(k)) { map.set(k, order.length); order.push(k); } return map.get(k); });
+    const p = new Float32Array(order.length * 3), q = new Float32Array(order.length * 3), w = new Float32Array(order.length * 2);
+    order.forEach((k, m) => { p.set(pos.subarray(3 * k, 3 * k + 3), 3 * m); q.set(nor.subarray(3 * k, 3 * k + 3), 3 * m); w.set(uvs.subarray(2 * k, 2 * k + 2), 2 * m); });
+    const g = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.BufferAttribute(p, 3)); g.setAttribute("normal", new THREE.BufferAttribute(q, 3)); g.setAttribute("uv", new THREE.BufferAttribute(w, 2)); g.setIndex(local);
+    b.add(skin, g, {uv: "keep", tint: typeof tint === "function" ? tint(skin) : tint});
+  }
+  whole.dispose();
+}
 
 class Bins {
   constructor(kit) { this.kit = kit; this.map = new Map(); }

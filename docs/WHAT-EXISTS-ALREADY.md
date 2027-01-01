@@ -98,6 +98,7 @@ another setting of one that exists a line in `PRESETS`, a new effect goes in `st
 | gas and ice giants, storm clouds and floating laboratories | `GIANTS`, `giantGlobe`, `stormLayers`, `createAerostat` | `data/web/modules/planet-giants.js`, `planet-storms.js`, `planet-aerostat.js` |
 | volcanic terrain, lava and vents | `VENUS`, `IO` | `data/web/modules/planet-volcanic.js` |
 | volcanic plumes and windblown dust | `createParticles` | `data/web/modules/planet-particles.js` |
+| Smooth vehicle panels, wheel arches and turned profiles | `vehiclePanels`, `passengerBody`, `sheet`, `lathe` | `data/web/modules/space-rover.js`, `space-craft.js` |
 | Ambient occlusion for craft joints, vehicle bodies and wheel arches | `boxSpheres`, `bakeOcclusion`, `vertexOcclusion`, `bodyOcclusion` | `data/web/modules/space-craft.js`, `space-rover.js` |
 | Seeded roughness, tiled noise, pavement and vehicle finishes | `surfaceMaterial(kind, options)`, `surfaceMap(kind)`, `tiledNoise`, `linearTile`, `scaleUV` | `data/web/modules/surface-maps.js` |
 | spherical relief from noise and impact craters | `noise`, `craterField`, `impact` | `data/web/modules/planet-noise.js` |

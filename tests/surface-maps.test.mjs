@@ -175,3 +175,49 @@ test("the wheel arches receive local shade while the roof, decals, lamps and gla
     rover.dispose();
   }
 });
+
+test("hatchback panels face out across the arches and both beams start on the lit lenses",t=>{
+  canvas(t);
+  const glow=new THREE.Texture(), car=createRoadCar({glow});
+  t.after(()=>{car.dispose(); glow.dispose();});
+  const {mount,lamp}=car.lamps;
+  const p=new THREE.Vector3(), a=p.clone(), b=p.clone(), c=p.clone(), normal=p.clone();
+  const lamps=new Set(), axle=Math.abs(car.wheels[0].z);
+  for (const {geometry,material} of mount.children) {
+    const {position}=geometry.attributes;
+    for (let i=0;i<position.count;i++) {
+      p.fromBufferAttribute(position,i);
+      if (material.isMeshBasicMaterial && !material.map && p.z<0) {
+        const side=Math.sign(p.x);
+        if (p.setX(Math.abs(p.x)).distanceTo(lamp)<1e-5) lamps.add(side);
+      }
+      if (Math.abs(p.x)>.6) {
+        const clearance=Math.hypot(p.y+mount.position.y-car.radius,Math.abs(p.z)-axle)-car.radius;
+        assert.ok(clearance>.03);
+      }
+    }
+  }
+  assert.equal(lamps.size,2);
+  const wheel=car.wheels[0].wheel;
+  for (const {geometry} of [...mount.children,...wheel.children]) {
+    const {index,attributes}=geometry;
+    for (let i=0;i<index.count;i+=3) {
+      normal.set(0,0,0);
+      for (const [k,point] of [a,b,c].entries()) {
+        const j=index.getX(i+k);
+        point.fromBufferAttribute(attributes.position,j);
+        normal.add(p.fromBufferAttribute(attributes.normal,j));
+      }
+      assert.ok(b.sub(a).cross(c.sub(a)).dot(normal)>0,"zero area or folded panel");
+    }
+  }
+  const rubber=wheel.children[0].geometry.attributes.position;
+  let radius=0, sidewall=0;
+  for (let i=0;i<rubber.count;i++) {
+    p.fromBufferAttribute(rubber,i);
+    const r=Math.hypot(p.y,p.z);
+    radius=Math.max(radius,r);
+    if (r<car.radius-.02) sidewall=Math.max(sidewall,Math.abs(p.x));
+  }
+  assert.ok(Math.abs(radius-car.radius)<1e-6 && sidewall>.1);
+});
