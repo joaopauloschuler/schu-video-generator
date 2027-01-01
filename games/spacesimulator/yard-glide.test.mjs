@@ -99,12 +99,13 @@ test('Black Swan stores spare heat, discharges in eclipse and loses lift with co
   assert.ok(copy.readings.solar.heatKW>fixed && copy.readings.contra.relief>1);
 });
 
-test('going directly from climb to glide keeps the heading and accepts a manual bank', () => {
+test('going directly from climb to glide keeps the heading and levels the bank under Assist', () => {
   const f = createFlight(starter('condor'));
   fly(f,6,{field:riseField(inspectFlight(f))});
   fly(f,9,{field:0});
   assert.ok(f.velocity[2]<-25 && Math.abs(f.velocity[0])<.1);
   const pilot = pilotControls(f,controls=>stepFlight(f,controls));
+  pilot.assist = true;
   pilot.press(1,'KeyD');
   pilot.press(2,'Equal');
   for (let t=0;t<=2000;t+=100) pilot.advance(t);
@@ -128,6 +129,7 @@ test('lifting a heavy refit needs enough field capacity and a low drop damages t
 test('assisted rudder changes heading without commanding bank', () => {
   const f = createFlight(starter('condor'),{position:[0,500,0],velocity:[0,0,-30]});
   const pilot = pilotControls(f,input => stepFlight(f,input));
+  pilot.assist = true;
   pilot.toggleTranslation();
   assert.equal(pilot.translate,false);
   pilot.press(1,'KeyE');

@@ -47,7 +47,8 @@ Tap for fine control or hold to turn faster. The highest numbered stage drops fi
 | Increase or decrease throttle | **+/−** |
 | Brake, cut thrust, pause | **B**, **X**, **P** |
 
-In Earth tests, keep **Assist** on. Choose **Prograde** to face along your velocity or
+[Sailplanes](engineering.md#antigravity-and-sailplanes) start in manual flight. For velocity
+tracking in Earth tests, enable **Assist**. Choose **Prograde** to face along your velocity or
 **Retrograde** to face against it. The wheels track climbs and descents. Wait for **Aligned**,
 then set throttle yourself. Tap the same button or steer to release. EVA, switching off
 Assist or slowing below 0.5 m/s also releases the hold.

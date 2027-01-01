@@ -130,7 +130,7 @@ export function runSystems(f, ship, controls, direction, velocity, dt, air) {
 }
 
 /** Per-panel lift and parasitic drag using relative wind in the ship frame. */
-export function atmosphere(f, ship, velocity, dt) {
+export function atmosphere(f, ship, velocity, dt, freeGlide = false) {
   const speed = velocity.length();
   const q = 0.5 * ship.density * speed ** 2;
   let liftN = 0, dragN = 0, heatKW = 0;
@@ -142,7 +142,8 @@ export function atmosphere(f, ship, velocity, dt) {
     const incidence = course.dot(b.up);
     const bias = wing?.bias ?? (b.part.type === 'wing' ? 0.22 : 0);
     const limit = wing?.maxCL ?? 1.25;
-    const area = (wing?.liftM2 ?? b.liftM2) * h;
+    // Moving sailplane surfaces use their local airflow after the control bus is allocated.
+    const area = freeGlide && b.group==='Sailplane' ? 0 : (wing?.liftM2 ?? b.liftM2) * h;
     const drag = wing?.dragM2 ?? b.dragM2;
     const flow = wing ? Math.max(0,course.dot(b.forward)) : 1;
     const coefficient = flow*Math.max(-limit, Math.min(limit, bias - (wing?.slope ?? 3.5) * incidence));

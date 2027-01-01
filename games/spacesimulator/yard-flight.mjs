@@ -3,7 +3,9 @@ import { bodyThrust, demandRate } from './pilot-motion.mjs';
 import { STEP } from './flight.mjs';
 import { EARTH_RADIUS, ION_ALTITUDE, ION_SPEED, earthEnvironment, stepEarth } from './yard-earth.mjs';
 import { groundContact, placeOnGround, siteEnvironment, supportLaunch } from './yard-launch.mjs';
-import { RUNWAY_Z, glideAttitude } from './yard-glide.mjs';
+import {
+  RELEASE_SECONDS, RUNWAY_Z, glideAttitude, glideForces, glideWheelDemand, verticalLaunch,
+} from './yard-glide.mjs';
 import { canHoldVelocity, velocityAim } from './yard-velocity.mjs';
 import { isSailplane, stats, validateBlueprint } from './yard-blueprint.mjs';
 import { analyze, checkLoads, driveWheels, resolveForces, vehicle, wheelTorque } from './yard-engineering.mjs';
@@ -132,6 +134,7 @@ export function restoreFlight(raw) {
   const f = initialFlight(bp, raw);
   f.budget = number(raw.budget, 0, Number.MAX_VALUE);
   f.elapsed = number(raw.elapsed, 0, 1e12);
+  if (raw.glideReleaseS!==undefined) f.glideReleaseS = number(raw.glideReleaseS,0,RELEASE_SECONDS);
   f.heat = number(raw.heat, 0, 2);
   if (f.thermalReactor && !raw.thermalReactor) throw new Error('Missing thermal reactor settings.');
   tripReactor(f);
@@ -218,18 +221,20 @@ function rotate(q, omega, inertia, momentum, gyro, torque, dt) {
 }
 
 function turn(f, q, omega, controls, ship, torque, systems, air, glider, dt) {
-  const surfaces = ship.control ? systems.allocation.control * air.q * ship.report.liftM2 * 2 : 0;
+  // Pressure-limited stabilisation also carries the sustained drag moment in a vertical climb.
+  const surfaces = ship.control && (!air.glider || air.glider.vertical) ?
+    systems.allocation.control * air.q * ship.report.liftM2 * 2 : 0;
   const momentum = omega.clone().applyMatrix3(ship.inertia).add(new Vector3(...f.wheelMomentumNms));
   const gyro = omega.clone().cross(momentum);
-  const desired = demandRate(controls, q);
-  if (glider && controls.assist !== false && !controls.align) {
-    // Fade glide trim in thin air. In space the powered wheels track body rates.
-    const align = glideAttitude(glider,ship,q,controls);
-    desired.lerp(demandRate({align},q),Math.min(1,ship.density/.05));
-  }
+  const desired = air.glider ? glideWheelDemand(f,ship,air,omega,torque) : demandRate(controls, q);
   if (controls.assist !== false) {
+    if (glider && !controls.align) {
+      // Fade glide trim in thin air. In space the powered wheels track body rates.
+      const align = glideAttitude(glider,ship,q,controls);
+      desired.lerp(demandRate({align},q),Math.min(1,ship.density/.05));
+    }
     desired.sub(omega).multiplyScalar(8).applyMatrix3(ship.inertia).add(gyro).sub(torque);
-  } else {
+  } else if (!air.glider) {
     desired.multiplyScalar(wheelTorque(ship.report,systems.allocation) + surfaces);
     // Stop driving the rotors once manual steering reaches the rate limiter.
     const next = desired.clone().applyMatrix3(ship.inertia.clone().invert()).multiplyScalar(dt).add(omega);
@@ -283,6 +288,7 @@ export function canCoast(f,controls={}) {
 export function stepFlight(f, controls = {}, dt = STEP) {
   if (f.result) return f;
   if (dt!==STEP && (!Number.isFinite(dt) || dt<=0 || dt>1 || !canCoast(f,controls))) throw new Error('Invalid coast step.');
+  const previousField = f.readings?.field ?? f.field;
   if (f.field !== undefined && !f.eva && controls.field !== undefined) {
     f.field = controls.field === 'hover' ? 'hover' : number(controls.field, 0, 1);
   }
@@ -325,8 +331,15 @@ export function stepFlight(f, controls = {}, dt = STEP) {
     input.set(0,0,0);
     controls = { acceleration: controls.acceleration, torqueNm: controls.torqueNm };
   }
-  const air = atmosphere(f, ship, bodyVelocity, dt);
+  const manualGlider = sailplane && controls.assist===false;
+  const freeGlide = manualGlider && ship.density>=.05;
+  if (!freeGlide && f.glideReleaseS) delete f.glideReleaseS;
+  const vertical = manualGlider && verticalLaunch(f,freeGlide && previousField,controls,dt);
+  const air = atmosphere(f,ship,bodyVelocity,dt,freeGlide && !vertical);
   const systems = runSystems(f, ship, controls, input, bodyVelocity, dt, air);
+  if (freeGlide || (vertical && !controls.pitch && !controls.roll && !controls.yaw)) {
+    glideForces(f,ship,air,bodyVelocity,omega,controls,systems.allocation.control,vertical);
+  }
   const { contra, massKg, gravity, solar, thermalReactor, thermalBattery, recovery, outputKW } = ship.report;
   const forces = resolveForces(ship, omega, new Vector3(...(controls.torqueNm ?? [0,0,0])));
   const accel = forces.force.divideScalar(ship.report.massKg).applyQuaternion(q);
@@ -379,6 +392,7 @@ export function stepFlight(f, controls = {}, dt = STEP) {
     ...(solar && { solar }),
     ...(thermalReactor && { thermalReactor }),
     ...(thermalBattery && { thermalBattery }),
+    ...(air.glider && {glider:air.glider}),
     liftN: air.liftN + (contra?.liftN ?? 0), dragN: air.dragN, loadRatio: forces.loadRatio, weakId: forces.weakId,
   };
   if (f.environment === 'air' && !f.grounded) touchdown(f, ship, q, parked);

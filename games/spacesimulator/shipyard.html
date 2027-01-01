@@ -17,20 +17,25 @@
   <script type="importmap">
   {
     "imports": {
-      "./yard-app.mjs": "./yard-app.mjs?v=844",
-      "./yard-ui.mjs": "./yard-ui.mjs?v=844",
-      "./yard-hud.mjs": "./yard-hud.mjs?v=844",
-      "./yard-dashboard.mjs": "./yard-dashboard.mjs?v=844",
-      "./yard-catalog-view.mjs": "./yard-catalog-view.mjs?v=844",
-      "./yard-glide.mjs": "./yard-glide.mjs?v=844",
-      "./yard-pilot.mjs": "./yard-pilot.mjs?v=844",
-      "./yard-soaring.mjs": "./yard-soaring.mjs?v=844",
-      "./yard-soaring-panel.mjs": "./yard-soaring-panel.mjs?v=844",
-      "./yard-contra.mjs": "./yard-contra.mjs?v=844",
-      "./yard-service.mjs": "./yard-service.mjs?v=844",
-      "./yard-engineering.mjs": "./yard-engineering.mjs?v=844",
-      "./yard-systems.mjs": "./yard-systems.mjs?v=844",
-      "./yard-thermal.mjs": "./yard-thermal.mjs?v=844",
+      "./yard-app.mjs": "./yard-app.mjs?v=845",
+      "./yard-ui.mjs": "./yard-ui.mjs?v=845",
+      "./yard-hud.mjs": "./yard-hud.mjs?v=845",
+      "./yard-dashboard.mjs": "./yard-dashboard.mjs?v=845",
+      "./yard-catalog-view.mjs": "./yard-catalog-view.mjs?v=845",
+      "./yard-glide.mjs": "./yard-glide.mjs?v=845",
+      "./yard-flight.mjs": "./yard-flight.mjs?v=845",
+      "./yard-controls.mjs": "./yard-controls.mjs?v=845",
+      "./yard-catalog.mjs": "./yard-catalog.mjs?v=845",
+      "./yard-sailplane.mjs": "./yard-sailplane.mjs?v=845",
+      "./yard-ship.mjs": "./yard-ship.mjs?v=845",
+      "./yard-pilot.mjs": "./yard-pilot.mjs?v=845",
+      "./yard-soaring.mjs": "./yard-soaring.mjs?v=845",
+      "./yard-soaring-panel.mjs": "./yard-soaring-panel.mjs?v=845",
+      "./yard-contra.mjs": "./yard-contra.mjs?v=845",
+      "./yard-service.mjs": "./yard-service.mjs?v=845",
+      "./yard-engineering.mjs": "./yard-engineering.mjs?v=845",
+      "./yard-systems.mjs": "./yard-systems.mjs?v=845",
+      "./yard-thermal.mjs": "./yard-thermal.mjs?v=845",
       "three": "../../src/vidgen/data/three/three.module.js",
       "three/addons/": "../../src/vidgen/data/three/addons/",
       "vidgen/baked": "../../src/vidgen/data/web/modules/baked.js",
@@ -512,7 +517,7 @@
     <p>Tap for a small correction or hold to turn faster. Assist damps rotation when you release.</p>
     <p>For heavy ships, add a Reaction Wheel or a stronger Control Moment Gyroscope under Parts → Command. Both draw Systems power continuously and turn the ship without changing its coast. Use RCS to translate or brake.</p>
     <p>Gyro shows how much wheel torque you're using. Hold estimates how long Assist can counter the current load. Ease off or cut thrust before a wheel fills. Systems shows momentum stored on each axis. Coasting keeps it stored. Reverse torque to unload the wheel.</p>
-    <p>In Earth tests, leave Assist on and tap Prograde to face along your motion or Retrograde to face against it. Wait for Aligned before adding throttle. Tap again or steer to release. The hold needs at least 0.5 m/s in flight.</p>
+    <p>For velocity tracking in Earth tests, enable Assist and tap Prograde to face along your motion or Retrograde to face against it. Wait for Aligned before adding throttle. Tap again or steer to release. The hold needs at least 0.5 m/s in flight.</p>
     <dl>
       <dt>Elevator · nose down / up</dt><dd>W / S</dd>
       <dt>Ailerons · bank left / right</dt><dd>A / D</dd>
@@ -532,7 +537,8 @@
     <p>In Fleet, commission two ships with ports. Select a target and approach. Tap forward for a nose port, then brake below 0.55 m/s. The collars capture when aligned. Auto-dock uses your RCS fuel. Any flight input returns manual control.</p>
     <p>For Falcon, use full throttle with wings extended. Hold level until liftoff near 57 m/s. Above 115 m/s, press H or tap Sweep to reduce drag. Sweep also narrows the ship for docking. Tap Extend before slowing to land. Stall assumes one g at sea level.</p>
     <p>For Swift, apply full throttle on Runway 36. Hold level until liftoff, then ease back toward 7% for cruise. Land level on gear below 115 m/s with less than 4 m/s of descent. Open parachutes below 50 m/s.</p>
-    <p>For sailplanes on Runway 36, tap Rise (R) for a controlled climb. At 65 m, choose Hover (G), then Glide (X). Leave Assist on to lower the nose and build airspeed with the field off. Hold A or D to bank, then release to level the wings before landing. Use the Field slider for full power on a faster climb.</p>
+    <p>For sailplanes on Runway 36, press Rise (R), then Hover (G) at 65 m. Let the climb settle. Press Glide (X) and let the nose dip to gain speed. Albatross trims near 30 m/s.</p>
+    <p>Sailplanes start in manual flight. Hold A or D to bank, add a little Q or E into the turn, then use opposite aileron to level. If the wing stalls, ease the nose down with W, regain speed and pull up gently with S. Turn on Assist for automatic trim and leveling. Silent Flight starts with Assist on.</p>
     <p>Try Cirrus on the runway. Its fictional Contraentropic Devices harvest heat from the air. At standard Earth gravity, each watt of absorbed heat gives 1 N of lift. Adjust Field with [ and ] or choose Hover (G) to steady your altitude. Above 100% of weight the field lifts you. Thin air limits intake. In vacuum, use onboard heat, solar thermal panels or a Nuclear Thermal Reactor. In Systems, track the Sun or adjust reactor output. Unused reactor heat warms the hull.</p>
     <p>Test in orbit starts at 200 km with the field and engines off. Choose the initial speed in Assembly. Open Flight path to see your projected coast. Lower the orbit with Brake (B) or a retrograde burn. Steering, thrust or entering the atmosphere returns coast speed to 1×.</p>
     <p>In an Orbit test flight, choose Systems → Test gravity to compare lift from the same heat. Lift opposes gravity and scales with it. In zero gravity the device still generates electricity.</p>

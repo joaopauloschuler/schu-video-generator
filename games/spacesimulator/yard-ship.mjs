@@ -114,7 +114,7 @@ function instrument(part, group, kit) {
         shell.visible = !!status;
         for (const [mesh,skin] of originals) mesh.material = status===.5 ? damageSkin : skin;
       }
-      surfaces?.(controls,f.sweep);
+      surfaces?.(f.readings?.glider ?? controls,f.sweep);
       if (rotor) {
         const c = f.readings?.contra;
         rotor.update(f.elapsed,c?.intakeKW ? health * c.heatDrawKW / c.intakeKW : 0);

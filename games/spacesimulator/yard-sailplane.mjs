@@ -232,9 +232,9 @@ const swanSections = [[.07,-.96,.96],[.13,-.79,1.08],[.18,-.59,1.21],[.22,-.32,1
   [.27,.02,1.58],[.33,.48,1.88],[.44,1.04,2.23]];
 const swanWings = ['swanRoot','swanInner','swanMid','swanOuter','swanSweep','swanWrist'];
 
-function swanWing(b, index, area) {
+function swanWing(b, index, area, aileron) {
   const inner = swanSections[index], outer = swanSections[index+1];
-  foil(b,[[-1,...inner,index%2 ? carbon : graphite],[1,...outer]],0,copper,index>=4 ? 'aileron' : null);
+  foil(b,[[-1,...inner,index%2 ? carbon : graphite],[1,...outer]],0,copper,aileron ? 'aileron' : null);
   const height = (inner[0]+outer[0])/2, edge = (inner[2]+outer[2])/2;
   b.rod(copper,[-1,inner[0],inner[2]],[1,outer[0],outer[2]],.021);
   b.rod(steel,[0,height,edge-.1],[0,height,edge+.09],.055);
@@ -256,12 +256,11 @@ function swanWing(b, index, area) {
 }
 
 /** Each panel is built once in starboard coordinates. Assembly mirrors the port side. */
-export function airframe(b, type, { gearDepthM:depth, solarM2 }) {
+export function airframe(b, type, { gearDepthM:depth, solarM2, aileron }) {
   if (panels[type]) {
-    const outer = ['longOuter','swiftPanel','gullOuter'].includes(type);
-    foil(b, panels[type],0,null,outer ? 'aileron' : null);
+    foil(b, panels[type],0,null,aileron ? 'aileron' : null);
     if (type === 'swiftRoot') body(b, [[.22,.01,.01,.08],[.69,.113,.121,.07],[1,.109,.115,.07]], ink);
-  } else if (swanWings.includes(type)) swanWing(b,swanWings.indexOf(type),solarM2);
+  } else if (swanWings.includes(type)) swanWing(b,swanWings.indexOf(type),solarM2,aileron);
   else if (type === 'swanTip') {
     foil(b,[[-1,...swanSections.at(-1),graphite],[-.56,.48,1.2,2.31,copper,.34],
       [-.41,.505,1.26,2.34,champagne,.34],[-.35,.52,1.28,2.35,carbon,.34],

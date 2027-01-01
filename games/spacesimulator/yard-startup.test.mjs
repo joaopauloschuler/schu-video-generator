@@ -10,7 +10,7 @@ test('Shipyard loads the heat model, instruments and helpers at one version',()=
   assert.match(version,/^\?v=.+/);
   for (const name of [
     'app','ui','hud','dashboard','catalog-view','glide','pilot','soaring','soaring-panel',
-    'contra','service','engineering','systems','thermal',
+    'contra','service','engineering','systems','thermal','flight','controls','catalog','sailplane','ship',
   ]) {
     const path = './yard-'+name+'.mjs';
     assert.equal(imports[path],path+version);

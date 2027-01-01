@@ -38,15 +38,21 @@ electricity and antigravity. Adjust **Field** with `[` and `]` or use **Hover** 
 Cold or thin air reduces output. In vacuum, use onboard heat or solar thermal panels.
 
 In **Missions → Silent Flight**, fly your sailplane or borrow one. Pass through both rings
-with the field off and land between the amber lines. **Auto-fly** demonstrates the course.
+with the field off and land between the amber lines. **Assist** starts on for this lesson.
+**Auto-fly** demonstrates the course.
 
 1. For runway practice, choose **Albatross**, **Dragonfly** or **Condor** in **Library**,
    then **Test on runway**. Tap **Rise** (**R**) on Runway 36. Rise aims for 147% of your
    weight at rated intake. Raise **Field** to full power for a faster climb.
 2. At 65 m choose **Hover** (**G**) and let the climb settle. Tap **Glide** (**X**) to switch
-   off the field. Leave **Assist** on as the nose dips to build airspeed.
-3. Hold **A** or **D** to bank, then release to level the wings for landing. For a straight
-   runway landing, leave the controls centered.
+   off the field. Keep the controls centered while the reaction wheels tip the nose down and the
+   elevator pulls out of the dive. Albatross settles near 30 m/s.
+3. Free flight starts with **Assist** off. Hold **A/D** to bank and use a little **Q/E**
+   into the turn to keep the nose following the wings. Release to stop rolling. Use the
+   opposite aileron to level. Enable **Assist** for automatic trim and leveling.
+4. Tap **W** to gain speed or **S** to trade speed for height. Pulling too hard can stall
+   the wings even in a fast turn. Ease the nose down with **W**, regain speed and pull
+   out gently with **S**. Allow plenty of height for recovery.
 
 ## Black Swan
 

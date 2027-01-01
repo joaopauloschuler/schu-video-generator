@@ -6,6 +6,7 @@ export { cameraKeys } from './camera-controls.mjs';
 import { pilotInput } from './pilot-input.mjs';
 import { isSailplane } from './yard-blueprint.mjs';
 import { STEP } from './yard-flight.mjs';
+import { ATMOSPHERE } from './yard-earth.mjs';
 import { canHoldVelocity, crossedStop } from './yard-velocity.mjs';
 import { el } from './yard-ui.mjs';
 import { bindHold } from './pilot-deck.mjs';
@@ -22,6 +23,7 @@ export function pilotControls(f, step, commands) {
   let remainder = 0, previous, velocityHold = null;
   const gliding = () => f.environment==='air' && isSailplane(f.blueprint);
   const stick = pilotInput(() => !f.eva && !f.ion?.coast && !gliding());
+  if (gliding() && f.position[1]<ATMOSPHERE) stick.assist = false;
   const { active } = stick;
   const steers = code => steering.some(([key,,translation]) =>
     key===code && !(controls.translate && translation));

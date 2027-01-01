@@ -35,6 +35,7 @@ function guidance(run,assist) {
 }
 
 export function soaringPanel(s,run,back) {
+  s.controls.assist = true;
   const {flight} = run;
   const heading = node('strong'), guide = node('p'), path = node('div','','soar-path');
   heading.id = 'courseTarget';
