@@ -7,6 +7,7 @@ import { destination } from '../../src/vidgen/data/web/modules/planet-worlds.js'
 import { discoveries } from './mars-explorer-atlas.mjs';
 import { destinationName, DESTINATIONS, course, explorerURL, helmIssue, STEP, voyagePlace } from './universe-voyage.mjs';
 import { calendar } from './universe-bearing.mjs';
+import { continuation } from './voyage-board.mjs';
 
 const drives = {main:'Main engines',tender:'Tender tow',sail:'Beam sail',mirror:'Mirror drive'};
 
@@ -20,13 +21,25 @@ function option(label,detail,action) {
 
 function localFlights(app,body) {
   const {v}=app, world=destination(v.here);
+  const active=continuation(v);
+  const earth=v.here==='earth';
+  const summary='Single missions · Expedition · Campaigns' +
+    (earth ? ' · Kestrel '+Object.keys(v.kestrel ?? {}).length+'/'+COURSES.length : '');
+  function navigate(href) {
+    if (app.v!==v) return;
+    if (app.save()) location.assign(href);
+    else app.notice(app.store.reason,true);
+  }
+  const flights=option('Mission board',active && !active.href ? 'Continue · '+active.title : summary,
+    ()=>navigate('index.html#missions'));
+  flights.id=earth ? 'kestrelBoard' : 'missionBoard';
+  body.append(flights);
+  if (active?.href) body.append(option('Continue · '+active.title,voyagePlace(v),()=>navigate(active.href)));
   if (v.transit || !world) return;
   const issue=helmIssue(v,world.id);
   function link(id,label,detail,url) {
     const control=option(label,issue ?? detail,()=>{
-      if (app.v!==v || helmIssue(v,world.id)) return;
-      if (app.save()) location.assign(url);
-      else app.notice(app.store.reason,true);
+      if (!helmIssue(v,world.id)) navigate(url);
     });
     control.id=id;
     control.disabled=!!issue;
@@ -36,8 +49,6 @@ function localFlights(app,body) {
   if (world.id==='earth') {
     link('pilotEarth','Pilot over Earth in Shipyard',v.earthPose ?
       'Resume the saved Earth flight' : 'Take the helm in a 200 km orbit','shipyard.html#pilot');
-    link('kestrelBoard','Mission board · Kestrel',Object.keys(v.kestrel ?? {}).length+
-      ' of '+COURSES.length+' approaches docked · Fly this ship','index.html#missions');
   }
 }
 
@@ -57,7 +68,7 @@ function routes(app,body,request) {
   body.append(node('strong',destinationName(v.here)+' orbit'),node('p',quote));
   localFlights(app,body);
   body.append(node('h3','Choose a destination'));
-  const chart = discoveries(), recent=chart.entries.slice(0,16);
+  const chart = discoveries(app.session?.storage), recent=chart.entries.slice(0,16);
   const names = new Map(recent.map(world=>[world.id,chart.name(world)+' · '+world.systemSeed]));
   const ports = new Set(['saturn','mars','earth','proxima','ember',...Object.keys(DESTINATIONS),...names.keys()]);
   const keys = [...ports].filter(to => to!==v.here && (to!=='ember' || v.upgrades.ember));
@@ -110,8 +121,8 @@ function voyage(app,body) {
     node('p','Keep your ship and colonies with Continue. You can borrow Cirrus on a Saturn expedition or at a city launch pad.'));
   localFlights(app,body);
   const links = node('div','','row');
-  links.append(link('Mission board','index.html#missions'),link('Shipyard','shipyard.html'));
-  body.append(links,node('h3','New voyage'),node('p','Choose a ship to start at Saturn. Your Shipyard designs and other missions stay intact.'));
+  links.append(link('Shipyard','shipyard.html'));
+  body.append(links,node('h3','New voyage'),node('p','Choose a ship to start at Saturn. Your Shipyard designs stay in the library.'));
   function choose(bp,key,source) {
     const control = option(bp.name,source+' · '+bp.parts.length+' modules',() => {
       const replace = button('Replace voyage',() => app.replace(bp));
@@ -120,7 +131,7 @@ function voyage(app,body) {
       replace.className='primary';
       const description = store.invalid ? 'the unreadable save' : 'the current voyage of '+v.flight.blueprint.name;
       body.replaceChildren(node('h3','Start a new voyage?'),node('strong',bp.name),
-        node('p','This permanently replaces '+description+', including its crew, colonies, field journal and travel history.'),
+        node('p','This permanently replaces '+description+', including its crew, colonies, fleet, missions, road trips, field journal and travel history.'),
         back,replace);
       back.focus();
     });

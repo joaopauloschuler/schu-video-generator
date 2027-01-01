@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>Runway to Kestrel · schu-space-simulator</title>
+  <title>Mission board · schu-space-simulator</title>
   <link rel="stylesheet" href="pilot-deck.css">
   <link rel="stylesheet" href="flight.css">
   <link rel="stylesheet" href="yard-board.css">
@@ -56,7 +56,7 @@
           <path d="M3 37 30 11 25 24 38 24Z" fill="currentColor"/>
           <circle cx="38" cy="11" r="4" fill="#fff"/>
         </svg>
-        <span><b>SCHU</b><small>Missions ▾</small></span>
+        <span><b>SCHU</b><small>Missions ▾</small><span id="flightShip"></span></span>
       </button>
       <div id="recorderHeader" hidden>
         <small>Flight recorder</small>
@@ -180,6 +180,7 @@
   <dialog id="panel" aria-labelledby="heading">
     <small id="destination"></small>
     <h1 id="heading"></h1>
+    <p id="panelVoyage"></p>
     <p id="detail"></p>
     <p id="award" hidden></p>
     <p id="expeditionNote" hidden></p>
@@ -221,15 +222,15 @@
   <dialog id="board" aria-labelledby="boardHeading">
     <div class="board-top">
       <div class="board-heading">
-        <h1 id="boardHeading">Mission board</h1>
+        <h1 id="boardHeading" tabindex="-1" autofocus>Mission board</h1>
         <a id="shipyardLink" href="shipyard.html">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 2 7.5v9L12 22l10-5.5v-9ZM2 7.5l10 5.4 10-5.4M12 13v9M7 5l10 5.5"/></svg>
           Shipyard
         </a>
-        <a id="universeLink" href="universe.html" title="Universe"><img src="universe-mark.svg" alt=""><span id="universeLabel">Universe</span></a>
+        <a id="universeLink" href="universe.html" title="Universe"><img src="universe-mark.svg" alt="">Universe helm</a>
         <a id="glassLakeLink" href="universe.html?trip=glass-lake" title="Mars · Race to the lake, drive the rover, hike and dive">Glass Lake</a>
         <a id="marsExplorerLink" href="mars-explorer.html" title="Choose a world, land and explore by rover">Planet Explorer</a>
-        <button id="back" class="secondary">Back</button>
+        <button id="back" class="secondary" hidden>Back</button>
       </div>
       <div class="board-modes" role="group" aria-label="Flight mode">
         <button id="missionsTab" aria-controls="singleMissions">Single missions</button>
@@ -261,11 +262,33 @@
         </button>
       </div>
     </div>
-    <section id="boardVoyage" aria-label="Universe voyage"></section>
+    <div id="boardIssue" role="alert" tabindex="-1" hidden>
+      <span id="issueMessage"></span>
+      <button id="reloadVoyage" class="secondary">Reload</button>
+    </div>
+    <section id="boardVoyage" aria-label="Universe voyage">
+      <canvas id="shipPlan" width="320" height="188" aria-label="Shipyard module plan"></canvas>
+      <div>
+        <small id="voyagePlace"></small>
+        <h2 id="shipName"></h2>
+        <span id="shipStores"></span>
+      </div>
+      <div id="currentActivity"></div>
+    </section>
     <div id="singleMissions">
-      <label class="progress"><span id="completed"></span><progress id="progress"></progress></label>
-      <p>Pick a mission for a fresh flight. Finish for bronze or meet the medal targets. Rewinds are for practice.</p>
-      <div id="missionCards"></div>
+      <div id="flightLogs" aria-label="Flight logs" hidden></div>
+      <div class="mission-tools">
+        <label class="progress"><span id="completed"></span><progress id="progress"></progress></label>
+        <button id="approachLink" class="secondary">Kestrel approaches ↓</button>
+        <a href="mars-explorer.html?world=earth&amp;motorway=world">World roads · Earth</a>
+      </div>
+      <p>Mission craft use ship power and flight time. Review transfers before launch.</p>
+      <div id="missionCards">
+        <div id="approachHeading" tabindex="-1">
+          <h2>Kestrel approaches</h2>
+          <p id="approachNote"></p>
+        </div>
+      </div>
     </div>
     <div id="expedition" hidden>
       <section aria-labelledby="expeditionHeading">
@@ -475,23 +498,18 @@
     </div>
   </template>
   <template id="missionCard">
-    <button class="mission-card">
-      <span class="card-line">
+    <article class="mission-card">
+      <div class="card-line">
         <small class="number"></small>
         <span class="best"></span>
-      </span>
+      </div>
       <strong></strong>
       <span class="conditions"></span>
       <span class="objective"></span>
-      <span class="card-line">
-        <span class="targets"><span class="Gold"></span><span class="Silver"></span></span>
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h17M13 5l7 7-7 7"/></svg>
-      </span>
-    </button>
+      <div class="targets"><span class="Gold"></span><span class="Silver"></span></div>
+      <button></button>
+    </article>
   </template>
-  <script type="module">
-    import './game.mjs';
-    if (location.hash === '#missions') document.getElementById('openMissions').click();
-  </script>
+  <script type="module" src="game.mjs"></script>
 </body>
 </html>

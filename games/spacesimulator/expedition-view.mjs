@@ -1,6 +1,7 @@
 import { MEDALS, ROUTE, SPARES } from './expedition.mjs';
 import { MISSIONS } from './missions.mjs';
 import { element, restartConfirmation } from './board.mjs';
+import { supportKW } from './campaign-route.mjs';
 
 const byId = id => document.getElementById(id);
 const mission = id => MISSIONS.find(item => item.id === id);
@@ -75,7 +76,7 @@ function tally(log) {
   return summary;
 }
 
-/** Present the saved route alongside the independent single-mission board. */
+/** Present the saved route alongside single missions. */
 export function expeditionBoard(journey, fly, resume, onSkip) {
   const start = () => fly(journey.start());
   const restart = restartConfirmation('Expedition', 'confirmRestart', start);
@@ -98,7 +99,7 @@ export function expeditionBoard(journey, fly, resume, onSkip) {
     const choices = byId('expeditionChoices');
     choices.replaceChildren();
     if (!run) {
-      const button = element('button', 'Start expedition · Runway to Kestrel');
+      const button = element('button', 'Launch · Runway to Kestrel · ' + supportKW('runway') + ' kW');
       button.id = 'startExpedition';
       button.onclick = start;
       choices.append(button);
@@ -108,7 +109,7 @@ export function expeditionBoard(journey, fly, resume, onSkip) {
         const button = element('button', '', 'mission-card');
         button.id = 'fly-' + id;
         const label = live ? 'Resume flight' : run.chosen ? 'Restart leg' : 'Launch';
-        button.append(element('small', label + ' →'), element('strong', item.name), element('span', item.objective, 'objective'));
+        button.append(element('small', label + ' · ' + supportKW(id) + ' kW →'), element('strong', item.name), element('span', item.objective, 'objective'));
         button.onclick = live ? resume : () => fly(journey.launch(id));
         choices.append(button);
       }
@@ -116,9 +117,8 @@ export function expeditionBoard(journey, fly, resume, onSkip) {
         const skip = element('button', 'Skip · Choose a gas giant', 'secondary');
         skip.id = 'skipHalo';
         skip.onclick = () => {
-          journey.skipHalo();
+          if (!journey.skipHalo()) return;
           onSkip();
-          display(true);
           tab.focus();
         };
         choices.append(skip);
@@ -126,7 +126,7 @@ export function expeditionBoard(journey, fly, resume, onSkip) {
     } else choices.append(tally(run.log));
     const note = byId('expeditionSave');
     note.textContent = !run ? 'The optional Halo run earns you an extra spare.' :
-      !journey.saved ? 'Storage unavailable. Progress lasts until you leave this page.' :
+      !journey.saved ? 'Storage unavailable. Reload to resume.' :
       active ? 'Saved on this device. Reloading restarts the current leg.' : 'Flight log saved on this device.';
     note.classList.toggle('warning', Boolean(run && !journey.saved));
     restart(!run ? '' : active ? 'Restart expedition' : 'New expedition');

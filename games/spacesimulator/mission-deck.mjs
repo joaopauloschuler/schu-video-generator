@@ -6,9 +6,9 @@ import { el } from './yard-ui.mjs';
 export function missionDeck(current, refresh, press, release) {
   const base = el('flightBase');
   mountPilotDeck({
-    setThrottle(value) { current().setThrottle(value, performance.now()); refresh(); },
+    setThrottle(value) { current()?.setThrottle(value, performance.now()); refresh(); },
     cut: () => press(null, k.cut),
-    toggleAssist() { current().toggleAssist(performance.now()); refresh(); },
+    toggleAssist() { current()?.toggleAssist(performance.now()); refresh(); },
     toggleTranslation: () => press(null, k.translate),
   });
   bindFlightField(el('flightThrottle'));

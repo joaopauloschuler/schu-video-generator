@@ -2,18 +2,24 @@
 
 [Simulator quickstart](../README.md) · [Flight and docking](flight.md) · [Campaigns](campaigns.md)
 
-Press **M** for Missions. Choose a single mission or combine challenges in Expedition.
+Press **M** for the mission board. **Continue** reopens a campaign checkpoint or
+restarts an interrupted single flight or Expedition leg. **M** or **Esc** returns to a
+paused flight. On the opening board these keys return to single missions.
+
+Local missions use ship power and time. Before moving to another orbit, review the
+route, fuel and travel time. Cancel to keep your current activity. Finish any crossing
+or clear alarms at **Universe helm**. If another tab changes the voyage, the board reloads.
 See the flight guide for [launch](flight.md#runway-to-orbit),
 [docking](flight.md#approach-and-docking) and [reentry](flight.md#kestrel-to-runway-36).
 
 ## Fly your voyage ship
 
-In Earth orbit, take the helm and open **Navigation → Mission board · Kestrel**.
-Choose **Final approach** or another course. You need a crewed command block,
+In Earth orbit, open **Kestrel approaches** on the board.
+Choose **Fly my ship** on **Final approach** or another course. You need a crewed command block,
 an outward port and working RCS. Choose **Auto-fly** or **Resume** and **Z** for
 translation. Each approach starts at its own range. Fuel use and damage persist
-even on retry. **Missions → Continue voyage** returns to your saved orbit.
-Loan craft use separate challenge records and leave your voyage untouched.
+even on retry. Choose **Mission craft** for a scored approach using ship power.
+**Universe helm** returns to the saved orbit.
 
 ## Expedition
 
@@ -25,7 +31,7 @@ Start with two spares. Each failed leg uses one. Fail with none left and the exp
 ends. After leg two, dock in the optional **Halo run** to earn a spare. A miss costs nothing.
 
 Return through **Missions → Expedition** to see medals or restart the current leg. The
-browser saves your route on this device when storage is available. Single missions,
+voyage saves your route on this device. Single missions,
 rewinds and recorder takeovers leave the expedition unchanged.
 
 ## Orbital Rescue

@@ -54,8 +54,8 @@ export function flightEarth(storage) {
 }
 
 /** Place the flight's local metre frame and camera on one Earth throughout ascent and return. */
-export function flightPlanet(renderer,local) {
-  const world = flightEarth();
+export function flightPlanet(renderer,local,storage) {
+  const world = flightEarth(storage);
   const geography = flightGeography(world);
   const planet = createPlanetView(renderer,world);
   // Docking trials give positions relative to a freely falling station.

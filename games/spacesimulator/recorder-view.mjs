@@ -120,5 +120,5 @@ export function recorderControls(main, render, back, takeOver) {
     event.preventDefault();
   }
 
-  return { open, advance, keydown, get frame() { return review?.frame; } };
+  return { open, close, advance, keydown, get frame() { return review?.frame; } };
 }

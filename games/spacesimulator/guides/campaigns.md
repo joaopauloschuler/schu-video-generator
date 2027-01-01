@@ -8,7 +8,9 @@ Choose a campaign in **Missions** (**M**) to launch from Runway 36 or resume.
 Press **P** for help and **Shift+R** to restore the latest safe checkpoint.
 [Launch and dock at Kestrel](flight.md), then hold **E** to refuel and load any equipment.
 
-Moon, Mars and Europa save independently. Confirm a fresh start in **Missions** to restart.
+Every campaign keeps a checkpoint in this voyage. Transfers move the ship at safe
+handoffs, use fuel and advance the calendar. The ship supplies 8 kW during flight.
+Confirm **Start over** to replace only that campaign’s progress.
 Practice, including rewinds and recorder takeovers, leaves official progress unchanged.
 
 ## Moon
@@ -16,8 +18,7 @@ Practice, including rewinds and recorder takeovers, leaves official progress unc
 Choose **Earth–Moon Odyssey** for a continuous round trip.
 
 The clock includes time warp. Fuel shows remaining Δv in m/s, including boosters at launch.
-Hard landings, rough docking and fast rover driving can damage the hull. Without browser
-storage, checkpoints last for this page only.
+Hard landings, rough docking and fast rover driving can damage the hull.
 
 1. With the seismic kit aboard, press **Space**. On both transfers, adjust the burn with
    **W/S** and timing with **A/D**. Press **Space** when aligned and again at arrival.
@@ -91,8 +92,9 @@ discoveries are speculative. The view of Saturn above the clouds is stylized.
 
 ## Interstellar
 
-In **The First Crossing**, the browser saves your outpost and field reports when storage
-is available. Practice leaves them unchanged.
+For **The First Crossing**, found a Mars settlement and embark settlers and supplies
+at Mars. After crossing, resolve the breach at **Universe helm**, then choose **Continue**
+to land. The voyage saves your outpost and field reports.
 
 1. After refueling, tap **Space** to start assembly. Center each module with **A/D** and **R/F**, tap
    **Q/E** to level it and hold **Space** to dock. Hold **Space** again to unfold the sail.

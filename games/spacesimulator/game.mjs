@@ -7,25 +7,21 @@ import { stormHelp, stormInstruments, stormReport } from './storm-guidance.mjs';
 import { exhausted, rescuing, onMap, orbitState } from './rescue.mjs';
 import { approachBudget, rescueHelp, rescueInstruments, rescueResults } from './rescue-guidance.mjs';
 import { CAPTURE_ANGLE, LIMITS, activeGate, activeLeg, completed, targetFrame, telemetry } from './flight.mjs';
-import { MISSIONS, medal, missionFlight, nextMission, pilotLog } from './missions.mjs';
-import { expedition } from './expedition.mjs';
+import { nextMission } from './missions.mjs';
+import { createVoyageSession, voyagePlace } from './universe-voyage.mjs';
+import { createCampaigns } from './voyage-campaigns.mjs';
 import { expeditionBoard, expeditionPanel } from './expedition-view.mjs';
 import { boardModes } from './board.mjs';
-import { voyageBoard } from './voyage-board.mjs';
-import { odyssey } from './odyssey.mjs';
+import { continuation, scoreLabel, voyageBoard } from './voyage-board.mjs';
 import { landerDocking } from './odyssey-flight.mjs';
 import { transferMap, transferring } from './odyssey-transfer.mjs';
-import { marsJourney } from './mars.mjs';
 import { marsTransferCoast, marsTransferMap, marsTransferring } from './mars-transfer.mjs';
-import { europaJourney } from './europa.mjs';
 import { europaTransferCoast, europaTransferMap, europaTransferring } from './europa-transfer.mjs';
 import { europaDiving } from './europa-sub.mjs';
-import { titanAtlas, titanExploration, titanJourney } from './titan.mjs';
 import { titanTransferCoast, titanTransferMap, titanTransferring } from './titan-transfer.mjs';
 import { titanFlying } from './titan-flight.mjs';
 import { titanDiving } from './titan-sub.mjs';
 import { createTitanAtlasView } from './titan-atlas-view.mjs';
-import { proximaJourney } from './proxima.mjs';
 import { proximaTransferring } from './proxima-transfer.mjs';
 import { proximaSurface, proximaMilestone } from './proxima-surface.mjs';
 import { odysseyDetail, odysseyInstruments } from './odyssey-guidance.mjs';
@@ -44,7 +40,6 @@ import { flightKeys as k } from './flight-keys.mjs';
 import { bindHold } from './pilot-deck.mjs';
 import { missionDeck } from './mission-deck.mjs';
 import { pilotMode } from './mission-pilot.mjs';
-import { flightInput } from './input.mjs';
 import { recorderControls } from './recorder-view.mjs';
 import { debrief, flightCue, formatTime, gateLabel, pilotCue, reading, rewindCue } from './guidance.mjs';
 import { flightView, targetMarker } from './sights.mjs';
@@ -60,49 +55,47 @@ const reticle = document.querySelector('.reticle');
 const buttons = new Map([...controls.querySelectorAll('[data-command]')].map(b => [b.dataset.command, b]));
 
 const pilotDeck = missionDeck(() => input, refresh, press, release);
-const log = pilotLog();
-const journey = expedition();
+const session = createVoyageSession();
+const game = createCampaigns(session, {
+  confirm: plan => window.confirm(plan.park ?
+    plan.message.replace('Park ' + plan.park.id, 'Park ' + continuation(session.voyage).title) : plan.message),
+  blocked: reason => queueMicrotask(() => showIssue(reason)),
+});
+const { journey, trips, atlas } = game;
 let mission, flight, input, attempt, deck;
 let draw;
 let renderPending = false;
 const camera = missionCamera(flightOrbit(byId('space')), byId('flightView'), () => { renderPending = true; });
 
-function resumeFromBoard() {
-  closeBoard();
-  if (dialog.open) resume();
-}
-
-const showExpedition = expeditionBoard(journey, flyLeg, resumeFromBoard, () => {
+const live = () => input && !input.halted;
+const showExpedition = expeditionBoard(journey, fly, resume, () => {
+  if (input?.halted) clearFlight();
   if (dialog.open) expeditionPanel(journey, attempt, flight.result, input.retried);
+  selectBoard('expedition');
 });
-const atlas = titanAtlas();
 const showAtlas = createTitanAtlasView(atlas, id => {
-  if (!input.target(id)) return;
-  resumeFromBoard();
-  render();
+  if (live() && game.target(id)) resume();
 });
-const decks = {
-  odyssey: journeyDeck('odyssey', odyssey(), flyOdyssey, resumeFromBoard),
-  mars: journeyDeck('mars', marsJourney(), flyOdyssey, resumeFromBoard),
-  europa: journeyDeck('europa', europaJourney(), flyOdyssey, resumeFromBoard),
-  titan: journeyDeck('titan', titanJourney(undefined, atlas), flyOdyssey, resumeFromBoard),
-  titanFree: journeyDeck('titanFree', titanExploration(undefined, atlas), flyOdyssey, resumeFromBoard),
-  proxima: journeyDeck('proxima', proximaJourney(), flyOdyssey, resumeFromBoard),
-};
+const decks = Object.fromEntries(Object.entries(trips).map(([id, trip]) =>
+  [id, journeyDeck(id, trip, fly, resume)]));
 let boardMode;
-function refreshVoyage() {
-  voyageBoard(boardMode,{log,decks,fly:reset,select:selectBoard});
-}
 const selectBoard = boardModes(mode => {
-  boardMode=mode;
-  refreshVoyage();
-  const live = !input.retried && !flight.result;
-  showExpedition(mode === 'expedition', Boolean(attempt && live));
-  decks[mode]?.showBoard(live && deck?.id === mode ? flight : null);
+  boardMode = mode;
+  const current = live() && !input.retried && !flight.result;
+  const back = byId('back');
+  back.hidden = !live();
+  back.textContent = flight?.result ? 'Debrief' : input?.retried ? 'Resume practice' : 'Resume';
+  back.onclick = flight?.result ? closeBoard : resume;
+  voyageBoard(mode, {
+    session, game, decks, fly, select: selectBoard, blocked: showIssue,
+    paused: Boolean(current), leave: clearFlight,
+  });
+  showExpedition(mode === 'expedition', Boolean(attempt && current));
+  decks[mode]?.showBoard(current && deck?.id === mode ? flight : null);
   if (mode === 'titan') {
-    decks.titanFree.showBoard(live && flight.titanFree ? flight : null);
-    const surveying = !flight.result && (titanFlying(flight) || titanDiving(flight));
-    showAtlas(surveying ? flight : null, input.retried);
+    decks.titanFree.showBoard(current && flight.titanFree ? flight : null);
+    const surveying = live() && !flight.result && (titanFlying(flight) || titanDiving(flight));
+    showAtlas(surveying ? flight : null, input?.retried);
   }
 });
 
@@ -113,7 +106,7 @@ const recorder = recorderControls(main, render, () => {
   dialog.showModal();
   byId('review').focus();
 }, index => {
-  if (input.takeOver(index)) showFlight();
+  if (live() && game.takeOver(index)) showFlight();
 });
 
 function labelCommand(code, label, stage) {
@@ -320,7 +313,15 @@ function instruments(flight, orbit, touchdown, pose) {
   hint.classList.toggle('warning', warning);
 }
 
+let lastSnapshot;
 function render() {
+  if (!live()) return;
+  if (lastSnapshot !== session.voyage) {
+    lastSnapshot = session.voyage;
+    const name = lastSnapshot.flight.blueprint.name;
+    byId('flightShip').textContent = name + ' · ' + voyagePlace(lastSnapshot);
+    byId('openMissions').title = byId('flightShip').textContent + ' · Mission board (M)';
+  }
   const state = recorder.frame?.flight ?? flight;
   const look = camera.look(state, recorder.frame, board.open || dialog.open);
   renderPending = false;
@@ -383,71 +384,59 @@ function showDebrief() {
   }
 }
 
-function scoreLabel(item, value) {
-  return item.points ? value + ' pts' : value.toFixed(2) + ' s';
-}
-
-function missionCard(item, index, best) {
-  const button = byId('missionCard').content.firstElementChild.cloneNode(true);
-  const field = name => button.querySelector(name);
-  const start = missionFlight(item);
-  const current = item === mission;
-  field('.number').textContent = String(index + 1).padStart(2, '0') + (current ? ' · Current' : '');
-  if (current) button.setAttribute('aria-current', 'true');
-  if (best !== null) {
-    const rank = medal(item, best);
-    field('.best').textContent = `${rank} · Best ${scoreLabel(item, best)}`;
-    field('.best').classList.add(rank);
-  }
-  field('strong').textContent = item.name;
-  const route = item.gates ? ` · ${item.gates.length} gates` : '';
-  button.classList.toggle('featured', Boolean(item.featured));
-  field('.conditions').textContent = (item.conditions ??
-    `${start.range} m · ${start.closing} m/s closing`) + route;
-  field('.objective').textContent = item.objective;
-  const target = n => item.points ? '≥ ' + n + ' pts' : '≤ ' + n + ' s';
-  field('.targets .Gold').textContent = 'Gold ' + target(item.gold);
-  field('.targets .Silver').textContent = 'Silver ' + target(item.silver);
-  button.onclick = () => reset(item);
-  return button;
-}
-
 function pauseFlight() {
-  input.pause(performance.now());
+  if (!live() || !game.pause(performance.now())) return false;
   updateButtons();
   render();
   camera.pause();
+  return true;
 }
 
 function showBoard(mode = deck?.board ?? (attempt ? 'expedition' : 'singleMissions')) {
-  if (!dialog.open) {
-    pauseFlight();
+  if (live() && !dialog.open && !board.open) {
+    if (!pauseFlight()) return;
     // An input boundary can finish a flight before the next animation frame.
     if (flight.result) return showPanel();
   }
-  const bests = MISSIONS.map(log.best);
-  const completed = bests.filter(time => time !== null).length;
-  byId('completed').textContent = `${completed} / ${MISSIONS.length} cleared`;
-  byId('progress').max = MISSIONS.length;
-  byId('progress').value = completed;
-  byId('missionCards').replaceChildren(...MISSIONS.map((item, i) => missionCard(item, i, bests[i])));
   selectBoard(mode);
-  board.showModal();
+  if (!board.open) board.showModal();
   board.scrollTop = 0;
 }
 
+function clearFlight() {
+  input?.halt();
+  recorder.close();
+  camera.pause();
+  renderPending = false;
+  main.hidden = true;
+  if (dialog.open) dialog.close();
+  mission = flight = input = attempt = deck = null;
+  document.body.dataset.journey = '';
+}
+
+function showIssue(reason) {
+  if (input?.halted) clearFlight();
+  showBoard(boardMode);
+  const error = byId('boardIssue');
+  error.hidden = false;
+  byId('issueMessage').textContent = reason;
+  error.focus();
+}
+
 function closeBoard() {
-  board.close();
-  if (!dialog.open) {
-    camera.resume();
-    input.resume(performance.now());
+  if (!live()) {
+    if (boardMode !== 'singleMissions') selectBoard('singleMissions');
+    board.scrollTop = 0;
+    byId('boardHeading').focus();
+    return;
   }
+  if (dialog.open) board.close();
+  else resume();
 }
 
 function showAward() {
   const award = byId('award');
-  const score = log.record(mission, flight, input.retried);
-  attempt?.finish(flight, input.retried, score);
+  const score = game.score;
   award.hidden = !score && !input.retried;
   if (award.hidden) return;
   award.className = score?.medal ?? '';
@@ -460,7 +449,10 @@ function showAward() {
 }
 
 function showPanel() {
-  pauseFlight();
+  if (!pauseFlight()) return;
+  const v = session.voyage;
+  byId('panelVoyage').textContent = v.flight.blueprint.name + ' · ' + voyagePlace(v) +
+    ' · ' + v.flight.batteryKWh.toFixed(2) + ' kWh';
   const { result } = flight;
   const messages = {
     ...rescueResults,
@@ -527,11 +519,12 @@ function showFlight() {
   render();
 }
 
-function beginFlight(selected, official, session) {
+function fly(run) {
+  if (!run) return;
+  if (run.board) return showBoard(run.board);
   camera.reset();
-  attempt = official;
-  mission = selected;
-  ({ flight, input } = session);
+  main.hidden = false;
+  ({ mission, attempt, flight, input } = run);
   deck = flight.odyssey ? decks[flight.titanFree ? 'titanFree' : flight.destination ?? 'odyssey'] : null;
   document.body.dataset.journey = deck?.board ?? '';
   main.classList.toggle('odyssey', Boolean(flight.odyssey));
@@ -543,40 +536,31 @@ function beginFlight(selected, official, session) {
   showFlight();
 }
 
-function reset(selected, official = null) {
-  const flight = missionFlight(selected);
-  beginFlight(selected, official, { flight, input: flightInput(flight) });
-}
-
-function flyOdyssey(session) {
-  if (session) beginFlight(null, null, session);
-}
-
-function flyLeg(official) {
-  if (official) reset(MISSIONS.find(item => item.id === official.id), official);
-}
-
 function restartFlight() {
-  if (!flight.odyssey && !attempt) return reset(mission);
+  if (!live() || board.open || recorder.frame) return;
   if (attempt && journey.run.chosen !== mission.id) return showBoard();
   if (deck && !deck.trip.checkpoint) return showBoard();
-  if (!dialog.open) {
-    // Restart restores the previous survey checkpoint. A normal pause saves the current position.
-    input.pause(performance.now(), { saveSurvey: false });
+  const flying = !dialog.open;
+  if (flying) {
+    // Shift+R restores the previous survey checkpoint. A normal pause saves the current position.
+    if (!game.pause(performance.now(), { saveSurvey: false })) return;
     if (flight.result) return showPanel();
   }
-  if (deck) flyOdyssey(deck.trip.resume());
-  else flyLeg(journey.launch(mission.id));
+  const run = deck ? deck.trip.resume() : attempt ? journey.launch(mission.id) : game.mission(mission);
+  if (run) fly(run);
+  else if (flying && live()) resume();
 }
 
 function resume() {
-  if (flight.result) return;
-  dialog.close();
+  if (!live() || flight.result || !game.resume(performance.now())) return;
+  if (board.open) board.close();
+  if (dialog.open) dialog.close();
   camera.resume();
-  input.resume(performance.now());
+  render();
 }
 
 function refresh() {
+  if (!live()) return;
   if (flight.result) return showPanel();
   if (main.dataset.stage !== activeLeg(flight)) showStage(flight);
   updateButtons();
@@ -584,22 +568,23 @@ function refresh() {
 }
 
 function frame() {
+  requestAnimationFrame(frame);
+  if (!live() || board.open || dialog.open) return;
   const now = performance.now();
   camera.advance(now);
   if (recorder.frame) recorder.advance(now);
   else if (input.advance(now)) refresh();
   if (renderPending) render();
-  requestAnimationFrame(frame);
 }
 
 function press(source, code) {
-  if (board.open || dialog.open || recorder.frame) return;
+  if (!live() || board.open || dialog.open || recorder.frame) return;
   input.pressKey(source, code, performance.now());
   refresh();
 }
 
 function release(source) {
-  if (input.release(source, performance.now())) refresh();
+  if (live() && input.release(source, performance.now())) refresh();
 }
 
 function bindControls() {
@@ -608,18 +593,17 @@ function bindControls() {
   byId('reset').onclick = byId('restoreOdyssey').onclick = byId('expeditionAction').onclick = restartFlight;
   byId('openMissions').onclick = () => showBoard();
   byId('chooseMission').onclick = () => showBoard(attempt && flight.result ? 'singleMissions' : undefined);
-  byId('back').onclick = closeBoard;
   board.oncancel = event => {
     event.preventDefault();
     closeBoard();
   };
-  byId('next').onclick = () => reset(nextMission(mission));
+  byId('next').onclick = () => fly(game.mission(nextMission(mission)));
   byId('review').onclick = () => {
     dialog.close();
     recorder.open(input.review());
   };
   byId('retry').onclick = () => {
-    if (input.retry()) showFlight();
+    if (game.retry()) showFlight();
   };
   byId('resume').onclick = () => flight.result ? restartFlight() : resume();
   dialog.oncancel = event => {
@@ -643,6 +627,12 @@ function bindControls() {
     // Holding Enter across a dialog close must not activate the restored focus.
     if (repeat && (activate || code === 'Space')) return event.preventDefault();
     if (recorder.frame) return recorder.keydown(event);
+    if (code === 'Escape' && board.open) {
+      event.preventDefault();
+      if (!repeat) closeBoard();
+      return;
+    }
+    if (!live() && !board.open) return;
     if (code === 'KeyR' && event.shiftKey && !repeat && !board.open) return restartFlight();
     if (code === 'KeyM' && !repeat) return board.open ? closeBoard() : showBoard();
     if (code === 'KeyP' && !repeat && !board.open) return dialog.open ? resume() : showPanel();
@@ -665,25 +655,41 @@ function bindControls() {
   function blur() {
     keyboard.clear();
     camera.clear();
-    if (input.running && !dialog.open) showPanel();
+    if (live() && input.running && !dialog.open && !board.open) showPanel();
   }
   window.addEventListener('blur', blur);
   document.addEventListener('visibilitychange', () => { if (document.hidden) blur(); });
   window.addEventListener('resize', render);
-  for (const event of ['pageshow','storage']) window.addEventListener(event,()=>{
-    if (board.open) refreshVoyage();
+  byId('approachLink').onclick = () => {
+    byId('approachHeading').focus();
+    byId('approachHeading').scrollIntoView({ block: 'start' });
+  };
+  byId('reloadVoyage').onclick = () => location.reload();
+  for (const event of ['pageshow', 'storage']) window.addEventListener(event, e => {
+    if (session.voyage ? session.store.issue() : event === 'storage') {
+      input?.halt();
+      location.reload();
+    } else if (e.persisted && board.open && !live()) selectBoard(boardMode);
   });
 }
 
+bindControls();
+let cameraError;
 try {
   const { createView } = await import('./scene.mjs');
-  draw = createView(byId('space'), byId('orbitMap'));
-  main.hidden = false;
-  reset(MISSIONS[0]);
-  bindControls();
-  byId('loading').hidden = true;
+  draw = createView(byId('space'), byId('orbitMap'), session.storage);
   requestAnimationFrame(frame);
 } catch (error) {
-  byId('loading').textContent = 'Camera unavailable. Enable WebGL 2 and serve the game from the repository root.';
+  cameraError = 'Camera unavailable. Enable WebGL 2 and serve the game from the repository root.';
   console.error(error);
+}
+byId('loading').hidden = true;
+showBoard();
+if (cameraError) {
+  board.addEventListener('click', event => {
+    if (!event.target.closest('#missionCards button, .journey button, #expedition button, #titan button, #continueFlight')) return;
+    event.stopPropagation();
+    showIssue(cameraError);
+  }, true);
+  showIssue(cameraError);
 }

@@ -13,7 +13,10 @@ python -m http.server 8000 --bind 127.0.0.1
 Open [the simulator](http://127.0.0.1:8000/games/spacesimulator/) in a WebGL 2 browser.
 The game loads Three.js and vidgen modules locally from this repository.
 
-In **Runway to Kestrel**, hold **+** for full power. At **80 m/s**, hold **S** to lift off.
+The mission board shows your ship, orbit and stores. Choose **Continue** for an active flight,
+or open **Shipyard** to build a ship. A first mission launch saves Solstice in Earth orbit.
+
+Choose **Runway to Kestrel → Launch** and hold **+** for full power. At **80 m/s**, hold **S** to lift off.
 Use **Q/E** to steer, **W** to lower the nose and **A/D** to bank. At **150 km**, hold **Space** to level.
 In orbit, press **Z** for Translate. Move with **WASD**, rise or descend with **R/F** and
 brake with **B**. Fly through both gates and hold **Space** to align with Port 03.

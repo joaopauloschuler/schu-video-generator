@@ -2,7 +2,7 @@
 
 [Simulator quickstart](../README.md) · [Open Universe](http://127.0.0.1:8000/games/spacesimulator/universe.html)
 
-Choose **Missions → Universe** to start at Saturn aboard Solstice or resume your voyage.
+Choose **Missions → Universe helm** to start at Saturn aboard Solstice or resume your voyage.
 In [Shipyard](shipyard.md), choose **Universe** from assembly or an Earth orbital test
 to start at Earth in your own ship. If you have a voyage, choose **Continue saved voyage**
 or **Change ships** in Earth orbit. You can borrow Cirrus with any ship.
@@ -108,8 +108,8 @@ then revisit local wildlife.
 ## Voyage saves and time
 
 **Voyage** lets you start with a Shipyard draft or saved design. The browser autosaves one
-voyage when storage is available. **Replace voyage** clears its colonies and journal but
-keeps Shipyard designs, fleet and missions. Time stops when you leave.
+voyage on this device. **Replace voyage** clears colonies, journal, fleet, missions and
+road trips. Shipyard designs stay in the library. Time stops when you leave.
 
 The game compresses altitude and travel time. **Skip crossing** still advances the calendar.
 A tender assists launches and carries settlers and supplies. Terraforming, alien life and

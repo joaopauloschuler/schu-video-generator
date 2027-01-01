@@ -265,7 +265,6 @@ progress { flex: 1; width: 0; height: 7px; accent-color: var(--mint) }
 .mission-card:is(:hover, :focus-visible, :active) { color: #f4faff; background: #1c3e55; border-color: var(--mint) }
 .mission-card small { font-size: 10px; letter-spacing: 1.2px }
 .mission-card strong { margin-top: 5px; font-size: 19px }
-.mission-card svg { color: var(--mint) }
 .conditions, .best { font: 12px var(--mono) }
 .conditions { color: #a7bfd6 }
 .objective { flex: 1; margin-block: 6px; color: #d3e2f2; font-size: 14px; line-height: 1.4 }
@@ -471,7 +470,6 @@ progress { flex: 1; width: 0; height: 7px; accent-color: var(--mint) }
 #route li[aria-current] { color: var(--mint) }
 #route li.done { color: #6ea3ac }
 #route[hidden], dl[hidden], .departing :is(.reticle, #target) { display: none }
-.mission-card.featured { grid-column: 1 / -1 }
 .departing {
   background: linear-gradient(#011225ce, transparent 22%, transparent 58%, #020813ee 90%, #020813);
 }
@@ -818,4 +816,133 @@ progress { flex: 1; width: 0; height: 7px; accent-color: var(--mint) }
   #docking dd span { font-size: 14px }
   #docking small { font-size: 9px }
   #docking dt { letter-spacing: 0 }
+}
+
+#boardHeading:focus { outline: none }
+#flightShip {
+  display: block;
+  max-width: 190px;
+  margin-top: 2px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: #cedeef;
+  font-size: 12px;
+}
+#panelVoyage { font-size: 13px; color: var(--mint); overflow-wrap: anywhere; margin-bottom: 12px }
+#boardIssue:not([hidden]) {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
+  color: var(--amber);
+  padding-block: 10px;
+  border-bottom: 1px solid #ffc57566;
+  font-size: 15px;
+}
+#boardIssue button { width: auto; padding: 8px 16px }
+#boardVoyage:not([hidden]) {
+  display: grid;
+  grid-template-columns: minmax(100px, 16%) minmax(0, 1fr) minmax(0, 30%);
+  align-items: center;
+  gap: 20px;
+  border-bottom: var(--edge);
+  overflow-wrap: anywhere;
+  padding: 14px 0;
+  background: radial-gradient(ellipse at 18% 100%, #2e98aa17, transparent 65%);
+}
+#shipPlan {
+  width: 100%;
+  background: repeating-linear-gradient(0deg, #57bbe115 0 1px, transparent 1px 16px),
+    repeating-linear-gradient(90deg, #57bbe115 0 1px, transparent 1px 16px), #081e30;
+  border: 1px solid #59b9d342;
+  border-radius: 8px;
+}
+#shipName, #approachHeading h2 { font-size: 23px; margin: 5px 0 }
+#voyagePlace { line-height: 1.4; letter-spacing: 1.2px }
+#shipStores { color: #c7dbed; font: 13px/1.5 var(--mono) }
+#currentActivity { display: grid; gap: 8px; color: #b5cfe9; font-size: 14px; line-height: 1.45 }
+#currentActivity strong { color: var(--amber); text-wrap: balance }
+#continueFlight {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font: 600 15px Arial, sans-serif;
+  color: #07182b;
+  background: var(--mint);
+  text-decoration: none;
+  border-radius: 9px;
+  min-height: 44px;
+}
+#continueFlight:hover { background: white }
+.mission-tools, #flightLogs:not([hidden]) { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-block: 12px }
+.mission-tools label { flex: 1; min-width: 160px; margin: 0 12px 0 0 }
+#flightLogs button, .mission-tools a, .mission-tools button {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  width: auto;
+  min-height: 38px;
+  color: var(--mint);
+  background: #102f42;
+  padding: 6px 12px;
+  font: 600 13px Arial, sans-serif;
+  border: var(--edge);
+  border-radius: 8px;
+  text-decoration: none;
+}
+#flightLogs button { color: #ffdda7; background: #262832; border-color: #ffdda766 }
+#flightLogs button:hover, .mission-tools :is(a,button):hover { background: #27556a; color: white }
+#approachHeading { grid-column: 1/-1; padding-top: 8px }
+#board #approachNote { margin-bottom: 0 }
+article.mission-card {
+  position: relative;
+  display: flex;
+  border: var(--edge);
+  border-radius: 11px;
+  gap: 6px;
+  min-width: 0;
+}
+article.mission-card .card-line { flex-wrap: wrap }
+article.mission-card strong { margin: 0 }
+article.mission-card .objective { margin: 0 }
+article.mission-card .targets { margin-bottom: 8px }
+article.mission-card button { min-height: 41px; font-size: 14px }
+article.mission-card [data-mission]:not(.secondary) { background: #154650; color: var(--mint); border-color: #54b3b783 }
+article.mission-card button:only-of-type::after { content: ''; position: absolute; inset: 0 }
+article.mission-card.featured [data-mission], article.mission-card [data-mission]:hover {
+  background: var(--mint);
+  color: #07182b;
+}
+@media (max-width: 980px) {
+  #flightShip { display: none }
+  #boardVoyage:not([hidden]) { gap: 12px }
+  #shipName { font-size: 20px }
+}
+@media (max-width: 760px) {
+  #board .board-top { position: static }
+  #board { scroll-padding-top: 8px }
+  #boardVoyage:not([hidden]) { grid-template-columns: 24% 1fr; padding-block: 12px }
+  #currentActivity { grid-column: 1/-1; display: flex; gap: 10px; align-items: center; justify-content: space-between }
+  #currentActivity:empty { display: none }
+  #continueFlight { flex: 0 0 110px }
+  #voyagePlace { font-size: 10px; letter-spacing: .7px }
+  #shipName { margin: 3px 0; font-size: 18px }
+  #shipStores { font: 13px/1.4 Arial, sans-serif }
+  .mission-tools label { min-width: 100%; margin: 0 }
+  .mission-tools a, .mission-tools button { flex: 1; padding-inline: 4px; text-align: center }
+  #flightLogs button { flex: 1 1 145px }
+}
+@media (max-width: 460px) {
+  #board { max-width: calc(100vw - 12px); --pad: 10px }
+  #board .board-heading { display: grid; grid-template-columns: 1fr 1fr }
+  #board #shipyardLink { margin-left: 0 }
+  #board #boardHeading:has(~ #back[hidden]) { grid-column: 1/-1; line-height: 1.6 }
+  #board #back { justify-self: end }
+  #boardVoyage:not([hidden]) { padding-block: 9px; gap: 7px }
+  .mission-tools { margin-block: 10px }
+  #board #singleMissions > p { line-height: 1.35; margin-bottom: 10px }
+  article.mission-card :is(.targets,.objective) { order: 1; margin: 0 }
+  article.mission-card button { margin-block: 4px }
 }

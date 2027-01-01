@@ -3,10 +3,10 @@ import test from 'node:test';
 import { starter } from './yard-blueprint.mjs';
 import { createFlight, impact, stepFlight } from './yard-flight.mjs';
 import { COURSES } from './yard-course.mjs';
-import { pilotLog } from './missions.mjs';
-import { voyageBoard } from './voyage-board.mjs';
+import { createCampaigns } from './voyage-campaigns.mjs';
+import { boardCourse, continuation, voyageBoard } from './voyage-board.mjs';
 import {
-  createVoyage, createVoyageStore, earthFlight, glassLakeVoyage, performVoyage, voyageCourse, voyageFromEarth,
+  createVoyage, createVoyageSession, createVoyageStore, SHIPYARD_FLIGHT, earthFlight, glassLakeVoyage, performVoyage, voyageCourse, voyageFromEarth,
 } from './universe-voyage.mjs';
 
 const key='schu-space-simulator/universe';
@@ -126,61 +126,105 @@ test('unavailable voyages and unsafe hardware leave the save unchanged',()=>{
   check(damaged,/docking port/);
 });
 
-test('board reads the live location, offers the local loan mission and guards stale launches',t=>{
-  const disk=device(), links=[];
-  const board={
-    replaceChildren(...nodes) { links.length=0; links.push(...nodes); },
-    append(...nodes) { links.push(...nodes); },
+function board(t) {
+  const elements = new Map();
+  function make() {
+    return {
+      children: [], dataset: {}, classList: { add() {} },
+      append(...items) { this.children.push(...items); },
+      replaceChildren(...items) { this.children = items; },
+      get childElementCount() { return this.children.length; },
+      setAttribute() {}, before() {},
+    };
+  }
+  function get(id) {
+    if (!elements.has(id)) elements.set(id, make());
+    return elements.get(id);
+  }
+  globalThis.document = { getElementById: get, createElement: make };
+  t.after(() => { delete globalThis.document; });
+  get('shipPlan').getContext = () => new Proxy({}, { get: () => () => {} });
+  get('missionCard').content = { firstElementChild: { cloneNode() {
+    const fields = {};
+    return { ...make(), querySelector: key => fields[key] ??= make() };
+  } } };
+  return get;
+}
+
+test('opening the board is read-only, invalid saves survive and local missions follow the ship', t => {
+  const get = board(t), disk = device();
+  let launched;
+  const open = () => {
+    const session = createVoyageSession(() => disk);
+    const game = createCampaigns(session);
+    voyageBoard('singleMissions', { session, game, fly: run => launched = run });
+    return session;
   };
-  globalThis.localStorage=disk;
-  const elements={boardVoyage:board,universeLabel:{},marsExplorerLink:{}};
-  globalThis.document={getElementById:id=>elements[id],createElement:()=>({
-    children:[],append(...nodes) { this.children.push(...nodes); },
-  })};
-  t.after(()=>{delete globalThis.localStorage; delete globalThis.document;});
-  let selected;
-  const open=()=>voyageBoard('singleMissions',{log:pilotLog(),fly:m=>selected=m.id,
-    decks:{mars:{title:'Mars Sample Return',trip:{status:'active'}}},select:id=>selected=id});
+  const cards = () => get('missionCards').children.filter(card => card.querySelector);
+  const mission = card => card.querySelector('button');
   open();
-  assert.equal(disk.files.size,0);
-  assert.ok(links[0].children.some(n=>n.href?.endsWith('motorway=world')));
-  disk.setItem(key,'{');
+  assert.equal(disk.files.size, 0);
+  assert.equal(cards().length, 14);
+  assert.equal(mission(cards()[0]).dataset.mission, 'runway');
+  assert.match(get('voyagePlace').textContent, /Earth orbit/);
+  disk.setItem(key, '{');
   open();
-  assert.match(links[0].children[0].textContent,/read/);
-  assert.equal(disk.getItem(key),'{');
+  assert.match(get('issueMessage').textContent, /read/);
+  assert.equal(disk.getItem(key), '{');
   disk.files.clear();
-  const store=disk.open();
-  const v=createVoyage(starter(),'earth');
-  assert.ok(store.save(v));
+  const v = createVoyage(starter(), 'earth');
+  performVoyage(v, { op: 'depart', to: 'saturn' });
+  disk.open().save(v);
   open();
-  assert.match(links[0].children[0].textContent,/Kite.*Earth/);
-  assert.equal(elements.universeLabel.textContent,'Continue voyage');
-  assert.match(elements.marsExplorerLink.href,/world=earth/);
-  const routes=links.find(n=>n.className==='voyage-courses').children;
-  assert.deepEqual(routes.map(n=>n.href),COURSES.map(m=>'shipyard.html#kestrel='+m.id));
-  performVoyage(v,{op:'depart',to:'saturn'});
-  assert.ok(store.save(v));
-  let blocked=false;
-  routes[0].onclick({preventDefault:()=>blocked=true});
-  assert.ok(blocked);
+  assert.match(get('shipName').textContent, /Kite/);
+  assert.match(get('voyagePlace').textContent, /En route to Saturn/);
+  assert.match(get('issueMessage').textContent, /crossing/);
+  performVoyage(v, { op: 'skip' });
+  disk.open().save(v);
+  disk.setItem('schu-space-simulator/v1/saturn', '8000');
+  const session = open(), local = cards()[0];
+  assert.match(get('marsExplorerLink').href, /world=saturn/);
+  assert.match(local.querySelector('.best').textContent, /Gold/);
+  assert.match(local.querySelector('.number').textContent, /Local/);
+  mission(local).onclick();
+  assert.equal(launched.mission.id, 'saturn');
+  assert.equal(session.voyage.operations.active.id, 'saturn');
   open();
-  assert.match(links[0].children[0].textContent,/En route to Saturn/);
-  assert.equal(elements.marsExplorerLink.href,'mars-explorer.html');
-  performVoyage(v,{op:'skip'});
-  assert.ok(store.save(v));
-  disk.setItem('schu-space-simulator/v1/saturn','8000');
-  open();
-  const loan=links.at(-1).children.at(-1);
-  assert.match(loan.textContent,/Saturn Stormrider.*Gold/);
-  loan.onclick();
-  assert.equal(selected,'saturn');
-  assert.equal(disk.open().voyage.here,'saturn');
-  performVoyage(v,{op:'depart',to:'mars'});
-  performVoyage(v,{op:'skip'});
-  assert.ok(store.save(v));
-  open();
-  const campaign=links.at(-1).children.at(-1);
-  assert.match(campaign.textContent,/Mars Sample Return.*active/);
-  campaign.onclick();
-  assert.equal(selected,'mars');
+  get('currentActivity').children.at(-1).onclick();
+  assert.equal(disk.open().voyage.operations.progress.saturn.attempts, 1);
+});
+
+test('fitted courses require valid hardware, consent to park and a current store before handoff', () => {
+  const disk = device();
+  const session = createVoyageSession(() => disk);
+  const game = createCampaigns(session);
+  game.journey.start();
+  const before = disk.getItem(key);
+  assert.equal(boardCourse(session, 'halo', () => false), undefined);
+  assert.equal(disk.getItem(key), before);
+  const stale = createVoyageSession(() => disk);
+  assert.equal(boardCourse(session, 'halo', () => true), 'shipyard.html#kestrel=halo');
+  const current = disk.open().voyage;
+  assert.deepEqual(current.flight.fuelKg, stale.voyage.flight.fuelKg);
+  assert.equal(continuation(current).href, 'shipyard.html#kestrel=halo');
+  assert.equal(createCampaigns(createVoyageSession(() => disk)).journey.run.chosen, 'runway');
+  assert.throws(() => boardCourse(stale, 'drift', () => true), /tab/);
+  const noRCS = device(createVoyage(starter('station'), 'earth'));
+  assert.throws(() => boardCourse(createVoyageSession(() => noRCS), 'final'), /RCS/);
+});
+
+test('continuations use the saved activity and prioritize a ship awaiting check-in', () => {
+  const v = createVoyageSession(() => device()).voyage;
+  for (const [kind, id, href] of [
+    ['glass-lake', 'glass-lake', 'universe.html?trip=glass-lake'],
+    ['explorer', 'mars', 'mars-explorer.html?world=mars#resume'],
+    ['shipyard', 'tug', 'shipyard.html#pilot'],
+  ]) {
+    v.operations.active = { kind, id };
+    assert.equal(continuation(v).href, href);
+  }
+  v.operations.active = { kind: 'campaign', id: 'titanFree' };
+  assert.match(continuation(v).title, /Titan/);
+  v.operations.records[SHIPYARD_FLIGHT] = JSON.stringify(createFlight(starter(), { site: 'runway' }));
+  assert.equal(continuation(v).href, 'shipyard.html#pilot');
 });

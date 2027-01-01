@@ -137,11 +137,11 @@ function rendezvous(scene, renderer, createGlobe, createOrbiter) {
 // Terrain needs logarithmic depth. Plasma, the chart and the other mission
 // shaders use standard depth. Share the canvas and context, clearing only depth
 // between the planet and the local camera so a capture includes both passes.
-function runwayView(renderer) {
+function runwayView(renderer, storage) {
   const canvas = renderer.domElement;
   const globe = new THREE.WebGLRenderer({ canvas, context: renderer.getContext(), logarithmicDepthBuffer: true });
   const scene = new THREE.Scene(), local = new THREE.Group();
-  const planet = flightPlanet(globe, local);
+  const planet = flightPlanet(globe, local, storage);
   const camera = new THREE.PerspectiveCamera(), size = new THREE.Vector2();
   const shadow = groundShadow();
   shadow.object.scale.set(24, 1, 34);
@@ -168,7 +168,7 @@ function runwayView(renderer) {
 }
 
 /** Share one WebGL context between flight, docking and survey cameras. */
-export function createView(canvas, orbitCanvas) {
+export function createView(canvas, orbitCanvas, storage) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
   const pixelRatio = Math.min(devicePixelRatio, 1.5);
   renderer.setPixelRatio(pixelRatio);
@@ -313,7 +313,7 @@ export function createView(canvas, orbitCanvas) {
       earth.object.position.copy(mapStars.position);
     }
     const frame = overEarth ? { position: runwayPosition(flight), elapsed: flight.elapsed } : null;
-    if (overEarth) runway ??= runwayView(renderer);
+    if (overEarth) runway ??= runwayView(renderer, storage);
     const floor = (x, z) => runway.floor(frame, x, z) + departure.ground - flight.altitude;
     const framing = moon ? lunarSite.follow(flight, camera, view, height, touchdown) :
       chase ? departure.follow(flight, camera, view, height, look, pose, floor) : null;

@@ -59,28 +59,6 @@
 #workbench #driveShipyard { color:var(--cyan); gap:3px; white-space:nowrap }
 #voyageOptions { display:grid; gap:10px }
 #voyageOptions button { height:auto; min-height:44px }
-#boardVoyage { padding-block:10px; border-bottom:var(--edge); font-size:14px }
-#board :is(#universeLink,#marsExplorerLink) { text-align:center; white-space:normal; overflow-wrap:anywhere }
-.voyage-links { display:flex; align-items:center; gap:6px; flex-wrap:wrap }
-.voyage-links strong { margin-right:auto; overflow-wrap:anywhere; color:var(--mint) }
-#boardVoyage :is(a,button) {
-  display:inline-flex; align-items:center; justify-content:center; gap:4px;
-  border:var(--edge); border-radius:7px; min-height:38px; padding:6px 9px;
-  font:600 13px Arial,sans-serif; text-decoration:none; color:inherit; text-align:center;
-}
-#boardVoyage :is(a,button):is(:hover,:focus-visible) { background:#22506a; color:white }
-#board #boardVoyage p { margin:8px 0; line-height:1.4 }
-.voyage-courses { display:grid; grid-template-columns:repeat(auto-fit,minmax(133px,1fr)); gap:5px }
-.voyage-courses a { flex-direction:column; background:#134047 }
-.voyage-courses span { color:var(--mint); font:12px var(--mono) }
-.loans { margin-top:10px }
-.loans span { color:var(--amber); font-size:13px }
-#boardVoyage .loans button { width:auto; background:#2b3040; border-color:#ffc57566 }
-@media (max-width:680px) {
-  .voyage-links strong { flex:1 1 114px }
-  #boardVoyage .loans button { flex:1 1 44%; padding-inline:5px }
-  .voyage-courses { grid-template-columns:repeat(2,minmax(0,1fr)) }
-}
 @media (max-width:1260px) {
   #workbench #driveShipyard span { display:none }
 }

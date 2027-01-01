@@ -1,4 +1,6 @@
 import { element, restartConfirmation } from './board.mjs';
+import { campaignSite, supportKW } from './campaign-route.mjs';
+import { destinationName } from './universe-voyage.mjs';
 import { completed } from './flight.mjs';
 import {
   ODYSSEY_LEGS, journeyFuel, kitStatus, missionClock, odysseyLabels, odysseyLeg, profileStatus, sampleStatus, usingLander, vialStatus,
@@ -63,10 +65,10 @@ const routes = {
 
 function checkpointNote({ trip, leg, complete }) {
   const name = trip.checkpoint ? 'Checkpoint · ' + leg(trip.checkpoint.stage, trip.checkpoint).name : complete;
-  return name + (trip.saved ? ' · Saved on this device' : ' · This session only');
+  return name + (trip.saved ? ' · Saved on this device' : ' · Reload to resume');
 }
 
-/** Bind each route's controls to its own save slot, even while another route is live. */
+/** Display the saved checkpoint or the current pilot's paused flight. */
 export function journeyDeck(id, trip, fly, resume) {
   const route = routes[id];
   const { legs } = route;
@@ -104,8 +106,9 @@ export function journeyDeck(id, trip, fly, resume) {
     restore.textContent = id === 'proxima' && current?.base !== undefined ? 'Resume on Proxima b' :
       route.resume ?? (live ? 'Resume flight' : 'Resume from checkpoint');
     restore.onclick = live ? resume : () => fly(trip.resume());
-    note.textContent = status !== 'new' ? checkpointNote(deck) : deck.board === 'titan' ? '' :
-      'Checkpoints save automatically when storage is available. Press P for help and Shift+R to restore.';
+    const support = destinationName(campaignSite(id, checkpoint)) + ' · ' + supportKW(id) + ' kW support';
+    note.textContent = finished ? checkpointNote(deck) : support + ' · ' +
+      (checkpoint ? checkpointNote(deck) : 'Automatic checkpoints. P for help, Shift+R to restore.');
     note.classList.toggle('warning', status !== 'new' && !trip.saved);
     restart(status === 'new' ? '' : finished ? route.restart : 'Start over');
     if (!legs.length) return;
