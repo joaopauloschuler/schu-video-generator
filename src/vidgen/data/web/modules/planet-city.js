@@ -1,5 +1,6 @@
 // From the landing heading into Three's Y-up convention. Keep meshes in local metres.
 import * as THREE from "three";
+import {surfaceMaterial} from "./surface-maps.js";
 import {runway,launchpad} from "./planet-airfield.js";
 import {skyline} from "./planet-skyline.js";
 import {rng} from "vidgen/music-time";
@@ -22,6 +23,7 @@ function asphalt(random) {
     c.fillRect(252,0,8,214);
   });
   map.wrapT = THREE.RepeatWrapping;
+  map.repeat.setScalar(1/12);
   return map;
 }
 
@@ -41,7 +43,7 @@ function streets(group,town,random) {
       for (const side of both) {
         const t = z-side*mid.x;
         vertices.push(x+side*mid.y,town.grade(t)+.026+(town.city ? .00045 : .003)*road,-t);
-        uv.push((1+side)/2,length/12);
+        uv.push(6*(1+side),length);
       }
       if (b) indices.push(k,k+1,k+2,k+2,k+1,k+3);
     });
@@ -51,7 +53,7 @@ function streets(group,town,random) {
   geo.setAttribute("uv",new THREE.Float32BufferAttribute(uv,2));
   geo.setIndex(indices);
   geo.computeVertexNormals();
-  part(group,geo,new THREE.MeshLambertMaterial({map:asphalt(random)}));
+  part(group,geo,surfaceMaterial("asphalt",{map:asphalt(random)}));
 }
 
 function facade(index,random) {
@@ -69,19 +71,19 @@ function facade(index,random) {
       c.fillRect(x+20,y+1,2,33);
     }
   });
-  return new THREE.MeshLambertMaterial({map,emissiveMap:map,emissive:0x313440});
+  return surfaceMaterial("masonry",{map,emissiveMap:map,emissive:0x313440});
 }
 
 function district(group,art,town,earth,random) {
   const {box,rod,sign,part:shape} = art;
-  box(steel,[14,.036,22],[4,0,0]);
+  box(steel,[14,.036,22],[4,0,0],[],"concrete");
   shape(white,new THREE.RingGeometry(5.4,5.8,32),[2,.024,0],[-Math.PI/2,0,0]);
   for (const z of [84,104,208,228]) {
     for (let i = -4; i <= 4; i++) box(white,[.84,.02,3.3],[-10+i*1.8,.045,-z]);
   }
   if (town.city) {
     for (const z of [-66,31,94,218]) {
-      box(0x454a54,[18,.018,13],[-10,.05,-z]);
+      box(0x454a54,[18,.018,13],[-10,.05,-z],[],"asphalt");
     }
   } else {
     settlementBlocks(group,art,town,earth,random);
@@ -103,7 +105,7 @@ function district(group,art,town,earth,random) {
 function settlementBlocks(group,{box,rod,part:shape},town,earth,random) {
   const faces = earth ? [0,1,2,3].map(i => facade(i,random)) : [];
   for (const [i,{x,z,width:w,depth:d}] of town.blocks.entries()) {
-    box(steel,[w+3,.14,d+3],[x,.04,-z]);
+    box(steel,[w+3,.14,d+3],[x,.04,-z],[],"concrete");
     const hue = i%3 ? blue : gold;
     if (earth) {
       const h = 15+Math.floor(18*random()**2)*4;
@@ -153,8 +155,8 @@ function settlementBlocks(group,{box,rod,part:shape},town,earth,random) {
 function airport(art,town) {
   const {box,rod,sign,part:shape} = art;
   const {x,z,width:w,length:d} = town.runway;
-  box(0x3e454e,[w,.04,d],[x,0,-z-d/2]);
-  box(steel,[125,.018,106],[x+80,0,-z+16]);
+  box(0x3e454e,[w,.04,d],[x,0,-z-d/2],[],"asphalt");
+  box(steel,[125,.018,106],[x+80,0,-z+16],[],"concrete");
   for (let j = 65; j < d-30; j += 32) box(white,[1,.025,17],[x,.036,-z-j]);
   for (const side of both) {
     box(white,[.5,.025,d],[x+side*21,.036,-z-d/2]);
@@ -185,7 +187,7 @@ function airport(art,town) {
 function spaceport({box,sign,part:shape},town) {
   const {x:px,z:pz,radius:r} = town.spaceport;
   const y = town.grade(pz);
-  shape(ink,new THREE.CylinderGeometry(r,r,.08,48),[px,y,-pz]);
+  shape(ink,new THREE.CylinderGeometry(r,r,.08,48),[px,y,-pz],[],"concrete");
   for (const size of [r*.6,r*.92]) {
     shape(cyan,new THREE.RingGeometry(size-1.2,size,56),[px,y+.06,-pz],[-Math.PI/2,0,0]);
   }
@@ -212,9 +214,9 @@ function shipyard(group,{box,sign},yard) {
 
   // Join the shoulder to the concrete apron with a marked taxiway.
   const taxi = (x,y) => [strip.x+x*Math.cos(strip.angle),y,-strip.z-x*Math.sin(strip.angle)];
-  box(0x596473,[149,.024,26],taxi(108,.012),[0,strip.angle,0]);
+  box(0x596473,[149,.024,26],taxi(108,.012),[0,strip.angle,0],"asphalt");
   box(amber,[149,.004,.28],taxi(108,.027),[0,strip.angle,0]);
-  box(0x788792,[150,pavement,90],[apron.x+30,pavement/2,-apron.z+12]);
+  box(0x788792,[150,pavement,90],[apron.x+30,pavement/2,-apron.z+12],[],"concrete");
   for (const side of both) {
     for (let j = 0; j < 5; j++) {
       box(white,[10,.01,.2],[apron.x+side*30,.045,-apron.z-4+6*j]);

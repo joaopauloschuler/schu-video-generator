@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { surfaceMaterial } from 'vidgen/surface-maps';
 import { rng } from 'vidgen/music-time';
 import { craft } from 'vidgen/space-craft';
 import { spaceSky } from 'vidgen/space-sky';
@@ -62,12 +63,12 @@ function iceSheet(random) {
   }
   geometry.setAttribute('color', colors);
   geometry.computeVertexNormals();
-  const sheet = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({
-    map: frost, vertexColors: true, roughness: 0.52, bumpMap: frost, bumpScale: 0.025,
+  const sheet = new THREE.Mesh(geometry, surfaceMaterial('frost', {
+    map: frost, vertexColors: true, roughness: 0.65, bumpMap: frost, bumpScale: 0.025,
   }));
   sheet.receiveShadow = true;
   const blocks = new THREE.InstancedMesh(new THREE.BoxGeometry(),
-    new THREE.MeshStandardMaterial({ roughness: 0.36 }), 920);
+    surfaceMaterial('frost', { roughness: 0.46 }), 920);
   const block = new THREE.Object3D();
   for (let i = 0; i < blocks.count; i++) {
     const angle = random() * TAU, r = 13 + random() * 81;

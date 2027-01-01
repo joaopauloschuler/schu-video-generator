@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { bake, texture } from 'vidgen/space-fittings';
+import { surfaceMaterial } from './surface-maps.js';
 import { craftKit } from 'vidgen/space-craft';
 
 export const ink=0x121f30, seam=0x070f19, steel=0x658197, white=0xb7c8d4, blue=0x284866;
@@ -17,18 +18,22 @@ export function cabinArt({batchSigns=false,plating=true}={}) {
     m.enamel.color.set(0xffffff);
     m.enamel.metalness=.26;
     m.enamel.roughness=.68;
-  } else m.enamel=new THREE.MeshStandardMaterial({vertexColors:true,metalness:.055,roughness:.46});
+  } else {
+    m.enamel=surfaceMaterial('lacquer',{vertexColors:true,metalness:.055,roughness:.435});
+    m.glazing=new THREE.MeshStandardMaterial({vertexColors:true,metalness:.12,roughness:.22});
+  }
   m.lit=new THREE.MeshBasicMaterial({vertexColors:true});
   const groups=new Map(), decals=new Map();
   function build(name,draw) {
     if (!groups.has(name)) {
       const bins=kit.bins(), extras=[];
-      function part(color,geometry,position,rotation=[]) {
+      function part(color,geometry,position,rotation=[],skin=lamps.has(color)?'lit':'enamel') {
         const at=new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(...rotation)).setPosition(...position);
-        bins.add(lamps.has(color)?'lit':'enamel',geometry,{at,tint:new THREE.Color(color).toArray()});
+        if (!m[skin]) m[skin]=surfaceMaterial(skin,{vertexColors:true});
+        bins.add(skin,geometry,{at,tint:new THREE.Color(color).toArray()});
       }
-      function box(color,size,position,rotation) {
-        part(color,new THREE.BoxGeometry(...size),position,rotation);
+      function box(color,size,position,rotation,skin) {
+        part(color,new THREE.BoxGeometry(...size),position,rotation,skin);
       }
       function rod(color,a,b,r=.015) {
         bins.rod(lamps.has(color)?'lit':'enamel',new THREE.Vector3(...a),new THREE.Vector3(...b),r,10,

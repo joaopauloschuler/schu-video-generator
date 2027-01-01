@@ -73,6 +73,7 @@ MODULES_FOLDER = "modules"
 #: ``vidgen/planet-motorway-view``, ``vidgen/planet-motorway-mesh`` and ``vidgen/planet-motorway-material``: roads and crossings;
 #: ``vidgen/planet-motorway-traffic`` and ``vidgen/planet-motorway-fleet``: two-way traffic and vehicles;
 #: ``vidgen/planet-motorway-signs``: direction boards, landmarks and speed limits;
+#: ``vidgen/surface-maps``: tiling grain and roughness for terrain, paving and vehicles;
 #: ``vidgen/planet-engine`` and ``vidgen/planet-tiles``: adaptive cube-sphere meshes, lighting and sky;
 #: ``vidgen/three-finish``: finishing for three.js scenes; ``vidgen/music-time``
 #: and ``vidgen/three-kit``: building blocks for music videos; ``vidgen/title-cards``:
@@ -155,6 +156,7 @@ VIDGEN_MODULES: dict[str, str] = {"vidgen/motion": "motion.js",
                                   "vidgen/planet-seabed": "planet-seabed.js",
                                   "vidgen/planet-ocean": "planet-ocean.js",
                                   "vidgen/planet-rover": "planet-rover.js",
+                                  "vidgen/surface-maps": "surface-maps.js",
                                   "vidgen/planet-engine": "planet-engine.js",
                                   "vidgen/planet-tiles": "planet-tiles.js",
                                   "vidgen/three-finish": "three-finish.js", "vidgen/music-time": "music-time.js", "vidgen/three-kit": "three-kit.js",

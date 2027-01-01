@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import {DISPLAY_GLSL,AIR_GLSL} from "vidgen/space-air";
 import {pressureCabin,servicePort,vehicleShell} from "vidgen/space-rover";
+import {surfaceMap,HIGHLIGHT_GLSL} from "./surface-maps.js";
 import {ramp,hash} from "./planet-noise.js";
 import {trafficCapacity} from "./planet-motorway-traffic.js";
 
@@ -168,12 +169,14 @@ varying vec4 vLights, vPanel;
 varying vec3 vRay;
 #ifndef GROUND
 attribute vec4 panel;
+varying vec2 vFinish;
 #endif
 void main() {
   vLights = lights;
   #ifdef GROUND
     vPanel = vec4(position.xz,0.,0.);
   #else
+    vFinish = position.xy + position.z * vec2(.71,-.83);
     vPanel = vec4(panel.a == 1. ? instanceColor : panel.rgb,panel.a);
   #endif
   vec4 eye = modelViewMatrix * instanceMatrix * vec4(position,1.);
@@ -187,6 +190,11 @@ const fragmentShader = /* glsl */`
 ${DISPLAY_GLSL}
 #ifdef ATMOSPHERE
 ${AIR_GLSL}
+#endif
+#ifndef GROUND
+${HIGHLIGHT_GLSL}
+uniform sampler2D uLacquer;
+varying vec2 vFinish;
 #endif
 uniform vec3 uSun;
 uniform float uDisplay;
@@ -213,6 +221,7 @@ void main() {
     alpha *= max(shade,.58*max(stop,beam));
   #else
     vec3 normal = normalize(cross(dFdx(vRay),dFdy(vRay)));
+    float lacquer = texture2D(uLacquer,vFinish).g;
     if (dither(gl_FragCoord.xy) > alpha) discard;
     alpha = 1.;
     vec3 reflected = reflect(vRay/d,normal);
@@ -223,7 +232,11 @@ void main() {
     light = mix(light,vec3(.29,.37,.49)+sun*vec3(1.55,1.38,1.14),day);
     col = vPanel.rgb*light;
     float mode = floor(vPanel.a+.5);
-    if (mode == 1.) col += day*(.078*sky+glint*1.9);
+    if (mode == 1.) {
+      float gloss = highlight(normal,vRay/d,uSun,.38*lacquer);
+      float rim = pow(1.-clamp(dot(normal,-vRay/d),0.,1.),4.);
+      col += day*((.075+.15*rim)*sky+.012*gloss);
+    }
     if (mode == 2.) col = vec3(.06,.145,.24)*(.3+sky*1.7)*light+glint*day;
     if (mode == 3.) col = vec3(3.,2.8,2.25);
     if (mode == 4.) col = vec3(1.,.017,.006)*mix(.66,5.,braking);
@@ -243,7 +256,8 @@ export function motorwayFleet(road,material) {
   function shader(ground) {
     const skin = new THREE.ShaderMaterial({vertexShader,fragmentShader,side:THREE.DoubleSide,
       defines:{GROUND:ground,ATMOSPHERE:!ground && material.defines.ATMOSPHERE},
-      uniforms:material.uniforms,transparent:ground,depthWrite:!ground,toneMapped:false});
+      uniforms:{...material.uniforms,uLacquer:{value:surfaceMap("lacquer")}},
+      transparent:ground,depthWrite:!ground,toneMapped:false});
     skin.onBeforeRender = material.onBeforeRender;
     return skin;
   }

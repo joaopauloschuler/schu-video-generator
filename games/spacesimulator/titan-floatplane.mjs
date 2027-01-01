@@ -1,10 +1,11 @@
 import * as THREE from 'three';
+import { surfaceMaterial } from 'vidgen/surface-maps';
 import { titanWingAngles } from './titan-chase.mjs';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 const { sin, cos, PI } = Math;
 const IVORY = 0xfff7dc, STEEL = 0x71879f, RED = 0xfe4814, CARBON = 0x1d2c43, GOLD = 0xffaa18;
-const alloy = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .36, metalness: .27 });
+const alloy = surfaceMaterial('lacquer', { vertexColors: true, roughness: .4, metalness: .27 });
 
 function add(group, mesh, x, y, z) {
   group.add(mesh);
@@ -15,7 +16,7 @@ function add(group, mesh, x, y, z) {
 // Loft circular cross-sections, keeping a hard colour break at each paint seam.
 // The same profiles rotated onto the span axis make the swept aerofoils.
 function shell(group, x, y, z, stations, span = false) {
-  const pos = [], colors = [], indices = [];
+  const pos = [], colors = [], uv = [], indices = [];
   const count = span ? 12 : 22;
   for (let k = 1; k < stations.length; k++) {
     const color = new THREE.Color(stations[k][4]);
@@ -26,6 +27,7 @@ function shell(group, x, y, z, stations, span = false) {
         const u = w * cos(a), v = shift + h * sin(a);
         if (span) pos.push(at, u, v);
         else pos.push(u, v, at);
+        uv.push(at, u + .71 * v);
         colors.push(color.r, color.g, color.b);
       }
     }
@@ -36,6 +38,7 @@ function shell(group, x, y, z, stations, span = false) {
   }
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
   geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
   geo.setIndex(indices);
   geo.computeVertexNormals();

@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import {surfaceMaterial} from "./surface-maps.js";
 import {plane} from "vidgen/space-plane";
 import {bake,light,part,rod,span} from "vidgen/space-fittings";
 import {tangentFrame} from "vidgen/planet-surface";
@@ -10,7 +11,7 @@ const {sin,cos,PI} = Math;
 /** Create a drifting laboratory. The origin is the sailplane's berth. */
 export function createAerostat() {
   const base = new THREE.Group();
-  const paint = color => new THREE.MeshStandardMaterial({color,roughness:.54,metalness:.18});
+  const paint = color => surfaceMaterial("lacquer",{color,roughness:.61,metalness:.18});
   const steel = paint(0x405069),white = paint(0xf2e8d9),gold = paint(0xec6527);
   const mint = light(0x61fff1),amber = light(0xffd883);
   const box = (material,w,h,d,x,y,z)=>part(base,new THREE.BoxGeometry(w,h,d),material,x,y,z);

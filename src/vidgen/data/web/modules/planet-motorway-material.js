@@ -1,6 +1,6 @@
 // One material for a whole road section. Distances are local metres, including the paint.
 import * as THREE from "three";
-import {rng} from "vidgen/music-time";
+import {pavementMap,HIGHLIGHT_GLSL} from "./surface-maps.js";
 import {AIR_GLSL, DISPLAY_GLSL} from "vidgen/space-air";
 
 export const PAVEMENT = 1, LINING = 2, LAMP = 3, MERGE = 4, ACCESS = 5, SIGN = 6;
@@ -23,6 +23,7 @@ void main() {
 const fragmentShader = /* glsl */`
 #include <logdepthbuf_pars_fragment>
 ${DISPLAY_GLSL}
+${HIGHLIGHT_GLSL}
 #ifdef ATMOSPHERE
 ${AIR_GLSL}
 #endif
@@ -56,8 +57,14 @@ void main() {
   float mode = floor(vTint.a+.5);
   float px = fwidth(vRoad.x), ps = fwidth(s);
   vec3 base = vTint.rgb;
-  float grit = texture2D(uGrain,vec2(x,s)/4.).r-.5;
-  float mottling = texture2D(uGrain,vec2(s*.25,x)/120.).r-.5;
+  // Batch stations wrap at 480 m. Both scales close over that span.
+  vec2 surface = vec2(vRoad.x,s) + vec2(.71,.52)*height;
+  vec4 grain = texture2D(uGrain,surface/4.);
+  vec4 patchwork = texture2D(uGrain,surface/vec2(16.,60.));
+  float grit = grain.b-.5, mottling = patchwork.a-.5;
+  float repair = smoothstep(.26,.34,mottling+.095*grit+.08*(grain.a-.5));
+  float aggregate = 1. + .73*grit + .26*mottling - .18*repair;
+  float roughness = grain.g-.14*repair;
   float shine = 0.;
   bool merge = mode == ${MERGE}.;
   if (mode == ${PAVEMENT}. || merge) {
@@ -70,7 +77,10 @@ void main() {
     float wear = (1.-shoulder)*(1.-smoothstep(.03,.44,rut+.048*mottling));
     float seam = line(cycle(s+3.,80.),.017,ps)*(1.-smoothstep(.04,.5,ps));
     float bond = line(cycle(x-left,lane),.075,px);
-    base *= 1. + .66*grit + .12*mottling - .17*wear - .14*shoulder - .36*seam - .2*bond;
+    float polish = wear*(.85+.65*mottling);
+    base *= max(.24,aggregate - .2*polish - .36*seam - .2*bond);
+    base *= 1. - shoulder*(.14-.34*mottling-.12*(grain.a-.5));
+    roughness = mix(roughness-.14*polish+.08*shoulder-.08*seam,.72,paint);
     base = mix(base,vec3(.82,.83,.77)*(1.+.32*grit),paint);
     if (x < left-1.) base = vec3(.135,.145,.137)*(1.+grit);
     if (!merge && x > edge) base = vec3(.26,.253,.219)*(1.+grit);
@@ -84,10 +94,8 @@ void main() {
     float occlusion = max(median,max(post,line(rail,.067+.16*abs(shift),px+.054)));
     if (merge) occlusion = median;
     base *= (1.-.47*shade)*(1.-.58*day*occlusion*(1.-tunnel));
-    shine = (.017+.012*wear)*pow(1.-abs(dot(normal,vRay/d)),4.);
   } else if (mode == ${ACCESS}.) {
-    base *= 1. + .64*grit + .12*mottling;
-    shine = .017*pow(1.-abs(dot(normal,vRay/d)),4.);
+    base *= aggregate;
   } else if (mode == ${LINING}.) {
     float joint = max(line(cycle(s,3.),.019,ps),line(cycle(height,1.),.012,fwidth(height)));
     base = mix(vec3(.44,.48,.47),vec3(.104,.115,.134),smoothstep(3.9,4.05,height));
@@ -99,6 +107,14 @@ void main() {
     base *= 1.+.19*grit+.115*mottling-.3*joint;
     base *= mix(1.,.74+.26*smoothstep(0.,1.,height),step(0.,height));
   }
+  if (mode == ${PAVEMENT}. || merge || mode == ${ACCESS}.) {
+    roughness = clamp(roughness,.54,.97);
+    float grazing = pow(1.-clamp(abs(dot(normal,vRay/d)),0.,1.),4.);
+    shine = (.008+.061*(1.-roughness))*grazing;
+  } else {
+    roughness = clamp(.86+.17*mottling+.16*grit,.72,.97);
+  }
+  shine += .0019*sun*highlight(normal,vRay/d,uSun,roughness);
   vec3 daylight = vec3(.267,.323,.42) + vec3(1.48,1.34,1.18)*sun;
   vec3 outdoors = day*(daylight*base + vec3(.68,.82,1.)*shine);
   outdoors += (1.-day)*base*vec3(.39,.51,.78)*(1.-smoothstep(8.,84.,d));
@@ -123,14 +139,7 @@ void main() {
 
 /** Supply createPlanet().air for aerial perspective. The material owns the grain texture. */
 export function motorwayMaterial({seed,lanes},air) {
-  const random = rng(seed);
-  const pixels = Uint8Array.from({length:256*256},() => random()*256);
-  const grain = new THREE.DataTexture(pixels,256,256,THREE.RedFormat);
-  grain.wrapS = grain.wrapT = THREE.RepeatWrapping;
-  grain.minFilter = THREE.LinearMipmapLinearFilter;
-  grain.magFilter = THREE.LinearFilter;
-  grain.anisotropy = 4;
-  grain.generateMipmaps = grain.needsUpdate = true;
+  const grain = pavementMap(seed);
   const edges = new THREE.Vector4(lanes.median/2+lanes.inner,lanes.laneWidth,lanes.edge-lanes.shoulder,lanes.edge);
   const material = new THREE.ShaderMaterial({vertexShader,fragmentShader,side:THREE.DoubleSide,toneMapped:false,
     defines:{ATMOSPHERE:Boolean(air)}, uniforms:{...air?.uniforms,uGrain:{value:grain},uLanes:{value:edges},

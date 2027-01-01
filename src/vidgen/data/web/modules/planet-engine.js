@@ -10,6 +10,7 @@ import {air, AIR_GLSL, DISPLAY_GLSL} from "vidgen/space-air";
 import {rockGeometry, rockRadius} from "vidgen/space-phenomena";
 import {spaceSky} from "vidgen/space-sky";
 import {MARS, headingVector} from "vidgen/planet-surface";
+import {tiledNoise, linearTile, HIGHLIGHT_GLSL} from "./surface-maps.js";
 import {createTerrain} from "./planet-tiles.js";
 import {solarState} from "./planet-environment.js";
 import {scatter, shadowDisks} from "./planet-scatter.js";
@@ -37,19 +38,8 @@ export function sunAt(up, elevation = 28, bearing = 310) {
 // A seamless mipmapped grain, its two slopes and a mask for basalt chips.
 function regolith(seed) {
   const random = rng(seed), size = 512;
-  const height = new Float32Array(size*size), chips = new Float32Array(size*size);
+  const height = tiledNoise(random, size, 64), chips = new Float32Array(size*size);
   const index = (x,y) => (x & (size-1)) + (y & (size-1))*size;
-  for (let step = 64; step >= 1; step /= 2) {
-    const n = size/step, field = Float32Array.from({length: n*n}, () => random()-.5);
-    const read = (x,y) => field[(x%n) + n*(y%n)];
-    for (let y = 0; y < size; y++) {
-      const j = Math.floor(y/step), v = smoothstep(0, 1, y/step-j);
-      for (let x = 0; x < size; x++) {
-        const i = Math.floor(x/step), u = smoothstep(0, 1, x/step-i);
-        height[y*size+x] += mix(mix(read(i,j), read(i+1,j), u), mix(read(i,j+1), read(i+1,j+1), u), v);
-      }
-    }
-  }
   for (let i = 0; i < 3400; i++) {
     const x = Math.floor(random()*size), y = Math.floor(random()*size);
     const radius = 1 + 9*random()**6, aspect = 1 + random(), slope = random()-.5;
@@ -70,14 +60,7 @@ function regolith(seed) {
     pixels[4*i+2] = 255*clamp(.5 + .28*(height[index(x,y-1)]-height[index(x,y+1)]));
     pixels[4*i+3] = 255*chips[i];
   }
-  const texture = new THREE.DataTexture(pixels, size, size);
-  texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
-  texture.minFilter = THREE.LinearMipmapLinearFilter;
-  texture.magFilter = THREE.LinearFilter;
-  texture.anisotropy = 4;
-  texture.generateMipmaps = true;
-  texture.needsUpdate = true;
-  return texture;
+  return linearTile(pixels, size);
 }
 
 // Scatter through a thin spherical shell. A fixed 3D neighbourhood works on
@@ -223,6 +206,7 @@ const fragmentShader = /* glsl */`
 #include <logdepthbuf_pars_fragment>
 ${AIR_GLSL}
 ${DISPLAY_GLSL}
+${HIGHLIGHT_GLSL}
 uniform sampler2D uSoil;
 uniform vec4 uLayer[${periods.length}];
 uniform float uDisplay, uRadius, uEyeHeight, uDust, uTime;
@@ -301,10 +285,7 @@ void main() {
   float diffuse = max(dot(n, uAirSun), 0.);
   // The same filtered grains drive colour, microrelief and the width of the sun highlight.
   float roughness = clamp(.88-.21*bedrock-.36*ice+.08*sand+.07*grass+.31*tint-.21*chips,.35,.98);
-  float power = 2./pow(roughness,4.)-2.;
-  vec3 halfRay = uAirSun-vRay/d;
-  float alignment = clamp(dot(n,halfRay)/max(length(halfRay),.001),0.,1.);
-  float shine = natural*.003*(power+2.)*pow(alignment,power);
+  float shine = natural*.003*highlight(n,vRay/d,uAirSun,roughness);
   vec3 lit = base*1.35+shine;
   #ifdef AIRLESS
   vec3 col = uAirLight*(base*(.009+day*.055)+lit*(day*diffuse));

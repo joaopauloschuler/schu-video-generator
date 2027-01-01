@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { surfaceMaterial } from 'vidgen/surface-maps';
 import { craftKit } from 'vidgen/space-craft';
 import { CATALOG } from './yard-blueprint.mjs';
 import { airframe, wideWing } from './yard-sailplane.mjs';
@@ -544,7 +545,7 @@ export function partsKit() {
   m.glass.roughness = .34;
   m.lights = new THREE.MeshBasicMaterial({ vertexColors:true, toneMapped:false });
   m.absorber = new THREE.MeshStandardMaterial({ color:0x0d1014, roughness:1, metalness:0 });
-  m.enamel = new THREE.MeshStandardMaterial({ vertexColors:true, roughness:.31, metalness:.09 });
+  m.enamel = surfaceMaterial('lacquer',{ vertexColors:true, roughness:.31, metalness:.09 });
   m.skin = m.paint.clone();
   m.skin.color.setHex(0xffffff);
   m.skin.roughness = .64;

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { surfaceMaterial } from 'vidgen/surface-maps';
 import { texture } from './airfield.mjs';
 import { terrainHeight } from './mars-flight.mjs';
 import { frame } from './transfer-camera.mjs';
@@ -14,7 +15,7 @@ const BODY_CENTER = 0.8;
 
 function aircraft() {
   const body = new THREE.Group();
-  const metal = color => new THREE.MeshStandardMaterial({ color, roughness: 0.48, metalness: 0.29 });
+  const metal = color => surfaceMaterial('alloy', { color, roughness: 0.58, metalness: 0.29 });
   const lamp = color => new THREE.MeshBasicMaterial({ color });
   const shell = metal(0xfff9eb), carbon = metal(0x1b2533), steel = metal(0x98a6bf);
   const solar = metal(0x16448e), enamel = metal(0xe54412), amber = metal(0xffab0a);

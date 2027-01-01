@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { scaleUV, surfaceMaterial } from './surface-maps.js';
 import { texture } from 'vidgen/space-fittings';
 import { rng } from 'vidgen/music-time';
 import { RUNWAY, RUNWAY_WIDTH, RUNWAY_LEAD_IN, RUNWAY_Z, PAD } from './planet-shipyard.js';
@@ -33,9 +34,9 @@ export function runway({ terrain = true, buildings = true } = {}) {
   });
   surface.wrapT = THREE.RepeatWrapping;
   const depth = RUNWAY + RUNWAY_LEAD_IN, center = RUNWAY_LEAD_IN - depth / 2;
-  surface.repeat.y = RUNWAY / RUNWAY_WIDTH;
-  const strip = new THREE.Mesh(new THREE.PlaneGeometry(RUNWAY_WIDTH, depth),
-    new THREE.MeshStandardMaterial({ map: surface, roughness: 0.85 }));
+  surface.repeat.setScalar(1 / RUNWAY_WIDTH);
+  const strip = new THREE.Mesh(scaleUV(new THREE.PlaneGeometry(RUNWAY_WIDTH, depth), RUNWAY_WIDTH, depth),
+    surfaceMaterial('asphalt', { map: surface }));
   strip.rotation.x = -Math.PI / 2;
   strip.position.z = center;
   ground.add(strip);
@@ -168,11 +169,15 @@ export function launchpad() {
   const stand = new THREE.Group();
   stand.name = 'Pad 01';
   stand.position.set(PAD.x,0,PAD.z-RUNWAY_Z);
-  const base = new THREE.Mesh(new THREE.CylinderGeometry(PAD.radius,PAD.radius+.4,PAD.height+.2,64),
-    new THREE.MeshStandardMaterial({ color:0x5a626d }));
+  const diameter = 2*PAD.radius;
+  const wall = new THREE.CylinderGeometry(PAD.radius,PAD.radius+.4,PAD.height+.2,64);
+  const base = new THREE.Mesh(scaleUV(wall,Math.PI*diameter,PAD.height+.2),
+    surfaceMaterial('concrete',{color:0x5a626d}));
   base.position.y = (PAD.height-.2)/2-.01;
-  const deck = new THREE.Mesh(new THREE.CircleGeometry(PAD.radius,64),
-    new THREE.MeshStandardMaterial({map:texture(1024,1024,deckPaint),roughness:.86}));
+  const map = texture(1024,1024,deckPaint);
+  map.repeat.setScalar(1/diameter);
+  const deck = new THREE.Mesh(scaleUV(new THREE.CircleGeometry(PAD.radius,64),diameter,diameter),
+    surfaceMaterial('concrete',{map}));
   deck.rotation.x = -Math.PI/2;
   deck.position.y = PAD.height;
   stand.add(base,deck);
@@ -203,7 +208,7 @@ export function launchpad() {
     beam(orange,side*7,1.2,-4,.7,.8,.7);
     beam(white,side*7,1.7,-4,.9,.2,.9);
   }
-  const fittings = new THREE.InstancedMesh(new THREE.BoxGeometry(),new THREE.MeshStandardMaterial(),struts.length);
+  const fittings = new THREE.InstancedMesh(new THREE.BoxGeometry(),surfaceMaterial('alloy'),struts.length);
   struts.forEach(({matrix,color},index) => {
     fittings.setMatrixAt(index,matrix);
     fittings.setColorAt(index,new THREE.Color(color));

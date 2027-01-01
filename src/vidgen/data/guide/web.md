@@ -907,7 +907,11 @@ for the deck on bridges and inside tunnels. Import `createPlanetView` from
 `vidgen/planet-network-view`, set `view = createPlanetView(renderer,world)` and add
 `view.object` to the scene. Call `view.update(camera,{seconds,driving:true})` each frame.
 The world seed fixes the grain and roughness of rock, soil and ice. On Earth it also
-sets the pattern of forest clearings and the needles on fir branches.
+sets the pattern of forest clearings and the needles on fir branches. Tyre tracks and
+asphalt repairs change how the road reflects sunlight. For matching parts, import
+`surfaceMaterial` from `vidgen/surface-maps` and use `surfaceMaterial("lacquer", {color: 0x528aca, roughness: .42})`.
+Other finishes are `alloy`, `masonry`, `frost`, `asphalt` and `concrete`. Use UVs in
+metres for asphalt and concrete. The materials share their roughness maps.
 
 **Ready-made parts: look before you build.** `vidgen parts` writes `parts_sheet.png`: every
 ready-made three.js part (skies, structures, effects, environments; more space parts as they are

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { scaleUV, surfaceMaterial } from 'vidgen/surface-maps';
 import { rng } from 'vidgen/music-time';
 import { texture } from './airfield.mjs';
 import { ICE_REACH, ICE_STEP, LENSES, SHELL_DEPTH, iceSlope } from './europa-bore.mjs';
@@ -44,9 +45,10 @@ function strata(random) {
     }
   });
   map.wrapS = THREE.RepeatWrapping;
-  map.repeat.x = 11;
-  const wall = new THREE.Mesh(new THREE.PlaneGeometry(24200, SHELL_DEPTH),
-    new THREE.MeshStandardMaterial({ map, bumpMap: map, bumpScale: 12, roughness: 0.56 }));
+  const width = 24200, tile = 800;
+  map.repeat.set(11 * tile / width, tile / SHELL_DEPTH);
+  const wall = new THREE.Mesh(scaleUV(new THREE.PlaneGeometry(width, SHELL_DEPTH), width / tile, SHELL_DEPTH / tile),
+    surfaceMaterial('frost', { map, bumpMap: map, bumpScale: 12, roughness: 0.71 }));
   wall.position.set(0, -SHELL_DEPTH / 2, -74);
   return wall;
 }
@@ -107,7 +109,7 @@ function ribbon(scene, radius, z, color) {
 
 function cryobot(scene) {
   const body = new THREE.Group();
-  const metal = color => new THREE.MeshStandardMaterial({ color, metalness: 0.31, roughness: 0.38 });
+  const metal = color => surfaceMaterial('alloy', { color, metalness: 0.31, roughness: 0.46 });
   const steel = metal(0xbfdce2), graphite = metal(0x1a3242), gold = metal(0xffad27);
   const tip = new THREE.MeshBasicMaterial({ color: 0xffba57 });
   const mint = new THREE.MeshBasicMaterial({ color: 0x68ffdc });

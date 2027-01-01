@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { surfaceMaterial } from 'vidgen/surface-maps';
 import { terrainHeight } from './lunar.mjs';
 import { DEPLOY_TIME, LUNAR_SITES, SURVEY_RADIUS, roverTarget, roving } from './odyssey-lunar.mjs';
 
@@ -7,10 +8,11 @@ const UP = new THREE.Vector3(0, 1, 0);
 
 // One set of finishes for the rover and its removable seismic station.
 function hardware() {
-  const metal = color => new THREE.MeshStandardMaterial({ color, metalness: 0.28 });
+  const metal = color => surfaceMaterial('alloy', { color, metalness: 0.28 });
   const lamp = color => new THREE.MeshBasicMaterial({ color });
   const white = metal(0xfaf5e9), gold = metal(0xff9f28), steel = metal(0x5b6373);
-  const rubber = metal(0x161b23), solar = metal(0x214890), glass = metal(0x081d38);
+  const plain = color => new THREE.MeshStandardMaterial({ color, metalness: 0.28 });
+  const rubber = plain(0x161b23), solar = plain(0x214890), glass = plain(0x081d38);
   const mint = lamp(0x5effce), red = lamp(0xff4820), beam = lamp(0xffe6b5);
   const cube = new THREE.BoxGeometry();
   function add(parent, shape, material, x, y, z) {

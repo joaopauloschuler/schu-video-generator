@@ -2,6 +2,7 @@
 // right/forward metres as the road survey, converted to Three's −Z here.
 import * as THREE from "three";
 import {mergeGeometries} from "three/addons/utils/BufferGeometryUtils.js";
+import {surfaceMaterial} from "./surface-maps.js";
 import {rng} from "vidgen/music-time";
 import {texture,part} from "vidgen/space-fittings";
 import {both,ink,steel,white,blue,gold,cyan,amber,red,lamp} from "vidgen/space-cabin";
@@ -50,7 +51,7 @@ function windows(glass,random) {
     map.wrapS = map.wrapT = THREE.RepeatWrapping;
     return map;
   }
-  return new THREE.MeshLambertMaterial({map:paint(false),vertexColors:true,
+  return surfaceMaterial("masonry",{map:paint(false),vertexColors:true,roughness:glass ? .47 : .92,
     emissiveMap:paint(true),emissive:0xc4bda8});
 }
 
@@ -307,7 +308,7 @@ export function skyline(group,art,town,gantry) {
     fittings.push([awning,x,3.22,z-d/2,w*.7,.33,1.7]);
   }
 
-  const material = new THREE.MeshLambertMaterial();
+  const material = surfaceMaterial("masonry");
   for (const walls of [glass,stone]) if (walls.length)
     part(group,mergeGeometries(walls),windows(walls === glass,random));
   instances(group,new THREE.BoxGeometry(),material,solid);
@@ -315,6 +316,6 @@ export function skyline(group,art,town,gantry) {
   instances(group,new THREE.BoxGeometry(),lit,lights);
   if (roofs.length) instances(group,new THREE.CylinderGeometry(.17,.71,1,4).rotateY(Math.PI/4),material,roofs);
   const leaves = cold ? new THREE.ConeGeometry(1,2,7) : new THREE.IcosahedronGeometry(1);
-  return [instances(group,new THREE.BoxGeometry(),material,fittings),instances(group,leaves,material,trees),
+  return [instances(group,new THREE.BoxGeometry(),material,fittings),instances(group,leaves,new THREE.MeshLambertMaterial(),trees),
     instances(group,new THREE.BoxGeometry(),lit,lanterns)];
 }

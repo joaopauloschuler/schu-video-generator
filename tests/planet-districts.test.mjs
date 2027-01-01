@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {planetImports} from "./planet-imports.mjs";
 
 const hook = planetImports();
+const {surfaceMap} = await import("vidgen/surface-maps");
 const {EARTH} = await import("vidgen/planet-worlds");
 const {earthCivilization} = await import("vidgen/planet-civilization");
 const {buildHighways} = await import("vidgen/planet-network");
@@ -68,7 +69,11 @@ test("the city viewer batches and culls details, then releases instances and lit
   camera.position.copy(town.origin);
   view(camera);
   const city = scene.children[0], instances = city.children.filter(m => m.isInstancedMesh);
-  const windows = city.children.find(m => m.material?.emissiveMap).material.emissiveMap;
+  const facade = city.children.find(m => m.material?.emissiveMap).material;
+  const windows = facade.emissiveMap;
+  assert.equal(facade.roughnessMap,surfaceMap("masonry"));
+  const street = city.children.find(m => m.material?.roughnessMap === surfaceMap("asphalt"));
+  assert.equal(street.geometry.attributes.uv.getX(1)*street.material.map.repeat.x,1);
   const field = city.getObjectByName("Runway 36"), stand = field.getObjectByName("Pad 01");
   assert.equal(city.getObjectsByProperty("name","Runway 36").length,1);
   city.updateMatrixWorld();
@@ -94,6 +99,7 @@ test("the city viewer batches and culls details, then releases instances and lit
   view(camera);
   const deck = stand.children.find(m => m.geometry.type === "CircleGeometry");
   assert.equal(deck.geometry.parameters.radius,PAD.radius);
+  assert.equal(deck.material.roughnessMap,surfaceMap("concrete"));
   const contact = town.shipyard.toEarth([PAD.x,PAD.height,PAD.z]);
   assert.ok(deck.getWorldPosition(new Vector3()).distanceTo(contact) < 1e-6);
   let released = 0, meshes = 0;

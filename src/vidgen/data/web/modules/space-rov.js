@@ -1,10 +1,11 @@
 import * as THREE from 'three';
+import { surfaceMaterial } from './surface-maps.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { bake, lampTexture, light, part, rod, texture } from 'vidgen/space-fittings';
 
 const TAU = Math.PI * 2;
 const bow = new THREE.Vector3(0, 0, -1);
-const metal = color => new THREE.MeshStandardMaterial({ color, metalness: 0.32, roughness: 0.36 });
+const metal = color => surfaceMaterial('alloy', { color, metalness: 0.32, roughness: 0.43 });
 
 function thruster(hull, fittings, x, { carbon, steel, aqua, saffron }) {
   const y = -0.115;
