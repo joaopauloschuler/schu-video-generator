@@ -75,14 +75,38 @@ function plantGeometry(kind,seed,violet) {
   return geometry;
 }
 
+// Trees write depth even during a fade. Offset the screen-door pattern by a
+// fixed component of each tree's basis so overlapping crowns fill different pixels.
+function treeFade(shader) {
+  const varying = "varying vec2 vTreeFade;\n";
+  shader.vertexShader = varying+"attribute float coverage;\n"+shader.vertexShader.replace(
+    "#include <color_vertex>", "#include <color_vertex>\nvTreeFade = vec2(coverage,instanceMatrix[0].x);");
+  shader.fragmentShader = varying+shader.fragmentShader.replace("#include <color_fragment>",`
+    #include <color_fragment>
+    #ifdef OPAQUE
+      if (vTreeFade.x < 1.) {
+        float grain = fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715)));
+        if (fract(52.9829189*grain+vTreeFade.y) >= vTreeFade.x) discard;
+      }
+    #else
+      diffuseColor.a *= vTreeFade.x;
+    #endif
+  `);
+}
+
 /** Camera-relative instances, distributed by the terrain's forest and grass weights. */
 export function createVegetation(world) {
   const object = new THREE.Group();
   const material = new THREE.MeshLambertMaterial({vertexColors:true,side:THREE.DoubleSide});
   const violet = world.vegetation === "violet";
-  const batch = kind => new THREE.InstancedMesh(plantGeometry(kind,world.seed,violet),material,kind === "grass" ? 2600 : 1024);
-  const fir = batch("fir"), broadleaf = batch("broadleaf"), grass = batch("grass");
+  const batch = (kind,skin = material,count = 1024) => new THREE.InstancedMesh(plantGeometry(kind,world.seed,violet),skin,count);
+  const fir = batch("fir"), broadleaf = batch("broadleaf"), grass = batch("grass",material.clone(),2600);
   const shadow = shadowDisks(world,1024);
+  for (const mesh of [fir,broadleaf,shadow]) {
+    const coverage = new THREE.InstancedBufferAttribute(new Float32Array(mesh.instanceMatrix.count),1);
+    mesh.geometry.setAttribute("coverage",coverage.setUsage(THREE.DynamicDrawUsage));
+    mesh.material.onBeforeCompile = treeFade;
+  }
   object.add(fir,broadleaf,grass,shadow);
   for (const mesh of object.children) mesh.frustumCulled = false;
   const dummy = new THREE.Object3D(), foot = new THREE.Vector3(), vertical = new THREE.Vector3(0,1,0);
@@ -118,22 +142,26 @@ export function createVegetation(world) {
           if (tree) p.normal = new THREE.Vector3(...world.ground(direction,2).normal);
           dummy.quaternion.setFromUnitVectors(vertical,p.up);
           dummy.rotateY(p.spin);
-          p.rotation = dummy.quaternion.clone();
+          dummy.scale.set(p.size*p.aspect,p.size,p.size*p.aspect);
+          p.transform = new THREE.Matrix4().compose(p.base,dummy.quaternion,dummy.scale);
         }
         const mesh = p.mesh, distance = p.base.distanceTo(eye);
-        const h = p.size*smoothstep(range,.63*range,distance)*(tree ? smoothstep(24,35,distance) : 1);
-        if (h <= 0 || mesh.count === mesh.instanceMatrix.count) continue;
+        // Clear the default 12 m chase view without fading trees along the shoulder.
+        const fade = smoothstep(range,.63*range,distance)*(tree ? smoothstep(12,18,distance) : 1);
+        if (fade <= 0 || mesh.count === mesh.instanceMatrix.count) continue;
         dummy.position.copy(p.base).sub(eye);
-        dummy.quaternion.copy(p.rotation);
-        dummy.scale.set(h*p.aspect,h,h*p.aspect);
-        dummy.updateMatrix();
+        dummy.matrix.copy(p.transform).setPosition(dummy.position);
+        if (tree) mesh.geometry.attributes.coverage.setX(mesh.count,fade);
+        else dummy.matrix.scale(dummy.scale.setScalar(fade));
         mesh.setMatrixAt(mesh.count,dummy.matrix);
         mesh.setColorAt(mesh.count++,tint.setRGB(p.tone,p.tone*.93+.07,p.tone*.81+.19));
         if (!tree || shadow.count === shadow.instanceMatrix.count) continue;
+        const h = p.size;
         across.crossVectors(sun,p.normal).normalize();
         away.crossVectors(across,p.normal);
         dummy.position.addScaledVector(away,.24*h).addScaledVector(p.normal,.11);
         projection.makeBasis(across.multiplyScalar(.29*h),p.normal,away.multiplyScalar(.61*h));
+        shadow.geometry.attributes.coverage.setX(shadow.count,fade);
         shadow.setMatrixAt(shadow.count++,projection.setPosition(dummy.position));
       }
     };
@@ -153,6 +181,8 @@ export function createVegetation(world) {
     for (const mesh of object.children) {
       mesh.instanceMatrix.needsUpdate = true;
       if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+      const {coverage} = mesh.geometry.attributes;
+      if (coverage && mesh.count) coverage.needsUpdate = true;
     }
   }
   function dispose() {
@@ -161,6 +191,7 @@ export function createVegetation(world) {
       mesh.dispose();
     }
     material.dispose();
+    grass.material.dispose();
     shadow.material.dispose();
   }
   return {object,update,dispose};

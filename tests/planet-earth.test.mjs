@@ -91,6 +91,53 @@ test("camera-relative vegetation repeats on return and leaves the ocean clear", 
   assert.deepEqual(visit("alps"),stand);
 });
 
+for (const [id,index] of [["alps",0],["amazon",1]]) {
+  test(`${id} trees and their shadows fade at fixed size across scatter cells`, t => {
+    const plants = createVegetation(EARTH);
+    t.after(() => plants.dispose());
+    const up = site(id), sun = new THREE.Vector3(1,0,0), east = new THREE.Vector3(...headingVector(up,90));
+    plants.update(surfacePoint(up,4,EARTH),sun);
+    const trees = plants.object.children[index], shadow = plants.object.children[3];
+    assert.ok(trees.count && trees.material.depthWrite && !trees.material.transparent);
+    function instance(mesh,i) {
+      const matrix = new THREE.Matrix4();
+      mesh.getMatrixAt(i,matrix);
+      const position = new THREE.Vector3().setFromMatrixPosition(matrix).add(plants.object.position);
+      return {position,basis:matrix.elements.slice(0,12)};
+    }
+    const tree = instance(trees,0), patch = instance(shadow,0);
+    const cells = new Set();
+    function coverage(metres) {
+      const eye = tree.position.clone().addScaledVector(east,metres);
+      plants.update(eye,sun);
+      cells.add(eye.setLength(EARTH.radius).toArray().map(v => Math.floor(v/142)).join());
+      assert.equal(shadow.count,trees.count);
+      for (let i = 0; i < trees.count; i++) {
+        const current = instance(trees,i);
+        if (current.position.distanceTo(tree.position) > .001) continue;
+        assert.deepEqual(current.basis,tree.basis);
+        const shade = instance(shadow,i);
+        assert.ok(shade.position.distanceTo(patch.position) < .001);
+        assert.deepEqual(shade.basis,patch.basis);
+        const fade = trees.geometry.attributes.coverage.getX(i);
+        assert.equal(shadow.geometry.attributes.coverage.getX(i),fade);
+        return fade;
+      }
+      return 0;
+    }
+    const far = coverage(218), halfway = coverage(185);
+    assert.ok(far > 0 && far < halfway && halfway < 1);
+    assert.equal(coverage(80),1);
+    assert.equal(coverage(24),1);
+    const near = coverage(15);
+    assert.ok(near > 0 && near < 1);
+    assert.ok(cells.size > 1);
+    assert.equal(coverage(11),0);
+    assert.equal(coverage(228),0);
+    assert.equal(coverage(185),halfway);
+  });
+}
+
 test("the liquid mask follows the parent and child terrain samples through a tile split", t => {
   const material = new THREE.ShaderMaterial({uniforms:{uRange:{value:null}}});
   const terrain = createTerrain({...EARTH,material});
