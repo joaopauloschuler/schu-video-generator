@@ -107,9 +107,9 @@ export function controls(canvas, {flight, rotate, zoom, home, pin, action, pause
     }
     if (byId('paused').open) return;
     if (e.target.matches('select, input, textarea, [contenteditable]')) {
-      // Confirming the current multiplier leaves focus on the select without a change event.
+      // Confirming the current time setting leaves focus on the select without a change event.
       const driving = flight.mode==='journey' && e.target.id==='world-speed' ||
-        ['racer','rover'].includes(flight.mode) && e.target.id==='hour';
+        ['racer','rover'].includes(flight.mode) && ['hour','cycle'].includes(e.target.id);
       if (!driving || !/^Key[WASD]$/.test(e.code)) return;
       canvas.focus();
     }

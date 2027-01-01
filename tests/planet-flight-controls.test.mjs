@@ -49,9 +49,10 @@ test('driving recovers steering from the multiplier or clock, leaving forms and 
   window.dispatchEvent(new Event('blur'));
   key('KeyD','keydown',true);
   assert.equal(stick().right,0);
-  for (const mode of ['racer','rover']) {
+  for (const mode of ['racer','rover']) for (const id of ['hour','cycle']) {
     flight.mode=mode;
-    assert.ok(key('KeyD','keydown',false,'hour'));
+    assert.ok(!key('ArrowDown','keydown',false,id));
+    assert.ok(key('KeyD','keydown',false,id));
     key('KeyW');
     releasePedals();
     assert.equal(stick().forward,0);
@@ -60,6 +61,7 @@ test('driving recovers steering from the multiplier or clock, leaving forms and 
   }
   flight.mode='plane';
   assert.ok(!key('KeyD','keydown',false,'hour'));
+  assert.ok(!key('KeyD','keydown',false,'cycle'));
 });
 
 test('plane controls separate thrust, pitch, yaw, bank, camera and landing shortcuts',t=>{
