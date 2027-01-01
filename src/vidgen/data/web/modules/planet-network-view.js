@@ -1,3 +1,4 @@
+import {Line3,Vector3} from "three";
 import {createPlanet} from "./planet-engine.js";
 import {createCity} from "./planet-city.js";
 import {createMotorwayView} from "./planet-motorway-view.js";
@@ -7,10 +8,15 @@ import {RUNWAY_Z} from "./planet-shipyard.js";
 export function cityView(scene,world) {
   const visible = new Map();
   const london = world.settlements.find(t => t.shipyard);
-  const end = london?.shipyard.toEarth([0,0,RUNWAY_Z-london.runway.length]);
+  const strip = london && new Line3(london.shipyard.toEarth([0,0,RUNWAY_Z]),
+    london.shipyard.toEarth([0,0,RUNWAY_Z-london.runway.length]));
+  const closest = new Vector3();
   function update(camera) {
+    // Four nearby outposts can otherwise evict London during a roll along the strip.
+    const runwayDistanceSq = strip && camera.position.distanceToSquared(
+      strip.closestPointToPoint(camera.position,true,closest));
     const range = town => Math.min(camera.position.distanceToSquared(town.origin),
-      town === london ? camera.position.distanceToSquared(end) : Infinity);
+      town === london ? runwayDistanceSq : Infinity);
     const nearby = world.settlements.filter(town => range(town) < 20000**2)
       .sort((a,b) => range(a)-range(b)).slice(0,4);
     for (const town of nearby) {

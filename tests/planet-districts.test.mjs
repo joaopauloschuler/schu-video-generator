@@ -6,7 +6,8 @@ const hook = planetImports();
 const {EARTH} = await import("vidgen/planet-worlds");
 const {earthCivilization} = await import("vidgen/planet-civilization");
 const {buildHighways} = await import("vidgen/planet-network");
-const {streetClearance,settledWorld} = await import("vidgen/planet-settlements");
+const {settlementPlan,streetClearance,settledWorld} = await import("vidgen/planet-settlements");
+const {latLon} = await import("vidgen/planet-surface");
 const {cityView} = await import("../games/spacesimulator/mars-explorer-towns.mjs");
 const {PAD,RUNWAY,RUNWAY_Z} = await import("vidgen/planet-shipyard");
 const {Scene,PerspectiveCamera,Vector3,Raycaster} = await import("three");
@@ -63,7 +64,7 @@ test("the city viewer batches and culls details, then releases instances and lit
   globalThis.document = {createElement:() => context.canvas = {getContext:() => context}};
   t.after(() => { delete globalThis.document; });
   const scene = new Scene(), camera = new PerspectiveCamera(), town = townAt("london");
-  const view = cityView(scene,{settlements:[town]});
+  const settlements = [town], view = cityView(scene,{settlements});
   camera.position.copy(town.origin);
   view(camera);
   const city = scene.children[0], instances = city.children.filter(m => m.isInstancedMesh);
@@ -107,7 +108,16 @@ test("the city viewer batches and culls details, then releases instances and lit
   camera.position.addScaledVector(town.normal,4000);
   view(camera);
   assert.ok(instances.some(m => !m.visible) && instances.some(m => m.visible));
-  camera.position.addScaledVector(town.normal,20000);
+  // All four outposts are closer than the city centre or either threshold.
+  for (const [along,across] of [[1100,-1250],[2800,-1250],[4500,-1250],[2800,-2650]]) {
+    const [lat,lon] = latLon(town.shipyard.runwayPose(along,across).up);
+    settlements.push(settlementPlan(EARTH,{lat,lon,heading:0,level:1,name:"Outpost "+settlements.length}));
+  }
+  camera.position.copy(town.shipyard.toEarth([0,10,RUNWAY_Z-2800]));
+  view(camera);
+  assert.equal(scene.children.length,4);
+  assert.equal(scene.getObjectByName("Runway 36"),field);
+  camera.position.copy(town.origin).addScaledVector(town.normal,24000);
   view(camera);
   assert.equal(scene.children.length,0);
   assert.equal(released,instances.length+2);
