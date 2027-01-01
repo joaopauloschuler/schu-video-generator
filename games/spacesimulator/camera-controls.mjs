@@ -30,6 +30,15 @@ export function cameraLook(orbit) {
   };
 }
 
+/** OrbitControls listens on document during a drag. Keep other fingers on the flight controls. */
+export function bindCameraOverlay(deck) {
+  const isolate = event => {
+    if (event.pointerType === 'touch') event.stopPropagation();
+  };
+  deck.addEventListener('pointermove', isolate);
+  deck.addEventListener('pointerup', isolate);
+}
+
 /** Give taps a visible step and holds a real-time rate, even with the simulation paused. */
 export function cameraKeys(orbit) {
   const held = new Set();

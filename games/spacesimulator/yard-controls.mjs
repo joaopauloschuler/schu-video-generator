@@ -1,7 +1,7 @@
 import {
   flightKeys as k, flightCode, keyLabel, flightAxes, flightHold, cameraArrow, steering, movement,
 } from './flight-keys.mjs';
-import { cameraShortcut } from './camera-controls.mjs';
+import { bindCameraOverlay, cameraShortcut } from './camera-controls.mjs';
 export { cameraKeys } from './camera-controls.mjs';
 import { pilotInput } from './pilot-input.mjs';
 import { isSailplane } from './yard-blueprint.mjs';
@@ -154,6 +154,7 @@ export function bindHold(pad,press,release) {
 
 /** Bind the shared, persistent controls once. Each session supplies a new flight clock. */
 export function bindPilotControls(canvas, current) {
+  bindCameraOverlay(el('flightDeck'));
   for (const entry of movement) addPad(el('flightMove'),entry);
   addSteering(el('flightTurn'));
   el('flightTranslate').onclick = () => current()?.controls.toggleTranslation();

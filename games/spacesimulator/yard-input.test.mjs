@@ -73,9 +73,10 @@ test('section taps adjust the group before lift and keyboard controls work in th
 
 test('flight arrows look while flying or paused, leaving widgets, mission commands and taps intact', t => {
   const canvas = new EventTarget(), pad = {append() {}}, picked = [], views = [];
+  const flightDeck = Object.assign(new EventTarget(), {querySelectorAll:() => []});
   let cuts = 0;
   const page = mount(t,{
-    flightMove:pad,flightTurn:pad,flightTranslate:{},flightDeck:{querySelectorAll:() => []},
+    flightMove:pad,flightTurn:pad,flightTranslate:{},flightDeck,
     fieldControl:{hidden:true},flightCut:{click:() => cuts++},
     flightView:{options:[{value:'chase',selected:true},{value:'ground',disabled:true},{value:'map'}]},
   });
@@ -89,6 +90,14 @@ test('flight arrows look while flying or paused, leaving widgets, mission comman
   const session = {camera,controls,flight,options:{},view:{view:'chase',pick:() => ({id:'panel'})},
     setView:name => views.push(name), select:id => picked.push(id)};
   bindPilotControls(canvas,() => session);
+  // A second finger on a pad must not move or release an ongoing camera drag.
+  for (const type of ['pointermove','pointerup']) {
+    for (const target of [flightDeck,canvas]) {
+      const touch = Object.assign(new Event(type,{bubbles:true}),{pointerType:'touch',pointerId:2});
+      target.dispatchEvent(touch);
+      assert.equal(touch.cancelBubble,target===flightDeck);
+    }
+  }
   function key(code,editable=false) {
     const e = new Event('keydown',{cancelable:true});
     Object.defineProperty(e,'target',{value:{closest:q => editable && q.includes('input')}});

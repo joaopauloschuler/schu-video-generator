@@ -38,6 +38,7 @@ import { lunarVisitLabels } from './odyssey-lunar-guidance.mjs';
 import { lunarHelp, lunarInstruments, lunarReport } from './lunar-guidance.mjs';
 import { missionCode, missionCommand, missionKey } from './mission-keys.mjs';
 import { missionCamera } from './mission-camera.mjs';
+import { bindCameraOverlay } from './camera-controls.mjs';
 import { flightOrbit } from './yard-viewport.mjs';
 import { flightInput } from './input.mjs';
 import { recorderControls } from './recorder-view.mjs';
@@ -587,6 +588,7 @@ function release(source) {
 }
 
 function bindControls() {
+  bindCameraOverlay(main);
   byId('pause').onclick = showPanel;
   byId('reset').onclick = byId('restoreOdyssey').onclick = byId('expeditionAction').onclick = restartFlight;
   byId('openMissions').onclick = () => showBoard();
