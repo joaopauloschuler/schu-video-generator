@@ -37,7 +37,8 @@ Try the [Earth to Moon round trip](moon-trip.md).
 Land among the firs in the Swiss Alps, drive north to the river from Amazon Bend
 or try the dunes of the Sahara. The Great Plains offer level ground. Try Antarctica
 for ice or the Coral Sea for an open-water landing. The lander and rover use
-sea level on water.
+sea level on water. On ascent, you pass through the cirrus layer between
+9.5 and 10.1 km above sea level.
 
 The offline globe uses [Natural Earth](https://www.naturalearthdata.com/)
 public-domain land and river data at 1:110 million. The engine generates local

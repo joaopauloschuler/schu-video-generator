@@ -321,7 +321,7 @@ export function createPlanet(renderer, world = MARS, {sun = sunAt([1,0,0])} = {}
     liquid: world.liquid, motorway, coarseSurface: world.coarseSurface});
   let plants = world.vegetation ? createVegetation(world) : null;
   if (plants) object.add(plants.object);
-  const clouds = climate.clouds ? createClouds(material.uniforms) : null;
+  const clouds = climate.clouds ? createClouds(material.uniforms,world) : null;
   if (clouds) object.add(clouds.object);
   const particles = world.vents || climate.windMps ? createParticles(world) : null;
   if (particles) object.add(particles.object);

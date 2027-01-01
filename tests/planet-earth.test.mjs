@@ -8,6 +8,8 @@ const {EARTH, MARS, worldById} = await import("vidgen/planet-worlds");
 const {advance, distance, headingVector, onGlobe} = await import("vidgen/planet-surface");
 const {conditionsAt} = await import("vidgen/planet-environment");
 const {surfacePoint} = await import("vidgen/planet-engine");
+const {createClouds} = await import("../src/vidgen/data/web/modules/planet-clouds.js");
+const {DECKS, shellSpan, deckHorizon} = await import("vidgen/space-clouds");
 const {createVegetation} = await import("../src/vidgen/data/web/modules/planet-vegetation.js");
 const {createTerrain} = await import("../src/vidgen/data/web/modules/planet-tiles.js");
 const {createExpedition} = await import("../games/spacesimulator/mars-explorer-expedition.mjs");
@@ -15,6 +17,30 @@ hook.deregister();
 
 const position = ({lat,lon}) => onGlobe(lat,lon);
 const site = id => position(EARTH.sites.find(s => s.id === id));
+
+test("Earth cirrus spans the high deck from below, inside and above, including the limb", t => {
+  const {radius} = EARTH, {base,top} = DECKS.cirrus;
+  const uniforms = {uRadius:{value:radius},uTime:{value:0}};
+  const moon = worldById("exo-0-c2");
+  const earth = createClouds(uniforms,EARTH), ocean = createClouds({uRadius:{value:moon.radius}},moon);
+  t.after(() => { earth.dispose(); ocean.dispose(); });
+  const {material} = earth.object;
+  assert.deepEqual(material.uniforms.uCirrus.value.toArray(),[base,top]);
+  assert.equal(material.uniforms.uTime,uniforms.uTime);
+  assert.equal(earth.object.frustumCulled,false);
+  assert.equal(ocean.object.geometry.parameters.radius,moon.radius+5300);
+  assert.equal(ocean.object.material.uniforms.uCirrus,undefined);
+
+  const span = (height,vertical) => shellSpan(radius,height,vertical,base,top);
+  assert.deepEqual(span(5300,1),[4200,4800]);
+  assert.deepEqual(span(9800,1),[0,300]);
+  assert.deepEqual(span(9800,-1),[0,300]);
+  assert.deepEqual(span(12000,-1),[1900,2500]);
+  assert.equal(span(12000,1),null);
+  const dip = deckHorizon(radius,12000,top).dip*Math.PI/180;
+  assert.equal(span(12000,-Math.sin(dip-.0001)),null);
+  assert.ok(span(12000,-Math.sin(dip+.0001)));
+});
 
 test("offline shores include the continents, oceans, the date line and polar ice", () => {
   assert.equal(worldById("earth"),EARTH);

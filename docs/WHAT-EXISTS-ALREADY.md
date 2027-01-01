@@ -90,7 +90,8 @@ another setting of one that exists a line in `PRESETS`, a new effect goes in `st
 | seeded exoplanet systems, moons and canonical world IDs | `generateSystem(seed)`, `exoplanet(id)` | `data/web/modules/planet-exoplanets.js` |
 | Earth, major rivers, coasts and biomes | `EARTH` | `data/web/modules/planet-earth.js` |
 | liquid contact and floor elevations, depth in metres | `world.isLiquid(up)`, `world.height(up)`, `world.floor(up)`, `world.depth(up)` | `data/web/modules/planet-surface.js` |
-| instanced plants and spherical clouds | `createVegetation`, `createClouds` | `data/web/modules/planet-vegetation.js`, `planet-clouds.js` |
+| instanced plants and spherical clouds | `createVegetation`, `createClouds(uniforms, world)` | `data/web/modules/planet-vegetation.js`, `planet-clouds.js` |
+| cloud altitudes and ray intersections in metres | `DECKS`, `shellSpan`, `SHELL_GLSL` | `data/web/modules/space-clouds.js` |
 | local time, body rotation, surface temperature, pressure and wind | `solarSecondsAt`, `solarState`, `conditionsAt` | `data/web/modules/planet-environment.js` |
 | icy moons, Pluto, methane lakes and Europa’s buried ocean | `TITAN`, `EUROPA.iceThickness`, `EUROPA.oceanDepth(up)` | `data/web/modules/planet-ice.js` |
 | gas and ice giants, storm clouds and floating laboratories | `GIANTS`, `giantGlobe`, `stormLayers`, `createAerostat` | `data/web/modules/planet-giants.js`, `planet-storms.js`, `planet-aerostat.js` |

@@ -595,6 +595,16 @@ float cloudShade(vec2 p, float height) {
   return lit;
 }
 `;
+/** First ray segment in a spherical deck, in metres. See shellSpan(). */
+export const SHELL_GLSL = /* glsl */`
+float farRoot(float m, float c, float d) { float s = sqrt(max(d, 0.0)); return m > 0.0 ? -c / (m + s) : -m + s; }
+vec2 shellSpan(float R, float h, float mu, float a, float b) {
+  float m = (R + h) * mu, ca = (h - a) * (2.0 * R + h + a), cb = (h - b) * (2.0 * R + h + b), da = m * m - ca, db = m * m - cb;
+  if (h > b) return mu >= 0.0 || db <= 0.0 ? vec2(0.0, -1.0) : vec2(cb / (-m + sqrt(db)), da > 0.0 ? ca / (-m + sqrt(da)) : farRoot(m, cb, db));
+  if (h >= a) return vec2(0.0, mu < 0.0 && da > 0.0 ? ca / (-m + sqrt(da)) : farRoot(m, cb, db));
+  return vec2(farRoot(m, ca, da), farRoot(m, cb, db));
+}
+`;
 const CLOUD_FRAG = /* glsl */`
 ${AIR_GLSL}
 ${FIELD_GLSL}
@@ -616,14 +626,8 @@ uniform sampler2D uCloudBehind; uniform vec2 uCloudBehindSize;   // how far each
 #endif
 varying vec3 vDir;
 const vec3 LUMA = vec3(0.2126, 0.7152, 0.0722);
-float farRoot(float m, float c, float d) { float s = sqrt(max(d, 0.0)); return m > 0.0 ? -c / (m + s) : -m + s; }
-// the first stretch of the ray inside the shell between heights a and b: from x to y (none when y <= x)
-vec2 shellSpan(float mu, float a, float b) {
-  float R = uCloudGeo.x, h = uCloudGeo.y, m = (R + h) * mu, ca = (h - a) * (2.0 * R + h + a), cb = (h - b) * (2.0 * R + h + b), da = m * m - ca, db = m * m - cb;
-  if (h > b) return mu >= 0.0 || db <= 0.0 ? vec2(0.0, -1.0) : vec2(cb / (-m + sqrt(db)), da > 0.0 ? ca / (-m + sqrt(da)) : farRoot(m, cb, db));
-  if (h >= a) return vec2(0.0, mu < 0.0 && da > 0.0 ? ca / (-m + sqrt(da)) : farRoot(m, cb, db));
-  return vec2(farRoot(m, ca, da), farRoot(m, cb, db));
-}
+${SHELL_GLSL}
+vec2 shellSpan(float mu, float a, float b) { return shellSpan(uCloudGeo.x, uCloudGeo.y, mu, a, b); }
 float heightAt(float mu, float t) { float r0 = uCloudGeo.x + uCloudGeo.y, q = 2.0 * r0 * mu * t + t * t; return uCloudGeo.y + q / (sqrt(r0 * r0 + q) + r0); }
 // what a bit of cloud sends to the eye: the sun's light after tau of cloud on its way (thrown onward at thin places,
 // and again after many bounces, which reach deeper), the sky's on what is open to it, the light from below
