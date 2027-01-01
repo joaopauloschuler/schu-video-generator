@@ -912,6 +912,16 @@ With HDR support, the planet supplies `scene.environment` unless you set your ow
 Vehicles, traffic and steel rails share the filtered sky and ground light. The map
 turns with the local horizon. Call `view.dispose()` when leaving the scene.
 
+Near water, `view.update` renders one reflected view of the scene at half resolution,
+capped at 494 pixels on the long side. Position vehicles before the update. The
+reflection fades into the sky with distance and disappears at 240 m above sea level.
+For a flat lake, use `createPlanarReflection({level})` and `PLANAR_GLSL` from
+`vidgen/planet-water`. Share the mirror’s uniforms with the water material and call
+`mirror.update(renderer,scene,camera,wet,waterMesh)` before drawing. Return true from
+`wet(point)` for open water. Pass the sky colour, world-space vector from the camera
+to the water and a ripple offset in UV units to `planarLight`. Call `mirror.dispose()`
+when leaving the scene.
+
 Earth’s drifting cirrus casts shadows in the air. To see a headlight or landing beam,
 update a `createPlanetRover` or `createAircraft` model first, then pass the model as
 `vehicle` and the result of `conditionsAt` as `weather` to `view.update`. Set

@@ -123,7 +123,7 @@ export function citySky(scene,plan) {
   const night=new THREE.Color(0x1d3162),evening=new THREE.Color(0xee845d);
   const amber=new THREE.Color(0xff9751),white=new THREE.Color(0xffebc8);
   let previous;
-  return { uniforms, update(camera,light,elapsed,t) {
+  return { uniforms, dome, update(camera,light,elapsed,t) {
     const {primary,companion,day,noon}=daylight(plan.world,light,elapsed);
     dome.position.copy(camera.position);
     uniforms.t.value=t;

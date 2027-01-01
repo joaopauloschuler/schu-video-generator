@@ -20,7 +20,7 @@ import { observationDeck } from './universe-observation.mjs';
 export function cityView(plan,ship,blueprint) {
   const scene=new THREE.Scene(),camera=new THREE.PerspectiveCamera(54,1,.17,3800);
   const sky=citySky(scene,plan),art=cityArt(scene);
-  const land=cityLand(scene,plan,sky.uniforms,art),{field}=land;
+  const land=cityLand(scene,plan,sky.uniforms,art,sky.dome),{field}=land;
   const weather=cityWeather(scene,sky,field);
   const works=facilities(scene,art,plan);
   const traffic=neighborhoods(scene,art,plan);
@@ -66,6 +66,7 @@ export function cityView(plan,ship,blueprint) {
       rooms.update(pose,camera,t);
       traffic.update(camera,pose,t);
       works(t);
+      land.reflect(renderer,camera);
       if (flight) flight.draw(pose);
       else renderer.render(scene,camera);
     },

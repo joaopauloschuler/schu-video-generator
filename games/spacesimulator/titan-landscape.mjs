@@ -1,7 +1,9 @@
 import * as THREE from 'three';
+import { createPlanarReflection, PLANAR_GLSL } from 'vidgen/planet-water';
 import { atmosphere } from './titan-sky.mjs';
 import { SIDE, titanTerrain } from './titan-terrain.mjs';
 import { spray } from './titan-vapor.mjs';
+import { titanDepth } from './titan-world.mjs';
 
 const surface = atmosphere + `
   varying vec3 p;
@@ -64,9 +66,8 @@ const rock = surface + `
   }`;
 
 const waves = surface + `
-  uniform float wake, reverse, mirrorWeight;
-  uniform sampler2D reflection;
-  uniform mat4 mirrorView;
+  uniform float wake, reverse;
+  ${PLANAR_GLSL}
   void main() {
     vec3 delta = p-cameraPosition;
     float d = length(delta);
@@ -88,13 +89,7 @@ const waves = surface + `
     vec3 reflected = reflect(ray,n);
     float fresnel = pow(1.-clamp(dot(n,-ray),0.,1.),4.);
     vec3 haze = sky(reflected) * (.59+.32*swell.g);
-    if (mirrorWeight>0.) {
-      vec4 q = mirrorView*vec4(p,1.);
-      vec2 coord = q.xy/q.w*.5+.5+slope*.19;
-      float edge = max(abs(coord.x-.5),abs(coord.y-.5));
-      vec3 mirror = texture2D(reflection,coord).rgb;
-      haze = mix(haze,mirror,mirrorWeight*(1.-smoothstep(.42,.50,edge)));
-    }
+    haze = planarLight(haze,delta,slope*.19);
     vec3 depth = mix(vec3(.002,.006,.02),vec3(.009,.051,.069),day);
     vec3 color = mix(depth*(.54+.53*swell.a),haze,.064+.63*fresnel);
     color += sunlight(reflected)*(.11+.49*fresnel);
@@ -152,41 +147,14 @@ function cliffs(scene, uniforms) {
   };
 }
 
-// A small reflected view of the banks, sky and hull. Keep the same off-axis
-// projection as the chase lens, even on a phone with an asymmetric safe area.
-function mirror(renderer, scene, water, uniforms) {
-  const eye = new THREE.PerspectiveCamera();
-  let target;
-  return (camera, width, height) => {
-    const amount = 1 - THREE.MathUtils.smoothstep(camera.position.y, 30, 240);
-    uniforms.mirrorWeight.value = amount;
-    if (!amount) return;
-    const scale = Math.min(1, 494 / Math.max(width, height));
-    const w = Math.ceil(width * scale), h = Math.ceil(height * scale);
-    target ??= new THREE.WebGLRenderTarget(w, h);
-    target.setSize(w, h);
-    eye.copy(camera);
-    eye.position.y *= -1;
-    eye.rotation.x *= -1;
-    eye.updateMatrixWorld();
-    uniforms.mirrorView.value.multiplyMatrices(eye.projectionMatrix, eye.matrixWorldInverse);
-    const previous = renderer.getRenderTarget();
-    water.visible = false;
-    renderer.setRenderTarget(target);
-    renderer.render(scene, eye);
-    renderer.setRenderTarget(previous);
-    water.visible = true;
-    uniforms.reflection.value = target.texture;
-  };
-}
-
-export function createTitanLandscape(renderer, scene, weather) {
+export function createTitanLandscape(renderer, scene, weather, dome) {
+  const mirror = createPlanarReflection({dome, reach: 3200});
   const ground = new THREE.Group();
   scene.add(ground);
   const uniforms = {
     ...weather, craft: { value: new THREE.Vector3() }, heading: { value: new THREE.Vector2() },
     spread: { value: 1 }, wake: { value: 0 }, reverse: { value: 1 },
-    reflection: { value: null }, mirrorView: { value: new THREE.Matrix4() }, mirrorWeight: { value: 0 },
+    ...mirror.uniforms,
   };
   const water = new THREE.Mesh(new THREE.PlaneGeometry(34000, 34000).rotateX(-Math.PI/2),
     new THREE.ShaderMaterial({ uniforms, fragmentShader: waves, vertexShader: `
@@ -197,7 +165,7 @@ export function createTitanLandscape(renderer, scene, weather) {
       }`,
     }));
   ground.add(water);
-  const reflect = mirror(renderer, scene, water, uniforms);
+  water.material.addEventListener('dispose', mirror.dispose);
   const splashes = spray(ground, uniforms);
   const update = cliffs(ground, uniforms);
   return (f, pose, camera, width, height) => {
@@ -212,6 +180,6 @@ export function createTitanLandscape(renderer, scene, weather) {
     water.position.set(f.x, 0, -f.y);
     splashes();
     update(f);
-    reflect(camera, width, height);
+    mirror.update(renderer, scene, camera, p => titanDepth(p.x, -p.z, f.titanSeed) > 0, water, {width, height});
   };
 }

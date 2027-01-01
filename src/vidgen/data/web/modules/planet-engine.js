@@ -16,7 +16,7 @@ import {createTerrain} from "./planet-tiles.js";
 import {solarState} from "./planet-environment.js";
 import {scatter, shadowDisks} from "./planet-scatter.js";
 import {createVegetation} from "./planet-vegetation.js";
-import {WATER_GLSL, coastTexture} from "./planet-water.js";
+import {WATER_GLSL, coastTexture, createPlanarReflection} from "./planet-water.js";
 import {vehicleLights} from "./planet-lamps.js";
 import {createClouds} from "./planet-clouds.js";
 import {createParticles} from "./planet-particles.js";
@@ -224,6 +224,9 @@ ${WATER_GLSL}
 
 void main() {
   #include <logdepthbuf_fragment>
+  #ifdef LIQUID
+  if (mirrorWeight < 0. && vWater > .34) discard;
+  #endif
   #ifdef MOTORWAY
   // Open the two tunnel bores through the rising terrain, keeping the roof and valley floor.
   if (vCorridor.z > .999 && abs(vCorridor.x) < 14.3 && vCorridor.y > -.16 && vCorridor.y < 10.5) discard;
@@ -341,13 +344,15 @@ export function createPlanet(renderer, world = MARS, {sun = sunAt([1,0,0])} = {}
   if (sky.reflections) object.addEventListener("removed",sky.reflections.detach);
   const rings = world.rings || world.binary ? createRings(world,sky) : null;
   if (rings) object.add(rings.object);
+  const mirror = world.liquid && climate.air ? createPlanarReflection({radius,sky,placeOrigin}) : null;
+  const wet = point => world.isLiquid(point.normalize().toArray());
   const layers = periods.map(period => new THREE.Vector4(0,0,0,1/period));
   const map = world.earthMap ? coastTexture(world.earthMap()) : null;
   const motorway = world.motorway ?? world.network;
   const material = new THREE.ShaderMaterial({vertexShader, fragmentShader, toneMapped: false,
     defines: {AIRLESS: !climate.air, VOLCANIC: Boolean(world.vents), LIQUID: Boolean(world.liquid),
       EARTH_MAP: Boolean(map), MOTORWAY: Boolean(motorway)},
-    uniforms: {...sky.uniforms, uRadius: {value: radius}, uDust: {value: climate.dust ?? 0},
+    uniforms: {...sky.uniforms, ...mirror?.uniforms, uRadius: {value: radius}, uDust: {value: climate.dust ?? 0},
       uMap: {value: map}, uSoil: {value: soil}, uRange: {value: new THREE.Vector2()}, uTime: {value: 0},
       uLayer: {value: layers}, uEyeHeight:{value:0}, uDisplay: {value: 1}}});
   material.onBeforeRender = r => { material.uniforms.uDisplay.value = Number(r.getRenderTarget() === null); };
@@ -364,14 +369,22 @@ export function createPlanet(renderer, world = MARS, {sun = sunAt([1,0,0])} = {}
   object.add(stars.object, sky.object, sky.light.sun, sky.light.sun.target, sky.light.sky, terrain.object, gravel.mesh, gravel.shadow);
   const eye = new THREE.Vector3();
 
+  function placeOrigin(at) {
+    material.uniforms.uEyeHeight.value = at.length()-radius;
+    for (let i = 0; i < periods.length; i++) {
+      const p = periods[i];
+      layers[i].set((at.x%p)/p, (at.y%p)/p, (at.z%p)/p, 1/p);
+    }
+  }
+
   /** Settle builds a complete view. Supply absolute seconds for effects, solarSeconds
    * for the Sun and stars, conditionsAt() for weather and an updated vehicle for lamps. */
-  function update(camera, {sun, seconds = 0, solarSeconds, weather, vehicle, settle = false, budget = 8} = {}) {
+  function update(camera, {sun, seconds = 0, solarSeconds, weather, vehicle, settle = false, budget = 8} = {}, updateScenery) {
     const solar = solarSeconds == null ? null : solarState(world, solarSeconds);
     stars.object.rotation.y = solar?.starAngle ?? 0;
     sky.update(seconds, {camera, sun: sun ?? solar?.sun, center: [0,0,0]});
     eye.setFromMatrixPosition(camera.matrixWorld);
-    material.uniforms.uEyeHeight.value = eye.length()-radius;
+    placeOrigin(eye);
     material.uniforms.uDust.value = weather?.haze ?? climate.dust ?? 0;
     material.uniforms.uTime.value = seconds;
     sky.lamps?.update(eye,material.uniforms.uDust.value,vehicle);
@@ -382,11 +395,14 @@ export function createPlanet(renderer, world = MARS, {sun = sunAt([1,0,0])} = {}
     gravel.update(eye, sky.sun);
     plants?.update(eye,sky.sun);
     if (climate.air) stars.set({brightness: .46*smoothstep(.1, 1, sky.state.height/sky.model.top)});
-    for (let i = 0; i < periods.length; i++) {
-      const p = periods[i];
-      layers[i].set((eye.x%p)/p, (eye.y%p)/p, (eye.z%p)/p, 1/p);
+    const stats = terrain.update(camera, {settle, budget});
+    updateScenery?.();
+    if (mirror) {
+      const visible = object.visible && terrain.object.children.some(tile =>
+        tile.userData.wet && tile.position.distanceTo(eye) < mirror.reach+tile.userData.tileWidth);
+      mirror.update(renderer,visible ? scene : null,camera,wet);
     }
-    return terrain.update(camera, {settle, budget});
+    return stats;
   }
 
   /** Rebuild cached ground samples and nearby scatter after terrain work. */
@@ -410,6 +426,7 @@ export function createPlanet(renderer, world = MARS, {sun = sunAt([1,0,0])} = {}
     plants?.dispose();
     clouds?.dispose();
     map?.dispose();
+    mirror?.dispose();
     terrain.dispose();
     particles?.dispose();
     material.dispose();

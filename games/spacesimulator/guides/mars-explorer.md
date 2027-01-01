@@ -138,6 +138,9 @@ stripes of Enceladus and Triton’s pink frost.
 
 ## Boats and submarines
 
+Try Earth’s Coral Sea at 1×. Deploy the rover, drive past the lander and drag
+the camera low to see both vehicles reflected in the ripples.
+
 Drive into water to deploy the pontoons automatically. At least 3 m of water
 and 1× speed unlock **Dive** (**V**). Try the Coral Sea or Ligeia Mare.
 On Europa, stop anywhere on the ice at 1× and choose **Drill** (**V**).

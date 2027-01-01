@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { createPlanarReflection, PLANAR_GLSL } from 'vidgen/planet-water';
 import { noiseTile } from 'vidgen/space-clouds';
 import { rng } from 'vidgen/music-time';
 
@@ -78,11 +79,13 @@ function shelf(scene,plan,field,uniforms) {
   scene.add(land);
 }
 
-function water(scene,uniforms,field) {
+function water(scene,uniforms,field,dome) {
+  const mirror=createPlanarReflection({level:WATER,dome});
+  const wet=p=>field.wet(p.x,p.z)&&!field.frozenAt(p.x,p.z);
   const size=field.ocean?2100:INLET.radius*2.7;
   const sea=new THREE.Mesh(new THREE.PlaneGeometry(size,size).rotateX(-Math.PI/2),
     new THREE.ShaderMaterial({
-      uniforms,
+      uniforms:{...uniforms,...mirror.uniforms},
       vertexShader:`
         varying vec3 water;
         void main() {
@@ -91,6 +94,7 @@ function water(scene,uniforms,field) {
         }`,
       fragmentShader:`
         varying vec3 water;
+        ${PLANAR_GLSL}
         uniform sampler2D field;
         uniform float t,day,noon,twin;
         ${climate}
@@ -110,7 +114,8 @@ function water(scene,uniforms,field) {
           vec3 r=reflect(dir,normalize(vec3(ripple.x,1.,ripple.y)));
           float fresnel=pow(1.-abs(dir.y),3.);
           vec3 c=mix(vec3(.006,.042,.126),vec3(.017,.43,.47),day*(.59+.6*waves.a));
-          c=mix(c,haze,(.21+.47*fresnel)*(.81+.32*foam.b));
+          vec3 sky=planarLight(haze,water-cameraPosition,ripple*.057);
+          c=mix(c,sky,(.21+.47*fresnel)*(.81+.32*foam.b));
           c+=day*(path(r,primary)+twin*.6*path(r,companion))*mix(vec3(1.7,.49,.085),vec3(1.),noon);
           float gain=focusAt(water.xz);
           float fill=irrigation*(1.-smoothstep(52.,63.,distance(lake.xy,water.xz)));
@@ -131,9 +136,11 @@ function water(scene,uniforms,field) {
     }));
   sea.position.set(field.ocean?0:INLET.x,WATER,field.ocean?0:INLET.z);
   scene.add(sea);
+  sea.material.addEventListener('dispose',mirror.dispose);
+  return (renderer,camera)=>mirror.update(renderer,scene,camera,wet,sea);
 }
 
-export function cityLand(scene,plan,uniforms,art) {
+export function cityLand(scene,plan,uniforms,art,dome) {
   const field=surfaceField(plan,noiseTile().at), random=rng(plan.world==='mars'?781:239);
   const aim=mirrorFootprint(plan.report.stellar?.target);
   Object.assign(uniforms,{
@@ -143,7 +150,7 @@ export function cityLand(scene,plan,uniforms,art) {
     lake:{value:new THREE.Vector3(INLET.x,INLET.z,field.ocean?2000:81)},
   });
   shelf(scene,plan,field,uniforms);
-  water(scene,uniforms,field);
+  const reflect=water(scene,uniforms,field,dome);
   const forest=forestView(scene,plan,field,art);
   const update=trailLandmarks(scene,art,plan,field,forest);
   const trees=plan.report.phase>=4;
@@ -166,5 +173,5 @@ export function cityLand(scene,plan,uniforms,art) {
       if (w>.92) field.obstacle(x,z,w*.86);
     }
   }
-  return {field,update,forest};
+  return {field,update,forest,reflect};
 }

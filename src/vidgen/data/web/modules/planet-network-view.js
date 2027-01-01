@@ -51,10 +51,10 @@ export function createPlanetView(renderer,world,{cities = true,...options} = {})
     createMotorwayView(world.motorway,{air:planet.air,network:world.network});
   if (roads) planet.object.add(roads.object);
   function update(camera,frame) {
-    const stats = planet.update(camera,frame);
-    towns?.(camera);
-    roads?.update(camera,{driving:frame?.driving,traffic:frame?.traffic,trafficRoad:frame?.trafficRoad});
-    return stats;
+    return planet.update(camera,frame,() => {
+      towns?.(camera);
+      roads?.update(camera,{driving:frame?.driving,traffic:frame?.traffic,trafficRoad:frame?.trafficRoad});
+    });
   }
   function dispose() {
     towns?.dispose();

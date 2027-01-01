@@ -6,6 +6,7 @@ const hooks = planetImports();
 const THREE = await import("three");
 const {surfacePoint, sunAt} = await import("vidgen/planet-engine");
 const {createTerrain} = await import("../src/vidgen/data/web/modules/planet-tiles.js");
+const {createPlanarReflection} = await import("vidgen/planet-water");
 const {faceDirection, headingVector, marsHeight, marsSurface, MARS_RADIUS, MARS_SITES, onGlobe} =
   await import("vidgen/planet-surface");
 const {air} = await import("vidgen/space-air");
@@ -378,4 +379,124 @@ test("vehicle lights track their mount in metres, follow haze and reset between 
   sky.state.height = 100000;
   beams.update(eye,.08,vehicle);
   assert.equal(uLampCount.value,0);
+});
+
+function planarRenderer() {
+  const clear = new THREE.Color(0x345678);
+  let alpha = .7;
+  return Object.assign(recordingRenderer(),{
+    domElement:{width:1280,height:720},autoClear:false,autoClearColor:false,autoClearDepth:false,
+    getClearColor:c => c.copy(clear),getClearAlpha:() => alpha,
+    setClearColor(c,a) { clear.set(c); alpha = a; },
+  });
+}
+
+test("planar camera matches a banked off-axis lens over an Earth-size globe and clips the lake bed", () => {
+  const radius = 6371000, up = new THREE.Vector3(1,1,1).normalize();
+  const scene = new THREE.Scene(), rig = new THREE.Group(), renderer = planarRenderer();
+  const camera = new THREE.PerspectiveCamera(51,16/9,.04,2e8);
+  camera.setViewOffset(1480,820,40,85,1280,720);
+  camera.position.y = 3;
+  camera.lookAt(0,0,-11);
+  camera.rotateZ(.35);
+  rig.position.copy(up).multiplyScalar(radius);
+  rig.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),up);
+  rig.add(camera);
+  scene.add(rig);
+  const mirror = createPlanarReflection({radius});
+  const {mirrorView,reflection,mirrorWeight} = mirror.uniforms;
+  let draws = 0, target, disposed = false;
+  renderer.render = (world,eye) => {
+    draws++;
+    assert.equal(world,scene);
+    assert.equal(reflection.value,null);
+    assert.ok(mirrorWeight.value < 0);
+    target ??= renderer.getRenderTarget();
+    assert.equal(renderer.getRenderTarget(),target);
+    assert.equal(target.width,494);
+    assert.ok(Math.abs(eye.position.length()-radius+3)<1e-7);
+    const p = rig.localToWorld(new THREE.Vector3(2,0,-11));
+    const a = p.clone().project(camera), b = p.clone().project(eye);
+    assert.ok(Math.abs(a.x-b.x)<1e-7 && Math.abs(a.y+b.y)<1e-7);
+    const ray = p.clone().sub(camera.getWorldPosition(new THREE.Vector3()));
+    assert.ok(ray.applyMatrix4(mirrorView.value).distanceTo(b)<1e-7);
+    assert.ok(p.clone().add(up).project(eye).z > -1 && p.sub(up).project(eye).z < -1);
+    mirror.update(renderer,scene,eye,() => true);
+  };
+  mirror.update(renderer,scene,camera,() => true);
+  assert.equal(mirrorWeight.value,1);
+  assert.equal(reflection.value,target.texture);
+  mirror.update(renderer,scene,camera,() => true);
+  assert.equal(draws,2);
+  target.addEventListener("dispose",() => disposed = true);
+  mirror.dispose();
+  assert.ok(disposed);
+  assert.equal(reflection.value,null);
+});
+
+test("planar pass skips dry, underwater, high and sky views and restores state on failure", () => {
+  const scene = new THREE.Scene(), renderer = planarRenderer(), camera = new THREE.PerspectiveCamera();
+  const water = new THREE.Mesh(), overlay = new THREE.Mesh(), boat = new THREE.Mesh(), foam = new THREE.Mesh();
+  overlay.userData.overlay = true;
+  foam.material.transparent = true;
+  const sun = new THREE.DirectionalLight();
+  sun.castShadow = true;
+  scene.add(water,overlay,foam,boat,sun);
+  scene.background = new THREE.Color(0xdefabc);
+  const shade = {value:new THREE.Vector4()}, lamps = {value:2};
+  const sky = {uniforms:{uAirShade:shade},lamps:{uniforms:{uLampCount:lamps}},drawShadows() { shade.value.x = 1; }};
+  const previous = new THREE.WebGLCubeRenderTarget(32);
+  renderer.setRenderTarget(previous,3,2);
+  renderer.shadowMap.needsUpdate = renderer.xr.enabled = true;
+  const mirror = createPlanarReflection({level:-1.65,sky});
+  let draws = 0;
+  renderer.render = () => {
+    draws++;
+    assert.ok(!water.visible && !overlay.visible && !foam.visible && boat.visible);
+    assert.ok(!shade.value.x && !lamps.value);
+    assert.equal(sun.castShadow,false);
+    assert.ok(renderer.autoClearColor && renderer.autoClearDepth);
+    assert.ok(!renderer.shadowMap.needsUpdate && !renderer.shadowMap.autoUpdate && !renderer.xr.enabled);
+    throw new Error("interrupted");
+  };
+  const draw = () => mirror.update(renderer,scene,camera,() => true,water);
+  camera.position.y = -2;
+  draw();
+  camera.position.y = 300;
+  draw();
+  camera.position.y = 0;
+  camera.lookAt(0,2,0);
+  draw();
+  camera.lookAt(0,-1.65,-5);
+  mirror.update(renderer,scene,camera,() => false,water);
+  mirror.update({isWebGLRenderer:true},scene,camera,() => true,water);
+  assert.equal(draws,0);
+  assert.throws(draw,/interrupted/);
+  assert.ok(water.visible && overlay.visible && foam.visible && boat.visible);
+  assert.equal(sun.castShadow,true);
+  assert.equal(scene.background.getHex(),0xdefabc);
+  assert.equal(shade.value.x,1);
+  assert.equal(lamps.value,2);
+  assert.equal(renderer.getRenderTarget(),previous);
+  assert.equal(renderer.getActiveCubeFace(),3);
+  assert.equal(renderer.getActiveMipmapLevel(),2);
+  assert.equal(renderer.getClearColor(new THREE.Color()).getHex(),0x345678);
+  assert.equal(renderer.getClearAlpha(),.7);
+  assert.ok(!renderer.autoClearColor && !renderer.autoClearDepth);
+  assert.ok(!renderer.autoClear && renderer.shadowMap.needsUpdate && renderer.shadowMap.autoUpdate && renderer.xr.enabled);
+  assert.equal(mirror.uniforms.mirrorWeight.value,0);
+  mirror.dispose();
+  previous.dispose();
+});
+
+test("planar lake can start across a beach and reverts to sky when it freezes", () => {
+  const scene = new THREE.Scene(), renderer = planarRenderer(), camera = new THREE.PerspectiveCamera();
+  const mirror = createPlanarReflection({level:-1.65});
+  camera.position.y = .35;
+  const wet = p => p.z < -50 && p.z > -110;
+  mirror.update(renderer,scene,camera,wet);
+  assert.equal(mirror.uniforms.mirrorWeight.value,1);
+  mirror.update(renderer,scene,camera,() => false);
+  assert.equal(mirror.uniforms.mirrorWeight.value,0);
+  mirror.dispose();
 });

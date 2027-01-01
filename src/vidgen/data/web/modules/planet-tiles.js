@@ -41,6 +41,7 @@ function tileMesh(tile, parent, options) {
   const collapse = attribute(4), lowNormal = attribute(3), lowAlbedo = attribute(4);
   const cover = coverMask(), lowCover = coverMask();
   const heat = volcanic ? attribute(2) : null;
+  let wet = 0;
   const water = liquid ? attribute(2) : null;
   const corridor = motorway ? attribute(3) : null;
   const {face, u, v, span, center} = tile;
@@ -57,7 +58,10 @@ function tileMesh(tile, parent, options) {
       albedo.setXYZW(i, sample.r, sample.g, sample.b, sample.rock);
       cover.setXYZW(i, sample.ice ?? 0, sample.sand ?? 0, sample.grass ?? 0,
         sample.graded || sample.depth ? 0 : 1);
-      if (water) water.setX(i, Number(sample.depth > 0));
+      if (water) {
+        water.setX(i, Number(sample.depth > 0));
+        if (sample.depth > 0) wet++;
+      }
       if (corridor) corridor.setXYZ(i,sample.roadOffset,sample.aboveDeck,sample.onRoute);
       if (heat) heat.setX(i, sample.heat ?? 0);
     }
@@ -106,6 +110,11 @@ function tileMesh(tile, parent, options) {
   const mesh = new THREE.Mesh(geometry, material);
   mesh.position.copy(center);
   mesh.frustumCulled = false;
+  if (water) {
+    mesh.userData.wet = wet > 0;
+    mesh.userData.submerged = wet === GRID;
+    mesh.userData.tileWidth = tile.width;
+  }
   mesh.name = tile.key;
   return mesh;
 }

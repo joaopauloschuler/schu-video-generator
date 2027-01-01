@@ -175,5 +175,5 @@ export function createTitanSky(scene, saturn) {
     stars(pose, air, camera);
     mist(f);
   }
-  return { uniforms, update };
+  return { uniforms, update, dome };
 }
