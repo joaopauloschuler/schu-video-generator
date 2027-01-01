@@ -146,7 +146,7 @@ export function restoreVoyage(raw,{strict=false}={}) {
   if (raw.operations!==undefined) {
     v.operations=restoreOperations(raw.operations,strict);
     // A damaged reservation must never release a second, flyable copy at the helm.
-    if (raw.operations?.records?.[SHIPYARD_FLIGHT]!==undefined) {
+    if (raw.operations?.active?.kind==='shipyard' || raw.operations?.records?.[SHIPYARD_FLIGHT]!==undefined) {
       check(v.operations.records[SHIPYARD_FLIGHT] && v.here==='earth' && !v.transit && !v.incident &&
         !v.flight.eva && v.player.seated);
     }

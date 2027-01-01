@@ -15,7 +15,7 @@ export function canTestGravity({options,flight}) {
   // A transferred preset stays active even after reentry or staging away the device.
   const preset = !!flight.site && flight.gravity!==undefined;
   if (options.voyage) return preset;
-  return options.trial && (flight.environment==='orbit' || preset) && flight.field!==undefined && !flight.ion;
+  return options.trial && !flight.ion && (preset || flight.environment==='orbit' && flight.field!==undefined);
 }
 
 /** Sample key and pointer holds at the fixed simulation rate. A quick tap gets a short pulse. */

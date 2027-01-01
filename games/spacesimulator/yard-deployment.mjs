@@ -86,8 +86,10 @@ export function earthDeployments(session) {
   }
 
   function write(v,records,flight,text) {
+    const staged=v.operations.active?.kind==='shipyard' && !sameDesign(v.flight.blueprint,flight.blueprint);
+    v.operations.active=null;
     const next=voyageFromEarth(orbitalFrame(flight),v);
-    if (v.operations.active?.kind==='shipyard' && !sameDesign(v.flight.blueprint,flight.blueprint)) {
+    if (staged) {
       // Staging only displaces officers whose room, target or doorway went with the stage.
       const hull=hullOf(next);
       next.crew=next.crew.map(person=>{
@@ -99,10 +101,7 @@ export function earthDeployments(session) {
       finishAssignments(next);
     }
     Object.assign(v,next);
-    if (!text) {
-      v.operations.active=null;
-      return;
-    }
+    if (!text) return;
     delete v.earthPose;
     records.setItem(SHIPYARD_FLIGHT,text);
     const stage=flight.ion ? 'Ion flight' : flight.result || (flight.eva ? 'EVA' :

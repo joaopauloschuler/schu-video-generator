@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { starter } from './yard-blueprint.mjs';
+import { edit, newBlueprint, starter } from './yard-blueprint.mjs';
+import { canTestGravity } from './yard-controls.mjs';
 import { board, impact, inspectFlight, restoreFlight, stage, startEVA, stepFlight } from './yard-flight.mjs';
 import { ION_SPEED, startIonInsertion, stepIonFlight } from './yard-ion.mjs';
 import { advanceRoundTrip } from './yard-roundtrip.mjs';
@@ -104,6 +105,35 @@ test('staged ship, suit and steering survive reload and a single return to Unive
   assert.deepEqual(pilot.flight,restoreFlight(next.flight));
   pilot.finish();
   assert.throws(()=>pilot.checkpoint(pilot),/changed/);
+});
+
+test('a pilot can clear a gravity preset after staging away the last lift device',()=>{
+  const {open}=device();
+  const bp=edit(newBlueprint(),{op:'add',type:'contra',at:[0,1,0],stage:1});
+  const run=open().prepare(bp,{site:'orbit',gravity:0}).launch();
+  stage(run.flight);
+  run.checkpoint(run);
+  const deployment=open().resume(), {flight}=deployment;
+  const options={deployment,trial:true};
+  assert.equal(flight.field,undefined);
+  assert.equal(flight.gravity,0);
+  assert.ok(canTestGravity({options,flight}));
+  delete flight.gravity;
+  assert.ok(!canTestGravity({options,flight}));
+  deployment.finish();
+  assert.ok(inspectFlight(earthFlight(open().session.voyage)).gravity>0);
+});
+
+test('losing the reserved flight cannot release its parked copy to the helm',()=>{
+  const {open,files}=device(), bay=open();
+  bay.prepare(starter(),{site:'runway'}).launch();
+  const key='schu-space-simulator/universe', text=files.get(key);
+  assert.throws(()=>bay.session.storage().removeItem(SHIPYARD_FLIGHT));
+  assert.equal(files.get(key),text);
+  const raw=JSON.parse(text);
+  delete raw.operations.records[SHIPYARD_FLIGHT];
+  files.set(key,JSON.stringify(raw));
+  assert.equal(open().session.voyage,null);
 });
 
 test('actual Xenon, thermal stores and automatic guidance carry across both specialist launches',()=>{
