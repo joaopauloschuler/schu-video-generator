@@ -158,7 +158,7 @@ export function restoreOperations(raw,strict=false) {
 
 /** Enumerate real Storage to include seeded worlds, settlement circuits and regional drives. */
 export function legacyOperations(target) {
-  const keys=new Set([...slots.keys(),...scores,ATLAS,DISCOVERIES]);
+  const keys=new Set([...slots.keys(),...scores,ATLAS,DISCOVERIES,SHIPYARD_FLIGHT]);
   if (typeof target.key==='function') {
     for (let i=0;i<target.length;i++) {
       const key=target.key(i);
@@ -172,22 +172,35 @@ export function legacyOperations(target) {
       }
     }
   }
-  const observed=new Map(),records={};
-  for (const key of keys) {
-    const text=target.getItem(key);
-    observed.set(key,text);
-    if (text!=null) records[key]=text;
-  }
-  const operations=restoreOperations({records});
-  function read(key,slots) {
-    if (typeof target.key==='function' || observed.has(key)) return;
+  const observed=new Map(),operations=emptyOperations();
+  let count=0,total=0,overflow=false;
+  function adopt(key,slots) {
     const text=target.getItem(key);
     observed.set(key,text);
     if (!validRecord(key,text)) return;
-    const previous=Object.values(operations.records);
-    if (previous.length<LIMIT && previous.reduce((sum,t)=>sum+t.length,text.length)<=MAX_TOTAL) {
-      operations.records[key]=slots[key]=text;
+    if (count>=LIMIT || total+text.length>MAX_TOTAL) {
+      overflow=true;
+      return;
     }
+    operations.records[key]=slots[key]=text;
+    count++;
+    total+=text.length;
   }
-  return {operations,observed,read};
+  for (const key of keys) adopt(key,operations.records);
+  checked.set(operations.records,{...operations.records});
+  function read(key,slots) {
+    if (typeof target.key!=='function' && !observed.has(key)) adopt(key,slots);
+  }
+  function changed(current) {
+    // A different tab can discover a world or set its first lap after enumeration.
+    if (typeof current.key==='function') {
+      for (let i=0;i<current.length;i++) {
+        const key=current.key(i);
+        if (!observed.has(key) && operationKey(key)) return true;
+      }
+    }
+    for (const [key,text] of observed) if (current.getItem(key)!==text) return true;
+    return false;
+  }
+  return {operations,observed,read,changed,get overflow(){return overflow;}};
 }

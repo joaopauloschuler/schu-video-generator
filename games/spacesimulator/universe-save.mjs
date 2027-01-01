@@ -216,6 +216,10 @@ export function createVoyageStore(storage = () => globalThis.localStorage,{glass
   function save(v, { replace = false } = {}) {
     saved = false;
     if (!readable || invalid && !replace) return false;
+    if (legacy?.overflow && !replace) {
+      reason='Saved activities exceed the voyage limit. No changes saved.';
+      return false;
+    }
     try {
       const target = storage();
       const next=glassLake ? lakeVoyage(v) : restoreVoyage(v,{strict:true});
@@ -228,7 +232,7 @@ export function createVoyageStore(storage = () => globalThis.localStorage,{glass
       }
       const text = JSON.stringify(next);
       check(text.length <= (next.operations ? limit : MAX_LENGTH));
-      const changed=legacy && !replace && [...legacy.observed].some(([id,value])=>target.getItem(id)!==value);
+      const changed=legacy && !replace && legacy.changed(target);
       if (changed || target.getItem(key) !== previous) {
         reason = 'Voyage changed in another tab. Reload to resume.';
         return false;

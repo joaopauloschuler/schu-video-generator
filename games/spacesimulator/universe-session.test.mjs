@@ -203,6 +203,17 @@ test('an unindexed adapter reads a seeded legacy key once and never resurrects a
   assert.equal(d.getItem(lap),'40.7');
 });
 
+test('first checkpoint detects a new legacy world slot without blocking unrelated library edits',()=>{
+  const d=device(),s=d.open(),lap='schu.exo-7-b-explorer.lap.town-4.1,-2.7';
+  d.setItem(lap,'40.7');
+  assert.throws(()=>s.storage().setItem(best,'91'),/tab/);
+  assert.equal(d.getItem(key),null);
+  const fresh=d.open();
+  createLibrary(d.storage).saveDraft(starter());
+  fresh.storage().setItem(best,'91');
+  assert.equal(d.open().storage().getItem(lap),'40.7');
+});
+
 test('a partial read cannot silently retire inaccessible legacy saves',()=>{
   const d=device();
   d.setItem(key,JSON.stringify(createVoyage()));
@@ -215,4 +226,14 @@ test('a partial read cannot silently retire inaccessible legacy saves',()=>{
   assert.equal(s.voyage,null);
   assert.throws(()=>s.update(()=>{}),/read/);
   assert.equal(d.writes,1);
+});
+
+test('an over-limit migration cannot silently retire valid records',()=>{
+  const d=device();
+  for (let i=0;i<513;i++) d.setItem('schu.exo-'+Math.floor(i/24)+'-b-explorer.lap.town-'+i%24+',1','33');
+  const s=d.open();
+  assert.throws(()=>s.update(()=>{}),/limit/);
+  assert.equal(d.getItem(key),null);
+  assert.ok(s.store.save(createVoyage(),{replace:true}));
+  assert.deepEqual(d.open().voyage.operations.records,{});
 });
