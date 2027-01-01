@@ -79,7 +79,9 @@ function initialFlight(bp, options) {
   };
   if (options.site !== undefined) {
     siteEnvironment(options.site);
-    if (typeof options.grounded!=='boolean' || (options.grounded && (!air || options.site==='orbit'))) {
+    // The launch site stays 'orbit' after reentry, including a sailplane's landing roll.
+    const returning = sailplane && (options.rolling || options.result);
+    if (typeof options.grounded!=='boolean' || (options.grounded && (!air || (options.site==='orbit' && !returning)))) {
       throw new Error('Invalid ground state.');
     }
     f.site = options.site;

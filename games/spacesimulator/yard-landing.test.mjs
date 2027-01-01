@@ -101,6 +101,17 @@ test('Q and E steer in opposite directions with limited lateral acceleration', (
   }
 });
 
+test('an orbital launch can resume its landing roll after reentry and reload at rest', () => {
+  const f = touchdown({site:'orbit',velocity:[0,-1,-3]});
+  assert.equal(f.environment,'air');
+  assert.ok(f.rolling);
+  const resumed = restoreFlight(save(f));
+  assert.equal(resumed.site,'orbit');
+  fly(resumed,1,'B');
+  assert.equal(restoreFlight(save(resumed)).result,'Landed');
+  assert.throws(()=>restoreFlight({...save(f),rolling:undefined}),/ground state/);
+});
+
 test('sink at the wheel, sideslip, excessive speed, pitch or bank damage the touching part', () => {
   for (const approach of [
     {velocity:[0,-4,-26]}, {velocity:[4,-1,-26]}, {velocity:[0,-1,-50]}, {velocity:[0,-1,9]},
