@@ -239,8 +239,8 @@ test("the settlement panel builds at the lander, expands, retargets and selects 
   near(playerTowns(book)[0].local(ui.beacon.up).z,3260);
   flight.restart();
   get("settlements").onclick();
-  assert.equal(get("visit").hidden,false);
+  assert.equal(get("visit-town").hidden,false);
   get("town").value = playerTowns(book)[0].site.id;
-  get("visit").onclick();
+  get("visit-town").onclick();
   assert.equal(flight.site.name,"Borealis");
 });

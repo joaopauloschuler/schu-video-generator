@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { planetImports } from '../../tests/planet-imports.mjs';
 import { createVoyageSession, course, performVoyage } from './universe-voyage.mjs';
 import { starter } from './yard-blueprint.mjs';
@@ -29,6 +30,12 @@ function device() {
   }
   return {files,open,resume};
 }
+
+test('the voyage dialog and settlement controls have unique DOM targets',() => {
+  const html = readFileSync(new URL('./mars-explorer.html',import.meta.url),'utf8');
+  const ids = Array.from(html.matchAll(/\sid="([^"]+)"/g),match => match[1]);
+  assert.deepEqual(ids,[...new Set(ids)]);
+});
 
 test('an explicit first orbit, a shared pin and parking a campaign each use the real ship',() => {
   const d = device(), s = d.open();

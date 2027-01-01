@@ -25,7 +25,7 @@ export function townPanel(book,flight,{open,close,choose,rebuild,locationText}) 
       const {site} = town;
       const tier = town.spaceport ? 'Spaceport city' : town.airport ? 'Airport town' : 'Outpost';
       byId('town-info').textContent = tier+' · '+locationText(site.lat,site.lon);
-      byId('visit').hidden = !orbit;
+      byId('visit-town').hidden = !orbit;
       byId('bearings').hidden = !flight.rover;
       byId('to-airport').hidden = !town.airport;
       byId('to-port').hidden = !town.spaceport;
@@ -69,7 +69,7 @@ export function townPanel(book,flight,{open,close,choose,rebuild,locationText}) 
     status.textContent = '';
     refresh(selected());
   };
-  byId('visit').onclick = () => {
+  byId('visit-town').onclick = () => {
     panel.close();
     choose(selected().site);
   };
