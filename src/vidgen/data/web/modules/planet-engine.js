@@ -82,15 +82,28 @@ function regolith(seed) {
 
 // Scatter through a thin spherical shell. A fixed 3D neighbourhood works on
 // both sides of every cube edge, including a drive through a pole.
-function stones(world) {
+function stones(world,soil) {
   const {seed, radius} = world;
   const geometry = rockGeometry(seed, 1, {craters: 0});
-  const material = new THREE.MeshStandardMaterial({roughness: 1, vertexColors: true});
+  const material = new THREE.MeshStandardMaterial({roughnessMap:soil, vertexColors:true});
+  material.onBeforeCompile = shader => {
+    shader.fragmentShader = shader.fragmentShader.replace("#include <roughnessmap_fragment>",`
+      vec4 grit = texture2D(roughnessMap, vRoughnessMapUv);
+      float roughnessFactor = .96-.32*grit.r-.13*grit.a;
+      diffuseColor.rgb *= .69+.5*grit.r+.18*grit.a;
+    `);
+  };
   const mesh = new THREE.InstancedMesh(geometry, material, 2048);
   const shadow = shadowDisks(world,mesh.instanceMatrix.count);
   mesh.frustumCulled = shadow.frustumCulled = false;
-  const {position, color} = geometry.attributes;
+  const {position, color, normal} = geometry.attributes;
+  const uv = new THREE.BufferAttribute(new Float32Array(position.count*2),2);
+  geometry.setAttribute("uv",uv);
   for (let i = 0; i < position.count; i++) {
+    // Project along the dominant axis of each flat face in rock-local coordinates.
+    const a = Math.abs(normal.getX(i)), b = Math.abs(normal.getY(i)), c = Math.abs(normal.getZ(i));
+    const axis = a > b && a > c ? 0 : b > c ? 1 : 2;
+    uv.setXY(i,position.getComponent(i,(axis+1)%3)*.18,position.getComponent(i,(axis+2)%3)*.18);
     const light = color.getX(i)*mix(.35, 1.3, smoothstep(-.22, .36, position.getY(i)));
     color.setXYZ(i, light, light, light);
   }
@@ -166,7 +179,7 @@ function stones(world) {
 const vertexShader = /* glsl */`
 #include <common>
 #include <logdepthbuf_pars_vertex>
-attribute vec4 albedo, lowAlbedo, collapse;
+attribute vec4 albedo, lowAlbedo, collapse, cover, lowCover;
 attribute vec3 lowNormal;
 #ifdef MOTORWAY
 attribute vec3 corridor;
@@ -182,7 +195,7 @@ varying float vHeat;
 #endif
 uniform vec2 uRange;
 varying vec3 vRay, vNormal;
-varying vec4 vSoil;
+varying vec4 vSoil, vCover;
 void main() {
   vec4 eye = modelViewMatrix * vec4(position, 1.);
   float f = smoothstep(uRange.x, uRange.y, length(eye.xyz)*collapse.w);
@@ -190,6 +203,7 @@ void main() {
   vRay = eye.xyz * mat3(viewMatrix);
   vNormal = mix(normal, lowNormal, f);
   vSoil = mix(albedo, lowAlbedo, f);
+  vCover = mix(cover, lowCover, f);
   #ifdef MOTORWAY
   vCorridor = corridor;
   vCorridor.y += dot(collapse.xyz,normalize(cameraPosition+vRay))*f;
@@ -211,12 +225,12 @@ ${AIR_GLSL}
 ${DISPLAY_GLSL}
 uniform sampler2D uSoil;
 uniform vec4 uLayer[${periods.length}];
-uniform float uDisplay, uRadius, uDust, uTime;
+uniform float uDisplay, uRadius, uEyeHeight, uDust, uTime;
 #ifdef VOLCANIC
 varying float vHeat;
 #endif
 varying vec3 vRay, vNormal;
-varying vec4 vSoil;
+varying vec4 vSoil, vCover;
 #ifdef MOTORWAY
 varying vec3 vCorridor;
 #endif
@@ -229,11 +243,13 @@ void main() {
   if (vCorridor.z > .999 && abs(vCorridor.x) < 14.3 && vCorridor.y > -.16 && vCorridor.y < 10.5) discard;
   #endif
   vec3 up = normalize(cameraPosition + vRay);
-  vec3 weights = pow(abs(up), vec3(6.));
+  vec3 normal = normalize(vNormal);
+  vec3 weights = normal*normal;
+  weights *= weights;
   weights /= dot(weights, vec3(1.));
   float d = length(vRay);
   vec3 grain = vec3(0.);
-  float tint = 0., chips = 0.;
+  float tint = 0., chips = 0., outcrop = 0.;
   vec3 dx = dFdx(vRay), dy = dFdy(vRay);
   for (int i = 0; i < ${periods.length}; i++) {
     float freq = uLayer[i].w;
@@ -249,28 +265,54 @@ void main() {
       grain += amount*(vec3(y.b+z.g, z.b+x.g, x.b+y.g)-.5*(1.-weights));
       tint += amount*(sampleSum.r-.5);
       chips += amount*sampleSum.a;
+      if (i >= 2) outcrop += amount*(sampleSum.r-.5);
     }
   }
   float rock = vSoil.a;
-  vec3 normal = normalize(vNormal);
   float slope = 1.-clamp(dot(normal, up), 0., 1.);
+  float natural = vCover.a*(1.-smoothstep(18000.,68000.,d));
+  float ice = vCover.r, sand = vCover.g, grass = vCover.b;
+  float cliff = smoothstep(.028,.21,slope)*natural;
+  float bedrock = max(cliff,rock*(1.-ice)*natural);
+  // Height relative to the eye keeps metre-scale strata stable on a large globe.
+  float h = uEyeHeight + dot(vRay,up+uAirUp)/max(1.+dot(up,uAirUp),.01);
+  vec3 field = vRay*uLayer[3].w+uLayer[3].xyz;
+  float fold = sin(6.2831853*dot(field,vec3(2.,-3.,4.)));
+  float beds = .047*h+1.2*fold+.48*outcrop;
+  float seam = 1.-smoothstep(.02,.18,abs(fract(beds)-.5));
+  seam *= cliff*(1.-smoothstep(.05,.35,fwidth(h)*.047))*(1.-.81*ice);
+  float broken = smoothstep(.045,.29,abs(outcrop+.39*tint));
   float relief = 1.35 + 2.8*smoothstep(.006, .738, d/uRadius);
-  vec3 detail = grain - up*dot(grain, up);
-  vec3 n = normalize(up + relief*(normal - up) + (.58+.64*rock)*detail);
+  vec3 detail = grain - normal*dot(grain, normal);
+  float reliefScale = .58+.64*rock+bedrock*(.39+.68*broken)-natural*(.3*ice+.22*sand);
+  vec3 n = normalize(up + relief*(normal - up) + reliefScale*detail);
   vec3 distant = mix(vec3(1.), vec3(1.02, .94, .84), min(uDust/.65, 1.));
   vec3 base = vSoil.rgb * mix(vec3(1.38, 1.42, 1.45), distant, smoothstep(0., 80000., d));
-  base *= clamp(1. + tint*vec3(.69, .86, .99) - chips*(.36+.32*rock), .23, 1.85);
-  base *= 1. - .26*smoothstep(.003,.12,slope);
+  #ifdef EARTH_MAP
+  float talus = smoothstep(.35,.73,slope*2.6+.46*rock+.75*outcrop+.39*tint);
+  base = mix(base,vec3(.218,.201,.184)*max(.2,1.+outcrop),talus*natural*(grass+.77*ice));
+  base *= 1.+grass*natural*vec3(.53,-.17,-.42)*clamp(3.*outcrop+tint,-.76,.79);
+  #endif
+  float grainScale = 1.-natural*(.65*ice+.22*sand);
+  base *= clamp(1.+grainScale*(tint*vec3(.69,.86,.99)-chips*(.36+.32*rock)),.23,1.85);
+  base *= (1.-.26*smoothstep(.003,.12,slope))*(1.-.4*seam+.21*bedrock*(broken-.47));
   float mu = dot(up, uAirSun);
   float day = smoothstep(-.1, .14, mu);
   float diffuse = max(dot(n, uAirSun), 0.);
+  // The same filtered grains drive colour, microrelief and the width of the sun highlight.
+  float roughness = clamp(.88-.21*bedrock-.36*ice+.08*sand+.07*grass+.31*tint-.21*chips,.35,.98);
+  float power = 2./pow(roughness,4.)-2.;
+  vec3 halfRay = uAirSun-vRay/d;
+  float alignment = clamp(dot(n,halfRay)/max(length(halfRay),.001),0.,1.);
+  float shine = natural*.003*(power+2.)*pow(alignment,power);
+  vec3 lit = base*1.35+shine;
   #ifdef AIRLESS
-  vec3 col = base * uAirLight * (.009 + day*(.055 + 1.34*diffuse));
+  vec3 col = uAirLight*(base*(.009+day*.055)+lit*(day*diffuse));
   col *= 1. + .48*(1.-smoothstep(0., 10000., d));
   #else
   vec3 direct = exp(-airTau(0., max(0.,mu))) * diffuse;
   vec3 bounce = mix(vec3(.002,.004,.009), vec3(.22,.19,.18), day);
-  vec3 ground = base * uAirLight * (bounce + 1.35*day*direct);
+  vec3 ground = uAirLight*(base*bounce+lit*day*direct);
   #ifdef LIQUID
   ground = waterLight(ground,up,d,day,bounce+1.35*day*exp(-airTau(0.,max(0.,mu)))*max(mu,0.));
   #endif
@@ -298,7 +340,8 @@ export function createMars(renderer, {seed = MARS.seed, sun} = {}) {
 export function createPlanet(renderer, world = MARS, {sun = sunAt([1,0,0])} = {}) {
   const {radius, seed, relief, surface, climate} = world;
   const object = new THREE.Group();
-  let gravel = stones(world);
+  const soil = regolith(seed);
+  let gravel = stones(world,soil);
   const stars = spaceSky(renderer, {seed, size: 192, limit: 6.6, brightness: .46, milkyWay: .55});
   // space-air needs nonzero optical depth to draw the Sun. An exosphere
   // keeps its disc and lights while the airless terrain bypasses scattering.
@@ -307,7 +350,7 @@ export function createPlanet(renderer, world = MARS, {sun = sunAt([1,0,0])} = {}
     quality: "fast", exposure: "camera", light: climate.light, sunSize: climate.sunSize, air: gas});
   const rings = world.rings || world.binary ? createRings(world,sky) : null;
   if (rings) object.add(rings.object);
-  const soil = regolith(seed), layers = periods.map(period => new THREE.Vector4(0,0,0,1/period));
+  const layers = periods.map(period => new THREE.Vector4(0,0,0,1/period));
   const map = world.earthMap ? coastTexture(world.earthMap()) : null;
   const motorway = world.motorway ?? world.network;
   const material = new THREE.ShaderMaterial({vertexShader, fragmentShader, toneMapped: false,
@@ -315,7 +358,7 @@ export function createPlanet(renderer, world = MARS, {sun = sunAt([1,0,0])} = {}
       EARTH_MAP: Boolean(map), MOTORWAY: Boolean(motorway)},
     uniforms: {...sky.uniforms, uRadius: {value: radius}, uDust: {value: climate.dust ?? 0},
       uMap: {value: map}, uSoil: {value: soil}, uRange: {value: new THREE.Vector2()}, uTime: {value: 0},
-      uLayer: {value: layers}, uDisplay: {value: 1}}});
+      uLayer: {value: layers}, uEyeHeight:{value:0}, uDisplay: {value: 1}}});
   material.onBeforeRender = r => { material.uniforms.uDisplay.value = Number(r.getRenderTarget() === null); };
   const terrain = createTerrain({material, radius, relief, surface, volcanic: Boolean(world.vents),
     liquid: world.liquid, motorway, coarseSurface: world.coarseSurface});
@@ -335,6 +378,7 @@ export function createPlanet(renderer, world = MARS, {sun = sunAt([1,0,0])} = {}
     stars.object.rotation.y = solar?.starAngle ?? 0;
     sky.update(seconds, {camera, sun: sun ?? solar?.sun, center: [0,0,0]});
     eye.setFromMatrixPosition(camera.matrixWorld);
+    material.uniforms.uEyeHeight.value = eye.length()-radius;
     material.uniforms.uDust.value = weather?.haze ?? climate.dust ?? 0;
     material.uniforms.uTime.value = seconds;
     particles?.update(eye, renderer.domElement.height*camera.projectionMatrix.elements[5]/2, seconds, weather);
@@ -353,7 +397,7 @@ export function createPlanet(renderer, world = MARS, {sun = sunAt([1,0,0])} = {}
     terrain.dispose();
     object.remove(gravel.mesh,gravel.shadow);
     gravel.dispose();
-    gravel = stones(world);
+    gravel = stones(world,soil);
     object.add(gravel.mesh,gravel.shadow);
     if (plants) {
       object.remove(plants.object);

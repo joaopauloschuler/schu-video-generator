@@ -62,6 +62,14 @@ test("incremental refinement retains a parent until its replacements exist and c
   const low = front.geometry.attributes.position;
   const child = terrain.object.getObjectByName("0/1/0/0");
   const fine = child.geometry.attributes;
+  const parentMask = front.geometry.attributes.cover;
+  assert.equal(fine.cover.normalized,true);
+  assert.ok(fine.cover.array instanceof Uint8Array);
+  for (let k = 0; k < 4; k++) {
+    const expected = (parentMask.getComponent(0,k)+parentMask.getComponent(1,k))*.5;
+    assert.ok(Math.abs(fine.lowCover.getComponent(1,k)-expected) <= .5/255+1e-8);
+    assert.equal(fine.cover.getComponent(0,k),parentMask.getComponent(0,k));
+  }
   const read = (attr, i) => new THREE.Vector3(attr.getX(i), attr.getY(i), attr.getZ(i));
   const target = read(low, 0).lerp(read(low, 1), .5).add(front.position);
   const collapsed = read(fine.position, 1).add(read(fine.collapse, 1)).add(child.position);
@@ -69,6 +77,22 @@ test("incremental refinement retains a parent until its replacements exist and c
   assert.throws(() => terrain.update(camera, {budget: -1}), /budget/);
   camera.lookAt(camera.position.clone().multiplyScalar(2));
   assert.equal(terrain.update(camera, {settle: true}).visible, 0);
+});
+
+test("the natural material mask separates ice, sand and grass from water and graded sites", t => {
+  const {camera,material,aim} = fixture(t);
+  const terrain = createTerrain({material,radius:MARS_RADIUS,relief:1000,surface:([,y,z],out) => {
+    Object.assign(out,{r:1,g:1,b:1,height:0,rock:0,ice:.25,sand:.5,grass:.75,graded:y>0,depth:z>0 ? 1 : 0});
+  }});
+  t.after(() => terrain.dispose());
+  aim([1,0,0],7e6);
+  terrain.update(camera,{budget:0});
+  const {cover} = terrain.object.getObjectByName("0/0/0/0").geometry.attributes;
+  assert.deepEqual(Array.from(cover.array.slice(0,3)),[64,128,191]);
+  for (const i of [0,16,272,288]) {
+    const [,y,z] = faceDirection(0,i%17/8-1,Math.floor(i/17)/8-1);
+    assert.equal(cover.getW(i),Number(y<=0 && z<=0));
+  }
 });
 
 test("tile-relative geometry meets at a three-face junction with fine spacing and skirts", t => {

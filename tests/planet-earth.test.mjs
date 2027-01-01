@@ -102,6 +102,26 @@ test("Amazon Bend leads across a navigable channel and back onto land", () => {
   assert.equal(EARTH.ground(along(600)).slope,0);
 });
 
+test("fir sprays have seeded mipmapped openings and release their shared texture", () => {
+  function sprays(seed) {
+    const plants = createVegetation(EARTH.withSeed(seed));
+    const {material,geometry} = plants.object.children[0], map = material.map;
+    assert.equal(geometry.attributes.uv.count,geometry.attributes.position.count);
+    assert.equal(map.minFilter,THREE.LinearMipmapLinearFilter);
+    const alpha = map.image.data.filter((_,i) => i%4 === 3);
+    const open = alpha.filter(a => a < material.alphaTest*255).length;
+    assert.ok(open > alpha.length*.12 && open < alpha.length*.6);
+    let releases = 0;
+    map.addEventListener("dispose",() => releases++);
+    plants.dispose();
+    assert.equal(releases,1);
+    return alpha;
+  }
+  const fir = sprays(EARTH.seed);
+  assert.deepEqual(sprays(EARTH.seed),fir);
+  assert.notDeepEqual(sprays(EARTH.seed+1),fir);
+});
+
 test("camera-relative vegetation repeats on return and leaves the ocean clear", t => {
   const plants = createVegetation(EARTH);
   t.after(() => plants.dispose());

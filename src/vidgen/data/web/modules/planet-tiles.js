@@ -27,6 +27,7 @@ const {rim, indices} = topology();
 const vector = () => new THREE.Vector3();
 const projectionScale = d => Math.max(Math.abs(d[0]), Math.abs(d[1]), Math.abs(d[2]));
 const attribute = n => new THREE.BufferAttribute(new Float32Array((GRID + rim.length)*n), n);
+const coverMask = () => new THREE.BufferAttribute(new Uint8Array((GRID + rim.length)*4), 4, true);
 
 function tileSurface(options,width) {
   return width > 5000 && options.coarseSurface || options.surface;
@@ -38,6 +39,7 @@ function tileMesh(tile, parent, options) {
   const geometry = new THREE.BufferGeometry();
   const position = attribute(3), normal = attribute(3), albedo = attribute(4);
   const collapse = attribute(4), lowNormal = attribute(3), lowAlbedo = attribute(4);
+  const cover = coverMask(), lowCover = coverMask();
   const heat = volcanic ? attribute(2) : null;
   const water = liquid ? attribute(2) : null;
   const corridor = motorway ? attribute(3) : null;
@@ -53,6 +55,8 @@ function tileMesh(tile, parent, options) {
       const i = y*ROW+x;
       position.setXYZ(i, p.x, p.y, p.z);
       albedo.setXYZW(i, sample.r, sample.g, sample.b, sample.rock);
+      cover.setXYZW(i, sample.ice ?? 0, sample.sand ?? 0, sample.grass ?? 0,
+        sample.graded || sample.depth ? 0 : 1);
       if (water) water.setX(i, Number(sample.depth > 0));
       if (corridor) corridor.setXYZ(i,sample.roadOffset,sample.aboveDeck,sample.onRoute);
       if (heat) heat.setX(i, sample.heat ?? 0);
@@ -80,10 +84,12 @@ function tileMesh(tile, parent, options) {
     collapse.setXYZW(i, p.x, p.y, p.z, 1/(span*radius*scale**1.5));
     for (let j = 0; j < 3; j++) lowNormal.array[i*3+j] =
       (coarse.normal.array[a*3+j]+coarse.normal.array[b*3+j])*.5;
-    for (let j = 0; j < 4; j++) lowAlbedo.array[i*4+j] =
-      (coarse.albedo.array[a*4+j]+coarse.albedo.array[b*4+j])*.5;
+    for (let j = 0; j < 4; j++) {
+      lowAlbedo.array[i*4+j] = (coarse.albedo.array[a*4+j]+coarse.albedo.array[b*4+j])*.5;
+      lowCover.array[i*4+j] = Math.round((coarse.cover.array[a*4+j]+coarse.cover.array[b*4+j])*.5);
+    }
   }
-  const attributes = {position, normal, albedo, collapse, lowNormal, lowAlbedo};
+  const attributes = {position, normal, albedo, collapse, lowNormal, lowAlbedo, cover, lowCover};
   if (heat) attributes.heat = heat;
   if (water) attributes.water = water;
   if (corridor) attributes.corridor = corridor;

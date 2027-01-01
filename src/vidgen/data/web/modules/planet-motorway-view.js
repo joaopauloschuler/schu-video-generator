@@ -9,19 +9,19 @@ import {motorwayMaterial} from "./planet-motorway-material.js";
 import {motorwayFleet} from "./planet-motorway-fleet.js";
 import {motorwaySigns} from "./planet-motorway-signs.js";
 
-function verge(world,up,d,out) {
-  const [x,y,z] = up, r = world.radius;
-  const stand = noise(x*r,y*r,z*r,86,world.seed);
-  const rock = ramp(10,19,d)*ramp(24,15,d)*ramp(4,1,Math.abs(out.aboveDeck));
-  const meadow = ramp(740,60,d);
-  const shade = .88-.32*stand+.22*noise(x*r,y*r,z*r,14,world.seed);
-  out.r = mix(out.r,(.094+.17*rock)*shade,meadow);
-  out.g = mix(out.g,(.153+.07*rock)*shade,meadow);
-  out.b = mix(out.b,(.047+.17*rock)*shade,meadow);
-  out.forest = mix(out.forest,ramp(-.49,.53,stand)*.86,meadow);
-  out.grass = mix(out.grass,.78,meadow);
-  out.ice *= 1-meadow;
-  out.rock = mix(out.rock,rock,meadow);
+function verge(world,up,d,out,reclaimed) {
+  const x = up[0]*world.radius, y = up[1]*world.radius, z = up[2]*world.radius;
+  const wash = noise(x,y,z,8,world.seed), grit = noise(x,y,z,1.4,world.seed+1);
+  const gravel = reclaimed ? 1 : ramp(24,15,d+4*wash+2*grit)*ramp(5,1,Math.abs(out.aboveDeck));
+  const shade = .89+.29*wash+.43*grit;
+  out.r = mix(out.r,.215*shade,gravel);
+  out.g = mix(out.g,.184*shade,gravel);
+  out.b = mix(out.b,.144*shade,gravel);
+  out.rock = mix(out.rock,.84,gravel);
+  out.grass *= 1-gravel;
+  out.forest *= 1-gravel;
+  out.ice *= 1-gravel;
+  out.sand *= 1-gravel;
 }
 
 /** Wrap the terrain before createPlanet(). Query road.sample() for deck height and
@@ -36,11 +36,12 @@ export function motorwayWorld(world,road,towns = road?.towns,network) {
       out.aboveDeck = ground-height;
       out.onRoute = Number(s > 0 && s < route.length);
       // Reclaim embankments and service islands. Leave water beneath spans intact.
+      const wet = out.depth > 0;
       if (world.liquid && (!route.edge || ground > raw)) {
         out.depth = 0;
         out.river = false;
       }
-      if (!out.depth && world.id === "earth" && distance < 740) verge(world,up,distance,out);
+      if (!out.depth && world.id === "earth" && (wet || distance < 30)) verge(world,up,distance,out,wet);
       if (distance < 19 || !out.onRoute && distance < 44 || out.graded) {
         out.graded = true;
         out.grass = out.forest = 0;

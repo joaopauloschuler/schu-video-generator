@@ -1,12 +1,35 @@
 // Small instanced stands of fir and broadleaf trees, and clumps of grass.
 import * as THREE from "three";
 import {rng, smoothstep} from "vidgen/music-time";
+import {clamp, noise} from "./planet-noise.js";
 import {scatter, shadowDisks} from "./planet-scatter.js";
 
+// A folded bough carries two rows of sprays. Mipmaps merge the needles into
+// clumps in the distance, keeping the same silhouette in every camera.
+function firNeedles(seed) {
+  const size = 128, pixels = new Uint8Array(size*size*4);
+  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+    const edge = Math.abs(x/(size-1)*2-1), v = y/(size-1);
+    const clump = noise(x,y,0,11,seed), tuft = noise(x,y,0,3,seed+1), tip = noise(x,y,0,1,seed+2);
+    const spray = Math.sin(51*v-16*edge+2.2*clump+tuft);
+    const fill = 1.28-.9*edge-.48*v-.36*smoothstep(.76,1,v)+.23*spray+.24*clump+.26*tuft+.31*tip;
+    const light = clamp(.64+.1*spray+.22*clump+.18*tuft+.28*tip);
+    const i = (y*size+x)*4;
+    pixels[i] = pixels[i+1] = pixels[i+2] = 255*light;
+    pixels[i+3] = 255*clamp(fill);
+  }
+  const texture = new THREE.DataTexture(pixels,size,size);
+  texture.minFilter = THREE.LinearMipmapLinearFilter;
+  texture.magFilter = THREE.LinearFilter;
+  texture.generateMipmaps = texture.needsUpdate = true;
+  return texture;
+}
+
 function plantGeometry(kind,seed,violet) {
-  const random = rng(seed), vertices = [], colors = [];
-  function vertex([x,y,z],rgb,k) {
+  const random = rng(seed), vertices = [], colors = [], uv = [];
+  function vertex([x,y,z],rgb,k,u = .5,v = 0) {
     vertices.push(x,y,z);
+    if (kind === "fir") uv.push(u,v);
     if (violet) colors.push(rgb[1]*1.38*k,rgb[2]*.79*k,(rgb[1]*3.2+rgb[0]*.2)*k);
     else for (const v of rgb) colors.push(v*k);
   }
@@ -28,22 +51,23 @@ function plantGeometry(kind,seed,violet) {
     }
   }
   function boughs(level) {
-    const w = .257-.033*level, h = .194+level*.126;
-    const needles = [.044+.006*level,.121+.018*level,.069+.006*level];
-    for (let j = 0; j < 9; j++) {
-      const a = (j+level*.42)*Math.PI*2/9;
+    const needles = [.106+.009*level,.249+.022*level,.092+.009*level];
+    for (let j = 0; j < 8; j++) {
+      const a = (j+level*.41+.31*random())*Math.PI*2/8;
+      const h = .27+.097*level+.056*random(), w = (.27-.03*level)*(.77+.49*random());
+      const drop = .022+w*(.12+.21*random()), light = 1.13+.85*random();
       const end = (angle,rise,r) => [w*r*Math.cos(angle),h+rise,w*r*Math.sin(angle)];
-      const peak = [0,h+.26,0];
-      const left = end(a-.43,.052,.68), right = end(a+.43,.052,.7);
-      const sprig = end(a,-.09*random(),.84+.35*random());
-      const tip = end(a,.104,.62), light = 1.1+random()*.65;
-      for (const side of [left,right]) {
-        vertex(side,needles,.47);
-        vertex(tip,needles,light);
-        vertex(sprig,needles,.73);
-        vertex(tip,needles,light);
-        vertex(peak,needles,1.16);
-        vertex(side,needles,.47);
+      const root = [0,h,0], tip = end(a,-drop,1);
+      for (const side of [-1,1]) {
+        const inner = end(a+side*.99,-.13,.31);
+        const outer = end(a+side*(.49+.3*random()),-drop-.34*w,.93);
+        const u = side < 0 ? 0 : 1;
+        vertex(root,needles,.74,.5,0);
+        vertex(inner,needles,.47,u,0);
+        vertex(outer,needles,1,u,1);
+        vertex(root,needles,.74,.5,0);
+        vertex(outer,needles,1,u,1);
+        vertex(tip,needles,light,.5,1);
       }
     }
   }
@@ -56,10 +80,11 @@ function plantGeometry(kind,seed,violet) {
       vertex([x+.14,-.14,z+.13],leaf,.33);
     }
   } else {
-    crown(0,-.068,0,.032,.87,6,[.122,.065,.032],.72);
     if (kind === "fir") {
-      for (let j = 0; j < 6; j++) boughs(j);
+      crown(0,-.068,0,.018,1,6,[.18,.098,.052],.72);
+      for (let j = 0; j < 8; j++) boughs(j);
     } else {
+      crown(0,-.068,0,.032,.87,6,[.122,.065,.032],.72);
       for (let j = 0; j < 7; j++) {
         const r = j === 6 ? 0 : .206;
         const angle = j*Math.PI/3;
@@ -71,6 +96,7 @@ function plantGeometry(kind,seed,violet) {
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute("position",new THREE.Float32BufferAttribute(vertices,3));
   geometry.setAttribute("color",new THREE.Float32BufferAttribute(colors,3));
+  if (uv.length) geometry.setAttribute("uv",new THREE.Float32BufferAttribute(uv,2));
   geometry.computeVertexNormals();
   return geometry;
 }
@@ -100,7 +126,10 @@ export function createVegetation(world) {
   const material = new THREE.MeshLambertMaterial({vertexColors:true,side:THREE.DoubleSide});
   const violet = world.vegetation === "violet";
   const batch = (kind,skin = material,count = 1024) => new THREE.InstancedMesh(plantGeometry(kind,world.seed,violet),skin,count);
-  const fir = batch("fir"), broadleaf = batch("broadleaf"), grass = batch("grass",material.clone(),2600);
+  const needles = material.clone();
+  needles.map = firNeedles(world.seed);
+  needles.alphaTest = .43;
+  const fir = batch("fir",needles), broadleaf = batch("broadleaf"), grass = batch("grass",material.clone(),2600);
   const shadow = shadowDisks(world,1024);
   for (const mesh of [fir,broadleaf,shadow]) {
     const coverage = new THREE.InstancedBufferAttribute(new Float32Array(mesh.instanceMatrix.count),1);
@@ -133,11 +162,12 @@ export function createVegetation(world) {
           p.up = p.at.clone().normalize();
           const direction = p.up.toArray();
           const s = world.surface(direction);
-          if (s.depth || p.probability >= (tree ? s.forest : s.grass)) {
+          if (s.depth || s.graded || p.probability >= (tree ? s.forest : s.grass)) {
             p.hidden = true;
             continue;
           }
           p.mesh = tree ? Math.abs(p.up.y) > .56 ? fir : broadleaf : grass;
+          p.tone *= tree ? 1.25-.45*s.forest : .75+.41*s.grass;
           p.base = p.up.clone().multiplyScalar(world.radius+s.height);
           if (tree) p.normal = new THREE.Vector3(...world.ground(direction,2).normal);
           dummy.quaternion.setFromUnitVectors(vertical,p.up);
@@ -147,7 +177,8 @@ export function createVegetation(world) {
         }
         const mesh = p.mesh, distance = p.base.distanceTo(eye);
         // Clear the default 12 m chase view without fading trees along the shoulder.
-        const fade = smoothstep(range,.63*range,distance)*(tree ? smoothstep(12,18,distance) : 1);
+        const fade = tree ? smoothstep(range,.77*range,distance)*smoothstep(12,18,distance)
+          : smoothstep(range,.63*range,distance);
         if (fade <= 0 || mesh.count === mesh.instanceMatrix.count) continue;
         dummy.position.copy(p.base).sub(eye);
         dummy.matrix.copy(p.transform).setPosition(dummy.position);
@@ -191,6 +222,8 @@ export function createVegetation(world) {
       mesh.dispose();
     }
     material.dispose();
+    needles.map.dispose();
+    needles.dispose();
     grass.material.dispose();
     shadow.material.dispose();
   }

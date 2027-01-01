@@ -906,6 +906,8 @@ return `null`. Where enough dry land exists, `world.graph.lap()` lists node IDs 
 for the deck on bridges and inside tunnels. Import `createPlanetView` from
 `vidgen/planet-network-view`, set `view = createPlanetView(renderer,world)` and add
 `view.object` to the scene. Call `view.update(camera,{seconds,driving:true})` each frame.
+The world seed fixes the grain and roughness of rock, soil and ice. On Earth it also
+sets the pattern of forest clearings and the needles on fir branches.
 
 **Ready-made parts: look before you build.** `vidgen parts` writes `parts_sheet.png`: every
 ready-made three.js part (skies, structures, effects, environments; more space parts as they are

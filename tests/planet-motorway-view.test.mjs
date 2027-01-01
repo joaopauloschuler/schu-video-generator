@@ -37,6 +37,23 @@ test("terrain leaves dry shoulders and separates the bridge and tunnel from thei
   assert.equal(out.forest,EARTH.surface(away).forest);
 });
 
+test("gravel leaves a clear shoulder and yields to the local biome on both sides of the A7",() => {
+  const shades = new Set();
+  for (const s of [246300,246327,246420,246510]) for (const side of [-1,1]) {
+    const at = x => road.sample(s,x*side).up;
+    const shoulder = world.surface(at(15));
+    assert.ok(shoulder.graded && !shoulder.grass && !shoulder.forest);
+    assert.equal(world.surface(at(26)).forest,0);
+    shades.add(shoulder.r);
+    for (const x of [31,75,300,600]) {
+      const up = at(x), base = EARTH.surface(up), ground = world.surface(up);
+      for (const k of ["rock","ice","grass","forest","sand","r","g","b"]) assert.equal(ground[k],base[k]);
+      assert.equal(ground.height,world.height(up));
+    }
+  }
+  assert.equal(shades.size,8);
+});
+
 test("dry road and wet surroundings agree for the floor, depth and liquid queries",() => {
   const base = {...EARTH,depth:() => 9,surface(up,out) {
     EARTH.surface(up,out);
@@ -44,6 +61,9 @@ test("dry road and wet surroundings agree for the floor, depth and liquid querie
     return out;
   }};
   const graded = motorwayWorld(base,road);
+  const fill = graded.surface(road.sample(245600,75).up);
+  close(fill.rock,.84);
+  assert.ok(!fill.depth && !fill.forest && !fill.grass);
   for (const offset of [0,14,2100]) {
     const p = road.sample(245600,offset), depth = offset < 20 ? 0 : 9;
     assert.equal(graded.surface(p.up).depth,depth);
