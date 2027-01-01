@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Shipyard · SCHU Space Simulator</title>
   <link rel="stylesheet" href="yard-editor.css">
+  <link rel="stylesheet" href="pilot-deck.css">
   <link rel="stylesheet" href="yard-pilot.css">
   <link rel="stylesheet" href="yard-ion.css">
   <link rel="stylesheet" href="yard-orbit.css">
@@ -16,20 +17,20 @@
   <script type="importmap">
   {
     "imports": {
-      "./yard-app.mjs": "./yard-app.mjs?v=755",
-      "./yard-ui.mjs": "./yard-ui.mjs?v=755",
-      "./yard-hud.mjs": "./yard-hud.mjs?v=755",
-      "./yard-dashboard.mjs": "./yard-dashboard.mjs?v=755",
-      "./yard-catalog-view.mjs": "./yard-catalog-view.mjs?v=755",
-      "./yard-glide.mjs": "./yard-glide.mjs?v=755",
-      "./yard-pilot.mjs": "./yard-pilot.mjs?v=755",
-      "./yard-soaring.mjs": "./yard-soaring.mjs?v=755",
-      "./yard-soaring-panel.mjs": "./yard-soaring-panel.mjs?v=755",
-      "./yard-contra.mjs": "./yard-contra.mjs?v=755",
-      "./yard-service.mjs": "./yard-service.mjs?v=755",
-      "./yard-engineering.mjs": "./yard-engineering.mjs?v=755",
-      "./yard-systems.mjs": "./yard-systems.mjs?v=755",
-      "./yard-thermal.mjs": "./yard-thermal.mjs?v=755",
+      "./yard-app.mjs": "./yard-app.mjs?v=844",
+      "./yard-ui.mjs": "./yard-ui.mjs?v=844",
+      "./yard-hud.mjs": "./yard-hud.mjs?v=844",
+      "./yard-dashboard.mjs": "./yard-dashboard.mjs?v=844",
+      "./yard-catalog-view.mjs": "./yard-catalog-view.mjs?v=844",
+      "./yard-glide.mjs": "./yard-glide.mjs?v=844",
+      "./yard-pilot.mjs": "./yard-pilot.mjs?v=844",
+      "./yard-soaring.mjs": "./yard-soaring.mjs?v=844",
+      "./yard-soaring-panel.mjs": "./yard-soaring-panel.mjs?v=844",
+      "./yard-contra.mjs": "./yard-contra.mjs?v=844",
+      "./yard-service.mjs": "./yard-service.mjs?v=844",
+      "./yard-engineering.mjs": "./yard-engineering.mjs?v=844",
+      "./yard-systems.mjs": "./yard-systems.mjs?v=844",
+      "./yard-thermal.mjs": "./yard-thermal.mjs?v=844",
       "three": "../../src/vidgen/data/three/three.module.js",
       "three/addons/": "../../src/vidgen/data/three/addons/",
       "vidgen/baked": "../../src/vidgen/data/web/modules/baked.js",
@@ -383,9 +384,7 @@
             <div id="recoveryReadout" hidden></div>
           </div>
         </div>
-        <div class="flight-pad" id="flightMove">
-          <button id="flightTranslate" title="Switch WASD between steering and thrusters (Z)"><kbd>Z</kbd>Translate</button>
-        </div>
+        <div class="flight-pad" id="flightMove"></div>
         <div class="ion-only row" id="ionPlan">
           <svg id="ionDial" viewBox="0 0 48 48" aria-hidden="true">
             <circle cx="24" cy="24" r="13" fill="#194a68"/>
@@ -407,19 +406,14 @@
             <button id="flightGlide" title="Switch off the field and glide (X)"><kbd>X</kbd>Glide</button>
           </div>
           <div id="flightDrive" class="row">
-            <label for="flightThrottle">Throttle <b id="flightPercent"></b></label>
-            <input type="range" min="0" max="100" id="flightThrottle" title="Main throttle (+ / −)">
             <button class="ion-only" id="ionFull">Full</button>
-            <button id="flightCut" title="Cut throttle (X)">Cut</button>
           </div>
           <div id="flightVelocity" class="row" role="group" aria-label="Velocity hold" hidden>
             <button id="flightPrograde" aria-pressed="false" title="Hold the nose along your velocity">Prograde</button>
             <button id="flightRetrograde" aria-pressed="false" title="Hold the nose opposite your velocity">Retrograde</button>
             <span id="flightAim" role="status"></span>
           </div>
-          <div class="row">
-            <button id="flightAssist" title="Damp rotation when controls are released">Assist</button>
-            <button id="flightBrake" data-hold="KeyB" title="Hold to brake with RCS (B)">Brake</button>
+          <div id="flightActions" class="row">
             <button id="flightSweep" title="Sweep back or extend wings (H)" hidden><kbd>H</kbd><span id="sweepAction">Sweep</span></button>
             <button id="flightStage" class="warn"></button>
             <button id="flightChute">Chute</button>

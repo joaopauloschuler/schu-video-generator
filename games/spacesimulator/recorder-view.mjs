@@ -1,3 +1,4 @@
+import { keyLabel } from './flight-keys.mjs';
 import { missionKey } from './mission-keys.mjs';
 
 const byId = id => document.getElementById(id);
@@ -29,8 +30,10 @@ export function recorderControls(main, render, back, takeOver) {
   function update() {
     const { frame, index, playing } = review;
     const time = timestamp(frame.flight.elapsed);
-    const keys = frame.commands.map(code => missionKey(frame.commandStage, code)).join(' ');
-    byId('recordedKeys').textContent = keys || 'No input';
+    const keys = frame.commands.map(code => frame.physical ? keyLabel(code) : missionKey(frame.commandStage, code));
+    if (frame.action === 'Throttle') keys.push(Math.round(frame.pilot.throttle * 100) + '%');
+    if (frame.action === 'Assist') keys.push(frame.pilot.assist ? 'Assist on' : 'Assist off');
+    byId('recordedKeys').textContent = keys.join(' ') || 'No input';
     byId('elapsed').textContent = time;
     timeline.value = index;
     timeline.setAttribute('aria-valuetext', time + (frame.label ? ' · ' + frame.label : ''));

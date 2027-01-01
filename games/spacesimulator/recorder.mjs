@@ -71,11 +71,11 @@ function playback(frames, boundary) {
 }
 
 /** Keep one attempt in memory. Practice keeps the prefix but replaces its future. */
-export function flightRecorder(flight, commands) {
+export function flightRecorder(flight, commands, pilot) {
   let frames = [];
   let boundary, leg, nextSample = flight.elapsed;
 
-  function record(tap = false, commandStage = flight.stage) {
+  function record(tap = false, commandStage = flight.stage, physicalKeys, action) {
     const current = activeLeg(flight);
     const last = frames.at(-1);
     let label = flight.result;
@@ -89,7 +89,7 @@ export function flightRecorder(flight, commands) {
     } else if (!label && flight.destination === 'proxima') {
       label = proximaChapter(flight, last.flight);
     }
-    const keys = commands();
+    const keys = physicalKeys ?? commands();
     if (!tap && !label && flight.elapsed < nextSample) {
       // Short taps and one-tick activations can fit between regular samples.
       if (flight.elapsed === last.flight.elapsed) return;
@@ -97,7 +97,8 @@ export function flightRecorder(flight, commands) {
     }
     if (flight.elapsed >= nextSample) nextSample += SAMPLE_SECONDS;
     leg = current;
-    frames.push({ flight: { ...flight }, commands: keys, commandStage, label });
+    frames.push({ flight: { ...flight }, commands: keys, commandStage, label,
+      physical: Boolean(physicalKeys), pilot: pilot?.record(), action });
     if (frames.length > MAX_FRAMES) frames = compact(frames, boundary);
   }
 
@@ -130,7 +131,7 @@ export function flightRecorder(flight, commands) {
     frames.length = index + 1;
     leg = activeLeg(flight);
     nextSample = flight.elapsed + SAMPLE_SECONDS;
-    return true;
+    return frame;
   }
 
   return { record, rewind, retryPoint, review: () => flight.result ? playback(frames.slice(), boundary) : null };

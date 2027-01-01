@@ -1,4 +1,5 @@
-import { canTestGravity, showTranslation } from './yard-controls.mjs';
+import { showPilotSettings } from './pilot-deck.mjs';
+import { canTestGravity } from './yard-controls.mjs';
 import { sweepAngle } from './yard-wings.mjs';
 import { canHoldVelocity, velocityAim } from './yard-velocity.mjs';
 import { Euler, Quaternion } from '../../src/vidgen/data/three/three.core.js';
@@ -379,8 +380,7 @@ export function createHud(s) {
       el('flightGlide').setAttribute('aria-pressed',f.field===0 && !!Math.hypot(...f.velocity));
     }
     write('flightFuel',number(report.fuelKg,report.fuelKg<100 ? 1 : 0)+' kg');
-    write('flightPercent',percent(s.throttle));
-    el('flightThrottle').value = Math.round(100*s.throttle);
+    showPilotSettings({throttle:s.throttle,translate:s.controls.translate,assist:s.controls.assist});
     write('flightPause',s.paused ? 'Resume' : 'Pause');
     el('flightPause').classList.toggle('primary',s.paused && !locked);
     el('flightPause').disabled = locked;
@@ -393,8 +393,6 @@ export function createHud(s) {
     el('flightSuit').hidden = el('flightTether').hidden = !eva;
     el('flightMove').classList.toggle('eva',eva);
     el('flightTranslate').disabled = s.paused || (!report.rcsN && !s.controls.translate);
-    showTranslation(el('flightTranslate'),el('flightTurn'),s.controls.translate);
-    el('flightAssist').setAttribute('aria-pressed',s.controls.assist);
     velocityControls(s);
     el('flightEVA').hidden = air || !!s.options.liveCourse;
     el('flightStage').hidden = !report.stage || !!s.options.liveCourse;

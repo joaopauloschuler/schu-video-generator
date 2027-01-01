@@ -11,8 +11,8 @@ or cycle with **C** or **V**. **Home** resets the current view.
 
 ## Runway to orbit
 
-1. Hold **+** for full power. The **=** key and keypad **+** both work. Release to keep
-   that setting. Use **−** to reduce power or **X** to cut it. Steer with **A/D** and brake with **B**.
+1. Hold **+** for four seconds or slide **Throttle** to full power. The **=** key and keypad **+** both work. Release to keep
+   that setting. Use **−** to reduce power or **X** to cut it. Steer with **Q/E** and brake with **B**.
 2. At **80 m/s**, hold **S** to raise the nose to **30°**. **W** lowers it. In flight,
    **A/D** bank the plane. Flight assistance holds pitch and the climb accelerates to 12×.
 3. At **150 km**, hold **Space** to level out. Stay within 5° of level and reach **7,700 m/s**
@@ -28,13 +28,19 @@ gate, the sights and speed limits switch to the port.
 
 ### Line up
 
+- **Q/E** yaw, **W/S** pitch and **A/D** bank. Assist stops rotation when you release the keys.
+  Hold **Align (Space)** to face the port. This leaves your speed unchanged.
+- Press **Z** for Translate. **WASD** now fire thrusters along the ship’s axes. Press **Z**
+  again to steer. **Q/E** and **R/F** stay available in both modes.
+
 - Follow the green chevron toward an offscreen port until the diamond appears. Hold
   **A/D** to move left or right and **R/F** for up or down. Center the diamond on the crosshair.
 - Keep the diamond’s center inside the dashed ring. It marks the 0.35 m offset limit and
   hides when too small, clipped or seen at an angle. The diamond disappears when the
   target is behind you. Press **Home** in Chase to face forward.
 - Hold **W** to approach and **S** to reverse thrust. Use short pulses near the port.
-  Release to coast. Apply opposite thrust or hold **B** to brake on all axes.
+  Release to coast. If using the main engine, press **X** to cut power. Hold **B** to cut power
+  and brake on all axes.
 
 ### Read the approach warnings
 
@@ -57,14 +63,15 @@ little room to brake.
 | Offset | 0.35 m |
 | Drift | 0.15 m/s |
 | Closing speed | 0.50 m/s |
+| Port angle | 8° |
 
 Hold **Enter** on a focused thruster button to fire it. **Space** triggers the action
 shown for the current stage, such as scanning or deploying a chute. An assistive click
-without a press duration fires for one physics tick (1/120 s).
+without a press duration fires a pilot control for 120 ms.
 
 ## Kestrel to Runway 36
 
-1. Back away with **S** until 16 m clear. Hold **+** and release at **90 m/s** of retrograde
+1. Press **Z** for Translate and back away with **S** until 16 m clear. Hold **+** and release at **90 m/s** of retrograde
    burn. The entry corridor accepts 75–105 m/s within nine seconds. If you rewind into the
    corridor during the burn, press **Space** to coast into reentry without adding thrust.
 2. Hold **A** or **D** to bank through peak heating until below **15 km**. **W/S** adjust
@@ -72,7 +79,7 @@ without a press duration fires for one physics tick (1/120 s).
 3. At **225 m**, hold **B** to slow to 90 m/s. Release to glide. Tap **A/D** to line up
    and hold **S** at **12 m** to flare.
 4. Touch down within 24 m of the centerline at up to 110 m/s, 3 m/s sink and 8° bank.
-   Hold **B** to stop on the runway.
+   Steer with **Q/E** and hold **B** to stop on the runway.
 
 ## Scores and retries
 

@@ -1,9 +1,9 @@
 import { RUNWAY } from './departure.mjs';
 import { BRAKING, BURN, BURN_MARGIN, CLEARANCE, LANDING, inEntryCorridor } from './return.mjs';
 
-export const returnHelp = 'Back away with S, then hold + for a 90 m/s retrograde burn. Bank with A or D to limit heat. ' +
+export const returnHelp = 'Press Z for Translate and back away with S. Then hold + for a 90 m/s retrograde burn. Bank with A or D to limit heat. ' +
   'W lowers the nose. S raises it. Space levels the wings and resets trim. At 225 m use B to slow to 90 m/s. ' +
-  'At 12 m flare with S. Hold B after landing to stop.';
+  'At 12 m flare with S. Steer with Q/E after landing and hold B to stop.';
 
 export const returnResults = {
   'Missed burn': 'The burn window closed. Hold + as soon as you clear Kestrel and release at 90 m/s.',
@@ -15,7 +15,7 @@ export const returnResults = {
   'Hard landing': 'Level the wings. At about 12 m above the runway hold S to soften the descent.',
   'Stall': 'Release the airbrake near 90 m/s and keep the nose down until the flare.',
   'Runway overrun': 'Flare only in the last 12 m of descent. Hold B from touchdown until you stop.',
-  'Left runway': 'Use light taps of A or D to stay on the centerline and hold B to brake.',
+  'Left runway': 'Use light taps of Q or E to stay on the centerline and hold B to brake.',
   'Landed': 'Wheels stopped on Runway 36. Welcome back to Earth.',
 };
 
@@ -30,7 +30,7 @@ export function returnInstruments(flight) {
     message: `Hold S to back ${CLEARANCE} m clear of Kestrel`,
     metrics: [
       ['Port', range.toFixed(1), 'm', `↑ ${CLEARANCE} m`],
-      ['Reverse', (-closing).toFixed(1), 'm/s', 'S · Away'],
+      ['Reverse', (-closing).toFixed(1), 'm/s', 'Translate'],
       ...orbit,
     ],
   };

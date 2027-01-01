@@ -105,7 +105,7 @@ export function departureCue(flight) {
   const { stage, speed, pitch, throttle, bank } = flight;
   if (stage === 'runway') {
     if (Math.abs(flight.crossTrack) > 15) {
-      const turn = flight.crossTrack > 0 ? 'A · Steer left' : 'D · Steer right';
+      const turn = flight.crossTrack > 0 ? 'Q · Steer left' : 'E · Steer right';
       return { message: turn + ' toward the centerline', warning: true };
     }
     if (speed >= ROTATE) return { message: 'Rotate now · Hold S to pitch up to 30°', warning: true };

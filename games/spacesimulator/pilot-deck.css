@@ -1,0 +1,67 @@
+#flightBase {
+  pointer-events:auto;
+  background:var(--glass);
+  border:var(--edge);
+  border-radius:12px;
+  box-shadow:0 4px 20px #01091a38;
+  justify-self:center;
+  width:min(100%,1000px);
+  display:grid;
+  grid-template-columns:1fr minmax(302px,1.2fr) 1fr;
+  gap:14px;
+  padding:12px;
+}
+.flight-pad {
+  display:grid;
+  grid-template-columns:repeat(3,minmax(0,1fr));
+  gap:5px;
+}
+#flightBase .flight-pad button {
+  min-height:42px;
+  font-size:12px;
+  padding:4px;
+}
+#flightMove:not(.eva) [data-hold]:not([data-hold=KeyR],[data-hold=KeyF]),
+#flightMove.eva #flightTranslate { display:none }
+#flightMove #flightTranslate { grid-area:1/1/3/3 }
+#flightBase [data-hold] {
+  touch-action:none;
+  -webkit-touch-callout:none;
+  -webkit-user-select:none;
+}
+#flightBase kbd { font:bold 13px var(--mono); color:var(--cyan) }
+:is(#workbench #flightDeck,#flightBase) .firing { background:#195966; border-color:var(--cyan); color:white }
+#flightBase :is(#flightSuit,#flightEngine) { display:grid; grid-template-columns:minmax(0,1fr); gap:5px }
+#flightEngine label { font-size:13px; color:var(--muted) }
+#flightPercent { display:inline-block; width:4ch; font: bold 14px var(--mono); color:var(--amber); text-align:right }
+:is(#flightBase #flightThrottle,#flightDeck #flightField,#flightDeck #reactorLevel) {
+  flex:1;
+  border:0;
+  padding:0;
+  margin:0;
+  background:transparent;
+  accent-color:var(--amber);
+  cursor:pointer;
+}
+#flightBase :is(#flightEngine,#flightSuit) button:not(#flightCut) { flex:1; padding:4px }
+
+@media(max-width:940px), (max-height:570px) {
+  #flightBase kbd { display:none }
+  #flightBase { padding:6px; gap:6px; grid-template-columns:1fr minmax(245px,1.2fr) 1fr }
+  #flightBase .flight-pad { gap:3px }
+  #flightBase .flight-pad button { padding:1px; min-height:38px }
+}
+@media(max-width:720px) {
+  #flightBase { grid-template-columns:1fr 1fr; gap:6px }
+  #flightBase :is(#flightSuit,#flightEngine) { grid-area:1/1/2/-1 }
+  #flightBase #flightEngine > .row:last-child button { min-height:38px }
+  #flightBase .flight-pad button { font-size:12px; min-height:40px }
+}
+@media(max-width:380px) {
+  #flightBase .flight-pad button { font-size:11px }
+}
+@media(max-height:570px) and (min-width:600px) {
+  #flightBase { grid-template-columns:1fr minmax(230px,1.2fr) 1fr; padding:4px }
+  #flightBase :is(#flightSuit,#flightEngine) { grid-area:auto }
+  #flightBase .flight-pad button { font-size:11px; min-height:35px }
+}

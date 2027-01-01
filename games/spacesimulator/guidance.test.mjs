@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { LIMITS, STEP, newFlight, step, telemetry } from './flight.mjs';
-import { debrief, flightCue, guidance, reading } from './guidance.mjs';
+import { debrief, flightCue, guidance, pilotCue, reading } from './guidance.mjs';
 import { MISSIONS, missionFlight } from './missions.mjs';
 
 function cue(changes, braking = false) {
@@ -355,4 +355,22 @@ test('a predicted gate miss warns the pilot and checks only the aperture in the 
   const { caption, checks } = debrief(flight);
   assert.match(caption, /Gate 1\/1/);
   assert.deepEqual(checks, { offset: { text: '>1.00', limit: '1.00', exceeded: true } });
+});
+
+test('approach cues teach Translate, warn about port attitude and preserve braking warnings', () => {
+  const flight = newFlight();
+  const cue = { message: 'Move right to center the diamond' };
+  const pose = { angle: 0, translate: false };
+  assert.match(pilotCue(flight, pose, cue).message, /Z for Translate/);
+  pose.translate = true;
+  pose.angle = 8;
+  assert.equal(pilotCue(flight, pose, cue), cue);
+  pose.angle += .001;
+  const align = pilotCue(flight, pose, { message: 'Ready for capture' });
+  assert.ok(align.warning);
+  assert.match(align.message, /Space.*8°/);
+  const urgent = { message: 'Brake now', warning: true };
+  assert.equal(pilotCue(flight, pose, urgent), urgent);
+  flight.result = 'Misaligned port';
+  assert.ok(debrief(flight, pose).checks.angle.exceeded);
 });

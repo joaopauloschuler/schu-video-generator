@@ -13,6 +13,8 @@ import { titanSite } from './titan-world.mjs';
 import { proximaLabels, proximaTap } from './proxima-legs.mjs';
 import { proximaMilestone, proximaSurface, safeProximaSurface } from './proxima-surface.mjs';
 import { STEP, step } from './flight.mjs';
+import { flightKeys as k } from './flight-keys.mjs';
+import { missionPilot } from './mission-pilot.mjs';
 import { flightRecorder } from './recorder.mjs';
 
 const STEERING = ['KeyW', 'KeyS', 'KeyA', 'KeyD', 'Space'];
@@ -60,7 +62,9 @@ export function flightInput(flight, onTransition) {
   let previous;
   let remainder = 0;
   let paused = false;
-  const recorder = flightRecorder(flight, () => recorded.filter(held));
+  const pilot = missionPilot(flight);
+  let physical = false;
+  const recorder = flightRecorder(flight, () => recorded.filter(held), pilot);
   let waitingForRetry = false;
   let retried = false;
   let nextSurvey = flight.elapsed + 8;
@@ -104,6 +108,7 @@ export function flightInput(flight, onTransition) {
   }
 
   function clear() {
+    pilot.clear();
     holds.clear();
     pulses.clear();
     tapped.clear();
@@ -111,8 +116,11 @@ export function flightInput(flight, onTransition) {
   }
 
   function takeOver(index) {
-    if (!recorder.rewind(index)) return false;
+    const frame = recorder.rewind(index);
+    if (!frame) return false;
     clear();
+    pilot.restore(frame.pilot);
+    physical = frame.physical;
     previous = undefined;
     paused = false;
     waitingForRetry = true;
@@ -124,7 +132,15 @@ export function flightInput(flight, onTransition) {
     const previousStage = flight.stage;
     const milestone = crossing && proximaMilestone(flight);
     const { titanFinds, subFirst, subSecond } = flight;
-    step(flight, missionAxes(previousStage, held), dt, recorder.record);
+    // Read before the tick consumes a pulse or releases the controls at a handoff.
+    const keys = physical && pilot.mode ? pilot.commands() : null;
+    if (keys) pilot.tick(dt, () => recorder.record(false, previousStage, keys));
+    else {
+      step(flight, missionAxes(previousStage, held), dt, recorder.record);
+      // A scripted departure can change pitch and power inside the same mode.
+      if (!physical && pilot.mode) pilot.restore();
+      else pilot.sync();
+    }
     const discovery = flight.titanFinds !== titanFinds;
     if (discovery && ((flight.titanFinds ^ titanFinds) & titanSite(flight.titanTarget)?.bit)) flight.titanTarget = '';
     const survey = surveying() && (discovery || flight.subFirst !== subFirst || flight.subSecond !== subSecond ||
@@ -140,7 +156,7 @@ export function flightInput(flight, onTransition) {
       nextSurvey = flight.elapsed + 8;
       onTransition?.(flight);
     }
-    recorder.record(tap, previousStage);
+    recorder.record(tap, previousStage, keys);
   }
 
   function advance(now, flush = false) {
@@ -176,13 +192,51 @@ export function flightInput(flight, onTransition) {
     return moved;
   }
 
+  function startPilot(now) {
+    const mode = pilot.mode;
+    if (paused || !mode || flight.result) return false;
+    advance(now, true);
+    if (flight.result || mode !== pilot.mode) return false;
+    if (!physical) {
+      clear();
+      pilot.restore();
+      physical = true;
+    }
+    previous = now;
+    waitingForRetry = false;
+    return true;
+  }
+
+  function pressKey(source, code, now) {
+    if (!pilot.mode) return press(source, missionCommand(flight.stage, code), now, true);
+    if (pilot.has(source) || !pilot.enabled(code) || !startPilot(now)) return false;
+    if (!pilot.press(source, code)) return false;
+    if (code === k.cut || code === k.translate) recorder.record(true, flight.stage, [...pilot.commands(), code]);
+    return true;
+  }
+
+  function setThrottle(value, now) {
+    if (!pilot.enabled(k.increase) || !startPilot(now)) return;
+    pilot.setThrottle(value);
+    recorder.record(true, flight.stage, pilot.commands(), 'Throttle');
+  }
+
+  function toggleAssist(now) {
+    if (!pilot.enabled(k.bankLeft) || !startPilot(now)) return;
+    pilot.assist = !pilot.assist;
+    recorder.record(true, flight.stage, pilot.commands(), 'Assist');
+  }
+
   // A click without a physical key or pointer (null) contributes one timed pulse.
-  function press(source, code, now) {
+  function press(source, code, now, fromKey = false) {
     if (paused || holds.has(source) || tapped.has(source) || !enabled(code)) return false;
     const stage = flight.stage;
     advance(now, true);
-    if (flight.result || !enabled(code) || (stage !== flight.stage &&
+    if (flight.result || (fromKey && pilot.mode) || !enabled(code) || (stage !== flight.stage &&
       (flight.odyssey || missionCode(stage, code) !== missionCode(flight.stage, code)))) return false;
+    // Scripted pilots use logical mission commands. Real controls stay physical during coasts.
+    if (physical && !fromKey) pilot.clear();
+    physical = fromKey;
     previous = now;
     waitingForRetry = false;
     if (code === 'KeyX') {
@@ -216,6 +270,11 @@ export function flightInput(flight, onTransition) {
   }
 
   function release(source, now) {
+    if (pilot.has(source)) {
+      advance(now, true);
+      pilot.release(source);
+      return true;
+    }
     if (tapped.delete(source)) return true;
     if (!holds.has(source)) return false;
     const code = holds.get(source);
@@ -244,7 +303,7 @@ export function flightInput(flight, onTransition) {
   }
 
   return {
-    pressKey: (source, code, now) => press(source, missionCommand(flight.stage, code), now),
+    pilot, pressKey, setThrottle, toggleAssist,
     enabled, held, advance, press, release, pause, resume, target, takeOver, review: recorder.review,
     retry: () => takeOver(recorder.retryPoint()?.index),
     retrySeconds: () => recorder.retryPoint()?.seconds ?? 0,

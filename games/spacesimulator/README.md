@@ -14,9 +14,9 @@ Open [the simulator](http://127.0.0.1:8000/games/spacesimulator/) in a WebGL 2 b
 The game loads Three.js and vidgen modules locally from this repository.
 
 In **Runway to Kestrel**, hold **+** for full power. At **80 m/s**, hold **S** to lift off.
-Use **W** to lower the nose and **A/D** to bank. At **150 km**, hold **Space** to level.
-In orbit, use **WASD** to move, **R/F** to rise or descend and **B** to brake.
-Fly through both gates and dock at Port 03.
+Use **Q/E** to steer, **W** to lower the nose and **A/D** to bank. At **150 km**, hold **Space** to level.
+In orbit, press **Z** for Translate. Move with **WASD**, rise or descend with **R/F** and
+brake with **B**. Fly through both gates and hold **Space** to align with Port 03.
 
 Press **P** to pause and see controls or **M** to choose a mission. Touch controls work too.
 You can also open [Shipyard](http://127.0.0.1:8000/games/spacesimulator/shipyard.html)

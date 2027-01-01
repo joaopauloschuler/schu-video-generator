@@ -1,5 +1,6 @@
 import { flightKeys as k, flightCode, flightAxes, flightHold, cameraArrow, cameraAxes } from './flight-keys.mjs';
-import { addSteering, bindHold, cameraKeys, showTranslation } from './yard-controls.mjs';
+import { addSteering, bindHold, showTranslation } from './pilot-deck.mjs';
+import { cameraKeys } from './camera-controls.mjs';
 import { button, el, icon, number } from './yard-ui.mjs';
 import { destinationName, shipStatus } from './universe-voyage.mjs';
 import { calendar, crossing, guidance } from './universe-bearing.mjs';

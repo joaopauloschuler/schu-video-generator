@@ -142,7 +142,6 @@ button svg, .reticle svg, #target svg {
 .pad { grid-template-columns: repeat(3, var(--key)) }
 .pad button:first-child { grid-column: 2 }
 .pad button:nth-child(2) { grid-column: 1 }
-.pad [data-command=KeyX] { grid-area: 1 / 3 }
 .pad kbd { border: 0; padding: 0 }
 .pad span { display: none }
 .named-pad .pad button { flex-direction: column; padding: 0; gap: 1px; font-size: 13px }
@@ -445,10 +444,6 @@ progress { flex: 1; width: 0; height: 7px; accent-color: var(--mint) }
   @media (max-width: 479px) {
     .axial button, #brake { min-width: var(--key); padding-inline: 3px; font-size: 12px }
     .controls { inset-inline: max(4px, var(--safe-side)); gap: 4px }
-    .controls:has([data-command=KeyX]:not([hidden])) {
-      &, .pad, .axial { gap: 2px }
-      .axial button, #brake { width: var(--key); padding: 0; font-size: 11px }
-    }
   }
 }
 
@@ -500,7 +495,68 @@ progress { flex: 1; width: 0; height: 7px; accent-color: var(--mint) }
   .chart .controls, .chart .axial { gap: 5px }
 }
 
-.reviewing :is(.brand, nav, .controls) { display: none }
+.reviewing :is(.brand, nav, .controls, #flightBase), .controls[hidden], #flightBase[hidden],
+#flightBase [hidden] { display: none }
+
+.piloting:not(.reviewing) .console {
+  position: absolute;
+  inset-inline: max(12px, var(--safe-side));
+  bottom: max(12px, env(safe-area-inset-bottom));
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+}
+.piloting:not(.reviewing) .instruments {
+  position: static;
+  transform: none;
+  width: min(600px, 100%);
+  max-width: 100%;
+}
+#flightBase {
+  --glass: #071627e8;
+  --muted: #afc5da;
+  --cyan: var(--mint);
+}
+#flightBase .row:not([hidden]) { display: flex; gap: 6px; align-items: center }
+#flightBase :is(button, input) {
+  min-height: 36px;
+  min-width: 0;
+  font: 600 13px/1.25 Arial, sans-serif;
+  border-radius: 7px;
+}
+#flightBase button { background: #13273c; padding: 5px 10px }
+#flightBase kbd { border: none; padding: 0 }
+#flightBase button:enabled:hover { background: #234057; border-color: #90c0ed88 }
+#flightBase button[aria-pressed=true] { border-color: #ffb4518a; background: #342c26; color: var(--amber) }
+#flightBase.unpowered {
+  grid-template-columns: 1fr 1fr;
+  align-items: stretch;
+  width: min(100%, 680px);
+}
+#flightBase.unpowered #flightEngine { grid-area: auto }
+#flightBase.unpowered #flightActions { align-items: stretch }
+#flightBase.unpowered #flightTurn:has(button[hidden]) { grid-template-columns: 1fr 1fr }
+@media (max-width: 940px), (max-height: 570px) {
+  .piloting:not(.reviewing) .console {
+    inset-inline: max(6px, var(--safe-side));
+    bottom: max(6px, env(safe-area-inset-bottom));
+    gap: 6px;
+  }
+  #flightBase .row { gap: 4px }
+  #flightBase button { padding: 4px 6px; font-size: 12px }
+}
+@media (max-width: 599px) {
+  #flightBase.unpowered #flightActions { flex-direction: column }
+  #flightBase.unpowered { grid-template-columns: 1fr 2fr }
+}
+@media (max-height: 570px) and (min-width: 460px) and (max-width: 599px) {
+  #flightBase { grid-template-columns: 1fr minmax(180px, 1.3fr) 1fr; padding: 4px; gap: 4px }
+  #flightBase #flightEngine { grid-area: auto }
+  #flightBase .flight-pad button { font-size: 10px; min-height: 34px }
+  #flightBase label { font-size: 0 }
+  #flightBase.unpowered #flightActions { flex-direction: row }
+  #flightBase.unpowered { grid-template-columns: 1fr 1fr }
+}
 #recorderHeader small { color: var(--mint); letter-spacing: 1.2px }
 #recordedKeys { display: block; margin-top: 5px; font: bold 14px var(--mono) }
 #backToDebrief { padding-inline: 14px }
@@ -755,4 +811,11 @@ progress { flex: 1; width: 0; height: 7px; accent-color: var(--mint) }
 @media (max-width: 580px) {
   .named-pad .pad span { font-size: 10px }
   [data-journey=europa] dd span { font-size: clamp(13px, 4vw, 16px) }
+}
+#docking { grid-template-columns: repeat(4, 1fr) .72fr }
+@media (max-width: 420px) {
+  #docking dd { font-size: 9px }
+  #docking dd span { font-size: 14px }
+  #docking small { font-size: 9px }
+  #docking dt { letter-spacing: 0 }
 }

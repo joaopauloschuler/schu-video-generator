@@ -4,6 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Runway to Kestrel · schu-space-simulator</title>
+  <link rel="stylesheet" href="pilot-deck.css">
   <link rel="stylesheet" href="flight.css">
   <link rel="stylesheet" href="yard-board.css">
   <link rel="stylesheet" href="titan.css">
@@ -114,29 +115,41 @@
       </svg>
     </div>
 
-    <section class="instruments" aria-label="Flight instruments">
-      <div id="guidance" role="status"></div>
-      <dl id="readouts" hidden></dl>
-      <dl id="departure" hidden>
-        <div><dt>Speed</dt><dd><span id="airspeed"></span> m/s</dd><small id="speedGoal"></small></div>
-        <div><dt>Altitude</dt><dd><span id="altitude"></span> km</dd><small id="heightGoal"></small></div>
-        <div><dt>Pitch</dt><dd><span id="pitch"></span>°</dd><small id="pitchGoal"></small></div>
-        <div><dt>Power</dt><dd><span id="throttle"></span>%</dd><small id="scale"></small></div>
-      </dl>
-      <dl id="docking">
-        <div><dt id="rangeLabel">Range</dt><dd><span id="range"></span> m</dd><small id="contactTime">to port</small></div>
-        <div><dt>Closing</dt><dd><span id="closing"></span> m/s</dd><small id="closingLimit"></small></div>
-        <div><dt>Offset</dt><dd><span id="offset"></span> m</dd><small id="offsetLimit"></small></div>
-        <div><dt>Drift</dt><dd><span id="drift"></span> m/s</dd><small id="driftLimit"></small></div>
-      </dl>
-    </section>
-    <section class="controls" aria-label="Flight controls">
+    <div class="console">
+      <section class="instruments" aria-label="Flight instruments">
+        <div id="guidance" role="status"></div>
+        <dl id="readouts" hidden></dl>
+        <dl id="departure" hidden>
+          <div><dt>Speed</dt><dd><span id="airspeed"></span> m/s</dd><small id="speedGoal"></small></div>
+          <div><dt>Altitude</dt><dd><span id="altitude"></span> km</dd><small id="heightGoal"></small></div>
+          <div><dt>Pitch</dt><dd><span id="pitch"></span>°</dd><small id="pitchGoal"></small></div>
+          <div><dt>Power</dt><dd><span id="throttle"></span>%</dd><small id="scale"></small></div>
+        </dl>
+        <dl id="docking">
+          <div><dt id="rangeLabel">Range</dt><dd><span id="range"></span> m</dd><small id="contactTime">to port</small></div>
+          <div><dt>Closing</dt><dd><span id="closing"></span> m/s</dd><small id="closingLimit"></small></div>
+          <div><dt>Offset</dt><dd><span id="offset"></span> m</dd><small id="offsetLimit"></small></div>
+          <div><dt>Drift</dt><dd><span id="drift"></span> m/s</dd><small id="driftLimit"></small></div>
+          <div><dt>Angle</dt><dd><span id="angle"></span>°</dd><small id="angleLimit"></small></div>
+        </dl>
+      </section>
+      <section id="flightBase" hidden aria-label="Flight controls">
+        <div class="flight-pad" id="flightMove"></div>
+        <div id="flightEngine">
+          <div id="flightDrive" class="row"></div>
+          <div id="flightActions" class="row">
+            <button id="flightLevel" data-hold="Space"><kbd>Space</kbd><span>Level</span></button>
+          </div>
+        </div>
+        <div class="flight-pad" id="flightTurn"></div>
+      </section>
+    </div>
+    <section class="controls" aria-label="Mission controls">
       <div class="pad">
         <button data-command="KeyW"><kbd></kbd><span></span></button>
         <button data-command="KeyA"><kbd></kbd><span></span></button>
         <button data-command="KeyS"><kbd></kbd><span></span></button>
         <button data-command="KeyD"><kbd></kbd><span></span></button>
-        <button data-command="KeyX" hidden><kbd></kbd><span></span></button>
       </div>
       <div class="axial">
         <button data-command="KeyE"><kbd></kbd><span></span></button>
@@ -183,6 +196,7 @@
       <tbody>
         <tr data-metric="speed"><th scope="row">Speed (m/s)</th><td></td><td></td><td></td></tr>
         <tr data-metric="sink"><th scope="row">Sink (m/s)</th><td></td><td></td><td></td></tr>
+        <tr data-metric="angle"><th scope="row">Angle (°)</th><td></td><td></td><td></td></tr>
         <tr data-metric="bank"><th scope="row">Bank (°)</th><td></td><td></td><td></td></tr>
         <tr data-metric="offset"><th scope="row">Offset (m)</th><td></td><td></td><td></td></tr>
         <tr data-metric="range"><th scope="row">Range (m)</th><td></td><td></td><td></td></tr>

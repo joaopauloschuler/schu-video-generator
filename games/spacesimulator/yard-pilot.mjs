@@ -7,6 +7,7 @@ import { createHud, flightInsets } from './yard-hud.mjs';
 import { controlReactor } from './yard-thermal.mjs';
 import { launchIonFlight } from './yard-ion-panel.mjs';
 import { el } from './yard-ui.mjs';
+import { bindFlightField, mountPilotDeck } from './pilot-deck.mjs';
 import { ION_SPEED } from './yard-earth.mjs';
 import { earthTrial } from './yard-path-panel.mjs';
 import { riseField } from './yard-glide.mjs';
@@ -308,14 +309,13 @@ export function installFlight(yard) {
   }
   for (const key of PRIORITIES) el('flightPriority').add(new Option(title(key),key));
   el('flightView').onchange=e => active.setView(e.target.value);
-  // Return pointer users to the flight keys after adjusting a native widget.
-  for (const field of el('flightDeck').querySelectorAll('select,input')) {
-    let pointer=false;
-    field.addEventListener('pointerdown',() => { pointer=true; });
-    field.addEventListener('keydown',() => { pointer=false; });
-    field.addEventListener('change',() => { if (pointer) field.blur(); });
-    field.addEventListener('blur',() => { pointer=false; });
-  }
+  mountPilotDeck({
+    setThrottle:value => active.setThrottle(value),
+    cut:() => active.cut(),
+    toggleAssist:() => { active.controls.assist=!active.controls.assist; },
+    toggleTranslation:() => active?.controls.toggleTranslation(),
+  },true);
+  for (const field of el('flightDeck').querySelectorAll('select,input')) bindFlightField(field);
   el('flightContextToggle').onclick=() => active.showContext(active.panel.hidden);
   el('flightSystemsToggle').onclick=() => active.showSystems(el('flightSystems').hidden);
   el('flightSystemsClose').onclick=() => active.showSystems(false);
@@ -323,7 +323,6 @@ export function installFlight(yard) {
   el('flightRetry').onclick=() => active.options.retry(active);
   el('flightExit').onclick=exit;
   el('flightHelp').onclick=() => { active.pause(); el('pilotGuide').showModal(); };
-  el('flightThrottle').oninput=e => active.setThrottle(e.target.valueAsNumber/100);
   function manualFlight() {
     active.controls.onManual?.();
     return active.flight;
@@ -351,8 +350,6 @@ export function installFlight(yard) {
     const f=manualFlight();
     f.field=f.field==='hover' ? el('flightField').valueAsNumber/100 : 'hover';
   };
-  el('flightCut').onclick=() => active.cut();
-  el('flightAssist').onclick=() => { active.controls.assist=!active.controls.assist; };
   el('flightPrograde').onclick=() => active.controls.toggleVelocityHold('prograde');
   el('flightRetrograde').onclick=() => active.controls.toggleVelocityHold('retrograde');
   el('flightTarget').onchange=el('flightPart').onchange=e => active.select(e.target.value);

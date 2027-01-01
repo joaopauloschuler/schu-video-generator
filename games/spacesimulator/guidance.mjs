@@ -1,5 +1,6 @@
-import { LIMITS, activeGate, practiceLimits, brakeForecast, coastProjection, nextGateOutOfReach,
+import { CAPTURE_ANGLE, LIMITS, activeGate, practiceLimits, brakeForecast, coastProjection, nextGateOutOfReach,
   overLimit, stopPoint, targetFrame, telemetry } from './flight.mjs';
+import { departing, ROTATE } from './departure.mjs';
 import { LANDING, inEntryCorridor, returning } from './return.mjs';
 import { committed } from './mountain.mjs';
 import { PAD, cargoMetrics, lunar } from './lunar.mjs';
@@ -43,7 +44,7 @@ export function reading(value, limit) {
 }
 
 /** Freeze the landing checks at wheel contact, even after a long rollout. */
-export function debrief(flight) {
+export function debrief(flight, pose) {
   if (flight.stage === 'proximaDescent') {
     const { x, y, radius } = PROXIMA_PAD;
     const contact = cargoMetrics({ x: flight.x - x, y: flight.y - y, vx: flight.vx, vy: flight.vy, sink: -flight.climb });
@@ -66,6 +67,9 @@ export function debrief(flight) {
   const data = { ...telemetry(gate ? targetFrame(flight) : flight), range: flight.range };
   const limits = gate ? { offset: gate.radius } : practice ? practiceLimits(flight) : LIMITS;
   const event = gate ? gateLabel(flight) : practice ? 'Practice limits' : `Range ${flight.range.toFixed(2)} m`;
+  if (pose && !gate && !practice) {
+    return report(flight, event, { ...data, angle: pose.angle }, { ...limits, angle: CAPTURE_ANGLE });
+  }
   return report(flight, event, data, limits);
 }
 
@@ -147,6 +151,30 @@ function gateCue(flight, gate, stop) {
   if (overLimit(offset, gate.radius)) return centerCue(target);
   if (drift) return { message: 'Brake to hold gate alignment' };
   return { message: 'Aligned · Pulse forward through the gate' };
+}
+
+// Keep urgent braking warnings visible while teaching the current stick mode.
+export function pilotCue(flight, pose, cue) {
+  if (flight.result) return cue;
+  if (departing(flight)) {
+    const raisingNose = flight.stage === 'runway' ? flight.speed >= ROTATE : flight.pitch < 20;
+    if (pose.translate && raisingNose && flight.stage !== 'insertion') {
+      return { ...cue, message: 'Z to steer · ' + cue.message };
+    }
+    return cue;
+  }
+  if (flight.stage === 'undock') {
+    return pose.translate ? cue : { ...cue, message: 'Press Z for Translate · ' + cue.message };
+  }
+  if (returning(flight) || cue.warning) return cue;
+  if (overLimit(pose.angle, CAPTURE_ANGLE)) {
+    return { ...cue, message: 'Hold Align (Space) · Face the port within ' + CAPTURE_ANGLE + '°', warning: true };
+  }
+  if (pose.throttle > 0) return { ...cue, message: 'X cuts power to coast · Hold B to brake' };
+  if (!pose.translate && !flight.vx && !flight.vy && flight.closing <= 0) {
+    return { ...cue, message: 'Z for Translate · ' + cue.message };
+  }
+  return cue;
 }
 
 export function flightCue(flight, { offset, drift, closing }, braking) {

@@ -1,5 +1,5 @@
 import {
-  flightKeys as k, flightCode, keyLabel, flightAxes, flightHold, cameraArrow, steering, movement,
+  flightKeys as k, flightCode, flightAxes, flightHold, cameraArrow, steering,
 } from './flight-keys.mjs';
 import { bindCameraOverlay, cameraShortcut } from './camera-controls.mjs';
 export { cameraKeys } from './camera-controls.mjs';
@@ -7,44 +7,14 @@ import { pilotInput } from './pilot-input.mjs';
 import { isSailplane } from './yard-blueprint.mjs';
 import { STEP } from './yard-flight.mjs';
 import { canHoldVelocity, crossedStop } from './yard-velocity.mjs';
-import { button, el, node } from './yard-ui.mjs';
+import { el } from './yard-ui.mjs';
+import { bindHold } from './pilot-deck.mjs';
 
 export function canTestGravity({options,flight}) {
   // A transferred preset stays active even after reentry or staging away the device.
   const preset = !!flight.site && flight.gravity!==undefined;
   if (options.voyage) return preset;
   return options.trial && (flight.environment==='orbit' || preset) && flight.field!==undefined && !flight.ion;
-}
-
-function addPad(container, [code,label,translation]) {
-  const key = keyLabel(code);
-  const pad = button(label,null,null,label+' ('+key+')');
-  pad.dataset.hold = code;
-  if (translation) {
-    pad.dataset.steer = label;
-    pad.dataset.translate = translation;
-  }
-  pad.prepend(node('kbd',key));
-  container.append(pad);
-}
-
-/** Both cockpits use the same six flight keys. Universe puts R/F on the same pad. */
-export function addSteering(container, vertical=false) {
-  steering.forEach((entry,index) => {
-    addPad(container,entry);
-    if (vertical && index%3===2) addPad(container,movement[index]);
-  });
-}
-
-export function showTranslation(toggle,container,translate) {
-  if (toggle.getAttribute('aria-pressed')===String(translate)) return;
-  toggle.setAttribute('aria-pressed',translate);
-  for (const pad of container.querySelectorAll('[data-steer]')) {
-    const text = translate ? pad.dataset.translate : pad.dataset.steer;
-    pad.lastChild.textContent = text;
-    pad.title = text+' ('+keyLabel(pad.dataset.hold)+')';
-    pad.setAttribute('aria-label',pad.title);
-  }
 }
 
 /** Sample key and pointer holds at the fixed simulation rate. A quick tap gets a short pulse. */
@@ -140,25 +110,9 @@ export function pilotControls(f, step, commands) {
   return controls;
 }
 
-export function bindHold(pad,press,release) {
-  const code = () => pad.dataset.hold ?? pad.dataset.command;
-  pad.onpointerdown = e => {
-    if (e.button !== 0) return;
-    pad.setPointerCapture(e.pointerId);
-    press(e.pointerId,code());
-  };
-  pad.onpointerup = pad.onpointercancel = pad.onlostpointercapture = e => release(e.pointerId);
-  pad.oncontextmenu = e => e.preventDefault();
-  pad.onclick = e => { if (!e.detail) press(null,code()); };
-}
-
 /** Bind the shared, persistent controls once. Each session supplies a new flight clock. */
 export function bindPilotControls(canvas, current) {
   bindCameraOverlay(el('flightDeck'));
-  for (const entry of movement) addPad(el('flightMove'),entry);
-  addSteering(el('flightTurn'));
-  el('flightTranslate').onclick = () => current()?.controls.toggleTranslation();
-
   function press(source,code) {
     const s = current();
     // The guided Ion Swan has no RCS, and the tether is only for EVA.

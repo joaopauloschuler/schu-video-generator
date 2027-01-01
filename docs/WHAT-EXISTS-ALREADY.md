@@ -107,6 +107,7 @@ another setting of one that exists a line in `PRESETS`, a new effect goes in `st
 | London Shipyard road, Runway 36 and launch stand | `world.shipyard.toEarth(position)`, `toLocal(point)`, `hub.route(edge,"shipyard")`, `runway`, `launchpad` | `data/web/modules/planet-shipyard.js`, `planet-airfield.js` |
 | Flight keys, touch labels, stick and camera axes | `flightKeys`, `flightCode(code)`, `keyLabel(code)`, `flightAxes(held,translate)`, `cameraAxes(held)` | `games/spacesimulator/flight-keys.mjs` |
 | Shipyard and mission camera rotation, zoom and shortcuts | `flightOrbit(canvas)`, `cameraLook(orbit)`, `cameraKeys(orbit)`, `cameraShortcut(event,keys,select,setView)` | `games/spacesimulator/yard-viewport.mjs`, `camera-controls.mjs` |
+| Shipyard and mission flight deck, pads and touch events | `mountPilotDeck()`, `bindHold()`, `showPilotSettings()` | `games/spacesimulator/pilot-deck.mjs`, `pilot-deck.css` |
 | Pilot holds, stick, throttle and body axes | `pilotInput()`, `bodyThrust(controls)`, `demandRate(controls,q)` | `games/spacesimulator/pilot-input.mjs`, `pilot-motion.mjs` |
 | Mission flight controls, attitude and recorder state | `missionPilot(flight)`, `pilotMode(flight)` | `games/spacesimulator/mission-pilot.mjs` |
 | Mission, campaign and Shipyard expedition controls | `missionCommand(stage,code)`, `missionKey(stage,command)`, `missionAxes(stage,held)` | `games/spacesimulator/mission-keys.mjs` |
