@@ -32,7 +32,7 @@ export function transport(scene,world,flight,{navigationPanel,metres,roverKey}) 
     for (const town of world.settlements) {
       if (!town.airport) continue;
       const {x,z} = town.airport;
-      const apron = town.pose(x+28,z+33);
+      const apron = town.shipyard?.runwayPose() ?? town.pose(x+28,z+33);
       const {range} = navigation(rover,apron);
       if (range > 250 || range < 12) continue;
       const vehicle = modelFor('plane');
@@ -80,7 +80,7 @@ export function transport(scene,world,flight,{navigationPanel,metres,roverKey}) 
       const road = journey ? journey.road ?? journey.hub : world.motorway;
       const trip = journey?.trip ?? flight.motorway;
       const driveHeight = deckHeight(road,trip);
-      if (journey ? journey.target === 'airport' && journey.index === journey.path.length-1 :
+      if (journey ? ['airport','shipyard'].includes(journey.target) && journey.index === journey.path.length-1 :
           trip.navigation?.target === 'airport' && trip.navigation.metres != null)
         parkedPlane(rover,clock.seconds,sun);
       const model = modelFor(kind);

@@ -24,7 +24,7 @@ export function motorwayTown(world,{id,name},up,axis,height,maxGrade = .04) {
   const radius = town.origin.length();
   town.approachLift = z => world.id === "earth" ? 0 : ramp(-505,-185,z)*(z*z+100)/(2*radius);
   town.roads.push({points:[[-10,-180],[-10,0]],width:13});
-  if (town.airport) town.roads.push({points:[[-10,485],[20,485]],width:14});
+  if (town.airport && !town.shipyard) town.roads.push({points:[[-10,485],[20,485]],width:14});
   return town;
 }
 
@@ -165,7 +165,7 @@ export function streets(road,town,target,curbside = false) {
     bend(110-lane,218-lane,1,0,0,-1);
     bend(110-lane,94+lane,0,-1,-1,0);
     bend(back,94+lane,-1,0,0,-1);
-  } else if (target === "airport") {
+  } else if (target === "airport" && !town.shipyard) {
     for (let i = 0; i <= 24; i++) {
       const a = i*PI/24;
       add(inward+12*(1-cos(a)),475+12*sin(a),15,i === 16);
@@ -173,7 +173,7 @@ export function streets(road,town,target,curbside = false) {
     bend(inward+24,450+lane,0,-1,-1,0);
     bend(back,450+lane,-1,0,0,-1);
   } else {
-    const yard = target === "shipyard" && town.shipyard;
+    const yard = target !== "spaceport" && town.shipyard;
     const roadX = town.spaceport.x, {x,z} = yard ? yard.apron : town.spaceport;
     const end = yard ? yard.entry-20 : z-50;
     const radius = yard ? yard.apron.radius : lane+10;

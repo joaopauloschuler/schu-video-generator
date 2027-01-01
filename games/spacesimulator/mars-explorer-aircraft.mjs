@@ -1,18 +1,27 @@
 import { clamp } from 'vidgen/music-time';
 import { advance } from 'vidgen/planet-surface';
+import { TOWN_RUNWAY } from 'vidgen/planet-settlements';
+import { RUNWAY_LEAD_IN } from 'vidgen/planet-shipyard';
 import { headingDegrees, navigation, turn } from './mars-explorer-rover.mjs';
 
-const MAX_SPEED = 165, CEILING = 2500;
+const MAX_SPEED = 165, CEILING = 2500, TOWN_START = 35;
 const approach = (value,target,delta) => value+clamp(target-value,-delta,delta);
 
 /** Ground boarding zone and the narrower area in which the wheels can touch down. */
 function zone(town,up,boarding) {
   const p = town.local(up);
   if (!p) return;
-  const pad = town.spaceport, strip = town.runway;
+  const {spaceport:pad,runway:strip,shipyard} = town;
   if (pad && Math.hypot(p.x-pad.x,p.z-pad.z) <= pad.radius-(boarding ? 0 : 12)) return 'spaceport';
-  if (strip && Math.abs(p.x-strip.x) <= (boarding ? 36 : strip.width/2-7) &&
-    p.z >= strip.z+(boarding ? -110 : 12) && p.z <= strip.z+strip.length-12) return 'airport';
+  if (!strip) return;
+  if (boarding && shipyard) {
+    const {x,z,radius} = shipyard.apron;
+    if (Math.hypot(p.x-x,p.z-z) <= radius+8) return 'airport';
+  }
+  const {across,along} = shipyard ? shipyard.runwayOffset(up) : {across:p.x-strip.x,along:p.z-strip.z};
+  const lead = shipyard ? RUNWAY_LEAD_IN : 110;
+  if (Math.abs(across) <= (boarding ? 36 : strip.width/2-7) &&
+      along >= (boarding ? -lead : 12) && along <= strip.length-12) return 'airport';
 }
 
 export function terminal(rover,ship = false) {
@@ -26,7 +35,7 @@ export function terminal(rover,ship = false) {
 /** Park a powered-lift plane on the runway centreline or in the middle of the pad. */
 export function aircraft(world,town,dock) {
   const {spaceport,runway} = town;
-  const airport = town.pose(runway.x,runway.z+35);
+  const airport = town.shipyard?.runwayPose() ?? town.pose(runway.x,runway.z+TOWN_START);
   const pad = spaceport && town.pose(spaceport.x,spaceport.z,180);
   const targets = {airport,spaceport:pad};
   return {world,town,...targets[dock],targets,dock,assist:null,takeoff:null,
@@ -40,8 +49,15 @@ export function restorePlane(world,save,pose) {
   const valid = id => id === 'airport' || (id === 'spaceport' && town.spaceport);
   if (!town?.runway || dock !== null && !valid(dock) || ![null,'runway','vertical'].includes(takeoff)) return;
   if (!Number.isFinite(lift) || !Number.isFinite(speed) || lift < 0 || lift > CEILING ||
-    speed < 0 || speed > MAX_SPEED || (dock && (lift || speed || takeoff || zone(town,pose.up,true) !== dock))) return;
+    speed < 0 || speed > MAX_SPEED || (dock && (lift || speed || takeoff))) return;
   const plane = aircraft(world,town,dock);
+  if (town.shipyard && (dock === 'airport' || takeoff === 'runway')) {
+    // Transfer parked aircraft and takeoff rolls saved on the town strip.
+    const p = town.local(pose.up), strip = TOWN_RUNWAY;
+    if (p && Math.abs(p.x-strip.x) <= strip.width/2 && p.z >= strip.z && p.z <= strip.z+strip.length)
+      pose = dock ? plane.targets.airport : town.shipyard.runwayPose(p.z-strip.z-TOWN_START);
+  }
+  if (dock && zone(town,pose.up,true) !== dock) return;
   Object.assign(plane,pose,{takeoff,speed,lift,assist:valid(save.assist) ? save.assist : null});
   return plane;
 }

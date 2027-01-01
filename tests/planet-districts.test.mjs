@@ -9,7 +9,7 @@ const {buildHighways} = await import("vidgen/planet-network");
 const {streetClearance,settledWorld} = await import("vidgen/planet-settlements");
 const {cityView} = await import("../games/spacesimulator/mars-explorer-towns.mjs");
 const {PAD,RUNWAY_Z} = await import("vidgen/planet-shipyard");
-const {Scene,PerspectiveCamera,Vector3} = await import("three");
+const {Scene,PerspectiveCamera,Vector3,Raycaster} = await import("three");
 hook.deregister();
 
 const graph = earthCivilization(), network = buildHighways(EARTH,graph);
@@ -69,6 +69,13 @@ test("the city viewer batches and culls details, then releases instances and lit
   const city = scene.children[0], instances = city.children.filter(m => m.isInstancedMesh);
   const windows = city.children.find(m => m.material?.emissiveMap).material.emissiveMap;
   const field = city.getObjectByName("Runway 36"), stand = field.getObjectByName("Pad 01");
+  assert.equal(city.getObjectsByProperty("name","Runway 36").length,1);
+  city.updateMatrixWorld();
+  // Check the actual batched surfaces at the town strip, lights, hangar and tower.
+  for (const [x,z] of [[-10,900],[12,600],[84,572],[102,509],[-10,485]]) {
+    const eye = city.localToWorld(new Vector3(x,100,-z));
+    assert.equal(new Raycaster(eye,town.normal.clone().negate(),0,101).intersectObject(city).length,0);
+  }
   const start = town.shipyard.toEarth([0,0,RUNWAY_Z]);
   assert.ok(field.getWorldPosition(new Vector3()).distanceTo(start) < 1e-6);
   const deck = stand.children.find(m => m.geometry.type === "CircleGeometry");

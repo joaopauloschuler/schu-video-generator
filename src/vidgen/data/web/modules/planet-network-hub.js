@@ -5,7 +5,6 @@ import {cross,dot} from "vidgen/space-camera";
 import {advance,headingVector,tangentFrame} from "./planet-surface.js";
 import {chord,mix,ramp} from "./planet-noise.js";
 import {lanes} from "./planet-motorway.js";
-import {SHIPYARD_CITY,planShipyard} from "./planet-shipyard.js";
 import {cityDistricts} from "./planet-districts.js";
 import {motorwayTown,drivePath,streets,streetLane,townTargets} from "./planet-motorway-junctions.js";
 
@@ -33,12 +32,8 @@ function district(world,node,height,radius) {
   const heading = headingVector(node.up,node.heading);
   const axis = advance(node.up,heading,avenue,radius);
   const up = advance(axis.up,cross(axis.forward,axis.up),10,radius).up;
-  // A level spaceport road lets the apron and runway share one tangent plane.
-  const yard = node.id === SHIPYARD_CITY;
-  const town = motorwayTown(world,node,up,new Vector3(...axis.forward),height,yard ? 0 : undefined);
-  cityDistricts(town,node);
-  if (yard) town.shipyard = planShipyard(town);
-  return town;
+  const town = motorwayTown(world,node,up,new Vector3(...axis.forward),height);
+  return cityDistricts(town,node);
 }
 
 // Split the continuous town circuit at its parking position. Preserve the

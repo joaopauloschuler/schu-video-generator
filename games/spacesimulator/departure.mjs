@@ -1,7 +1,7 @@
 // The ascent uses flight-path hold. Pilot controls run in real time even when
 // the air gets thin and the simulation speeds up.
-import { RUNWAY, RUNWAY_Z } from '../../src/vidgen/data/web/modules/planet-shipyard.js';
-export { RUNWAY };
+import { RUNWAY, RUNWAY_WIDTH, RUNWAY_Z } from '../../src/vidgen/data/web/modules/planet-shipyard.js';
+export { RUNWAY, RUNWAY_WIDTH };
 export const ROTATE = 80;
 export const ORBIT_ALTITUDE = 150000;
 export const ORBIT_SPEED = 7700;
@@ -72,7 +72,7 @@ export function flyDeparture(flight, controls, dt) {
   flight.distance += travel * Math.cos(pitch);
   if (ground) {
     flight.crossTrack += (rudder ?? right * 0.18) * travel;
-    if (Math.abs(flight.crossTrack) > 24) flight.result = 'Left runway';
+    if (Math.abs(flight.crossTrack) > RUNWAY_WIDTH/2) flight.result = 'Left runway';
     else if (flight.distance >= RUNWAY) flight.result = 'Runway overrun';
     else if (flight.speed >= ROTATE && flight.pitch >= 7) flight.stage = 'climb';
     return;

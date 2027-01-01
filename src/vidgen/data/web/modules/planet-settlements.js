@@ -2,6 +2,7 @@
 import {Matrix4, Quaternion, Vector3} from "three";
 import {distance, groundAt, headingVector, onGlobe, surfaceGrid} from "./planet-surface.js";
 import {mix, ramp} from "./planet-noise.js";
+import {SHIPYARD_CITY,planShipyard} from "./planet-shipyard.js";
 
 const vec = a => new Vector3(...a);
 const dot = (v,a) => v.x*a[0]+v.y*a[1]+v.z*a[2];
@@ -26,7 +27,9 @@ export function starterPlan(world) {
   return site && settlementPlan(world,site);
 }
 
-/** The runway starts at its threshold and runs along +Z. The first road is a closed circuit. */
+export const TOWN_RUNWAY = Object.freeze({x:-10,z:520,length:1040,width:46});
+
+/** The first road is a closed circuit. London shares the Shipyard apron and Runway 36. */
 export function settlementPlan(world,site,{height,maxGrade = Infinity,withAirport = true} = {}) {
   const {lat,lon,heading,level = 3} = site;
   const up = onGlobe(lat,lon), forward = vec(headingVector(up,heading)), normal = vec(up);
@@ -34,12 +37,13 @@ export function settlementPlan(world,site,{height,maxGrade = Infinity,withAirpor
   const origin = normal.clone().multiplyScalar(radius);
   const quaternion = new Quaternion().setFromRotationMatrix(new Matrix4().makeBasis(right,normal,forward.clone().negate()));
   const loop = circuit(), roads = [{points:loop,width:18}];
-  const airport = level >= 2 && withAirport ? {x:-10,z:475} : null;
-  const runway = airport && {x:-10,z:520,length:1040,width:46};
+  const yard = world.id === "earth" && site.id === SHIPYARD_CITY && level >= 3;
+  const airport = level >= 2 && withAirport && !yard ? {x:-10,z:475} : null;
+  const runway = airport && {...TOWN_RUNWAY};
   const spaceport = level >= 3 ? {x:170,z:3260,radius:52} : null;
   for (const z of [94,218]) roads.push({points:[[-10,z],[230,z]],width:13});
   roads.push({points:[[110,-140],[110,300]],width:13});
-  if (airport || spaceport) roads.push({points:[[-10,236],[-10,airport ? 520 : 458]],width:18});
+  if (airport || spaceport) roads.push({points:[[-10,236],[-10,runway?.z ?? 458]],width:18});
   if (spaceport) roads.push({points:[[-10,450],[170,450],[170,1660],[170,3090],[170,3260]],width:16});
 
   // Connect the graded runway and the distant launch site with one constant grade.
@@ -47,7 +51,7 @@ export function settlementPlan(world,site,{height,maxGrade = Infinity,withAirpor
     .addScaledVector(normal,y).normalize();
   const pad = spaceport && direction(spaceport.x,spaceport.z,0);
   const change = pad ? (world.radius+world.height(pad.toArray()))*pad.dot(normal)-radius : 0;
-  const rise = Math.max(-1430*maxGrade,Math.min(1430*maxGrade,change));
+  const rise = yard ? 0 : Math.max(-1430*maxGrade,Math.min(1430*maxGrade,change));
   const grade = z => rise*Math.min(1,Math.max(0,(z-1660)/1430));
   function pose(x,z,bearing = 0) {
     const axis = direction(x,z,grade(z));
@@ -84,11 +88,17 @@ export function settlementPlan(world,site,{height,maxGrade = Infinity,withAirpor
   }
   // Keep these bounds wide enough for terrain tiles on the approach.
   const zones = [[-100,320,-185,360]];
-  if (airport || spaceport) zones.push([-110,235,300,1660]);
-  if (spaceport) zones.push([60,280,1560,3400]);
+  if (airport || spaceport) zones.push([-110,235,300,yard ? 505 : 1660]);
+  if (spaceport) zones.push([60,280,yard ? 400 : 1560,3400]);
   const maxZ = zones.at(-1)[3];
-  return {site,up,origin,right,forward,normal,quaternion,pose,local,grade,loop,roads,airport,runway,spaceport,
+  const town = {site,up,origin,right,forward,normal,quaternion,pose,local,grade,loop,roads,airport,runway,spaceport,
     blocks,buildings,zones,maxZ};
+  if (yard) {
+    town.shipyard = planShipyard(town);
+    town.airport = town.shipyard.parking;
+    town.runway = town.shipyard.runway;
+  }
+  return town;
 }
 
 /** Fraction of a surface segment clear of buildings, including a vehicle margin in metres.

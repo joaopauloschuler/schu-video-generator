@@ -329,7 +329,7 @@ export function motorwayPanel(road,flight,{release,refresh,focus,boardShip,world
     byId('stop-actions').hidden = !parked;
     for (const button of document.querySelectorAll('#road-pad > div:first-child button')) button.disabled = locked;
     if (!parked) return;
-    byId('road-plane').hidden = !airport || !['airport','spaceport'].includes(target);
+    byId('road-plane').hidden = !airport || !['airport','spaceport','shipyard'].includes(target);
     byId('road-ship').hidden = target !== 'spaceport';
   }
   function worldGuidance(j,locked) {

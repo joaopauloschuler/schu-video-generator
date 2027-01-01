@@ -262,6 +262,52 @@ function dashboard(t,planet) {
   return {game,panel,get};
 }
 
+test("both London destinations board with F and leave the same apron by car",t => {
+  const {game,panel,get} = dashboard(t,world);
+  const yard = world.shipyard;
+  for (const target of ["airport","shipyard"]) {
+    assert.ok(game.startJourney({from:"london",to:"london",target,rate:5000}));
+    game.step(2);
+    assert.ok(game.journey.arrived);
+    const {town} = game.journey.hub, {up} = game.rover;
+    near(distance(up,town.pose(yard.parking.x,yard.parking.z).up,world.radius),0);
+    panel.update();
+    assert.equal(get("road-plane").hidden,false);
+    panel.press("KeyF");
+    assert.equal(game.plane.dock,"airport");
+    near(distance(game.plane.up,yard.runwayPose().up,world.radius),0);
+    game.drive("rover");
+    assert.ok(game.rejoinJourney());
+    assert.ok(game.routeJourney("london","city"));
+    near(distance(up,game.rover.up,world.radius),0);
+    game.leaveJourney();
+  }
+});
+
+test("saved car on the town airport spur resumes parked at Runway 36",() => {
+  const {game,data,load} = expedition();
+  game.startJourney({from:"london",to:"london",target:"airport",rate:5000});
+  game.step(2);
+  game.persist();
+  const key = [...data.keys()].find(k => k.includes(".journey."));
+  const save = JSON.parse(data.get(key));
+  delete save.journey.trip.hubLength;
+  save.journey.trip.metres = 4469.620834523571;
+  Object.assign(save.rover,game.journey.hub.town.pose(10.4,485.3923));
+  data.set(key,JSON.stringify(save));
+  const copy = load();
+  assert.ok(copy.resumeJourney() && copy.journey.arrived);
+  near(distance(copy.rover.up,game.rover.up,world.radius),0);
+  copy.boardPlane();
+  assert.equal(copy.plane.dock,"airport");
+  Object.assign(save.journey,{origin:"airport",target:"city"});
+  save.journey.trip.metres = 3828.069928056784;
+  data.set(key,JSON.stringify(save));
+  const departed = load();
+  assert.ok(departed.resumeJourney() && departed.journey.arrived);
+  assert.equal(departed.journey.target,"city");
+});
+
 test("World roads shares the dashboard and restores a lap separately from the A7",t => {
   const {game,panel,get} = dashboard(t,{...world,earthMap:() => ({width:1,height:1,pixels:[0,0,0,0]})});
   assert.equal(get("world-roads").hidden,false);

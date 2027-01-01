@@ -93,8 +93,10 @@ function district(group,art,town,earth,random) {
   }
   gantry(town.site.name,town.city ? -144 : 41);
   if (!town.city) gantry(town.airport ? "↑ Airport     Loop ↗" : town.spaceport ? "↑ Port     Loop ↗" : "Circuit   ↗",207);
-  if (town.spaceport) gantry(town.airport ? "↑ Runway    Port →" : "Spaceport →",402);
-  if (town.shipyard) gantry("↑ Port   Shipyard →",town.shipyard.entry-56,town.spaceport.x);
+  if (town.shipyard) {
+    gantry("Airport · Port →",402);
+    gantry("↑ Port   Airport / Shipyard →",town.shipyard.entry-56,town.spaceport.x);
+  } else if (town.spaceport) gantry(town.airport ? "↑ Runway    Port →" : "Spaceport →",402);
   if (town.city) return skyline(group,art,town,gantry);
 }
 
@@ -257,7 +259,7 @@ export function createCity(world,town) {
   let detail;
   const structures = kit.build("Settlement",art => {
     detail = district(object,art,town,world.id === "earth",random);
-    if (town.airport) airport(art,town);
+    if (town.airport && !town.shipyard) airport(art,town);
     if (town.spaceport) spaceport(art,town);
     if (town.shipyard) shipyard(object,art,town.shipyard);
   });

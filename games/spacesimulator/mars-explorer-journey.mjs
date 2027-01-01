@@ -1,3 +1,5 @@
+import { Vector3 } from 'three';
+import { streets } from 'vidgen/planet-motorway-junctions';
 import { RATES } from './mars-explorer-rover.mjs';
 import { atStop, batteryRange, continueDrive, driveDeck, driveMotorway, guidedLane, motorwayTrip,
   plannedRoute, positionCar, readTrip, requestLane, selectExit, setTraffic, upcomingTurns } from './mars-explorer-motorway.mjs';
@@ -207,12 +209,44 @@ export function saveJourney(j,rover) {
   const driver = {speed:free ? 0 : rover.speed,cruise:!free && rover.cruise};
   return {from,to,origin,target,lap,rate,traffic,path,index,extra,charges,free,link:!!road,
     trip:road ? {...trip,...driver} : {...driver,metres:trip.navigation.metres,
+      hubLength:j.hub.town?.shipyard ? trip.hubPath.length : undefined,
       cruiseKmh:trip.cruiseKmh,battery:trip.battery}};
+}
+
+// The saved distance follows the 3D street chords. Keep the common motorway
+// approaches fixed and rescale only the replaced streets at either end.
+function airportStreets(hub,town) {
+  let previous, length = 0, arrival;
+  for (const point of streets(hub,town,'airport',true)) {
+    const position = new Vector3(...point.up).multiplyScalar(hub.radius+point.height);
+    if (previous) length += previous.distanceTo(position);
+    if (point.arrival) arrival = length;
+    previous = position;
+  }
+  return {entry:arrival,exit:length-arrival};
+}
+
+function restoreAirportTrip(j,trip,route) {
+  const {hub,index,origin,target,path} = j;
+  const from = !index && origin === 'airport', to = index === path.length-1 && target === 'airport';
+  if (trip.hubLength != null || !hub.town?.shipyard || !from && !to) return trip;
+  if (!Number.isFinite(trip.metres) || !Number.isFinite(trip.speed)) return;
+  const old = airportStreets(hub,{...hub.town,shipyard:null}), now = airportStreets(hub,hub.town);
+  const shift = from ? now.exit-old.exit : 0;
+  const remaining = route.length-shift-(to ? now.entry-old.entry : 0)-trip.metres;
+  if (remaining < -.00001) return;
+  let metres = trip.metres+shift;
+  if (remaining < .00001) metres = route.length;
+  else if (from && trip.metres < old.exit) metres = trip.metres/old.exit*now.exit;
+  else if (to && remaining < old.entry) metres = route.length-remaining/old.entry*now.entry;
+  const speed = trip.speed <= 35/3.6 ? Math.min(trip.speed,route.sample(metres).speed) : trip.speed;
+  return {...trip,metres,speed};
 }
 
 export function readJourney(network,data) {
   if (!network || !data) return;
-  const {index,extra,charges,link,free,trip} = data;
+  const {index,extra,charges,link,free} = data;
+  let {trip} = data;
   if (!trip || !Number.isInteger(index) || index < 0 || index >= data.path?.length ||
       !Number.isSafeInteger(charges) || charges < 0 || !Number.isFinite(extra) || extra < 0 || extra > charges*500 ||
       typeof link !== 'boolean' || typeof free !== 'boolean' || typeof trip.cruise !== 'boolean') return;
@@ -231,6 +265,8 @@ export function readJourney(network,data) {
     if (!j.trip || atStop(j.road,j.trip)) return;
     j.trip.exitS = exitS;
   } else {
+    trip = restoreAirportTrip(j,trip,route);
+    if (!trip) return;
     const {metres,speed,cruiseKmh,battery} = trip;
     if (![metres,speed,battery].every(Number.isFinite) || metres < 0 || metres > route.length ||
         battery < 0 || battery > 1 || speed < 0 || speed > route.sample(metres).speed+.00001 ||

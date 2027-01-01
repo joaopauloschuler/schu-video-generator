@@ -1,11 +1,11 @@
-import { RUNWAY, ORBIT_ALTITUDE, ORBIT_SPEED, departure, clamp, level } from './departure.mjs';
+import { RUNWAY, RUNWAY_WIDTH, ORBIT_ALTITUDE, ORBIT_SPEED, departure, clamp, level } from './departure.mjs';
 
 export const RETURN_ROUTE = ['undock', 'burn', 'entry', 'glide', 'rollout'];
 export const CLEARANCE = 16;
 export const BURN = 90;
 export const BURN_MARGIN = 15;
 export const BRAKING = 8;
-export const LANDING = { speed: 110, sink: 3, bank: 8, offset: 24 };
+export const LANDING = { speed: 110, sink: 3, bank: 8, offset: RUNWAY_WIDTH/2 };
 const BURN_EPSILON = 1e-8;
 const MAX_BURN = BURN + BURN_MARGIN + BURN_EPSILON;
 const BURN_WINDOW = 9;

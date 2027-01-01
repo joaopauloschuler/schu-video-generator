@@ -27,6 +27,18 @@ export function planShipyard(town) {
     .add(town.origin.clone().set(0,0,-RUNWAY_Z).applyQuaternion(quaternion));
   const toEarth = (position,out = origin.clone()) => out.fromArray(position).applyQuaternion(quaternion).add(origin);
   const toLocal = (point,out = origin.clone()) => out.copy(point).sub(origin).applyQuaternion(inverse);
+  // Explorer steers in the tangent plane at each vehicle's radial direction.
+  const north = town.forward.clone().set(0,0,-1).applyQuaternion(quaternion);
+  function runwayPose(along = 0,across = 0) {
+    const up = toEarth([across,0,RUNWAY_Z-along]).normalize();
+    return {up:up.toArray(),forward:north.clone().projectOnPlane(up).normalize().toArray()};
+  }
+  function runwayOffset(up) {
+    const ray = origin.clone().fromArray(up);
+    ray.multiplyScalar((town.origin.length()+pavement)/ray.dot(town.normal));
+    const {x,z} = toLocal(ray,ray);
+    return {across:x,along:RUNWAY_Z-z};
+  }
   const local = (x,d) => town.local(toEarth([x,-pavement,RUNWAY_Z-d]).normalize().toArray());
   const pad = {...local(PAD.x,RUNWAY_Z-PAD.z),radius:PAD.radius};
 
@@ -38,5 +50,6 @@ export function planShipyard(town) {
     const {x,z} = local(0,d);
     town.zones.push([x-210,x+210,z-180,z+180]);
   }
-  return {entry,apron,parking,hangar,runway,pad,origin,quaternion,toEarth,toLocal,pavement};
+  return {entry,apron,parking,hangar,runway,pad,origin,quaternion,toEarth,toLocal,pavement,
+    runwayPose,runwayOffset};
 }

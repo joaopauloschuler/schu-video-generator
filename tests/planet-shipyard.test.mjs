@@ -18,6 +18,7 @@ import {journeyFlight} from "../games/spacesimulator/journey.mjs";
 
 const hook = planetImports();
 const {flightEarth} = await import("../games/spacesimulator/yard-airspace.mjs");
+const {aircraft,flyPlane,terminal,restorePlane} = await import("../games/spacesimulator/mars-explorer-aircraft.mjs");
 const {streetClearance} = await import("vidgen/planet-settlements");
 const {distance,tangentFrame,onGlobe} = await import("vidgen/planet-surface");
 const {dot} = await import("vidgen/space-camera");
@@ -57,6 +58,49 @@ test("every London arm and facility can drive to and from the same Shipyard bay"
   }
   for (const {x,z} of [shipyard.pad,shipyard.hangar])
     assert.ok(streetClearance(world,town.pose(260,1810).up,town.pose(x,z).up) < 1);
+});
+
+test("Explorer uses the surveyed London threshold, heading and landing bounds",() => {
+  assert.equal(town.runway,shipyard.runway);
+  assert.equal(town.airport,shipyard.parking);
+  const dock = pose => terminal({...pose,world,rate:1})?.dock;
+  const start = shipyard.toEarth([0,0,RUNWAY_Z]).normalize().toArray();
+  const plane = aircraft(world,town,"airport");
+  near(distance(start,plane.up,world.radius),0);
+  near(dot(plane.forward,tangentFrame(start).north),1);
+  flyPlane(plane,2,{forward:1});
+  assert.equal(plane.takeoff,"runway");
+  const {across,along} = shipyard.runwayOffset(plane.up);
+  near(across,0,.001);
+  assert.ok(along>25 && along<32);
+  plane.assist = "spaceport";
+  flyPlane(plane,55);
+  assert.equal(plane.dock,"spaceport");
+  plane.assist = "airport";
+  flyPlane(plane,55);
+  assert.equal(plane.dock,"airport");
+  near(distance(start,plane.up,world.radius),0);
+  for (const [d,x,lands] of [[18,0,true],[1900,16,true],[1600,19,false],[2001,0,false]]) {
+    const up = shipyard.toEarth([x,0,RUNWAY_Z-d]).normalize().toArray();
+    Object.assign(plane,shipyard.runwayPose(d,x),{dock:null,lift:1});
+    near(distance(plane.up,up,world.radius),0);
+    flyPlane(plane,.1,{sink:1});
+    assert.equal(plane.dock,lands ? "airport" : null);
+    if (lands) assert.equal(dock(plane),"airport");
+  }
+  const paris = network.hub(graph.byId.get("paris")).town;
+  assert.equal(paris.runway.length,1040);
+  assert.equal(dock(paris.pose(-10,475)),"airport");
+  for (const z of [475,555,1200]) assert.equal(dock(town.pose(-10,z)),undefined);
+  assert.ok(!world.surface(town.pose(-10,1200).up).graded);
+  assert.equal(streetClearance(world,town.pose(-10,572).up,town.pose(84,572).up),1);
+  const save = {id:"london",dock:"airport",speed:0,lift:0,takeoff:null};
+  const moved = restorePlane(world,save,town.pose(-10,555));
+  near(distance(start,moved.up,world.radius),0);
+  const rolling = restorePlane(world,{...save,dock:null,takeoff:"runway",speed:28},town.pose(-10,583));
+  near(shipyard.runwayOffset(rolling.up).along,28);
+  near(shipyard.runwayOffset(rolling.up).across,0);
+  assert.equal(restorePlane(world,save,town.pose(0,0)),undefined);
 });
 
 test("Shipyard flight coordinates meet the graded runway and raised deck",() => {
