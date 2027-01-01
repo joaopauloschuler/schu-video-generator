@@ -2,7 +2,7 @@
 import * as THREE from "three";
 import {clamp, smoothstep} from "vidgen/music-time";
 import {MARS} from "vidgen/planet-surface";
-import {createRacer,createRover} from "vidgen/space-rover";
+import {createRacer,createRoadCar,createRover} from "vidgen/space-rover";
 import {createWaterKit} from "./planet-amphibious.js";
 
 export const VERSION = 2;
@@ -12,8 +12,8 @@ export function createMarsRover({seed = MARS.seed, serial} = {}) {
   return createPlanetRover(MARS.withSeed(seed), {serial});
 }
 
-// Soft ambient contact under the full chassis, including the two exposed axles.
-function racerShadow() {
+// The chassis scales the contact patch to its track and wheelbase.
+function carShadow() {
   const size = 96, pixels = new Uint8Array(size*size*4);
   for (let i = 0; i < size*size; i++) {
     const x = Math.abs((i%size+.5)/size-.5)*5.6, z = Math.abs((Math.floor(i/size)+.5)/size-.5)*8;
@@ -27,11 +27,14 @@ function racerShadow() {
   return map;
 }
 
-/** Add object to the world scene. Supply up and forward unit arrays from advance(),
+/** Choose roadCar for normal driving or racer for a timed lap. Both use a pod off Earth.
+ * Add object to the world scene. Supply up and forward unit arrays from advance(),
  * signed travel in metres, speed in m/s and steer in [-1, 1]. Pass a camera for
  * a chase view with yaw and pitch offsets in radians and zoom as magnification.
  * frame.driveHeight(up) can put all wheels on a deck independent of terrain. */
-export function createPlanetRover(world = MARS, {racer = false, serial = world.name.toUpperCase() + " • 06"} = {}) {
+export function createPlanetRover(world = MARS, {
+  racer = false, roadCar = false, serial = world.name.toUpperCase() + " • 06",
+} = {}) {
   const object = new THREE.Group(), basis = new THREE.Matrix4();
   const up = new THREE.Vector3(), right = new THREE.Vector3(), back = new THREE.Vector3();
   const point = new THREE.Vector3();
@@ -41,8 +44,10 @@ export function createPlanetRover(world = MARS, {racer = false, serial = world.n
     point.copy(object.position).addScaledVector(right,x).addScaledVector(back,z).normalize();
     return (world.radius + elevation(point.toArray()))*point.dot(up) - object.position.length();
   }
-  const glow = racer ? racerShadow() : null;
-  const rover = (racer ? createRacer : createRover)({serial, height, glow, offworld:world.id !== "earth"});
+  const offworld = world.id !== "earth";
+  const glow = racer || roadCar ? carShadow() : null;
+  const build = roadCar && !offworld ? createRoadCar : racer || roadCar ? createRacer : createRover;
+  const rover = build({serial, height, glow, offworld});
   object.add(rover.object);
   const kit = world.liquid || world.oceanDepth ? createWaterKit(world) : null;
   if (kit) object.add(kit.object);

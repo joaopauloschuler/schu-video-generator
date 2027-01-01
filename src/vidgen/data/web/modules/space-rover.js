@@ -36,10 +36,13 @@ function cabin({box,rod,part,sign},serial) {
   box(white,[.69,.17,.15],[.12,1.85,.32]);
   box(cyan,[.36,.074,.09],[.12,1.87,.419]);
 }
-function tire({part,box}) {
-  for (const [color,r,d] of [[seam,.568,.52],[steel,.395,.57],[ink,.303,.59],[gold,.207,.637]]) {
-    part(color,new THREE.CylinderGeometry(r,r,d,22),[0,0,0],[0,0,Math.PI/2]);
+function wheelLayers(part,layers,segments=32) {
+  for (const [color,r,d] of layers) {
+    part(color,new THREE.CylinderGeometry(r,r,d,segments),[0,0,0],[0,0,Math.PI/2]);
   }
+}
+function tire({part,box}) {
+  wheelLayers(part,[[seam,.568,.52],[steel,.395,.57],[ink,.303,.59],[gold,.207,.637]],22);
   for (let k=0;k<18;k++) {
     const a=k*Math.PI/9;
     const at=r=>[0,r*Math.cos(a),r*Math.sin(a)];
@@ -60,11 +63,12 @@ export function createRover({height=()=>0,glow,serial='NORTH • 06',offworld=fa
     turn:z=>z*.266,lean:.00145});
 }
 
-function chassis({height,glow,bodyName,bodyParts,wheelName,tire,axles,halfTrack,radius,ride,turn,lean}) {
-  const kit=cabinArt(),body=kit.build(bodyName,bodyParts),root=new THREE.Group();
+function chassis({height,glow,bodyName,bodyParts,wheelName,tire,axles,halfTrack,radius,ride,turn,lean,
+  shadowSize=[5.6,8],plating=true}) {
+  const kit=cabinArt({plating}),body=kit.build(bodyName,bodyParts),root=new THREE.Group();
   root.add(body);
   const axle=new THREE.Mesh(new THREE.CylinderGeometry(.125,.125,1,8),new THREE.MeshPhongMaterial({color:steel}));
-  const shade=new THREE.Mesh(new THREE.PlaneGeometry(5.6,8).rotateX(-Math.PI/2),
+  const shade=new THREE.Mesh(new THREE.PlaneGeometry(...shadowSize).rotateX(-Math.PI/2),
     new THREE.MeshBasicMaterial({map:glow??lampTexture(),color:0x000000,depthWrite:false,transparent:true}));
   root.add(shade);
   const wheels=[];
@@ -115,11 +119,11 @@ function chassis({height,glow,bodyName,bodyParts,wheelName,tire,axles,halfTrack,
 const vermilion=0xff3819,ivory=0xfff6e2;
 
 /** Join bevelled cross sections from nose to tail. Each row gives z, half width, floor and roof. */
-export function vehicleShell(sections) {
+export function vehicleShell(sections,{roofWidth=.72,shoulder=.51}={}) {
   const points=[],faces=[];
   for (const [z,w,lo,hi] of sections) {
-    const i=points.length/3,mid=lo+.51*(hi-lo);
-    points.push(-w,lo,z,w,lo,z,w,mid,z,.72*w,hi,z,-.72*w,hi,z,-w,mid,z);
+    const i=points.length/3,mid=lo+shoulder*(hi-lo);
+    points.push(-w,lo,z,w,lo,z,w,mid,z,roofWidth*w,hi,z,-roofWidth*w,hi,z,-w,mid,z);
     if (!i) continue;
     for (let j=0;j<6;j++) {
       const a=i+j,b=i+(j+1)%6;
@@ -242,6 +246,80 @@ function sprintPod({part,box,rod,sign},serial) {
   }
 }
 
+const roadRadius=.33, roadAxle=1.32, roadRide=.46, alloy=0xc2cbd0;
+
+function hatchback({part,box,rod,sign},serial) {
+  const paint=0xa4d3ef,glass=0x385974,trim=0x17212b;
+  // Cut the wheel openings into the side profile before rounding the shoulders.
+  const side=new THREE.Shape();
+  side.moveTo(-2.06,-.18);
+  for (const z of [-roadAxle,roadAxle]) {
+    side.lineTo(z-.437,-.21);
+    side.absarc(z,roadRadius-roadRide,.437,Math.PI,0,true);
+    side.lineTo(z+.437,-.21);
+  }
+  side.lineTo(2.05,-.18).lineTo(2.12,-.04).lineTo(2.07,.454).lineTo(1.61,.48)
+    .lineTo(-1.15,.425).lineTo(-1.93,.354).lineTo(-2.1,.255).lineTo(-2.13,-.049).closePath();
+  const shell=new THREE.ExtrudeGeometry(side,{depth:1.65,bevelSize:.055,bevelThickness:.088,bevelSegments:4,curveSegments:10});
+  part(paint,shell,[.825,0,0],[0,-Math.PI/2,0]);
+  box(trim,[1.26,.43,3.81],[0,-.044,0]);
+  part(glass,vehicleShell([[-1.325,.84,.4,.468],[-.535,.84,.4,.987],[-.39,.84,.4,1.008],
+    [1.41,.84,.4,1.008],[1.54,.84,.4,.976],[2.064,.84,.4,.491]],
+    {roofWidth:.833,shoulder:.14}),[0,0,0]);
+  part(paint,vehicleShell([[-.57,.714,.936,.982],[-.39,.728,.972,1.043],[-.14,.734,.983,1.071],
+    [1.05,.734,.985,1.062],[1.45,.728,.966,1.035],[1.57,.714,.925,.978]]),[0,0,0]);
+  for (const s of both) {
+    rod(paint,[s*.804,.457,-1.33],[s*.696,.973,-.53],.047);
+    rod(trim,[s*.848,.473,.19],[s*.706,1,.18],.059);
+    part(paint,vehicleShell([[1.22,.053,.917,1.012],[1.45,.087,.45,1.022],[1.56,.085,.45,.993],
+      [2.062,.1,.449,.528]]),[s*.742,0,0]);
+    rod(alloy,[s*.848,.48,-1.24],[s*.848,.533,1.47],.012);
+    box(trim,[.035,.07,1.835],[s*.89,-.202,0]);
+    for (const z of [-.87,.18,.88]) box(steel,[.014,.59,.012],[s*.91,.117,z]);
+    for (const z of [.015,.733]) box(alloy,[.038,.038,.177],[s*.919,.335,z]);
+    rod(trim,[s*.832,.519,-.943],[s*.995,.597,-.878],.04);
+    part(paint,new THREE.SphereGeometry(1,12,8).scale(.134,.079,.072),[s*1.018,.612,-.93]);
+    box(trim,[.217,.127,.04],[s*1.018,.606,-.865],[0,s*.19,0]);
+    box(alloy,[.184,.096,.035],[s*1.018,.606,-.851],[0,s*.19,0]);
+    // Lamp housings wrap around the rear quarters.
+    box(0x921c2a,[.394,.173,.187],[s*.672,.358,2.058],[0,0,.069*s]);
+    box(red,[.35,.107,.094],[s*.68,.38,2.116],[0,0,.069*s]);
+    box(lamp,[.174,.032,.028],[s*.61,.353,2.153],[0,0,.069*s]);
+    box(red,[.064,.113,.187],[s*.889,.366,1.975]);
+    box(0xc82724,[.179,.034,.029],[s*.676,-.064,2.207]);
+    box(trim,[.398,.147,.085],[s*.627,.22,-2.132]);
+    box(lamp,[.371,.116,.049],[s*.63,.22,-2.159]);
+  }
+  box(trim,[.842,.144,.047],[0,.213,-2.156]);
+  box(trim,[1.24,.171,.053],[0,-.013,-2.174]);
+  box(alloy,[.853,.025,.045],[0,.244,-2.168]);
+  part(paint,vehicleShell([[1.99,.861,-.137,.053],[2.176,.836,-.107,.039],[2.21,.734,-.086,.013]]),[0,0,0]);
+  box(trim,[1.55,.075,.144],[0,-.159,2.088]);
+  box(trim,[.633,.173,.066],[0,.169,2.136]);
+  box(alloy,[.654,.024,.053],[0,.262,2.151]);
+  sign(serial,.568,.125,[0,.169,2.172]);
+  part(trim,new THREE.CircleGeometry(.056,20),[0,.37,2.149]);
+  part(0xf5fbff,new THREE.RingGeometry(.028,.052,20),[0,.37,2.152]);
+  box(red,[.41,.038,.041],[0,.935,1.596]);
+  rod(trim,[0,.551,2.019],[.391,.608,1.96],.016);
+  rod(trim,[.137,.62,1.947],[.592,.62,1.947],.014);
+}
+
+function roadTire({part,box}) {
+  wheelLayers(part,[[seam,roadRadius,.214],[alloy,.212,.222],[ink,.191,.229],[alloy,.065,.246]]);
+  for (let i=0;i<8;i++) {
+    const a=i*Math.PI/4;
+    box(alloy,[.239,.155,.043],[0,.123*Math.cos(a),.123*Math.sin(a)],[a,0,0]);
+  }
+}
+
+/** Five-door hatchback on the same terrain and steering controls as the sprint car. */
+export function createRoadCar({height=()=>0,glow,serial='EARTH • 06'}={}) {
+  return chassis({height,glow,bodyName:'Hatchback',bodyParts:parts=>hatchback(parts,serial),
+    wheelName:'Road tyre',tire:roadTire,axles:[-roadAxle,roadAxle],halfTrack:.776,radius:roadRadius,
+    ride:roadRide,turn:z=>z<0?-.41:0,lean:.00083,shadowSize:[3.63,6.81],plating:false});
+}
+
 function racerBody({part,box,rod,sign},serial) {
   const spine=[[-2.49,.74,-.23,.03],[-1.35,.82,-.28,.33],[-.69,1,-.28,.36],
     [.6,1.01,-.28,.39],[1.42,.79,-.24,.39],[2.25,.95,-.14,.27]];
@@ -284,9 +362,7 @@ function racingTire({part,box},offworld) {
     box(0x233041,[.565,.045,.077],[0,.406*Math.cos(a),.406*Math.sin(a)],[a,.079,0]);
   }
   const radius=offworld ? .397 : .43;
-  for (const [color,r,d] of [[seam,radius,.54],[ink,.293,.557],[steel,.263,.564],[seam,.23,.57],[vermilion,.098,.609]]) {
-    part(color,new THREE.CylinderGeometry(r,r,d,32),[0,0,0],[0,0,Math.PI/2]);
-  }
+  wheelLayers(part,[[seam,radius,.54],[ink,.293,.557],[steel,.263,.564],[seam,.23,.57],[vermilion,.098,.609]]);
   for (const s of both) part(cyan,new THREE.TorusGeometry(.302,.014,5,32),[.269*s,0,0],[0,Math.PI/2,0]);
   for (let k=0;k<7;k++) {
     const a=2*Math.PI*k/7;

@@ -95,8 +95,9 @@ Launching or restarting an expedition keeps them.
 
 ## Racing
 
-Press **G** to switch between the rover and the race car. Within 400 m of
-a settlement centre at 1×, choose **Race lap** (**L**) to line up at the
+Press **G** to switch between the rover and the car. On Earth, you drive a
+five-door hatchback on World roads, the A7 and in free drive. Within 400 m of
+a settlement centre at 1×, choose **Race lap** (**L**) to line up the race car at the
 start. Hold **W** or **↑** on the pad. The timer starts when you drive.
 Pass all 16 gates in order, following the amber lights. **L** restarts
 the lap. **G** returns to the rover.
@@ -110,7 +111,7 @@ gate and your time above the compass. Each circuit keeps its own record.
 Drive straight from Great Plains to the runway at 1×. Choose **Board plane**
 (**F**), then **Fly to port** (**O**) to take off and land at the spaceport.
 Choose **Airport** (**L**) for the flight back. After landing, choose
-**Race car** (**G**) or **Rover** (**V**) to drive away. Planes also serve
+**G** for the car or **V** for the rover. Planes also serve
 airports you build on worlds with air, including Titan.
 
 - Hold **+** to take off without a destination. The plane rolls down the

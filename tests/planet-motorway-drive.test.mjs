@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {planetImports} from "./planet-imports.mjs";
 
 const hook = planetImports();
-const {PerspectiveCamera,Vector3} = await import("three");
+const {Box3,PerspectiveCamera,Vector3} = await import("three");
 const {EARTH,MARS,MOON,worldById} = await import("vidgen/planet-worlds");
 const {createPlanetRover} = await import("vidgen/planet-rover");
 const {createMotorway,motorwayFor} = await import("vidgen/planet-motorway");
@@ -262,20 +262,28 @@ test("wheels touch the deck, the chase stays in the bore and free drive cannot s
   const ctx = {canvas:{},fillRect() {},fillText() {},createLinearGradient:() => gradient,createRadialGradient:() => gradient};
   globalThis.document = {createElement:() => ({getContext:() => ctx})};
   t.after(() => {delete globalThis.document;});
-  const {game} = expedition(), model = createPlanetRover(world,{racer:true});
-  t.after(() => model.dispose());
+  const {game} = expedition(), model = createPlanetRover(world,{roadCar:true});
+  const body = new Box3().setFromObject(model.object.getObjectByName("Hatchback"));
+  const size = body.getSize(new Vector3());
+  assert.ok(size.x < 2.35 && size.z > 4 && size.z < 4.6);
+  assert.ok(body.min.y > .1 && body.max.y > 1.4 && body.max.y < 1.7);
+  const wheels = model.object.getObjectsByProperty("name","Road tyre");
+  assert.equal(wheels.length,4);
+  const tyre = wheels[0].children[0].geometry;
+  let disposed = 0;
+  tyre.addEventListener("dispose",() => disposed++);
   for (const s of [246900,248150]) for (const dir of [1,-1]) {
     game.startMotorway(s,dir);
     const {rover,motorway:trip} = game;
     game.freeDrive();
     assert.equal(game.mode,"motorway");
     game.step(12,{right:-1});
-    model.update({...rover,driveHeight:up => road.project(up).height});
-    const wheels = model.object.getObjectsByProperty("name","Racing slick");
-    assert.equal(wheels.length,4);
+    model.update({...rover,steer:.5,driveHeight:up => road.project(up).height});
     for (const tire of wheels) {
+      near(tire.rotation.x,-rover.travel/.33);
+      near(tire.rotation.y,tire.position.z < 0 ? -.205 : 0);
       const foot = tire.position.clone();
-      foot.y -= .43;
+      foot.y -= .33;
       tire.parent.localToWorld(foot);
       near(foot.length(),road.radius+road.project(foot.normalize().toArray()).height);
     }
@@ -288,6 +296,8 @@ test("wheels touch the deck, the chase stays in the bore and free drive cannot s
       assert.ok(camera.getWorldDirection(new Vector3()).dot(new Vector3(...rover.forward)) > .85);
     }
   }
+  model.dispose();
+  assert.equal(disposed,1);
 });
 
 test("turnoffs are ordered by the split, with notice for a lane change and safe cancellation",() => {

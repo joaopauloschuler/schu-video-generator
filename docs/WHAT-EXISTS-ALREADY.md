@@ -138,7 +138,7 @@ another setting of one that exists a line in `PRESETS`, a new effect goes in `st
 | song time, reactions to notes, camera paths | `trackArrays`, `hitEnvelope`, `reactions`, `orbit`, `flyThrough` | `data/web/modules/music-time.js` |
 | glowing lines, skies, crystals, star fields | `setStage`, `Glow`, `SkyDome`, `makeStarField` | `data/web/modules/three-kit.js` |
 | finishing: bloom, depth of field, grain, shadows | `Finish`, `softShadows` | `data/web/modules/three-finish.js` |
-| rover and racer on a height field, parking gate, survey submersible | `createRover`, `createRacer`, `finishMarkers`, `createSurveyROV` | `data/web/modules/space-rover.js`, `data/web/modules/space-rov.js` |
+| rover, hatchback and racer on a height field, parking gate, survey submersible | `createRover`, `createRoadCar`, `createRacer`, `finishMarkers`, `createSurveyROV` | `data/web/modules/space-rover.js`, `data/web/modules/space-rov.js` |
 | Glass Lake terrain, dive lighting and underwater city | `lakeTerrain`, `waterOptics`, `cavern`, `marineSnow`, `createSeaCity` | `data/web/modules/space-lake.js`, `space-water.js`, `space-sea-city.js` |
 | cabin parts, painted textures, rods and fittings | `cabinArt`, `texture`, `lampTexture`, `rod`, `span`, `bake` | `data/web/modules/space-cabin.js`, `data/web/modules/space-fittings.js` |
 | soft bodies in one skin | `sculpt`, `Tube` | `data/web/modules/sculpt.js` |

@@ -13,6 +13,8 @@ const byId = id => document.getElementById(id);
 export function transport(scene,world,flight,{navigationPanel,metres,roverKey}) {
   let gates, course;
   const models = new Map();
+  const earth = world.id === 'earth';
+  const carLabel = earth ? 'Hatchback' : 'Race car';
 
   for (const [id,key] of Object.entries({race:'L','board-plane':'F',car:'G',rover:'V',fly:'O'})) {
     byId(id).onclick = () => roverKey('Key'+key);
@@ -20,7 +22,8 @@ export function transport(scene,world,flight,{navigationPanel,metres,roverKey}) 
 
   function modelFor(kind) {
     if (!models.has(kind)) {
-      const vehicle = kind === 'plane' ? createAircraft(world) : createPlanetRover(world,{racer:kind === 'racer'});
+      const vehicle = kind === 'plane' ? createAircraft(world) :
+        createPlanetRover(world,{racer:kind === 'racer',roadCar:kind === 'car'});
       models.set(kind,vehicle);
       scene.add(vehicle.object);
     }
@@ -60,7 +63,9 @@ export function transport(scene,world,flight,{navigationPanel,metres,roverKey}) 
 
   function update(camera,lens,sun) {
     const {plane,rover,race,clock,dive} = flight;
-    const kind = plane ? 'plane' : rover?.racer ? 'racer' : 'rover';
+    // The saved racer flag selects four-wheel handling for both everyday drives and timed laps.
+    const carKind = earth && !race ? 'car' : 'racer';
+    const kind = plane ? 'plane' : rover?.racer ? carKind : 'rover';
     const active = rover && flight.mode !== 'dive';
     for (const [key,model] of models) model.object.visible = !!active && kind === key;
     if (race?.town !== course) {
@@ -89,7 +94,7 @@ export function transport(scene,world,flight,{navigationPanel,metres,roverKey}) 
       return model.object.position;
     }
     const car = byId('car');
-    car.textContent = !plane && rover.racer ? 'Rover' : 'Race car';
+    car.textContent = !plane && rover.racer ? 'Rover' : carLabel;
     car.disabled = !!rover.airtime;
     byId('rover').hidden = !plane;
     byId('race').hidden = !!plane || !localCircuit(rover);
@@ -124,7 +129,7 @@ export function transport(scene,world,flight,{navigationPanel,metres,roverKey}) 
     const {rover,race} = flight;
     const circuit = localCircuit(rover);
     if (!race) {
-      if (!rover.airtime && !rover.returning && rover.racer && !rover.world.isLiquid(rover.up)) byId('phase').textContent = 'Race car';
+      if (!rover.airtime && !rover.returning && rover.racer && !rover.world.isLiquid(rover.up)) byId('phase').textContent = carLabel;
       if (circuit?.airport && world.climate.pressureKPa) {
         const {x,z} = circuit.airport;
         const {range} = navigation(rover,circuit.pose(x,z));

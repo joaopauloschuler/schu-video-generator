@@ -170,7 +170,7 @@ test("assisted flight departs the airport, survives reload and hands control to 
   assert.equal(flight.mode,"landed");
 });
 
-test("gate and vehicle meshes follow the selected mode and flight controls at each dock",t => {
+function vehicleControls(t) {
   const controls = new Map();
   function get(id) {
     if (!controls.has(id)) controls.set(id,{setAttribute() {}});
@@ -183,16 +183,70 @@ test("gate and vehicle meshes follow the selected mode and flight controls at ea
     return context.canvas;
   }};
   t.after(() => { delete globalThis.document; });
-  const {game} = start(), scene = new Scene();
+  return get;
+}
+
+function vehicles(game) {
+  const scene = new Scene();
   const camera = new PerspectiveCamera(49,1.6,.04,5e7);
   const view = transport(scene,game.rover.world,game,{navigationPanel() {},metres:String});
   const draw = () => {
     const position = view.update(camera,{},new Vector3(...game.sample().up));
     assert.ok(position.toArray().every(Number.isFinite));
-    assert.ok(camera.position.length() > EARTH.radius);
+    assert.ok(camera.position.length() > position.length());
     if (game.plane) view.planePanel();
-    else view.roadPanel();
+    else if (!["motorway","journey"].includes(game.mode)) view.roadPanel();
+    const bodies = [];
+    scene.traverseVisible(o => {
+      if (["Hatchback","Sprint car","Sprint pod","Trail cabin"].includes(o.name)) bodies.push(o.name);
+    });
+    return bodies;
   };
+  return {draw,scene};
+}
+
+test("Earth uses the hatchback on both roads, on resume and in free drive, with a separate car for timed laps",t => {
+  const {game,reload} = start();
+  const get = vehicleControls(t), {draw,scene} = vehicles(game);
+  assert.deepEqual(draw(),["Trail cabin"]);
+  assert.equal(get("car").textContent,"Hatchback");
+  game.drive("racer");
+  assert.deepEqual(draw(),["Hatchback"]);
+  assert.equal(get("phase").textContent,"Hatchback");
+  assert.ok(game.startMotorway());
+  assert.deepEqual(draw(),["Hatchback"]);
+  game.leaveMotorway();
+  assert.ok(game.startJourney({from:"london",to:"berlin"}));
+  assert.deepEqual(draw(),["Hatchback"]);
+  const copy = reload();
+  assert.ok(copy.resumeJourney());
+  assert.deepEqual(vehicles(copy).draw(),["Hatchback"]);
+  game.leaveJourney();
+  game.startRace();
+  assert.deepEqual(draw(),["Sprint car"]);
+  assert.deepEqual(vehicles(reload()).draw(),["Sprint car"]);
+  game.drive("rover");
+  assert.deepEqual(draw(),["Trail cabin"]);
+  game.drive("racer");
+  assert.deepEqual(draw(),["Hatchback"]);
+  assert.equal(scene.getObjectsByProperty("name","Hatchback").length,1);
+});
+
+test("the Moon keeps a single sprint pod for road trips and racing",t => {
+  const {game} = start(MOON);
+  vehicleControls(t);
+  const {draw,scene} = vehicles(game);
+  assert.ok(game.startMotorway());
+  assert.deepEqual(draw(),["Sprint pod"]);
+  game.leaveMotorway();
+  game.startRace();
+  assert.deepEqual(draw(),["Sprint pod"]);
+  assert.equal(scene.getObjectsByProperty("name","Sprint pod").length,1);
+});
+
+test("gate and vehicle meshes follow the selected mode and flight controls at each dock",t => {
+  const {game} = start();
+  const get = vehicleControls(t), {draw,scene} = vehicles(game);
   game.startRace();
   draw();
   assert.equal(scene.getObjectsByProperty("name","Racing slick").length,4);

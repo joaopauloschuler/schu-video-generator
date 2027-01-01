@@ -9,13 +9,15 @@ const lamps=new Set([cyan,amber,lamp,red]);
 
 // Shared painted metal, strip lights and screen graphics. Bake repeated
 // fittings to a few draw calls, retaining a single copy of each mesh.
-export function cabinArt({batchSigns=false}={}) {
+export function cabinArt({batchSigns=false,plating=true}={}) {
   const kit=craftKit({seed:84});
   const m=kit.materials;
-  m.enamel=m.paint.clone();
-  m.enamel.color.set(0xffffff);
-  m.enamel.metalness=.26;
-  m.enamel.roughness=.68;
+  if (plating) {
+    m.enamel=m.paint.clone();
+    m.enamel.color.set(0xffffff);
+    m.enamel.metalness=.26;
+    m.enamel.roughness=.68;
+  } else m.enamel=new THREE.MeshStandardMaterial({vertexColors:true,metalness:.055,roughness:.46});
   m.lit=new THREE.MeshBasicMaterial({vertexColors:true});
   const groups=new Map(), decals=new Map();
   function build(name,draw) {
