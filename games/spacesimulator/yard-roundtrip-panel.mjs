@@ -101,7 +101,7 @@ export function roundTripPanel(s) {
 
   function start() {
     if (s.locked || s.trip?.active) return;
-    try { s.trip = startRoundTrip(f); }
+    try { s.trip = s.options?.deployment?.trip ?? startRoundTrip(f); }
     catch (error) { s.notice(error.message,true,6000); return; }
     controls.clear();
     controls.cut();

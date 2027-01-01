@@ -237,6 +237,17 @@ body { margin: 0; overflow: hidden }
   text-wrap: balance;
 }
 #workbench #bay #testSites svg { color: var(--amber) }
+#workbench #bay #testSites #yardContinue {
+  grid-column: 1/-1;
+  display: block;
+  min-height: 32px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--cyan);
+  background: #10343e;
+  border-color: #73f3df80;
+}
 #workbench #bay #testSites #roundTripLaunch {
   grid-column: 1/-1;
   background: #10343e;

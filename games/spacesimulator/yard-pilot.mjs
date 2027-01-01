@@ -1,5 +1,5 @@
 import { CATALOG, isSailplane } from './yard-blueprint.mjs';
-import { createFlight, inspectFlight, stepFlight, PRIORITIES, stage, impact, startEVA, board, repair } from './yard-flight.mjs';
+import { inspectFlight, stepFlight, PRIORITIES, stage, impact, startEVA, board, repair } from './yard-flight.mjs';
 import { createFlightScene } from './yard-scene.mjs';
 import { VIEW_NAMES, groundInRange } from './yard-camera.mjs';
 import { bindPilotControls, cameraKeys, canTestGravity, pilotControls } from './yard-controls.mjs';
@@ -129,7 +129,7 @@ export function installFlight(yard) {
   function start(f,options={}) {
     if (active) throw new Error('Exit the current flight first.');
     const previousFocus=document.activeElement;
-    const view=(options.createView ?? createFlightScene)(yard.h.renderer,f);
+    const view=(options.createView ?? createFlightScene)(yard.h.renderer,f,yard.session.storage);
     const controls=pilotControls(f,tick,options.commands);
     const camera=view.controls && cameraKeys(view.controls);
     if (view.views) el('flightView').replaceChildren(...view.views.map(key => new Option(VIEW_NAMES[key],key)));
@@ -147,6 +147,7 @@ export function installFlight(yard) {
         controls.clear();
         s.paused=value;
         update();
+        if (value) emit('pause');
       },
       setView(name) {
         camera?.clear();
@@ -233,11 +234,18 @@ export function installFlight(yard) {
         controls.onManual?.();
         actions[name]();
         options.action?.(s,name.toLowerCase());
+        emit('action');
       } catch (error) { notice(error.message,true); }
       update();
     };
     try {
-      s.setThrottle(options.throttle ?? 0);
+      const pilot=options.deployment?.pilot;
+      s.setThrottle(pilot?.throttle ?? options.throttle ?? 0);
+      if (pilot) {
+        controls.assist=pilot.assist;
+        if (pilot.translate) controls.toggleTranslation();
+        if (pilot.velocityHold) controls.toggleVelocityHold(pilot.velocityHold);
+      }
       s.setView(options.view ?? 'chase');
       s.showSystems(false);
       s.showContext(!!options.context);
@@ -252,21 +260,17 @@ export function installFlight(yard) {
     }
   }
 
-  function trial(bp,options) {
-    const flight=createFlight(bp,options);
+  function trial(deployment,paused=false) {
+    const {flight,trip}=deployment;
+    const options={deployment,paused,locked:()=>!!deployment.failed || !!deployment.released};
+    if (flight.ion) return launchIonFlight(deck,flight,options);
     const air=flight.environment==='air';
-    const sailplane=air && isSailplane(flight.blueprint);
     const siteName = { runway:'Runway 36', pad:'Launchpad' }[flight.site];
     const field=air && flight.field!==undefined;
-    if (options.field==='hover' && inspectFlight(flight).contra.relief<.999999) {
-      throw new Error('Add heat sources or lift devices to hover at 200 km.');
-    }
     const s=start(flight,{
-      label:siteName ?? 'Test flight', trial:true,
-      ...(flight.site && earthTrial(options.roundTrip)),
-      retry() { exit(); trial(bp,options); },
+      ...options,...earthTrial(!!trip),label:siteName ?? 'Voyage',trial:true,
     });
-    if (sailplane || s.startRoundTrip) return;
+    if (paused || air && isSailplane(flight.blueprint) || s.startRoundTrip) return s;
     if (flight.grounded) {
       const report = inspectFlight(flight);
       if (field) s.notice('Raise Field for lift · Hover (G) steadies your altitude');
@@ -277,19 +281,13 @@ export function installFlight(yard) {
       } else if (!report.liftM2) s.notice('No wings · Try the launchpad for vertical thrust',true);
       else s.notice('Raise throttle (+) · Hold level until the wings lift');
     } else if (flight.site==='orbit') s.notice('Flight path · Check your orbit or speed up the coast');
-    else if (flight.thermalReactor) s.notice('Systems · Adjust reactor output to limit unused heat');
-    else if (flight.sun) s.notice('Systems · Adjust solar thermal panels and sunlight');
-    else s.notice('Translate (Z) for thrusters · Open Systems to practice repairs');
+    return s;
   }
   function launchTrial(settings) {
-    try { trial(yard.bp,{...yard.options,...settings}); }
-    catch (error) { yard.notice(error.message,true,7500); }
+    deck.dispatchEvent(new CustomEvent('launch',{detail:{...yard.options,...settings}}));
   }
-  el('spaceTrial').onclick=() => launchTrial({environment:'air',position:[0,200000,0], field:'hover'});
-  el('ionTrial').onclick=() => {
-    try { launchIonFlight(deck,yard.bp,yard.options); }
-    catch (error) { yard.notice(error.message,true,7500); }
-  };
+  el('spaceTrial').onclick=() => launchTrial({site:'orbit',field:'hover'});
+  el('ionTrial').onclick=() => launchTrial({ion:true});
   el('roundTripLaunch').onclick=() => {
     yard.configure({environment:'air'});
     launchTrial({site:'runway',roundTrip:true});
@@ -320,7 +318,7 @@ export function installFlight(yard) {
   el('flightSystemsToggle').onclick=() => active.showSystems(el('flightSystems').hidden);
   el('flightSystemsClose').onclick=() => active.showSystems(false);
   el('flightPause').onclick=() => active.pause(!active.paused);
-  el('flightRetry').onclick=() => active.options.retry(active);
+  el('flightRetry').onclick=() => active?.options.retry?.(active);
   el('flightExit').onclick=exit;
   el('flightHelp').onclick=() => { active.pause(); el('pilotGuide').showModal(); };
   function manualFlight() {
@@ -360,5 +358,5 @@ export function installFlight(yard) {
   }
   bindPilotControls(yard.canvas,() => active);
   Object.defineProperty(deck,'active',{get:() => active});
-  return Object.assign(deck,{ start, exit });
+  return Object.assign(deck,{ start, exit, trial });
 }

@@ -1,16 +1,16 @@
-import { sameDesign } from './yard-blueprint.mjs';
 import { createFlight } from './yard-flight.mjs';
-import { earthTrial } from './yard-path-panel.mjs';
+import { earthDeployments, needsTow, sameHull } from './yard-deployment.mjs';
 import { ask } from './yard-shelf.mjs';
 import { el, button, node } from './yard-ui.mjs';
-import { createVoyageStore, earthFlight, helmIssue, voyageCourse, voyageFromEarth, voyagePlace } from './universe-voyage.mjs';
+import { createVoyageSession, helmIssue, voyageCourse, voyageFromEarth, voyagePlace } from './universe-voyage.mjs';
 
-const inOrbit = f => f.site && f.environment==='orbit' && !f.eva && !f.result;
-
-/** The assembly draft stays in the library. Only a voyage flight autosaves to Universe. */
+/** The library holds drawings. Every Earth launch uses the voyage's one physical ship. */
 export function installVoyage(yard,deck,trials) {
-  const store=createVoyageStore(), dialog=el('yardVoyage'), transfer=el('flightUniverse');
+  const session=yard.session ?? createVoyageSession();
+  const {store}=session, flights=earthDeployments(session);
+  const dialog=el('yardVoyage'), transfer=el('flightUniverse'), resume=el('yardContinue');
   const notify=(message,error=true)=>(deck.active ?? yard).notice(message,error,6500);
+  const helm=()=>location.assign('universe.html');
 
   function keepDraft() {
     if (!deck.active && yard.placing) {
@@ -23,23 +23,44 @@ export function installVoyage(yard,deck,trials) {
     return false;
   }
 
-  function save(v,replace=false) {
-    if (!store.save(v,{replace})) throw new Error(store.reason);
+  function status() {
+    const v=session.voyage;
+    if (!v) return store.reason;
+    const place=flights.reserved() ? 'Earth · '+(v.operations.active?.stage ?? 'Shipyard') : voyagePlace(v);
+    return v.flight.blueprint.name+' · '+place;
+  }
+
+  function refresh() {
+    const issue=store.issue();
+    resume.hidden=!issue && flights.first();
+    resume.textContent=issue ?? 'Continue · '+status();
+    resume.title=resume.textContent;
+  }
+  yard.refreshVoyage=refresh;
+
+  function fail(s,reason,leaving=false) {
+    const run=s.options.deployment ?? s.options.liveCourse;
+    if (run) run.failed=true;
+    if (leaving) yard.notice(reason,true,0);
+    else {
+      if (!s.paused) s.pause();
+      s.notice(reason,true,0);
+    }
   }
 
   function checkpoint(s,leaving=false) {
     if (!s) return;
+    const {deployment,liveCourse}=s.options;
+    if (deployment?.failed || deployment?.released || liveCourse?.failed) return;
     try {
-      if (s.options.liveCourse) {
+      if (liveCourse) {
         s.lastCourseSave=s.flight.elapsed;
-        s.options.liveCourse.save();
-        s.options.liveCourse.failed=false;
-      } else if (s.options.voyage && inOrbit(s.flight)) save(voyageFromEarth(s.flight,store.voyage));
-    } catch (error) {
-      if (s.options.liveCourse) s.options.liveCourse.failed=true;
-      if (leaving) yard.notice(error.message,true,6500);
-      else { s.pause(); s.notice(error.message,true,0); }
-    }
+        liveCourse.save();
+      } else if (deployment) {
+        deployment.checkpoint(s);
+        s.lastSave=performance.now();
+      }
+    } catch (error) { fail(s,error.message,leaving); }
   }
 
   function dock(id) {
@@ -54,46 +75,50 @@ export function installVoyage(yard,deck,trials) {
     } catch (error) { notify(error.message); }
   }
 
-  function pilot() {
-    if (!store.voyage) return notify(store.reason || 'No saved voyage on this device.');
+  async function launch(bp,settings,toHelm=false,paused=false) {
     try {
-      const f=earthFlight(store.voyage);
-      save(store.voyage);
-      let last=f.elapsed;
-      const s=deck.start(f,{
-        ...earthTrial(),label:'Voyage',voyage:true,paused:true,
-        frame(session) {
-          if (f.elapsed-last>=5) {
-            last=f.elapsed;
-            checkpoint(session);
-          }
-        },
-        exit(session) {
-          if (inOrbit(f)) checkpoint(session,true);
-          else yard.notice('Voyage kept at the last crewed orbit.',true);
-        },
-      });
-      s.notice('Resume to pilot · Universe saves in orbit with everyone aboard.',false,7000);
+      const plan=flights.prepare(bp,settings);
+      if (plan.message && !await ask('Change flight?',plan.message,'Confirm')) return;
+      const run=plan.launch(true,toHelm);
+      if (toHelm) return helm();
+      deck.trial(run,paused);
+    } catch (error) { notify(error.message+' Use Universe to check the voyage.'); }
+    finally { refresh(); }
+  }
+
+  function pilot() {
+    if (deck.active) return;
+    try {
+      if (!flights.reserved()) return launch(flights.first() ? yard.bp : null,{...yard.options,site:'orbit'},false,true);
+      const run=flights.resume();
+      const s=deck.trial(run,true);
+      if (run.flight.eva) s.notice('Resume to continue EVA · Hold T to reel in and board.');
+      else if (run.flight.result) s.notice('Recover the ship or return to Universe with current damage and stores.');
+      else s.notice('Flight restored · Resume to take control.');
     } catch (error) { notify(error.message); }
   }
 
-  function enter(v,replace=false) {
-    save(v,replace);
-    location.assign('universe.html');
+  async function returnShip(s) {
+    try {
+      s?.pause();
+      const run=s?.options.deployment ?? flights.resume();
+      if (run.failed || run.released) return;
+      if (needsTow(run.flight)) {
+        if (!await ask('Recover to Earth orbit?',
+          'A tender will tow this ship to 200 km in one month. This ends the flight and preserves damage and stores.','Recover')) return;
+      } else if ((s?.trip?.active || run.trip?.active || run.flight.ion?.auto) &&
+        !await ask('End guidance?','Take this ship and its current trajectory to Universe.','Transfer')) return;
+      run.finish(true);
+      run.released=true;
+      if (s) deck.exit();
+      helm();
+    } catch (error) { notify(error.message); }
   }
 
-  function open(s) {
-    s?.pause();
-    if (!keepDraft()) return;
-    const current=store.voyage;
-    const flight=()=>s?.flight ?? createFlight(yard.bp,{...yard.options,site:'orbit'});
-    const launch=previous=>voyageFromEarth(flight(),previous);
-    try {
-      if (s?.options.voyage) return enter(launch(current));
-      if (!current && !store.invalid) return enter(launch(null));
-    } catch (error) { return notify(error.message); }
-
-    const options=el('voyageOptions');
+  function open() {
+    if (deck.active || !keepDraft()) return;
+    if (flights.first()) return launch(yard.bp,{...yard.options,site:'orbit'},true);
+    const current=session.voyage, options=el('voyageOptions');
     const choice=(label,action,style='')=>{
       const b=button(label,async ()=>{
         dialog.close();
@@ -103,51 +128,81 @@ export function installVoyage(yard,deck,trials) {
       b.className=style;
       options.append(b);
     };
-    options.replaceChildren();
-    const name=(s?.flight.blueprint ?? yard.bp).name;
-    if (current) {
-      const saved=current.flight.blueprint.name;
-      options.append(node('strong',saved+' · '+voyagePlace(current)));
-      choice('Continue saved voyage',()=>enter(current),'primary');
+    options.replaceChildren(node('strong',status()));
+    if (!store.invalid && store.issue()) {
+      options.append(node('p',store.issue(),'warn'));
+      choice('Reload voyage',()=>location.reload());
+    } else if (flights.reserved()) {
+      choice('Continue Shipyard flight',pilot,'primary');
+      const {flight}=flights.resume();
+      if (flight.eva) options.append(node('p','Board the ship in Shipyard to return to Universe.'));
+      else choice(needsTow(flight) ? 'Recover to orbit · 1 month' : 'Return to Universe',()=>returnShip());
+    } else if (current) {
+      choice('Continue saved voyage',helm,'primary');
       const issue=helmIssue(current,'earth');
-      if (issue) options.append(node('p','To change ships at Earth, open the saved voyage. '+issue));
+      if (issue) options.append(node('p','To launch here, open the saved voyage. '+issue));
       else {
-        if (!s) choice('Pilot saved ship over Earth',pilot);
-        const bp=s?.flight.blueprint ?? yard.bp;
-        if (s || !sameDesign(bp,current.flight.blueprint)) {
-          choice('Change ships · '+name,async ()=>{
-            const next=launch(current);
-            if (await ask('Change ships at Earth?',
-              'Replace the saved flight of '+saved+' with '+name+' and its current stores. Crew take new stations if the design changes. Keep your colonies, journal and discoveries.','Change ships')) enter(next);
-          });
+        choice('Pilot saved ship over Earth',pilot);
+        if (!sameHull(yard.bp,current.flight.blueprint)) {
+          choice('Change ships · '+yard.bp.name,()=>launch(yard.bp,{...yard.options,site:'orbit'},true));
         }
       }
-    } else options.append(node('p',store.reason,'warn'));
-    choice('New voyage · '+name,async ()=>{
-      const next=launch(null);
-      const saved=current?'the saved voyage and all its progress':'the unreadable voyage';
-      if (await ask('Replace voyage?', 'Start at Earth in '+name+'. This permanently deletes '+saved+'.','Replace voyage')) enter(next,true);
+    }
+    if (store.invalid || current && !store.issue()) choice('New voyage · '+yard.bp.name,async ()=>{
+      const next=voyageFromEarth(createFlight(yard.bp,{...yard.options,site:'orbit'}));
+      if (!await ask('Replace voyage?', 'Start at Earth in '+yard.bp.name+
+        '. This permanently deletes the saved voyage, including the current flight, colonies, fleet, missions and road trips.','Replace voyage')) return;
+      if (!store.save(next,{replace:true})) throw new Error(store.reason);
+      helm();
     },'danger');
     dialog.showModal();
   }
 
   el('driveShipyard').onclick=()=>{
+    if (deck.active) return;
+    if (flights.reserved() || store.issue()) return open();
     if (keepDraft()) location.assign('mars-explorer.html?world=earth&motorway=shipyard');
   };
-  el('universeLink').onclick=()=>open();
-  transfer.onclick=()=>open(deck.active);
+  el('universeLink').onclick=open;
+  resume.onclick=()=>{
+    if (store.issue() || !flights.reserved() && (helmIssue(session.voyage,'earth') || session.voyage.operations.active)) return open();
+    pilot();
+  };
+  transfer.onclick=()=>{ if (deck.active?.options.deployment) return returnShip(deck.active); };
+  deck.addEventListener('launch',({detail})=>{
+    if (deck.active) return;
+    if (flights.reserved() || store.issue() || helmIssue(session.voyage,'earth')) return open();
+    if (keepDraft()) launch(yard.bp,detail);
+  });
   function show({detail:s}) {
-    transfer.hidden=!(s.options.trial || s.options.voyage) || !inOrbit(s.flight);
-    if (s.options.liveCourse && s.flight.elapsed>s.lastCourseSave &&
-        (s.paused || s.flight.result || s.flight.elapsed-s.lastCourseSave>=2)) {
-      checkpoint(s);
+    const run=s.options.deployment;
+    transfer.hidden=!run || !!s.flight.eva || !!run.failed;
+    if (run) {
+      const label=needsTow(s.flight) ? 'Recover' : 'Universe';
+      if (transfer.textContent!==label) transfer.textContent=label;
+      s.lastSave??=performance.now();
+      if (!s.paused && performance.now()-s.lastSave>=2000) checkpoint(s);
     }
+    if (s.options.liveCourse && s.flight.elapsed>s.lastCourseSave &&
+        (s.paused || s.flight.result || s.flight.elapsed-s.lastCourseSave>=2)) checkpoint(s);
   }
   deck.addEventListener('start',show);
   deck.addEventListener('frame',show);
-  deck.addEventListener('exit',({detail:s})=>{ if (s.options.liveCourse) checkpoint(s,true); });
+  for (const event of ['pause','action']) deck.addEventListener(event,({detail:s})=>{
+    if (s.options.deployment) { checkpoint(s); show({detail:s}); }
+  });
+  deck.addEventListener('exit',({detail:s})=>{ checkpoint(s,true); refresh(); });
   window.addEventListener('pagehide',()=>checkpoint(deck.active));
   document.addEventListener('visibilitychange',()=>{ if (document.hidden) checkpoint(deck.active); });
+  window.addEventListener('pageshow',event=>{
+    if (event.persisted && store.issue() && !store.invalid) location.reload();
+  });
+  window.addEventListener('storage',()=>{
+    const issue=store.issue();
+    if (issue && deck.active) fail(deck.active,issue);
+    refresh();
+  });
+  refresh();
   const id=location.hash?.match(/^#kestrel=(.+)$/)?.[1];
   if (location.hash==='#pilot' || id) {
     history.replaceState(null,'',location.pathname+location.search);

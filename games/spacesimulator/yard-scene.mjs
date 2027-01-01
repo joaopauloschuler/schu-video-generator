@@ -37,10 +37,10 @@ function stageDisplay(scene) {
 }
 
 /** Host owns the shared canvas, renderer and simulation clock. Distances in metres. */
-export function createFlightScene(renderer,initial) {
+export function createFlightScene(renderer,initial,storage) {
   const canvas = renderer.domElement;
   const scene = new THREE.Scene(), local = new THREE.Group();
-  const planet = airspace(renderer,initial,local);
+  const planet = airspace(renderer,initial,local,storage);
   const camera = new THREE.PerspectiveCamera(44,1,.08,32*planet.world.radius);
   const ship = createShip(initial.blueprint), origin = new THREE.Vector3();
   const visitors = new Map(), stages = stageDisplay(local);

@@ -17,27 +17,27 @@
   <script type="importmap">
   {
     "imports": {
-      "./yard-app.mjs": "./yard-app.mjs?v=846",
-      "./yard-ui.mjs": "./yard-ui.mjs?v=846",
-      "./yard-hud.mjs": "./yard-hud.mjs?v=846",
-      "./yard-dashboard.mjs": "./yard-dashboard.mjs?v=846",
-      "./yard-catalog-view.mjs": "./yard-catalog-view.mjs?v=846",
-      "./yard-launch.mjs": "./yard-launch.mjs?v=846",
-      "./yard-wings.mjs": "./yard-wings.mjs?v=846",
-      "./yard-glide.mjs": "./yard-glide.mjs?v=846",
-      "./yard-flight.mjs": "./yard-flight.mjs?v=846",
-      "./yard-controls.mjs": "./yard-controls.mjs?v=846",
-      "./yard-catalog.mjs": "./yard-catalog.mjs?v=846",
-      "./yard-sailplane.mjs": "./yard-sailplane.mjs?v=846",
-      "./yard-ship.mjs": "./yard-ship.mjs?v=846",
-      "./yard-pilot.mjs": "./yard-pilot.mjs?v=846",
-      "./yard-soaring.mjs": "./yard-soaring.mjs?v=846",
-      "./yard-soaring-panel.mjs": "./yard-soaring-panel.mjs?v=846",
-      "./yard-contra.mjs": "./yard-contra.mjs?v=846",
-      "./yard-service.mjs": "./yard-service.mjs?v=846",
-      "./yard-engineering.mjs": "./yard-engineering.mjs?v=846",
-      "./yard-systems.mjs": "./yard-systems.mjs?v=846",
-      "./yard-thermal.mjs": "./yard-thermal.mjs?v=846",
+      "./yard-app.mjs": "./yard-app.mjs?v=855",
+      "./yard-ui.mjs": "./yard-ui.mjs?v=855",
+      "./yard-hud.mjs": "./yard-hud.mjs?v=855",
+      "./yard-dashboard.mjs": "./yard-dashboard.mjs?v=855",
+      "./yard-catalog-view.mjs": "./yard-catalog-view.mjs?v=855",
+      "./yard-launch.mjs": "./yard-launch.mjs?v=855",
+      "./yard-wings.mjs": "./yard-wings.mjs?v=855",
+      "./yard-glide.mjs": "./yard-glide.mjs?v=855",
+      "./yard-flight.mjs": "./yard-flight.mjs?v=855",
+      "./yard-controls.mjs": "./yard-controls.mjs?v=855",
+      "./yard-catalog.mjs": "./yard-catalog.mjs?v=855",
+      "./yard-sailplane.mjs": "./yard-sailplane.mjs?v=855",
+      "./yard-ship.mjs": "./yard-ship.mjs?v=855",
+      "./yard-pilot.mjs": "./yard-pilot.mjs?v=855",
+      "./yard-soaring.mjs": "./yard-soaring.mjs?v=855",
+      "./yard-soaring-panel.mjs": "./yard-soaring-panel.mjs?v=855",
+      "./yard-contra.mjs": "./yard-contra.mjs?v=855",
+      "./yard-service.mjs": "./yard-service.mjs?v=855",
+      "./yard-engineering.mjs": "./yard-engineering.mjs?v=855",
+      "./yard-systems.mjs": "./yard-systems.mjs?v=855",
+      "./yard-thermal.mjs": "./yard-thermal.mjs?v=855",
       "three": "../../src/vidgen/data/three/three.module.js",
       "three/addons/": "../../src/vidgen/data/three/addons/",
       "vidgen/baked": "../../src/vidgen/data/web/modules/baked.js",
@@ -176,7 +176,8 @@
         <div id="loading" role="status">Opening assembly bay…</div>
         <div id="notice" role="status" hidden></div>
       </div>
-      <div id="testSites" role="group" aria-label="Test this design">
+      <div id="testSites" role="group" aria-label="Fly this design">
+        <button id="yardContinue" hidden></button>
         <label for="orbitSpeed">Orbit at 200 km
           <select id="orbitSpeed" aria-label="Initial orbital speed">
             <option value="0">0% · Free fall</option>
@@ -543,6 +544,7 @@
     <p>Sailplanes start in manual flight. Hold A or D to bank, add a little Q or E into the turn, then use opposite aileron to level. If the wing stalls, ease the nose down with W, regain speed and pull up gently with S. Turn on Assist for automatic trim and leveling. Silent Flight starts with Assist on.</p>
     <p>AoA measures angle of attack. Tap the rudder key beside Slip to straighten up. Hold B for airbrakes. Release before touchdown, level the wings and aim for less than 2 m/s sink. On the ground steer with Q/E and hold B to stop. Assist brakes lightly.</p>
     <p>Try Cirrus on the runway. Its fictional Contraentropic Devices harvest heat from the air. At standard Earth gravity, each watt of absorbed heat gives 1 N of lift. Adjust Field with [ and ] or choose Hover (G) to steady your altitude. Above 100% of weight the field lifts you. Thin air limits intake. In vacuum, use onboard heat, solar thermal panels or a Nuclear Thermal Reactor. In Systems, track the Sun or adjust reactor output. Unused reactor heat warms the hull.</p>
+    <p>Hangar saves your flight. Continue restores it paused, even during EVA or reentry. Board in orbit and choose Universe to transfer the ship. Recover calls a one-month tow with damage and stores intact.</p>
     <p>Test in orbit starts at 200 km with the field and engines off. Choose the initial speed in Assembly. Open Flight path to see your projected coast. Lower the orbit with Brake (B) or a retrograde burn. Steering, thrust or entering the atmosphere returns coast speed to 1×.</p>
     <p>In an Orbit test flight, choose Systems → Test gravity to compare lift from the same heat. Lift opposes gravity and scales with it. In zero gravity the device still generates electricity.</p>
     <p>In Systems, Total engine heat shows the heat left in the walls and hot gas after the fuel powers the jet. Ion drives contribute electrical waste heat. Engine recovered combines direct device draw and net battery storage. Unused gas escapes with the exhaust.</p>
@@ -593,7 +595,7 @@
     <p>Drag a part onto a cyan socket or select a part and tap a socket. The Edit panel also lists the free cells. Each step is 2 m. The nose points along −Z.</p>
     <p>Press B for Balance. The green line marks the rotation axis through the centre of mass. The curved arrow shows how the ship starts turning under full main thrust with Assist off. The legend names the strongest turn.</p>
     <p>Engineering estimates gyro load and hold time at full thrust. Balance engines around the mass centre or add gyros for longer burns.</p>
-    <p>Try the same design in orbit, level on Runway 36 or upright on the launchpad. Ground tests start at rest. Use throttle for engines or Field for lift. Engineering checks update for the chosen environment.</p>
+    <p>Launch your voyage ship in orbit, on Runway 36 or on the launchpad. Continue resumes a saved flight. Choose Universe to return to the helm. Ground tests start at rest. Use throttle for engines or Field for lift. Engineering checks update for the chosen environment.</p>
     <p>For antigravity, fit a Contraentropic Device under Power or choose Library → Cirrus → Test on runway. Its fictional rollers use heat from the air or onboard sources to generate electricity and lift against local gravity. Keep an engine and a power source for orbit.</p>
     <p>Tap a fitted part or choose it under Edit. Mirror copies it across the command root. Symmetry edits matching pairs and adds both sides together.</p>
     <p>Choose a block under Edit → Move section. Tap neighbours to include or remove them. Pick a pivot, lift the section and rotate with X, Y or Z. Tap a cyan + to attach, or choose a cell and press Attach. Symmetry pauses during the move. Esc cancels.</p>

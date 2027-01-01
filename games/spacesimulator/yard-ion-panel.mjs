@@ -1,7 +1,7 @@
 import { STEP } from './yard-flight.mjs';
 import { EARTH_RADIUS } from './yard-engineering.mjs';
 import {
-  createIonFlight, stepIonFlight, planIonInsertion, startIonInsertion, cancelIonInsertion,
+  stepIonFlight, planIonInsertion, startIonInsertion, cancelIonInsertion,
   ION_RADIUS, ION_SPEED, ION_CIRCUMFERENCE, ION_PERIOD,
 } from './yard-ion.mjs';
 import { el } from './yard-ui.mjs';
@@ -25,7 +25,7 @@ function guidance(s) {
   let phase, detail;
   if (f.result) {
     phase = 'Flight stopped';
-    detail = 'Retry to restart';
+    detail = 'Return to Universe';
     progress = 0;
   } else if (ion.verified) {
     phase = 'Orbit verified';
@@ -79,13 +79,12 @@ function metrics(s,report) {
   guidance(s);
 }
 
-/** Start a disposable trial, preserving the blueprint and ordinary flight clock. */
-export function launchIonFlight(deck,bp,options) {
-  const f = createIonFlight(bp,options);
+/** Fly the reserved vessel along the circular insertion track. */
+export function launchIonFlight(deck,f,options) {
   const warp = el('ionWarp');
-  let visualTime = 0, groundTrack = 0;
+  let visualTime = f.elapsed, groundTrack = f.ion.arc*EARTH_RADIUS/ION_RADIUS;
   return deck.start(f,{
-    label:'Ion flight', replay:false, metrics,
+    ...options,label:'Ion flight', replay:false, metrics,
     start(s) {
       el('flightDeck').classList.add('ion');
       warp.value = String(f.ion.warp);
@@ -117,7 +116,6 @@ export function launchIonFlight(deck,bp,options) {
     displayFlight() {
       return { ...f, elapsed:visualTime, position:[0,f.position[1],-groundTrack] };
     },
-    retry() { deck.exit(); launchIonFlight(deck,bp,options); },
     exit() {
       el('flightDeck').classList.remove('ion');
       el('flightThrottle').disabled = el('flightCut').disabled = false;

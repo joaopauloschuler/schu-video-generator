@@ -9,7 +9,7 @@ import { MAX_MONTH, restoreGenesis } from './universe-genesis.mjs';
 import { isolate, pressureZone } from './universe-hull.mjs';
 import { canCross, hullOf, muster, repairTime } from './universe-watch.mjs';
 import { destinationName, itinerary, kitAboard } from './universe-transit.mjs';
-import { emptyOperations, legacyOperations, restoreOperations } from './universe-operations.mjs';
+import { emptyOperations, legacyOperations, restoreOperations, SHIPYARD_FLIGHT } from './universe-operations.mjs';
 
 const KEY = 'schu-space-simulator/universe';
 const MAX_LENGTH = 2 * 1024 * 1024;
@@ -143,7 +143,14 @@ export function restoreVoyage(raw,{strict=false}={}) {
     check(v.here==='earth' && !v.transit);
     v.earthPose = earthPose(resumeOrbit(flight,raw.earthPose));
   }
-  if (raw.operations!==undefined) v.operations=restoreOperations(raw.operations,strict);
+  if (raw.operations!==undefined) {
+    v.operations=restoreOperations(raw.operations,strict);
+    // A damaged reservation must never release a second, flyable copy at the helm.
+    if (raw.operations?.records?.[SHIPYARD_FLIGHT]!==undefined) {
+      check(v.operations.records[SHIPYARD_FLIGHT] && v.here==='earth' && !v.transit && !v.incident &&
+        !v.flight.eva && v.player.seated);
+    }
+  }
   if (raw.trip!==undefined) {
     v.trip=tripCheckpoint(raw.trip);
     if (strict) check(raw.trip===null || v.trip);

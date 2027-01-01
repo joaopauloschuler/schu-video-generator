@@ -81,8 +81,8 @@ export function flightPlanet(renderer,local,storage) {
 }
 
 /** Give Shipyard's physics and shadow the same terrain heights as the camera. */
-export function airspace(renderer,initial,local) {
-  const planet = flightPlanet(renderer,local);
+export function airspace(renderer,initial,local,storage) {
+  const planet = flightPlanet(renderer,local,storage);
   const {world,geography} = planet;
   const shadow = groundShadow();
   local.add(shadow.object);

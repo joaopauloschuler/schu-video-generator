@@ -10,7 +10,7 @@ import { titanAtlas, titanExploration, titanJourney } from './titan.mjs';
 import { proximaJourney } from './proxima.mjs';
 import { validName } from './mars-explorer-atlas.mjs';
 import { createFleet } from './yard-fleet.mjs';
-import { restoreFlight } from './yard-flight.mjs';
+import { readCheckpoint } from './yard-checkpoint.mjs';
 import { COURSES } from './yard-course.mjs';
 
 const PREFIX='schu-space-simulator/';
@@ -90,9 +90,9 @@ function validRecord(key,text) {
       const atlas=titanAtlas(storage);
       return !!atlas.survey && atlas.saved;
     }
+    if (key===SHIPYARD_FLIGHT) return !!readCheckpoint(text);
     const data=JSON.parse(text);
     if (scores.has(key)) return best(data);
-    if (key===SHIPYARD_FLIGHT) return !!restoreFlight(data);
     if (key===DISCOVERIES) return Array.isArray(data.recent) && data.recent.length<=16 && data.recent.every(address) &&
       Array.isArray(data.names) && data.names.length<=512 &&
       data.names.every(pair=>Array.isArray(pair) && pair.length===2 && address(pair[0]) && validName(pair[1]));

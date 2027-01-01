@@ -13,7 +13,9 @@ a command root. **Edit** lets you rotate, resize, mirror, move or inspect a bloc
 power, fuel and joint loads. Both simulate off-center thrust, fuel use, heat and damage.
 
 Choose **Drive** to leave the ship in assembly and join the road outside Shipyard.
-**Universe** takes your draft or orbital flight into a [voyage](universe.md).
+Your first launch starts a [voyage](universe.md) in the ship you built. Editing the draft
+leaves the flying ship alone. At Earth, changing launch sites or commissioning a replacement
+takes one month. Confirm a replacement only if you want to retire the current hull and its stores.
 
 ### Move a wing or branch
 
@@ -25,8 +27,13 @@ Choose **Drive** to leave the ship in assembly and join the road outside Shipyar
 
 ## Test a design
 
-Choose a test below the preview. Both ground tests start at rest. **Retry** resets the same
-test. All three use the same Earth gravity, atmosphere and landing model.
+Choose a test below the preview. Both ground tests start at rest. Every launch, including
+the Ion Swan round trip, uses the ship’s fuel and power. Damage and released stages persist.
+
+**Hangar** parks the flight. **Continue** in Shipyard or on the mission board restores it
+paused, even on the runway, during reentry or outside on EVA. To use the ship elsewhere,
+board in orbit and choose **Universe**. In the atmosphere or after landing or crashing,
+**Recover** calls a one-month tow to Earth orbit. The tow leaves damage and stores intact.
 
 - **Test on runway.** Fly Swift at full throttle on Runway 36. Hold level until liftoff.
 - **Test on launchpad.** Raise Kite’s throttle until thrust exceeds weight. Cut with **X**
@@ -80,7 +87,6 @@ atmospheric entry restore 1×.
 - **Missions.** Fly Kite through Kestrel’s gates or take an equipped design to Titan,
   Europa or Proxima. Expeditions offer loaner ships and use the [campaign controls](campaigns.md).
   **Auto-fly** demonstrates each course.
-  Trials and test flights leave fleet and story progress unchanged.
 
 ## Save a photo or movie
 
