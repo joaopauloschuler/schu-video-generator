@@ -63,7 +63,7 @@ const game = createCampaigns(session, {
 });
 const { journey, trips, atlas } = game;
 let mission, flight, input, attempt, deck;
-let draw;
+let draw, cameraError;
 let renderPending = false;
 const camera = missionCamera(flightOrbit(byId('space')), byId('flightView'), () => { renderPending = true; });
 
@@ -87,7 +87,7 @@ const selectBoard = boardModes(mode => {
   back.textContent = flight?.result ? 'Debrief' : input?.retried ? 'Resume practice' : 'Resume';
   back.onclick = flight?.result ? closeBoard : resume;
   voyageBoard(mode, {
-    session, game, decks, fly, select: selectBoard, blocked: showIssue,
+    session, game, decks, fly, select: selectBoard, blocked: showIssue, cameraError,
     paused: Boolean(current), leave: clearFlight,
   });
   showExpedition(mode === 'expedition', Boolean(attempt && current));
@@ -95,7 +95,8 @@ const selectBoard = boardModes(mode => {
   if (mode === 'titan') {
     decks.titanFree.showBoard(current && flight.titanFree ? flight : null);
     const surveying = live() && !flight.result && (titanFlying(flight) || titanDiving(flight));
-    showAtlas(surveying ? flight : null, input?.retried);
+    if (byId('titanChart').getContext('2d')) showAtlas(surveying ? flight : null, input?.retried);
+    else byId('titanAtlas').hidden = true;
   }
 });
 
@@ -588,6 +589,15 @@ function release(source) {
 }
 
 function bindControls() {
+  // Drop queued activations after a launch or dialog switch.
+  for (const surface of [board, dialog, main]) {
+    surface.addEventListener('click', event => {
+      const active = board.open ? board : dialog.open ? dialog : live() ? main : null;
+      if (active === surface && !event.target.closest('[hidden]')) return;
+      event.preventDefault();
+      event.stopPropagation();
+    }, true);
+  }
   bindCameraOverlay(main);
   byId('pause').onclick = showPanel;
   byId('reset').onclick = byId('restoreOdyssey').onclick = byId('expeditionAction').onclick = restartFlight;
@@ -674,7 +684,6 @@ function bindControls() {
 }
 
 bindControls();
-let cameraError;
 try {
   const { createView } = await import('./scene.mjs');
   draw = createView(byId('space'), byId('orbitMap'), session.storage);
@@ -687,9 +696,8 @@ byId('loading').hidden = true;
 showBoard();
 if (cameraError) {
   board.addEventListener('click', event => {
-    if (!event.target.closest('#missionCards button, .journey button, #expedition button, #titan button, #continueFlight')) return;
+    if (!event.target.closest('#missionCards button, .journey button, #expedition button, .titan-route button, button#continueFlight')) return;
     event.stopPropagation();
     showIssue(cameraError);
   }, true);
-  showIssue(cameraError);
 }

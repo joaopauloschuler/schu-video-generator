@@ -146,6 +146,7 @@ function singles(actions) {
 // Draw the saved modules in the same grid as the assembly editor.
 function schematic(flight) {
   const canvas = byId('shipPlan'), ctx = canvas.getContext('2d');
+  if (!ctx) return;
   const project = ([x, y, z]) => [x * .57 - z, (z * .57 + x) * .46 - y];
   const blocks = flight.blueprint.parts.map(p => ({ ...p, xy: project(p.at) }));
   const extent = i => blocks.map(({ xy }) => xy[i]);
@@ -233,11 +234,12 @@ function campaignRecords(v, { game, decks, select }) {
 export function voyageBoard(mode, actions) {
   const { session } = actions;
   const v = session.voyage;
-  const issue = session.store.issue() || helmIssue(v, v?.here);
+  const blocked = session.store.issue() || helmIssue(v, v?.here);
+  const issue = blocked || actions.cameraError;
   byId('boardIssue').hidden = !issue;
   byId('issueMessage').textContent = issue ?? '';
   byId('boardVoyage').hidden = !v;
-  const world = v && !issue && destination(v.here);
+  const world = v && !blocked && destination(v.here);
   const explorer = byId('marsExplorerLink');
   explorer.textContent = world ? 'Explore ' + world.name : 'Planet Explorer';
   explorer.href = world ? explorerURL(world) : 'mars-explorer.html';

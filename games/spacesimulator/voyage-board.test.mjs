@@ -151,6 +151,21 @@ function board(t) {
   return get;
 }
 
+test('the board keeps navigation, ship status and a graphics warning when canvas is unavailable', t => {
+  const get = board(t), disk = device();
+  get('shipPlan').getContext = () => null;
+  const session = createVoyageSession(() => disk);
+  const actions = { session, game: createCampaigns(session), cameraError: 'Camera unavailable.' };
+  for (const mode of ['singleMissions', 'titan', 'expedition']) {
+    voyageBoard(mode, actions);
+    assert.equal(get('issueMessage').textContent, actions.cameraError);
+    assert.equal(get('boardIssue').hidden, false);
+    assert.match(get('voyagePlace').textContent, /Earth orbit/);
+    assert.match(get('marsExplorerLink').href, /world=earth/);
+  }
+  assert.equal(disk.files.size, 0);
+});
+
 test('opening the board is read-only, invalid saves survive and local missions follow the ship', t => {
   const get = board(t), disk = device();
   let launched;

@@ -48,6 +48,7 @@
 #board #titan .storage:not(:empty) { margin-top: 10px }
 #board #titan :is(.titan-notes, #titanAtlasNote) { color: #aac2d8; font-size: 13px }
 
+#titanAtlas[hidden] { display: none }
 #titanAtlas {
   display: grid;
   align-items: start;

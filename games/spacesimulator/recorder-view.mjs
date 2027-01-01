@@ -78,6 +78,7 @@ export function recorderControls(main, render, back, takeOver) {
   }
 
   function seek(index) {
+    if (!review) return;
     review.seek(index);
     update();
   }
