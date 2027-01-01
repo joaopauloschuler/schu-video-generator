@@ -1,5 +1,7 @@
+import { cityPlan } from './universe-city-plan.mjs';
 import { advanceGenesis, restoreGenesis } from './universe-genesis.mjs';
 import { GLASS_LAKE } from './universe-operations.mjs';
+import { roverPose } from './universe-rover.mjs';
 import { travelPlan, travelTo } from './universe-travel.mjs';
 import { helmIssue, objective, performVoyage } from './universe-voyage.mjs';
 
@@ -39,6 +41,7 @@ export function planLake(session) {
       const issue=helmIssue(v,'mars');
       if (issue) throw new Error(issue);
       for (const {command} of orders) performVoyage(v,{op:'genesis',command});
+      v.trip??=roverPose(cityPlan(v.genesis,'mars'));
       v.operations.active={...GLASS_LAKE};
     });
   }

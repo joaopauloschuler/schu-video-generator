@@ -59,7 +59,6 @@ function cityHUD(app,visit,controls) {
       const {plan,view:scene}=visit;
       visit.pose=resumeTrip(app.v.trip,plan,scene.field,scene.forest.response,app.v.greetings[plan.world]);
       view=visit.pose.view;
-      app.save();
     } else if (view==='sea' || view==='shore') {
       app.clear();
       visit.jump(()=>{

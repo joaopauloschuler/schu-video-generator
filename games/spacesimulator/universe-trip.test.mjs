@@ -19,8 +19,9 @@ const sea=seaHabitat(plan,field,2);
 const idle={forward:0,right:0};
 function memory() {
   const files=new Map();
-  const storage=()=>({getItem:key=>files.get(key)??null,setItem:(key,value)=>files.set(key,value)});
-  return {files,open:initial=>createVoyageSession(storage,{initial})};
+  let writes=0;
+  const storage=()=>({getItem:key=>files.get(key)??null,setItem(key,value){writes++;files.set(key,value);}});
+  return {files,open:initial=>createVoyageSession(storage,{initial}),get writes(){return writes;}};
 }
 
 test('parking keeps the same player and vehicle across a second seat and enforces boarding distance',()=>{
@@ -88,8 +89,10 @@ test('a Mars trip resumes guidance and a hike, dives, reloads and boards at the 
 });
 
 test('Glass Lake quotes a real crossing, mines Flint and pays for one settlement on the existing ship',()=>{
-  const {files,open}=memory();
-  const session=open(), offer=planLake(session), original=session.voyage;
+  const device=memory(), {files,open}=device;
+  const session=open(), original=session.voyage, before=structuredClone(original);
+  const offer=planLake(session);
+  assert.deepEqual(original,before);
   assert.equal(original.here,'earth');
   assert.match(offer.plan.label,/Earth → Mars.*months.*kg fuel/);
   assert.deepEqual(offer.steps.slice(0,2),['Survey Flint','Mine ore on Flint · 2 months']);
@@ -97,6 +100,8 @@ test('Glass Lake quotes a real crossing, mines Flint and pays for one settlement
   assert.throws(()=>offer.launch(),/Confirm/);
   assert.equal(files.size,0);
   const v=offer.launch(true);
+  assert.equal(device.writes,1);
+  assert.deepEqual(open().voyage.trip,roverPose(cityPlan(v.genesis,'mars')));
   assert.equal(v.genesis.month,offer.plan.months+2);
   assert.equal(v.genesis.hold.ore,4);
   assert.equal(v.genesis.colonists,0);
@@ -108,6 +113,7 @@ test('Glass Lake quotes a real crossing, mines Flint and pays for one settlement
   const local=planLake(open());
   assert.equal(local.needsConfirmation,false);
   assert.deepEqual(local.launch(),v);
+  assert.equal(device.writes,1);
 });
 
 test('landing with ore, parking another mission, quota and stale offers do not duplicate or lose resources',()=>{

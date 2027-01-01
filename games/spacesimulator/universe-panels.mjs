@@ -269,6 +269,7 @@ export function installPanels(app) {
     document.title='Glass Lake · Universe';
     el('stations').setAttribute('aria-label','Current trip');
     el('voyage').textContent='Restart trip';
+    el('voyage').title='Restart Glass Lake';
     el('resume').textContent='Resume trip';
     panel('voyage','Restart Glass Lake?',body=>{
       body.append(node('p','Return to the north gate in the rover and clear the current sprint and replay. Keep your best time, journal, greeting, ship and settlements.'),
