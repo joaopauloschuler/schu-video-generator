@@ -322,7 +322,8 @@ function feasibleGrades(world,{nodes,edges}) {
 // Check complete proposals so new settlements clear of the existing roads
 // cannot change the random sequence, the network or saved journey addresses.
 function overlapsTown({nodes,edges,byId},towns,area) {
-  return towns.some(({up}) => nodes.some(n => area.separation(n.up,up) < 6000) ||
+  // Facing spaceports extend nearly 5 km from a city hub and 4 km from a player town.
+  return towns.some(({up}) => nodes.some(n => area.separation(n.up,up) < (n.kind === "city" ? 9000 : 6000)) ||
     edges.some(e => area.passesNear(byId.get(e.a).up,byId.get(e.b).up,e.normal,up,6000)));
 }
 

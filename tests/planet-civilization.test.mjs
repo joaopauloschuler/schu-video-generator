@@ -249,6 +249,9 @@ test("old towns and regional roads are protected while unrelated player changes 
   const rebuilt = planetCivilization(ENCELADUS,{towns:[town]});
   assert.ok(rebuilt.nodes.every(n => distance(n.up,town.up,ENCELADUS.radius) > 6000));
   assert.deepEqual(planetCivilization(ENCELADUS,{towns:[{...town,level:3}]}).edges,rebuilt.edges);
+  const facing = advance(anchor.up,headingVector(anchor.up,anchor.heading),7800,ENCELADUS.radius);
+  const protectedTown = planetCivilization(ENCELADUS,{towns:[facing]});
+  assert.ok(protectedTown.cities.every(c => distance(c.up,facing.up,ENCELADUS.radius) >= 9000));
   const road = {length:80000,sample:s => advance(anchor.up,headingVector(anchor.up,90),s,ENCELADUS.radius)};
   const protectedGraph = planetCivilization(ENCELADUS,{road});
   for (let s = 0; s <= road.length; s += 2000) {
