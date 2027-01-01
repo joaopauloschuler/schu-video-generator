@@ -125,6 +125,28 @@ export function createFlight(blueprint, options = {}) {
   return f;
 }
 
+/** Fit the actual ship to a specialist launch pose without commissioning a fresh hull. */
+export function trialFlight(bp,{source,...options}) {
+  if (!source) return createFlight(bp,options);
+  if (source.blueprint!==bp || source.eva || source.loads.length || source.site || source.environment!=='orbit') {
+    throw new Error('Return to an undocked ship in orbit first.');
+  }
+  const {environment,loads,position,velocity,quaternion,omega,field}=initialFlight(bp,options);
+  const flight=restoreFlight({...source,environment,loads,position,velocity,quaternion,omega,field,elapsed:0});
+  const report=inspectFlight(flight);
+  if (!report.canLaunch) throw new Error(report.errors.join(' '));
+  if (!report.commandNm) throw new Error('Repair a command block.');
+  return flight;
+}
+
+/** Keep the orbital pose. Temporary equipment and the local result belong to the sortie. */
+export function afterTrial(source,flight) {
+  if (flight.blueprint!==source.blueprint || flight.eva) throw new Error('Keep the ship and crew together during the mission.');
+  const {position,velocity,quaternion,omega,environment,loads}=source;
+  return restoreFlight({...flight,position,velocity,quaternion,omega,environment,loads,
+    elapsed:source.elapsed+flight.elapsed,result:null});
+}
+
 export const inspectFlight = f => analyze(f.blueprint, f);
 
 /** Check a JSON snapshot without reapplying launch checks to a damaged vehicle. */

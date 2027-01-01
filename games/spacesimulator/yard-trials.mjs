@@ -1,21 +1,19 @@
+import { supportKW } from './campaign-route.mjs';
 import { missionFlight } from './missions.mjs';
-import { COURSES, startCourse } from './yard-course.mjs';
+import { voyagePlace } from './universe-voyage.mjs';
+import { COURSES } from './yard-course.mjs';
 import { starter } from './yard-blueprint.mjs';
-import { startSoaring } from './yard-soaring.mjs';
 import { soaringPanel } from './yard-soaring-panel.mjs';
 import { courseView, soaringView } from './yard-course-view.mjs';
 import { coursePanel } from './yard-course-panel.mjs';
+import { prepareTrial } from './yard-mission.mjs';
+import { ask } from './yard-shelf.mjs';
 import { button, el, node } from './yard-ui.mjs';
 
-function flyCourse(deck,bp,id,options,open) {
-  const soaring = id==='silent-flight';
-  const course = soaring ? startSoaring(bp,options) : startCourse(bp,id,options);
-  return presentCourse(deck,course,open,()=>flyCourse(deck,bp,id,options,open),soaring);
-}
-
-function presentCourse(deck,course,open,retry,soaring=false,liveCourse) {
+function presentCourse(deck,liveCourse,back,retry) {
+  const {course,label}=liveCourse;
   const {flight,mission} = course;
-  const name=flight.blueprint.name;
+  const soaring=!mission;
   let scenery, panel, next = 0, ended = false;
   function refresh(s) {
     if (flight.result && !ended) {
@@ -28,12 +26,12 @@ function presentCourse(deck,course,open,retry,soaring=false,liveCourse) {
     next = flight.elapsed+.08;
   }
   return deck.start(flight,{
-    title:soaring ? 'Silent Flight · '+name : mission.name+(liveCourse?' · '+name:''),
-    label:liveCourse?'Voyage':'Trial',liveCourse,locked:()=>liveCourse?.failed,
+    title:(mission?.name ?? 'Silent Flight')+' · '+flight.blueprint.name,
+    label,liveCourse,locked:()=>liveCourse.failed,
     context:soaring ? 'Lesson' : 'Course', view:soaring ? 'chase' : 'formation', paused:!soaring,
     start(s) {
       s.scenery = scenery = (soaring ? soaringView : courseView)(s.view,course);
-      panel = (soaring ? soaringPanel : coursePanel)(s,course,() => { deck.exit(); open(); });
+      panel = (soaring ? soaringPanel : coursePanel)(s,course,back);
     },
     step(s,input) { panel.step(input); },
     action(s) { course.sample?.(); refresh(s); },
@@ -47,59 +45,100 @@ function presentCourse(deck,course,open,retry,soaring=false,liveCourse) {
       panel?.dispose?.();
       s.panel.classList.remove('course-panel');
     },
-    retry() { deck.exit(); retry(); },
+    retry,
   });
 }
 
-/** Register groups of isolated trials. Each launch callback receives the current editor, deck and menu. */
+/** Route menu choices, board links and retries through the same paid launch. */
 export function installTrials(yard,deck) {
-  const modal = el('trialDialog'), status = el('trialStatus');
-  function open() {
-    el('trialDraft').textContent = yard.bp.name+' · '+yard.options.mode;
-    status.textContent = '';
+  const modal=el('trialDialog'), status=el('trialStatus'), {session}=yard;
+  const choices=new Map();
+  function open(message='') {
+    const v=session.voyage;
+    const ship=v ? v.flight.blueprint.name+' · '+voyagePlace(v) : '';
+    el('trialDraft').textContent=ship+' · Draft · '+yard.bp.name+' · '+yard.options.mode;
+    status.textContent=message || session.store.issue() || '';
+    const active=v?.operations.active;
+    let selected;
+    for (const [id,{item,launch,record}] of choices) {
+      const key='yard-'+item.mission;
+      const progress=v?.operations.progress[key],best=v?.kestrel?.[id];
+      record.hidden=!progress && !best;
+      record.textContent=[progress && progress.completed+' / '+progress.attempts+' complete',
+        best && 'Best '+best.toFixed(2)+' s'].filter(Boolean).join(' · ');
+      const selectedTrial=active?.kind==='trial' && active.id===key &&
+        active.stage===(item.loaner ?? (item.draft?'Draft':'Voyage'));
+      if (selectedTrial || active?.kind==='kestrel' && active.id===id) selected=launch;
+    }
     modal.showModal();
+    selected?.focus();
   }
+
+  async function fly(item,board=false) {
+    if (deck.active) return;
+    try {
+      const plan=prepareTrial(session,item.mission,{
+        draft:item.draft ? yard.bp : null,loaner:item.loaner,mode:yard.options.mode,
+      });
+      if (plan.message && !await ask('Change flight?',plan.message,'Fly')) return open();
+      const run=plan.launch(true);
+      function leave() {
+        deck.exit();
+        if (run.failed) return open(session.store.issue() || 'Could not save this flight. Reload to resume.');
+        if (board) return location.assign('index.html#missions');
+        open();
+      }
+      function retry() {
+        if (run.failed || deck.active?.options.liveCourse!==run) return;
+        deck.exit();
+        if (!run.failed) return fly(item,board);
+      }
+      const s=(item.present ?? presentCourse)(deck,run,leave,retry);
+      s.lastCourseSave=0;
+      s.notice(run.notice+' Select Auto-fly for guidance.',false,8000);
+    } catch (error) { open(error.message); }
+    finally { yard.refreshVoyage?.(); }
+  }
+
   function addGroup(name,description,items) {
     const group = node('section');
     const list = node('div','','trial-list');
     for (const item of items) {
       const launch = button(item.name,() => {
         modal.close();
-        try { item.launch(yard,deck,open); }
-        catch (error) {
-          open();
-          status.textContent = error.message;
-        }
+        return fly(item);
       });
       launch.dataset.trial = item.id;
       if (item.detail) launch.append(node('span',item.detail));
-      launch.append(node('small',item.objective));
+      launch.setAttribute('aria-label',[item.name,item.detail,item.objective].filter(Boolean).join(' · '));
+      const record=node('small','','ready');
+      choices.set(item.id,{item,launch,record});
+      launch.append(node('small',item.objective),record);
       list.append(launch);
     }
     group.append(node('h3',name),node('p',description),list);
     el('trialGroups').append(group);
   }
-  const action = button('Missions',open,'focus','Mission trials');
+  const action = button('Missions',()=>open(),'focus','Shipyard missions');
   action.id = 'yardMissions';
   action.setAttribute('aria-haspopup','dialog');
   el('fleet').after(action);
-  addGroup('Silent Flight · Runway 36','Rise, hover, then glide through two rings and land between the amber lines. Auto-fly can show you how.',
-    [null,'albatross','dragonfly','condor'].map(key => {
-      const loaner = key && starter(key);
-      const [name,shape] = loaner ? loaner.name.split(' • ') : ['Your draft','Requires a sailplane with field lift'];
-      return {
-        id:key ? 'silent-flight-'+key : 'silent-flight',name,objective:shape,detail:key ? 'Borrow' : '',
-        launch:(yard,deck,open) => flyCourse(deck,loaner ?? yard.bp,'silent-flight',yard.options,open),
-      };
-    }));
-  addGroup('Kestrel · Earth orbit','Fit an outward docking port and RCS clusters. Try the orbital tug for a guided start.',
+  addGroup('Silent Flight · Runway 36','Rise, hover, then glide through two rings and land between the amber lines. Auto-fly can show you how.',[
+    {id:'silent-flight-ship',mission:'silent-flight',name:'Your ship',objective:'Requires a sailplane with field lift'},
+    {id:'silent-flight',mission:'silent-flight',draft:true,name:'Your draft',objective:'Requires a sailplane with field lift'},
+    ...['albatross','dragonfly','condor'].map(loaner=>{
+      const [name,objective]=starter(loaner).name.split(' • ');
+      return {id:'silent-flight-'+loaner,mission:'silent-flight',loaner,name,objective,detail:'Borrow · '+supportKW('silent-flight')+' kW'};
+    }),
+  ]);
+  addGroup('Kestrel · Earth orbit','Fly your voyage ship with a working outward port and RCS. Fuel use and damage persist on retry.',
     COURSES.map(mission => ({
-      id:mission.id, name:mission.name, objective:mission.objective,
+      id:mission.id,mission:mission.id,name:mission.name,objective:mission.objective,
       detail:missionFlight(mission).range+' m',
-      launch:(yard,deck,open) => flyCourse(deck,yard.bp,mission.id,yard.options,open),
     })));
-  function flyVoyage(run,back,retry) {
-    return presentCourse(deck,run.course,back,retry,false,run);
+  function dock(id) {
+    if (!COURSES.some(course=>course.id===id)) return open('Choose a Kestrel approach.');
+    return fly(choices.get(id).item,true);
   }
-  return {open,addGroup,flyVoyage};
+  return {open,addGroup,dock};
 }

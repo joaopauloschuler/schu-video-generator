@@ -3,6 +3,7 @@ import { element } from './board.mjs';
 import { missionSite, supportKW } from './campaign-route.mjs';
 import { MISSIONS, medal, missionFlight } from './missions.mjs';
 import { restoreFlight } from './yard-flight.mjs';
+import { trialNames } from './yard-expedition.mjs';
 import { COURSES } from './yard-course.mjs';
 import { calendar } from './universe-bearing.mjs';
 import { travelPlan, travelTo } from './universe-travel.mjs';
@@ -30,6 +31,7 @@ export function continuation(v) {
   const name = MISSIONS.find(item => item.id === id)?.name;
   if (kind === 'explorer') return { title: 'Explore ' + destinationName(id), href: 'mars-explorer.html?world=' + id + '#resume' };
   if (kind === 'glass-lake') return { title: 'Glass Lake', href: 'universe.html?trip=glass-lake' };
+  if (kind === 'trial') return { title: 'Shipyard · ' + trialNames[id], href: 'shipyard.html#trials' };
   if (kind === 'kestrel') return { title: name, href: approachURL(id) };
   if (kind === 'expedition') return { title: stage === 'choose' ? 'Expedition · Next leg' : 'Expedition · ' + name };
   return { title: campaigns[id] ?? name };

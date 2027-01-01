@@ -6,7 +6,7 @@ import { titanAtlas } from './titan.mjs';
 import { journeys } from './universe-operations.mjs';
 import { helmIssue } from './universe-voyage.mjs';
 import { arrivalIssue, sameActivity, travelPlan, travelTo } from './universe-travel.mjs';
-import { campaignSite, launchPlan, supportKW } from './campaign-route.mjs';
+import { campaignSite, launchPlan, chargeSupport } from './campaign-route.mjs';
 
 const byId=id=>MISSIONS.find(m=>m.id===id);
 const unsafe=Symbol('Keep last safe handoff');
@@ -30,17 +30,6 @@ function surveyed(id,f) {
 
 function checkpoint(v,activity,flight) {
   v.operations.active={...activity,here:v.here,stage:flight.stage ?? 'docking',elapsed:flight.elapsed};
-}
-
-// Deployment time is the pilot clock, separate from calendar months on the
-// beam. A depleted ship waits for external power instead of getting a refill.
-function support(v,id,seconds) {
-  if (!Number.isFinite(seconds) || seconds<0) throw new Error('Invalid flight duration.');
-  const kw=supportKW(id);
-  const energy=Math.min(v.flight.batteryKWh,kw*seconds/3600);
-  v.flight.batteryKWh-=energy;
-  v.flight.elapsed+=seconds+Math.max(0,seconds-energy*3600/kw);
-  v.flight.readings=null;
 }
 
 function campaignResult(v,run,previous) {
@@ -144,7 +133,7 @@ export function createCampaigns(session,{confirm=()=>false,blocked=()=>{}}={}) {
           if (next!==previous && next) crossing(v,run,campaignSite(run.activity.id,next));
           campaignResult(v,run,previous);
         } else score=missionResult(v,run,storage);
-        support(v,run.activity.id,flight.elapsed-(previous?.elapsed ?? 0));
+        chargeSupport(v,run.activity.id,flight.elapsed-(previous?.elapsed ?? 0));
       });
       run.here=run.snapshot.here;
       run.settled=!!flight.result;

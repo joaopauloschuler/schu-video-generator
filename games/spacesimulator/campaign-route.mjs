@@ -61,10 +61,25 @@ export function supportKW(id) {
   return 4;
 }
 
-/** Price remaining burns on a disposable ship, including every real flyby and the return. */
+// Deployment time is the pilot clock, separate from calendar months on the
+// beam. A depleted ship waits for external power instead of getting a refill.
+export function chargeSupport(v,id,seconds) {
+  if (!Number.isFinite(seconds) || seconds<0) throw new Error('Invalid flight duration.');
+  const kw=supportKW(id);
+  const energy=Math.min(v.flight.batteryKWh,kw*seconds/3600);
+  v.flight.batteryKWh-=energy;
+  v.flight.elapsed+=seconds+Math.max(0,seconds-energy*3600/kw);
+  v.flight.readings=null;
+}
+
 export function launchPlan(v,activity,checkpoint) {
   const {kind,id}=activity;
   const route=kind==='campaign' ? tours[id].slice(stop(id,checkpoint)) : [missionSite(id,v.here)];
+  return flightPlan(v,activity,route,supportKW(id));
+}
+
+/** Price the actual transfers, including flybys, on a disposable copy of the ship. */
+export function flightPlan(v,activity,route,support) {
   const plan=travelPlan(v,route[0],activity);
   if (!plan.ok) return plan;
   const crossings=[];
@@ -77,12 +92,11 @@ export function launchPlan(v,activity,checkpoint) {
       if (!travelTo(preview,to,{activity,confirmed:true})) break;
     }
   }
-  const support=supportKW(id);
   const lines=[];
   if (plan.park) lines.push('Park '+plan.park.id+' at its last checkpoint.');
   if (!plan.local) lines.push('Before launch · '+plan.label);
   if (crossings.length) lines.push('At flight checkpoints',...crossings.map(q=>q.label));
-  lines.push('Ship support · '+support+' kW during flight. Time and energy use persist.');
+  if (support) lines.push('Ship support · '+support+' kW during flight. Time and energy use persist.');
   return {...plan,crossings,support,needsConfirmation:plan.needsConfirmation || !!crossings.length,
     message:lines.join('\n')};
 }

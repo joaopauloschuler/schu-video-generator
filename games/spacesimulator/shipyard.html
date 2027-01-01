@@ -17,27 +17,35 @@
   <script type="importmap">
   {
     "imports": {
-      "./yard-app.mjs": "./yard-app.mjs?v=855",
-      "./yard-ui.mjs": "./yard-ui.mjs?v=855",
-      "./yard-hud.mjs": "./yard-hud.mjs?v=855",
-      "./yard-dashboard.mjs": "./yard-dashboard.mjs?v=855",
-      "./yard-catalog-view.mjs": "./yard-catalog-view.mjs?v=855",
-      "./yard-launch.mjs": "./yard-launch.mjs?v=855",
-      "./yard-wings.mjs": "./yard-wings.mjs?v=855",
-      "./yard-glide.mjs": "./yard-glide.mjs?v=855",
-      "./yard-flight.mjs": "./yard-flight.mjs?v=855",
-      "./yard-controls.mjs": "./yard-controls.mjs?v=855",
-      "./yard-catalog.mjs": "./yard-catalog.mjs?v=855",
-      "./yard-sailplane.mjs": "./yard-sailplane.mjs?v=855",
-      "./yard-ship.mjs": "./yard-ship.mjs?v=855",
-      "./yard-pilot.mjs": "./yard-pilot.mjs?v=855",
-      "./yard-soaring.mjs": "./yard-soaring.mjs?v=855",
-      "./yard-soaring-panel.mjs": "./yard-soaring-panel.mjs?v=855",
-      "./yard-contra.mjs": "./yard-contra.mjs?v=855",
-      "./yard-service.mjs": "./yard-service.mjs?v=855",
-      "./yard-engineering.mjs": "./yard-engineering.mjs?v=855",
-      "./yard-systems.mjs": "./yard-systems.mjs?v=855",
-      "./yard-thermal.mjs": "./yard-thermal.mjs?v=855",
+      "./yard-app.mjs": "./yard-app.mjs?v=856",
+      "./yard-trials.mjs": "./yard-trials.mjs?v=856",
+      "./yard-expeditions.mjs": "./yard-expeditions.mjs?v=856",
+      "./yard-expedition.mjs": "./yard-expedition.mjs?v=856",
+      "./yard-mission.mjs": "./yard-mission.mjs?v=856",
+      "./yard-voyage.mjs": "./yard-voyage.mjs?v=856",
+      "./universe-voyage.mjs": "./universe-voyage.mjs?v=856",
+      "./universe-operations.mjs": "./universe-operations.mjs?v=856",
+      "./campaign-route.mjs": "./campaign-route.mjs?v=856",
+      "./yard-ui.mjs": "./yard-ui.mjs?v=856",
+      "./yard-hud.mjs": "./yard-hud.mjs?v=856",
+      "./yard-dashboard.mjs": "./yard-dashboard.mjs?v=856",
+      "./yard-catalog-view.mjs": "./yard-catalog-view.mjs?v=856",
+      "./yard-launch.mjs": "./yard-launch.mjs?v=856",
+      "./yard-wings.mjs": "./yard-wings.mjs?v=856",
+      "./yard-glide.mjs": "./yard-glide.mjs?v=856",
+      "./yard-flight.mjs": "./yard-flight.mjs?v=856",
+      "./yard-controls.mjs": "./yard-controls.mjs?v=856",
+      "./yard-catalog.mjs": "./yard-catalog.mjs?v=856",
+      "./yard-sailplane.mjs": "./yard-sailplane.mjs?v=856",
+      "./yard-ship.mjs": "./yard-ship.mjs?v=856",
+      "./yard-pilot.mjs": "./yard-pilot.mjs?v=856",
+      "./yard-soaring.mjs": "./yard-soaring.mjs?v=856",
+      "./yard-soaring-panel.mjs": "./yard-soaring-panel.mjs?v=856",
+      "./yard-contra.mjs": "./yard-contra.mjs?v=856",
+      "./yard-service.mjs": "./yard-service.mjs?v=856",
+      "./yard-engineering.mjs": "./yard-engineering.mjs?v=856",
+      "./yard-systems.mjs": "./yard-systems.mjs?v=856",
+      "./yard-thermal.mjs": "./yard-thermal.mjs?v=856",
       "three": "../../src/vidgen/data/three/three.module.js",
       "three/addons/": "../../src/vidgen/data/three/addons/",
       "vidgen/baked": "../../src/vidgen/data/web/modules/baked.js",
@@ -479,11 +487,13 @@
   </dialog>
   <dialog id="trialDialog" aria-labelledby="trialTitle">
     <div class="row">
-      <h2 id="trialTitle" data-icon="focus">Mission trials</h2>
-      <button data-close data-icon="close" aria-label="Close mission trials"></button>
+      <h2 id="trialTitle" data-icon="focus">Shipyard missions</h2>
+      <button data-close data-icon="close" aria-label="Close Shipyard missions"></button>
     </div>
     <strong id="trialDraft"></strong>
-    <p>Fly your draft or borrow a ship. Each attempt starts fresh and leaves fleet saves and mission records unchanged.</p>
+    <p>Your ship keeps its fuel use and damage. Matching drafts fly that same ship.
+      Other drafts and loaners deploy from it and draw ship power. Missions save progress on this voyage.
+      Restarting a flight keeps what you spent.</p>
     <div id="trialGroups"></div>
     <p id="trialStatus" role="status" class="error"></p>
   </dialog>

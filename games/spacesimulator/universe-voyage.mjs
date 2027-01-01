@@ -5,7 +5,7 @@ import { catalog, nameSpecies, study } from './universe-journal.mjs';
 import { sameDesign, starter, stats } from './yard-blueprint.mjs';
 import { startCourse } from './yard-course.mjs';
 import { missionTime } from './missions.mjs';
-import { STEP, createFlight, restoreFlight, placeInOrbit, stepFlight, worldDirection } from './yard-flight.mjs';
+import { STEP, afterTrial, createFlight, restoreFlight, placeInOrbit, stepFlight, worldDirection } from './yard-flight.mjs';
 import {
   BUILDINGS, GREEN, KIT, PLOTS, advanceGenesis, colonyReport, createGenesis, performGenesis, previewGenesis, prospects, setAccord,
 } from './universe-genesis.mjs';
@@ -115,30 +115,30 @@ export function explorerURL(world) {
 }
 
 /** Run one relative approach. The voyage keeps its orbital frame and pays for every attempt. */
-export function voyageCourse(store,id) {
-  let current=store.voyage;
+export function voyageCourse(store,id,current=store.voyage) {
   if (!current) throw new Error(store.reason || 'Start a voyage in Earth orbit first.');
   requireEarth(current);
   const source=current.flight;
   const course=startCourse(source.blueprint,id,{source});
   const {flight}=course;
 
+  function checkpoint(v) {
+    requireEarth(v);
+    v.flight=afterTrial(source,flight);
+    if (flight.result==='Docked') {
+      const best=Math.min(v.kestrel?.[id] ?? Infinity,missionTime(flight));
+      v.kestrel={...v.kestrel,[id]:best};
+    }
+  }
+
   function save() {
     if (current!==store.voyage) throw new Error('Voyage changed. Reopen the mission board.');
-    requireEarth(current);
-    if (flight.blueprint!==source.blueprint || flight.eva) throw new Error('Keep the ship and crew together during docking.');
-    const {position,velocity,quaternion,omega}=source;
-    const next={...current,flight:restoreFlight({
-      ...flight,position,velocity,quaternion,omega,elapsed:source.elapsed+flight.elapsed,result:null,
-    })};
-    if (flight.result==='Docked') {
-      const best=Math.min(current.kestrel?.[id] ?? Infinity,missionTime(flight));
-      next.kestrel={...current.kestrel,[id]:best};
-    }
+    const next={...current};
+    checkpoint(next);
     if (!store.save(next)) throw new Error(store.reason);
     current=next;
   }
-  return {course,save};
+  return {course,checkpoint,save};
 }
 
 /** Resume the exact Earth pose until departure. Arrivals start in circular orbit. */

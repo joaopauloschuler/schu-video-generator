@@ -2,7 +2,7 @@ import { createFlight } from './yard-flight.mjs';
 import { earthDeployments, needsTow, sameHull } from './yard-deployment.mjs';
 import { ask } from './yard-shelf.mjs';
 import { el, button, node } from './yard-ui.mjs';
-import { createVoyageSession, helmIssue, voyageCourse, voyageFromEarth, voyagePlace } from './universe-voyage.mjs';
+import { createVoyageSession, helmIssue, voyageFromEarth, voyagePlace } from './universe-voyage.mjs';
 
 /** The library holds drawings. Every Earth launch uses the voyage's one physical ship. */
 export function installVoyage(yard,deck,trials) {
@@ -55,24 +55,13 @@ export function installVoyage(yard,deck,trials) {
     try {
       if (liveCourse) {
         s.lastCourseSave=s.flight.elapsed;
-        liveCourse.save();
+        const alarm=liveCourse.save();
+        if (alarm) s.notice(alarm+' Choose Hangar, then Universe.',true,0);
       } else if (deployment) {
         deployment.checkpoint(s);
         s.lastSave=performance.now();
       }
     } catch (error) { fail(s,error.message,leaving); }
-  }
-
-  function dock(id) {
-    try {
-      const run=voyageCourse(store,id);
-      run.save();
-      const s=trials.flyVoyage(run,()=>{
-        if (!run.failed) location.assign('index.html#missions');
-      },()=>{ if (!run.failed) dock(id); });
-      s.lastCourseSave=0;
-      s.notice('Live voyage · Fuel use and damage persist, even on retry. Resume or select Auto-fly.',false,8500);
-    } catch (error) { notify(error.message); }
   }
 
   async function launch(bp,settings,toHelm=false,paused=false) {
@@ -165,6 +154,8 @@ export function installVoyage(yard,deck,trials) {
   };
   el('universeLink').onclick=open;
   resume.onclick=()=>{
+    const kind=session.voyage?.operations.active?.kind;
+    if (!store.issue() && !flights.reserved() && ['trial','kestrel'].includes(kind)) return trials.open();
     if (store.issue() || !flights.reserved() && (helmIssue(session.voyage,'earth') || session.voyage.operations.active)) return open();
     pilot();
   };
@@ -189,7 +180,7 @@ export function installVoyage(yard,deck,trials) {
   deck.addEventListener('start',show);
   deck.addEventListener('frame',show);
   for (const event of ['pause','action']) deck.addEventListener(event,({detail:s})=>{
-    if (s.options.deployment) { checkpoint(s); show({detail:s}); }
+    if (s.options.deployment || s.options.liveCourse) { checkpoint(s); show({detail:s}); }
   });
   deck.addEventListener('exit',({detail:s})=>{ checkpoint(s,true); refresh(); });
   window.addEventListener('pagehide',()=>checkpoint(deck.active));
@@ -204,9 +195,11 @@ export function installVoyage(yard,deck,trials) {
   });
   refresh();
   const id=location.hash?.match(/^#kestrel=(.+)$/)?.[1];
-  if (location.hash==='#pilot' || id) {
+  if (location.hash==='#pilot' || location.hash==='#trials' || id) {
+    const menu=location.hash==='#trials';
     history.replaceState(null,'',location.pathname+location.search);
-    if (id) dock(id);
+    if (id) trials.dock(id);
+    else if (menu) trials.open();
     else pilot();
   }
 }

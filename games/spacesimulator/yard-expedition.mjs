@@ -1,6 +1,6 @@
 import { Vector3 } from '../../src/vidgen/data/three/three.core.js';
 import { CATALOG, PITCH, orient, stats } from './yard-blueprint.mjs';
-import { STEP, createFlight, inspectFlight } from './yard-flight.mjs';
+import { STEP, trialFlight, inspectFlight } from './yard-flight.mjs';
 import { vehicle } from './yard-engineering.mjs';
 import { runSystems } from './yard-systems.mjs';
 import { titanFlightFields, flyTitanFlight, titanFlightTap } from './titan-flight.mjs';
@@ -21,6 +21,11 @@ export const EXPEDITIONS = [
     objective:'Reach Proxima b. Fit a light sail, dust shield and fueled fusion torch.'},
 ];
 
+export const trialNames=Object.freeze({
+  'yard-silent-flight':'Silent Flight',
+  ...Object.fromEntries(EXPEDITIONS.map(({id,name})=>['yard-'+id,name])),
+});
+
 // The destination supplies the local guidance law and clock. Translate its
 // requested acceleration into a throttle setting on the installed drives.
 function power(f,acceleration,dt) {
@@ -38,7 +43,7 @@ function power(f,acceleration,dt) {
 
 function titan(f,report) {
   const wings = f.blueprint.parts.filter(p => p.type==='wing' || p.side && orient(p,[0,0,-1])[2]===-1);
-  const lift = wings.reduce((n,p) => n + stats(p).liftM2*Math.max(0,orient(p,[0,1,0])[1]),0);
+  const lift = wings.reduce((n,p) => n + stats(p).liftM2*f.health[p.id]*Math.max(0,orient(p,[0,1,0])[1]),0);
   if (!lift || -report.thrust[2] < 2*68**2*report.dragM2) {
     throw new Error('Titan needs level wings and enough forward thrust to cruise. Try Swift.');
   }
@@ -65,16 +70,23 @@ function europa(f,report,sub) {
   Object.assign(f,europaDescentFields());
   // Standard bays ship a compact survey ROV. A purpose-built sub brings
   // its own battery in addition to the standard expedition power pack.
-  const charge = Math.min(100,65+35*(sub ? stats(sub).batteryKWh/CATALOG.submarine.batteryKWh : 0));
+  const capacity=sub ? stats(sub).batteryKWh*f.health[sub.id] : 0;
+  const percentKWh=CATALOG.submarine.batteryKWh/35;
+  const charge=()=>Math.min(100,65+Math.min(capacity,f.batteryKWh)/percentKWh);
   return {
-    equipment:(sub ? 'Ice moon sub' : 'Bay ROV')+' · '+Math.floor(charge)+'% charge',
+    equipment:(sub ? 'Ice moon sub' : 'Bay ROV')+' · '+Math.floor(charge())+'% charge',
     tap:code => europaIceTap(f,code) || europaSubTap(f,code),
     fly(input,dt) {
       if (europaDiving(f)) {
-        if (flyEuropaSub(f,input,dt)==='delivered') return 'Vent sample recovered';
+        const before=f.subCharge;
+        const result=flyEuropaSub(f,input,dt);
+        // The installed battery supplies the extra charge before the standard pack takes over.
+        const spent=Math.max(0,before-Math.max(65,f.subCharge));
+        f.batteryKWh=Math.max(0,f.batteryKWh-spent*percentKWh);
+        if (result==='delivered') return 'Vent sample recovered';
       } else if (f.stage==='europaLanded' && input.brake) {
         // This reconnaissance site already has a bore through the ice.
-        Object.assign(f,europaSubFields(f),{subCharge:charge});
+        Object.assign(f,europaSubFields(f),{subCharge:charge()});
       } else {
         flyEuropaIce(f,input,dt);
         if (f.iceLanded) f.landedAt ??= f.elapsed;
@@ -86,7 +98,7 @@ function europa(f,report,sub) {
 }
 
 function proxima(f,report) {
-  const parts = f.blueprint.parts;
+  const parts = f.blueprint.parts.filter(p=>f.health[p.id]>=.5);
   const sail = parts.reduce((n,p) => n+(stats(p).sailM2??0),0);
   const shields = parts.reduce((n,p) => n+(p.type==='dust' ? p.scale**2 : 0),0);
   if (!sail || !shields || !parts.some(p => p.type==='fusion') || !report.propellant.deuterium) {
@@ -108,19 +120,20 @@ function proxima(f,report) {
   };
 }
 
-/** A fresh attempt holds the validated editor blueprint. No story checkpoint or fleet entry. */
-export function startExpedition(bp,id,{mode}={}) {
-  const sub = bp.parts.filter(p => p.type==='submarine').sort((a,b) => b.scale-a.scale)[0];
+/** Use the selected hardware for the mission, keeping the campaign checkpoint separate. */
+export function startExpedition(bp,id,{mode,source}={}) {
+  const working=p=>!source || source.health[p.id]>0;
+  const sub = bp.parts.filter(p => p.type==='submarine' && working(p)).sort((a,b) => b.scale-a.scale)[0];
   const loads = [];
   if (id==='europa' && !sub) {
     const massKg = CATALOG.submarine.massKg;
-    const bay = bp.parts.find(p => p.type==='cargo' && stats(p).payloadKg>=massKg);
+    const bay = bp.parts.find(p => p.type==='cargo' && working(p) && stats(p).payloadKg*(source?.health[p.id] ?? 1)>=massKg);
     if (!bay) throw new Error('Fit an ice moon sub or a cargo bay rated for 950 kg. Try Wayfarer.');
     loads.push({id:bay.id,massKg,at:bay.at.map(n => n*PITCH)});
   }
   const build = {titan,europa,proxima}[id];
   if (!EXPEDITIONS.some(item => item.id===id)) throw new Error('Choose an expedition.');
-  const flight = createFlight(bp,{mode,environment:id==='titan'?'air':'orbit',loads});
+  const flight = trialFlight(bp,{source,mode,environment:id==='titan'?'air':'orbit',loads});
   flight.destination = id;
   flight.missionTime = 0;
   const mission = build(flight,inspectFlight(flight),sub);

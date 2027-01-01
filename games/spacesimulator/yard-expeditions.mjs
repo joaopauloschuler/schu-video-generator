@@ -1,6 +1,6 @@
+import { supportKW } from './campaign-route.mjs';
 import { missionCode, missionKey } from './mission-keys.mjs';
-import { starter } from './yard-blueprint.mjs';
-import { EXPEDITIONS, startExpedition } from './yard-expedition.mjs';
+import { EXPEDITIONS } from './yard-expedition.mjs';
 import { expeditionCommands, expeditionLabels, expeditionPanel, expeditionPilot } from './yard-expedition-guidance.mjs';
 import { createExpeditionView } from './yard-expedition-view.mjs';
 import { button, el, node } from './yard-ui.mjs';
@@ -36,7 +36,7 @@ function expeditionHud(s,mission,run,back) {
   el('flightTitle').textContent = mission.name+' · '+f.blueprint.name;
   const meters = [gauge(),gauge(),gauge(),gauge()];
   const hint = el('expeditionHint'), pause = el('flightPause');
-  const tag = node('small',run.equipment);
+  const tag = node('small',s.options.liveCourse.label+' · '+run.equipment);
   tag.id = 'expeditionEquipment';
   el('flightName').append(tag);
   let next = 0, lastStage;
@@ -78,13 +78,15 @@ function expeditionHud(s,mission,run,back) {
   };
 }
 
-function launch(deck,mission,bp,options,open) {
-  const run = startExpedition(bp,mission.id,options);
+function presentExpedition(deck,liveCourse,back,retry) {
+  const run=liveCourse.course;
+  const mission=EXPEDITIONS.find(m=>m.id===run.flight.destination);
   const f = run.flight;
   const commands = expeditionCommands(run);
   return deck.start(f,{
     title:mission.name, paused:true, commands, createView:createExpeditionView,
-    createHud:s => expeditionHud(s,mission,run,() => { deck.exit(); open(); }),
+    liveCourse, locked:()=>liveCourse.failed,
+    createHud:s => expeditionHud(s,mission,run,back),
     step(s,input) {
       if (input.right || input.up || input.forward || input.brake) s.auto = false;
       const stage = f.stage;
@@ -92,7 +94,7 @@ function launch(deck,mission,bp,options,open) {
       run.step(s.input,input.tap ? 0 : undefined);
       if (stage!==f.stage) s.controls.clear();
     },
-    retry() { deck.exit(); launch(deck,mission,bp,options,open); },
+    retry,
     exit() {
       el('flightDeck').classList.remove('expedition');
       el('expeditionMetrics').replaceChildren();
@@ -102,12 +104,11 @@ function launch(deck,mission,bp,options,open) {
 }
 
 export function installExpeditions(trials) {
-  trials.addGroup('Expeditions','Fly your draft or borrow a starter for one attempt. Auto-fly can guide any leg.',
-    EXPEDITIONS.flatMap(mission => [
-      { ...mission, detail:'Your draft',
-        launch:(yard,deck,open) => launch(deck,mission,yard.bp,yard.options,open) },
-      { id:mission.id+'-starter',name:mission.name+' · '+mission.ship,detail:'Borrow',
-        objective:mission.briefing,
-        launch:(yard,deck,open) => launch(deck,mission,starter(mission.starter),yard.options,open) },
+  trials.addGroup('Expeditions','Use Auto-fly on any leg. Proxima departs from Earth. Bring settlers and a landing kit from Mars or establish a colony on Proxima b.',
+    EXPEDITIONS.flatMap(({id,name,objective,ship,starter,briefing}) => [
+      {id:id+'-ship',mission:id,name,objective,detail:'Your ship',present:presentExpedition},
+      {id,mission:id,name,objective,detail:'Your draft',draft:true,present:presentExpedition},
+      {id:id+'-starter',mission:id,name:name+' · '+ship,detail:'Borrow · '+supportKW(id)+' kW',
+        objective:briefing,loaner:starter,present:presentExpedition},
     ]));
 }

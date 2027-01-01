@@ -11,6 +11,7 @@ import { proximaJourney } from './proxima.mjs';
 import { validName } from './mars-explorer-atlas.mjs';
 import { createFleet } from './yard-fleet.mjs';
 import { readCheckpoint } from './yard-checkpoint.mjs';
+import { trialNames } from './yard-expedition.mjs';
 import { COURSES } from './yard-course.mjs';
 
 const PREFIX='schu-space-simulator/';
@@ -117,6 +118,7 @@ function activity({kind,id,here,stage,elapsed}) {
   const valid=kind==='mission' && scores.has(PREFIX+'v1/'+id) ||
     kind==='campaign' && known(journeys,id) ||
     kind==='expedition' && ROUTE.some(leg=>leg.ids.includes(id)) ||
+    kind==='trial' && known(trialNames,id) ||
     kind==='kestrel' && COURSES.some(course=>course.id===id) ||
     kind==='shipyard' || kind==='explorer' && id===here && destination(id) ||
     kind==='glass-lake' && here==='mars' && id==='glass-lake';
@@ -141,7 +143,8 @@ export function restoreOperations(raw,strict=false) {
   }
   if (raw.progress!=null && accept(plain(raw.progress))) {
     for (const [id,entry] of Object.entries(raw.progress)) {
-      if (accept((known(journeys,id) || scores.has(PREFIX+'v1/'+id) || id==='expedition') &&
+      if (accept((known(journeys,id) || scores.has(PREFIX+'v1/'+id) || id==='expedition' ||
+          known(trialNames,id) || COURSES.some(course=>id==='yard-'+course.id)) &&
           integer(entry?.attempts,0,1e9) && integer(entry.completed,0,entry.attempts))) {
         result.progress[id]={attempts:entry.attempts,completed:entry.completed};
       }

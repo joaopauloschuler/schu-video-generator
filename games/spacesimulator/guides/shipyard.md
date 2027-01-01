@@ -84,9 +84,23 @@ atmospheric entry restore 1×.
 - **Station approach.** Brake below 0.55 m/s as ports align or use **Auto-dock**. Repair
   and refuel at a station with an arm, undock or permanently weld the ships together.
   To rebuild a free orbital ship, choose **Refit in editor**, then **Fleet → Apply refit**.
-- **Missions.** Fly Kite through Kestrel’s gates or take an equipped design to Titan,
-  Europa or Proxima. Expeditions offer loaner ships and use the [campaign controls](campaigns.md).
-  **Auto-fly** demonstrates each course.
+
+### Fly a Shipyard mission
+
+Choose **Missions** in the hangar. Review any transfer before launch. **Auto-fly** demonstrates
+each course. **Retry** restarts the course with fuel use and damage already recorded.
+**Continue** brings you back to an interrupted approach or to the specialist mission menu.
+
+- **Kestrel.** All six approaches use your voyage ship in Earth orbit. Fit an outward
+  port, a crewed command block and working RCS. The [mission board](missions.md) shows your best times.
+- **Silent Flight.** Fly a sailplane over Runway 36. Rise, hover, then glide through both rings.
+- **Expeditions.** Survey Titan or sample a vent on Europa with the [campaign controls](campaigns.md).
+  Proxima departs from Earth and needs a landing kit and settlers from Mars or an existing colony.
+  On arrival, resolve any alarm at the Universe helm.
+
+**Your ship** and a matching draft use the same stores. Other drafts and loaners deploy
+from your ship and draw 4 kW for Silent Flight or 8 kW for expeditions. Shipyard keeps its
+own completion counts in the voyage alongside your campaign checkpoints.
 
 ## Save a photo or movie
 

@@ -1,5 +1,5 @@
 import { isSailplane } from './yard-blueprint.mjs';
-import { createFlight, inspectFlight, stepFlight } from './yard-flight.mjs';
+import { trialFlight, inspectFlight, stepFlight } from './yard-flight.mjs';
 import { riseField, RUNWAY_Z } from './yard-glide.mjs';
 
 // Distances run north from the threshold. Allow time to react to the 65 m cue
@@ -21,8 +21,10 @@ function throughRing(ring,before,after) {
 /** A single attempt. The instructor can only use the same three field presets as the pilot. */
 export function startSoaring(bp,options={}) {
   if (!isSailplane(bp)) throw new Error('Choose a sailplane draft without thrusters or borrow a sailplane below.');
-  const flight = createFlight(bp,{mode:options.mode,environment:'air'});
+  const flight = trialFlight(bp,{source:options.source,mode:options.mode,environment:'air'});
+  if (flight.chute) throw new Error('Silent Flight requires a stowed parachute.');
   const report = inspectFlight({...flight,field:1});
+  if (!report.liftM2) throw new Error('Repair the sailplane wings before flying.');
   if (!(report.contra?.relief>1)) {
     throw new Error('Fit enough field lift for takeoff or borrow a sailplane.');
   }
