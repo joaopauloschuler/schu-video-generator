@@ -1,6 +1,7 @@
 import {
-  flightKeys as k, flightCode, keyLabel, flightAxes, flightHold, throttleStep, cameraAxes, cameraArrow, steering, movement,
+  flightKeys as k, flightCode, keyLabel, flightAxes, flightHold, cameraAxes, cameraArrow, steering, movement,
 } from './flight-keys.mjs';
+import { pilotInput } from './pilot-input.mjs';
 import { isSailplane } from './yard-blueprint.mjs';
 import { STEP } from './yard-flight.mjs';
 import { canHoldVelocity, crossedStop } from './yard-velocity.mjs';
@@ -44,66 +45,34 @@ export function showTranslation(toggle,container,translate) {
   }
 }
 
-// A short tap moves a fraction of the stick. Centre faster than full travel.
-function deflect(value,target) {
-  const delta = STEP / (value*target>0 || !value ? .28 : .09);
-  return value + Math.max(-delta,Math.min(delta,target-value));
-}
-
 /** Sample key and pointer holds at the fixed simulation rate. A quick tap gets a short pulse. */
 export function pilotControls(f, step, commands) {
-  const held = new Map(), pulses = new Map();
-  let remainder = 0, previous, throttle = 0, translate = false;
-  let assist = true, velocityHold = null;
-  let pitch = 0, roll = 0, yaw = 0;
-  const active = code => pulses.has(code) || [...held.values()].includes(code);
+  let remainder = 0, previous, velocityHold = null;
   const gliding = () => f.environment==='air' && isSailplane(f.blueprint);
+  const stick = pilotInput(() => !f.eva && !f.ion?.coast && !gliding());
+  const { active } = stick;
   const steers = code => steering.some(([key,,translation]) =>
     key===code && !(controls.translate && translation));
-  function setThrottle(value) {
-    throttle = f.eva || f.ion?.coast || gliding() ? 0 : Math.max(0, Math.min(1, value));
-  }
-  function forget(code) {
-    pulses.delete(code);
-    for (const [source,key] of held) if (key===code) held.delete(source);
-  }
   function clear() {
     if (f.eva || f.result) velocityHold = null;
-    pitch = roll = yaw = 0;
-    held.clear();
-    pulses.clear();
+    stick.clear();
     previous = undefined;
     remainder = 0;
   }
   function shipInput(piloting) {
     if (velocityHold && (!piloting || !canHoldVelocity(f))) velocityHold = null;
-    const axes = flightAxes(active,!piloting || f.eva || controls.translate);
-    const {right,forward,up,brake} = axes;
-    if (f.eva) return {right,forward,up,reel:active('KeyT')};
-    const input = {right,forward,up,brake};
-    const rate = f.environment==='air' ? .3 : .75;
-    setThrottle(throttleStep(throttle,axes,STEP));
-    if (piloting) {
-      pitch = deflect(pitch,axes.pitch);
-      yaw = deflect(yaw,axes.yaw);
-      roll = deflect(roll,axes.roll);
-    } else {
-      // Walking and ground vehicles use immediate camera and movement inputs.
-      const {lookRight,lookUp} = cameraAxes(active);
-      pitch = lookUp;
-      yaw = lookRight;
-      roll = axes.yaw;
+    if (f.eva) {
+      const {right,forward,up} = flightAxes(active,true);
+      return {right,forward,up,reel:active('KeyT')};
     }
-    if (pitch || yaw || roll) velocityHold = null;
+    const input = stick.sample(STEP,{air:f.environment==='air',piloting,translating:controls.translate});
+    if (input.pitch || input.yaw || input.roll) velocityHold = null;
     if (velocityHold) input.velocityHold = velocityHold;
-    return { ...input, pitch:rate*pitch, yaw:rate*yaw, roll:rate*roll, throttle, assist };
+    return input;
   }
   function tick(piloting,read) {
     const input = read ? read(active) : shipInput(piloting);
-    for (const [code,seconds] of pulses) {
-      if (seconds <= STEP) pulses.delete(code);
-      else pulses.set(code, seconds - STEP);
-    }
+    stick.elapse(STEP);
     const before = f.velocity;
     step(input);
     if (velocityHold && (!canHoldVelocity(f) || crossedStop(before,f.velocity))) velocityHold = null;
@@ -112,43 +81,34 @@ export function pilotControls(f, step, commands) {
     clear, active,
     setThrottle(value) {
       controls.onManual?.();
-      setThrottle(value);
+      stick.setThrottle(value);
     },
-    get assist() { return assist; },
+    get assist() { return stick.assist; },
     set assist(value) {
       controls.onManual?.();
-      assist = value;
-      if (!assist) velocityHold = null;
+      stick.assist = value;
+      if (!stick.assist) velocityHold = null;
     },
     get velocityHold() { return velocityHold; },
     toggleVelocityHold(mode) {
-      if (commands || !assist || !canHoldVelocity(f)) return;
+      if (commands || !stick.assist || !canHoldVelocity(f)) return;
       controls.onManual?.();
       if (velocityHold===mode) {
         velocityHold = null;
         return;
       }
-      if ([...held.values()].some(steers)) return;
-      // A released stick may still be centring or finishing a tap.
-      pitch = roll = yaw = 0;
-      for (const code of pulses.keys()) if (steers(code)) pulses.delete(code);
-      velocityHold = mode;
+      if (stick.centreIfReleased(steers)) velocityHold = mode;
     },
-    get translate() { return translate && !gliding(); },
+    get translate() { return stick.translate && !gliding(); },
     toggleTranslation() {
       if (commands || f.eva || f.ion || gliding()) return;
       controls.onManual?.();
-      translate = !translate;
-      // A held key or queued tap must never fire a thruster on switching modes.
-      for (const [code,,moves] of steering) if (moves) forget(code);
-      pitch = roll = 0;
+      stick.toggleTranslation();
     },
-    get throttle() { return throttle; },
+    get throttle() { return stick.throttle; },
     cut() {
       controls.onManual?.();
-      throttle = 0;
-      // Require a fresh throttle command after cutoff, even between ticks.
-      forget(k.increase);
+      stick.cut();
     },
     press(source,code) {
       if (f.ion && (f.ion.auto || (code!==k.increase && code!==k.decrease))) return;
@@ -161,10 +121,9 @@ export function pilotControls(f, step, commands) {
       } else if (!flightHold(code) && !cameraArrow(code) && code!=='KeyT') return;
       controls.onManual?.();
       if (velocityHold && steers(code)) velocityHold = null;
-      if (source !== null) held.set(source, code);
-      pulses.set(code, source === null ? .12 : .05);
+      stick.press(source,code);
     },
-    release(source) { held.delete(source); },
+    release:stick.release,
     advance(now,piloting=true,read=commands?.read) {
       remainder += Math.max(0, Math.min(.125, (now - (previous ?? now)) / 1000));
       previous = now;

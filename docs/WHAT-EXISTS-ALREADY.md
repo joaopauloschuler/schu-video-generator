@@ -106,6 +106,8 @@ another setting of one that exists a line in `PRESETS`, a new effect goes in `st
 | Earth roundabouts, city feeders and parking | `network.trim`, `network.hub(node)`, `hub.route(from,to)`, `hub.foundation(up,ground,out)`, `hubMesh(hub,detail,material)` | `data/web/modules/planet-network-hub.js`, `planet-network-hub-mesh.js` |
 | London Shipyard road, Runway 36 and launch stand | `world.shipyard.toEarth(position)`, `toLocal(point)`, `hub.route(edge,"shipyard")`, `runway`, `launchpad` | `data/web/modules/planet-shipyard.js`, `planet-airfield.js` |
 | Flight keys, touch labels, stick and camera axes | `flightKeys`, `flightCode(code)`, `keyLabel(code)`, `flightAxes(held,translate)`, `cameraAxes(held)` | `games/spacesimulator/flight-keys.mjs` |
+| Pilot holds, stick, throttle and body axes | `pilotInput()`, `bodyThrust(controls)`, `demandRate(controls,q)` | `games/spacesimulator/pilot-input.mjs`, `pilot-motion.mjs` |
+| Mission flight controls, attitude and recorder state | `missionPilot(flight)`, `pilotMode(flight)` | `games/spacesimulator/mission-pilot.mjs` |
 | Mission, campaign and Shipyard expedition controls | `missionCommand(stage,code)`, `missionKey(stage,command)`, `missionAxes(stage,held)` | `games/spacesimulator/mission-keys.mjs` |
 | Shared voyage, Earth orbit and Shipyard handoff | `createVoyageStore()`, `helmIssue(v,here)`, `earthFlight(v)`, `voyageFromEarth(flight,previous)`, `voyageCourse(store,id)` | `games/spacesimulator/universe-voyage.mjs` |
 | Planet Explorer catalogue and guided voyage from orbit or a spaceport | `destination(id)`, `boarding(here)`, `departurePad(flight)` | `data/web/modules/planet-worlds.js`, `games/spacesimulator/mars-explorer-voyage.mjs`, `mars-explorer-route.mjs` |

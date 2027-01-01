@@ -25,10 +25,16 @@ export function returning(flight) {
   return RETURN_ROUTE.includes(flight.stage);
 }
 
-function leaveStation(flight, forward, brake, dt) {
-  const away = Math.max(0, -flight.closing - (brake ? 2 : forward) * 2 * dt);
-  flight.range += (away - flight.closing) * dt / 2;
-  flight.closing = -away;
+function leaveStation(flight, controls, dt, advance) {
+  if (controls.undock) {
+    advance(flight, controls, dt);
+    if (flight.result) return;
+  } else {
+    flight.elapsed += dt;
+    const away = Math.max(0, -flight.closing - (controls.brake ? 2 : controls.forward ?? 0) * 2 * dt);
+    flight.range += (away - flight.closing) * dt / 2;
+    flight.closing = -away;
+  }
   if (flight.range >= CLEARANCE) {
     flight.stage = 'burn';
     flight.closing = 0;
@@ -70,16 +76,18 @@ function touchDown(flight) {
   else flight.stage = 'rollout';
 }
 
-function descend(flight, { right, up, forward, brake }, dt) {
+function descend(flight, controls, dt) {
+  const { right = 0, up = 0, forward = 0, brake = false, level: leveling = brake,
+    assist = true, rudder = 0 } = controls;
   const entry = flight.stage === 'entry';
   const height = flight.altitude;
   const seconds = dt * (1 + 17 * clamp((height - GLIDE_HEIGHT) / 1200, 0, 1));
   if (flight.odyssey) flight.missionTime += seconds;
   const bankLimit = entry ? 55 : 25;
-  flight.bank = brake || !right ? level(flight.bank, 60 * dt) :
+  flight.bank = leveling || (assist && !right) ? level(flight.bank, 60 * dt) :
     clamp(flight.bank + right * 50 * dt, -bankLimit, bankLimit);
   const bank = Math.abs(flight.bank) / 55;
-  flight.trim = brake ? level(flight.trim, 18 * dt) :
+  flight.trim = leveling ? level(flight.trim, 18 * dt) :
     clamp(flight.trim + up * 12 * dt, -10, entry ? 10 : 5.5);
   flight.pitch = flight.trim + 24 * clamp((height - GLIDE_HEIGHT) / 8000, 0, 1);
 
@@ -89,7 +97,7 @@ function descend(flight, { right, up, forward, brake }, dt) {
   const slope = entry ? ENTRY_SLOPE - 0.001 * flight.trim * dense :
     0.11 - flight.pitch * 0.017 + bank * 0.06;
   const drag = entry ? 0.00006 * (1 + bank * 0.55 + flight.trim * 0.03) : 0.000135;
-  flight.airbrake = !entry && forward < 0;
+  flight.airbrake = controls.airbrake ?? (!entry && forward < 0);
   const acceleration = 9.81 * slope - (drag + (flight.airbrake ? 0.00033 : 0)) * dense * flight.speed ** 2;
   flight.speed = Math.max(0, flight.speed + acceleration * seconds);
   flight.sink = flight.speed * slope;
@@ -98,7 +106,8 @@ function descend(flight, { right, up, forward, brake }, dt) {
   flight.distance += travel;
   flight.altitude = flight.sink * seconds >= height ? 0 : height - flight.sink * seconds;
   // Heading hold keeps the runway ahead during long bank reversals.
-  flight.crossTrack += travel * Math.sin(flight.bank * Math.PI / 180) * (entry ? 0.002 : 0.25);
+  const turn = Math.sin(flight.bank * Math.PI / 180) * 0.25 + rudder;
+  flight.crossTrack += travel * turn * (entry ? 0.008 : 1);
   if (entry) {
     flight.crossTrack *= Math.exp(-travel / 5500);
     // Convective heating rises with the square root of density and the cube of speed.
@@ -114,10 +123,11 @@ function descend(flight, { right, up, forward, brake }, dt) {
   else if (flight.altitude <= 0) touchDown(flight);
 }
 
-export function flyReturn(flight, { right = 0, up = 0, forward = 0, brake = false }, dt) {
+export function flyReturn(flight, controls, dt, advance) {
+  if (flight.stage === 'undock') return leaveStation(flight, controls, dt, advance);
+  const { right = 0, forward = 0, brake = false, rudder } = controls;
   flight.elapsed += dt;
   switch (flight.stage) {
-    case 'undock': return leaveStation(flight, forward, brake, dt);
     case 'burn': return deorbit(flight, forward, dt);
     case 'rollout': {
       flight.pitch = level(flight.pitch, 4 * dt);
@@ -128,12 +138,12 @@ export function flyReturn(flight, { right = 0, up = 0, forward = 0, brake = fals
       const travel = duration * (flight.speed - deceleration * duration / 2);
       flight.speed = Math.max(0, flight.speed - deceleration * dt);
       flight.distance += travel;
-      flight.crossTrack += right * travel * 0.18;
+      flight.crossTrack += (rudder ?? right * 0.18) * travel;
       if (flight.distance > RUNWAY) flight.result = 'Runway overrun';
       else if (Math.abs(flight.crossTrack) > LANDING.offset) flight.result = 'Left runway';
       else if (flight.speed === 0) flight.result = flight.goal;
       return;
     }
-    default: descend(flight, { right, up, forward, brake }, dt);
+    default: descend(flight, controls, dt);
   }
 }

@@ -10,15 +10,15 @@ import { flyOdyssey, landerDocking, returnedSample } from './odyssey-flight.mjs'
 // Port-centred frame in metres. Positive x is right, positive y is up.
 // Range measures the gap between the collars. A positive closing speed reduces it.
 export const STEP = 1 / 120;
-export const LIMITS = { offset: 0.35, drift: 0.15, closing: 0.5 };
+export const LIMITS = { offset: 0.35, drift: 0.15, closing: 0.5, angle: 8 };
 export const PRACTICE_LIMITS = { offset: 15, range: 60 };
 const ORBIT_LIMITS = { ...PRACTICE_LIMITS, range: 180 };
 export function practiceLimits(flight) {
   return flight.stage === 'orbit' || rescuing(flight) ? ORBIT_LIMITS : PRACTICE_LIMITS;
 }
 
-const LATERAL_ACCEL = 1.5;
-const AXIAL_ACCEL = 2;
+export const LATERAL_ACCEL = 1.5;
+export const AXIAL_ACCEL = 2;
 const STOP_EPSILON = 1e-11;
 const EXIT_TIME_EPSILON = 1e-11;
 
@@ -62,7 +62,7 @@ export function telemetry(flight) {
   return { offset: Math.hypot(x, y), drift: Math.hypot(vx, vy), closing };
 }
 
-// At the plane, null means a cleared gate. Shipyard also checks crew and attitude.
+// At the plane, null means a cleared gate. Capture also checks crew and attitude.
 export function dockingResult(gate, { offset, drift, closing }, { eva, misaligned } = {}) {
   if (gate) return overLimit(offset, gate.radius) ? 'Missed gate' : null;
   if (overLimit(offset, LIMITS.offset)) return 'Missed port';
@@ -204,16 +204,19 @@ function advance(flight, controls, duration, onGate) {
     flight.result = 'Out of range';
     return;
   }
-  const axial = motion(flight.closing, forward, AXIAL_ACCEL, brake, duration);
+  // During undocking the collar cannot travel into the station.
+  const undocking = flight.stage === 'undock';
+  const axialBrake = brake || (undocking && forward > 0 && flight.closing + forward * AXIAL_ACCEL * duration > 0);
+  const axial = motion(flight.closing, forward, AXIAL_ACCEL, axialBrake, duration);
   const gate = activeGate(flight);
   const plane = gate?.range ?? 0;
   const gap = flight.range - plane;
-  const departing = gate && gap <= 0 && flight.closing <= 0 && axial.speed <= 0;
+  const departing = (gate || undocking) && gap <= 0 && flight.closing <= 0 && axial.speed <= 0;
   const contact = departing ? null : firstContact(gap, flight.closing, axial, duration);
   function sample(dt) {
     const horizontal = motion(flight.vx, right, LATERAL_ACCEL, brake, dt);
     const vertical = motion(flight.vy, up, LATERAL_ACCEL, brake, dt);
-    const depth = dt === duration ? axial : motion(flight.closing, forward, AXIAL_ACCEL, brake, dt);
+    const depth = dt === duration ? axial : motion(flight.closing, forward, AXIAL_ACCEL, axialBrake, dt);
     const x = flight.x + horizontal.distance;
     const y = flight.y + vertical.distance;
     return { dt, x, y, offset: Math.hypot(x, y), range: flight.range - depth.distance,
@@ -244,7 +247,7 @@ function advance(flight, controls, duration, onGate) {
   } else if (contact) {
     flight.range = plane;
     flight.closing = contact.speed;
-    flight.result = dockingResult(gate, telemetry(targetFrame(flight)));
+    flight.result = dockingResult(gate, telemetry(targetFrame(flight)), { misaligned: controls.misaligned });
     if (flight.result) return;
     flight.gateIndex++;
     onGate?.();
@@ -257,7 +260,7 @@ export function step(flight, controls = {}, duration = STEP, onGate) {
   if (flight.result) return;
   if (flight.odyssey) flyOdyssey(flight, controls, duration, advance, onGate);
   else if (departing(flight)) flyDeparture(flight, controls, duration);
-  else if (returning(flight)) flyReturn(flight, controls, duration);
+  else if (returning(flight)) flyReturn(flight, controls, duration, advance);
   else if (mountain(flight)) flyMountain(flight, controls, duration);
   else if (signal(flight)) flySignal(flight, controls, duration);
   else if (storm(flight)) flyStorm(flight, controls, duration);

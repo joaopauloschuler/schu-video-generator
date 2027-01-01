@@ -40,15 +40,17 @@ export function level(angle, rate) {
 }
 
 /** Advance a simplified assisted spaceplane in metres, seconds and degrees. */
-export function flyDeparture(flight, { right = 0, up = 0, forward = 0, brake = false }, dt) {
+export function flyDeparture(flight, controls, dt) {
+  const { right = 0, up = 0, forward = 0, brake = false, level: leveling = brake,
+    assist = true, rudder, jets } = controls;
   const ground = flight.stage === 'runway';
   const seconds = dt * timeScale(flight);
   flight.elapsed += dt;
-  flight.throttle = brake && ground ? 0 : clamp(flight.throttle + forward * dt, 0, 1);
+  flight.throttle = controls.throttle ?? (brake && ground ? 0 : clamp(flight.throttle + forward * dt, 0, 1));
   const rotate = !ground || flight.speed >= ROTATE;
-  flight.pitch = !rotate ? 0 : brake ? level(flight.pitch, 30 * dt) :
+  flight.pitch = !rotate ? 0 : leveling ? level(flight.pitch, 30 * dt) :
     clamp(flight.pitch + up * 30 * dt, ground ? 0 : -20, ground ? 10 : 35);
-  flight.bank = ground ? 0 : brake || !right ? level(flight.bank, 40 * dt) :
+  flight.bank = ground ? 0 : leveling || (assist && !right) ? level(flight.bank, 40 * dt) :
     clamp(flight.bank + right * 35 * dt, -45, 45);
 
   const density = Math.exp(-flight.altitude / 8000);
@@ -60,15 +62,16 @@ export function flyDeparture(flight, { right = 0, up = 0, forward = 0, brake = f
   const thrust = flight.throttle * 27;
   if (flight.odyssey) {
     flight.missionTime += seconds;
-    flight.propellant -= thrust * seconds;
+    flight.propellant -= (thrust + (jets?.cost ?? 0)) * seconds;
   }
-  const acceleration = thrust - drag - resistance;
+  const airbrake = !ground && controls.airbrake ? 2 : 0;
+  const acceleration = thrust + (jets?.forward ?? 0) - drag - resistance - airbrake;
   flight.speed = clamp(flight.speed + acceleration * seconds, 0, 7900);
 
   const travel = flight.speed * seconds;
   flight.distance += travel * Math.cos(pitch);
   if (ground) {
-    flight.crossTrack += right * travel * 0.18;
+    flight.crossTrack += (rudder ?? right * 0.18) * travel;
     if (Math.abs(flight.crossTrack) > 24) flight.result = 'Left runway';
     else if (flight.distance >= RUNWAY) flight.result = 'Runway overrun';
     else if (flight.speed >= ROTATE && flight.pitch >= 7) flight.stage = 'climb';
@@ -78,8 +81,8 @@ export function flyDeparture(flight, { right = 0, up = 0, forward = 0, brake = f
   // At low speed the wings lose lift. Banking redirects some lift sideways.
   const lift = clamp((flight.speed / ROTATE) ** 2, 0, 1);
   flight.altitude += travel * (Math.sin(pitch) * Math.cos(bank) - (1 - lift) * 0.6)
-    - (1 - lift) * 10 * seconds;
-  flight.crossTrack += travel * Math.sin(bank) * 0.25;
+    - (1 - lift) * 10 * seconds + (jets?.rise ?? 0) * seconds;
+  flight.crossTrack += travel * (Math.sin(bank) * 0.25 + (rudder ?? 0)) + (jets?.drift ?? 0) * seconds;
   if (flight.altitude <= 0) {
     flight.altitude = 0;
     flight.result = 'Ground impact';

@@ -1,10 +1,11 @@
 import { Euler, MathUtils, Quaternion, Vector3 } from '../../src/vidgen/data/three/three.core.js';
+import { LIMITS } from './flight.mjs';
 import { wingPoints } from './yard-wings.mjs';
 import { PITCH, forward, orient } from './yard-blueprint.mjs';
 import { STEP, impact, pointVelocity, worldDirection, worldPoint } from './yard-flight.mjs';
 import { vehicle } from './yard-engineering.mjs';
 
-export const CAPTURE = Object.freeze({ rangeM: 0.36, offsetM: 0.2, speedMps: 0.55, angleDeg: 8 });
+export const CAPTURE = Object.freeze({ rangeM: 0.36, offsetM: 0.2, speedMps: 0.55, angleDeg: LIMITS.angle });
 export const centre = part => new Vector3(...part.at).multiplyScalar(PITCH);
 export const rotation = part => new Quaternion().setFromEuler(new Euler(...part.rotation.map(MathUtils.degToRad)));
 const flip = new Quaternion(0,1,0,0);
