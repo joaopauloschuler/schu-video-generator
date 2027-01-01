@@ -131,6 +131,10 @@ export function restoreVoyage(raw,{strict=false}={}) {
   v.incident = restoreFault(v,raw.incident,raw.closed);
   v.crew = restoreCrew(v,raw.crew);
   v.transit = restoreTransit(v,raw.transit);
+  if (raw.fleetId!==undefined) {
+    check(typeof raw.fleetId==='string' && /^[\w-]{1,64}$/.test(raw.fleetId));
+    v.fleetId=raw.fleetId;
+  }
   if (raw.kestrel!==undefined) {
     check(raw.kestrel && typeof raw.kestrel==='object' && !Array.isArray(raw.kestrel));
     v.kestrel={};

@@ -1,12 +1,11 @@
-import { createFleet } from './yard-fleet.mjs';
+import { voyageFleet } from './yard-voyage-fleet.mjs';
 import { inspectFlight } from './yard-flight.mjs';
-import { approachPilot, convoy, incoming, quickStart } from './yard-convoy.mjs';
+import { approachPilot, convoy, incoming } from './yard-convoy.mjs';
 import { approachPanel } from './yard-approach.mjs';
 import { outfit } from './yard-outfit.mjs';
 import { button, el, node, number } from './yard-ui.mjs';
 import { ask } from './yard-shelf.mjs';
 
-const temporary = 'Fleet changes are temporary. Check storage or close other tabs.';
 function state(ship,fleet) {
   const { mount,target,flight } = ship;
   if (mount) return mount.kind==='dock' ? 'Docked' : 'Stowed';
@@ -35,7 +34,8 @@ function instruments(ship) {
 
 /** Install the persistent fleet in the hangar and on the shared flight deck. */
 export function installOrbit(yard,deck) {
-  const fleet = createFleet();
+  const {session} = yard;
+  const fleet = voyageFleet(session);
   const modal = el('fleetDialog'), details = el('vesselDetails'), status = el('fleetStatus');
   let selected, refitting, refreshFlight;
   const controls = { fleet,yard,action,fly,refresh };
@@ -50,19 +50,25 @@ export function installOrbit(yard,deck) {
   function action(id,text,callback,icon) {
     const item = button(text,async () => {
       try { await callback(); }
-      catch (error) { notice(error.message,true); }
+      catch (error) {
+        if (fleet.failed && modal.open) show();
+        notice(error.message,true);
+      }
     },icon);
     if (id) item.id = id;
     return item;
   }
 
   function refresh(ship,message='') {
+    yard.refreshVoyage?.();
     if (deck.active) refreshFlight();
     else show(ship);
     if (message) notice(message);
   }
 
   function fly(ship,carrier=null) {
+    fleet.guard();
+    if (deck.active && !deck.active.options.fleet) throw new Error('Return to the hangar first.');
     if (ship.mount?.kind==='cargo') throw new Error('Launch the craft from its carrier first.');
     const pilot = approachPilot(fleet,ship);
     if (pilot && pilot!==ship) throw new Error('End the approach before taking control.');
@@ -71,6 +77,7 @@ export function installOrbit(yard,deck) {
     deck.exit();
     selected = ship;
     const group = convoy(fleet,ship,carrier);
+    let run;
     const { flight } = ship;
     const formation = group.nearby().length>0;
     let reading, nextUpdate=0, target, thrust;
@@ -84,7 +91,8 @@ export function installOrbit(yard,deck) {
       const manage = action('manageFleet','Manage fleet',() => { deck.exit(); show(ship); },'folder');
       if (target) {
         const cancel = () => {
-          fleet.cancel(ship.id);
+          try { fleet.cancel(ship.id); }
+          catch (error) { s.notice(error.message,true,0); return; }
           group.assist(false);
           s.setView('chase');
           populate(s);
@@ -103,8 +111,9 @@ export function installOrbit(yard,deck) {
 
     const active = deck.start(flight,{
       title:ship.name, label:'Fleet', context:'Fleet', paused:!!ship.mount,
-      view:formation ? 'formation' : 'chase', locked:() => !!ship.mount,
+      view:formation ? 'formation' : 'chase', locked:() => !!ship.mount || run?.failed || fleet.failed,
       start(s) {
+        run=s.options.fleet=fleet.begin(group.checkpoint);
         s.panel.classList.add('orbit-panel');
         refreshFlight = () => populate(s);
         populate(s);
@@ -117,6 +126,7 @@ export function installOrbit(yard,deck) {
         if (['stage','eva','board','repair'].includes(name)) populate(s);
       },
       frame(s) {
+        if (run.failed || fleet.failed) return;
         if (target!==ship.target) populate(s);
         if (!reading) return;
         if (flight.elapsed>=nextUpdate) {
@@ -128,13 +138,12 @@ export function installOrbit(yard,deck) {
         if (group.assisted) s.input=thrust;
       },
       exit(s) {
-        group.checkpoint();
+        fleet.end();
         s.panel.classList.remove('orbit-panel','approaching');
         refreshFlight = null;
       },
     });
-    if (!fleet.saved) active.notice(temporary,true,7000);
-    else if (carrier) active.notice('Released from '+carrier.name+' · Brake to stop drift');
+    if (carrier) active.notice('Released from '+carrier.name+' · Brake to stop drift');
   }
 
   async function openRefit(ship) {
@@ -152,6 +161,12 @@ export function installOrbit(yard,deck) {
     const pilot = approachPilot(fleet,ship);
     summary.append(node('strong',ship.name),node('p',ship.location+' · '+flight.mode),
       node('p',state(ship,fleet),'ready'),instruments(ship));
+    const issue = fleet.issue();
+    if (issue) {
+      tools.append(node('p',issue,'warn'));
+      details.replaceChildren(summary,tools);
+      return;
+    }
     if (pilot && pilot!==ship) {
       tools.append(node('h3',ship.mount ? 'Approach in progress' : 'Incoming'),node('strong',pilot.name),
         action('flyArrival','Pilot visitor',() => fly(pilot),'focus'),
@@ -169,8 +184,19 @@ export function installOrbit(yard,deck) {
     }
     const clear = !ship.mount && !fleet.children(id).length;
     if (clear && !pilot && !flight.eva && flight.environment==='orbit') {
+      const reason=fleet.transferIssue(ship);
+      if (reason) summary.append(node('p',reason));
+      else summary.append(action('makeFlagship','Make flagship',async ()=>{
+        const owner=session.voyage;
+        const message='Take command of “'+ship.name+'” and park “'+owner.flight.blueprint.name+
+          '” in Fleet. Both ships keep their stores and damage. Crew take new stations or support the ship remotely.';
+        if (!await ask('Switch voyage ships?',message,'Make flagship')) return;
+        const parked=fleet.exchange(id,owner);
+        if (refitting===ship) refitting=null;
+        refresh(parked,ship.name+' is now your flagship. Close Fleet and choose Universe or Continue.');
+      },'orbit'));
       if (ship===refitting && yard.bp.id===flight.blueprint.id) {
-        const apply = action('applyRefit','Apply refit',() => {
+        const apply = action('applyRefit','Apply refit · 1 month',() => {
           fleet.refit(id,yard.bp);
           refitting = null;
           refresh(ship,'Refit complete · '+ship.name);
@@ -183,7 +209,7 @@ export function installOrbit(yard,deck) {
       const name = await ask('Rename vessel',ship.name,'Rename',ship.name);
       if (name!==false) show(fleet.rename(id,name));
     },'pen'));
-    if (clear) {
+    if (clear && !pilot && !flight.eva) {
       const retire = action('retire','Retire vessel',async () => {
         if (!await ask('Retire this vessel?','Permanently remove “'+ship.name+'” and its flight record.','Retire')) return;
         fleet.retire(id);
@@ -197,6 +223,7 @@ export function installOrbit(yard,deck) {
   }
 
   function show(ship=selected) {
+    if (deck.active) return;
     const list = fleet.list;
     selected = list.includes(ship) ? ship : list[0];
     const roster = el('vesselList');
@@ -217,8 +244,19 @@ export function installOrbit(yard,deck) {
     el('fleetRoster').hidden = !selected;
     el('fleetDraft').textContent = yard.bp.name;
     el('fleetMode').textContent = el('mode').selectedOptions[0].textContent;
-    el('fleetSaved').textContent = !fleet.saved && list.length ? temporary : 'Commission to keep flight progress on this device. Test flights are temporary.';
-    el('fleetSaved').className = !fleet.saved && list.length ? 'warn' : '';
+    const current=session.voyage, issue=fleet.issue();
+    const info=el('fleetSaved');
+    info.textContent=issue || 'Flagship · '+current.flight.blueprint.name+
+      ' · Choose a free orbital ship to switch. Commission adds a new vessel in one month.';
+    info.className=issue ? 'warn' : '';
+    if (!fleet.blocked() && current.operations.active) {
+      info.append(' ',action('parkForFleet','Park '+current.operations.active.id,()=>{
+        fleet.park(current);
+        refresh(ship);
+      }));
+    }
+    commission.disabled=!!issue;
+    for (const item of el('fleetStarts').children) item.disabled=!!issue;
     status.textContent = '';
     if (!modal.open) modal.showModal();
     roster.querySelector('[aria-pressed=true]')?.scrollIntoView({block:'nearest'});
@@ -235,14 +273,14 @@ export function installOrbit(yard,deck) {
   commission.className = 'primary';
   el('commissionRow').append(commission);
   for (const [kind,title,hint] of [
-    ['station','Station approach','Add a tug and station · Start at 12 m'],
-    ['carrier','Loaded carrier','Add a carrier and a stowed tug'],
+    ['station','Station approach','Tug and station at 12 m · 1 month'],
+    ['carrier','Loaded carrier','Carrier with a stowed tug · 1 month'],
   ]) {
-    const start = action('',title,() => fly(quickStart(fleet,kind,yard.options.mode)));
+    const start = action('',title,() => fly(fleet.start(kind,yard.options.mode)));
     start.dataset.fleetStart = kind;
     start.append(node('small',hint));
     el('fleetStarts').append(start);
   }
-  window.addEventListener('pagehide',() => { if (deck.active && refreshFlight) fleet.save(); });
+  window.addEventListener('storage',()=>{ if (modal.open && session.store.issue()) show(); });
   return fleet;
 }

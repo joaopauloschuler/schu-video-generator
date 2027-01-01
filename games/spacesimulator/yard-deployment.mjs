@@ -139,6 +139,7 @@ export function earthDeployments(session) {
       if (messages.length && !confirmed) throw new Error('Confirm the change of flight first.');
       const owner=session.update((v,records)=>{
         if (bp && !fresh) advanceGenesis(v.genesis,1);
+        if (bp && !same) delete v.fleetId;
         write(v,records,flight,helm ? null : flightCheckpoint(data));
       });
       if (!helm) return run(data,owner);

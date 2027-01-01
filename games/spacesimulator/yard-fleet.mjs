@@ -30,7 +30,7 @@ function depot(ship) {
 }
 
 /** Persistent instances. Fleet actions checkpoint immediately. The flight loop calls save periodically. */
-export function createFleet(storage = () => globalThis.localStorage) {
+export function createFleet(storage) {
   const ships = new Map();
   let persisted = null, saved = false;
   const list = () => [...ships.values()];
@@ -84,7 +84,10 @@ export function createFleet(storage = () => globalThis.localStorage) {
       const { id, mount, target } = raw;
       check(typeof id === 'string' && /^[\w-]{1,64}$/.test(id) && !ships.has(id));
       const flight = restoreFlight({ ...raw.flight, loads:[] });
-      ships.set(id, { id, name:title(raw.name), location:title(raw.location), flight, mount, target });
+      const ship = { id, name:title(raw.name), location:title(raw.location), flight, mount, target };
+      // The voyage validates this parked Earth trajectory on return to the helm.
+      if (raw.earthPose!==undefined) ship.earthPose=raw.earthPose;
+      ships.set(id,ship);
     }
     const paired = new Set();
     for (const ship of ships.values()) {
@@ -197,7 +200,18 @@ export function createFleet(storage = () => globalThis.localStorage) {
   return {
     get list() { return list(); },
     get saved() { return saved; },
+    current:() => storage().getItem(KEY)===persisted,
     get, children, ports, step, save,
+    exchange(id,parked) {
+      const ship = get(id);
+      free(ship);
+      check(!children(id).length && !ship.target && !list().some(s=>s.target?.targetId===id),
+        'Release attached craft and end approaches first.');
+      check(!ships.has(parked.id), 'Flagship already in the fleet.');
+      ships.delete(id);
+      ships.set(parked.id,parked);
+      return changed(parked);
+    },
     launch(bp, options = {}) {
       const ship = build(bp, options);
       ships.set(ship.id,ship);

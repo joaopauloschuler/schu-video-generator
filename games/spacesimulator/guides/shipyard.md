@@ -13,7 +13,7 @@ a command root. **Edit** lets you rotate, resize, mirror, move or inspect a bloc
 power, fuel and joint loads. Both simulate off-center thrust, fuel use, heat and damage.
 
 Choose **Drive** to leave the ship in assembly and join the road outside Shipyard.
-Your first launch starts a [voyage](universe.md) in the ship you built. Editing the draft
+Your first Assembly launch can start a [voyage](universe.md) in the ship you built. Editing the draft
 leaves the flying ship alone. At Earth, changing launch sites or commissioning a replacement
 takes one month. Confirm a replacement only if you want to retire the current hull and its stores.
 
@@ -79,11 +79,22 @@ atmospheric entry restore 1×.
 
 - **EVA.** In orbit, choose **Systems → Simulate impact**, start **EVA**, approach within
   2.4 m and choose **Repair**. Hold **Reel in** to board.
-- **Fleet.** Choose **Earth orbit** or **Earth airspace**. **Commission** keeps the ship and
-  its flight progress on this device. **Loaded carrier** starts with a tug ready to launch.
+
+### Manage the Earth fleet
+
+Return to the helm in Earth orbit. If **Continue** resumes an Assembly flight, return the
+ship to **Universe** first. In **Fleet**, park any other active mission to free the helm.
+The voyage saves each ship with its own fuel, power, damage and flight time.
+
+- **Commission** adds a separate hull from the current draft in orbit or airspace
+  over Earth. **Loaded carrier** includes a tug ready to launch. Commissioning, either
+  quick start, **Build & stow**, **Apply refit** and **Repair & refuel** each take one month.
 - **Station approach.** Brake below 0.55 m/s as ports align or use **Auto-dock**. Repair
   and refuel at a station with an arm, undock or permanently weld the ships together.
   To rebuild a free orbital ship, choose **Refit in editor**, then **Fleet → Apply refit**.
+- **Make flagship** puts a vessel with a working command root at the helm and parks the
+  previous flagship in Fleet. Board, release attached craft and end approaches first.
+  Choose **Universe** or **Continue** to pilot the new flagship.
 
 ### Fly a Shipyard mission
 

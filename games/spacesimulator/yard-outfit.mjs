@@ -52,7 +52,7 @@ function cargo(fleet,ship,panel,action,refresh,yard) {
   const designs = [yard.bp,...yard.library.list];
   const source = choice('stowDesign','Design to stow',designs.map((bp,i) =>
     new Option((i ? 'Library' : 'Draft')+' · '+bp.name,i)));
-  const stow = action('stow','Build & stow',() => {
+  const stow = action('stow','Build & stow · 1 month',() => {
     const child = fleet.stow(ship.id,designs[source.selectedIndex]);
     refresh(ship,'Stowed '+child.name);
   },'box');
@@ -85,7 +85,7 @@ export function outfit(panel,ship,{ fleet,yard,action,fly,refresh }) {
     if (cargo || host.flight.eva) return;
   }
   if (working(host,'arm').length) {
-    panel.append(action('service','Repair & refuel',() => {
+    panel.append(action('service','Repair & refuel · 1 month',() => {
       fleet.service(id);
       refresh(ship,'Serviced · tanks and battery full');
     },'tools'));

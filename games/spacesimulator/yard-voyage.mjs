@@ -39,7 +39,7 @@ export function installVoyage(yard,deck,trials) {
   yard.refreshVoyage=refresh;
 
   function fail(s,reason,leaving=false) {
-    const run=s.options.deployment ?? s.options.liveCourse;
+    const run=s.options.deployment ?? s.options.liveCourse ?? s.options.fleet;
     if (run) run.failed=true;
     if (leaving) yard.notice(reason,true,0);
     else {
@@ -50,10 +50,11 @@ export function installVoyage(yard,deck,trials) {
 
   function checkpoint(s,leaving=false) {
     if (!s) return;
-    const {deployment,liveCourse}=s.options;
-    if (deployment?.failed || deployment?.released || liveCourse?.failed) return;
+    const {deployment,liveCourse,fleet}=s.options;
+    if (deployment?.failed || deployment?.released || liveCourse?.failed || fleet?.failed) return;
     try {
-      if (liveCourse) {
+      if (fleet) fleet.checkpoint();
+      else if (liveCourse) {
         s.lastCourseSave=s.flight.elapsed;
         const alarm=liveCourse.save();
         if (alarm) s.notice(alarm+' Choose Hangar, then Universe.',true,0);
@@ -181,6 +182,7 @@ export function installVoyage(yard,deck,trials) {
   deck.addEventListener('frame',show);
   for (const event of ['pause','action']) deck.addEventListener(event,({detail:s})=>{
     if (s.options.deployment || s.options.liveCourse) { checkpoint(s); show({detail:s}); }
+    else if (event==='pause' && s.options.fleet) checkpoint(s);
   });
   deck.addEventListener('exit',({detail:s})=>{ checkpoint(s,true); refresh(); });
   window.addEventListener('pagehide',()=>checkpoint(deck.active));
