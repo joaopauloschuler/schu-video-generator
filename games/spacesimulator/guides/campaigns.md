@@ -93,8 +93,9 @@ discoveries are speculative. The view of Saturn above the clouds is stylized.
 ## Interstellar
 
 For **The First Crossing**, found a Mars settlement and embark settlers and supplies
-at Mars. After crossing, resolve the breach at **Universe helm**, then choose **Continue**
-to land. The voyage saves your outpost and field reports.
+at Mars. After crossing, resolve the breach at **Universe helm**. Return to the mission
+board and choose **Interstellar** → **Resume on Proxima b** to land. The voyage saves
+your outpost and field reports.
 
 1. After refueling, tap **Space** to start assembly. Center each module with **A/D** and **R/F**, tap
    **Q/E** to level it and hold **Space** to dock. Hold **Space** again to unfold the sail.
