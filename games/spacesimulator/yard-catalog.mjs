@@ -136,7 +136,8 @@ export const CATALOG = Object.freeze({
   sailKeel: airframe('Broad keel', 88, 720, .022, 2.3, { ...wheel, coolingKW: 1 }),
   sailBoom: airframe('Tapered tail boom', 21, 350, .006, 0, { bellyDepthM: .22 }),
   // Tail lift coefficient at cruise incidence and vertical area relative to the elevator.
-  sailT: airframe('High T-tail', 24, 635, .01, 1.2, { tailTrim:-.30, finRatio:1, radiusM: 1.55 }),
+  // The T-tail spans 3.06 m. Its full 1.53 m² horizontal surface supplies pitch damping.
+  sailT: airframe('High T-tail', 24, 635, .01, 1.53, { tailTrim:-.235, finRatio:.78, radiusM: 1.55 }),
   sailV: airframe('Butterfly tail', 33, 715, .014, 1.6, { tailTrim:-.125, finRatio:.65, radiusM: 1.55 }),
   sailCap: airframe('Tail fairing', 4, 120, .003, 0, { bellyDepthM: .22 }),
   twinBoom: airframe('Outboard boom', 9, 240, .004, 0),

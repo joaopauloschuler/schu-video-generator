@@ -5,7 +5,7 @@ import { pilotControls } from './yard-controls.mjs';
 import { createFlight, inspectFlight, restoreFlight, STEP, stepFlight, worldDirection, worldPoint } from './yard-flight.mjs';
 import { riseField } from './yard-glide.mjs';
 
-const airborne = speed => createFlight(starter('albatross'),{position:[0,500,0],velocity:[0,-1,-speed]});
+const airborne = (speed,height=500) => createFlight(starter('albatross'),{position:[0,height,0],velocity:[0,-1,-speed]});
 
 function controls(f,check=()=>{}) {
   const pilot = pilotControls(f,input => {
@@ -62,6 +62,29 @@ test('Albatross trims hands off, rolls at a bounded rate and needs opposite aile
   coordinate(.9,'DE');
   coordinate(.6,'D');
   assert.ok(Math.abs(other.readings.glider.slip)<slip/3 && bank(other)>15);
+});
+
+test('Albatross pitch oscillations decay hands off after a one-second dive', () => {
+  const f = airborne(30,1000), fly = controls(f);
+  fly(2);
+  fly(1,'W');
+  // Each 20 s window covers a full cycle after the initial pullout.
+  function pitchRange() {
+    let low = Infinity, high = -Infinity;
+    for (let i=0;i<200;i++) {
+      fly(.1);
+      const pitch = Math.asin(worldDirection(f,[0,0,-1])[1]);
+      low = Math.min(low,pitch);
+      high = Math.max(high,pitch);
+    }
+    return high-low;
+  }
+  fly(20);
+  const early = pitchRange();
+  fly(60);
+  const late = pitchRange();
+  assert.ok(early>.4 && late<.98*early, `pitch range in radians ${early} to ${late}`);
+  assert.deepEqual(f.wheelMomentumNms,[0,0,0]);
 });
 
 test('elevator raises incidence past the lift peak, then unloading restores airflow and speed', () => {
