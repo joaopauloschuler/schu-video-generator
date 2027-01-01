@@ -1,3 +1,4 @@
+import { rigEnvironment } from 'vidgen/space-craft';
 import { mountain } from './mountain.mjs';
 import { createMountainView } from './mountain-view.mjs';
 import { signal } from './signal.mjs';
@@ -193,6 +194,7 @@ export function createView(canvas, orbitCanvas, storage) {
   const europa = rendezvous(scene, renderer, createEuropaGlobe, createEuropaOrbiter);
   const departure = createDepartureView(scene, renderer);
   scene.add(stars, sunlight, new THREE.HemisphereLight(0xc1dbff, 0x71adff, 1.5));
+  rigEnvironment(renderer, scene);
   const showGates = gateDisplay(scene);
   return (flight, view, orbit, touchdown, look, pose) => {
     const { clientWidth: width, clientHeight: height } = canvas;
@@ -291,7 +293,9 @@ export function createView(canvas, orbitCanvas, storage) {
       camera.zoom = 1;
       camera.setViewOffset(width, height, 0, height / 2 - center, width, height);
       renderer.shadowMap.enabled = false;
-      renderer.render(stormView(flight, camera), camera);
+      const clouds = stormView(flight, camera);
+      rigEnvironment(renderer, clouds);
+      renderer.render(clouds, camera);
       return;
     }
     const moon = Boolean(touchdown) || lunarVisit(flight);

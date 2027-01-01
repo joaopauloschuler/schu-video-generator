@@ -1,3 +1,4 @@
+import { rigEnvironment } from 'vidgen/space-craft';
 import * as THREE from 'three';
 import { createShip } from './yard-ship.mjs';
 import { cloudWeather } from './universe-cloud-weather.mjs';
@@ -19,6 +20,7 @@ function freeScene(scene) {
 }
 
 export function cloudView(s) {
+  let lighting;
   const scene=new THREE.Scene(),camera=new THREE.PerspectiveCamera(54,1,.17,10400);
   const weather=cloudWeather(scene),skiff=createShip(s.flight.blueprint);
   // The tender's chemical bell pivots down to supply conventional lift.
@@ -55,6 +57,7 @@ export function cloudView(s) {
     scene,camera,subjects,skiff,
     evolve(traits) {for (const actor of actors) actor.evolve(traits);},
     draw(renderer,aspect) {
+      lighting??=rigEnvironment(renderer,scene);
       aim(aspect);
       weather(s,camera,renderer.domElement.height);
       skiff.object.visible=!s.close;
@@ -73,6 +76,7 @@ export function cloudView(s) {
       renderer.render(scene,camera);
     },
     dispose() {
+      lighting?.dispose();
       skiff.dispose();
       freeScene(scene);
     },

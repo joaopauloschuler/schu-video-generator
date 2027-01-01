@@ -1,3 +1,4 @@
+import { rigEnvironment } from 'vidgen/space-craft';
 import * as THREE from 'three';
 import { planet } from 'vidgen/space-bodies';
 import { star } from 'vidgen/space-light';
@@ -88,6 +89,7 @@ export function createMarsTransferView(renderer, orbitCanvas, earth, mars = crea
     }
     globe(earth, plot.earth, -0.7 + clock);
     globe(mars, plot.mars, 1.25 + clock * 0.97);
+    rigEnvironment(renderer, scene);
     renderer.render(scene, camera);
   };
 }

@@ -1043,11 +1043,12 @@ export class Air {
   }
 
   /** The sky as it is seen from another height over the same place (`height` metres; 0: from the ground), under
-   * the sun of the last update: {texture, map}, a second sky table drawn again only when the height or the sun
+   * the last sun (or a given cosine to the vertical): {texture, map}, redrawn only when the height or the sun
    * changes. A shader reads it with `airRead(table, airPlace(map, mu, cosv), cosv)` of AIR_GLSL (mu: the
    * direction's cosine to the vertical, cosv: to the sun). Call it after `update`. One other height at a time. */
-  skyAt(height = 0) {
-    const m = this.model, u = this.uniforms, hc = number("skyAt: the height (metres)", height, 0, 1e9) / m.H, mus = u.uAirMap.value.w;
+  skyAt(height = 0, mus = this.uniforms.uAirMap.value.w) {
+    const m = this.model, u = this.uniforms, hc = number("skyAt: the height (metres)", height, 0, 1e9) / m.H;
+    number("skyAt: the sun's cosine", mus, -1, 1);
     const [dip, upSpan, downSpan, inside] = rowSpans(m, hc);
     if (!this._other) {
       this._other = {target: this.view.clone(), map: new THREE.Vector4(), drawn: null};
@@ -1058,8 +1059,8 @@ export class Air {
     if (key !== other.drawn) {
       const geo = u.uAirGeo.value.y, map = u.uAirMap.value.clone();
       u.uAirGeo.value.y = hc; u.uAirMap.value.copy(other.map);
-      this._drawView(other.target, inside);
-      u.uAirGeo.value.y = geo; u.uAirMap.value.copy(map);
+      try { this._drawView(other.target, inside); }
+      finally { u.uAirGeo.value.y = geo; u.uAirMap.value.copy(map); }
       other.drawn = key;
     }
     return {texture: other.target.texture, map: other.map};

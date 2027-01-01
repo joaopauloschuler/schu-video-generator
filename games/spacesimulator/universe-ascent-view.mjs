@@ -1,3 +1,4 @@
+import { rigEnvironment } from 'vidgen/space-craft';
 import * as THREE from 'three';
 import { rng } from 'vidgen/music-time';
 import { flightCamera } from './yard-camera.mjs';
@@ -152,6 +153,7 @@ export function ascentLayers(app,city,eye,view) {
   const rim=new THREE.DirectionalLight(0x91dfff,2.6);
   rim.position.set(.74,.47,1);
   near.add(sun,rim,new THREE.HemisphereLight(0xc5e1ff,0x7289b6,1.43));
+  const lighting=rigEnvironment(renderer,near);
   const {clouds,atlas}=cloudDeck(scene,sky);
   const film=new THREE.Mesh(new THREE.PlaneGeometry(2,2),new THREE.MeshBasicMaterial({
     transparent:true,depthTest:false,depthWrite:false,
@@ -196,6 +198,7 @@ export function ascentLayers(app,city,eye,view) {
     }
   }
   return {near,draw,dispose() {
+    lighting?.dispose();
     clouds.removeFromParent();
     clouds.dispose();
     clouds.geometry.dispose();

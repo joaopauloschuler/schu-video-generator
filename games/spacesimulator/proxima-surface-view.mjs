@@ -1,3 +1,4 @@
+import { rigEnvironment } from 'vidgen/space-craft';
 import * as THREE from 'three';
 import { texture } from './airfield.mjs';
 import { lampTexture } from './europa-sub-view.mjs';
@@ -46,6 +47,7 @@ export function createProximaSurfaceView(renderer,overlay) {
     ground(f);
     fleet.update(f,shot);
     base(f,p,shot);
+    rigEnvironment(renderer, scene);
     renderer.render(scene,camera);
     const project = (x,y,h) => {
       point.set(x,h,-y).project(camera);

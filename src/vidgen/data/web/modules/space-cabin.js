@@ -3,7 +3,7 @@ import { bake, texture } from 'vidgen/space-fittings';
 import { surfaceMaterial } from './surface-maps.js';
 import { craftKit } from 'vidgen/space-craft';
 
-export const ink=0x121f30, seam=0x070f19, steel=0x658197, white=0xb7c8d4, blue=0x284866;
+export const alloy=0xc2cbd0, ink=0x121f30, seam=0x070f19, steel=0x658197, white=0xb7c8d4, blue=0x284866;
 export const gold=0xf98e22, cyan=0x79ffff, amber=0xffbd5a, lamp=0xffefd5, red=0xff6047;
 export const both=[-1,1];
 const lamps=new Set([cyan,amber,lamp,red]);
@@ -19,15 +19,17 @@ export function cabinArt({batchSigns=false,plating=true}={}) {
     m.enamel.metalness=.26;
     m.enamel.roughness=.68;
   } else {
+    m.alloy=surfaceMaterial('alloy',{vertexColors:true,metalness:.82,roughness:.38});
     m.enamel=surfaceMaterial('lacquer',{vertexColors:true,metalness:.055,roughness:.435});
   }
   m.glazing=new THREE.MeshStandardMaterial({name:'glazing',vertexColors:true,metalness:.12,roughness:.22});
   m.lit=new THREE.MeshBasicMaterial({vertexColors:true});
+  const finish=color=>lamps.has(color)?'lit':!plating && color===alloy?'alloy':'enamel';
   const groups=new Map(), decals=new Map();
   function build(name,draw) {
     if (!groups.has(name)) {
       const bins=kit.bins(), extras=[];
-      function part(color,geometry,position,rotation=[],skin=lamps.has(color)?'lit':'enamel') {
+      function part(color,geometry,position,rotation=[],skin=finish(color)) {
         const at=new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(...rotation)).setPosition(...position);
         if (!m[skin]) m[skin]=surfaceMaterial(skin,{vertexColors:true});
         bins.add(skin,geometry,{at,tint:new THREE.Color(color).toArray()});
@@ -36,7 +38,7 @@ export function cabinArt({batchSigns=false,plating=true}={}) {
         part(color,new THREE.BoxGeometry(...size),position,rotation,skin);
       }
       function rod(color,a,b,r=.015) {
-        bins.rod(lamps.has(color)?'lit':'enamel',new THREE.Vector3(...a),new THREE.Vector3(...b),r,10,
+        bins.rod(finish(color),new THREE.Vector3(...a),new THREE.Vector3(...b),r,10,
           {tint:new THREE.Color(color).toArray()});
       }
       function hoop(color,r,z,thick=.014) {

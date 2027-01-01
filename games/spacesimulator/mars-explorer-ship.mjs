@@ -1,3 +1,4 @@
+import { rigEnvironment } from 'vidgen/space-craft';
 import * as THREE from 'three';
 import { smoothstep } from 'vidgen/music-time';
 import { ASCENT_SECONDS, orbitFrame } from 'vidgen/planet-flight';
@@ -25,6 +26,8 @@ export function transferView(renderer,drawGlobe,world,site,flight,pad,inbound) {
   const origin = pad ? orbitFrame(...latLon(pad.up)) : orbitFrame(site.lat,site.lon);
   const ascent = departure(world,pad);
   const launch = pad ? ASCENT_SECONDS : 0;
+  const turn = new THREE.Quaternion();
+  let lighting;
   function draw(seconds,width,height,settle) {
     const frame = ascent(seconds);
     const leg = (seconds-launch)/LEG_SECONDS;
@@ -53,7 +56,12 @@ export function transferView(renderer,drawGlobe,world,site,flight,pad,inbound) {
       globe.position.set(0,0,radius*(3.2+far**2*20)).applyQuaternion(globe.quaternion);
     }
     globe.setViewOffset(width,height,(inbound ? -1 : 1)*orbit*dx*(1+far),0,width,height);
-    drawGlobe(globe,seconds,settle);
+    const backdrop = drawGlobe(globe,seconds,settle);
+    if (backdrop?.environment) {
+      scene.environment = backdrop.environment;
+      turn.setFromEuler(backdrop.environmentRotation).premultiply(globe.quaternion.clone().invert());
+      scene.environmentRotation.setFromQuaternion(turn);
+    } else lighting ??= rigEnvironment(renderer,scene);
     camera.position.z = boom;
     camera.setViewOffset(width,height,-side*dx,0,width,height);
     renderer.autoClear = false;
@@ -62,5 +70,5 @@ export function transferView(renderer,drawGlobe,world,site,flight,pad,inbound) {
     renderer.autoClear = true;
     return frame;
   }
-  return {draw,launch,dispose:ship.dispose};
+  return {draw,launch,dispose() { lighting?.dispose(); ship.dispose(); }};
 }

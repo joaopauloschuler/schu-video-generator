@@ -8,6 +8,7 @@ import * as THREE from "three";
 import {rng, clamp, mix, smoothstep} from "vidgen/music-time";
 import {air, AIR_GLSL, DISPLAY_GLSL} from "vidgen/space-air";
 import {rockGeometry, rockRadius} from "vidgen/space-phenomena";
+import {airEnvironment} from "vidgen/space-craft";
 import {spaceSky} from "vidgen/space-sky";
 import {MARS, headingVector} from "vidgen/planet-surface";
 import {tiledNoise, linearTile, HIGHLIGHT_GLSL} from "./surface-maps.js";
@@ -329,6 +330,8 @@ export function createPlanet(renderer, world = MARS, {sun = sunAt([1,0,0])} = {}
   const gas = climate.air || {like: "thin", density: 1e-10};
   const sky = air(renderer, climate.preset ?? {air: gas}, {sun, radius, ground: false, shadows: false,
     quality: "fast", exposure: "camera", light: climate.light, sunSize: climate.sunSize, air: gas});
+  sky.reflections = airEnvironment(sky);
+  if (sky.reflections) object.addEventListener("removed",sky.reflections.detach);
   const rings = world.rings || world.binary ? createRings(world,sky) : null;
   if (rings) object.add(rings.object);
   const layers = periods.map(period => new THREE.Vector4(0,0,0,1/period));
@@ -362,6 +365,9 @@ export function createPlanet(renderer, world = MARS, {sun = sunAt([1,0,0])} = {}
     material.uniforms.uEyeHeight.value = eye.length()-radius;
     material.uniforms.uDust.value = weather?.haze ?? climate.dust ?? 0;
     material.uniforms.uTime.value = seconds;
+    let scene = object.parent;
+    while (scene && !scene.isScene) scene = scene.parent;
+    sky.reflections?.update(scene,material.uniforms.uDust.value);
     particles?.update(eye, renderer.domElement.height*camera.projectionMatrix.elements[5]/2, seconds, weather);
     gravel.update(eye, sky.sun);
     plants?.update(eye,sky.sun);
@@ -400,6 +406,8 @@ export function createPlanet(renderer, world = MARS, {sun = sunAt([1,0,0])} = {}
     soil.dispose();
     stars.dispose();
     rings?.dispose();
+    sky.reflections?.dispose();
+    if (sky.reflections) object.removeEventListener("removed",sky.reflections.detach);
     sky.dispose();
     object.clear();
   }

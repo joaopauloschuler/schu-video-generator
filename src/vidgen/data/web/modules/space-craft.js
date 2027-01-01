@@ -1398,17 +1398,137 @@ export function craftEnvironment(renderer, scene, options = {}) {
       camera.updateMatrixWorld(true);
       const hidden = [];
       scene.traverse((n) => { if (n.visible && (n.userData.craft || n.userData.overlay || n.name.startsWith("star ") || (options.hide ?? []).includes(n))) { hidden.push(n); n.visible = false; } });
-      const before = renderer.getRenderTarget(), environment = scene.environment, shadows = renderer.shadowMap.autoUpdate;
+      const before = renderer.getRenderTarget(), face = renderer.getActiveCubeFace(), level = renderer.getActiveMipmapLevel();
+      const environment = scene.environment, shadows = renderer.shadowMap.autoUpdate;
+      const xr = renderer.xr.enabled, auto = renderer.autoClear;
       scene.environment = null; renderer.shadowMap.autoUpdate = false;
-      try { camera.update(renderer, scene); } finally { for (const n of hidden) n.visible = true; scene.environment = environment; renderer.shadowMap.autoUpdate = shadows; renderer.setRenderTarget(before); }
-      if (env.target) env.target.dispose();
-      env.target = pmrem.fromCubemap(target.texture); env.texture = env.target.texture;
-      if (environment && environment === env.previous) scene.environment = env.texture;
-      env.previous = env.texture;
+      try {
+        camera.update(renderer, scene);
+        env.target = pmrem.fromCubemap(target.texture, env.target);
+        env.texture = env.target.texture;
+      } finally {
+        for (const n of hidden) n.visible = true;
+        scene.environment = environment;
+        renderer.shadowMap.autoUpdate = shadows;
+        renderer.xr.enabled = xr;
+        renderer.autoClear = auto;
+        renderer.setRenderTarget(before, face, level);
+      }
       return env;
     },
     dispose() { target.dispose(); pmrem.dispose(); if (env.target) env.target.dispose(); }};
-  return env.update();
+  try { return env.update(); }
+  catch (error) { env.dispose(); throw error; }
+}
+
+function canReflect(renderer) {
+  return renderer?.isWebGLRenderer && renderer.state?.buffers?.depth?.getReversed &&
+    renderer.extensions?.has?.("EXT_color_buffer_float");
+}
+
+/** Mirror an Air dome after sky.update(). Only the isolated dome goes into the HDR cube.
+ * Pass the scene containing the planet to update(), or null to detach the map. */
+export function airEnvironment(sky) {
+  const renderer = sky.renderer;
+  if (!canReflect(renderer)) return null;
+  const size = 64, pixel = 2 / size;
+  // Reuse the atmosphere's tables, without the visible dome's camera or screen-space shadows.
+  const {vertexShader,fragmentShader,uniforms:source} = sky.material;
+  const uniforms = {...source, uGroundOn:{value:1}, uCovered:{value:0}, uDisplay:{value:0}, uPix:{value:pixel},
+    uAirGeo:{value:source.uAirGeo.value.clone()}, uAirMap:{value:new THREE.Vector4()}, uAirView:{value:null},
+    uAirUp:{value:V3(0,1,0)}, uAirSun:{value:V3()}, uSun:{value:new THREE.Vector4()}, uAirLight:{value:V3()}};
+  const dome = new THREE.ShaderMaterial({uniforms,vertexShader,fragmentShader,side:THREE.BackSide,
+    blending:THREE.NoBlending,depthTest:false,depthWrite:false,toneMapped:false});
+  const capture = new THREE.Scene();
+  capture.add(new THREE.Mesh(sky.geometry,dome));
+  const x = V3(), z = V3(), basis = new THREE.Matrix4(), previous = new THREE.Euler();
+  const uRadiance = {value:null}, uRadianceRotation = {value:new THREE.Matrix3()}, uRadianceGain = {value:0};
+  let env, key, owner;
+  function detach() {
+    if (owner && owner.environment === env.texture) {
+      owner.environment = null;
+      owner.environmentRotation.copy(previous);
+    }
+    owner = null;
+    uRadianceGain.value = 0;
+  }
+  function update(scene,dust = 0) {
+    if (owner && (scene !== owner || owner.environment !== env.texture)) detach();
+    if (!scene?.isScene || (!owner && scene.environment)) return;
+    const up = source.uAirUp.value, sun = source.uAirSun.value;
+    // The table is symmetric about the solar meridian. Turn the result with the
+    // local horizon every frame. Only a change in the sky itself needs filtering.
+    z.crossVectors(sun,up);
+    if (z.lengthSq() < 1e-12) z.crossVectors(x.set(1,0,0),up);
+    if (z.lengthSq() < 1e-12) z.crossVectors(x.set(0,0,1),up);
+    z.normalize();
+    basis.makeBasis(x.crossVectors(up,z),up,z);
+    // Draw each bin at its centre so a seek and continuous playback agree.
+    const height = source.uAirGeo.value.y;
+    const band = Math.round(Math.log1p(height)*16);
+    const elevation = Math.round(Math.asin(clamp(source.uAirMap.value.w,-1,1))*48);
+    const haze = Math.round(12*dust*clamp(1-height/2))/12;
+    const next = `${band}/${elevation}/${haze}/${sky.state.ev}`;
+    if (key !== next) {
+      const metres = Math.min(1e9,Math.expm1(band/16)*sky.model.H);
+      const mu = Math.sin(clamp(elevation/48,-Math.PI/2,Math.PI/2));
+      const {map,texture} = sky.skyAt(metres,mu);
+      uniforms.uAirMap.value.copy(map);
+      uniforms.uAirGeo.value.y = metres/sky.model.H;
+      uniforms.uAirView.value = texture;
+      uniforms.uAirSun.value.set(Math.sqrt(Math.max(0,1-mu*mu)),mu,0);
+      uniforms.uAirLight.value.copy(source.uAirLight.value).multiplyScalar(.7);
+      const disc = uniforms.uSun.value.copy(source.uSun.value);
+      disc.x = Math.max(sky.options.sunSize*RAD,.8*pixel);
+      disc.z = 16/(1+3*haze);
+      if (env) env.update();
+      else env = craftEnvironment(renderer,capture,{size,near:.1,far:10});
+      uRadiance.value = env.texture;
+      key = next;
+    }
+    if (!owner) {
+      owner = scene;
+      previous.copy(scene.environmentRotation);
+      scene.environment = env.texture;
+    }
+    scene.environmentRotation.setFromRotationMatrix(basis);
+    uRadianceRotation.value.setFromMatrix4(basis).transpose();
+    uRadianceGain.value = scene.environmentIntensity;
+  }
+  function dispose() {
+    detach();
+    env?.dispose();
+    dome.dispose();
+    uRadiance.value = null;
+  }
+  return {uniforms:{uRadiance,uRadianceRotation,uRadianceGain},update,detach,dispose};
+}
+
+/** For a stage without an Air dome, filter its fixed sky, floor and key lights
+ * once. The light owns the map until removed, or the caller can dispose early. */
+export function rigEnvironment(renderer,scene) {
+  if (scene.environment || !canReflect(renderer)) return;
+  const fill = scene.children.find(light => light.isHemisphereLight || light.isAmbientLight);
+  if (!fill) return;
+  const radiance = (color,power) => color.clone().multiplyScalar(power).toArray();
+  const sky = radiance(fill.color,.08*fill.intensity), worlds = [];
+  if (fill.isHemisphereLight) worlds.push({direction:fill.position.clone().negate().toArray(),angle:90,
+    color:radiance(fill.groundColor,.19*fill.intensity)});
+  for (const light of scene.children) {
+    if (!light.isDirectionalLight || !light.visible || !light.intensity) continue;
+    const direction = light.position.clone().sub(light.target.position).normalize().toArray();
+    worlds.push({direction,angle:9,color:radiance(light.color,light.intensity)});
+    if (worlds.length === 4) break;
+  }
+  const env = paintedEnvironment(renderer,{sky,worlds,size:32});
+  scene.environment = env.texture;
+  function dispose() {
+    fill.removeEventListener("removed",dispose);
+    if (scene.environment === env.texture) scene.environment = null;
+    env.dispose();
+  }
+  fill.addEventListener("removed",dispose);
+  return {dispose};
 }
 
 // ---------- ready-made craft: invented designs, another one for every seed ----------

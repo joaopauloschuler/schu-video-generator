@@ -1,3 +1,4 @@
+import { rigEnvironment } from 'vidgen/space-craft';
 import * as THREE from 'three';
 import { effects, hash } from 'vidgen/space-effects';
 import { frame } from './transfer-camera.mjs';
@@ -128,6 +129,7 @@ export function createTitanEntryView(renderer) {
     canopy.rotation.set(0.25, 0.32, roll * 0.37);
     shock.update(f.elapsed, { height: plan.altitude, heating: plan.heat ?? 0,
       velocity: [plan.speed, -plan.speed * 0.35, -0.1 * plan.speed] });
+    rigEnvironment(renderer, scene);
     renderer.render(scene, camera);
   };
 }

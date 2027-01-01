@@ -1,3 +1,4 @@
+import { rigEnvironment } from 'vidgen/space-craft';
 import * as THREE from 'three';
 import { planet } from 'vidgen/space-bodies';
 import { spaceSky } from 'vidgen/space-sky';
@@ -91,6 +92,7 @@ export function createLunarOrbitView(renderer, earth) {
     ship.object.position.set(100 * scale * (plotting ? -0.34 : -0.09 + 0.15 * power),
       100 * scale * (plotting ? -0.318 + 0.025 * Math.sin(flight.elapsed) : 0.04), -100);
     ship.update(flight.elapsed, { throttle: plotting ? 0 : flight.throttle });
+    rigEnvironment(renderer, scene);
     renderer.render(scene, camera);
   };
 }

@@ -1,5 +1,6 @@
 // Depth measured in metres below the local sea surface or Europa's ice base.
 import * as THREE from "three";
+import {rigEnvironment} from "vidgen/space-craft";
 import {clamp, rng, smoothstep} from "vidgen/music-time";
 import {createSurveyROV} from "vidgen/space-rov";
 import {marineSnow, waterOptics} from "vidgen/space-water";
@@ -42,7 +43,7 @@ function chase(camera, yaw, frame, {pitch=0, zoom=1}) {
 }
 
 /** Render the returned scene instead of the globe while submerged. Bore is a unit direction. */
-export function createOcean(world) {
+export function createOcean(world,renderer) {
   const scene = new THREE.Scene(), rov = createSurveyROV();
   const optical = waterOptics(rov.lamps,rov.axes);
   const {uniforms} = optical;
@@ -54,6 +55,7 @@ export function createOcean(world) {
   const key = new THREE.DirectionalLight(0xd7faff,2.5);
   key.position.set(-3,5,2);
   scene.add(key,new THREE.HemisphereLight(0xc7ffff,0x3971a9,1.5),snow,borehole,rov.object);
+  rigEnvironment(renderer,scene);
 
   function update(frame, bore, camera, view={}, {seconds=0,focal=400,day=1}={}) {
     const {speed,steer,depth,ice} = frame;

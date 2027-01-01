@@ -10279,6 +10279,14 @@ function frame(t) { space.update(t, view); earth.update(t); ship.update(t); sun.
   have moved far; `paintedEnvironment(renderer, {worlds: [{direction, angle, color}], sky})` is
   the same without a scene. Without an environment metal is black wherever the sun is not
   mirrored.
+- **HDR lighting.** `createPlanet` and `createPlanetView` supply a roughness-filtered map
+  of the Sun, atmospheric scattering and the planet’s plain ground. The map follows
+  the local horizon and leaves an existing `scene.environment` in place. For a separate
+  `vidgen/space-air` dome, call `const env = airEnvironment(sky)` from `vidgen/space-craft`
+  once and `env?.update(scene)` after `sky.update()`. For fixed hemisphere and directional
+  lights, use `const env = rigEnvironment(renderer, scene)` once. Call `env?.dispose()`
+  before discarding the scene. Both helpers leave the original lights in use on devices
+  without floating-point render targets.
 - **`marker`** (0): the least light a far craft's point shows at any distance, a stated choice
   like "sizes not to scale" (a ship that must be seen on its path from 70,000 km: `marker: 3`).
 - **A craft of your own.** `const kit = craftKit({seed})`; parts: `kit.hull({shape, radius,

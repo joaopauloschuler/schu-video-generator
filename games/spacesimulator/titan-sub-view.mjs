@@ -1,3 +1,4 @@
+import { rigEnvironment } from 'vidgen/space-craft';
 import * as THREE from 'three';
 import { rng } from 'vidgen/music-time';
 import { createDiveROV } from './europa-rov.mjs';
@@ -62,6 +63,7 @@ export function createTitanSubView(renderer, orbitCanvas) {
     seabed(f);
     pulse(wave);
     boat(f);
+    rigEnvironment(renderer, scene);
     renderer.render(scene, camera);
     chart(f, view, wave);
   };

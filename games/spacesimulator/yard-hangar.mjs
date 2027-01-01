@@ -1,3 +1,4 @@
+import { rigEnvironment } from 'vidgen/space-craft';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { PITCH, sockets } from './yard-blueprint.mjs';
@@ -75,6 +76,7 @@ export function createHangar(canvas, initial, options = {}) {
   controls.maxDistance = 1250;
   controls.rotateSpeed = .79;
   const studio = createStudio(scene), ship = createShip(initial);
+  const lighting = rigEnvironment(renderer,scene);
   const field = socketField(), {group:guide,marker,arrow,lift,turn} = balanceGuide();
   const ghostRoot = new THREE.Group(), highlights = new THREE.Group();
   const highlight = ship.marker.material.clone();
@@ -370,6 +372,7 @@ export function createHangar(canvas, initial, options = {}) {
       highlight.dispose();
       ghostRoot.clear();
       preview.dispose();
+      lighting?.dispose();
       disposeTree(scene);
       if (!options.renderer) renderer.dispose();
     },

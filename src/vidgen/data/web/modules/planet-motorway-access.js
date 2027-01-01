@@ -1,6 +1,6 @@
 import {roadBatch} from "./planet-motorway-mesh.js";
 import {signedMesh} from "./planet-motorway-signs.js";
-import {ACCESS,LAMP} from "./planet-motorway-material.js";
+import {ACCESS,LAMP,RAIL} from "./planet-motorway-material.js";
 
 const both = [-1,1], paint = 0xeaece4, asphalt = 0x50535a, curb = 0x979b9b;
 const steel = 0xb4c9cf, beam = 0x364f5a, amber = 0xffab17;
@@ -50,9 +50,9 @@ function ribbon(road,batch,points,detail,side,link) {
           if (link ? bridge || offset > 137 : offset > (k > 0 ? 11 : 15) && i < points.length-9) stripe(k*(w-.91));
           if (!rail) continue;
           const x = k*(w-.24);
-          panel(x,.43,x,.74,steel);
+          panel(x,.43,x,.74,steel,RAIL);
           panel(x,.74,x+.13*k,.74,paint);
-          if (bridge) panel(x,1.05,x,1.17,steel);
+          if (bridge) panel(x,1.05,x,1.17,steel,RAIL);
           const [s,d,h] = at(x);
           if (near) box(s,d,h+.31,.14,.14,bridge ? 1.65 : 1.04,beam);
           if (i%6 === 0) {

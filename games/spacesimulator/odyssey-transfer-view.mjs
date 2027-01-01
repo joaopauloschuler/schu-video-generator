@@ -1,3 +1,4 @@
+import { rigEnvironment } from 'vidgen/space-craft';
 import * as THREE from 'three';
 import { planet } from 'vidgen/space-bodies';
 import { frame, place, transferShip } from './transfer-camera.mjs';
@@ -77,6 +78,7 @@ export function createTransferView(renderer, orbitCanvas, earth) {
       }
       broadside(camera, sky.object, ship, sun, earth.object, moon.object, flight, plan, view, width, height);
     }
+    rigEnvironment(renderer, scene);
     renderer.render(scene, camera);
   };
 }

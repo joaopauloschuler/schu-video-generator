@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import {rigEnvironment} from "vidgen/space-craft";
 import {surfaceMaterial} from "./surface-maps.js";
 import {plane} from "vidgen/space-plane";
 import {bake,light,part,rod,span} from "vidgen/space-fittings";
@@ -115,6 +116,7 @@ export function sailplaneView(world) {
   function draw(renderer,camera,flash,depth) {
     sky.intensity = 1.79-.82*clamp(depth)+flash*2;
     sun.intensity = 2.75-2*clamp(depth);
+    rigEnvironment(renderer,scene);
     renderer.clearDepth();
     renderer.render(scene,camera);
   }

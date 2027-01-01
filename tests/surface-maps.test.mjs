@@ -158,8 +158,12 @@ test("the wheel arches receive local shade while the roof, decals, lamps and gla
     }
   }
   assert.ok(arch>.2 && roof>0);
-  for (const m of body.children) if (m!==paint) assert.ok(!m.geometry.attributes.occlusion);
+  const [trim]=mappedMeshes(body,"alloy");
+  assert.ok(trim.geometry.attributes.occlusion);
+  assert.ok(trim.material.metalness>.75 && paint.material.metalness<.1);
+  for (const m of body.children) if (m!==paint && m!==trim) assert.ok(!m.geometry.attributes.occlusion);
   const wheels=car.object.getObjectsByProperty("name","Road tyre");
+  for (const wheel of wheels) assert.equal(mappedMeshes(wheel,"alloy")[0].material,trim.material);
   const mask=wheels[0].children[0].geometry.attributes.occlusion;
   const before=mask.array.slice();
   car.update(10,{speed:30,steer:.8});

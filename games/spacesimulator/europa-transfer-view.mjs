@@ -1,3 +1,4 @@
+import { rigEnvironment } from 'vidgen/space-craft';
 import * as THREE from 'three';
 import { planet } from 'vidgen/space-bodies';
 import { star } from 'vidgen/space-light';
@@ -111,6 +112,7 @@ export function createEuropaTransferView(renderer, canvas, earth, jupiter = crea
       const spin = name === 'jupiter' ? 0.09 : 0.025;
       body.spinner.rotation.y = 1.6 + spin * (flight.missionTime / DAY * 0.02 + flight.elapsed);
     }
+    rigEnvironment(renderer, scene);
     renderer.render(scene, camera);
   };
 }

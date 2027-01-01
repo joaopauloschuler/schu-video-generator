@@ -1,3 +1,4 @@
+import { rigEnvironment } from 'vidgen/space-craft';
 import * as THREE from 'three';
 import { rng } from 'vidgen/music-time';
 import { createSurveyROV } from 'vidgen/space-rov';
@@ -26,6 +27,7 @@ export function seaView(app,site,sea) {
   rim.position.set(.34,.14,-1);
   torch.position.set(0,-27,-13);
   scene.add(sun,rim,torch,new THREE.HemisphereLight(0x74e3ff,0x9774fa,1.13));
+  const lighting=rigEnvironment(app.view.renderer,scene);
   const frame={
     camera,subjects,obstacles:[hull],location:(sea.world==='mars'?'Mars':'Proxima')+' · Glass Lake',
     guide:'Frame wildlife',hint:'Use Wildlife (N) in the lamp court.',
@@ -48,6 +50,7 @@ export function seaView(app,site,sea) {
       app.view.renderer.render(scene,camera);
     },
     dispose() {
+      lighting?.dispose();
       const owned=new Set();
       scene.traverse(o=>{
         if (!o.isSprite && o.geometry) owned.add(o.geometry);

@@ -1,21 +1,18 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {registerHooks} from "node:module";
+import {planetImports} from "./planet-imports.mjs";
 
-// Resolve the browser's imports to the bundled files without installing npm packages.
-const files = new URL("../src/vidgen/data/", import.meta.url);
-const hooks = registerHooks({resolve(name, context, next) {
-  if (name === "three" || name.startsWith("vidgen/")) {
-    const path = name === "three" ? "three/three.module.js" : "web/modules/" + name.slice(7) + ".js";
-    return {shortCircuit: true, url: new URL(path, files).href};
-  }
-  return next(name, context);
-}});
+const hooks = planetImports();
 const THREE = await import("three");
 const {surfacePoint, sunAt} = await import("vidgen/planet-engine");
-const {createTerrain} = await import("vidgen/planet-tiles");
+const {createTerrain} = await import("../src/vidgen/data/web/modules/planet-tiles.js");
 const {faceDirection, headingVector, marsHeight, marsSurface, MARS_RADIUS, MARS_SITES, onGlobe} =
   await import("vidgen/planet-surface");
+const {air} = await import("vidgen/space-air");
+const {airEnvironment,rigEnvironment} = await import("vidgen/space-craft");
+const {lanes} = await import("vidgen/planet-motorway");
+const {motorwayMaterial} = await import("vidgen/planet-motorway-material");
+const {motorwayFleet} = await import("vidgen/planet-motorway-fleet");
 hooks.deregister();
 
 function fixture(t) {
@@ -195,4 +192,87 @@ test("settled seeks repeat the same meshes, evict old geometry and release the l
   terrain.dispose();
   assert.equal(disposed, start.length);
   assert.equal(terrain.object.children.length, 0);
+});
+
+function recordingRenderer() {
+  let target = null;
+  return {isWebGLRenderer:true,coordinateSystem:THREE.WebGLCoordinateSystem,autoClear:true,
+    shadowMap:{autoUpdate:true},xr:{enabled:false},extensions:{has:name=>name==="EXT_color_buffer_float"},
+    state:{buffers:{depth:{getReversed:()=>false}}},getRenderTarget:()=>target,getActiveCubeFace:()=>0,
+    getActiveMipmapLevel:()=>0,setRenderTarget:next=>{target=next;},faces:[],
+    render(scene) { if (target?.isWebGLCubeRenderTarget) this.faces.push(scene); }};
+}
+
+test("HDR sky follows the local horizon, shares one filtered texture and leaves the scene and lights intact", t => {
+  const renderer = recordingRenderer(), scene = new THREE.Scene(), other = new THREE.Scene();
+  const sky = air(renderer,"earth",{sun:[1,0,0],quality:"fast",exposure:"camera",ground:false,shadows:false});
+  const reflections = sky.reflections = airEnvironment(sky);
+  const road = motorwayMaterial({lanes,seed:16},sky);
+  const fleet = motorwayFleet({worldId:"earth"},road);
+  t.after(()=>{ fleet.dispose(); road.dispose(); sky.dispose(); });
+  const {uRadiance,uRadianceRotation} = reflections.uniforms;
+  const original = scene.environmentRotation.set(.1,.2,.3).clone();
+  scene.add(sky.object,fleet.object);
+  const radius = sky.model.radius;
+  function observe(up,metres=5) {
+    sky.update(0,{camera:up.map(x=>x*(radius+metres)),center:[0,0,0]});
+    const map = sky.uniforms.uAirMap.value.clone();
+    reflections.update(scene);
+    assert.ok(sky.uniforms.uAirMap.value.equals(map));
+    const y = new THREE.Vector3(0,1,0), local = new THREE.Vector3(...up);
+    assert.ok(y.clone().applyEuler(scene.environmentRotation).distanceTo(local)<1e-6);
+    assert.ok(local.applyMatrix3(uRadianceRotation.value).distanceTo(y)<1e-6);
+  }
+  observe([0,1,0]);
+  const texture = scene.environment;
+  assert.equal(texture.type,THREE.HalfFloatType);
+  assert.equal(texture.mapping,THREE.CubeUVReflectionMapping);
+  assert.equal(road.uniforms.uRadiance.value,texture);
+  for (const mesh of fleet.object.children) {
+    assert.equal(mesh.material.defines.REFLECTIONS,!mesh.material.transparent);
+    if (!mesh.material.transparent) {
+      assert.equal(mesh.material.uniforms.uRadiance,uRadiance);
+      assert.ok(mesh.geometry.attributes.panel.array.some((v,i)=>i%4===3 && v===6));
+    }
+  }
+  observe([0,0,1],6);
+  assert.equal(renderer.faces.length,6);
+  assert.ok(renderer.faces.every(s=>s!==scene && s.children.length===1 && s.children[0]!==sky.object));
+  observe([1,0,0]);
+  observe([-1,0,0]);
+  observe([-1,0,0],400000);
+  assert.equal(renderer.faces.length,24);
+  assert.equal(scene.environment,texture);
+  assert.equal(sky.material.uniforms.uGroundOn.value,0);
+  assert.equal(renderer.getRenderTarget(),null);
+  assert.equal(renderer.shadowMap.autoUpdate,true);
+  other.environment = new THREE.Texture();
+  const authored = other.environment;
+  reflections.update(other);
+  assert.equal(scene.environment,null);
+  assert.ok(scene.environmentRotation.equals(original));
+  assert.equal(other.environment,authored);
+  let disposed = 0;
+  texture.renderTarget.addEventListener("dispose",()=>disposed++);
+  reflections.dispose();
+  assert.equal(disposed,1);
+  assert.equal(uRadiance.value,null);
+});
+
+test("authored vehicle lights bake once and release the HDR target on scene removal", () => {
+  const renderer = recordingRenderer(), scene = new THREE.Scene();
+  scene.add(new THREE.HemisphereLight(),new THREE.DirectionalLight(0xffffff,4));
+  assert.equal(airEnvironment({renderer:{isWebGLRenderer:true}}),null);
+  rigEnvironment({},scene);
+  assert.equal(scene.environment,null);
+  rigEnvironment(renderer,scene);
+  const texture = scene.environment;
+  rigEnvironment(renderer,scene);
+  assert.equal(renderer.faces.length,6);
+  assert.equal(scene.environment,texture);
+  let disposed = 0;
+  texture.renderTarget.addEventListener("dispose",()=>disposed++);
+  scene.clear();
+  assert.equal(disposed,1);
+  assert.equal(scene.environment,null);
 });

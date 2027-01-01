@@ -1,3 +1,4 @@
+import { rigEnvironment } from 'vidgen/space-craft';
 import * as THREE from 'three';
 import { lampTexture } from 'vidgen/space-fittings';
 import { CHIMNEYS, PING_SECONDS, VENT, sonarPulses } from './europa-ocean.mjs';
@@ -147,6 +148,7 @@ export function createEuropaSubView(renderer, orbitCanvas, scene = new THREE.Sce
     pulse(wave);
     echo(flight);
     light(flight);
+    rigEnvironment(renderer, scene);
     renderer.render(scene, camera);
     chart(flight, view, pings, wave);
   };

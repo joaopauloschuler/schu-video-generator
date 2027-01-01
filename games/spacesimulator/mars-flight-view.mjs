@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { craft } from 'vidgen/space-craft';
+import { craft, rigEnvironment } from 'vidgen/space-craft';
 import { effects } from 'vidgen/space-effects';
 import { spaceSky } from 'vidgen/space-sky';
 import { frame, place } from './transfer-camera.mjs';
@@ -93,6 +93,7 @@ function orbitView(renderer, mars) {
       ship.body.rotation.set(-0.31, 0.27 + power * 0.8, -1.5 * smoothstep(power, 0, 0.84), 'ZXY');
       ship.update(flight);
     }
+    rigEnvironment(renderer, scene);
     renderer.render(scene, camera);
   };
 }
@@ -205,6 +206,7 @@ function surfaceView(renderer, ship, createDroneView) {
       camera.rotation.set(-pitch, 0, 0);
     }
     site.update(flight, camera, flyingDrone ? flight.droneX : x, flyingDrone ? flight.droneY : y);
+    rigEnvironment(renderer, site.scene);
     renderer.render(site.scene, camera);
   };
 }

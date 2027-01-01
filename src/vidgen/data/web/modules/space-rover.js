@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { cabinArt,both,ink,steel,white,gold,blue,cyan,seam,red,lamp,amber } from 'vidgen/space-cabin';
+import { cabinArt,both,alloy,ink,steel,white,gold,blue,cyan,seam,red,lamp,amber } from 'vidgen/space-cabin';
 import { lampTexture,span } from 'vidgen/space-fittings';
 import { bakeOcclusion,boxSpheres,vertexOcclusion } from 'vidgen/space-craft';
 
@@ -271,7 +271,7 @@ function sprintPod({part,box,rod,sign},serial) {
   }
 }
 
-const roadRadius=.33, roadAxle=1.32, roadRide=.46, alloy=0xc2cbd0;
+const roadRadius=.33, roadAxle=1.32, roadRide=.46;
 
 function hatchback({part,box,rod,sign},serial) {
   const paint=0xa4d3ef,glass=0x385974,trim=0x17212b;

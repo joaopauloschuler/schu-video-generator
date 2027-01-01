@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { craft } from 'vidgen/space-craft';
+import { craft, rigEnvironment } from 'vidgen/space-craft';
 import { blackHole, SHADOW } from 'vidgen/space-phenomena';
 import { spaceSky } from 'vidgen/space-sky';
 import { APERTURE, MAX_DIVE, RELAYS, images, offset } from './signal.mjs';
@@ -130,6 +130,7 @@ export function createSignalView(renderer) {
     });
     const direct = channels[flight.direct === 1 ? 1 : 0].image.object;
     beam(receiving && direct.position, ship.object.position, elapsed);
+    rigEnvironment(renderer, scene);
     renderer.render(scene, camera);
   };
 }

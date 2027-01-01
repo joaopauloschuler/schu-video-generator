@@ -1,7 +1,7 @@
 // Coordinates are [station, offset right, lift above deck], all in metres.
 import * as THREE from "three";
 import {advance} from "./planet-surface.js";
-import {PAVEMENT,LINING,LAMP,MERGE,ACCESS,SIGN} from "./planet-motorway-material.js";
+import {PAVEMENT,LINING,LAMP,MERGE,ACCESS,SIGN,RAIL} from "./planet-motorway-material.js";
 import {addSigns} from "./planet-motorway-signs.js";
 
 const sides = [-1,1], steel = 0xa8b9bf, concrete = 0xb3b0a7, dark = 0x37444b, ivory = 0xe8ece4;
@@ -92,7 +92,7 @@ function railing({strip,box},a,b,side,barrier,near,bridge) {
   const x = side*barrier;
   const beam = near ? [[x,.42],[x-side*.08,.49],[x,.58],[x-side*.08,.67],[x,.75],[x+side*.12,.75]]
     : [[x,.42],[x,.75]];
-  strip(a,b,beam,steel);
+  strip(a,b,beam,steel,RAIL);
   if (bridge) strip(a,b,[[x+side*.1,1.07],[x+side*.1,1.16],[x+side*.2,1.16]],ivory);
   for (let s = Math.ceil(a/4)*4; s < b; s += 4) {
     if (near) box(s,x+side*.12,bridge ? .56 : .36,.12,.12,bridge ? 1.12 : .72,dark);

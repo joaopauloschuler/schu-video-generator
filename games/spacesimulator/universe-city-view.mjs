@@ -1,3 +1,4 @@
+import { rigEnvironment } from 'vidgen/space-craft';
 import * as THREE from 'three';
 import { cityCamera, aimCity, walkCity } from './universe-city-plan.mjs';
 import { planetWorks } from './universe-heavens.mjs';
@@ -23,7 +24,7 @@ export function cityView(plan,ship,blueprint) {
   const weather=cityWeather(scene,sky,field);
   const works=facilities(scene,art,plan);
   const traffic=neighborhoods(scene,art,plan);
-  let deck;
+  let deck,lighting;
   scene.traverse(o=>{
     if (o.isMesh && !o.isInstancedMesh && o.material.isMeshStandardMaterial) o.receiveShadow=o.castShadow=true;
   });
@@ -54,6 +55,8 @@ export function cityView(plan,ship,blueprint) {
       }
       else aimCity(pose,camera,aspect);
       const day=sky.update(camera,light,elapsed,t);
+      lighting??=rigEnvironment(renderer,scene);
+      if (lighting) scene.environmentIntensity=.24+.76*day;
       if (pose.view==='deck') deck??=observationDeck(scene,ship,blueprint);
       deck?.update(pose,aspect,day,t);
       weather(camera,t,!!flight||pose.view==='rover'||pose.view==='hike'||(pose.view==='street'&&!pose.room&&!pose.lift));
@@ -66,7 +69,7 @@ export function cityView(plan,ship,blueprint) {
       if (flight) flight.draw(pose);
       else renderer.render(scene,camera);
     },
-    dispose() { station?.dispose(); rover.dispose(); deck?.dispose(); rooms.dispose(); traffic.dispose(); sky.dispose(); art.dispose(); },
+    dispose() { lighting?.dispose(); station?.dispose(); rover.dispose(); deck?.dispose(); rooms.dispose(); traffic.dispose(); sky.dispose(); art.dispose(); },
   };
 }
 

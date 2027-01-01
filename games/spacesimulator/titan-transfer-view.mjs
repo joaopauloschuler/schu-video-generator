@@ -1,3 +1,4 @@
+import { rigEnvironment } from 'vidgen/space-craft';
 import * as THREE from 'three';
 import { rng } from 'vidgen/music-time';
 import { planet } from 'vidgen/space-bodies';
@@ -156,6 +157,7 @@ export function createTitanTransferView(renderer, canvas, earth, saturn = create
       globe.setSun(chart ? [0.8, 0.6, 1.35] : key.position);
       globe.spinner.rotation.y = 1.2 + (name === 'saturn' ? 0.08 : 0.025) * (f.elapsed + f.missionTime / DAY * 0.02);
     }
+    rigEnvironment(renderer, scene);
     renderer.render(scene, camera);
   };
 }

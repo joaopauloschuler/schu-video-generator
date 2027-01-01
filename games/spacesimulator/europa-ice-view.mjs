@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { surfaceMaterial } from 'vidgen/surface-maps';
 import { rng } from 'vidgen/music-time';
-import { craft } from 'vidgen/space-craft';
+import { craft, rigEnvironment } from 'vidgen/space-craft';
 import { spaceSky } from 'vidgen/space-sky';
 import { texture } from './airfield.mjs';
 import { frame, place } from './transfer-camera.mjs';
@@ -224,6 +224,7 @@ export function createLanderView(renderer, jupiter, europa, ship, scene = new TH
       direction.set(0, -1, 0).transformDirection(ship.thrusters[i][j].matrixWorld);
       return Math.max(0, (direction.z * ay - direction.x * ax) / 2.4);
     } });
+    rigEnvironment(renderer, scene);
     renderer.render(scene, camera);
   };
 }

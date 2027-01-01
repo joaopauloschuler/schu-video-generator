@@ -1,3 +1,4 @@
+import { rigEnvironment } from 'vidgen/space-craft';
 import * as THREE from 'three';
 import { lampTexture } from './europa-sub-view.mjs';
 import { frame } from './transfer-camera.mjs';
@@ -66,6 +67,7 @@ export function createTitanFlightView(renderer, orbitCanvas, saturn = createSatu
     sky.update(f, air, camera, pose);
     aircraft(f, pose);
     carrier(f, width, height, sky.uniforms.lightDir.value);
+    rigEnvironment(renderer, scene);
     landscape(f, pose, camera, width, height);
     renderer.render(scene, camera);
     radar(f, view, air);

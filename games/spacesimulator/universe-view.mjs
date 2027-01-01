@@ -1,3 +1,4 @@
+import { rigEnvironment } from 'vidgen/space-craft';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { createShip } from './yard-ship.mjs';
@@ -47,7 +48,8 @@ function beacon(color) {
   }));
 }
 
-function exterior(scene,ship) {
+function exterior(scene,ship,renderer) {
+  let lighting, system;
   const nameplate = seal(), red = beacon(0xff5440), green = beacon(0x59faff);
   const key = new THREE.DirectionalLight(0xffdfae,4.6);
   const bounce = new THREE.DirectionalLight(0x84baff,2.08);
@@ -108,6 +110,11 @@ function exterior(scene,ship) {
     const {here,stream} = crossing(v);
     key.color.setHex(here==='proxima' || here==='ember' ? 0xff9b69 : 0xffdfae);
     rim.intensity = 2.9+stream*3;
+    if (here!==system) {
+      lighting?.dispose();
+      lighting=rigEnvironment(renderer,scene);
+      system=here;
+    }
     for (const lamp of lamps) lamp.scale.setScalar(.52+.54*Math.sin(f.elapsed*2.6)**18);
   };
 }
@@ -122,7 +129,7 @@ export function createView(canvas,v) {
   const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(44,1,.08,4000);
   const ship = createShip(v.flight.blueprint), aim = flightCamera(camera);
   scene.add(ship.object);
-  const update = exterior(scene,ship);
+  const update = exterior(scene,ship,renderer);
   const manual = new THREE.PerspectiveCamera();
   manual.position.copy(HOME);
   const orbit = new OrbitControls(manual,canvas);

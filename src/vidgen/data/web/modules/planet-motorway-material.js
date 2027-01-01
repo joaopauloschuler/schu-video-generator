@@ -3,7 +3,24 @@ import * as THREE from "three";
 import {pavementMap,HIGHLIGHT_GLSL} from "./surface-maps.js";
 import {AIR_GLSL, DISPLAY_GLSL} from "vidgen/space-air";
 
-export const PAVEMENT = 1, LINING = 2, LAMP = 3, MERGE = 4, ACCESS = 5, SIGN = 6;
+export const PAVEMENT = 1, LINING = 2, LAMP = 3, MERGE = 4, ACCESS = 5, SIGN = 6, RAIL = 7;
+
+// Read the same filtered cube as Three's standard metal and paint.
+export const REFLECTION_GLSL = /* glsl */`
+#ifdef REFLECTIONS
+uniform sampler2D uRadiance;
+uniform mat3 uRadianceRotation;
+uniform float uRadianceGain;
+#define ENVMAP_TYPE_CUBE_UV
+#define CUBEUV_TEXEL_WIDTH (1./float(textureSize(uRadiance,0).x))
+#define CUBEUV_TEXEL_HEIGHT (1./float(textureSize(uRadiance,0).y))
+#define CUBEUV_MAX_MIP (log2(float(textureSize(uRadiance,0).y))-2.)
+#include <cube_uv_reflection_fragment>
+vec3 radiance(vec3 ray, float roughness) {
+  return uRadianceGain*textureCubeUV(uRadiance,uRadianceRotation*ray,roughness).rgb;
+}
+#endif
+`;
 
 const vertexShader = /* glsl */`
 #include <common>
@@ -24,6 +41,7 @@ const fragmentShader = /* glsl */`
 #include <logdepthbuf_pars_fragment>
 ${DISPLAY_GLSL}
 ${HIGHLIGHT_GLSL}
+${REFLECTION_GLSL}
 #ifdef ATMOSPHERE
 ${AIR_GLSL}
 #endif
@@ -121,6 +139,12 @@ void main() {
   vec3 daylight = vec3(.267,.323,.42)*visibility + vec3(1.48,1.34,1.18)*sun;
   vec3 outdoors = day*(daylight*base + vec3(.68,.82,1.)*shine);
   outdoors += (1.-day)*base*vec3(.39,.51,.78)*(1.-smoothstep(8.,84.,d));
+  #ifdef REFLECTIONS
+  if (mode == ${RAIL}. && uRadianceGain > 0.) {
+    vec3 metal = radiance(reflect(vRay/d,normal),.39+.15*grit);
+    outdoors += .67*base*metal*visibility;
+  }
+  #endif
   vec3 indoor = base*(vec3(.113,.138,.17)*visibility+vec3(.43,.311,.17)*(.48+.52*lamps)*(.33+lamp*lamp));
   float glow = length(vec2(abs(x-7.6)-2.8,.62*cycle(s,12.)));
   indoor += vec3(.91,.52,.194)*exp(-1.6*glow)*smoothstep(7.,8.4,height);
@@ -145,7 +169,8 @@ export function motorwayMaterial({seed,lanes},air) {
   const grain = pavementMap(seed);
   const edges = new THREE.Vector4(lanes.median/2+lanes.inner,lanes.laneWidth,lanes.edge-lanes.shoulder,lanes.edge);
   const material = new THREE.ShaderMaterial({vertexShader,fragmentShader,side:THREE.DoubleSide,toneMapped:false,
-    defines:{ATMOSPHERE:Boolean(air)}, uniforms:{...air?.uniforms,uGrain:{value:grain},uLanes:{value:edges},
+    defines:{ATMOSPHERE:Boolean(air),REFLECTIONS:Boolean(air?.reflections)},
+    uniforms:{...air?.uniforms,...air?.reflections?.uniforms,uGrain:{value:grain},uLanes:{value:edges},
       uSun:{value:new THREE.Vector3()},uDisplay:{value:1},uSigns:{value:null}}});
   material.onBeforeRender = r => { material.uniforms.uDisplay.value = Number(r.getRenderTarget() === null); };
   material.addEventListener("dispose",() => grain.dispose());

@@ -291,6 +291,7 @@ export const travel = transfers(world,flight,visit,{
     const {seconds,solarSeconds} = flight.clock;
     planet.update(lens,{seconds:seconds+time,solarSeconds,settle});
     renderer.render(scene,lens);
+    return scene;
   },
   finish() { dirty = true; lastTime = null; },
 });
@@ -392,7 +393,7 @@ function navigationPanel(rover,target,value,label = 'Lander ') {
 
 function drawDive(weather) {
   const {rover,dive} = flight;
-  if (!ocean) ocean = createOcean(world);
+  if (!ocean) ocean = createOcean(world,renderer);
   ocean.update(dive,rover.up,camera,view,{seconds:flight.clock.seconds, focal:layout.focal, day:clamp(weather.sunlight)});
   navigationPanel(dive,dive.ice ? rover : flight.sample(),metres(dive.depth),dive.ice ? 'Bore ' : 'Lander ');
   const home = dive.ice ? 'Recover' : 'Surface';

@@ -3,6 +3,7 @@ import {DISPLAY_GLSL,AIR_GLSL} from "vidgen/space-air";
 import {bodyOcclusion,pressureCabin,servicePort,vehicleShell} from "vidgen/space-rover";
 import {surfaceMap,HIGHLIGHT_GLSL} from "./surface-maps.js";
 import {ramp,hash} from "./planet-noise.js";
+import {REFLECTION_GLSL} from "./planet-motorway-material.js";
 import {trafficCapacity} from "./planet-motorway-traffic.js";
 
 const paint = -1, glass = -2, head = -3, tail = -4;
@@ -153,7 +154,7 @@ function body(kind,build) {
     for (let i = 0; i < (index?.count ?? position.count); i++) {
       const j = index ? index.getX(i) : i;
       points.push(position.getX(j),position.getY(j),position.getZ(j));
-      colors.push(color.r,color.g,color.b,Math.max(0,-tint));
+      colors.push(color.r,color.g,color.b,tint === alloy ? 6 : Math.max(0,-tint));
     }
     geometry.dispose();
   }
@@ -187,7 +188,7 @@ void main() {
   #else
     vFinish = position.xy + position.z * vec2(.71,-.83);
     vPanel = vec4(panel.a == 1. ? instanceColor : panel.rgb,panel.a);
-    vAmbientVisibility = panel.a > 1. ? 1. : 1.-occlusion;
+    vAmbientVisibility = panel.a >= 2. && panel.a <= 5. ? 1. : 1.-occlusion;
   #endif
   vec4 eye = modelViewMatrix * instanceMatrix * vec4(position,1.);
   vRay = eye.xyz * mat3(viewMatrix);
@@ -203,6 +204,7 @@ ${AIR_GLSL}
 #endif
 #ifndef GROUND
 ${HIGHLIGHT_GLSL}
+${REFLECTION_GLSL}
 uniform sampler2D uLacquer;
 varying float vAmbientVisibility;
 varying vec2 vFinish;
@@ -243,12 +245,22 @@ void main() {
     light = mix(light,vec3(.29,.37,.49),day)*vAmbientVisibility+day*sun*vec3(1.55,1.38,1.14);
     col = vPanel.rgb*light;
     float mode = floor(vPanel.a+.5);
-    if (mode == 1.) {
-      float gloss = highlight(normal,vRay/d,uSun,.38*lacquer);
+    if (mode == 1. || mode == 2. || mode == 6.) {
       float rim = pow(1.-clamp(dot(normal,-vRay/d),0.,1.),4.);
-      col += day*((.075+.15*rim)*sky*vAmbientVisibility+.012*gloss);
+      float roughness = mode == 1. ? .38*lacquer : mode == 2. ? .17 : .32;
+      vec3 ambient = vec3(mode == 1. ? day*sky : 0.);
+      #ifdef REFLECTIONS
+        if (uRadianceGain > 0.) ambient = radiance(reflected,roughness)*(1.-tunnel);
+      #endif
+      ambient *= vAmbientVisibility;
+      if (mode == 1.) {
+        col += (.085+.36*rim)*ambient+.012*day*highlight(normal,vRay/d,uSun,roughness);
+      } else if (mode == 2.) {
+        col = vec3(.06,.145,.24)*(.3+sky*1.7)*light+glint*day+(.13+.57*rim)*ambient;
+      } else {
+        col += .78*vPanel.rgb*ambient;
+      }
     }
-    if (mode == 2.) col = vec3(.06,.145,.24)*(.3+sky*1.7)*light+glint*day;
     if (mode == 3.) col = vec3(3.,2.8,2.25);
     if (mode == 4.) col = vec3(1.,.017,.006)*mix(.66,5.,braking);
     if (mode == 5.) col = vec3(.066,1.7,2.2);
@@ -266,7 +278,8 @@ export function motorwayFleet(road,material) {
   const color = new THREE.Color();
   function shader(ground) {
     const skin = new THREE.ShaderMaterial({vertexShader,fragmentShader,side:THREE.DoubleSide,
-      defines:{GROUND:ground,ATMOSPHERE:!ground && material.defines.ATMOSPHERE},
+      defines:{GROUND:ground,ATMOSPHERE:!ground && material.defines.ATMOSPHERE,
+        REFLECTIONS:!ground && material.defines.REFLECTIONS},
       uniforms:{...material.uniforms,uLacquer:{value:surfaceMap("lacquer")}},
       transparent:ground,depthWrite:!ground,toneMapped:false});
     skin.onBeforeRender = material.onBeforeRender;

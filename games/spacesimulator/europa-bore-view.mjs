@@ -1,3 +1,4 @@
+import { rigEnvironment } from 'vidgen/space-craft';
 import * as THREE from 'three';
 import { scaleUV, surfaceMaterial } from 'vidgen/surface-maps';
 import { rng } from 'vidgen/music-time';
@@ -242,6 +243,7 @@ export function createBoreView(renderer, ship) {
     tether.material.color.setRGB(1, lerp(0.67, 0.05, tension), lerp(0.15, 0.02, tension));
     probe(flight);
     winch(flight);
+    rigEnvironment(renderer, scene);
     renderer.render(scene, camera);
   };
 }

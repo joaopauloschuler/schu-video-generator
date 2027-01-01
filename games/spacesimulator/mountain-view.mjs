@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { attach, craftKit } from 'vidgen/space-craft';
+import { attach, craftKit, rigEnvironment } from 'vidgen/space-craft';
 import { asteroid } from 'vidgen/space-phenomena';
 import { spaceSky } from 'vidgen/space-sky';
 import { APPROACH, BONUS, DEPARTURE, EARTH, SOCKETS, SPEED, committed, encounter, flyby, socketAngle } from './mountain.mjs';
@@ -194,6 +194,7 @@ export function createMountainView(renderer, canvas, earth) {
     if (flying) chase(camera, model, earth.object, flight, forecast, view, width, height);
     else planningView(camera, canvas, model, earth.object, flight, view, width, height);
     burst(model.root.position, hit ? (flight.coast - APPROACH) / DEPARTURE : -1);
+    rigEnvironment(renderer, scene);
     renderer.render(scene, camera);
   };
 }

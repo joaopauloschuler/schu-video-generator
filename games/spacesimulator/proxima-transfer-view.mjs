@@ -1,3 +1,4 @@
+import { rigEnvironment } from 'vidgen/space-craft';
 import * as THREE from 'three';
 import { planet } from 'vidgen/space-bodies';
 import { star } from 'vidgen/space-light';
@@ -150,6 +151,7 @@ export function createProximaTransferView(renderer, overlay, earth,
     ship.object.visible = !walk && !grid;
     if (ship.object.visible) flightPose(ship, f, p, shot, focal);
     crossingMap(overlay, view, f, p, shot);
+    rigEnvironment(renderer, scene);
     renderer.render(scene, camera);
   };
 }
