@@ -9,7 +9,7 @@ one commit `Step N: <summary>`). When a step is finished, its items are removed 
 if only part is done, the item stays as `[~]` with a note on what is left. Work that downloads
 or calls a paid or remote service stays optional and is mocked in tests.
 
-**Next step number: 846** (the last completed step is 845). Each step raises this number in its commit.
+**Next step number: 847** (the last completed step is 846). Each step raises this number in its commit.
 
 ## Phase E — Outputs, extras, guidance
 
@@ -793,6 +793,7 @@ Nice-to-have / performance
 - [ ] The narration and a clip's own sound are summed at 16 bits in the scene's WAV: loud ones clip before the limiter, and `render` still reports a safe true peak. Overlapping voices in an audio-only film and in transitions clip the same way (both `write_voice_track`)
 - [ ] The default test run (`python -m pytest -q`) passed its limit of 5 minutes on a 4-core cloud machine: find the slowest test files and make them cheaper or mark them `slow`
 - [ ] Feature: scene type `sankey`: where an amount goes, split and split again (`flows: ["Salary -> Tax: 900"]`)
+- [ ] Albatross in manual flight at 1,000 m develops a slowly growing pitch oscillation over two minutes after a one-second dive.
 - [ ] Shipyard replay export drops frames on slow WebGL renderers (6 frames in 2.17 seconds in Chromium with software rendering). Encode frames at fixed intervals in replay time to keep clips smooth.
 - [ ] Replacing a picture that only one scene's `overlays:` shows (a `cutaways` item under `assets/`) draws every scene again: `unused_assets` (`render/asset_use.py`) counts the overlays of all scenes for each scene
 - [ ] A folder at a video's output path ends the join in an `IsADirectoryError` traceback and leaves a `.partial.mp4` (`fileio.replace_file`)

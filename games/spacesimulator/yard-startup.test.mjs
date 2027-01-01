@@ -9,7 +9,7 @@ test('Shipyard loads the heat model, instruments and helpers at one version',()=
   const version = new URL(imports['./yard-ui.mjs'],import.meta.url).search;
   assert.match(version,/^\?v=.+/);
   for (const name of [
-    'app','ui','hud','dashboard','catalog-view','glide','pilot','soaring','soaring-panel',
+    'app','ui','hud','dashboard','catalog-view','launch','wings','glide','pilot','soaring','soaring-panel',
     'contra','service','engineering','systems','thermal','flight','controls','catalog','sailplane','ship',
   ]) {
     const path = './yard-'+name+'.mjs';

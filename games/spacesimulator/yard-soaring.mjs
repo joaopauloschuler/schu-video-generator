@@ -73,7 +73,8 @@ export function startSoaring(bp,options={}) {
     if (flight.result) return;
     const before = flight.position;
     const controls = auto ? pilot() : input;
-    stepFlight(flight,controls);
+    // Score the landing point before a wheel roll could cross a gate or zone boundary.
+    stepFlight(flight,{...controls,stopOnContact:true});
     flight.result = score(before) ?? flight.result;
     return controls;
   }

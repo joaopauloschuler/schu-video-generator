@@ -1,9 +1,11 @@
 import * as THREE from '../../src/vidgen/data/three/three.core.js';
-import { plans, sweepAngle } from './yard-wings.mjs';
+import { foilPoint, plans, sailplanePlans, swanSections, swanWings, sweepAngle } from './yard-wings.mjs';
 
 const pearl = 0xf9f8ee, silver = 0xb8cdda, ink = 0x102139, steel = 0x44607c;
 const vermilion = 0xfa3822, gold = 0xffb320, teal = 0x00c7bf, blue = 0x234caa;
 const graphite = 0x202832, carbon = 0x10151e, copper = 0xe69556, champagne = 0xffda9a;
+const paint = {ink,vermilion,pearl,teal,blue,gold,graphite,copper,champagne,carbon,silver,
+  navy:ink,mint:teal,orange:0xff651a};
 const sides = 48, quarterTurn = Math.PI / 2;
 const circle = Array.from({length:sides},(_,i) => i);
 const fixed = circle.filter(i => i<=16 || i>=32), trailing = circle.slice(16,33);
@@ -48,11 +50,8 @@ function loft(b, stations, point, paint, angle = 0, profile = circle) {
 // Stations are [span, rise, leading Z, trailing Z, paint, sweep of paint edge].
 // Cosine spacing resolves the round nose of each cambered section.
 function foil(b, stations, angle = 0, leadingEdge, surface) {
-  function point([x,y,front,back,,skew = 0], a) {
-    const u = (1 - Math.cos(a)) / 2, chord = back - front;
-    const thickness = .16 * Math.sqrt(u) * (1 - u);
-    const height = ((angle ? 0 : .065) * u * (1 - u) + (a < Math.PI ? thickness : -thickness)) * chord;
-    return [x + skew * u, y + height, front + chord * u];
+  function point(station,a) {
+    return foilPoint(station,(1-Math.cos(a))/2,a<Math.PI,!angle);
   }
   function paint([,,,,color = pearl], j) {
     if (leadingEdge && (j<3 || j>=46)) return leadingEdge;
@@ -80,8 +79,7 @@ function foil(b, stations, angle = 0, leadingEdge, surface) {
 // Broad, single-piece atmospheric panels use the sailplane sections
 // with a fixed hardpoint, an outboard elevon and a lit wingtip.
 export function wideWing(b,type) {
-  const paint = {navy:ink, mint:teal, carbon, copper, graphite, silver, orange:0xff651a};
-  const stations = plans[type].map(([x,y,front,aft,color]) => [x,y,front,aft,paint[color]]);
+  const stations = painted(plans[type]);
   const swing = type==='swingWing', delta = type==='deltaWing';
   const panel = swing ? b.section() : b;
   const split = delta ? 4 : 3;
@@ -133,29 +131,6 @@ export function surfaceMotion(shell) {
   };
 }
 
-const panels = {
-  longRoot: [[-1,.07,-.68,.76],[1,.12,-.63,.69]],
-  longPanel: [[-1,.12,-.63,.69],[1,.18,-.52,.56]],
-  longOuter: [[-1,.18,-.52,.56],[.53,.23,-.40,.47,ink,.22],
-    [.59,.232,-.395,.465,vermilion,.22],[.77,.238,-.38,.45,pearl,.22],[1,.25,-.35,.45]],
-  longTip: [[-1,.25,-.35,.45],[-.14,.30,-.24,.415,vermilion,.23],
-    [.04,.32,-.205,.41,pearl,.23],[.17,.34,-.18,.405,vermilion,.23],
-    [.65,.41,-.055,.41,vermilion],[.85,.49,.04,.42,ink],[.95,.66,.14,.43,vermilion],[1,.97,.34,.46]],
-  swiftRoot: [[-1,.07,-.68,.76,teal],[1,.10,-.73,.87,teal]],
-  swiftPanel: [[-1,.10,-.73,.87,teal],[-.48,.11,-.61,.85,ink,.51],
-    [-.20,.12,-.53,.84,pearl,.51],[1,.16,-.20,.85]],
-  swiftTip: [[-1,.16,-.20,.85],[-.56,.18,-.04,.87,teal,.40],
-    [-.41,.19,.02,.88,pearl,.40],[-.28,.20,.07,.89,ink,.40],
-    [.66,.26,.5,.96,teal],[.9,.29,.69,.96,teal],[1,.3,.87,.94]],
-  gullRoot: [[-1,.07,-.96,.96,blue],[.7,.59,-.92,.91,blue],[1,.63,-.91,.89]],
-  gullPanel: [[-1,.63,-.91,.89,blue],[-.70,.63,-.89,.86,gold,.38],
-    [-.47,.61,-.87,.84,pearl,.38],[-.34,.59,-.85,.83,blue,.38],[1,.39,-.74,.79]],
-  gullOuter: [[-1,.39,-.74,.79,blue],[-.82,.37,-.70,.78,pearl,.49],
-    [.34,.24,-.47,.78,gold,.42],[.46,.23,-.45,.78,pearl,.42],[1,.18,-.32,.78]],
-  gullTip: [[-1,.18,-.32,.78],[-.87,.17,-.29,.78,blue,.45],
-    [.39,.15,.02,.81,gold,.31],[.75,.17,.2,.81,gold],[.94,.19,.4,.76,gold],[1,.22,.63,.69]],
-};
-
 // Oval cross-sections [Z, width radius, height radius, vertical offset].
 function body(b, sections, color = pearl) {
   const stripe = color===graphite ? copper : ink, trim = color===graphite ? champagne : silver;
@@ -174,7 +149,7 @@ function wheel(b, z, radius, depth) {
   }
 }
 
-function cockpit(b, depth, swan = false) {
+function cockpit(b, depth, gearZ, swan = false) {
   body(b, [[-1,.02,.02,-.075],[-.97,.091,.09,-.07],[-.88,.17,.16,-.065],
     [-.67,.26,.243,-.055],[-.35,.34,.316,-.047],[.16,.394,.38,-.04],
     [.64,.415,.409,-.028],[1,.42,.42,-.02]], swan ? graphite : pearl);
@@ -188,15 +163,15 @@ function cockpit(b, depth, swan = false) {
   }
   const arch = new THREE.TorusGeometry(1,.031,8,36,Math.PI).scale(.353,.432,.44);
   b.add(swan ? champagne : silver, arch, [0,.25,.48]);
-  wheel(b, -.06, .127, depth);
+  wheel(b, gearZ, .127, depth);
 }
 
-function keel(b, broad, depth, swan = false) {
+function keel(b, broad, depth, gearZ, swan = false) {
   body(b, [[-1,.42,.42,-.02],[-.68,.409,.416,-.02],[-.23,.369,.386,-.014],
     [.24,.31,.334,0],[.63,.25,.263,.015],[1,.20,.206,.026]], swan ? graphite : pearl);
   const width = broad ? .96 : .68, back = broad ? .96 : .76;
   foil(b, [[-1,.07,-width,back,swan ? graphite : broad ? blue : pearl],[1,.07,-width,back]],0,swan && copper);
-  wheel(b, .07, .19, depth);
+  wheel(b, gearZ, .19, depth);
 }
 
 function tail(b, type) {
@@ -227,11 +202,6 @@ function tail(b, type) {
   }
 }
 
-// Dihedral, leading and trailing edges along the half-span.
-const swanSections = [[.07,-.96,.96],[.13,-.79,1.08],[.18,-.59,1.21],[.22,-.32,1.38],
-  [.27,.02,1.58],[.33,.48,1.88],[.44,1.04,2.23]];
-const swanWings = ['swanRoot','swanInner','swanMid','swanOuter','swanSweep','swanWrist'];
-
 function swanWing(b, index, area, aileron) {
   const inner = swanSections[index], outer = swanSections[index+1];
   foil(b,[[-1,...inner,index%2 ? carbon : graphite],[1,...outer]],0,copper,aileron ? 'aileron' : null);
@@ -255,20 +225,22 @@ function swanWing(b, index, area, aileron) {
   b.extras.add(panel);
 }
 
+function painted(stations) {
+  return stations.map(([x,y,front,aft,color,skew]) => [x,y,front,aft,paint[color],skew]);
+}
+
 /** Each panel is built once in starboard coordinates. Assembly mirrors the port side. */
-export function airframe(b, type, { gearDepthM:depth, solarM2, aileron }) {
-  if (panels[type]) {
-    foil(b, panels[type],0,null,aileron ? 'aileron' : null);
+export function airframe(b, type, { gearDepthM:depth, gearZM, solarM2, aileron }) {
+  const stations = sailplanePlans[type];
+  if (swanWings.includes(type)) swanWing(b,swanWings.indexOf(type),solarM2,aileron);
+  else if (stations && type!=='swanTip') {
+    foil(b, painted(stations),0,null,aileron ? 'aileron' : null);
     if (type === 'swiftRoot') body(b, [[.22,.01,.01,.08],[.69,.113,.121,.07],[1,.109,.115,.07]], ink);
-  } else if (swanWings.includes(type)) swanWing(b,swanWings.indexOf(type),solarM2,aileron);
-  else if (type === 'swanTip') {
-    foil(b,[[-1,...swanSections.at(-1),graphite],[-.56,.48,1.2,2.31,copper,.34],
-      [-.41,.505,1.26,2.34,champagne,.34],[-.35,.52,1.28,2.35,carbon,.34],
-      [.38,.72,1.72,2.52,graphite],[.68,.92,2,2.63,copper],[.88,1.23,2.29,2.74,carbon],
-      [.97,1.56,2.58,2.83,champagne],[1,1.8,2.86,2.91]],0,copper);
+  } else if (type === 'swanTip') {
+    foil(b,painted(stations),0,copper);
     b.add(0x75fff9,new THREE.SphereGeometry(.045,12,8),[.98,1.66,2.78]);
-  } else if (type === 'sailCockpit' || type === 'swanCanopy') cockpit(b, depth, type==='swanCanopy');
-  else if (type === 'fieldKeel' || type === 'sailKeel' || type==='swanKeel') keel(b, type!=='fieldKeel', depth, type==='swanKeel');
+  } else if (type === 'sailCockpit' || type === 'swanCanopy') cockpit(b, depth, gearZM, type==='swanCanopy');
+  else if (type === 'fieldKeel' || type === 'sailKeel' || type==='swanKeel') keel(b, type!=='fieldKeel', depth, gearZM, type==='swanKeel');
   else if (type === 'sailBoom' || type==='swanBoom') body(b,
     [[-1,.20,.206,.026],[-.4,.143,.15,.055],[.3,.114,.12,.069],[1,.10,.11,.076]],
     type==='swanBoom' ? graphite : pearl);

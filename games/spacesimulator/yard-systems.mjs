@@ -130,7 +130,7 @@ export function runSystems(f, ship, controls, direction, velocity, dt, air) {
 }
 
 /** Per-panel lift and parasitic drag using relative wind in the ship frame. */
-export function atmosphere(f, ship, velocity, dt, freeGlide = false) {
+export function atmosphere(f, ship, velocity, dt, freeGlide = false, airbrake = false) {
   const speed = velocity.length();
   const q = 0.5 * ship.density * speed ** 2;
   let liftN = 0, dragN = 0, heatKW = 0;
@@ -147,10 +147,13 @@ export function atmosphere(f, ship, velocity, dt, freeGlide = false) {
     const drag = wing?.dragM2 ?? b.dragM2;
     const flow = wing ? Math.max(0,course.dot(b.forward)) : 1;
     const coefficient = flow*Math.max(-limit, Math.min(limit, bias - (wing?.slope ?? 3.5) * incidence));
-    const normal = q * area * coefficient;
+    // Wing spoilers leave the tail effective. Add their drag once, even for manual panel lift.
+    const spoiler = airbrake && b.group==='Sailplane' && b.liftM2 && b.tailTrim===undefined;
+    body.liftFraction = spoiler ? .78 : 1;
+    const normal = q * area * coefficient * body.liftFraction;
     lift.copy(b.up).addScaledVector(course, -incidence).multiplyScalar(normal);
     const chute = f.chute ? (b.chuteM2 ?? 0) * h : 0;
-    body.drag = q * (drag + chute + area * (wing?.induced ?? .07) * coefficient ** 2);
+    body.drag = q * (drag + chute + (spoiler ? .055*b.liftM2*h : 0) + area * (wing?.induced ?? .07) * coefficient ** 2);
     force.add(lift);
     liftN += lift.length();
     dragN += body.drag;

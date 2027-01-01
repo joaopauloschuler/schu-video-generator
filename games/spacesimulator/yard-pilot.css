@@ -251,6 +251,14 @@
 }
 #flightDeck #flightBase.sailplane #flightEngine { grid-area:auto }
 #flightBase.sailplane #flightPresets button { min-height:40px }
+@media(max-height:570px) and (min-width:600px) {
+  #flightDeck:has(#flightBase.sailplane) #flightStatus {
+    display:flex;
+    justify-content:center;
+    flex-wrap:wrap;
+  }
+  #flightBase.sailplane #flightVelocity:has(#flightPrograde:disabled) { display:none }
+}
 
 /* The runway guide leaves the same coast chart available beneath the route. */
 #flightDeck .trip-panel {

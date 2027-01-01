@@ -53,6 +53,11 @@ with the field off and land between the amber lines. **Assist** starts on for th
 4. Tap **W** to gain speed or **S** to trade speed for height. Pulling too hard can stall
    the wings even in a fast turn. Ease the nose down with **W**, regain speed and pull
    out gently with **S**. Allow plenty of height for recovery.
+5. Watch **AoA** (angle of attack) and tap the key beside **Slip** to align the nose.
+   Hold **B** for airbrakes to steepen the approach. Release before touchdown and level
+   the wings. Aim for less than 2 m/s of sink.
+6. On rollout, steer with **Q/E** and hold **B** to stop. **Assist** applies light wheel
+   braking. Silent Flight scores the first contact.
 
 ## Black Swan
 

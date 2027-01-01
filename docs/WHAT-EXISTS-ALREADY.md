@@ -109,6 +109,7 @@ another setting of one that exists a line in `PRESETS`, a new effect goes in `st
 | Shipyard and mission camera rotation, zoom and shortcuts | `flightOrbit(canvas)`, `cameraLook(orbit)`, `cameraKeys(orbit)`, `cameraShortcut(event,keys,select,setView)` | `games/spacesimulator/yard-viewport.mjs`, `camera-controls.mjs` |
 | Shipyard and mission flight deck, pads and touch events | `mountPilotDeck()`, `bindHold()`, `showPilotSettings()` | `games/spacesimulator/pilot-deck.mjs`, `pilot-deck.css` |
 | Pilot holds, stick, throttle and body axes | `pilotInput()`, `bodyThrust(controls)`, `demandRate(controls,q)` | `games/spacesimulator/pilot-input.mjs`, `pilot-motion.mjs` |
+| Sailplane angles, cockpit cues and wing or wheel contact | `flowAngles(bodyVelocity)`, `glideInstruments(f,assist,brake)`, `groundContact(ship,q,f)` | `games/spacesimulator/yard-glide.mjs`, `yard-hud.mjs`, `yard-launch.mjs` |
 | Mission flight controls, attitude and recorder state | `missionPilot(flight)`, `pilotMode(flight)` | `games/spacesimulator/mission-pilot.mjs` |
 | Mission, campaign and Shipyard expedition controls | `missionCommand(stage,code)`, `missionKey(stage,command)`, `missionAxes(stage,held)` | `games/spacesimulator/mission-keys.mjs` |
 | Shared voyage, Earth orbit and Shipyard handoff | `createVoyageStore()`, `helmIssue(v,here)`, `earthFlight(v)`, `voyageFromEarth(flight,previous)`, `voyageCourse(store,id)` | `games/spacesimulator/universe-voyage.mjs` |

@@ -1,10 +1,10 @@
-import { Vector3, Quaternion } from '../../src/vidgen/data/three/three.core.js';
+import { Euler, Vector3, Quaternion } from '../../src/vidgen/data/three/three.core.js';
 import { bodyThrust, demandRate } from './pilot-motion.mjs';
 import { STEP } from './flight.mjs';
 import { EARTH_RADIUS, ION_ALTITUDE, ION_SPEED, earthEnvironment, stepEarth } from './yard-earth.mjs';
 import { groundContact, placeOnGround, siteEnvironment, supportLaunch } from './yard-launch.mjs';
 import {
-  RELEASE_SECONDS, RUNWAY_Z, glideAttitude, glideForces, glideWheelDemand, verticalLaunch,
+  RELEASE_SECONDS, RUNWAY_Z, flowAngles, glideAttitude, glideForces, glideWheelDemand, verticalLaunch,
 } from './yard-glide.mjs';
 import { canHoldVelocity, velocityAim } from './yard-velocity.mjs';
 import { isSailplane, stats, validateBlueprint } from './yard-blueprint.mjs';
@@ -86,7 +86,7 @@ function initialFlight(bp, options) {
     f.grounded = options.grounded;
     f.altitudeGravity = true;
   } else if (sailplane && !options.position) {
-    const contact = groundContact(vehicle(bp,f), new Quaternion(...f.quaternion));
+    const contact = groundContact(vehicle(bp,f), new Quaternion(...f.quaternion),f);
     f.position = [0, contact.height, RUNWAY_Z];
   }
   return f;
@@ -94,6 +94,7 @@ function initialFlight(bp, options) {
 
 /** Put an existing vehicle in a 200 km Earth orbit without replacing its stores. */
 export function placeInOrbit(f, velocity = [0,0,-ION_SPEED]) {
+  delete f.rolling;
   Object.assign(f,{ site:'orbit',environment:'orbit',grounded:false,altitudeGravity:true,
     position:[0,ION_ALTITUDE,0],velocity,readings:null });
   f.position[1] += ION_ALTITUDE-vehicle(f.blueprint,f).report.altitude;
@@ -143,6 +144,13 @@ export function restoreFlight(raw) {
     throw new Error('Invalid flight result.');
   }
   f.result = raw.result;
+  if (raw.rolling!==undefined) {
+    if (raw.rolling!==true || raw.grounded!==true || f.result || f.site==='pad' ||
+        f.environment!=='air' || !isSailplane(bp) || f.velocity[1] || !Math.hypot(...f.velocity)) {
+      throw new Error('Invalid sailplane rollout.');
+    }
+    f.rolling = f.grounded = true;
+  }
   for (const id of Object.keys(f.health)) f.health[id] = number(raw.health?.[id], 0, 1);
   if (f.thermalKWh) {
     const saved = raw.thermalKWh;
@@ -254,20 +262,46 @@ function turn(f, q, omega, controls, ship, torque, systems, air, glider, dt) {
   return wheels;
 }
 
-function touchdown(f, ship, q, parked) {
-  const contact = groundContact(ship,q,f);
-  if (f.position[1] > contact.height) return;
+function touchdown(f, ship, q, parked, glider, stopOnContact) {
+  const contact = groundContact(ship,q,f,glider);
+  if (!f.rolling && f.position[1] > contact.height) return;
   f.position[1] = contact.height;
+  if (f.rolling) {
+    if (contact.wheel && (f.velocity[0] || f.velocity[2])) return;
+    delete f.rolling;
+    if (!f.site) delete f.grounded;
+  }
   // During rotation the aft wheels can still touch while the centre of mass climbs.
-  if (f.site && f.velocity[1]>0) return;
+  if (!glider && f.site && f.velocity[1]>0) return;
   if (parked) {
     f.velocity = [0,0,0];
     return;
   }
   const [vx,vy,vz] = pointVelocity(f, (contact.point ?? contact.b.at).toArray(), ship.com.toArray());
+  if (glider && vy>0) return;
   const speed = Math.hypot(vx,vz);
-  const excess = Math.hypot(Math.max(0, speed - (contact.wheel ? 115 : 2)),
+  let excess = Math.hypot(Math.max(0, speed - (contact.wheel ? 115 : 2)),
     Math.max(0, -vy - (contact.wheel ? 4 : 1.5)));
+  if (glider && contact.wheel) {
+    const {x:pitch,y:heading,z:bank} = new Euler().setFromQuaternion(q,'YXZ');
+    const sin = Math.sin(heading), cos = Math.cos(heading);
+    const along = -vx*sin-vz*cos, across = vx*cos-vz*sin;
+    // Gear limits in m/s. Convert angular excess at a 10 m span to impact speed.
+    excess = Math.hypot(Math.max(0,-vy-3),Math.max(0,along-45,-along-1),
+      Math.max(0,Math.abs(across)-2.5),10*Math.max(0,-.07-pitch,pitch-.175,Math.abs(bank)-.096));
+    // Settle onto both wheels, dissipating sink and sideways slip. Use COM speed
+    // for the roll so pitching down cannot add the wheel's tangential speed.
+    const forward = -f.velocity[0]*sin-f.velocity[2]*cos;
+    if (!excess && !stopOnContact && forward>.1) {
+      q.setFromAxisAngle(new Vector3(0,1,0),heading);
+      f.quaternion = q.toArray();
+      f.position[1] = groundContact(ship,q,f,true).height;
+      f.velocity = [-sin*forward,0,-cos*forward];
+      f.omega = [0,0,0];
+      f.rolling = f.grounded = true;
+      return;
+    }
+  }
   f.result = excess > 0 ? 'Crashed' : 'Landed';
   if (excess) impact(f, contact.b.id, excess + 1);
   f.velocity = [0,0,0];
@@ -335,7 +369,8 @@ export function stepFlight(f, controls = {}, dt = STEP) {
   const freeGlide = manualGlider && ship.density>=.05;
   if (!freeGlide && f.glideReleaseS) delete f.glideReleaseS;
   const vertical = manualGlider && verticalLaunch(f,freeGlide && previousField,controls,dt);
-  const air = atmosphere(f,ship,bodyVelocity,dt,freeGlide && !vertical);
+  const airbrake = sailplane && !!controls.brake;
+  const air = atmosphere(f,ship,bodyVelocity,dt,freeGlide && !vertical,airbrake);
   const systems = runSystems(f, ship, controls, input, bodyVelocity, dt, air);
   if (freeGlide || (vertical && !controls.pitch && !controls.roll && !controls.yaw)) {
     glideForces(f,ship,air,bodyVelocity,omega,controls,systems.allocation.control,vertical);
@@ -347,10 +382,10 @@ export function stepFlight(f, controls = {}, dt = STEP) {
   const supported = f.grounded;
   let wheels = { wheelDuty:0, wheelDemandNm:[0,0,0], wheelDeliveredNm:[0,0,0] };
   if (supported) {
-    const radius = EARTH_RADIUS+ship.report.altitude;
+    const radius = f.site ? EARTH_RADIUS+ship.report.altitude : Infinity;
     const net = accel.clone();
     net.y += (velocity.x**2+velocity.z**2)/radius + (contra?.liftN ?? 0)/massKg - gravity;
-    supportLaunch(f,ship,q,net);
+    supportLaunch(f,ship,q,net,controls);
   }
   if (!f.grounded) {
     const centre = new Vector3(...f.position).add(ship.com.clone().applyQuaternion(q));
@@ -383,6 +418,11 @@ export function stepFlight(f, controls = {}, dt = STEP) {
   }
   f.elapsed += dt;
   const heatKW = stress(f, ship, forces, systems, air, dt);
+  // Assisted trim uses the generic wing model. Publish its angles after steering.
+  if (sailplane && !manualGlider && ship.density>=.05) {
+    const {pitch,roll,yaw} = controls;
+    air.glider = {...flowAngles(bodyVelocity),pitch,roll,yaw,vertical:Math.hypot(velocity.x,velocity.z)<1};
+  }
   f.readings = {
     thrustN: systems.thrustN, rcsN: systems.rcsN, powerKW: systems.powerKW,
     allocation: systems.allocation, heatKW, coolingKW: systems.coolingKW,
@@ -395,6 +435,8 @@ export function stepFlight(f, controls = {}, dt = STEP) {
     ...(air.glider && {glider:air.glider}),
     liftN: air.liftN + (contra?.liftN ?? 0), dragN: air.dragN, loadRatio: forces.loadRatio, weakId: forces.weakId,
   };
-  if (f.environment === 'air' && !f.grounded) touchdown(f, ship, q, parked);
+  if (f.environment==='air' && (!f.grounded || f.rolling)) {
+    touchdown(f,ship,q,parked,sailplane && f.site!=='pad',controls.stopOnContact);
+  }
   return f;
 }

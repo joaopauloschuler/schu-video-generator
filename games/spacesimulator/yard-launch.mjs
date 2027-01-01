@@ -1,6 +1,8 @@
 import { Quaternion, Vector3 } from '../../src/vidgen/data/three/three.core.js';
 import { orient } from './yard-grid.mjs';
-import { wingPoints } from './yard-wings.mjs';
+import { foilPoint, sailplanePlans, wingPoints } from './yard-wings.mjs';
+import { isSailplane } from './yard-catalog.mjs';
+import { AIR_RATE } from './pilot-input.mjs';
 import { STEP } from './flight.mjs';
 import { PAD, RUNWAY_Z, surfaceHeight } from '../../src/vidgen/data/web/modules/planet-shipyard.js';
 
@@ -27,19 +29,46 @@ export function siteEnvironment(site) {
   throw new Error('Choose orbit, runway or launchpad.');
 }
 
+const panelSamples = new WeakMap();
+
+// Share the rendered dihedral, sweep and mirror plane. Include the lower wing skin.
+function panelPoints(b,rootX) {
+  if (panelSamples.has(b)) return panelSamples.get(b);
+  const mirror = b.at.x<rootX ? -1 : 1;
+  const points = sailplanePlans[b.part.type].flatMap(station =>
+    [0,.35,1].map(u => {
+      const [x,y,z] = foilPoint(station,u,false);
+      const local = orient(b.part,[x*mirror,y,z]);
+      return new Vector3(...local).multiplyScalar(b.part.scale).add(b.at);
+    }));
+  panelSamples.set(b,points);
+  return points;
+}
+
 /** Find the lowest block in the current attitude, including deployed landing gear. */
-export function groundContact(ship,q,f) {
+export function groundContact(ship,q,f,glider=f?.site!=='pad' && f?.blueprint && isSailplane(f.blueprint)) {
   let contact;
+  const at = new Vector3();
   for (const { b,h } of ship.bodies) {
+    if (glider && h && sailplanePlans[b.part.type]) {
+      for (const point of panelPoints(b,ship.bodies[0].b.at.x)) {
+        at.copy(point).applyQuaternion(q);
+        const height = flightFloor(f,at.x,at.z)-at.y;
+        if (!contact || height>contact.height) contact = {b,wheel:false,height,point};
+      }
+      continue;
+    }
     const gear = b.gearDepthM ?? (b.part.type === 'gear' ? 1.45 : 0);
     const wheel = gear > 0 && h > 0 && b.up.clone().applyQuaternion(q).y > 0.93;
     const upright = f?.site==='pad' && Math.abs(b.forward.clone().applyQuaternion(q).y)>.93;
     const hull = upright ? b.radiusM ?? .8 : b.bellyDepthM ?? .8;
     const depth = (wheel ? gear : hull) * b.part.scale;
-    const at = b.at.clone().applyQuaternion(q);
+    const point = glider && wheel ? b.at.clone().addScaledVector(b.up,-depth)
+      .addScaledVector(b.forward,-(b.gearZM ?? 0)*b.part.scale) : null;
+    at.copy(point ?? b.at).applyQuaternion(q);
     const surface = flightFloor(f,at.x,at.z);
-    const height = surface + depth - at.y;
-    if (!contact || height > contact.height) contact = { b,wheel,height };
+    const height = surface + (point ? 0 : depth) - at.y;
+    if (!contact || height > contact.height) contact = { b,wheel,height,point };
     if (!b.pressure || !h) continue;
     // A banked tip can strike before the wheels, even with the root well clear.
     for (const sample of wingPoints(b.part,f?.sweep)) {
@@ -66,18 +95,33 @@ export function placeOnGround(f,ship) {
 }
 
 /** The pad restrains lateral motion. Wheels can roll while the surface carries the remaining weight. */
-export function supportLaunch(f,ship,q,accel) {
-  const contact = groundContact(ship,q,f);
-  f.position[1] = contact.height;
+export function supportLaunch(f,ship,q,accel,controls={}) {
+  const contact = f.rolling ? null : groundContact(ship,q,f);
+  if (contact) f.position[1] = contact.height;
   if (accel.y > 1e-6) {
-    f.grounded = false;
+    if (f.site) f.grounded = false;
+    else delete f.grounded;
+    delete f.rolling;
     return;
   }
   if (f.site==='pad') return;
   const speed = new Vector3(...f.velocity);
   const next = speed.clone().addScaledVector(accel,STEP);
   next.y = 0;
-  const resistance = (contact.wheel ? .018 : .35) * Math.max(0,-accel.y);
+  const load = Math.max(0,-accel.y);
+  let resistance = (f.rolling || contact.wheel ? .018 : .35) * load;
+  if (f.rolling) {
+    // Assist applies light wheel brakes. Bound steering by turn radius and tire grip.
+    resistance += (controls.brake ? .4 : controls.assist!==false ? .15 : 0)*load;
+    const speedMS = speed.length();
+    const rudder = Math.max(-1,Math.min(1,(controls.yaw ?? 0)/AIR_RATE));
+    const rate = -rudder*Math.min(speedMS/12,.35,.28*load/Math.max(.1,speedMS));
+    q.multiply(new Quaternion().setFromAxisAngle(new Vector3(0,1,0),rate*STEP)).normalize();
+    f.quaternion = q.toArray();
+    f.omega = [0,rate,0];
+    const forward = new Vector3(0,0,-1).applyQuaternion(q);
+    next.copy(forward).multiplyScalar(Math.max(0,speedMS+Math.min(0,accel.dot(forward))*STEP));
+  }
   next.setLength(Math.max(0,next.length()-resistance*STEP));
   f.position[0] += (speed.x+next.x)*STEP/2;
   f.position[2] += (speed.z+next.z)*STEP/2;

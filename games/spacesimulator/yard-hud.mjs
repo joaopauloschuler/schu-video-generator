@@ -281,6 +281,29 @@ function field(f,c,burn) {
   write('fieldLift',force(c.liftN)+' lift · '+reading(100*c.relief)+'% of weight');
 }
 
+/** Show relative wind angles during a glide and the rudder needed to centre the slip. */
+export function glideInstruments(f,assist,brake) {
+  if (f.result) return {};
+  if (f.rolling) {
+    const action = brake ? 'Braking' : assist ? 'Assist braking · B full' : 'B brake';
+    return {hint:'Rollout · Q/E steer · '+action};
+  }
+  const g = f.readings?.glider;
+  if (!g || g.vertical || f.grounded) return {};
+  if (f.glideReleaseS) return {hint:'Glide · Centre controls through pullout'};
+  if (Math.hypot(...f.velocity)<2) return {};
+  const slip = degrees(g.slip);
+  const rudder = Math.abs(slip)<2 ? '' : slip>0 ? ' E' : ' Q';
+  const rate = (f.velocity[1]>0 ? 'Climb ' : 'Sink ')+Math.abs(f.velocity[1]).toFixed(1)+' m/s';
+  const readout = 'AoA '+degrees(g.alpha)+'° · Slip '+slip+'°'+rudder+' · '+rate+(brake ? ' · Airbrake' : '');
+  let hint;
+  if (g.stalled) hint = g.alpha>0 ? 'STALL · W lower nose · Regain speed' : 'STALL · S raise nose';
+  else if (!assist && g.alpha>.18) hint = 'High AoA · Ease nose down (W)';
+  else if (f.position[1]<12 && f.velocity[1]<-2) hint = brake ? 'High sink · Release B' : 'High sink · Ease up (S)';
+  else if (brake) hint = 'Release B before touchdown';
+  return {readout,hint};
+}
+
 function sailplaneHint(f,assist,rising) {
   const height = f.position[1], speed = Math.hypot(f.velocity[0],f.velocity[2]);
   if (f.field === undefined) return 'Fit a lift device for takeoff';
@@ -297,9 +320,10 @@ function sailplaneHint(f,assist,rising) {
   if (rising) return height < 65 ? 'At 65 m choose Hover (G)' : 'Choose Hover (G) or Glide (X)';
   if (f.field === 'hover') return height < 65 && speed < 5 ? 'Rise (R) to 65 m before gliding' : 'Glide (X) to switch off the field';
   if (f.field) return 'Rise (R) · Hover (G) · Glide (X)';
-  if (!assist) return 'Manual · Enable Assist for glide trim';
+  if (height < 12 && speed>=5) return 'Level wings · Aim below 2 m/s sink';
+  if (!assist) return 'Manual · Hold B for airbrakes';
   if (speed < 22) return 'Field off · Building airspeed';
-  return height < 12 ? 'Keep wings level for touchdown' : 'Gliding · Bank with A / D · Release to level';
+  return 'Gliding · Bank with A / D · Release to level';
 }
 
 function targets(f,selected) {
@@ -362,7 +386,10 @@ export function createHud(s) {
     if (blueprint!==f.blueprint || damage!==damaged.length || el('flightBase').classList.contains('sailplane')!==sailplane) {
       blueprint=f.blueprint;
       el('flightBase').classList.toggle('sailplane',sailplane);
-      el('flightMove').hidden = el('flightDrive').hidden = el('flightBrake').hidden = sailplane;
+      el('flightMove').hidden = el('flightDrive').hidden = sailplane;
+      const brake = el('flightBrake');
+      brake.title = sailplane ? 'Hold for airbrakes or wheel brakes (B)' : 'Hold to brake (B)';
+      brake.setAttribute('aria-label',brake.title);
       el('flightPresets').hidden = !sailplane || !report.contra;
       damage=damaged.length;
       targets(f,s.selected);
@@ -404,10 +431,11 @@ export function createHud(s) {
       sweep.setAttribute('aria-pressed',!!f.sweepTarget);
       write('sweepAction',f.sweepTarget ? 'Extend' : 'Sweep');
     }
+    const instruments = sailplane ? glideInstruments(f,s.controls.assist,s.input.brake) : {};
     readout.hidden = eva || !el('flightMap').hidden || !!f.ion ||
-      (sweep.hidden && !(air && report.wing && blueprint.parts.some(p => p.side)));
+      (!instruments.readout && sweep.hidden && !(air && report.wing && blueprint.parts.some(p => p.side)));
     if (!readout.hidden) {
-      write('wingReadout',[
+      write('wingReadout',instruments.readout ?? [
         !sweep.hidden && ('Sweep '+degrees(sweepAngle(f.sweep))+'°'),
         air && report.wing && ('Stall '+number(report.wing.stallMS,1)+' m/s at sea level'),
         air && ('Lift '+force((f.readings?.liftN ?? 0)-(f.readings?.contra?.liftN ?? 0))),
@@ -420,7 +448,7 @@ export function createHud(s) {
     for (const pad of pads) {
       const code = pad.dataset.hold;
       pad.classList.toggle('firing',s.controls.active(code));
-      pad.disabled = s.paused || (!eva && !report.rcsN && (pad.parentElement===el('flightMove') || code==='KeyB' ||
+      pad.disabled = s.paused || (!eva && !report.rcsN && (pad.parentElement===el('flightMove') || (code==='KeyB' && !sailplane) ||
         (s.controls.translate && pad.dataset.translate)));
     }
     if (eva) suit(f,part);
@@ -447,7 +475,7 @@ export function createHud(s) {
       report.thermalReactor?.status==='tripped' ? 'Reactor tripped · Check Systems' :
       report.thermalReactor?.unusedKW>.05 && f.heat>.65 && f.readings?.heatKW>f.readings?.coolingKW ?
         'Unused reactor heat · Reduce output in Systems' :
-      sailplane ? s.sailplaneHint ?? sailplaneHint(f,s.controls.assist,rising) :
+      sailplane ? instruments.hint ?? s.sailplaneHint ?? sailplaneHint(f,s.controls.assist,rising) :
       s.throttle && !f.readings?.thrustN && f.readings ? 'No thrust · Check fuel and power' :
       eva ? 'EVA · Move within '+REACH+' m' : '');
     write('flightState',state);

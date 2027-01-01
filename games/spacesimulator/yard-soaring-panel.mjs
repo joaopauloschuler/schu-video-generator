@@ -88,7 +88,7 @@ export function soaringPanel(s,run,back) {
   }
 
   function step(input) {
-    if (input.pitch || input.yaw || input.roll || input.up || input.right || input.forward) manual();
+    if (input.pitch || input.yaw || input.roll || input.up || input.right || input.forward || input.brake) manual();
     s.input = run.step(input,auto);
   }
   update();

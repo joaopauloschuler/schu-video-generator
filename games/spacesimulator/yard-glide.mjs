@@ -63,10 +63,17 @@ export function glideWheelDemand(f,ship,air,omega,torque) {
   return demand;
 }
 
+/** Body-relative angle of attack and sideslip, in radians. */
+export function flowAngles(velocity) {
+  return {
+    alpha:velocity.lengthSq() ? Math.atan2(-velocity.y,-velocity.z) : 0,
+    slip:Math.atan2(velocity.x,Math.hypot(velocity.y,velocity.z)),
+  };
+}
+
 /** Add sailplane forces at the panel centres. Body axes are right, up and aft. */
 export function glideForces(f,ship,air,velocity,omega,controls,power,launch) {
-  const alpha = air.q ? Math.atan2(-velocity.y,-velocity.z) : 0;
-  const slip = Math.atan2(velocity.x,Math.hypot(velocity.y,velocity.z));
+  const {alpha,slip} = flowAngles(velocity);
   const travel = value => clamp((value ?? 0)/AIR_RATE,1) * power * Math.min(1,ship.control);
   const elevator = f.glideReleaseS && !launch ? AIR_RATE*(.98 + 6*(releaseAlpha-alpha)) : controls.pitch;
   const pitch = travel(elevator), roll = travel(controls.roll), yaw = travel(controls.yaw);
@@ -75,7 +82,7 @@ export function glideForces(f,ship,air,velocity,omega,controls,power,launch) {
     pitch:pitch*AIR_RATE,roll:roll*AIR_RATE,yaw:yaw*AIR_RATE};
   if (launch) return;
   const flow = new Vector3(), right = new Vector3(), lift = new Vector3();
-  for (const { b,h,arm,force } of ship.bodies) {
+  for (const { b,h,arm,force,liftFraction=1 } of ship.bodies) {
     if (b.group!=='Sailplane' || !b.liftM2 || !h) continue;
     // Rotation unloads the rising wing and pushes the rising tail down.
     flow.crossVectors(omega,arm).add(velocity);
@@ -94,7 +101,7 @@ export function glideForces(f,ship,air,velocity,omega,controls,power,launch) {
       const clean = wingCL(incidence + .035*mirror*lateral);
       const separated = Math.max(0,Math.abs(clean)-maxCL);
       const aileron = b.aileron ? .8*mirror*roll : 0;
-      cl = ahead*clamp(clean-aileron,maxCL)/(1+1.3*separated);
+      cl = liftFraction*ahead*clamp(clean-aileron,maxCL)/(1+1.3*separated);
       cd = .032*cl*cl + .01*aileron*aileron + 1.1*vertical*vertical*Math.min(1,3*separated);
     }
     // Only drag does work in the moving panel's frame.

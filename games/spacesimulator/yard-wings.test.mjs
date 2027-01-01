@@ -10,7 +10,7 @@ import { groundContact } from './yard-launch.mjs';
 import { atmosphere } from './yard-systems.mjs';
 import { bounds } from './yard-spatial.mjs';
 import { collide } from './yard-docking.mjs';
-import { surfaceMotion, wideWing } from './yard-sailplane.mjs';
+import { airframe, surfaceMotion, wideWing } from './yard-sailplane.mjs';
 
 const near = (a,b) => assert.ok(Math.abs(a-b)<1e-7,a+' ≠ '+b);
 const pair = (type, scale=1) => edit(newBlueprint(),{ op:'add',type,scale,at:[1,0,0],mirror:true });
@@ -188,6 +188,23 @@ function section() {
     finish(name) { extras.name=name; return extras; },
   };
 }
+
+test('segmented tips strike at the height of the rendered wing skin', () => {
+  const q = new Quaternion().setFromAxisAngle(new Vector3(0,0,1),-.24);
+  for (const key of ['albatross','dragonfly','condor','blackSwan']) {
+    const f = createFlight(starter(key));
+    const {b,height,wheel} = groundContact(vehicle(f.blueprint,f),q,f);
+    assert.ok(!wheel && b.part.type.endsWith('Tip') && b.at.x>0);
+    const builder = section();
+    airframe(builder,b.part.type,b);
+    const mesh = builder.finish('tip'), plane = new Group();
+    mesh.position.copy(b.at);
+    plane.add(mesh);
+    plane.quaternion.copy(q);
+    const box = new Box3().setFromObject(plane,true);
+    assert.ok(Math.abs(box.min.y+height)<.01,key);
+  }
+});
 
 test('mirrored meshes swing aft together inside their predicted envelopes', () => {
   for (const type of wings) {
