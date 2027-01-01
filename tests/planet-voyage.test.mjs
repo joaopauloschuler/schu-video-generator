@@ -5,9 +5,10 @@ import { edit, starter } from '../games/spacesimulator/yard-blueprint.mjs';
 import { createFlight, impact, inspectFlight } from '../games/spacesimulator/yard-flight.mjs';
 import { boarding } from '../games/spacesimulator/mars-explorer-voyage.mjs';
 import {
-  course, createVoyage, createVoyageStore, destinationName, earthFlight, glassLakeVoyage,
+  course, createVoyage, createVoyageStore, destinationName, earthFlight,
   performVoyage, restoreVoyage, voyageFromEarth,
 } from '../games/spacesimulator/universe-voyage.mjs';
+import { glassLakeVoyage } from '../games/spacesimulator/universe-voyage.test-helper.mjs';
 
 const hook = planetImports();
 const { WORLDS, destination } = await import('vidgen/planet-worlds');

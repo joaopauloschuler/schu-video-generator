@@ -173,17 +173,6 @@ export function voyageFromEarth(raw,previous=null) {
   return v;
 }
 
-export function glassLakeVoyage() {
-  const v=createVoyage();
-  const order=command=>performVoyage(v,{op:'genesis',command});
-  order({op:'scan',rock:'cinder'});
-  order({op:'mine',rock:'cinder',seam:0});
-  performVoyage(v,{op:'depart',to:'mars'});
-  performVoyage(v,{op:'skip'});
-  order({op:'found'});
-  return v;
-}
-
 /** The caller runs one fixed-step accumulator. No calendar time elapses just by piloting. */
 export function stepVoyage(v, controls = {}) {
   if (shipyardIssue(v)) return v;

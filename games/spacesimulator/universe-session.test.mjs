@@ -15,8 +15,9 @@ import { discoveries } from './mars-explorer-atlas.mjs';
 import { destination } from '../../src/vidgen/data/web/modules/planet-worlds.js';
 import { cityPlan } from './universe-city-plan.mjs';
 import { roverPose } from './universe-rover.mjs';
-import { createVoyage, createVoyageSession, createVoyageStore, glassLakeVoyage, helmIssue,
+import { createVoyage, createVoyageSession, createVoyageStore, helmIssue,
   restoreVoyage, SHIPYARD_FLIGHT } from './universe-voyage.mjs';
+import { glassLakeVoyage } from './universe-voyage.test-helper.mjs';
 
 const prefix='schu-space-simulator/', key=prefix+'universe', best=prefix+'v1/runway';
 function device() {
@@ -142,6 +143,7 @@ test('legacy Glass Lake promotes a valid voyage, or parks only its rover beside 
   lake.greetings.mars={month:lake.genesis.month,pulses:3,pressure:.5};
   d.setItem(key+'/glass-lake',JSON.stringify(lake));
   assert.deepEqual(d.open().voyage.greetings,lake.greetings);
+  assert.equal(d.open().voyage.operations.active.kind,'glass-lake');
   const custom=d.open({initial:()=>createVoyage(undefined,'earth')});
   assert.equal(custom.voyage.here,'earth');
   d.setItem(key,JSON.stringify(createVoyage()));
@@ -151,6 +153,30 @@ test('legacy Glass Lake promotes a valid voyage, or parks only its rover beside 
   assert.deepEqual(adopted.voyage.trip,lake.trip);
   adopted.update(v=>{v.trip=null;});
   assert.equal(d.open().voyage.trip,null);
+});
+
+test('Mars migration fills missing journal and greeting slots without replacing the current colony',()=>{
+  const d=device(),lake=glassLakeVoyage(), v=glassLakeVoyage();
+  const month=v.genesis.month;
+  const photo={month,range:1,pressure:0,thumb:'data:image/jpeg;base64,/9j/a',stage:'adult',behavior:'feeding',location:'Glass Lake'};
+  const record={lineage:'mars-ray',name:'Prism ray',kind:'Ray',studied:false,photos:[photo]};
+  lake.journal=[record];
+  lake.greetings.mars={month,pulses:2,pressure:.2};
+  v.genesis.colonies.mars.name='Preserved settlement';
+  d.setItem(key+'/glass-lake',JSON.stringify(lake));
+  d.setItem(key,JSON.stringify(v));
+  const migrated=d.open().voyage;
+  assert.deepEqual(migrated.greetings,lake.greetings);
+  assert.deepEqual(migrated.journal,lake.journal);
+  assert.deepEqual(migrated.genesis,v.genesis);
+  v.journal=[{...record,name:'Existing name'}];
+  v.greetings.mars={month,pulses:4,pressure:.5};
+  d.setItem(key,JSON.stringify(v));
+  const session=d.open();
+  session.update(()=>{});
+  assert.deepEqual(d.open().voyage.journal,v.journal);
+  assert.deepEqual(d.open().voyage.greetings,v.greetings);
+  assert.deepEqual(JSON.parse(d.getItem(key+'/glass-lake')),lake);
 });
 
 test('active Shipyard flight can park Earth departures and EVA in the regular save',()=>{

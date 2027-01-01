@@ -351,3 +351,9 @@ svg {
   #deck #helm { display:flex; gap:5px }
   #power label { font-size:12px }
 }
+
+#universe:not([data-mode]) > :not(dialog) { visibility:hidden }
+#console.entry { margin:auto }
+#console.entry::backdrop { background:radial-gradient(ellipse at top,#14354aab,#040b15ef) }
+#console.entry header { justify-content:flex-start }
+#console.entry header::before { content:''; width:36px; height:36px; background:url(universe-mark.svg) center/contain no-repeat }

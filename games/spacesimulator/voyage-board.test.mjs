@@ -6,8 +6,9 @@ import { COURSES } from './yard-course.mjs';
 import { createCampaigns } from './voyage-campaigns.mjs';
 import { boardCourse, continuation, voyageBoard } from './voyage-board.mjs';
 import {
-  createVoyage, createVoyageSession, createVoyageStore, SHIPYARD_FLIGHT, earthFlight, glassLakeVoyage, performVoyage, voyageCourse, voyageFromEarth,
+  createVoyage, createVoyageSession, createVoyageStore, SHIPYARD_FLIGHT, earthFlight, performVoyage, voyageCourse, voyageFromEarth,
 } from './universe-voyage.mjs';
+import { glassLakeVoyage } from './universe-voyage.test-helper.mjs';
 
 const key='schu-space-simulator/universe';
 function device(initial) {

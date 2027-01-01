@@ -41,7 +41,7 @@ export function installTripReplay(app) {
   const recorder=tripRecorder(app);
   app.city.recorder=recorder;
   app.on('step',recorder.step);
-  app.on('replace',recorder.reset);
+  app.on('restartTrip',recorder.reset);
   const replay=app.panel('replay','Trip replay',body=>{
     const save=button('Download trip.json',()=>{
       try {
@@ -61,7 +61,7 @@ export function installTripReplay(app) {
     reset.id='newRecording';
     body.append(node('strong',recorder.duration.toFixed(1)+' s recorded · Up to 2 minutes'),
       node('p','Download the route and vehicle movements for a vidgen film. Your journal and photos stay on this device.'),
-      save,node('p','New recording clears the replay and starts here. Reloading or restarting the trip also clears it. Your trip saves separately.'),
+      save,node('p','New recording clears the replay and starts here. Reloading or restarting the trip also clears it. Your voyage keeps the trip position.'),
       reset);
   },{nav:'Replay'});
   replay.prepend(node('strong','Glass Lake ·'));

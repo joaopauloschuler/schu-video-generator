@@ -9,7 +9,7 @@ import { MAX_MONTH, restoreGenesis } from './universe-genesis.mjs';
 import { isolate, pressureZone } from './universe-hull.mjs';
 import { canCross, hullOf, muster, repairTime } from './universe-watch.mjs';
 import { destinationName, itinerary, kitAboard } from './universe-transit.mjs';
-import { emptyOperations, legacyOperations, restoreOperations, SHIPYARD_FLIGHT } from './universe-operations.mjs';
+import { GLASS_LAKE, emptyOperations, legacyOperations, restoreOperations, SHIPYARD_FLIGHT } from './universe-operations.mjs';
 
 const KEY = 'schu-space-simulator/universe';
 const MAX_LENGTH = 2 * 1024 * 1024;
@@ -169,26 +169,42 @@ function lakeVoyage(raw) {
   return v;
 }
 
+// Preserve the current campaign and merge only sightings and signals that fit its calendar.
+function parkLake(v,lake) {
+  if (lake.trip && !v.trip) v.trip=lake.trip;
+  const mars=v.genesis.colonies.mars;
+  if (!mars) return;
+  const signal=lake.greetings.mars;
+  if (!v.greetings.mars && signal && signal.month>=mars.founded && signal.month<=v.genesis.month) {
+    v.greetings.mars=signal;
+  }
+  for (const entry of lake.journal) {
+    if (!entry.lineage.startsWith('mars-') || entry.photos[0].month<mars.founded ||
+        entry.photos.at(-1).month>v.genesis.month || v.journal.some(item=>
+          item.lineage===entry.lineage || item.name.toLowerCase()===entry.name.toLowerCase())) continue;
+    try { v.journal=restoreJournal([...v.journal,entry],v.genesis.month); }
+    catch { break; } // Keep the existing album if it has reached its species limit.
+  }
+}
+
 /** Guard the last observed contents, including a deliberate replacement after a failed restore. */
-export function createVoyageStore(storage = () => globalThis.localStorage,{glassLake=false}={}) {
-  const key=glassLake ? KEY+'/glass-lake' : KEY;
-  const limit=glassLake?MAX_LENGTH:MAX_COMBINED;
+export function createVoyageStore(storage = () => globalThis.localStorage) {
   let voyage = null, previous = null, saved = false, invalid = false, reason = '';
   let readable=false, legacy=null;
   try {
-    previous = storage().getItem(key);
+    previous = storage().getItem(KEY);
     readable=true;
     if (previous !== null) {
       invalid = true;
-      check(previous.length <= limit);
+      check(previous.length <= MAX_COMBINED);
       const data=JSON.parse(previous);
       check(previous.length<=MAX_LENGTH || data?.operations!==undefined);
-      voyage = glassLake ? lakeVoyage(data) : restoreVoyage(data);
+      voyage = restoreVoyage(data);
       saved = true;
       invalid = false;
     }
   } catch {
-    reason = !invalid ? 'Local storage unavailable.' : glassLake ? 'Unreadable trip. Restart trip to replace it.' :
+    reason = !invalid ? 'Local storage unavailable.' :
       'Could not read this voyage. Start a new voyage to replace it.';
   }
 
@@ -196,7 +212,6 @@ export function createVoyageStore(storage = () => globalThis.localStorage,{glass
   // presence of operations (even empty) retires all legacy keys for this voyage.
   function prepare(initial,fallback) {
     if (invalid || !readable || voyage?.operations) return;
-    check(!glassLake);
     let lake;
     try {
       const target=storage();
@@ -213,8 +228,9 @@ export function createVoyageStore(storage = () => globalThis.localStorage,{glass
       return;
     }
     voyage??=initial ? initial() : lake ?? fallback();
-    if (lake?.trip && !voyage.trip) voyage.trip=lake.trip;
     voyage.operations=legacy.operations;
+    if (lake && lake!==voyage) parkLake(voyage,lake);
+    if (lake===voyage && lake.trip) voyage.operations.active={...GLASS_LAKE};
   }
 
   function record(v,id) {
@@ -225,7 +241,7 @@ export function createVoyageStore(storage = () => globalThis.localStorage,{glass
   }
 
   function conflict(target,replace=false) {
-    if (!replace && legacy?.changed(target) || target.getItem(key)!==previous) {
+    if (!replace && legacy?.changed(target) || target.getItem(KEY)!==previous) {
       return 'Voyage changed in another tab. Reload to resume.';
     }
   }
@@ -246,26 +262,26 @@ export function createVoyageStore(storage = () => globalThis.localStorage,{glass
     }
     try {
       const target = storage();
-      const next=glassLake ? lakeVoyage(v) : restoreVoyage(v,{strict:true});
-      if (!glassLake && replace) {
+      const next=restoreVoyage(v,{strict:true});
+      if (replace) {
         next.operations=emptyOperations();
         delete next.trip;
-      } else if (!glassLake && voyage?.operations && !next.operations) {
+      } else if (voyage?.operations && !next.operations) {
         next.operations=restoreOperations(voyage.operations,true);
         if (next.trip===undefined && voyage.trip) next.trip=tripCheckpoint(voyage.trip);
       }
       const text = JSON.stringify(next);
-      check(text.length <= (next.operations ? limit : MAX_LENGTH));
+      check(text.length <= (next.operations ? MAX_COMBINED : MAX_LENGTH));
       const issue=conflict(target,replace);
       if (issue) {
         reason=issue;
         return false;
       }
-      if (text !== previous) target.setItem(key,text);
+      if (text !== previous) target.setItem(KEY,text);
       previous = text;
       legacy=null;
       if (next.operations) v.operations=next.operations;
-      if (replace && !glassLake) delete v.trip;
+      if (replace) delete v.trip;
       else if (v.trip===undefined && next.trip) v.trip=next.trip;
       voyage = v;
       reason = '';

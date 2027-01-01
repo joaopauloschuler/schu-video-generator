@@ -7,9 +7,10 @@ import { createLibrary } from './yard-library.mjs';
 import { installVoyage } from './yard-voyage.mjs';
 import { ION_ALTITUDE, ION_SPEED } from './yard-earth.mjs';
 import {
-  createVoyage, createVoyageStore, earthFlight, glassLakeVoyage, helmIssue, objective, performVoyage,
+  createVoyage, createVoyageStore, earthFlight, helmIssue, objective, performVoyage,
   previewOrder, restoreVoyage, stepVoyage, unlockEmber, voyageFromEarth,
 } from './universe-voyage.mjs';
+import { glassLakeVoyage } from './universe-voyage.test-helper.mjs';
 
 const reload = v => restoreVoyage(JSON.parse(JSON.stringify(v)));
 const depart = (v,to) => performVoyage(v,{op:'depart',to});

@@ -1,6 +1,9 @@
 import { el } from './yard-ui.mjs';
 import { pilotControls } from './yard-controls.mjs';
-import { createVoyage, createVoyageStore, glassLakeVoyage, performVoyage, stepVoyage, STEP, destinationName } from './universe-voyage.mjs';
+import { createVoyage, createVoyageSession, performVoyage, stepVoyage, STEP, destinationName } from './universe-voyage.mjs';
+import { enterUniverse, reloadVoyage } from './universe-entry.mjs';
+import { tripCheckpoint } from './universe-trip.mjs';
+import { roverPose } from './universe-rover.mjs';
 import { createView } from './universe-view.mjs';
 import { installPanels } from './universe-panels.mjs';
 import { installPilot } from './universe-pilot.mjs';
@@ -16,61 +19,78 @@ import { installTripReplay } from './universe-replay.mjs';
 import { installClouds } from './universe-clouds.mjs';
 import { installAboard } from './universe-aboard.mjs';
 
-function createBridge() {
-  const glassLake=new URLSearchParams(location.search).get('trip')==='glass-lake';
-  const root=el('universe'), store=createVoyageStore(undefined,{glassLake});
+function createBridge(session,glassLake) {
+  const root=el('universe'), {store}=session;
   const events = new EventTarget(), modes = new Map();
-  let v=store.voyage ?? (glassLake ? glassLakeVoyage() : createVoyage());
+  let v=session.voyage, stopped=false;
   const view=createView(el('vista'),v);
   let mode, controls, pilot, input={}, paused=false, lastSave=0, lastHUD=0;
   const emit=(name,detail) => events.dispatchEvent(new CustomEvent(name,{detail}));
   const app = {
-    root,store,view,glassLake,
+    root,store,session,view,glassLake,
     get v() { return v; },
     get mode() { return mode; },
     get controls() { return controls; },
     get input() { return input; },
     get paused() { return paused; },
-    get blocked() { return paused || !!app.panelName || document.hidden; },
+    get stopped() { return stopped; },
+    get blocked() { return stopped || paused || !!app.panelName || document.hidden; },
     on(name,handler) {
       const call=e => handler(e.detail);
       events.addEventListener(name,call);
       return () => events.removeEventListener(name,call);
     },
-    save,replace,act,clear,pause,setMode,
+    save,replace,restartTrip,stop,act,clear,pause,setMode,
     registerMode(name,hooks) { modes.set(name,hooks); },
     render(scene,camera,options) { view.render(v,scene,camera,options); },
   };
-  function save(replace=false) {
-    const data=glassLake && !replace && mode==='surface' ? {...v,trip:app.city.pose} : v;
-    const ok=store.save(data,{replace});
+  function stop(reason) {
+    if (stopped) return;
+    stopped=true;
+    clear();
+    app.close();
+    reloadVoyage(reason);
+  }
+  function save() {
+    if (stopped) return false;
+    if (glassLake && mode==='surface') v.trip=tripCheckpoint(app.city.pose) ?? v.trip;
+    const ok=store.save(v);
+    if (!ok && store.issue()) stop(store.reason);
     const status=el('storage');
     status.hidden=ok;
     status.textContent=store.reason;
     el('voyage').toggleAttribute('data-unsaved',!ok);
-    el('voyage').title=ok ? (glassLake?'Restart Glass Lake · Saved separately':'Voyage · Saved locally') : store.reason;
+    el('voyage').title=ok ? (glassLake?'Restart Glass Lake':'Voyage · Saved locally') : store.reason;
     lastSave=v.flight.elapsed;
     return ok;
   }
+  function restartTrip() {
+    if (stopped || !glassLake || mode!=='surface') return;
+    const {pose,plan}=app.city;
+    const trip={...roverPose(plan),best:(pose.shore??pose).best};
+    if (!store.save({...v,trip})) return stop(store.reason);
+    v=session.voyage;
+    app.close();
+    app.city.setView('resume');
+    emit('restartTrip');
+    pause(false);
+    app.notice('Glass Lake · North gate');
+  }
   function replace(blueprint) {
-    const next=glassLake ? glassLakeVoyage() : createVoyage(blueprint);
+    if (stopped || glassLake) return;
     const prior=v;
-    v=next;
-    const saved=save(true);
-    if (!saved && (store.invalid || store.voyage)) {
-      v=prior;
-      app.notice(store.reason,true);
-      return;
-    }
+    if (!store.save(createVoyage(blueprint,'earth'),{replace:true})) return stop(store.reason);
     app.close();
     modes.get(mode).exit?.();
     mode=null;
+    v=session.voyage;
+    lastSave=0;
     controls=pilotControls(v.flight,tick);
     pilot.reset();
-    setMode(glassLake?'surface':'flight');
+    setMode('flight');
     pause(false);
     emit('replace',prior);
-    app.notice(glassLake?'Glass Lake · North gate':'New voyage · '+v.flight.blueprint.name);
+    app.notice('New voyage · '+v.flight.blueprint.name);
   }
   function clear() {
     input={};
@@ -103,6 +123,9 @@ function createBridge() {
     app.notice(destinationName(v.here)+' orbit · '+(v.incident ? 'Alarm on board' : 'Autopilot holding'),!!v.incident);
   }
   function act(op,fields={}) {
+    if (stopped) return false;
+    const issue=store.issue();
+    if (issue) { stop(issue); return false; }
     let result;
     try { result=performVoyage(v,{...fields,op}); }
     catch (error) { app.notice(error.message,true); return false; }
@@ -111,9 +134,10 @@ function createBridge() {
     emit('action',{op,fields,result});
     pilot.refresh();
     save();
-    return true;
+    return !stopped;
   }
   function tick(raw) {
+    if (stopped) return;
     const leg=v.transit, eva=v.flight.eva, incident=v.incident;
     const hooks=modes.get(mode);
     const allow=mode==='flight' && !v.autopilot && v.player.seated;
@@ -125,6 +149,7 @@ function createBridge() {
     emit('step',STEP);
   }
   function frame(now) {
+    if (stopped) return;
     if (!document.hidden) {
       pilot.advance(now);
       if (v.flight.elapsed-lastSave>=5) save();
@@ -151,15 +176,14 @@ function createBridge() {
       view.draw(v,width,height,floor,el('mast').offsetHeight);
     }});
     setMode('flight');
-    if (!glassLake) {
-      if (store.voyage) app.notice('Resumed · '+v.flight.blueprint.name,false,2400);
-      save();
-    }
+    if (!glassLake && store.saved) app.notice('Resumed · '+v.flight.blueprint.name,false,2400);
+    lastSave=v.flight.elapsed;
     window.addEventListener('blur',clear);
     window.addEventListener('pagehide',() => { clear(); save(); });
     document.addEventListener('visibilitychange',() => {
       clear();
       if (document.hidden) save();
+      else checkVoyage();
     });
     if (!glassLake && location.hash==='#voyage') {
       history.replaceState(null,'',location.pathname+location.search);
@@ -174,8 +198,8 @@ function createBridge() {
 }
 
 export let app;
-try {
-  app=createBridge();
+function start(session,glassLake) {
+  app=createBridge(session,glassLake);
   if (!app.glassLake) {
     installAboard(app);
     installCrew(app);
@@ -194,7 +218,25 @@ try {
     installJournal(app);
     installClouds(app);
   }
-} catch (error) {
-  el('loading').querySelector('span').textContent='Unable to open Universe. Check WebGL 2 and reload.';
-  console.error(error);
 }
+
+const session=createVoyageSession();
+const glassLake=new URLSearchParams(location.search).get('trip')==='glass-lake';
+function checkVoyage() {
+  const issue=session.store.issue();
+  if (issue && session.voyage) {
+    if (app) app.stop(issue);
+    else reloadVoyage(issue);
+  }
+}
+window.addEventListener('storage',checkVoyage);
+window.addEventListener('pageshow',checkVoyage);
+enterUniverse(session,glassLake,()=>{
+  try { start(session,glassLake); }
+  catch (error) {
+    const reason='Unable to open Universe. Check WebGL 2 and reload.';
+    if (app) app.stop(reason);
+    else reloadVoyage(reason);
+    console.error(error);
+  }
+});

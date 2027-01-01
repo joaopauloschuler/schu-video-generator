@@ -1,7 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { driver,park,reboard } from '../shared/vehicle-transfer.mjs';
-import { createVoyage,createVoyageStore,glassLakeVoyage,STEP } from './universe-voyage.mjs';
+import { createVoyage,createVoyageSession,performVoyage,STEP } from './universe-voyage.mjs';
+import { travelTo } from './universe-travel.mjs';
+import { planLake } from './universe-lake.mjs';
+import { glassLakeVoyage } from './universe-voyage.test-helper.mjs';
 import { cityPlan } from './universe-city-plan.mjs';
 import { garage,range,STOPS,surfaceField } from './universe-surface.mjs';
 import {
@@ -17,7 +20,7 @@ const idle={forward:0,right:0};
 function memory() {
   const files=new Map();
   const storage=()=>({getItem:key=>files.get(key)??null,setItem:(key,value)=>files.set(key,value)});
-  return {files,regular:()=>createVoyageStore(storage),trip:()=>createVoyageStore(storage,{glassLake:true})};
+  return {files,open:initial=>createVoyageSession(storage,{initial})};
 }
 
 test('parking keeps the same player and vehicle across a second seat and enforces boarding distance',()=>{
@@ -31,12 +34,10 @@ test('parking keeps the same player and vehicle across a second seat and enforce
   assert.deepEqual(reboard(walker,5,5),{...rider,...spot});
 });
 
-test('a separately saved Mars trip resumes guidance and a hike, dives, reloads and boards at the same spot',()=>{
-  const {files,regular,trip}=memory();
-  const voyage=createVoyage();
-  assert.ok(regular().save(voyage));
-  const before=[...files.entries()][0];
-  const store=trip(),v=glassLakeVoyage();
+test('a Mars trip resumes guidance and a hike, dives, reloads and boards at the same spot',()=>{
+  const {files,open}=memory();
+  const session=open(glassLakeVoyage), {store}=session;
+  const v=planLake(session).launch();
   assert.equal(v.here,'mars');
   assert.ok(v.genesis.colonies.mars);
   let c=resumeTrip(v.trip,plan,field,2);
@@ -44,8 +45,8 @@ test('a separately saved Mars trip resumes guidance and a hike, dives, reloads a
   assert.equal(c.stop,'lake');
   assert.equal(c.yaw,0);
   const reload=()=>{
-    assert.ok(store.save({...v,trip:c}));
-    return resumeTrip(trip().voyage.trip,plan,field,2);
+    assert.ok(store.save({...v,trip:tripCheckpoint(c)}));
+    return resumeTrip(open().voyage.trip,plan,field,2);
   };
   guideRover(c);
   for (let i=0;i<60;i++) stepRover(c,field,plan,idle,STEP);
@@ -75,13 +76,83 @@ test('a separately saved Mars trip resumes guidance and a hike, dives, reloads a
   switchSeat(c,field,plan);
   assert.deepEqual(parkingPose(c),spot);
   assert.equal(c.vehicleId,'rover');
-  const stale=trip();
-  assert.ok(store.save(glassLakeVoyage(),{replace:true}));
-  assert.equal(trip().voyage.trip,null);
-  assert.equal(stale.save(stale.voyage),false);
-  assert.equal(files.size,2);
-  assert.equal(files.get(before[0]),before[1]);
-  assert.deepEqual(regular().voyage,voyage);
+  const stale=open();
+  session.update(next=>{travelTo(next,'moon',{confirmed:true});});
+  assert.equal(open().voyage.here,'moon');
+  assert.equal(open().voyage.operations.active,null);
+  assert.throws(()=>stale.update(next=>{next.trip=null;}),/tab/);
+  const back=planLake(open()).launch(true);
+  assert.deepEqual(back.trip,midDive);
+  assert.deepEqual(back.operations.active,{kind:'glass-lake',id:'glass-lake',here:'mars'});
+  assert.deepEqual([...files.keys()],['schu-space-simulator/universe']);
+});
+
+test('Glass Lake quotes a real crossing, mines Flint and pays for one settlement on the existing ship',()=>{
+  const {files,open}=memory();
+  const session=open(), offer=planLake(session), original=session.voyage;
+  assert.equal(original.here,'earth');
+  assert.match(offer.plan.label,/Earth → Mars.*months.*kg fuel/);
+  assert.deepEqual(offer.steps.slice(0,2),['Survey Flint','Mine ore on Flint · 2 months']);
+  assert.match(offer.steps[2],/Borealis Shelf.*12 settlers/);
+  assert.throws(()=>offer.launch(),/Confirm/);
+  assert.equal(files.size,0);
+  const v=offer.launch(true);
+  assert.equal(v.genesis.month,offer.plan.months+2);
+  assert.equal(v.genesis.hold.ore,4);
+  assert.equal(v.genesis.colonists,0);
+  assert.equal(v.genesis.colonies.mars.population,12);
+  const fuel=v=>Object.values(v.flight.fuelKg).reduce((sum,n)=>sum+n,0);
+  assert.ok(offer.plan.burnKg>0 && Math.abs(fuel(original)-fuel(v)-offer.plan.burnKg)<1e-6);
+  assert.deepEqual(original.flight.blueprint,v.flight.blueprint);
+  assert.throws(()=>offer.launch(true),/changed/);
+  const local=planLake(open());
+  assert.equal(local.needsConfirmation,false);
+  assert.deepEqual(local.launch(),v);
+});
+
+test('landing with ore, parking another mission, quota and stale offers do not duplicate or lose resources',()=>{
+  const {files,open}=memory(), session=open(()=>createVoyage());
+  session.update(v=>{
+    for (const command of [{op:'scan',rock:'cinder'},{op:'mine',rock:'cinder',seam:0}]) {
+      performVoyage(v,{op:'genesis',command});
+    }
+    travelTo(v,'mars',{confirmed:true});
+    v.operations.active={kind:'campaign',id:'mars',here:'mars'};
+    v.operations.progress.mars={attempts:1,completed:0};
+  });
+  const stale=planLake(open());
+  assert.equal(stale.steps.length,1);
+  assert.ok(stale.plan.local && stale.plan.park);
+  assert.throws(()=>stale.launch(),/Confirm/);
+  const before=open().voyage;
+  const write=files.set;
+  files.set=()=>{throw Error('quota');};
+  assert.throws(()=>planLake(session).launch(true),/save/);
+  assert.deepEqual(open().voyage,before);
+  files.set=write;
+  const v=planLake(session).launch(true);
+  assert.equal(v.genesis.month,before.genesis.month);
+  assert.equal(v.genesis.hold.ore,8);
+  assert.deepEqual(v.operations.progress,before.operations.progress);
+  assert.throws(()=>stale.launch(true),/tab/);
+});
+
+test('Glass Lake refuses an empty seat, alarm and transit, and saves an arrival blackout before descent',()=>{
+  for (const action of [{op:'leave'},{op:'drill',kind:'breach'},{op:'depart',to:'moon'}]) {
+    const {open,files}=memory(), session=open();
+    performVoyage(session.voyage,action);
+    assert.throws(()=>planLake(session),/helm|alarm|arrival/);
+    assert.equal(files.size,0);
+  }
+  const {open}=memory(), session=open(glassLakeVoyage);
+  session.update(v=>{
+    travelTo(v,'earth',{confirmed:true});
+    v.events.breach=true;
+  });
+  const result=planLake(session).launch(true);
+  assert.equal(result.here,'mars');
+  assert.equal(result.operations.active,null);
+  assert.equal(open().voyage.incident.kind,'blackout');
 });
 
 test('a direct launch parks a rolling rover and returns the driver without drift',()=>{

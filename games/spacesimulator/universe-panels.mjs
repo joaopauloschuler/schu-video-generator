@@ -5,8 +5,9 @@ import { inspectFlight } from './yard-flight.mjs';
 import { COURSES } from './yard-course.mjs';
 import { destination } from '../../src/vidgen/data/web/modules/planet-worlds.js';
 import { discoveries } from './mars-explorer-atlas.mjs';
-import { destinationName, DESTINATIONS, course, explorerURL, helmIssue, STEP, voyagePlace } from './universe-voyage.mjs';
+import { destinationName, DESTINATIONS, explorerURL, helmIssue, STEP, voyagePlace } from './universe-voyage.mjs';
 import { calendar } from './universe-bearing.mjs';
+import { travelPlan } from './universe-travel.mjs';
 import { continuation } from './voyage-board.mjs';
 
 const drives = {main:'Main engines',tender:'Tender tow',sail:'Beam sail',mirror:'Mirror drive'};
@@ -35,16 +36,20 @@ function localFlights(app,body) {
   flights.id=earth ? 'kestrelBoard' : 'missionBoard';
   body.append(flights);
   if (active?.href) body.append(option('Continue · '+active.title,voyagePlace(v),()=>navigate(active.href)));
-  if (v.transit || !world) return;
-  const issue=helmIssue(v,world.id);
+  if (v.transit) return;
+  const issue=helmIssue(v,v.here);
   function link(id,label,detail,url) {
     const control=option(label,issue ?? detail,()=>{
-      if (!helmIssue(v,world.id)) navigate(url);
+      if (!helmIssue(v,v.here)) navigate(url);
     });
     control.id=id;
     control.disabled=!!issue;
     body.append(control);
   }
+  link('visitLake',v.trip?'Resume Glass Lake':'Glass Lake',
+    v.here==='mars' && v.genesis.colonies.mars ? 'Drive, hike and dive on Mars' : 'Plan your trip to Mars',
+    'universe.html?trip=glass-lake');
+  if (!world) return;
   link('exploreWorld','Explore '+world.name,'Planet Explorer · Choose a site or board this ship',explorerURL(world));
   if (world.id==='earth') {
     link('pilotEarth','Pilot over Earth in Shipyard',v.earthPose ?
@@ -68,14 +73,14 @@ function routes(app,body,request) {
   body.append(node('strong',destinationName(v.here)+' orbit'),node('p',quote));
   localFlights(app,body);
   body.append(node('h3','Choose a destination'));
-  const chart = discoveries(app.session?.storage), recent=chart.entries.slice(0,16);
+  const chart = discoveries(app.session.storage), recent=chart.entries.slice(0,16);
   const names = new Map(recent.map(world=>[world.id,chart.name(world)+' · '+world.systemSeed]));
   const ports = new Set(['saturn','mars','earth','proxima','ember',...Object.keys(DESTINATIONS),...names.keys()]);
   const keys = [...ports].filter(to => to!==v.here && (to!=='ember' || v.upgrades.ember));
-  const first = keys.includes(request?.to) ? request.to : keys.find(to => course(v,to).ok);
+  const first = keys.includes(request?.to) ? request.to : keys.find(to => travelPlan(v,to).ok);
   for (const to of keys) {
     const name = names.get(to) ?? destinationName(to);
-    const leg = course(v,to);
+    const leg = travelPlan(v,to);
     if (!leg.ok) {
       const locked = node('div','','locked');
       locked.append(node('strong',name),node('p',leg.reason));
@@ -117,21 +122,26 @@ function voyage(app,body) {
     app.pause(false);
   });
   resume.id='continue';
-  body.append(resume,node('p',store.saved ? 'Autosaved on this device.' : store.reason),
+  body.append(resume,node('p',store.saved ? 'Autosaved on this device.' : store.reason || 'Your voyage saves as you fly.'),
     node('p','Keep your ship and colonies with Continue. You can borrow Cirrus on a Saturn expedition or at a city launch pad.'));
   localFlights(app,body);
   const links = node('div','','row');
   links.append(link('Shipyard','shipyard.html'));
-  body.append(links,node('h3','New voyage'),node('p','Choose a ship to start at Saturn. Your Shipyard designs stay in the library.'));
+  body.append(links);
+  newVoyage(body,v,app.replace,()=>app.open('voyage'));
+}
+
+export function newVoyage(body,v,replaceVoyage,cancel) {
+  body.append(node('h3','New voyage'),node('p','Choose a ship to start at Earth. Your Shipyard designs stay in the library.'));
   function choose(bp,key,source) {
     const control = option(bp.name,source+' · '+bp.parts.length+' modules',() => {
-      const replace = button('Replace voyage',() => app.replace(bp));
-      const back = button('Cancel',() => app.open('voyage'));
+      const replace = button('Replace voyage',() => replaceVoyage(bp));
+      const back = button('Cancel',cancel);
       replace.id='replace';
       replace.className='primary';
-      const description = store.invalid ? 'the unreadable save' : 'the current voyage of '+v.flight.blueprint.name;
+      const description = !v ? 'the unreadable save' : 'the current voyage of '+v.flight.blueprint.name;
       body.replaceChildren(node('h3','Start a new voyage?'),node('strong',bp.name),
-        node('p','This permanently replaces '+description+', including its crew, colonies, fleet, missions, road trips, field journal and travel history.'),
+        node('p','This permanently replaces '+description+', including its crew, colonies, fleet, missions, road trips, Glass Lake, field journal and travel history.'),
         back,replace);
       back.focus();
     });
@@ -211,6 +221,7 @@ export function installPanels(app) {
     app.clear();
   }
   function open(name,data) {
+    if (app.stopped) return false;
     const panel = registry.get(name);
     if (!panel) return false;
     close();
@@ -260,15 +271,15 @@ export function installPanels(app) {
     el('voyage').textContent='Restart trip';
     el('resume').textContent='Resume trip';
     panel('voyage','Restart Glass Lake?',body=>{
-      body.append(node('p','Return to the north gate and clear this trip’s times, journal, greeting and replay. Your regular Universe voyage stays separate.'),
-        button('Cancel',close),button('Restart trip',()=>app.replace()));
+      body.append(node('p','Return to the north gate in the rover and clear the current sprint and replay. Keep your best time, journal, greeting, ship and settlements.'),
+        button('Cancel',close),button('Restart trip',app.restartTrip));
     });
     panel('help','Glass Lake · Mars',body=>{
       body.append(node('p','Choose Race car while stopped at the north gate. Hold W (↑) to start. Steer with A/D. At the brake cue, release W and hold S (↓) to park between the flags. Retry keeps your best time.'),
         node('p','Drive either vehicle or tap Guide for an untimed trip. At the lake, choose Dive (B) or Get out (E) and walk to the shore.'),
         node('p','Follow the lights or steer with WASD and drag to dive. Match the lit pearls and send a greeting. Shore (B) brings you back. On foot, Board (E) within 5 m of your vehicle.'),
-        node('p','Replay records the last two minutes automatically. Download trip.json before you leave or reload. The trip saves separately. Missions (Esc) returns to the board.'),
-        Object.assign(node('a','Open regular Universe','link'),{href:'universe.html'}));
+        node('p','Replay records the last two minutes automatically. Download trip.json before you leave or reload. Your voyage saves the trip position. Missions (Esc) returns to the board.'),
+        Object.assign(node('a','Universe helm','link'),{href:'universe.html'}));
     });
     return;
   }

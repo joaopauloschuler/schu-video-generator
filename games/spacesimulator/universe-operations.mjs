@@ -15,6 +15,7 @@ import { trialNames } from './yard-expedition.mjs';
 import { COURSES } from './yard-course.mjs';
 
 const PREFIX='schu-space-simulator/';
+export const GLASS_LAKE=Object.freeze({kind:'glass-lake',id:'glass-lake',here:'mars'});
 export const SHIPYARD_FLIGHT=PREFIX+'shipyard-flight';
 const FLEET=PREFIX+'shipyard-fleet', DISCOVERIES='schu.explorer.discoveries.v1';
 export const journeys=Object.freeze({odyssey,mars:marsJourney,europa:europaJourney,titan:titanJourney,titanFree:titanExploration,proxima:proximaJourney});

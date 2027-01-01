@@ -2,21 +2,24 @@
 
 [Simulator quickstart](../README.md) · [Open Universe](http://127.0.0.1:8000/games/spacesimulator/universe.html)
 
-Choose **Missions → Universe helm** to start at Saturn aboard Solstice or resume your voyage.
-In [Shipyard](shipyard.md), choose **Universe** from assembly or an Earth orbital test
-to start at Earth in your own ship. If you have a voyage, choose **Continue saved voyage**
-or **Change ships** in Earth orbit. You can borrow Cirrus with any ship.
+Open **Missions → Universe helm** to resume your ship. A fresh voyage starts with
+Solstice in Earth orbit. If you have an active mission or trip, continue it or choose
+**Park and take the helm**. **Navigation** lists local activities and departure costs.
 
-Choose **Navigation → Earth**, then **Pilot over Earth in Shipyard** from the helm.
-Resume to fly. **Universe** takes you back with your ship’s fuel, heat, power and damage.
-Choose **Continue** to return to a Shipyard flight, even during reentry or a spacewalk.
-Board in orbit to take the helm. In the atmosphere or on the ground, **Recover** tows
-the ship to orbit in one month. A return from another world starts at 200 km.
+In Earth orbit, **Navigation → Pilot over Earth in Shipyard** puts you at the controls.
+A [Shipyard](shipyard.md) flight keeps the ship until you return it.
+Choose **Continue in Shipyard** even on the runway or during a spacewalk. Board in orbit and choose **Universe**.
+In the atmosphere or on the ground, **Recover** tows you to orbit in one month.
+Fuel, heat, power and damage carry over.
 
 ## Drive and dive at Glass Lake
 
-Choose **Missions → Glass Lake** for a trip on Mars with its own local save. At the
-north gate, keep the rover or choose **Race car** while stopped.
+Choose **Glass Lake** on the mission board or in **Navigation**. Review the crossing
+to Mars and any settlement costs before confirming. If you need ore, the crew surveys
+and mines Flint. The landing tender uses your kit and 12 settlers to found Borealis Shelf.
+To choose a different site, use **Genesis** at Mars first.
+
+At the north gate, keep the rover or choose **Race car** while stopped.
 
 - **Sprint.** In the car, hold **W** (↑ on the pad) to start. Steer with **A/D**. At
   the brake cue, release **W** and hold **S** (↓) to stop between the flags. **Retry**
@@ -29,14 +32,16 @@ north gate, keep the rover or choose **Race car** while stopped.
 - **Record a trip.** Glass Lake automatically records up to the last two minutes of
   play. Choose **Replay → Download trip.json** for a vidgen film. **New recording**
   clears the recording and starts at your current position. Download before leaving,
-  reloading or restarting. Your trip save holds your position separately.
+  reloading or restarting. Your voyage keeps the trip position.
   To film the route, replace `examples/glass-lake/trip.json` with the download and run
   `vidgen render examples/glass-lake --preview` from the repository root.
   The [film example](../../../examples/glass-lake/README.md) explains camera and speed settings.
 
-Reopen **Glass Lake** to resume, even underwater. **Restart trip** takes you back to the
-north gate and clears this trip’s times, journal and greeting. **Missions** (**Esc**) returns to
-the board. Your regular **Universe** voyage saves separately.
+**Missions** (**Esc**) returns to the board. Choose **Continue** to resume, even
+underwater. After visiting other worlds, choose **Resume Glass Lake** in **Navigation**
+and confirm the return crossing. **Restart trip** puts you back in the rover at the
+north gate and clears the current sprint and replay. Your best time, journal, greeting
+and settlements stay with the voyage.
 
 ## Photograph Saturn’s grazers
 
@@ -71,8 +76,8 @@ a gravity ring or hatch. Open **Crew** for alarms, repairs and spacewalks.
 
 ## Visit a settlement
 
-At Saturn, open **Genesis**, scan Cinder and mine Iron spine. Fly to Mars via **Navigation**
-and choose **Genesis → Found settlement**. In orbit above a settlement on Mars or Proxima b,
+At Mars, open **Genesis**, scan Flint, mine Rubble fan and choose **Found settlement**.
+In orbit above a settlement on Mars or Proxima b,
 clear crew alarms and choose **Genesis → Visit city**.
 
 - **On foot.** Choose **Deck → Lift to street** (**E**). Walk with **WASD** or the arrow pad
@@ -109,8 +114,9 @@ then revisit local wildlife.
 ## Voyage saves and time
 
 **Voyage** lets you start with a Shipyard draft or saved design. The browser autosaves one
-voyage on this device. **Replace voyage** clears colonies, journal, fleet, missions and
-road trips. Shipyard designs stay in the library. Time stops when you leave.
+voyage on this device. If another tab changes it, reload to resume. **Replace voyage**
+starts at Earth and clears colonies, journal, fleet, missions and trips. Shipyard designs stay
+in the library. Time stops when you leave.
 
 The game compresses altitude and travel time. **Skip crossing** still advances the calendar.
 A tender assists launches and carries settlers and supplies. Terraforming, alien life and
