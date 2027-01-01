@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import {DISPLAY_GLSL,AIR_GLSL} from "vidgen/space-air";
-import {pressureCabin,servicePort,vehicleShell} from "vidgen/space-rover";
+import {bodyOcclusion,pressureCabin,servicePort,vehicleShell} from "vidgen/space-rover";
 import {surfaceMap,HIGHLIGHT_GLSL} from "./surface-maps.js";
 import {ramp,hash} from "./planet-noise.js";
 import {trafficCapacity} from "./planet-motorway-traffic.js";
@@ -13,7 +13,7 @@ function earthBody(kind,part,box) {
   const truck = kind === "lorry", estate = kind === "estate";
   const width = truck ? 1.21 : .94, end = truck ? 6 : 2.25;
   const axle = truck ? [-4.8,-2.3,3.68,4.95] : [-1.44,1.45];
-  const tyre = truck ? .51 : .345;
+  const tyre = truck ? .51 : .345, halfTrack = width-.113;
   box(trim,0,tyre+.06,0,1.95*width,.32,end*1.93);
   if (truck) {
     box(paint,0,1.35,-4.7,2.38,1.57,2.55);
@@ -65,10 +65,11 @@ function earthBody(kind,part,box) {
       for (const [radius,length,tint] of [[1,.31,0x11141a],[.62,.33,alloy],[.4,.34,trim],[.19,.35,alloy]]) {
         const r = tyre*radius;
         part(tint,new THREE.CylinderGeometry(r,r,length,12).rotateZ(Math.PI/2)
-          .translate(k*(width-.113),tyre,z));
+          .translate(k*halfTrack,tyre,z));
       }
     }
   }
+  return [axle,halfTrack,tyre];
 }
 
 // The same ports and glass as the drivable pods, with flat wheel faces for instancing.
@@ -76,7 +77,7 @@ const beacon = -5;
 function planetaryBody(kind,part,box) {
   const truck = kind === "lorry", van = kind === "estate";
   const end = truck ? 6 : 2.25, width = truck ? 1.27 : 1.06;
-  const tyre = truck ? .57 : .445, sill = 2*tyre;
+  const tyre = truck ? .57 : .445, sill = 2*tyre, halfTrack = width-.183;
   const axles = truck ? [-4.96,-3.41,3.59,5.07] : van ? [-1.46,.24,1.46] : [-1.46,1.46];
   const roof = truck ? 3.27 : van ? 2.36 : 1.97;
   const back = truck ? -3.05 : van ? .76 : 1.92;
@@ -115,7 +116,7 @@ function planetaryBody(kind,part,box) {
     box(alloy,0,.678,2.183,1.65,.113,.123);
   }
   for (const s of [-1,1]) {
-    const x = s*(width-.183);
+    const x = s*halfTrack;
     if (van) {
       part(white,new THREE.CylinderGeometry(.212,.212,1.15,8),[x,1.596,1.565]);
       part(paint,new THREE.CylinderGeometry(.222,.222,.28,8),[x,1.596,1.565]);
@@ -138,14 +139,17 @@ function planetaryBody(kind,part,box) {
       }
     }
   }
+  return [axles,halfTrack,tyre];
 }
 
 function body(kind,build) {
   const points = [], colors = [], color = new THREE.Color();
+  const windows = new THREE.Box3();
   function part(tint,geometry,at) {
     if (at) geometry.translate(...at);
     color.setHex(tint < 0 ? 0xffffff : tint);
     const {position} = geometry.attributes, {index} = geometry;
+    if (tint === glass) windows.setFromBufferAttribute(position);
     for (let i = 0; i < (index?.count ?? position.count); i++) {
       const j = index ? index.getX(i) : i;
       points.push(position.getX(j),position.getY(j),position.getZ(j));
@@ -154,10 +158,13 @@ function body(kind,build) {
     geometry.dispose();
   }
   const box = (tint,x,y,z,w,h,d) => part(tint,new THREE.BoxGeometry(w,h,d).translate(x,y,z));
-  build(kind,part,box);
+  const wheels = build(kind,part,box);
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute("position",new THREE.Float32BufferAttribute(points,3));
   geometry.setAttribute("panel",new THREE.Float32BufferAttribute(colors,4));
+  geometry.computeVertexNormals();
+  bodyOcclusion(geometry,windows,...wheels);
+  geometry.deleteAttribute("normal");
   return geometry;
 }
 
@@ -169,6 +176,8 @@ varying vec4 vLights, vPanel;
 varying vec3 vRay;
 #ifndef GROUND
 attribute vec4 panel;
+attribute float occlusion;
+varying float vAmbientVisibility;
 varying vec2 vFinish;
 #endif
 void main() {
@@ -178,6 +187,7 @@ void main() {
   #else
     vFinish = position.xy + position.z * vec2(.71,-.83);
     vPanel = vec4(panel.a == 1. ? instanceColor : panel.rgb,panel.a);
+    vAmbientVisibility = panel.a > 1. ? 1. : 1.-occlusion;
   #endif
   vec4 eye = modelViewMatrix * instanceMatrix * vec4(position,1.);
   vRay = eye.xyz * mat3(viewMatrix);
@@ -194,6 +204,7 @@ ${AIR_GLSL}
 #ifndef GROUND
 ${HIGHLIGHT_GLSL}
 uniform sampler2D uLacquer;
+varying float vAmbientVisibility;
 varying vec2 vFinish;
 #endif
 uniform vec3 uSun;
@@ -229,13 +240,13 @@ void main() {
     float sun = max(0.,dot(normal,uSun));
     float glint = pow(max(0.,dot(reflected,uSun)),44.);
     vec3 light = mix(vec3(.095,.128,.19),vec3(.53,.41,.29),tunnel);
-    light = mix(light,vec3(.29,.37,.49)+sun*vec3(1.55,1.38,1.14),day);
+    light = mix(light,vec3(.29,.37,.49),day)*vAmbientVisibility+day*sun*vec3(1.55,1.38,1.14);
     col = vPanel.rgb*light;
     float mode = floor(vPanel.a+.5);
     if (mode == 1.) {
       float gloss = highlight(normal,vRay/d,uSun,.38*lacquer);
       float rim = pow(1.-clamp(dot(normal,-vRay/d),0.,1.),4.);
-      col += day*((.075+.15*rim)*sky+.012*gloss);
+      col += day*((.075+.15*rim)*sky*vAmbientVisibility+.012*gloss);
     }
     if (mode == 2.) col = vec3(.06,.145,.24)*(.3+sky*1.7)*light+glint*day;
     if (mode == 3.) col = vec3(3.,2.8,2.25);

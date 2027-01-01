@@ -4,13 +4,14 @@ import {planetImports} from "./planet-imports.mjs";
 
 const hook = planetImports();
 const THREE = await import("three");
-const {surfaceMap} = await import("vidgen/surface-maps");
+const {surfaceMap,surfaceMaterial} = await import("vidgen/surface-maps");
 const {lanes} = await import("vidgen/planet-motorway");
 const {motorwayMaterial} = await import("vidgen/planet-motorway-material");
 const {motorwayFleet} = await import("vidgen/planet-motorway-fleet");
 const {launchpad,runway} = await import("vidgen/planet-airfield");
 const {RUNWAY,RUNWAY_WIDTH,RUNWAY_LEAD_IN} = await import("vidgen/planet-shipyard");
-const {createRoadCar} = await import("vidgen/space-rover");
+const {craft,platingMaps} = await import("vidgen/space-craft");
+const {createRoadCar,createRover,createRacer} = await import("vidgen/space-rover");
 const {createSurveyROV} = await import("vidgen/space-rov");
 const {createAerostat} = await import("vidgen/planet-aerostat");
 const {partsKit} = await import("../games/spacesimulator/yard-parts.mjs");
@@ -49,8 +50,13 @@ test("a route owns its seeded road surface while instanced cars share the lacque
   assert.deepEqual(map.image.data,b.uniforms.uGrain.value.image.data);
   assert.notDeepEqual(map.image.data,c.uniforms.uGrain.value.image.data);
   const fleet = motorwayFleet({worldId:"earth"},a);
-  for (const {material} of fleet.object.children.slice(0,3))
+  for (const {material,geometry} of fleet.object.children.slice(0,3)) {
     assert.equal(material.uniforms.uLacquer.value,surfaceMap("lacquer"));
+    const {occlusion,panel}=geometry.attributes;
+    assert.equal(occlusion.count,panel.count);
+    assert.ok(occlusion.array.some((x,i)=>panel.getW(i)===1 && x>0));
+  }
+  assert.ok(!fleet.object.children[3].geometry.attributes.occlusion);
   let releases = 0;
   map.addEventListener("dispose",()=>releases++);
   fleet.dispose();
@@ -103,4 +109,65 @@ test("merged car, airframe, floatplane, laboratory and submersible retain finish
   mappedMeshes(scene,"lacquer");
   mappedMeshes(createAerostat(),"lacquer");
   mappedMeshes(rov.object,"alloy");
+});
+
+test("plate grooves and pavement joints share the roughness UVs and spare open faces",()=>{
+  const {orm} = platingMaps(64,{tiles:2,pillow:0,rivets:false,specks:0});
+  const at = x=>orm[4*(16*64+x)];
+  assert.ok(at(0)<at(1) && at(1)<at(2));
+  assert.equal(at(2),255);
+  const deck = surfaceMaterial("concrete"), {data,width} = deck.aoMap.image;
+  assert.equal(deck.aoMap,deck.roughnessMap);
+  assert.ok(data[4*width]<data[4*(width+1)]);
+  deck.dispose();
+});
+
+test("craft joint masks leave paint, windows and direct light separate",()=>{
+  const ship=craft("probe",{detail:"far"}), {paint,window,glass}=ship.materials;
+  assert.equal(paint.aoMap,paint.roughnessMap);
+  assert.equal(paint.aoMap.channel,0);
+  for (const m of [window,glass]) {
+    assert.equal(m.aoMap,null);
+    assert.ok(!m.defines.VERTEX_OCCLUSION);
+  }
+  const meshes=ship.object.getObjectsByProperty("isMesh",true).filter(m=>m.material.defines?.VERTEX_OCCLUSION);
+  assert.ok(meshes.some(m=>m.geometry.attributes.occlusion.array.some(x=>x>0)));
+  const shader={...THREE.ShaderLib.standard,defines:meshes[0].material.defines,uniforms:{}};
+  meshes[0].material.onBeforeCompile(shader);
+  assert.match(shader.fragmentShader,/indirectDiffuse \*= vAmbientVisibility/);
+  assert.doesNotMatch(shader.fragmentShader,/\.direct\w+ .*= .*vAmbientVisibility/);
+  ship.dispose();
+});
+
+test("the wheel arches receive local shade while the roof, decals, lamps and glass stay clear",t=>{
+  canvas(t);
+  const glow=new THREE.Texture(), car=createRoadCar({glow});
+  t.after(()=>{car.dispose(); glow.dispose();});
+  const body=car.object.getObjectByName("Hatchback");
+  const [paint]=mappedMeshes(body,"lacquer");
+  const {position,normal,occlusion}=paint.geometry.attributes;
+  assert.ok(occlusion.normalized && occlusion.array instanceof Uint8Array);
+  let arch=0,roof=0;
+  for (let i=0;i<position.count;i++) {
+    const y=position.getY(i), z=Math.abs(position.getZ(i));
+    if (Math.hypot(y+.13,z-1.32)<.41 && Math.abs(position.getX(i))>.7)
+      arch=Math.max(arch,occlusion.getX(i));
+    if (y>1.03 && normal.getY(i)>.9) {
+      assert.equal(occlusion.getX(i),0);
+      roof++;
+    }
+  }
+  assert.ok(arch>.2 && roof>0);
+  for (const m of body.children) if (m!==paint) assert.ok(!m.geometry.attributes.occlusion);
+  const wheels=car.object.getObjectsByProperty("name","Road tyre");
+  const mask=wheels[0].children[0].geometry.attributes.occlusion;
+  const before=mask.array.slice();
+  car.update(10,{speed:30,steer:.8});
+  assert.ok(wheels.every(w=>w.children[0].geometry.attributes.occlusion===mask));
+  assert.deepEqual(mask.array,before);
+  for (const build of [createRacer,createRover]) for (const offworld of [true,false]) {
+    const rover=build({glow,offworld});
+    assert.ok(rover.object.children[0].children.some(mesh=>mesh.geometry.attributes.occlusion));
+    rover.dispose();
+  }
 });

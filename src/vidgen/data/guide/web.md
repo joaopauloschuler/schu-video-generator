@@ -685,6 +685,8 @@ probe.update(t, {sun, camera, height: ctx.height});       // wings to the sun, l
   music's level), `rcs` for the small thrusters (a kick), `lights` for the lamps.
 - Always set `scene.environment` (above) and the light's `shadows`: without the environment
   metal and foil are black where the sun is not mirrored; without shadows a craft looks flat.
+- `occlusion` (default 0.55) sets how much indirect light adjacent parts block at joints.
+  Set it to zero to keep only the fine shading in the surface maps.
 - A fleet: `const ships = fleet("ship", {count: 5, seed: 3}); scene.add(ships.object);
   ships.update(t, {sun})`. For a craft far away or many of them use `detail: "far"`.
 - A craft of your own: `const kit = craftKit({seed})`, parts such as `kit.hull({shape:
@@ -911,7 +913,8 @@ sets the pattern of forest clearings and the needles on fir branches. Tyre track
 asphalt repairs change how the road reflects sunlight. For matching parts, import
 `surfaceMaterial` from `vidgen/surface-maps` and use `surfaceMaterial("lacquer", {color: 0x528aca, roughness: .42})`.
 Other finishes are `alloy`, `masonry`, `frost`, `asphalt` and `concrete`. Use UVs in
-metres for asphalt and concrete. The materials share their roughness maps.
+metres for asphalt and concrete. These finishes read ambient occlusion from the red
+channel of the same shared texture that supplies roughness.
 
 **Ready-made parts: look before you build.** `vidgen parts` writes `parts_sheet.png`: every
 ready-made three.js part (skies, structures, effects, environments; more space parts as they are

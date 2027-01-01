@@ -1,13 +1,14 @@
 import * as THREE from 'three';
 import { cabinArt,both,ink,steel,white,gold,blue,cyan,seam,red,lamp,amber } from 'vidgen/space-cabin';
 import { lampTexture,span } from 'vidgen/space-fittings';
+import { bakeOcclusion,boxSpheres,vertexOcclusion } from 'vidgen/space-craft';
 
 function cabin({box,rod,part,sign},serial) {
   box(ink,[2.03,.48,4.08],[0,0,0]);
   box(white,[2.12,.24,4.25],[0,.23,0]);
   box(gold,[1.94,.76,2.14],[0,.63,-.81]);
-  box(blue,[1.83,.66,1.9],[0,1.21,-.72]);
-  box(ink,[1.75,.74,.13],[0,1.21,-1.78],[-.38,0,0]);
+  box(blue,[1.83,.66,1.9],[0,1.21,-.72],[],'glazing');
+  box(ink,[1.75,.74,.13],[0,1.21,-1.78],[-.38,0,0],'glazing');
   box(white,[2.04,.13,2.04],[0,1.59,-.77]);
   box(ink,[1.62,.19,1.44],[0,1.73,-.73]);
   for (let i=0;i<7;i++) box(0x345da1,[1.55,.04,.18],[0,1.84,-1.32+.197*i]);
@@ -19,7 +20,7 @@ function cabin({box,rod,part,sign},serial) {
   for (const s of both) {
     const x=s*1.01;
     box(white,[.11,.86,2.01],[x,.73,-.8]);
-    box(blue,[.07,.57,1.4],[1.08*x,1.08,-.78]);
+    box(blue,[.07,.57,1.4],[1.08*x,1.08,-.78],[],'glazing');
     box(gold,[.16,.32,1.93],[x,.53,-.74]);
     box(steel,[.06,.04,.27],[1.1*x,.77,-.19]);
     rod(ink,[x,1.65,.19],[x,.61,.65],.083);
@@ -63,6 +64,16 @@ export function createRover({height=()=>0,glow,serial='NORTH • 06',offworld=fa
     turn:z=>z*.266,lean:.00145});
 }
 
+/** Use the same wheel centres and cabin bounds for player and instanced bodywork. */
+export function bodyOcclusion(geometry,glass,axles,halfTrack,radius,ride=0) {
+  const spheres=boxSpheres(glass);
+  // A wide, shallow windscreen must not project through the roof.
+  for (const sphere of spheres) sphere.r=Math.min(sphere.r,(glass.max.y-glass.min.y)/2);
+  for (const z of axles) for (const side of both)
+    spheres.push({c:new THREE.Vector3(side*halfTrack,radius-ride,z),r:radius});
+  bakeOcclusion(geometry,spheres,.72);
+}
+
 function chassis({height,glow,bodyName,bodyParts,wheelName,tire,axles,halfTrack,radius,ride,turn,lean,
   shadowSize=[5.6,8],plating=true}) {
   const kit=cabinArt({plating}),body=kit.build(bodyName,bodyParts),root=new THREE.Group();
@@ -76,6 +87,20 @@ function chassis({height,glow,bodyName,bodyParts,wheelName,tire,axles,halfTrack,
     const wheel=kit.build(wheelName,tire),arm=axle.clone();
     root.add(wheel,arm);
     wheels.push({wheel,arm,x:halfTrack*s,z});
+  }
+  const glass=body.children.find(mesh=>mesh.material.name==='glazing').geometry;
+  glass.computeBoundingBox();
+  // Wheels share one geometry. Keep their hub shading symmetric about the spin axis.
+  for (const group of [body,wheels[0].wheel]) for (const {material,geometry} of group.children) {
+    if (!material.isMeshStandardMaterial || geometry===glass) continue;
+    if (group===body) bodyOcclusion(geometry,glass.boundingBox,axles,halfTrack,radius,ride);
+    else {
+      geometry.computeBoundingBox();
+      const hub=geometry.boundingBox.max.x;
+      bakeOcclusion(geometry,both.map(s=>({c:new THREE.Vector3(s*hub,0,0),r:.27*radius})),.5);
+    }
+    material.defines.VERTEX_OCCLUSION=1;
+    material.onBeforeCompile=vertexOcclusion;
   }
   const link=new THREE.Vector3();
   function update(t=0,{x=0,z=0,yaw=0,steer=0,speed=0,travel=speed*t,lift=0,floating=false}={}) {
@@ -144,7 +169,7 @@ export function pressureCabin(part,{nose,tail,base,roof,width,paint,glass=0x1644
   function layer(tint,rows) {
     part(tint,vehicleShell(rows.map(([s,w,lo,hi])=>[
       nose+s*(tail-nose),w*width,base+lo*(roof-base),base+hi*(roof-base),
-    ])),[0,0,0]);
+    ])),[0,0,0],[],tint===glass?'glazing':'enamel');
   }
   layer(paint,[[0,.76,0,.27],[.12,1,-.08,.38],[.79,1,-.08,.47],[1,.8,0,.41]]);
   layer(glass,[[.024,.74,.22,.33],[.24,.97,.29,.92],[.67,.95,.33,.94],[.96,.75,.36,.48]]);
@@ -326,7 +351,7 @@ function racerBody({part,box,rod,sign},serial) {
   part(vermilion,vehicleShell(spine),[0,0,0]);
   part(ivory,vehicleShell(spine.map(([z,,lo,hi])=>[z,.15,lo,hi+.009])),[0,0,-.006]);
   part(0x153348,vehicleShell([[-1.28,.63,.31,.35],[-.46,.68,.32,.87],[.28,.65,.34,.89],
-    [1.45,.52,.34,.42]]),[0,0,0]);
+    [1.45,.52,.34,.42]]),[0,0,0],[],'glazing');
   box(ink,[1.72,.14,3.96],[0,-.29,-.23]);
   box(seam,[2.72,.09,.43],[0,-.245,-2.37]);
   box(ink,[1.94,.45,.12],[0,.036,2.25]);

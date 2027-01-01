@@ -100,7 +100,9 @@ function aggregate(shader) {
 
 /** The material owns no textures. Supply pavement UVs in metres and decals separately. */
 export function surfaceMaterial(kind, options = {}) {
-  const material = new THREE.MeshStandardMaterial({roughnessMap:surfaceMap(kind), ...options});
+  const tile = surfaceMap(kind);
+  const aoMap = kind === "asphalt" || kind === "concrete" ? tile : null;
+  const material = new THREE.MeshStandardMaterial({roughnessMap:tile, aoMap, ...options});
   if (!options.map && ["asphalt","concrete","masonry"].includes(kind)) material.onBeforeCompile = aggregate;
   return material;
 }

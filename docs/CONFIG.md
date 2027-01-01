@@ -10241,8 +10241,8 @@ function frame(t) { space.update(t, view); earth.update(t); ship.update(t); sun.
   seed always the same craft), `detail` (`"near"`, or `"far"`: a third of the triangles, for a
   fleet or the distance), `accent` (a colour; default by the seed), `foil` (`gold`, `amber`,
   `pale`), `wear` (0 to 2: how deep the panel lines), `lit` (0.6: the share of windows lit),
-  `occlusion` (0.55: shading baked into the joints, what remains of self-shadowing when the
-  light's `shadows` are off), `camera`, `height`, `sun`, `target`, `lights`, `marker`, and the
+  `occlusion` (baked ambient shading at joints, default 0.55), `camera`, `height`, `sun`,
+  `target`, `lights`, `marker`, and the
   kind's own options. `fleet(kind, {count: 5, seed, spacing})` → `{object, craft, update(t,
   options)}`: `count` craft with seeds seed, seed + 1, ... at the `"far"` detail in a loose
   formation; `kind` may be a list of kinds taken in turn.

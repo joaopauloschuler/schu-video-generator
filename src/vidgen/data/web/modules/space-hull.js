@@ -24,7 +24,7 @@
 // family, seed and options.
 import * as THREE from "three";
 import {rng} from "vidgen/music-time";
-import {CraftKit, Craft, GLARE, ACCENTS, platingMaps, craft as kitCraft} from "vidgen/space-craft";
+import {CraftKit, Craft, capGlare, ACCENTS, platingMaps, craft as kitCraft} from "vidgen/space-craft";
 
 export const VERSION = 2;
 const PREFIX = "vidgen/space-hull";
@@ -159,16 +159,11 @@ const MAPS = {
   grid: () => ({...platingMaps(256, {seed: 32, tiles: 6, rivets: false, pillow: 0.15, tone: 0.05, specks: 0, groove: 1}), size: 256}),
   rock: () => rockMaps(256, 7),
 };
-function capGlare(shader) {
-  shader.uniforms.uGlareCap = GLARE;
-  shader.fragmentShader = shader.fragmentShader.replace("void main() {", "uniform float uGlareCap;\nvoid main() {")
-    .replace("#include <lights_fragment_end>", "#include <lights_fragment_end>\nreflectedLight.directSpecular = min(reflectedLight.directSpecular, vec3(uGlareCap));");
-}
 function hullMaterials(kit, {palette, tile, wear}) {
   const p = PALETTES[palette];
   const std = (o, maps = null, scale = 1) => {
     const m = new THREE.MeshStandardMaterial({vertexColors: true, ...o});
-    if (maps) { m.map = maps.map; m.normalMap = maps.normalMap; m.normalScale = new THREE.Vector2(scale, scale); m.roughnessMap = maps.roughnessMap; }
+    if (maps) { m.map = maps.map; m.normalMap = maps.normalMap; m.normalScale = new THREE.Vector2(scale, scale); m.aoMap = m.roughnessMap = maps.roughnessMap; }
     m.onBeforeCompile = capGlare; m.customProgramCacheKey = () => "vidgen-hull";
     return m;
   };

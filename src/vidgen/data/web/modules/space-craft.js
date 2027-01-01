@@ -113,9 +113,9 @@ export function foilMaps(size = 512, seed = 1) {
   }
   const normal = normalsOf(h, size, 0.5), orm = new Uint8Array(size * size * 4), albedo = new Uint8Array(size * size * 4), at = (x, y) => h[((y + size) % size) * size + ((x + size) % size)];
   for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
-    const k = (y * size + x) * 4, bend = Math.abs(at(x + 1, y) + at(x - 1, y) + at(x, y + 1) + at(x, y - 1) - 4 * at(x, y)), crease = clamp(bend * 0.9);
+    const k = (y * size + x) * 4, bend = at(x + 1, y) + at(x - 1, y) + at(x, y + 1) + at(x, y - 1) - 4 * at(x, y), crease = clamp(Math.abs(bend) * 0.9);
     const q = hash2(cell[y * size + x], 3, seed), tone = hash2(cell[y * size + x], 5, seed);
-    orm[k] = 255; orm[k + 1] = clamp(0.3 + 0.3 * q + 0.3 * crease) * 255; orm[k + 2] = 255; orm[k + 3] = 255;
+    orm[k] = 255 - 58 * clamp(bend); orm[k + 1] = clamp(0.3 + 0.3 * q + 0.3 * crease) * 255; orm[k + 2] = 255; orm[k + 3] = 255;
     const dark = 1 - 0.14 * tone - 0.2 * crease;                                // some facets show the deeper amber of the layers under
     albedo[k] = 255 * dark; albedo[k + 1] = 255 * (dark - 0.05 * tone); albedo[k + 2] = 255 * (dark - 0.1 * tone); albedo[k + 3] = 255;
   }
@@ -167,7 +167,8 @@ export function platingMaps(size = 512, {seed = 1, depth = 5, tiles = 0, rivets 
   for (let k = 0, y = 0; y < size; y++) for (let x = 0; x < size; x++, k++) {
     const c = clamp(shade[k] * (0.955 + 0.045 * cloud(x / size, y / size))) * 255;
     albedo[4 * k] = albedo[4 * k + 1] = albedo[4 * k + 2] = c; albedo[4 * k + 3] = 255;
-    orm[4 * k] = 255; orm[4 * k + 1] = clamp(rough[k] + 0.06 * (cloud(y / size, x / size) - 0.5)) * 255; orm[4 * k + 2] = 255; orm[4 * k + 3] = 255;
+    orm[4 * k] = 255 - 110 * smooth(0, 1.6, -h[k]);
+    orm[4 * k + 1] = clamp(rough[k] + 0.06 * (cloud(y / size, x / size) - 0.5)) * 255; orm[4 * k + 2] = 255; orm[4 * k + 3] = 255;
   }
   return {albedo, normal: normalsOf(h, size, 0.5), orm, panels: rects.length};
 }
@@ -185,7 +186,7 @@ export function cellMaps(size = 512, cells = 4, seed = 1) {
     if (gap) { c = [0.2, 0.2, 0.22]; rough = 0.6; metal = 0.3; }
     h[k] = gap ? -1 : 0;
     for (let n = 0; n < 3; n++) albedo[4 * k + n] = 255 * Math.pow(c[n], 1 / 2.2);
-    albedo[4 * k + 3] = 255; orm[4 * k] = 255; orm[4 * k + 1] = rough * 255; orm[4 * k + 2] = metal * 255; orm[4 * k + 3] = 255;
+    albedo[4 * k + 3] = 255; orm[4 * k] = gap ? 190 : 255; orm[4 * k + 1] = rough * 255; orm[4 * k + 2] = metal * 255; orm[4 * k + 3] = 255;
   }
   return {albedo, normal: normalsOf(h, size, 0.6), orm};
 }
@@ -214,7 +215,21 @@ export const WINDOW_LIGHT = Object.freeze({color: 0xffc98a, intensity: 1.25});
 /** The most the sun's own mirror image on a surface may shine (in units of a white surface facing the sun): a
  * flat panel at the mirror angle is a bright glint that blooms, not a white hole in the picture. */
 export const GLARE = {value: 5};
-function capGlare(shader) {
+/** Standard material hook for the baked fraction of the hemisphere hidden by nearby parts. */
+export function vertexOcclusion(shader) {
+  if (!shader.defines?.VERTEX_OCCLUSION) return;
+  const varying = "varying float vAmbientVisibility;\n";
+  shader.vertexShader = varying + "attribute float occlusion;\n" + shader.vertexShader.replace(
+    "#include <begin_vertex>", "#include <begin_vertex>\nvAmbientVisibility = 1. - occlusion;");
+  shader.fragmentShader = varying + shader.fragmentShader.replace("#include <aomap_fragment>", `
+    #include <aomap_fragment>
+    reflectedLight.indirectDiffuse *= vAmbientVisibility;
+    reflectedLight.indirectSpecular *= vAmbientVisibility;
+  `);
+}
+
+export function capGlare(shader) {
+  vertexOcclusion(shader);
   shader.uniforms.uGlareCap = GLARE;
   shader.fragmentShader = shader.fragmentShader.replace("void main() {", "uniform float uGlareCap;\nvoid main() {")
     .replace("#include <lights_fragment_end>", "#include <lights_fragment_end>\nreflectedLight.directSpecular = min(reflectedLight.directSpecular, vec3(uGlareCap));");
@@ -225,7 +240,7 @@ function makeMaterials({accent, foil, wear}) {
     const mat = new THREE.MeshStandardMaterial({vertexColors: true, ...o, roughness: (o.roughness ?? 1) * rough, metalness: (o.metalness ?? 1) * metal});
     if (t.map) mat.map = t.map;
     if (t.normalMap) { mat.normalMap = t.normalMap; mat.normalScale = new THREE.Vector2(scale, scale); }
-    if (t.orm) { mat.roughnessMap = t.orm; if (m === "cells") mat.metalnessMap = t.orm; }
+    if (t.orm) { mat.aoMap = mat.roughnessMap = t.orm; if (m === "cells") mat.metalnessMap = t.orm; }
     mat.onBeforeCompile = capGlare; mat.customProgramCacheKey = () => "vidgen-craft";
     return mat;
   };
@@ -1089,6 +1104,38 @@ const UPDATE_KEYS = ["sun", "target", "velocity", "radial", "thrust", "attitude"
 const FLY_KEYS = ["body", "attitude", "burn", "target", "sun", "parent", "camera", "height", "throttle", "marker", "flight"];
 const W1 = V3(), W2 = V3(), W3 = V3(), WQ = new THREE.Quaternion();
 
+/** Approximate the solid volume of a part with a bounded grid of spheres. */
+export function boxSpheres(bb) {
+  const spheres = [];
+  const d = bb.getSize(V3()), sorted = [d.x, d.y, d.z].sort((a, b) => a - b), s = Math.max(sorted[0], sorted[1] / 2, sorted[2] / 6, 1e-3), r = s * (sorted[0] < 0.5 * s ? 0.64 : 0.6);
+  const n = [d.x, d.y, d.z].map((v) => Math.max(1, Math.ceil(v / s - 0.25)));
+  for (let i = 0; i < n[0]; i++) for (let j = 0; j < n[1]; j++) for (let k = 0; k < n[2]; k++) {
+    spheres.push({r, c: V3(bb.min.x + (i + 0.5) * d.x / n[0], bb.min.y + (j + 0.5) * d.y / n[1], bb.min.z + (k + 0.5) * d.z / n[2])});
+  }
+  return spheres;
+}
+
+/** Bake ambient obstruction in one byte per vertex. Spheres are in the frame of 'matrix'. */
+export function bakeOcclusion(geometry, spheres, strength, matrix = new THREE.Matrix4()) {
+  const {position, normal} = geometry.attributes, mask = new Uint8Array(position.count);
+  const p = V3(), n = V3(), nm = new THREE.Matrix3().getNormalMatrix(matrix);
+  for (let i = 0; i < position.count; i++) {
+    p.fromBufferAttribute(position, i).applyMatrix4(matrix);
+    n.fromBufferAttribute(normal, i).applyMatrix3(nm).normalize();
+    let lost = 0;
+    for (const b of spheres) {
+      const dx = b.c.x - p.x, dy = b.c.y - p.y, dz = b.c.z - p.z, d2 = dx * dx + dy * dy + dz * dz, r2 = b.r * b.r;
+      if (d2 > r2 * 16) continue;
+      // The grazing contribution shrinks with the sphere's angular radius.
+      const d = Math.max(Math.sqrt(d2), 1e-6), cos = (dx * n.x + dy * n.y + dz * n.z) / d;
+      const angular = Math.min(1, b.r / d);
+      lost += Math.max(0, cos * 0.75 + 0.25 * angular) * angular * angular * (1 - smooth(r2 * 6, r2 * 16, d2));
+    }
+    mask[i] = Math.round(255 * clamp(strength * (1 - Math.exp(-0.9 * lost))));
+  }
+  geometry.setAttribute("occlusion", new THREE.BufferAttribute(mask, 1, true));
+}
+
 /** A craft: `object` (a THREE.Group in metres: +z the nose, +y the top, its middle at the origin), update(t,
  * {...}), fly(space, {...}), `occluders` (for a Star's `occluders`: balls along its hull), `shadows` (options for
  * spaceLight's `shadows`), `size` ({radius, length, width, height} metres), `info` ({kind, seed, triangles,
@@ -1143,11 +1190,9 @@ export class Craft {
     for (const g of groups) {
       bb.makeEmpty();
       for (const c of g.children) if (c.isMesh && !c.userData.keep) { if (!c.geometry.boundingBox) c.geometry.computeBoundingBox(); bb.union(c.geometry.boundingBox); }
-      const d = bb.getSize(V3()), sorted = [d.x, d.y, d.z].sort((a, b) => a - b), s = Math.max(sorted[0], sorted[1] / 2, sorted[2] / 6, 1e-3), r = s * (sorted[0] < 0.5 * s ? 0.64 : 0.6);
-      const n = [d.x, d.y, d.z].map((v) => Math.max(1, Math.ceil(v / s - 0.25)));
-      for (let i = 0; i < n[0]; i++) for (let j = 0; j < n[1]; j++) for (let k = 0; k < n[2]; k++) {
+      for (const {c, r} of boxSpheres(bb)) {
         const ball = new THREE.Object3D();
-        ball.position.set(bb.min.x + (i + 0.5) * d.x / n[0], bb.min.y + (j + 0.5) * d.y / n[1], bb.min.z + (k + 0.5) * d.z / n[2]); ball.scale.setScalar(r);
+        ball.position.copy(c); ball.scale.setScalar(r);
         g.add(ball); ball.updateMatrixWorld(true);
         this.occluders.push({object: ball});
         this._ballList.push({c: ball.getWorldPosition(V3()).applyMatrix4(inv), r, part: g});
@@ -1155,29 +1200,15 @@ export class Craft {
     }
   }
 
-  // shading baked into the vertices' colours: how much of the open sky each vertex loses to the other parts
   _occlude(root, strength) {
-    const balls = this._ballList, p = V3(), n = V3(), nm = new THREE.Matrix3();
     root.traverse((mesh) => {
-      if (!mesh.isMesh || mesh.userData.keep) return;
+      const m = mesh.material;
+      if (!mesh.isMesh || mesh.userData.keep || !m.isMeshStandardMaterial || m.polygonOffset ||
+          m.transparent || m.alphaTest || m.emissive.getHex() || m.name.endsWith("glass")) return;
       let own = mesh.parent;
       while (own && !own.userData.part) own = own.parent;
-      const near = balls.filter((b) => b.part !== own);
-      if (!near.length) return;
-      const pos = mesh.geometry.attributes.position, nor = mesh.geometry.attributes.normal, col = mesh.geometry.attributes.color;
-      nm.getNormalMatrix(mesh.matrixWorld);
-      for (let i = 0; i < pos.count; i++) {
-        p.fromBufferAttribute(pos, i).applyMatrix4(mesh.matrixWorld); n.fromBufferAttribute(nor, i).applyMatrix3(nm).normalize();
-        let lost = 0;
-        for (const b of near) {
-          const dx = b.c.x - p.x, dy = b.c.y - p.y, dz = b.c.z - p.z, d2 = dx * dx + dy * dy + dz * dz, r2 = b.r * b.r;
-          if (d2 > r2 * 16) continue;
-          const d = Math.sqrt(d2), cos = (dx * n.x + dy * n.y + dz * n.z) / Math.max(d, 1e-6);
-          lost += Math.max(0, cos * 0.75 + 0.25) * Math.min(1, r2 / Math.max(d2, r2 * 0.6)) * (1 - smooth(r2 * 6, r2 * 16, d2));
-        }
-        const k = 1 - strength * (1 - Math.exp(-0.9 * lost));
-        col.setXYZ(i, col.getX(i) * k, col.getY(i) * k, col.getZ(i) * k);
-      }
+      bakeOcclusion(mesh.geometry, this._ballList.filter((b) => b.part !== own), strength, mesh.matrixWorld);
+      m.defines.VERTEX_OCCLUSION = 1;
     });
   }
 

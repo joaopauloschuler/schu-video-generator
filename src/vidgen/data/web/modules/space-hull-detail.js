@@ -25,7 +25,7 @@
 import * as THREE from "three";
 import {rng} from "vidgen/music-time";
 import {baked} from "vidgen/baked";
-import {GLARE, PLUMES, flicker, craft as kitCraft} from "vidgen/space-craft";
+import {GLARE, PLUMES, flicker, vertexOcclusion, craft as kitCraft} from "vidgen/space-craft";
 import {PALETTES} from "vidgen/space-hull";
 
 export const VERSION = 1;
@@ -518,6 +518,7 @@ totalEmissiveRadiance += hWinLight * (uWinGain * hNight) + diffuseColor.rgb * (u
 `;
 function patch(material, kind, uniforms) {
   material.onBeforeCompile = (shader) => {
+    vertexOcclusion(shader);
     Object.assign(shader.uniforms, uniforms, {uGlareCap: GLARE});
     shader.vertexShader = shader.vertexShader.replace("void main() {", `${VERT_HEAD}void main() {\n${VERT_MAIN}`);
     let f = shader.fragmentShader.replace("void main() {", `${FRAG_HEAD}void main() {`).replace("#include <color_fragment>", `#include <color_fragment>\n${kind === "bay" ? FRAG_BAY : FRAG_COLOR}`).replace("#include <lights_fragment_end>", `#include <lights_fragment_end>\n${FRAG_LIGHT}`);
@@ -710,7 +711,10 @@ export class HullDetail {
     this.bayLight = {value: new THREE.Color()}; this.up = {value: new THREE.Vector3(0, 1, 0)};
     if (!o || !hull.anchors.hangars.length) return;
     const seed = hull.spec?.seed ?? 1, lit = (m) => {
-      const c = m.clone(); c.onBeforeCompile = (s) => {
+      const c = m.clone();
+      if (m.defines?.VERTEX_OCCLUSION) c.defines.VERTEX_OCCLUSION = 1;
+      c.onBeforeCompile = (s) => {
+        vertexOcclusion(s);
         s.uniforms.uBayLight = this.bayLight; s.uniforms.uBayUp = this.up;
         s.vertexShader = s.vertexShader.replace("void main() {", "uniform vec3 uBayUp; varying float vBayUp;\nvoid main() {").replace("#include <beginnormal_vertex>", "#include <beginnormal_vertex>\n#ifdef USE_INSTANCING\nvBayUp = dot(normalize(mat3(modelMatrix) * (mat3(instanceMatrix) * objectNormal)), uBayUp);\n#else\nvBayUp = 0.0;\n#endif");
         s.fragmentShader = s.fragmentShader.replace("void main() {", "uniform vec3 uBayLight; varying float vBayUp;\nvoid main() {").replace("#include <lights_fragment_end>", "#include <lights_fragment_end>\ntotalEmissiveRadiance += diffuseColor.rgb * uBayLight * (0.45 + 0.55 * vBayUp);");

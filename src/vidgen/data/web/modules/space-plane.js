@@ -25,7 +25,7 @@
 // is a function of t, its seed and what update is given.
 import * as THREE from "three";
 import {rng} from "vidgen/music-time";
-import {CraftKit, Craft, GLARE, ACCENTS, platingMaps} from "vidgen/space-craft";
+import {CraftKit, Craft, capGlare, ACCENTS, platingMaps} from "vidgen/space-craft";
 
 export const VERSION = 1;
 const PREFIX = "vidgen/space-plane";
@@ -266,16 +266,11 @@ export const SCHEMES = Object.freeze({
   paint: Object.freeze({top: "paint", belly: "heat", color: 0xdad8d2, mark: 0x26282c}),
   plain: Object.freeze({top: "paint", belly: "paint", color: 0xdad8d2, mark: 0x26282c}),
 });
-function capGlare(shader) {
-  shader.uniforms.uGlareCap = GLARE;
-  shader.fragmentShader = shader.fragmentShader.replace("void main() {", "uniform float uGlareCap;\nvoid main() {")
-    .replace("#include <lights_fragment_end>", "#include <lights_fragment_end>\nreflectedLight.directSpecular = min(reflectedLight.directSpecular, vec3(uGlareCap));");
-}
 function planeMaterials(kit, {scheme, color, under, tile, wear, text, lit}) {
   const s = SCHEMES[scheme];
   const std = (o, maps = null, scale = 1, decal = false) => {
     const m = new THREE.MeshStandardMaterial({vertexColors: true, ...o});
-    if (maps) { m.map = maps.map; m.normalMap = maps.normalMap; m.normalScale = new THREE.Vector2(scale, scale); m.roughnessMap = maps.roughnessMap; }
+    if (maps) { m.map = maps.map; m.normalMap = maps.normalMap; m.normalScale = new THREE.Vector2(scale, scale); m.aoMap = m.roughnessMap = maps.roughnessMap; }
     if (decal) { m.polygonOffset = true; m.polygonOffsetFactor = -2; m.polygonOffsetUnits = -4; }
     m.onBeforeCompile = capGlare; m.customProgramCacheKey = () => "vidgen-plane";
     return m;

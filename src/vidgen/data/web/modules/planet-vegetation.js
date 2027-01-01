@@ -102,12 +102,14 @@ function plantGeometry(kind,seed,violet) {
   return geometry;
 }
 
+const shadowWidth = .29, shadowLength = .61, shadowOffset = .24;
+
 // Trees write depth even during a fade. Offset the screen-door pattern by a
 // fixed component of each tree's basis so overlapping crowns fill different pixels.
 function treeFade(shader) {
-  const varying = "varying vec2 vTreeFade;\n";
+  const varying = "varying vec4 vTreeFade;\n";
   shader.vertexShader = varying+"attribute float coverage;\n"+shader.vertexShader.replace(
-    "#include <color_vertex>", "#include <color_vertex>\nvTreeFade = vec2(coverage,instanceMatrix[0].x);");
+    "#include <color_vertex>", "#include <color_vertex>\nvTreeFade = vec4(coverage,instanceMatrix[0].x,position.xz);");
   shader.fragmentShader = varying+shader.fragmentShader.replace("#include <color_fragment>",`
     #include <color_fragment>
     #ifdef OPAQUE
@@ -116,7 +118,10 @@ function treeFade(shader) {
         if (fract(52.9829189*grain+vTreeFade.y) >= vTreeFade.x) discard;
       }
     #else
-      diffuseColor.a *= vTreeFade.x;
+      // The trunk stays rooted in the same disk as the sun shadow.
+      vec2 foot = vTreeFade.zw * vec2(${shadowWidth},${shadowLength}) + vec2(0.,${shadowOffset});
+      float contact = .92 * (1.-smoothstep(.018,.15,length(foot)));
+      diffuseColor.a = max(diffuseColor.a,contact) * vTreeFade.x;
     #endif
   `);
 }
@@ -189,10 +194,12 @@ export function createVegetation(world) {
         mesh.setColorAt(mesh.count++,tint.setRGB(p.tone,p.tone*.93+.07,p.tone*.81+.19));
         if (!tree || shadow.count === shadow.instanceMatrix.count) continue;
         const h = p.size;
-        across.crossVectors(sun,p.normal).normalize();
+        across.crossVectors(sun,p.normal);
+        if (across.lengthSq() < 1e-10) across.setFromMatrixColumn(p.transform,0).cross(p.normal);
+        across.normalize();
         away.crossVectors(across,p.normal);
-        dummy.position.addScaledVector(away,.24*h).addScaledVector(p.normal,.11);
-        projection.makeBasis(across.multiplyScalar(.29*h),p.normal,away.multiplyScalar(.61*h));
+        dummy.position.addScaledVector(away,shadowOffset*h).addScaledVector(p.normal,.11);
+        projection.makeBasis(across.multiplyScalar(shadowWidth*h),p.normal,away.multiplyScalar(shadowLength*h));
         shadow.geometry.attributes.coverage.setX(shadow.count,fade);
         shadow.setMatrixAt(shadow.count++,projection.setPosition(dummy.position));
       }

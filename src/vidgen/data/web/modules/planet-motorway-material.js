@@ -66,6 +66,7 @@ void main() {
   float aggregate = 1. + .73*grit + .26*mottling - .18*repair;
   float roughness = grain.g-.14*repair;
   float shine = 0.;
+  float visibility = 1.;
   bool merge = mode == ${MERGE}.;
   if (mode == ${PAVEMENT}. || merge) {
     float left = uLanes.x, lane = uLanes.y, right = uLanes.z, edge = uLanes.w;
@@ -93,8 +94,10 @@ void main() {
     post *= line(rail,.1+.57*abs(shift),px);
     float occlusion = max(median,max(post,line(rail,.067+.16*abs(shift),px+.054)));
     if (merge) occlusion = median;
-    base *= (1.-.47*shade)*(1.-.58*day*occlusion*(1.-tunnel));
+    visibility = mix(grain.r,1.,paint)*(1.-.47*shade);
+    base *= 1.-.58*day*occlusion*(1.-tunnel);
   } else if (mode == ${ACCESS}.) {
+    visibility = grain.r;
     base *= aggregate;
   } else if (mode == ${LINING}.) {
     float joint = max(line(cycle(s,3.),.019,ps),line(cycle(height,1.),.012,fwidth(height)));
@@ -110,15 +113,15 @@ void main() {
   if (mode == ${PAVEMENT}. || merge || mode == ${ACCESS}.) {
     roughness = clamp(roughness,.54,.97);
     float grazing = pow(1.-clamp(abs(dot(normal,vRay/d)),0.,1.),4.);
-    shine = (.008+.061*(1.-roughness))*grazing;
+    shine = (.008+.061*(1.-roughness))*grazing*visibility;
   } else {
     roughness = clamp(.86+.17*mottling+.16*grit,.72,.97);
   }
   shine += .0019*sun*highlight(normal,vRay/d,uSun,roughness);
-  vec3 daylight = vec3(.267,.323,.42) + vec3(1.48,1.34,1.18)*sun;
+  vec3 daylight = vec3(.267,.323,.42)*visibility + vec3(1.48,1.34,1.18)*sun;
   vec3 outdoors = day*(daylight*base + vec3(.68,.82,1.)*shine);
   outdoors += (1.-day)*base*vec3(.39,.51,.78)*(1.-smoothstep(8.,84.,d));
-  vec3 indoor = base*(vec3(.113,.138,.17)+vec3(.43,.311,.17)*(.48+.52*lamps)*(.33+lamp*lamp));
+  vec3 indoor = base*(vec3(.113,.138,.17)*visibility+vec3(.43,.311,.17)*(.48+.52*lamps)*(.33+lamp*lamp));
   float glow = length(vec2(abs(x-7.6)-2.8,.62*cycle(s,12.)));
   indoor += vec3(.91,.52,.194)*exp(-1.6*glow)*smoothstep(7.,8.4,height);
   indoor += vec3(.032,.024,.014)*lamps*lamp*shine*33.;

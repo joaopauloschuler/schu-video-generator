@@ -20,8 +20,8 @@ export function cabinArt({batchSigns=false,plating=true}={}) {
     m.enamel.roughness=.68;
   } else {
     m.enamel=surfaceMaterial('lacquer',{vertexColors:true,metalness:.055,roughness:.435});
-    m.glazing=new THREE.MeshStandardMaterial({vertexColors:true,metalness:.12,roughness:.22});
   }
+  m.glazing=new THREE.MeshStandardMaterial({name:'glazing',vertexColors:true,metalness:.12,roughness:.22});
   m.lit=new THREE.MeshBasicMaterial({vertexColors:true});
   const groups=new Map(), decals=new Map();
   function build(name,draw) {
