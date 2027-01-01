@@ -1,4 +1,4 @@
-// Detailed Earth survey. Build this only for links in the driving or camera window.
+// Build the detailed survey only for links in the driving or camera window.
 import {ramp,mix} from "./planet-noise.js";
 import {routeStops,surveyedMotorway} from "./planet-motorway.js";
 import {smooth,gradeEnvelope,deckElevation} from "./planet-motorway-path.js";
@@ -8,7 +8,7 @@ const {abs,min,max,round,ceil} = Math;
 function services(world,path,step,ground,wet,number) {
   const {length} = path.edge, count = max(1,round(length/108000)), spacing = length/count;
   const stops = [[0,path.a.name,"terminal"]];
-  const search = min(12000,max(3000,(148000-spacing)/2));
+  const search = min(12000,spacing/2-3000,max(3000,(148000-spacing)/2));
   // Prefer broad, level dry sites, within a short detour along the survey.
   // At sea the junction foundations form a pair of artificial islands.
   const flank = ceil(900/step);
@@ -45,7 +45,10 @@ function services(world,path,step,ground,wet,number) {
   return result;
 }
 
-function levels(ground,wet,step,stops,start,end) {
+// Dry basins can lie kilometres below the reference sphere.
+export const deckFloor = world => world.liquid ? 30 : -Infinity;
+
+function levels(ground,wet,step,stops,start,end,floor) {
   const n = ground.length-1;
   const rise = new Float64Array(n+1).fill(.033*step);
   const reserved = new Uint8Array(n+1);
@@ -56,11 +59,11 @@ function levels(ground,wet,step,stops,start,end) {
       rise[i] *= mix(.12,1,ramp(300,1200,abs(i-center)*step));
     }
   }
-  const target = ground.map(h => max(30,h+.4));
+  const target = ground.map(h => max(floor,h+.4));
   const profile = gradeEnvelope(smooth(target,1),rise,.22);
   // Carry the sea crossing's clearance through the coastal approaches,
   // then pin each end with a slope-limited envelope from its shared hub.
-  for (let i = 0; i <= n; i++) if (wet[i]) profile[i] = 30;
+  for (let i = 0; i <= n; i++) if (wet[i]) profile[i] = floor;
   const h = gradeEnvelope(profile,rise,0), flat = ceil(1000/step)+6;
   for (let d = 0, from = 0, to = 0; d <= n; d++) {
     const j = n-d;
@@ -79,7 +82,7 @@ function levels(ground,wet,step,stops,start,end) {
   }
   // Limit the tangent on approach to a level span. An unconstrained cubic
   // would dip just below the minimum clearance where a hill meets a bridge.
-  for (let i = 0; i <= n; i++) deck[i] = max(30,deck[i]);
+  for (let i = 0; i <= n; i++) deck[i] = max(floor,deck[i]);
   const grade = deck.map((h,i) => {
     if (!i || i === n) return 0;
     const a = h-deck[i-1], b = deck[i+1]-h;
@@ -126,6 +129,10 @@ function earthworks(kind,inside,height,raw,distance) {
 
 export const projectionReach = 1800;
 
+// Below datum the same deck distance subtends a wider angle.
+export const surveyReach = world => world.liquid ? projectionReach :
+  projectionReach*world.radius/(world.radius-world.relief);
+
 // Convert sea-level arc distances to the deck datum before applying the cutoff.
 export function deckProjection(out,height,radius) {
   const scale = 1+height/radius;
@@ -138,19 +145,22 @@ export function deckProjection(out,height,radius) {
 /** Fit one graph link to actual land and water samples. End elevations are fixed. */
 export function surveyHighway(world,path,start,end) {
   const {edge,seed,number} = path, {id,length,corridor} = edge;
-  const n = ceil(length/250), step = length/n;
+  const n = ceil(length/250), step = length/n, reach = surveyReach(world);
   const ground = new Float64Array(n+1), wet = new Uint8Array(n+1), sample = {};
   for (let i = 0; i <= n; i++) {
-    world.surface(path.up(i*step),sample);
-    ground[i] = sample.height;
-    wet[i] = Number(sample.depth > 0);
+    const up = path.up(i*step);
+    if (world.liquid) {
+      world.surface(up,sample);
+      ground[i] = sample.height;
+      wet[i] = Number(sample.depth > 0);
+    } else ground[i] = world.height(up);
   }
   const stops = services(world,path,step,ground,wet,number);
-  const {deck,reserved,elevation} = levels(ground,wet,step,stops,start,end);
+  const {deck,reserved,elevation} = levels(ground,wet,step,stops,start,end,deckFloor(world));
   const spans = structures(length,step,ground,wet,deck,reserved);
   const spec = {id,edge,number,name:corridor,length,seed,stops,enclosedCafe:true};
   function project(up,hintS,out = {}) {
-    if (!path.locate(up,out,projectionReach)) return null;
+    if (!path.locate(up,out,reach)) return null;
     return deckProjection(out,elevation(out.s,sample).height,world.radius);
   }
   return surveyedMotorway(world,spec,{frame:path.frame,project,elevation,earthworks},spans);

@@ -38,7 +38,9 @@ export const ALPINE_ROUTE = Object.freeze({
 // two towns with a paired charging stop just beyond the tunnel.
 function regionalRoute({viaduct,tunnel,names,...spec}) {
   const mid = spec.length/2;
-  const stations = [0,mid/4,mid/2,mid-3400,mid+3700,mid+7800,1.5*mid,1.75*mid,spec.length];
+  const centre = [mid-3400,mid+3700,mid+7800];
+  const stations = spec.length < 48000 ? [0,...centre,spec.length] :
+    [0,mid/4,mid/2,...centre,1.5*mid,1.75*mid,spec.length];
   return {...spec,showcase:mid-700,showcaseName:viaduct,enclosedCafe:true,
     stops:routeStops(stations.map((s,i) => [s,names[i],
       i === 0 || i === stations.length-1 ? "terminal" : i%2 ? "exit" : "service"])),
@@ -49,7 +51,7 @@ function regionalRoute({viaduct,tunnel,names,...spec}) {
   };
 }
 
-/** Return the local road for Planet Explorer, or null outside surveyed worlds. */
+/** Return the established local road, or null outside surveyed worlds. */
 export function motorwayFor(world) {
   if (world.id === "earth") return createMotorway(world);
   if (world.id === "mars") return createMotorway(world,regionalRoute({
@@ -65,10 +67,17 @@ export function motorwayFor(world) {
     names:["Imbrium","Archimedes","Halo","Palus","Earthrise","Hadley","Crescent","Dorsa","Serenity"],
   }));
   if (world.systemSeed == null || world.liquid || !["basalt","ochre"].includes(world.kind)) return null;
-  const {seed} = world, rock = world.kind === "basalt" ? "Basalt" : "Dune";
+  return createTraverse(world);
+}
+
+/** Fit the frontier route to a dry region. Preserve the exact approach lengths
+ * of established drives, whose parked saves record the arrival distance. */
+export function createTraverse(world,region) {
+  const {seed} = world;
+  const rock = region ? world.name : world.kind === "basalt" ? "Basalt" : "Dune";
+  const layout = region ?? {length:80000,center:{lat:-15,lon:seed%360-180},heading:55+seed%70};
   return createMotorway(world,regionalRoute({
-    id:"frontier",name:world.name+" Traverse",number:"X"+(1+seed%9),length:80000,
-    center:{lat:-15,lon:seed%360-180},heading:55+seed%70,
+    id:"frontier",name:world.name+" Traverse",number:"X"+(1+seed%9),...layout,tangentApproach:!!region,
     viaduct:rock+" Arch",tunnel:rock+" Ridge",
     names:[rock+" Gate","Argo","Comet","Meridian","Eclipse","Zenith","Glimmer","Kepler",rock+" End"],
   }));

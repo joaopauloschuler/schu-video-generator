@@ -1,4 +1,4 @@
-// Street-level detail for the Earth network. All structures use the same
+// Street-level detail for the motorway network. All structures use the same
 // right/forward metres as the road survey, converted to Three's −Z here.
 import * as THREE from "three";
 import {mergeGeometries} from "three/addons/utils/BufferGeometryUtils.js";
@@ -216,7 +216,7 @@ export function skyline(group,art,town,gantry) {
   }[city.district];
   const side = Math.sign(town.blocks.find(b => b.landmark).x+10);
   const direction = side < 0 ? "← "+sign : sign+" →";
-  gantry("↑ Airport     "+direction,66);
+  gantry((town.airport ? "↑ Airport     " : "↑ Spaceport     ")+direction,66);
   solid.push([0x979c9e,6.5,.05,49,15,.1,76],[0x979c9e,6.5,.05,-43.5,15,.1,65]);
   function tree(x,z) {
     const h = (palm ? 7 : 4)+3*random();

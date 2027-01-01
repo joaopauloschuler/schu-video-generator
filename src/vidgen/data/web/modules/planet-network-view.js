@@ -36,7 +36,8 @@ export function cityView(scene,world) {
 export function createPlanetView(renderer,world,{cities = true,...options} = {}) {
   const planet = createPlanet(renderer,world,options);
   const towns = cities && world.settlements ? cityView(planet.object,world) : null;
-  const roads = world.motorway && createMotorwayView(world.motorway,{air:planet.air,network:world.network});
+  const roads = (world.motorway || world.network) &&
+    createMotorwayView(world.motorway,{air:planet.air,network:world.network});
   if (roads) planet.object.add(roads.object);
   function update(camera,frame) {
     const stats = planet.update(camera,frame);

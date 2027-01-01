@@ -65,9 +65,9 @@ MODULES_FOLDER = "modules"
 #: ``vidgen/planet-settlements`` and ``vidgen/planet-city``: graded streets, towns and transport hubs;
 #: ``vidgen/planet-civilization``, ``vidgen/planet-civilization-data``, ``vidgen/planet-colonies``: cities and world motorways;
 #: ``vidgen/planet-shipyard`` and ``vidgen/planet-airfield``: London’s launch stand and Runway 36;
-#: ``vidgen/planet-network-world`` and ``vidgen/planet-network-view``: shared Earth terrain, cities and roads;
-#: ``vidgen/planet-network`` and ``vidgen/planet-network-road``: Earth motorway surveys and spatial queries;
-#: ``vidgen/planet-network-hub`` and ``vidgen/planet-network-hub-mesh``: Earth interchanges and city access;
+#: ``vidgen/planet-network-world`` and ``vidgen/planet-network-view``: terrain, cities and roads on solid worlds;
+#: ``vidgen/planet-network`` and ``vidgen/planet-network-road``: motorway surveys and spatial queries;
+#: ``vidgen/planet-network-hub`` and ``vidgen/planet-network-hub-mesh``: interchanges and city access;
 #: ``vidgen/planet-motorway`` and ``vidgen/planet-motorway-path``: long-distance routes on a sphere;
 #: ``vidgen/planet-motorway-junctions`` and ``vidgen/planet-motorway-access``: ramps and city connections;
 #: ``vidgen/planet-motorway-view``, ``vidgen/planet-motorway-mesh`` and ``vidgen/planet-motorway-material``: roads and crossings;

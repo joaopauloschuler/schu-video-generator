@@ -33,13 +33,14 @@ function board(batch,faces,map,z,x,side,data) {
   faces.push({data,round,points:[at(-w/2,0),at(w/2,0),at(w/2,h),at(-w/2,h)]});
 }
 
-function signs(batch,faces,{ring,node},arm) {
+function signs(batch,faces,{ring,node,town},arm) {
   const {map,edge,angle,delta,name,number} = arm;
   // On the circle the right axis points outwards. Cantilever from the
   // inner verge so even the closest pair of exits has a clear merge.
   const bearing = angle+delta+.095;
   const tangent = (z,x,h) => [x*cos(bearing)+z*sin(bearing),x*sin(bearing)-z*cos(bearing),h];
-  board(batch,faces,tangent,0,ring,1,{kind:"exit",name:name ?? "City · Airport · Spaceport",number});
+  const feeder = town?.airport ? "City · Airport · Spaceport" : "City · Spaceport";
+  board(batch,faces,tangent,0,ring,1,{kind:"exit",name:name ?? feeder,number});
   board(batch,faces,map,535,edge ? -arm.lane : -3,-1,{kind:"roundabout",name:node.name,distance:300});
   board(batch,faces,map,248,edge ? -15 : -7.7,-1,{kind:"limit",limit:35});
   if (edge) {

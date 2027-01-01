@@ -29,14 +29,16 @@ function siteScore(world,up) {
   return score;
 }
 
+export function roadSites(road) {
+  const n = Math.ceil(road.length/8000);
+  return Array.from({length:n+1},(_,i) => road.sample(i*road.length/n).up);
+}
+
 /** Keep catalogue landing sites, vents and the entire regional road clear. */
 export function reservations(world,road) {
   const points = world.sites.map(s => onGlobe(s.lat,s.lon));
   for (const vent of world.vents ?? []) points.push(vent.up);
-  if (road) {
-    const n = Math.ceil(road.length/8000);
-    for (let i = 0; i <= n; i++) points.push(road.sample(i*road.length/n).up);
-  }
+  if (road) points.push(...roadSites(road));
   return points;
 }
 

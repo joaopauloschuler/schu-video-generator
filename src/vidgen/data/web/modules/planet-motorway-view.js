@@ -26,7 +26,7 @@ function verge(world,up,d,out) {
 
 /** Wrap the terrain before createPlanet(). Query road.sample() for deck height and
  * world.height() for the valley under a viaduct or the hill above a tunnel. */
-export function motorwayWorld(world,road,towns = road.towns,network) {
+export function motorwayWorld(world,road,towns = road?.towns,network) {
   const hit = {}, sample = {};
   function grade(up,route,raw,out) {
     const {s,offset,distance,height} = hit;
@@ -57,7 +57,7 @@ export function motorwayWorld(world,road,towns = road.towns,network) {
     let ground = raw;
     if (network?.project(up,hit)) ground = grade(up,hit.road,raw,out);
     // The A7 crosses above the Paris–Rome tunnel. Keep its roadbed and shader mask.
-    if (road.project(up,undefined,hit) && hit.distance < 1750) ground = grade(up,road,ground,out);
+    if (road?.project(up,undefined,hit) && hit.distance < 1750) ground = grade(up,road,ground,out);
     return ground;
   }
   const height = up => adjust(up,world.height(up));
@@ -92,12 +92,12 @@ function lightDrive(sky,sun) {
   sky.intensity = minimum;
 }
 
-/** Stream a regional road and optionally the surrounding Earth network. Each gap
+/** Stream the regional road, worldwide network or both. Each gap
  * {start,end,side} omits an outer rail (+1 right, −1 left). Pass {traffic,trafficRoad}
  * to update for moving vehicles and driving:true for night lighting after air.update. */
 export function createMotorwayView(road,{air,gaps = [],network} = {}) {
   const object = new THREE.Group(), eye = new THREE.Vector3(), center = new THREE.Vector3();
-  const material = motorwayMaterial(road,air);
+  const source = road ?? network, material = motorwayMaterial(source,air);
   const cache = new Map(), plans = new WeakMap();
   const cacheLimit = network ? 160 : 108;
   let fleet, activeRoad, built, bytes = 0;
@@ -107,7 +107,7 @@ export function createMotorwayView(road,{air,gaps = [],network} = {}) {
   }
   // Regional routes bend too much to cull with great-circle station alone.
   const blocks = [], stride = 24*chunk;
-  for (let start = 0; start < road.length; start += stride) {
+  for (let start = 0; road && start < road.length; start += stride) {
     const end = Math.min(road.length,start+stride);
     blocks.push({start,end,center:position(road,(start+end)/2).clone()});
   }
@@ -186,7 +186,7 @@ export function createMotorwayView(road,{air,gaps = [],network} = {}) {
       if (block.center.distanceToSquared(eye) <= (range+stride/2)**2)
         stream(road,block.start,block.end,chunk,0);
     }
-    if (network && Math.abs(eye.length()-road.radius) < range+11000) streamNetwork();
+    if (network && Math.abs(eye.length()-source.radius) < range+network.relief) streamNetwork();
     for (const [key,mesh] of cache) {
       if (cache.size <= cacheLimit && bytes <= 32*1024**2 || mesh.parent === object) break;
       mesh.geometry.dispose();

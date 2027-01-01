@@ -2,8 +2,9 @@
 import {cross,dot,unit} from "vidgen/space-camera";
 import {advance,distance,surfaceGrid} from "./planet-surface.js";
 import {highwayHub,trim} from "./planet-network-hub.js";
+import {lanes} from "./planet-motorway.js";
 import {hash} from "./planet-noise.js";
-import {deckProjection,projectionReach,surveyHighway} from "./planet-network-road.js";
+import {deckFloor,deckProjection,projectionReach,surveyHighway,surveyReach} from "./planet-network-road.js";
 
 const {sin,cos,asin,sqrt,abs,atan2,min,max} = Math;
 const gridReach = 16000, sway = 50;
@@ -98,11 +99,11 @@ function spatialIndex(paths,radius) {
   const grid = surfaceGrid(radius,48000);
   for (const path of paths) {
     const {length,normal} = path.edge, start = path.a.up, axis = cross(normal,start);
-    const n = Math.ceil(length/48000);
+    const n = Math.ceil(length/48000), sagitta = radius*(1-cos(length/(2*n*radius)));
     let last = start;
     for (let i = 1; i <= n; i++) {
       const q = advance(start,axis,length*i/n,radius).up;
-      grid.insert(path,last,q,gridReach+sway+100);
+      grid.insert(path,last,q,gridReach+sway+sagitta);
       last = q;
     }
   }
@@ -112,7 +113,7 @@ function spatialIndex(paths,radius) {
 /** Index a graph once. Only edgeRoad and project survey terrain. Keep eight
  * recent roads, so flying to another continent retires old elevation data. */
 export function buildHighways(world,graph) {
-  const {radius} = world, {edges,byId} = graph;
+  const {radius,relief} = world, {edges,byId} = graph, reach = surveyReach(world);
   const paths = edges.map((edge,index) => {
     let seed = world.seed;
     for (const c of edge.id) seed = hash(seed ^ c.charCodeAt(0));
@@ -123,7 +124,7 @@ export function buildHighways(world,graph) {
   const byEdge = new Map(paths.map(path => [path.edge,path]));
   const candidates = spatialIndex(paths,radius), cache = new Map(), levels = new Map();
   function hubHeight(node) {
-    if (!levels.has(node)) levels.set(node,max(30,world.height(node.up)+.4));
+    if (!levels.has(node)) levels.set(node,max(deckFloor(world),world.height(node.up)+.4));
     return levels.get(node);
   }
   const hubs = new Map();
@@ -157,8 +158,8 @@ export function buildHighways(world,graph) {
   }
 
   /** Nearest road within 1800 m at sea level, without surveying any terrain. */
-  function locate(up,out = {}) {
-    let best = projectionReach, found = null;
+  function locate(up,out = {},best = projectionReach) {
+    let found = null;
     for (const path of candidates(up)) {
       if (path.locate(up,out,best)) {
         best = out.distance;
@@ -171,10 +172,10 @@ export function buildHighways(world,graph) {
   const level = {};
   /** As locate, with the road, elevation and distances measured at deck height. */
   function project(up,out = {}) {
-    if (!locate(up,out)) return null;
+    if (!locate(up,out,reach)) return null;
     const road = out.road = edgeRoad(out.edge);
     return deckProjection(out,road.profile(out.s,level).height,radius);
   }
   const station = (edge,up) => min(edge.length,max(0,byEdge.get(edge).station(up)));
-  return {graph,edgeRoad,hubHeight,hub,trim,nearby,station,locate,project};
+  return {graph,radius,relief,seed:world.seed,lanes,edgeRoad,hubHeight,hub,trim,nearby,station,locate,project};
 }

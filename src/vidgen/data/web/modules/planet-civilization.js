@@ -321,10 +321,10 @@ function feasibleGrades(world,{nodes,edges}) {
 
 // Check complete proposals so new settlements clear of the existing roads
 // cannot change the random sequence, the network or saved journey addresses.
-function overlapsTown({nodes,edges,byId},towns,area) {
+function overlapsTown({nodes,edges,byId},up,area) {
   // Facing spaceports extend nearly 5 km from a city hub and 4 km from a player town.
-  return towns.some(({up}) => nodes.some(n => area.separation(n.up,up) < (n.kind === "city" ? 9000 : 6000)) ||
-    edges.some(e => area.passesNear(byId.get(e.a).up,byId.get(e.b).up,e.normal,up,6000)));
+  return nodes.some(n => area.separation(n.up,up) < (n.kind === "city" ? 9000 : 6000)) ||
+    edges.some(e => area.passesNear(byId.get(e.a).up,byId.get(e.b).up,e.normal,up,6000));
 }
 
 /** Build the graph on an ungraded world. Pass the existing regional motorway and
@@ -337,8 +337,9 @@ export function planetCivilization(world,{road,towns = []} = {}) {
     const layout = colonies(world,reserved,attempt);
     if (!layout) continue;
     const result = graph(area,layout.nodes,layout.corridors);
-    if (result && result.cities.length >= 3 && feasibleGrades(world,result) &&
-        !overlapsTown(result,towns,area)) return result;
+    if (!result || result.cities.length < 3 || !feasibleGrades(world,result)) continue;
+    result.townConflict = up => overlapsTown(result,up,area);
+    if (!towns.some(t => result.townConflict(t.up))) return result;
   }
   return null;
 }

@@ -125,7 +125,7 @@ export function settledWorld(world,settlements) {
   // Players append towns and replace plans at the same site when expanding.
   let indexed = 0;
   function adjust(axis,h,out) {
-    if (out && !world.motorway) out.graded = false;
+    if (out && !world.motorway && !world.network) out.graded = false;
     while (indexed < settlements.length) {
       const {up} = settlements[indexed];
       grid.insert(indexed++,up,up,4100);

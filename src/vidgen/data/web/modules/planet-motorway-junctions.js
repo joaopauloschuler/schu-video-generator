@@ -11,12 +11,18 @@ const vector = a => new Vector3(...a);
 
 export {lane as streetLane};
 
+export const townTargets = town => town.airport ? ["city","airport","spaceport"] : ["city","spaceport"];
+
 /** Orient a level city and extend its streets to the feeder and terminal apron. */
 export function motorwayTown(world,{id,name},up,axis,height,maxGrade = .04) {
   const [lat,lon] = latLon(up), {east,north} = tangentFrame(up);
   const heading = (Math.atan2(axis.dot(vector(east)),axis.dot(vector(north)))*180/PI+360)%360;
   const site = {id,name,level:3,icon:"city",lat,lon,heading};
   const town = settlementPlan(world,site,{height:height-.4,maxGrade,withAirport:!!world.climate?.pressureKPa});
+  // Blend onto the town's tangent plane. On small moons the street can
+  // already stand several centimetres above a constant-radius approach.
+  const radius = town.origin.length();
+  town.approachLift = z => world.id === "earth" ? 0 : ramp(-505,-185,z)*(z*z+100)/(2*radius);
   town.roads.push({points:[[-10,-180],[-10,0]],width:13});
   if (town.airport) town.roads.push({points:[[-10,485],[20,485]],width:14});
   return town;
@@ -72,7 +78,7 @@ function junction(world,road,stop) {
     const meeting = road.project(town.pose(-center,z-avenue).up,s);
     const f = ramp(170,400,z);
     return {s:mix(s+side*center,meeting.s,f),x:mix(side*z,meeting.offset,f),
-      height:height-.35*ramp(180,456,z),
+      height:height-.35*ramp(180,456,z)+(road.tangentApproach ? town.approachLift(z-avenue) : 0),
       limit:z < 175 ? 35 : z < 370 ? 55 : 40};
   }
 
@@ -95,7 +101,7 @@ function junction(world,road,stop) {
   }
 
   const paths = new Map();
-  const targets = !town ? ["service"] : town.airport ? ["city","airport","spaceport"] : ["city","spaceport"];
+  const targets = town ? townTargets(town) : ["service"];
   /** Distance loop in metres with an intermediate arrival. sample() includes
    * the speed limit in km/h and a braking envelope in m/s, excluding the stop. */
   function route(direction,target = targets[0],returnDirection = direction) {

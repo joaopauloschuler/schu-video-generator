@@ -309,15 +309,16 @@ export function createPlanet(renderer, world = MARS, {sun = sunAt([1,0,0])} = {}
   if (rings) object.add(rings.object);
   const soil = regolith(seed), layers = periods.map(period => new THREE.Vector4(0,0,0,1/period));
   const map = world.earthMap ? coastTexture(world.earthMap()) : null;
+  const motorway = world.motorway ?? world.network;
   const material = new THREE.ShaderMaterial({vertexShader, fragmentShader, toneMapped: false,
     defines: {AIRLESS: !climate.air, VOLCANIC: Boolean(world.vents), LIQUID: Boolean(world.liquid),
-      EARTH_MAP: Boolean(map), MOTORWAY: Boolean(world.motorway)},
+      EARTH_MAP: Boolean(map), MOTORWAY: Boolean(motorway)},
     uniforms: {...sky.uniforms, uRadius: {value: radius}, uDust: {value: climate.dust ?? 0},
       uMap: {value: map}, uSoil: {value: soil}, uRange: {value: new THREE.Vector2()}, uTime: {value: 0},
       uLayer: {value: layers}, uDisplay: {value: 1}}});
   material.onBeforeRender = r => { material.uniforms.uDisplay.value = Number(r.getRenderTarget() === null); };
   const terrain = createTerrain({material, radius, relief, surface, volcanic: Boolean(world.vents),
-    liquid: world.liquid, motorway: world.motorway, coarseSurface: world.coarseSurface});
+    liquid: world.liquid, motorway, coarseSurface: world.coarseSurface});
   let plants = world.vegetation ? createVegetation(world) : null;
   if (plants) object.add(plants.object);
   const clouds = climate.clouds ? createClouds(material.uniforms) : null;

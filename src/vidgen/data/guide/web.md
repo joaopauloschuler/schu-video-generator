@@ -898,6 +898,15 @@ cam.apply(t, shot); w.update(t, {camera}); renderer.render(scene, camera);
   Reference: CONFIG.md `web`, "Camera moves in the air and beside giant ships"; recipes in
   `docs/COOKBOOK-SPACE.md`.
 
+**Motorways on rocky planets and moons.** In `load`, build
+`world = createNetworkWorld(destination("enceladus"))` with `createNetworkWorld` from
+`vidgen/planet-network-world` and `destination` from `vidgen/planet-worlds`. Gas giants
+return `null`. Where enough dry land exists, `world.graph.lap()` lists node IDs and
+`world.graph.route(from,to)` plans a trip. Use `world.network.edgeRoad(edge).sample(metres)`
+for the deck on bridges and inside tunnels. Import `createPlanetView` from
+`vidgen/planet-network-view`, set `view = createPlanetView(renderer,world)` and add
+`view.object` to the scene. Call `view.update(camera,{seconds,driving:true})` each frame.
+
 **Ready-made parts: look before you build.** `vidgen parts` writes `parts_sheet.png`: every
 ready-made three.js part (skies, structures, effects, environments; more space parts as they are
 added) drawn in one browser, each tile labelled with its name and the one line that uses it.

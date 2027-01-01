@@ -7,13 +7,13 @@ import {chord,mix,ramp} from "./planet-noise.js";
 import {lanes} from "./planet-motorway.js";
 import {SHIPYARD_CITY,planShipyard} from "./planet-shipyard.js";
 import {cityDistricts} from "./planet-districts.js";
-import {motorwayTown,drivePath,streets,streetLane} from "./planet-motorway-junctions.js";
+import {motorwayTown,drivePath,streets,streetLane,townTargets} from "./planet-motorway-junctions.js";
 
 const {PI,cos,sin,asin,abs,atan2,max,ceil} = Math;
 export const trim = 600;
 const ring = 185, fillet = 41, avenue = 1280;
 
-function arm(angle,end,lane,link) {
+function arm(angle,end,lane,link,town) {
   const delta = asin((lane+fillet)/(ring+fillet));
   const start = (ring+fillet)*cos(delta);
   const map = (z,x,h = 0) => [z*cos(angle)-x*sin(angle),z*sin(angle)+x*cos(angle),h];
@@ -23,7 +23,7 @@ function arm(angle,end,lane,link) {
     const a = t*(PI/2-delta), r = fillet-offset;
     return map(start-r*sin(a),side*(lane+fillet-r*cos(a)),h);
   }
-  const lift = z => link ? 0 : -.364*ramp(end-215,end-22,z);
+  const lift = z => link ? 0 : -.364*ramp(end-215,end-22,z)+town.approachLift(z-avenue);
   const limit = z => link ? (z >= 418 ? 130 : z >= 248 ? 90 : 35)
     : z < 248 || z > end-93 ? 35 : 55;
   return {...link,angle,start,end,lane,delta,map,bend,lift,limit};
@@ -62,9 +62,9 @@ export function highwayHub(world,node,height,links) {
     return arm(angle,trim*radius/world.radius,lanes.centers.at(-1),link);
   });
   const town = node.kind === "city" ? district(world,node,height,radius) : null;
-  const feeder = town && arm(node.heading*PI/180,avenue-174,streetLane);
+  const feeder = town && arm(node.heading*PI/180,avenue-174,streetLane,null,town);
   if (feeder) arms.push(feeder);
-  const targets = town ? ["city","airport","spaceport"] : [];
+  const targets = town ? townTargets(town) : [];
   if (town?.shipyard) targets.push("shipyard");
 
   // The mesh uses the same local axes via roadBatch.
