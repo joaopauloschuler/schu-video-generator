@@ -182,6 +182,7 @@ varying vec4 vLights, vPanel;
 varying vec3 vRay;
 #ifndef GROUND
 attribute vec4 panel;
+attribute float roadSpeed;
 attribute float occlusion;
 varying float vAmbientVisibility;
 varying vec2 vFinish;
@@ -191,6 +192,7 @@ void main() {
   #ifdef GROUND
     vPanel = vec4(position.xz,0.,0.);
   #else
+    vLights.z = roadSpeed;
     vFinish = position.xy + position.z * vec2(.71,-.83);
     vPanel = vec4(panel.a == 1. ? instanceColor : panel.rgb,panel.a);
     vAmbientVisibility = panel.a >= 2. && panel.a <= 5. ? 1. : 1.-occlusion;
@@ -220,13 +222,14 @@ varying vec4 vLights, vPanel;
 varying vec3 vRay;
 void main() {
   #include <logdepthbuf_fragment>
-  float tunnel = vLights.x, braking = vLights.y, truck = vLights.z;
+  float tunnel = vLights.x, braking = vLights.y;
   vec3 up = normalize(cameraPosition+vRay);
   float day = smoothstep(-.1,.14,dot(uSun,up))*(1.-tunnel);
   float d = length(vRay);
   float alpha = (1.-smoothstep(420.,610.,d))*vLights.w;
   vec3 col;
   #ifdef GROUND
+    float truck = vLights.z;
     float width = mix(.96,1.26,truck), end = mix(2.25,6.,truck);
     float x = abs(vPanel.x), z = vPanel.y;
     vec2 delta = max(vec2(0.),vec2(x-width+.12,abs(z)-end+.33));
@@ -241,7 +244,8 @@ void main() {
     vec3 normal = normalize(cross(dFdx(vRay),dFdy(vRay)));
     float lacquer = texture2D(uLacquer,vFinish).g;
     if (dither(gl_FragCoord.xy) > alpha) discard;
-    alpha = 1.;
+    // In the live display target the solid batch carries signed road speed in alpha.
+    alpha = uDisplay > 1.5 ? 2.+vLights.z/64. : 1.;
     vec3 reflected = reflect(vRay/d,normal);
     float sky = smoothstep(-.08,.44,dot(reflected,up));
     float sun = max(0.,dot(normal,uSun));
@@ -276,7 +280,7 @@ void main() {
       if (d > 90.) col = mix(col,airThrough(col,vRay),smoothstep(90.,240.,d)*(1.-tunnel));
     #endif
   #endif
-  gl_FragColor = vec4(uDisplay > .5 ? display(col) : col,alpha);
+  gl_FragColor = vec4(uDisplay > .5 ? display(col,uDisplay) : col,alpha);
 }`;
 
 /** Three instanced bodies and one transparent batch for the contact and light on the road. */
@@ -298,6 +302,7 @@ export function motorwayFleet(road,material,air) {
   air?.lamps?.bind(metal);
   function batch(geometry,skin) {
     geometry.setAttribute("lights",new THREE.InstancedBufferAttribute(new Float32Array(4*trafficCapacity),4));
+    if (skin===metal) geometry.setAttribute("roadSpeed",new THREE.InstancedBufferAttribute(new Float32Array(trafficCapacity),1));
     const mesh = new THREE.InstancedMesh(geometry,skin,trafficCapacity);
     mesh.frustumCulled = false;
     object.add(mesh);
@@ -327,6 +332,7 @@ export function motorwayFleet(road,material,air) {
       air?.lamps?.traffic(matrix,mesh.geometry.userData.lamp,tunnel,visibility);
       const shade = (hash(car.id+road.seed)>>>0)%finishes.length;
       mesh.setColorAt(mesh.count,color.setHex(finishes[shade]));
+      mesh.geometry.attributes.roadSpeed.setX(mesh.count,direction*(car.speed ?? 0));
       for (const draw of [mesh,shadows]) {
         draw.geometry.attributes.lights.setXYZW(draw.count,tunnel,Number(car.braking),Number(car.kind === "lorry"),visibility);
         draw.setMatrixAt(draw.count++,matrix);
@@ -335,7 +341,7 @@ export function motorwayFleet(road,material,air) {
     for (const mesh of object.children) {
       mesh.visible = mesh.count > 0;
       mesh.geometry.attributes.lights.needsUpdate = mesh.instanceMatrix.needsUpdate = true;
-      if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+      if (mesh.instanceColor) mesh.instanceColor.needsUpdate = mesh.geometry.attributes.roadSpeed.needsUpdate = true;
     }
   }
   function dispose() {

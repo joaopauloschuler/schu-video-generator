@@ -176,11 +176,14 @@ export function resolveOptions(options = {}, t = 0) {
   return o;
 }
 
+/** Exposure in seconds for a shutter angle in degrees. */
+export function shutterSeconds(fps, shutter = MOTION_DEFAULTS.shutter) { return shutter / 360 / fps; }
+
 /** The sub-frame times motion blur draws for the frame at `t` (seconds): `samples` times spread evenly over the
  * time the shutter is open (`shutter` degrees of a frame of 1/fps s), centred on `t`; the one nearest `t` last. */
 export function shutterTimes(t, fps, samples, shutter) {
   if (samples <= 1 || shutter <= 0) return [t];
-  const open = shutter / 360 / fps;
+  const open = shutterSeconds(fps, shutter);
   const times = Array.from({length: samples}, (_, i) => t + ((i + 0.5) / samples - 0.5) * open);
   const nearest = times.reduce((best, x, i) => Math.abs(x - t) < Math.abs(times[best] - t) ? i : best, 0);
   return [...times.slice(0, nearest), ...times.slice(nearest + 1), times[nearest]];
@@ -254,7 +257,7 @@ export function edgeShare(r, power = 2) { return Math.min(1, Math.max(0, r)) ** 
 
 // ---------- shaders ----------
 const VERT = "varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }";
-const quad = (fragmentShader, uniforms, defines = {}) => new THREE.ShaderMaterial({
+export const quad = (fragmentShader, uniforms, defines = {}) => new THREE.ShaderMaterial({
   vertexShader: VERT, fragmentShader, uniforms, defines, depthTest: false, depthWrite: false, toneMapped: false});
 
 // The depth pass (ctx.draw_mode "depth"): the scene's depth buffer as the distance along the view z
@@ -263,19 +266,24 @@ const quad = (fragmentShader, uniforms, defines = {}) => new THREE.ShaderMateria
 // (the grade's), nearest texel, so it lies on the colour frame. vidgen (src/vidgen/web/depth.py) unpacks it and
 // makes the grey picture with one range for the whole shot.
 export const DEPTH_LOG = Object.freeze({min: -16, span: 48});
-const DEPTH_PACK = `varying vec2 vUv; uniform highp sampler2D tDepth; uniform float uNear, uFar, uDistort; uniform vec2 uAspect;
+export const VIEW_DEPTH_GLSL = `uniform float uNear, uFar;
+float viewDepth(float d) {
+#ifdef LOG_DEPTH
+  return exp2(d * log2(uFar + 1.0)) - 1.0;
+#elif defined(ORTHOGRAPHIC)
+  return uNear + d * (uFar - uNear);
+#else
+  return uNear / (1.0 - d * (1.0 - uNear / uFar));
+#endif
+}`;
+const DEPTH_PACK = `varying vec2 vUv; uniform highp sampler2D tDepth; uniform float uDistort; uniform vec2 uAspect;
+${VIEW_DEPTH_GLSL}
 void main() {
   vec2 q = vUv - 0.5, qa = q * uAspect;
   float r = length(qa) / length(0.5 * uAspect);
   float d = texture2D(tDepth, 0.5 + q * (1.0 + uDistort * r * r) / (1.0 + uDistort)).x;
   if (d >= 1.0) { gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0); return; }
-#ifdef LOG_DEPTH
-  float z = exp2(d * log2(uFar + 1.0)) - 1.0;
-#elif defined(ORTHOGRAPHIC)
-  float z = uNear + d * (uFar - uNear);
-#else
-  float z = uNear / (1.0 - d * (1.0 - uNear / uFar));
-#endif
+  float z = viewDepth(d);
   float u = clamp((log2(max(z, 1e-30)) - float(${DEPTH_LOG.min})) / float(${DEPTH_LOG.span}), 0.0, 1.0);
   float n = floor(u * 16777214.0 + 0.5) + 1.0, hi = floor(n / 65536.0), mid = floor((n - hi * 65536.0) / 256.0);
   gl_FragColor = vec4(hi, mid, n - hi * 65536.0 - mid * 256.0, 255.0) / 255.0;
@@ -488,6 +496,11 @@ void main() {
 const TONE_INDEX = {none: 0, aces: 1, agx: 2, neutral: 3, "aces-narkowicz": 4};
 const target = (w, h, extra = {}) => new THREE.WebGLRenderTarget(Math.max(1, w), Math.max(1, h), {type: THREE.HalfFloatType, depthBuffer: false, ...extra});
 
+/** A linear half-float picture with sampleable depth. */
+export function sceneTarget(w, h, samples = 0) {
+  return target(w, h, {depthBuffer: true, depthTexture: new THREE.DepthTexture(w, h, THREE.UnsignedIntType), samples});
+}
+
 // ---------- the chain ----------
 export class Finish {
   /** `renderer`, `scene`, `camera` as the page made them; `ctx` the page's (for fps and size); `options`: see the guide. */
@@ -531,7 +544,7 @@ export class Finish {
   _sceneTarget(w, h) {
     let rt = this.targets.scene;
     if (rt && (rt.width !== w || rt.height !== h)) { rt.dispose(); rt = null; }
-    if (!rt) rt = this.targets.scene = target(w, h, {depthBuffer: true, depthTexture: new THREE.DepthTexture(w, h, THREE.UnsignedIntType)});
+    if (!rt) rt = this.targets.scene = sceneTarget(w, h);
     return rt;
   }
   _pass(material, out) {

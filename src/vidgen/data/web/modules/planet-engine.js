@@ -6,7 +6,7 @@
 //   mars.update(camera, {settle: true}); // after aiming the camera, before render
 import * as THREE from "three";
 import {rng, clamp, mix, smoothstep} from "vidgen/music-time";
-import {air, AIR_GLSL, DISPLAY_GLSL} from "vidgen/space-air";
+import {air, AIR_GLSL, DISPLAY_GLSL, displayMode} from "vidgen/space-air";
 import {rockGeometry, rockRadius} from "vidgen/space-phenomena";
 import {airEnvironment} from "vidgen/space-craft";
 import {spaceSky} from "vidgen/space-sky";
@@ -317,7 +317,7 @@ void main() {
   col += lampLight(vRay,base);
   #endif
   float noise = dither(gl_FragCoord.xy)-.5;
-  gl_FragColor = vec4(uDisplay > .5 ? display(col)+noise/255. : col, 1.);
+  gl_FragColor = vec4(uDisplay > .5 ? display(col,uDisplay)+noise/255. : col, 1.);
 }`;
 
 /** Mars convenience with an optional terrain seed. */
@@ -355,7 +355,7 @@ export function createPlanet(renderer, world = MARS, {sun = sunAt([1,0,0])} = {}
     uniforms: {...sky.uniforms, ...mirror?.uniforms, uRadius: {value: radius}, uDust: {value: climate.dust ?? 0},
       uMap: {value: map}, uSoil: {value: soil}, uRange: {value: new THREE.Vector2()}, uTime: {value: 0},
       uLayer: {value: layers}, uEyeHeight:{value:0}, uDisplay: {value: 1}}});
-  material.onBeforeRender = r => { material.uniforms.uDisplay.value = Number(r.getRenderTarget() === null); };
+  material.onBeforeRender = r => { material.uniforms.uDisplay.value = displayMode(r); };
   sky.lamps?.bind(material);
   const terrain = createTerrain({material, radius, relief, surface, volcanic: Boolean(world.vents),
     liquid: world.liquid, motorway, coarseSurface: world.coarseSurface});

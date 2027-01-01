@@ -549,15 +549,23 @@ void main() {
   gl_FragColor = vec4(L / (1.0 - F), 1.0);
 }`;
 const TONE = THREE.ShaderChunk.tonemapping_pars_fragment.replace("uniform float toneMappingExposure;", "const float toneMappingExposure = 1.0;");
+/** 0 for raw radiance, 1 for the canvas, 2 for tone-mapped linear light before a live display pass. */
+export function displayMode(renderer) {
+  const target = renderer.getRenderTarget();
+  return target === null ? 1 : target.displayMode ?? 0;
+}
+
 /** What a shader drawing itself straight to the canvas beside the dome needs to end up in the same picture:
  * `vec3 display(vec3 linear)` (the dome's tone curve and the display's encoding) and `float dither(vec2 pixel)`. */
 export const DISPLAY_GLSL = /* glsl */`
 ${TONE}
 float dither(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
-vec3 display(vec3 c) {
+vec3 display(vec3 c, float mode) {
   c = clamp(ACESFilmicToneMapping(max(c, 0.0)), 0.0, 1.0);
+  if (mode > 1.5) return c;
   return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c));
 }
+vec3 display(vec3 c) { return display(c, 1.0); }
 `;
 const DOME_VERT = "varying vec3 vD; void main() { vD = position; gl_Position = projectionMatrix * vec4(mat3(viewMatrix) * position, 1.0); gl_Position.z = 0.0; }";
 // the picture: the air on each pixel's ray, the plain ground under the horizon, the sun's disc
@@ -606,7 +614,7 @@ void main() {
   // much less as the curve would have flattened it over a bright sky
   float seen = 1.0 + 6.0 * dot(col, vec3(0.2126, 0.7152, 0.0722));
   // dither: two display codes, one where the picture is bright (an encoder flattens a dim gradient into steps otherwise)
-  vec3 shown = display(col);
+  vec3 shown = display(col, uDisplay);
   float grain = mix(uGrain, 1.0, smoothstep(0.45, 0.8, dot(shown, vec3(0.3333))));
   gl_FragColor = uDisplay < 0.5 ? vec4(max(col * (1.0 + n * 0.004), 0.0), alpha) : vec4(shown + n * grain / 255.0, 1.0 - (1.0 - alpha) / (seen * seen));
 }`;
@@ -815,7 +823,7 @@ export class Air {
       r.getCurrentViewport(view);
       const u = this.material.uniforms;
       u.uPix.value = 2 * Math.tan((camera.fov ?? 40) * RAD / 2) / view.w;
-      u.uDisplay.value = r.getRenderTarget() === null ? 1 : 0;
+      u.uDisplay.value = displayMode(r);
       u.uSun.value.x = Math.max(o.sunSize * RAD, 0.8 * u.uPix.value) * (o.disc ? 1 : 0);
       this.material.uniformsNeedUpdate = true;
       this.drawShadows();

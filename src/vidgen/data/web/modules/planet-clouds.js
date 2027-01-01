@@ -112,7 +112,7 @@ void main() {
   float day = smoothstep(-.085,.085,mu);
   vec3 lit = vec3(.15,.17,.22)+exp(-airTau(level,max(.01,mu)))*max(mu,0.);
   vec3 col = airThrough(lit*uAirLight*deck.y*shade*day,ray);
-  gl_FragColor = vec4(uDisplay>.5 ? display(col) : col,alpha);
+  gl_FragColor = vec4(uDisplay>.5 ? display(col,uDisplay) : col,alpha);
 }`;
 
 /** A cloud deck with absolute-time advection, sharing the terrain's noise and sky uniforms. */

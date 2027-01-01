@@ -143,7 +143,7 @@ function chassis({height,glow,bodyName,bodyParts,wheelName,tire,axles,halfTrack,
     shade.material.dispose();
   }
   update();
-  return {object:root,lamps:{mount:body,lamp:lens},update,dispose};
+  return {object:root,lamps:{mount:body,lamp:lens},wheels,radius,update,dispose};
 }
 
 const vermilion=0xff3819,ivory=0xfff6e2;

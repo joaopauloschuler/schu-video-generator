@@ -90,5 +90,5 @@ export function createPlanetRover(world = MARS, {
     glow?.dispose();
     kit?.dispose();
   }
-  return {object, lamps:rover.lamps, update, dispose};
+  return {object, lamps:rover.lamps, wheels:rover.wheels, radius:rover.radius, update, dispose};
 }

@@ -34,7 +34,7 @@ void main() {
   float lit = smoothstep(.946,1.054,length(vPoint-along*uAirSun));
   vec3 colour = band.rgb*(.05+lit*(.35+1.6*band.a));
   colour = airThrough(colour,vRay);
-  gl_FragColor = vec4(uDisplay>.5 ? display(colour) : colour,opacity);
+  gl_FragColor = vec4(uDisplay>.5 ? display(colour,uDisplay) : colour,opacity);
 }`;
 
 const companionFragment = /* glsl */`
@@ -55,7 +55,7 @@ void main() {
   float disc = 1.-smoothstep(1.-edge,1.+edge,d);
   float halo = exp(-.78*max(d-1.,0.));
   vec3 colour = sky+through*vec3(8.,2.9,1.1)*(1.+disc*(1.-.45*d));
-  gl_FragColor = vec4(uDisplay>.5 ? display(colour) : colour,disc+.52*halo*(1.-disc));
+  gl_FragColor = vec4(uDisplay>.5 ? display(colour,uDisplay) : colour,disc+.52*halo*(1.-disc));
 }`;
 
 /** Add a ring disc in planet radii and a distant companion sun using the main sky's air tables. */

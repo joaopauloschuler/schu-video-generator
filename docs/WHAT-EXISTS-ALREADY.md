@@ -137,6 +137,7 @@ another setting of one that exists a line in `PRESETS`, a new effect goes in `st
 | motorway driving, guided turnoffs, charging and café visits | `driveMotorway`, `serviceBreak`, `upcomingTurns`, `selectExit`, `atStop`, `continueDrive`, `createExpedition` | `games/spacesimulator/mars-explorer-motorway.mjs`, `mars-explorer-expedition.mjs` |
 | roads, terrain grading, airport and spaceport | `settlementPlan`, `settledWorld`, `createCity` | `data/web/modules/planet-settlements.js`, `planet-city.js` |
 | guided descent, touchdown and launch | `createFlight`, `pickSite`, `createLander` | `data/web/modules/planet-flight.js` |
+| Live motion blur on passing scenery, traffic and spinning wheels | `createPlanetMotion(renderer)`, `shutterSeconds(fps, shutter)`, `motionSetting()` | `data/web/modules/planet-motion.js`, `three-finish.js`, `games/spacesimulator/motion-setting.mjs` |
 | Nearby vehicles and shores reflected in water | `createPlanarReflection`, `PLANAR_GLSL` | `data/web/modules/planet-water.js` |
 | HDR reflections from a planetary sky, nearby worlds or a fixed light rig | `airEnvironment`, `craftEnvironment`, `rigEnvironment` | `data/web/modules/space-craft.js` |
 | adaptive terrain, sky and lighting from orbit to the ground | `createPlanet`, `createMars`, `surfacePoint`, `sunAt` | `data/web/modules/planet-engine.js` |

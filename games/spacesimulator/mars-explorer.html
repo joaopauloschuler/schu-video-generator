@@ -12,6 +12,8 @@
   <script type="importmap">
   {
     "imports": {
+      "vidgen/planet-motion": "../../src/vidgen/data/web/modules/planet-motion.js",
+      "vidgen/three-finish": "../../src/vidgen/data/web/modules/three-finish.js",
       "three": "../../src/vidgen/data/three/three.module.js",
       "three/addons/": "../../src/vidgen/data/three/addons/",
       "vidgen/music-time": "../../src/vidgen/data/web/modules/music-time.js",
@@ -463,6 +465,7 @@
           <label for="world-rate">Time</label><select id="world-rate"></select>
           <label><input type="checkbox" id="world-traffic" checked>Traffic ≤20×</label>
         </div>
+        <button type="button" data-motion-blur hidden>Motion blur</button>
         <button id="world-go" class="primary"></button>
         <button id="world-resume"></button>
         <button id="world-leave">Return to Planet Explorer</button>
@@ -489,6 +492,7 @@
       <p>Guidance sets cruise and moves right before the split. Press <b>X</b> for the next town or <b>N</b> for services.</p>
     </div>
     <label id="drive-traffic"><input type="checkbox" id="road-traffic" checked><span id="traffic-label"></span></label>
+    <button type="button" data-motion-blur hidden>Motion blur</button>
     <p id="drive-help">Cruise follows slower vehicles. Hold <b>A/D</b> to change lanes when clear. Use <b>W/S</b> for gas and brake, <b>Space</b> to stop, <b>C</b> for cruise and <b>+/−</b> for speed. <b>P</b> pauses.</p>
     <button id="continue-drive" class="primary"></button>
     <button id="free-drive">Free drive from the roadside</button>
@@ -518,6 +522,7 @@
     <p>Press <b>R</b> to return to the lander. At rest within 14 m, press <b>R</b> to reboard.</p>
     <p>Drag or use <b>arrow keys</b> to look around. Pinch or scroll to zoom. Outside the plane, <b>+ / −</b> also zooms. <b>Home</b> resets the view.</p>
     <button id="resume" class="primary">Resume <kbd>P</kbd></button>
+    <button type="button" data-motion-blur hidden>Motion blur</button>
     <p id="save-status" hidden></p>
     <button id="restart" hidden>Start fresh in orbit</button>
   </dialog>

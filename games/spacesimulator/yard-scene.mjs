@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { createPlanetMotion } from 'vidgen/planet-motion';
 import { cameraLook } from './camera-controls.mjs';
 import { createShip } from './yard-ship.mjs';
 import { viewport, shipPicker, flightOrbit } from './yard-viewport.mjs';
@@ -40,6 +41,7 @@ function stageDisplay(scene) {
 export function createFlightScene(renderer,initial,storage) {
   const canvas = renderer.domElement;
   const scene = new THREE.Scene(), local = new THREE.Group();
+  const motion = createPlanetMotion(renderer);
   const planet = airspace(renderer,initial,local,storage);
   const camera = new THREE.PerspectiveCamera(44,1,.08,32*planet.world.radius);
   const ship = createShip(initial.blueprint), origin = new THREE.Vector3();
@@ -97,8 +99,11 @@ export function createFlightScene(renderer,initial,storage) {
       if (f.eva) suit.update(f,input,ship,camera,options.output ? options.selected : selected);
     }
     planet.update(f,camera,!!options.output);
-    if (options.output) renderClean();
-    else renderer.render(scene,camera);
+    if (options.output) {
+      motion.dispose();
+      renderClean();
+    } else motion.render(scene,camera,options.motionBlur && !f.eva && f.environment==='air' && f.position[1]<12000 ?
+      {vehicle:ship,speed:Math.hypot(...f.velocity),seconds:f.elapsed} : null);
   }
   function renderClean() {
     const restore = ship.marker.visible;
@@ -119,6 +124,7 @@ export function createFlightScene(renderer,initial,storage) {
     select(id) { selected=id; ship.select(id); },
     setView(name) {
       if (!views.includes(name)) throw new Error('Choose a flight camera.');
+      motion.dispose();
       view = name;
       controls.enabled = name!=='map';
       controls.reset();
@@ -141,6 +147,7 @@ export function createFlightScene(renderer,initial,storage) {
       canvas.style.cursor = previousCursor;
       suit?.dispose();
       stages.dispose();
+      motion.dispose();
       planet.dispose();
       for (const model of visitors.values()) model.dispose();
       ship.dispose();

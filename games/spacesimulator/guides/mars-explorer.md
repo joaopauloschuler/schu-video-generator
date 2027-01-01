@@ -32,6 +32,11 @@ Try the [Earth to Moon round trip](moon-trip.md).
    to head home around buildings. Steering cancels assistance. Once stopped
    within 14 m, press **R** to reboard and **Space** to launch.
 
+Press **P** and turn on **Motion blur** for passing scenery and spinning wheels
+at 1×. You can also find it in **World roads**. It starts off. Planet Explorer
+and Shipyard share the setting on this device. With reduced motion enabled,
+each page starts with blur off.
+
 ## Earth
 
 Land among the firs in the Swiss Alps, drive north to the river from Amazon Bend

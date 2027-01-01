@@ -1,7 +1,7 @@
 // One material for a whole road section. Distances are local metres, including the paint.
 import * as THREE from "three";
 import {pavementMap,HIGHLIGHT_GLSL} from "./surface-maps.js";
-import {AIR_GLSL, DISPLAY_GLSL} from "vidgen/space-air";
+import {AIR_GLSL, DISPLAY_GLSL, displayMode} from "vidgen/space-air";
 
 export const PAVEMENT = 1, LINING = 2, LAMP = 3, MERGE = 4, ACCESS = 5, SIGN = 6, RAIL = 7;
 
@@ -164,7 +164,7 @@ void main() {
   #ifdef VEHICLE_LIGHTS
   col += lampLight(vRay,base);
   #endif
-  gl_FragColor = vec4(uDisplay > .5 ? display(col)+(dither(gl_FragCoord.xy)-.5)/255. : col,1.);
+  gl_FragColor = vec4(uDisplay > .5 ? display(col,uDisplay)+(dither(gl_FragCoord.xy)-.5)/255. : col,1.);
 }`;
 
 /** Supply createPlanet().air for aerial perspective. The material owns the grain texture. */
@@ -177,7 +177,7 @@ export function motorwayMaterial({seed,lanes},air) {
       uSun:{value:new THREE.Vector3()},uDisplay:{value:1},uSigns:{value:null}}});
   if (air?.shadowsOn) air.shadowsInto(material);
   air?.lamps?.bind(material);
-  material.onBeforeRender = r => { material.uniforms.uDisplay.value = Number(r.getRenderTarget() === null); };
+  material.onBeforeRender = r => { material.uniforms.uDisplay.value = displayMode(r); };
   material.addEventListener("dispose",() => grain.dispose());
   return material;
 }

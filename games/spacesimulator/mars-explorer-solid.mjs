@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { createPlanetMotion } from 'vidgen/planet-motion';
+import { motionSetting } from './motion-setting.mjs';
 import { clamp, smoothstep } from 'vidgen/music-time';
 import { surfacePoint } from 'vidgen/planet-engine';
 import { latLon, onGlobe } from 'vidgen/planet-surface';
@@ -33,6 +35,7 @@ const picker = byId('world');
 
 const renderer = new THREE.WebGLRenderer({canvas, antialias: true, logarithmicDepthBuffer: true});
 const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(49, 1, .04, 32*world.radius);
+const motion = createPlanetMotion(renderer), blur = motionSetting();
 const planet = createPlanetView(renderer, world), lander = createLander(world);
 scene.add(planet.object, lander.object);
 
@@ -49,7 +52,7 @@ let ocean, rate = 1, restarting = false;
 const orbit = {lat: flight.site.lat, lon: flight.site.lon, zoom: 1};
 const view = {yaw: 0, pitch: 0, zoom: 1};
 const layout = {};
-let lastRace, target, dirty = true, pending = true, regraded = false, lastTime, lastMode;
+let blurred, lastRace, target, dirty = true, pending = true, regraded = false, lastTime, lastMode;
 
 const guided = () => flight.mode === 'motorway' || flight.mode === 'journey';
 const dashboard = (road || world.network) && motorwayPanel(road,flight,{
@@ -464,8 +467,15 @@ function drawRover(frame) {
 
 /** Advance the simulation and render its current pose. Settle when seeking between distant views. */
 export function draw(dt = 0, settle = false) {
-  if (dashboard?.paused || paused.open || coordinates.open || byId('towns').open) return;
-  if (travel.draw(dt,settle)) return;
+  if (dashboard?.paused || paused.open || coordinates.open || byId('towns').open) {
+    if (blurred) blurred = motion.render(scene,camera);
+    return;
+  }
+  if (travel.draw(dt,settle)) {
+    motion.dispose();
+    blurred = false;
+    return;
+  }
   const stick = input.stick(dt);
   if (flight.step(dt, stick)) dirty = true;
   const nextRate = flight.rover?.rate ?? 1;
@@ -483,6 +493,8 @@ export function draw(dt = 0, settle = false) {
   const compact = flight.rover && rate === 1 && innerWidth < innerHeight && innerHeight < 640;
   camera.setViewOffset(innerWidth,innerHeight,-layout.dx*shift,compact ? 15 : -layout.dy*shift,innerWidth,innerHeight);
   if (flight.mode === 'dive') {
+    motion.dispose();
+    blurred = false;
     drawDive(weather);
     renderer.render(ocean.scene,camera);
     return;
@@ -510,7 +522,11 @@ export function draw(dt = 0, settle = false) {
   pending = planet.update(camera,{seconds,solarSeconds,weather,settle,vehicle:fleet.vehicle,budget:flight.rover ? 16 : 8,
     driving,traffic:driving && (flight.journey ?? flight.motorway).traffic,
     trafficRoad:flight.journey ? flight.journey.road : road}).pending > 0;
-  renderer.render(scene,camera);
+  const active = blur() && fleet.vehicle && !flight.dive && rate===1 && !(flight.journey?.rate>1);
+  blurred = motion.render(scene,camera,active ? {
+    vehicle:fleet.vehicle, speed:(flight.plane ?? flight.rover).speed, seconds, cut:settle || !dt,
+    direction:(flight.journey?.trip ?? flight.motorway)?.direction,
+  } : null);
   dirty = false;
 }
 function animate(now) {

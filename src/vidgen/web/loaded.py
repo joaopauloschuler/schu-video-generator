@@ -57,6 +57,7 @@ MODULES_FOLDER = "modules"
 #: ``vidgen/planet-ice``: the icy moons and Pluto;
 #: ``vidgen/planet-giants``, ``vidgen/planet-storms`` and ``vidgen/planet-aerostat``: gas and ice giant flight;
 #: ``vidgen/planet-earth``: terrain from ``vidgen/planet-earth-data`` and ``vidgen/planet-earth-map``;
+#: ``vidgen/planet-motion``: motion blur in live driving and low flight;
 #: ``vidgen/planet-water``, ``vidgen/planet-clouds``, ``vidgen/planet-vegetation`` and ``vidgen/planet-scatter``: scenery;
 #: ``vidgen/planet-environment``: solar time and weather, with dust and plumes in ``vidgen/planet-particles``;
 #: ``vidgen/planet-rover`` and ``vidgen/planet-amphibious``: six-wheel rover, pontoons and ice drill;
@@ -119,6 +120,7 @@ VIDGEN_MODULES: dict[str, str] = {"vidgen/motion": "motion.js",
                                   "vidgen/planet-earth-data": "planet-earth-data.js",
                                   "vidgen/planet-earth-map": "planet-earth-map.js",
                                   "vidgen/planet-water": "planet-water.js",
+                                  "vidgen/planet-motion": "planet-motion.js",
                                   "vidgen/planet-clouds": "planet-clouds.js",
                                   "vidgen/planet-lamps": "planet-lamps.js",
                                   "vidgen/planet-scatter": "planet-scatter.js",

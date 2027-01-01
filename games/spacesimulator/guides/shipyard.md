@@ -67,6 +67,10 @@ to zoom and press **Home** to reset. **Flyby** tracks passes from fixed points a
 **Ground tracking** watches liftoff and switches to Flyby at 5.5 km. In Earth tests,
 **Orbital map** fills the flight window with your projected coast.
 
+Open **Flight controls** and turn on **Motion blur** for passing scenery in
+low Earth flight. Planet Explorer shares this setting. Maps, pauses and exports
+stay sharp.
+
 In **Flight path**, the white dot marks your ship and the blue ring marks 100 km. The mint
 line projects a coast with no thrust or drag and the current fraction of weight canceled
 by the field. It updates as you maneuver or heat runs out. With Black Swan at circular speed,

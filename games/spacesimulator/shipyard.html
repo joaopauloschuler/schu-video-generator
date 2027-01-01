@@ -52,6 +52,8 @@
       "./yard-engineering.mjs": "./yard-engineering.mjs?v=857",
       "./yard-systems.mjs": "./yard-systems.mjs?v=857",
       "./yard-thermal.mjs": "./yard-thermal.mjs?v=857",
+      "vidgen/planet-motion": "../../src/vidgen/data/web/modules/planet-motion.js",
+      "vidgen/three-finish": "../../src/vidgen/data/web/modules/three-finish.js",
       "three": "../../src/vidgen/data/three/three.module.js",
       "three/addons/": "../../src/vidgen/data/three/addons/",
       "vidgen/baked": "../../src/vidgen/data/web/modules/baked.js",
@@ -535,6 +537,7 @@
       <h2 id="pilotGuideTitle" data-icon="help">Flight controls</h2>
       <button data-close data-icon="close" aria-label="Close flight controls"></button>
     </div>
+    <button type="button" data-motion-blur hidden>Motion blur</button>
     <p>Tap for a small correction or hold to turn faster. Assist damps rotation when you release.</p>
     <p>For heavy ships, add a Reaction Wheel or a stronger Control Moment Gyroscope under Parts → Command. Both draw Systems power continuously and turn the ship without changing its coast. Use RCS to translate or brake.</p>
     <p>Gyro shows how much wheel torque you're using. Hold estimates how long Assist can counter the current load. Ease off or cut thrust before a wheel fills. Systems shows momentum stored on each axis. Coasting keeps it stored. Reverse torque to unload the wheel.</p>

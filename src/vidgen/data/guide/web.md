@@ -912,6 +912,15 @@ With HDR support, the planet supplies `scene.environment` unless you set your ow
 Vehicles, traffic and steel rails share the filtered sky and ground light. The map
 turns with the local horizon. Call `view.dispose()` when leaving the scene.
 
+For live driving and low flight, import `createPlanetMotion` from
+`vidgen/planet-motion`. Make `motion = createPlanetMotion(renderer)` once. After
+`view.update`, draw the scene with
+`motion.render(scene,camera,{vehicle,speed,seconds,direction})`. Use a perspective
+camera in planet coordinates, speed in m/s and road direction 1 or −1. The effect
+uses depth and camera travel over a 1/120 s exposure. Pass `cut:true` on a seek.
+Omit the third argument to switch it off. Call `motion.dispose()` on exit.
+Keep `Finish`’s sub-frame shutter for offline rendering.
+
 Near water, `view.update` renders one reflected view of the scene at half resolution,
 capped at 494 pixels on the long side. Position vehicles before the update. The
 reflection fades into the sky with distance and disappears at 240 m above sea level.

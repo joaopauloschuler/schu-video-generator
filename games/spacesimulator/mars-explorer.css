@@ -138,6 +138,8 @@ dialog { background: #13161f; border: var(--line); border-radius: 15px; width: m
 dialog::backdrop { background: #04080ed9 }
 dialog p, label { display: block; margin: 17px 0; line-height: 1.5; font-size: 14px; color: #ced3df }
 dialog b { color: white }
+#paused [data-motion-blur] { width: 100%; margin-top: 10px }
+[data-motion-blur][aria-pressed=true] { color: var(--accent); border-color: var(--accent) }
 label span { display: block; font-size: 13px; color: var(--muted) }
 input { margin-top: 7px; width: 100%; font: 16px Jet; cursor: text }
 @media (min-width: 960px) and (max-width: 1160px) {

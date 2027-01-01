@@ -564,6 +564,7 @@ float dither(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx +
 vec3 display(vec3 c) {
   if (uDisplay < 0.5) return c;
   c = clamp(ACESFilmicToneMapping(max(c, 0.0)), 0.0, 1.0);
+  if (uDisplay > 1.5) return c;
   return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c));
 }`;
 const SKY_VERT = "varying vec3 vD; void main() { vD = position; gl_Position = projectionMatrix * vec4(mat3(viewMatrix) * (mat3(modelMatrix) * position), 1.0); gl_Position.z = 0.0; }";
@@ -689,7 +690,8 @@ export class SpaceSky {
       // (into the sky's own cube map: spots 0.7 texels wide, thinned for the frame that will enlarge them)
       const natural = 0.75 * view.w / 720, sigma = this._baking ? 0.7 : Math.max(MIN_SIGMA, natural);
       u.uSigma.value = sigma * o.starSize; u.uThin.value = this._baking ? 0.4 : Math.pow(natural / sigma, 1.2);
-      this.display.value = (o.display === "auto" ? renderer.getRenderTarget() === null : o.display) ? 1 : 0;
+      const target = renderer.getRenderTarget();
+      this.display.value = o.display === "auto" ? (target === null ? 1 : target.displayMode ?? 0) : Number(o.display);
       for (const m of [this.skyMaterial, this.pointMaterial, this.quadMaterial]) m.uniformsNeedUpdate = true;
     };
     for (const [mesh, order] of [[sky, -1000], [points, -999], [quads, -998]]) { mesh.frustumCulled = false; mesh.renderOrder = order; mesh.onBeforeRender = before; }

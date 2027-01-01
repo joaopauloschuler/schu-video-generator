@@ -1,6 +1,7 @@
 import { CATALOG, isSailplane } from './yard-blueprint.mjs';
 import { inspectFlight, stepFlight, PRIORITIES, stage, impact, startEVA, board, repair } from './yard-flight.mjs';
 import { createFlightScene } from './yard-scene.mjs';
+import { motionSetting } from './motion-setting.mjs';
 import { VIEW_NAMES, groundInRange } from './yard-camera.mjs';
 import { bindPilotControls, cameraKeys, canTestGravity, pilotControls } from './yard-controls.mjs';
 import { createHud, flightInsets } from './yard-hud.mjs';
@@ -93,6 +94,7 @@ function togglePanel(panel,toggle,open) {
 
 /** Reuse the workbench renderer for test flights or an existing mutable flight. */
 export function installFlight(yard) {
+  const blur = motionSetting();
   const deck = new EventTarget();
   const canvasLabel = yard.canvas.getAttribute('aria-label');
   let active = null, timer, animation;
@@ -212,7 +214,8 @@ export function installFlight(yard) {
         }
         camera?.advance(now);
         update(now);
-        view.draw(options.displayFlight?.(s) ?? f,s.input,options.nearby?.(s) ?? [],flightInsets());
+        view.draw(options.displayFlight?.(s) ?? f,s.input,options.nearby?.(s) ?? [],
+          {...flightInsets(),motionBlur:blur() && !s.paused && !s.locked});
         emit('frame');
       } catch (error) {
         s.pause();
