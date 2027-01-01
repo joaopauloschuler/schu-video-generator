@@ -1,6 +1,6 @@
 import { Euler, MathUtils, Quaternion, Vector3 } from '../../src/vidgen/data/three/three.core.js';
 import { clamp, departing, level, timeScale } from './departure.mjs';
-import { AXIAL_ACCEL, LATERAL_ACCEL, LIMITS, STEP, overLimit, step } from './flight.mjs';
+import { AXIAL_ACCEL, LATERAL_ACCEL, STEP, step } from './flight.mjs';
 import { flightCode, flightHold, flightKeys as k } from './flight-keys.mjs';
 import { landerDocking } from './odyssey-flight.mjs';
 import { AIR_RATE, pilotInput } from './pilot-input.mjs';
@@ -24,10 +24,7 @@ function bodyAcceleration(input) {
   return a;
 }
 
-function orbitControls(flight, input, q, omega, dt, leveling) {
-  const force = bodyAcceleration(input);
-  force.z -= input.throttle * AXIAL_ACCEL;
-  force.applyQuaternion(q);
+function turn(input, q, omega, dt, leveling) {
   if (leveling) {
     omega.set(0, 0, 0);
     q.rotateTowards(identity, .9 * dt);
@@ -39,10 +36,21 @@ function orbitControls(flight, input, q, omega, dt, leveling) {
     const half = dt / 2;
     q.multiply(new Quaternion(omega.x * half, omega.y * half, omega.z * half, 1).normalize()).normalize();
   }
+}
+
+function orbitControls(flight, input, q, omega, leveling) {
+  const force = bodyAcceleration(input);
+  force.z -= input.throttle * AXIAL_ACCEL;
+  force.applyQuaternion(q);
+  // A gate can split a tick and rescue can replay it to locate fuel exhaustion.
+  const start = flight.elapsed, pose = q.clone(), rate = omega.clone();
   return {
     right: force.x / LATERAL_ACCEL, up: force.y / LATERAL_ACCEL, forward: -force.z / AXIAL_ACCEL,
     brake: input.brake, undock: flight.stage === 'undock',
-    misaligned: overLimit(MathUtils.radToDeg(q.angleTo(identity)), LIMITS.angle),
+    orientAt(elapsed) {
+      turn(input, q.copy(pose), omega.copy(rate), elapsed - start, leveling);
+      return MathUtils.radToDeg(q.angleTo(identity));
+    },
   };
 }
 
@@ -134,7 +142,7 @@ export function missionPilot(flight) {
     const input = stick.sample(dt, { air });
     const leveling = stick.active('Space');
     const controls = air ? airControls(flight, input, motion, dt, leveling) :
-      orbitControls(flight, input, q, omega, dt, leveling);
+      orbitControls(flight, input, q, omega, leveling);
     step(flight, controls, dt, onGate);
     if (air) q.copy(aircraftPose(flight, motion.yaw));
     stick.elapse(dt);

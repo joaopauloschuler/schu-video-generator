@@ -167,6 +167,21 @@ test('record and restore keep the pose, settings and rates without transferring 
   assert.equal(flight.result, 'Misaligned port');
 });
 
+test('the recorder and capture check use attitude at the crossing inside a tick', () => {
+  const flight = { ...newFlight(), x: 0, y: 0, range: .0002, closing: .2,
+    gates: [{ range: .0001, x: 0, y: 0, radius: 1 }], gateIndex: 0 };
+  const pilot = missionPilot(flight);
+  const half = 8.3 * Math.PI / 360;
+  pilot.restore({ ...pilot.record(), quaternion: [Math.sin(half), 0, 0, Math.cos(half)] });
+  pilot.press(1, 'Space');
+  let gateAngle;
+  pilot.tick(STEP, () => { gateAngle = pilot.pose.angle; });
+  const angleAt = seconds => 8.3 - .9 * seconds * 180 / Math.PI;
+  assert.ok(Math.abs(gateAngle - angleAt(.0005)) < 1e-8);
+  assert.ok(Math.abs(pilot.pose.angle - angleAt(.001)) < 1e-8);
+  assert.equal(flight.result, 'Misaligned port');
+});
+
 test('a pilot launches, levels, crosses both gates and docks in a campaign with valid saves', () => {
   const flight = journeyFlight();
   const { pilot, hold, until } = controls(flight);

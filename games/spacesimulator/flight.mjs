@@ -10,7 +10,8 @@ import { flyOdyssey, landerDocking, returnedSample } from './odyssey-flight.mjs'
 // Port-centred frame in metres. Positive x is right, positive y is up.
 // Range measures the gap between the collars. A positive closing speed reduces it.
 export const STEP = 1 / 120;
-export const LIMITS = { offset: 0.35, drift: 0.15, closing: 0.5, angle: 8 };
+export const LIMITS = { offset: 0.35, drift: 0.15, closing: 0.5 };
+export const CAPTURE_ANGLE = 8;
 export const PRACTICE_LIMITS = { offset: 15, range: 60 };
 const ORBIT_LIMITS = { ...PRACTICE_LIMITS, range: 180 };
 export function practiceLimits(flight) {
@@ -240,6 +241,7 @@ function advance(flight, controls, duration, onGate) {
   flight.range = final.range;
   flight.closing = exit ? final.axial.speed : freeFlightSpeed(final.axial);
   flight.elapsed += final.dt;
+  const angle = controls.orientAt?.(flight.elapsed) ?? 0;
 
   if (flight.result) return;
   if (exit) {
@@ -247,7 +249,7 @@ function advance(flight, controls, duration, onGate) {
   } else if (contact) {
     flight.range = plane;
     flight.closing = contact.speed;
-    flight.result = dockingResult(gate, telemetry(targetFrame(flight)), { misaligned: controls.misaligned });
+    flight.result = dockingResult(gate, telemetry(targetFrame(flight)), { misaligned: overLimit(angle, CAPTURE_ANGLE) });
     if (flight.result) return;
     flight.gateIndex++;
     onGate?.();
