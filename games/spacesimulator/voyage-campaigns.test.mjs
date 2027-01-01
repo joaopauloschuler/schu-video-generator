@@ -155,7 +155,7 @@ test('mission results include actual stores, medals and elapsed time once, even 
 });
 
 test('Expedition locks official legs, accounts for failed retries and a Halo spare, and returns home',()=>{
-  const {game,s,open,disk}=board();
+  const {game,s,open,disk,offers}=board();
   const {journey}=game;
   const first=journey.start();
   fly(first)(15000,'E');
@@ -171,6 +171,8 @@ test('Expedition locks official legs, accounts for failed retries and a Halo spa
   const writes=disk.writes;
   disk.allow=false;
   assert.equal(journey.launch('lunar'),null);
+  assert.equal(offers.at(-1).park,null);
+  assert.equal(offers.at(-1).to,'moon');
   assert.equal(disk.writes,writes);
   disk.allow=true;
   const moon=fly(journey.launch('lunar'));
@@ -196,7 +198,13 @@ test('Expedition locks official legs, accounts for failed retries and a Halo spa
   giant(6000,'WQ');
   giant(4500,'AQ');
   giant(4000,'Q ');
+  disk.allow=false;
+  assert.equal(game.mission('signal'),null);
+  assert.equal(offers.at(-1).park.kind,'expedition');
+  const count=offers.length;
   const relay=fly(journey.launch('signal'));
+  assert.equal(offers.length,count);
+  disk.allow=true;
   assert.equal(s.voyage.here,'jupiter');
   relay(700,'WA');
   relay(780,'A');

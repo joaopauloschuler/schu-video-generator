@@ -12,7 +12,9 @@ export function travelPlan(v,to,activity) {
   const quote=local ? {ok:true,to,months:0,burnKg:0} : course(v,to);
   if (!quote.ok) return quote;
   const active=v.operations?.active;
-  const park=active && !sameActivity(active,activity) ? active : null;
+  // Between legs the expedition remembers the finished leg until the pilot chooses the next.
+  const nextLeg=active?.kind==='expedition' && active.stage==='choose' && activity?.kind==='expedition';
+  const park=active && !nextLeg && !sameActivity(active,activity) ? active : null;
   const label=local ? destinationName(to) : destinationName(from)+' → '+destinationName(to)+
     ' · '+quote.drive+' · '+quote.months+' months · '+Number(quote.burnKg.toPrecision(4))+' kg fuel';
   return {...quote,from,local,park,label,needsConfirmation:!local || !!park};
