@@ -3,6 +3,7 @@ import test from 'node:test';
 import { LIMITS, STEP, newFlight, step, telemetry } from './flight.mjs';
 import { debrief, flightCue, guidance, pilotCue, reading } from './guidance.mjs';
 import { MISSIONS, missionFlight } from './missions.mjs';
+import { returnInstruments, returnResults } from './return-guidance.mjs';
 
 function cue(changes, braking = false) {
   const flight = { ...newFlight(), ...changes };
@@ -373,4 +374,18 @@ test('approach cues teach Translate, warn about port attitude and preserve braki
   assert.equal(pilotCue(flight, pose, urgent), urgent);
   flight.result = 'Misaligned port';
   assert.ok(debrief(flight, pose).checks.angle.exceeded);
+});
+
+test('undocking calls for cutoff, alignment and braking before telling the pilot to reverse', () => {
+  const flight = missionFlight(MISSIONS.find(m => m.id === 'return'));
+  const pose = { translate: true, throttle: 1, angle: 0 };
+  const message = () => pilotCue(flight, pose, returnInstruments(flight)).message;
+  assert.match(message(), /Cut throttle.*X/);
+  pose.throttle = 0;
+  assert.match(message(), /Hold S/);
+  pose.angle = 90;
+  assert.match(message(), /Align.*Space/);
+  Object.assign(flight, { x: 13, vx: 2 });
+  assert.match(message(), /Brake now/);
+  assert.match(returnResults['Out of range'], /B.*drift/);
 });

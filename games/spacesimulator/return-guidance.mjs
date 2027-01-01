@@ -6,6 +6,7 @@ export const returnHelp = 'Press Z for Translate and back away with S. Then hold
   'At 12 m flare with S. Steer with Q/E after landing and hold B to stop.';
 
 export const returnResults = {
+  'Out of range': 'Hold B to stop sideways drift. Hold Align (Space) to face the port, then use Translate (Z) and back away with S.',
   'Missed burn': 'The burn window closed. Hold + as soon as you clear Kestrel and release at 90 m/s.',
   'Burn too long': 'That burn would take you too deep into the atmosphere. Release + at 90 m/s.',
   'Heat shield lost': 'Bank fully with A or D from the start of entry to 15 km. The extra drag limits peak heating.',

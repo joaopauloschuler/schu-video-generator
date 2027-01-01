@@ -163,13 +163,15 @@ export function pilotCue(flight, pose, cue) {
     }
     return cue;
   }
-  if (flight.stage === 'undock') {
-    return pose.translate ? cue : { ...cue, message: 'Press Z for Translate · ' + cue.message };
-  }
-  if (returning(flight) || cue.warning) return cue;
+  const undocking = flight.stage === 'undock';
+  if (undocking) {
+    if (leavingPracticeArea(flight, stopPoint(flight))) return { ...cue, ...PRACTICE_WARNING };
+    if (pose.throttle > 0) return { ...cue, message: 'Cut throttle (X) before backing away' };
+  } else if (returning(flight) || cue.warning) return cue;
   if (overLimit(pose.angle, CAPTURE_ANGLE)) {
     return { ...cue, message: 'Hold Align (Space) · Face the port within ' + CAPTURE_ANGLE + '°', warning: true };
   }
+  if (undocking) return pose.translate ? cue : { ...cue, message: 'Press Z for Translate · ' + cue.message };
   if (pose.throttle > 0) return { ...cue, message: 'X cuts power to coast · Hold B to brake' };
   if (!pose.translate && !flight.vx && !flight.vy && flight.closing <= 0) {
     return { ...cue, message: 'Z for Translate · ' + cue.message };
