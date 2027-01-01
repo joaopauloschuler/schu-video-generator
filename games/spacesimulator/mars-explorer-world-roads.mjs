@@ -159,7 +159,7 @@ export function worldRoads(world,flight,{change,release,focus,leave}) {
     speed.value = RATES[(RATES.indexOf(rate)+1)%RATES.length];
     speed.onchange();
   }
-  function guidance(j) {
+  function guidance(j,locked) {
     const road = j.road, nav = j.trip.navigation;
     const arm = j.hub?.arms.find(a => a.to && a.to === j.next);
     const next = j.next && node(j.next).name;
@@ -168,8 +168,8 @@ export function worldRoads(world,flight,{change,release,focus,leave}) {
     const charge = nav?.target === 'service';
     const destination = facility[j.target];
     const line = j.arrived ? 'Parked · '+destination+' · '+distance(j.metres) :
-      j.trip.blocked > 0 ? 'Waiting for a gap' :
-      charge && nav.metres != null ? 'Charging stop · '+(nav.returning ? 'Rejoining' : 'Approach') :
+      charge && locked ? 'Charging stop · '+(nav.returning ? 'Rejoining' : 'Approach') :
+      !road && next ? distance(j.trip.hubPath.length-nav.metres)+' to motorway' :
       !next ? 'Arriving · '+destination : next+' · '+distance(j.nextMetres);
     const title = j.lap && !j.arrived ? 'Lap '+(j.lap > 0 ? 'east' : 'west') : name;
     exit.hidden = !next || j.arrived;

@@ -204,12 +204,13 @@ function roverKey(code) {
     else if (rover.returning) stop(rover);
     else flight.returnHome();
   } else if (code === 'KeyC' && rover) {
+    input.releasePedals();
     if (rover.cruise || rover.returning) stop(rover);
     else rover.cruise = true;
   } else if (code === 'KeyT' && rover && !rover.returning && !rover.airtime) {
     rover.rate = RATES[(RATES.indexOf(rover.rate)+1)%RATES.length];
   } else return;
-  if (!['KeyT','KeyJ'].includes(code) && !(flight.race && code === 'KeyC')) input.release();
+  if (!['KeyT','KeyJ','KeyC'].includes(code)) input.release();
   dirty = true;
   canvas.focus();
 }

@@ -102,6 +102,11 @@ test("traffic, an actual charging slip, changing the next exit and driving the r
   assert.deepEqual(copy.journey.traffic,j.traffic);
   near(copy.journey.metres,j.metres);
   game.setJourneyTraffic(false);
+  game.setJourneyTraffic(true);
+  assert.ok(!game.journeyLane(0));
+  game.step(.1);
+  assert.ok(j.trip.blocked > 1,"the busy lane warning uses real seconds at 20×");
+  game.setJourneyTraffic(false);
   assert.ok(game.journeyLane(0));
   game.step(.05);
   assert.ok(j.trip.offset > j.road.lanes.centers[0] && j.trip.offset < j.road.lanes.centers[1]);
@@ -111,10 +116,12 @@ test("traffic, an actual charging slip, changing the next exit and driving the r
   assert.ok(j.trip.navigation?.metres > 0);
   assert.equal(j.trip.lane,1);
   assert.equal(j.trip.navigation.target,"service");
+  assert.ok(!game.journeyLane(0));
   resume();
-  game.step(.1);
+  game.step(.1,{right:-1});
   assert.equal(j.charges,1);
   assert.ok(j.trip.battery > .9);
+  assert.equal(j.trip.lane,0,"a held key takes effect on the first link after charging");
   const {up,odometer} = game.rover;
   assert.ok(!game.routeJourney("berlin","shipyard"));
   assert.ok(!game.routeJourney("paris","city","missing"));
@@ -122,8 +129,8 @@ test("traffic, an actual charging slip, changing the next exit and driving the r
   assert.deepEqual(j.path,["london","amsterdam","london"]);
   near(distance(up,game.rover.up,world.radius),0);
   near(odometer,j.metres,.001);
-  for (let i = 0; i < 80 && j.index === 0; i++) game.step(.02);
-  game.step(.1);
+  for (let i = 0; i < 80 && j.index === 0; i++) game.step(.02,{right:-1});
+  game.step(.1,{right:1});
   assert.equal(j.trip.direction,-1);
   assert.equal(j.trip.offset,-j.road.lanes.centers[1]);
   resume();

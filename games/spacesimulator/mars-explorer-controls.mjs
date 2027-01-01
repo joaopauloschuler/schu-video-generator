@@ -36,6 +36,13 @@ export function controls(canvas, {flight, rotate, zoom, home, pin, action, pause
     pointers.clear();
     holds.clear();
   }
+  function releasePedals() {
+    for (const [source,code] of holds) if (code==='KeyW' || code==='KeyS') holds.delete(source);
+  }
+  function hold(source,code) {
+    holds.set(source,code);
+    if ((code==='KeyA' || code==='KeyD') && held('KeyA')!==held('KeyD')) roadKey?.(code);
+  }
   function stick(dt) {
     const flying = aircraft();
     const {lookRight,lookUp} = cameraAxes(held);
@@ -86,8 +93,8 @@ export function controls(canvas, {flight, rotate, zoom, home, pin, action, pause
       if (e.button !== 0) return;
       e.preventDefault();
       button.setPointerCapture(e.pointerId);
-      if (!aircraft() && ['KeyA','KeyD'].includes(button.dataset.key)) roadKey?.(button.dataset.key);
-      holds.set(e.pointerId, button.dataset.key);
+      if (aircraft()) holds.set(e.pointerId,button.dataset.key);
+      else hold(e.pointerId,button.dataset.key);
     };
     button.onpointerup = button.onpointercancel = button.onlostpointercapture = e => holds.delete(e.pointerId);
   }
@@ -98,7 +105,14 @@ export function controls(canvas, {flight, rotate, zoom, home, pin, action, pause
       if (!e.repeat) pause();
       return;
     }
-    if (byId('paused').open || e.target.matches('select, input, textarea, [contenteditable]')) return;
+    if (byId('paused').open) return;
+    if (e.target.matches('select, input, textarea, [contenteditable]')) {
+      // Confirming the current multiplier leaves focus on the select without a change event.
+      const driving = flight.mode==='journey' && e.target.id==='world-speed' ||
+        ['racer','rover'].includes(flight.mode) && e.target.id==='hour';
+      if (!driving || !/^Key[WASD]$/.test(e.code)) return;
+      canvas.focus();
+    }
     if (e.code === 'Space' && e.target.tagName === 'BUTTON' && e.target.matches(':focus-visible')) return;
     const flying = aircraft(), code = flightCode(e.code);
     if (flying && flight.mode==='plane' && (code===k.cut || code===k.brake && !flight.plane.dock)) {
@@ -118,10 +132,7 @@ export function controls(canvas, {flight, rotate, zoom, home, pin, action, pause
       if (!roadKey?.(e.key === '-' ? 'Minus' : 'Equal')) zoom(e.key === '-' ? 1/1.18 : 1.18);
     }
     else if (cameraArrow(code) || /^Key[WASDQE]$/.test(e.code)) {
-      if (!e.repeat) {
-        if (['KeyA','KeyD'].includes(e.code)) roadKey?.(e.code);
-        holds.set(e.code,e.code);
-      }
+      if (!e.repeat) hold(e.code,e.code);
     }
     else return;
     e.preventDefault();
@@ -136,5 +147,5 @@ export function controls(canvas, {flight, rotate, zoom, home, pin, action, pause
   byId('lens').onclick = e => { if (e.detail) canvas.focus(); };
   byId('help').onclick = byId('pause').onclick = byId('resume').onclick = pause;
   aircraft();
-  return {release, stick};
+  return {release, releasePedals, stick};
 }

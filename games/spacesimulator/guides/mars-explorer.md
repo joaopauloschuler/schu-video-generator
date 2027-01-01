@@ -46,7 +46,9 @@ Open [World roads](http://127.0.0.1:8000/games/spacesimulator/mars-explorer.html
 on Earth. Choose **W1 · World lap eastbound** or **westbound**, then **Start W1 lap**.
 A new drive replaces the saved World roads trip. The car steers and charges automatically.
 Use **W/S** for gas and brake, **A/D** for lanes, **C** for cruise, **T** for time
-and **P** to pause and open the map.
+and **P** to pause and open the map. **Auto steering** handles junctions and charging
+stops. Hold **A** or **D** to change lanes when the car rejoins the motorway and
+traffic clears. Release the key to cancel a pending change.
 
 ## Motorways
 

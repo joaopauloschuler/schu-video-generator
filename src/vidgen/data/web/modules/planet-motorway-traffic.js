@@ -61,7 +61,8 @@ function safe(behind,ahead,space) {
 /** Check front and rear closing speeds, including vehicles still crossing the paint. */
 export function laneClear(road,cars,car,lane) {
   for (const other of cars) {
-    if (car === other || car.direction !== other.direction || !occupies(road,other,lane)) continue;
+    if (car === other || car.direction !== other.direction ||
+        other.joinLane !== lane && !occupies(road,other,lane)) continue;
     const space = gap(car,other);
     if (car.direction*(other.s-car.s) > 0 ? !safe(car,other,space) : !safe(other,car,space)) return false;
   }
@@ -154,14 +155,13 @@ function pace(road,cars,car) {
     if (car === other || car.direction !== other.direction) continue;
     const ahead = (other.s-car.s)*car.direction;
     if (ahead > 320) continue;
-    // On a guided approach, let the car alongside run ahead, while
-    // subsequent traffic leaves a gap behind the merging driver.
-    if (car.joining && occupies(road,other,1) && ahead <= 0 && -ahead < 20+other.speed)
+    // Let the car alongside run ahead while following traffic opens a gap.
+    const entering = car.joinLane != null && occupies(road,other,car.joinLane);
+    if (entering && ahead <= 0 && -ahead < 20+other.speed)
       speed = min(speed,max(0,other.speed-8));
     if (ahead <= 0) continue;
     const following = !other.ramp && (occupies(road,other,car.lane) || occupies(road,car,other.lane));
-    const yielding = other.joining && occupies(road,car,1) && ahead >= 20+car.speed;
-    const entering = car.joining && occupies(road,other,1);
+    const yielding = other.joinLane != null && occupies(road,car,other.joinLane) && ahead >= 20+car.speed;
     if (!following && !entering && !yielding) continue;
     const distance = gap(car,other)-standstill;
     if (following && !car.ramp) space = min(space,distance);
@@ -172,7 +172,7 @@ function pace(road,cars,car) {
 }
 
 /** Advance one substep (up to 0.1 s). The driver may be away from the deck or seeking
- * a gap on the right. Return the driver's target speed and hard travel clearance. */
+ * a gap in either lane. Return the driver's target speed and hard travel clearance. */
 export function stepTraffic(road,state,driver,dt) {
   replenish(road,state,driver.s);
   const {cars} = state;

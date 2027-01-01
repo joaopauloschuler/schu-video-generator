@@ -169,7 +169,7 @@ export function driveJourney(j,rover,seconds,stick,charge) {
     const {trip,road,hub} = j;
     const cruise = rover.cruise && !stick?.forward;
     const detour = road && trip.navigation?.returning ? chargeDistance(road,trip) : 0;
-    seconds = driveMotorway(road ?? hub,trip,rover,seconds,stick);
+    seconds = driveMotorway(road ?? hub,trip,rover,seconds,stick,j.rate);
     if (j.arrived) {
       j.rate = 1;
       break;

@@ -152,7 +152,7 @@ export function adjustCruise(trip,rover,delta) {
 
 // Track the station alongside a slip, relinquishing the lane once clear of the split.
 // Reserve a gap while still on the straight approach to the taper.
-function trafficDriver(road,trip,speed) {
+function trafficDriver(road,trip,speed,joinLane = null) {
   const {navigation:nav,offset,lane} = trip;
   let {s,direction} = trip, away = false, ramp = false;
   if (nav?.metres != null) {
@@ -165,7 +165,7 @@ function trafficDriver(road,trip,speed) {
     ramp = nav.returning && !nav.merging && distance > taper;
   }
   return {s,direction,lane,offset:nav?.metres != null ? direction*road.lanes.centers[1] : offset,
-    speed,away,ramp,joining:ramp || lane === 0 && guidedLane(road,trip)};
+    speed,away,ramp,joinLane:ramp ? 1 : joinLane};
 }
 
 export function setTraffic(road,trip,enabled) {
@@ -178,8 +178,7 @@ export function setTraffic(road,trip,enabled) {
 
 /** Test both blind spots before committing to the requested lane. */
 export function requestLane(road,trip,rover,lane) {
-  if (lane === trip.lane) return true;
-  if (trip.traffic && !laneClear(road,trip.traffic.cars,trafficDriver(road,trip,rover.speed),lane)) {
+  if (lane !== trip.lane && trip.traffic && !laneClear(road,trip.traffic.cars,trafficDriver(road,trip,rover.speed),lane)) {
     trip.blocked = 1.6;
     return false;
   }
@@ -190,11 +189,10 @@ export function requestLane(road,trip,rover,lane) {
 
 /** Advance in seconds. Network trips return unused time at each link, hub or service boundary.
  * A hub is a guided path with no arrival station unless this is the final stop. */
-export function driveMotorway(road,trip,rover,seconds,{right = 0,forward = 0} = {}) {
+export function driveMotorway(road,trip,rover,seconds,{right = 0,forward = 0} = {},rate = 1) {
   let path = plannedRoute(road,trip);
   const nav = trip.navigation, outside = trip.hubPath ? 1 : road.lanes.count-1;
   const network = trip.hubPath || trip.exitS != null;
-  if (right && !guidedLane(road,trip)) requestLane(road,trip,rover,right < 0 ? 0 : outside);
   if (forward) rover.cruise = false;
   while (seconds > 0) {
     const access = path && nav.metres !== null;
@@ -206,16 +204,20 @@ export function driveMotorway(road,trip,rover,seconds,{right = 0,forward = 0} = 
     const start = rover.speed;
     let clearance = Infinity, approachBrake = 0;
     let cap = access ? path.sample(nav.metres).speed : motorwaySpeed(road,trip,remaining(road,trip));
+    const guided = (network || path) && edge <= laneGuidance;
+    const wanted = !guided && right < 0 ? 0 : outside;
+    // Recheck on each substep, including the first one after a merge. Never queue a released key.
+    const seeking = !access && (guided || right) && !requestLane(road,trip,rover,wanted);
     if (trip.traffic) {
-      trip.blocked = Math.max(0,(trip.blocked || 0)-dt);
-      if (!access && (network || path) && edge <= laneGuidance) requestLane(road,trip,rover,outside);
-      const driver = trafficDriver(road,trip,start);
+      trip.blocked = Math.max(0,(trip.blocked || 0)-dt/rate);
+      const driver = trafficDriver(road,trip,start,seeking ? wanted : null);
       // Once accepted, protect the gap all the way through the taper, even after a reload.
       if (!driver.away && driver.ramp && laneClear(road,trip.traffic.cars,driver,outside)) {
         nav.merging = true;
-        driver.ramp = driver.joining = false;
+        driver.ramp = false;
+        driver.joinLane = null;
       }
-      const wait = !driver.away && driver.joining;
+      const wait = !driver.away && (driver.ramp || guided && seeking);
       const pace = stepTraffic(road,trip.traffic,driver,dt);
       clearance = pace.space;
       if (wait) {

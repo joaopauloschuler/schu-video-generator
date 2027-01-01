@@ -18,7 +18,8 @@ route based on their seed. Try [X8 on Cerara e](http://127.0.0.1:8000/games/spac
 Traffic runs in both directions. **Following** means cruise has slowed behind
 another vehicle. It returns to your set speed when the lane clears, up to
 the posted limit. Press **A** to pass on the left and **D** to move back
-right. If **Lane busy** appears, wait for a gap and try again.
+right. If **Lane busy** appears, hold the key while the car adjusts speed
+to find a safe gap. Release the key to cancel before the lane change begins.
 
 Use **W/S** for gas and brakes, which cancel cruise. **Space** stops the car.
 Press **C** to resume cruise and **+/−** to set 60–130 km/h. Drag to look

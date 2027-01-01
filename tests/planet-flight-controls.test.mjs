@@ -9,7 +9,7 @@ hook.deregister();
 function mount(t) {
   const buttons=[], elements=new Map(), calls=[];
   const element=()=>Object.assign(new EventTarget(),{
-    dataset:{},classList:{toggle() {}},append:b=>buttons.push(b),setAttribute() {},setPointerCapture() {},
+    dataset:{},classList:{toggle() {}},append:b=>buttons.push(b),setAttribute() {},setPointerCapture() {},focus() {},
   });
   const page=globalThis.window=new EventTarget();
   globalThis.document={
@@ -26,14 +26,41 @@ function mount(t) {
     action:()=>{input.release(); calls.push('stop');},boardShip:()=>calls.push('board'),
     roverKey:code=>calls.push(code),roadKey:code=>{calls.push(code);return false;},
   });
-  function key(code,type='keydown',repeat=false) {
+  function key(code,type='keydown',repeat=false,id) {
     const e=new Event(type,{cancelable:true});
-    Object.defineProperty(e,'target',{value:{matches:()=>false}});
+    Object.defineProperty(e,'target',{value:{id,matches:()=>!!id}});
     page.dispatchEvent(Object.assign(e,{code,key:code==='Equal'?'+':code,repeat}));
     return e.defaultPrevented;
   }
-  return {key,flight,buttons,calls,stick:()=>input.stick(.1)};
+  return {key,flight,buttons,calls,releasePedals:input.releasePedals,stick:()=>input.stick(.1)};
 }
+
+test('driving recovers steering from the multiplier or clock, leaving forms and flight alone',t=>{
+  const {flight,key,stick,calls,releasePedals}=mount(t);
+  flight.mode='journey';
+  assert.ok(!key('KeyA','keydown',false,'world-to'));
+  assert.ok(key('KeyA','keydown',false,'world-speed'));
+  assert.equal(stick().right,-1);
+  key('KeyD');
+  assert.equal(stick().right,0);
+  assert.deepEqual(calls,['KeyA']);
+  key('KeyA','keyup');
+  assert.equal(stick().right,1);
+  window.dispatchEvent(new Event('blur'));
+  key('KeyD','keydown',true);
+  assert.equal(stick().right,0);
+  for (const mode of ['racer','rover']) {
+    flight.mode=mode;
+    assert.ok(key('KeyD','keydown',false,'hour'));
+    key('KeyW');
+    releasePedals();
+    assert.equal(stick().forward,0);
+    assert.equal(stick().right,1);
+    key('KeyD','keyup');
+  }
+  flight.mode='plane';
+  assert.ok(!key('KeyD','keydown',false,'hour'));
+});
 
 test('plane controls separate thrust, pitch, yaw, bank, camera and landing shortcuts',t=>{
   const {flight,key,stick,calls,buttons}=mount(t);

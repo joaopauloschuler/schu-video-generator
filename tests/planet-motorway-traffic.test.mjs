@@ -89,6 +89,34 @@ for (const direction of [1,-1]) {
   });
 }
 
+test("holding either steering key makes a safe gap even with traffic matching cruise",() => {
+  for (const direction of [1,-1]) for (const lane of [0,1]) {
+    const {trip,rover,step} = drive(direction);
+    trip.traffic.cars.length = 0;
+    trip.lane = 1-lane;
+    trip.offset = direction*road.lanes.centers[trip.lane];
+    place(trip,0,lane,110);
+    const stick = {right:lane ? 1 : -1};
+    step(.1,stick);
+    assert.ok(trip.blocked > 0 && trip.lane !== lane);
+    for (let i = 0; i < 150; i++) {
+      step(.1,stick);
+      checkGaps(trip);
+    }
+    assert.ok(rover.cruise && trip.lane === lane && !trip.blocked);
+    assert.ok(Math.abs(trip.offset-direction*road.lanes.centers[lane]) < .01);
+  }
+});
+
+test("a released steering key cannot commit a delayed lane change",() => {
+  const {trip,step} = drive();
+  step(.1,{right:-1});
+  assert.ok(trip.blocked > 0);
+  step(20);
+  assert.equal(trip.lane,1);
+  assert.equal(trip.blocked,0);
+});
+
 test("a stationary driver still sees new traffic and passing vehicles",() => {
   const {trip,rover,step} = drive();
   const serial = trip.traffic.serial;

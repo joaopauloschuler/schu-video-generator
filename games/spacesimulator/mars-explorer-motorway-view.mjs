@@ -258,6 +258,11 @@ export function motorwayPanel(road,flight,{release,refresh,focus,boardShip,world
     }
   }
 
+  function roadMessage(message,trip,locked,stopped) {
+    if (stopped) return message;
+    if (trip.blocked > 0) return locked ? 'Auto steering · Waiting for a gap' : 'Lane busy · Hold A/D for a gap';
+    return locked ? 'Auto steering · '+message : message;
+  }
   function guidance(trip,parked,locked) {
     const {s,direction,navigation:nav} = trip;
     const path = plannedRoute(road,trip);
@@ -281,7 +286,6 @@ export function motorwayPanel(road,flight,{release,refresh,focus,boardShip,world
       name = junction.stop.name;
       distance = 'Split · '+distanceText((path.exitS-s)*direction);
       message = branch(junction.stop)+' · '+(nav.target === 'service' ? 'Parking' : labels[nav.target]);
-      if (locked) message += ' · Auto right';
     } else {
       const next = upcomingTurns(road,trip,0)[0];
       message = !remaining(road,trip) ? 'Arrived · '+goal.name :
@@ -296,8 +300,7 @@ export function motorwayPanel(road,flight,{release,refresh,focus,boardShip,world
     byId('road-goal').textContent = (parked ? '' : '→ ')+name;
     byId('road-distance').textContent = distance;
     byId('road-progress').value = progress;
-    byId('road-next').textContent = trip.blocked > 0 && !onAccess ?
-      (locked ? 'Waiting for a gap' : 'Lane busy · Stay in lane') : message;
+    byId('road-next').textContent = roadMessage(message,trip,locked,parked || !remaining(road,trip));
     cancel.hidden = !nav || onAccess;
     cancel.textContent = 'Stay on '+road.number;
     const choices = nav ? [] : upcomingTurns(road,trip);
@@ -328,11 +331,11 @@ export function motorwayPanel(road,flight,{release,refresh,focus,boardShip,world
     byId('road-ship').hidden = target !== 'spaceport';
   }
   function worldGuidance(j,locked) {
-    const {number,title,line,remaining,progress} = planner.guidance(j);
+    const {number,title,line,remaining,progress} = planner.guidance(j,locked);
     byId('road-number').textContent = number;
     byId('road-goal').textContent = title;
     byId('road-distance').textContent = remaining;
-    byId('road-next').textContent = line;
+    byId('road-next').textContent = roadMessage(line,j.trip,locked,j.arrived);
     byId('road-progress').value = progress;
     cancel.hidden = nextExit.hidden = nextService.hidden = true;
     stopPanel(j.arrived,locked,j.target,j.hub?.town?.airport);
