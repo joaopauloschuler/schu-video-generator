@@ -4,7 +4,8 @@ import {planetImports} from "./planet-imports.mjs";
 
 const hook = planetImports();
 const THREE = await import("three");
-const {createMarsRover} = await import("vidgen/planet-rover");
+const {EARTH,MOON,destination} = await import("vidgen/planet-worlds");
+const {createMarsRover,createPlanetRover} = await import("vidgen/planet-rover");
 const {advance, distance, headingVector, latLon, MARS_RADIUS, marsHeight, onGlobe} =
   await import("vidgen/planet-surface");
 const {createExpedition} = await import("../games/spacesimulator/mars-explorer-expedition.mjs");
@@ -129,12 +130,40 @@ test("invalid or unavailable local storage still permits a new descent and drive
   }
 });
 
-test("six turning wheels meet the same terrain, and the chase camera clears it", t => {
+function cabinLabels(t) {
   const gradient = {addColorStop() {}};
   const context = {canvas: {width:512,height:80},fillRect() {},fillText() {},
     createLinearGradient: () => gradient, createRadialGradient: () => gradient};
   globalThis.document = {createElement: () => ({getContext: () => context})};
   t.after(() => {delete globalThis.document;});
+}
+
+test("Earth keeps its road cars while the Moon and generated moons use pressure cabins", t => {
+  cabinLabels(t);
+  for (const world of [EARTH,MOON,destination("exo-0-c2")]) for (const racer of [true,false]) {
+    const vehicle = createPlanetRover(world,{racer});
+    t.after(() => vehicle.dispose());
+    const earth = world === EARTH;
+    const body = racer ? earth ? "Sprint car" : "Sprint pod" : earth ? "Trail cabin" : "Survey cabin";
+    const shell = vehicle.object.getObjectByName(body);
+    assert.ok(shell,world.id);
+    const box = new THREE.Box3().setFromObject(shell);
+    assert.ok(box.min.y > 0 && box.max.y < 4);
+    assert.ok(box.min.x > -1.75 && box.max.x < 1.75 && box.min.z > -2.8 && box.max.z < 2.8);
+    if (!racer) continue;
+    vehicle.update({...pose(0,0,0),driveHeight:()=>80,travel:4.3,speed:12,steer:.5});
+    const wheels = vehicle.object.getObjectsByProperty("name",earth ? "Racing slick" : "Ribbed wheel");
+    assert.equal(wheels.length,4);
+    for (const wheel of wheels) {
+      assert.ok(wheel.visible);
+      near(wheel.position.y,.43,1e-5);
+      near(wheel.rotation.x,-10);
+    }
+  }
+});
+
+test("six turning wheels meet the same terrain, and the chase camera clears it", t => {
+  cabinLabels(t);
   const vehicle = createMarsRover({seed: 29}), camera = new THREE.PerspectiveCamera(49,1.4,.04,5e7);
   t.after(() => vehicle.dispose());
   const clearance = point => point.length()-MARS_RADIUS-marsHeight(point.clone().normalize().toArray(),29);

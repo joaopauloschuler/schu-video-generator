@@ -170,6 +170,7 @@ test("a seeded ocean moon keeps the crossing wet, the town sites dry and the dri
   const edge = graph.edges.find(e => e.waterFraction > .8 &&
     graph.byId.get(e.a).kind === "city" && graph.byId.get(e.b).kind === "city");
   const road = network.edgeRoad(edge);
+  assert.equal(road.worldId,base.id);
   const spans = road.structures.map(s => road.sample((s.start+s.end)/2));
   const p = spans.find(p => p.structure === "viaduct" && base.isLiquid(p.up));
   assert.ok(p.height >= 30 && w.isLiquid(p.up));

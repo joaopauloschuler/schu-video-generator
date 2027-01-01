@@ -4,7 +4,7 @@ import { SPRINT_BOX } from './universe-rover.mjs';
 import { garage } from './universe-surface.mjs';
 
 export function roverView(scene,art,plan,field,uniforms) {
-  const dock=garage(plan),options={height:field.height,glow:art.glow};
+  const dock=garage(plan),options={height:field.height,glow:art.glow,offworld:plan.world!=='earth'};
   let model,vehicleId,kit,finish;
   function releaseModel() {
     model?.object.removeFromParent();

@@ -223,7 +223,7 @@ export function surveyedMotorway(world,spec,path,structures) {
     return terrain(s,0,raw.height)-(raw.depth ?? 0);
   }
 
-  const road = {...spec,stops,radius,seed,lanes,structures,limits,sample,profile,section,footing,
+  const road = {...spec,worldId:world.id,stops,radius,seed,lanes,structures,limits,sample,profile,section,footing,
     project:path.project,terrain};
   const nearby = new Map();
   road.junctions = motorwayJunctions(road,world);

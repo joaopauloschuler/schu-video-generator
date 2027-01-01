@@ -172,7 +172,8 @@ export function shore(renderer, glow, field) {
   light.shadow.camera.updateProjectionMatrix();
   scene.add(light, light.target, new THREE.HemisphereLight(0xd9e7ff, 0xe68968, 1.67));
   const gate = finishMarkers(cabinArt(), height, SPRINT_BOX);
-  const models = {racer: createRacer({height, glow}), rover: createRover({height, glow})};
+  const options = {height, glow, offworld: true};
+  const models = {racer: createRacer(options), rover: createRover(options)};
   scene.add(gate, models.racer.object, models.rover.object);
   for (const root of [gate, models.racer.object, models.rover.object]) {
     root.traverse(o => {if (o.isMesh && !o.material.transparent) o.castShadow = true;});

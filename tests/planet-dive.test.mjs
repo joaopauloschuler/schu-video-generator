@@ -160,6 +160,9 @@ test("pontoons replace visible wheels, ROV thrusters and chase camera follow dep
   const craft = createPlanetRover(world), ocean = createOcean(world);
   t.after(() => {craft.dispose(); ocean.dispose();});
   const camera = new THREE.PerspectiveCamera(49,1.4,.04,5e7);
+  craft.update({...f.rover,driveHeight:() => world.height(f.rover.up)+30},camera);
+  assert.ok(!craft.object.getObjectByName("Pontoons").parent.visible);
+  assert.ok(craft.object.getObjectByName("Cleated wheel").visible);
   craft.update(f.rover,camera);
   assert.ok(craft.object.getObjectByName("Pontoons").parent.visible);
   assert.equal(craft.object.getObjectByName("Cleated wheel").visible,false);

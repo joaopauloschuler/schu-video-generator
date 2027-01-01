@@ -42,7 +42,7 @@ export function createPlanetRover(world = MARS, {racer = false, serial = world.n
     return (world.radius + elevation(point.toArray()))*point.dot(up) - object.position.length();
   }
   const glow = racer ? racerShadow() : null;
-  const rover = (racer ? createRacer : createRover)({serial, height, glow});
+  const rover = (racer ? createRacer : createRover)({serial, height, glow, offworld:world.id !== "earth"});
   object.add(rover.object);
   const kit = world.liquid || world.oceanDepth ? createWaterKit(world) : null;
   if (kit) object.add(kit.object);
@@ -52,10 +52,12 @@ export function createPlanetRover(world = MARS, {racer = false, serial = world.n
     back.fromArray(frame.forward).negate();
     right.crossVectors(up, back);
     elevation = frame.driveHeight ?? world.height;
-    object.position.copy(up).multiplyScalar(world.radius + elevation(frame.up));
+    const ground = elevation(frame.up);
+    object.position.copy(up).multiplyScalar(world.radius + ground);
     object.quaternion.setFromRotationMatrix(basis.makeBasis(right, up, back));
     const lift = frame.lift ?? 0;
-    const floating = !lift && world.isLiquid(frame.up);
+    // A viaduct leaves the water below it navigable.
+    const floating = !lift && world.isLiquid(frame.up) && (!frame.driveHeight || ground <= world.height(frame.up));
     kit?.update(frame,floating);
     const ride = floating ? -.38+.045*Math.sin(2.3*(frame.seconds ?? 0)) : lift;
     rover.update(0, {steer: frame.steer, speed: frame.speed, travel: frame.travel, lift:ride, floating});

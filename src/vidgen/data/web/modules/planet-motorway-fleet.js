@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import {DISPLAY_GLSL,AIR_GLSL} from "vidgen/space-air";
-import {vehicleShell} from "vidgen/space-rover";
+import {pressureCabin,servicePort,vehicleShell} from "vidgen/space-rover";
 import {ramp,hash} from "./planet-noise.js";
 import {trafficCapacity} from "./planet-motorway-traffic.js";
 
@@ -8,19 +8,7 @@ const paint = -1, glass = -2, head = -3, tail = -4;
 const trim = 0x19202a, alloy = 0xc1cbd0, white = 0xe4ebed, amber = 0xffae31;
 const finishes = [0x29404d,0xe33e26,0xffbc2d,0x457cc1,0xf7f5eb,0x14a7c5,0x9faeb8,0x67a050];
 
-function body(kind) {
-  const points = [], colors = [], color = new THREE.Color();
-  function part(tint,geometry) {
-    color.setHex(tint < 0 ? 0xffffff : tint);
-    const {position} = geometry.attributes, {index} = geometry;
-    for (let i = 0; i < (index?.count ?? position.count); i++) {
-      const j = index ? index.getX(i) : i;
-      points.push(position.getX(j),position.getY(j),position.getZ(j));
-      colors.push(color.r,color.g,color.b,Math.max(0,-tint));
-    }
-    geometry.dispose();
-  }
-  const box = (tint,x,y,z,w,h,d) => part(tint,new THREE.BoxGeometry(w,h,d).translate(x,y,z));
+function earthBody(kind,part,box) {
   const truck = kind === "lorry", estate = kind === "estate";
   const width = truck ? 1.21 : .94, end = truck ? 6 : 2.25;
   const axle = truck ? [-4.8,-2.3,3.68,4.95] : [-1.44,1.45];
@@ -80,6 +68,92 @@ function body(kind) {
       }
     }
   }
+}
+
+// The same ports and glass as the drivable pods, with flat wheel faces for instancing.
+const beacon = -5;
+function planetaryBody(kind,part,box) {
+  const truck = kind === "lorry", van = kind === "estate";
+  const end = truck ? 6 : 2.25, width = truck ? 1.27 : 1.06;
+  const tyre = truck ? .57 : .445, sill = 2*tyre;
+  const axles = truck ? [-4.96,-3.41,3.59,5.07] : van ? [-1.46,.24,1.46] : [-1.46,1.46];
+  const roof = truck ? 3.27 : van ? 2.36 : 1.97;
+  const back = truck ? -3.05 : van ? .76 : 1.92;
+  box(trim,0,tyre+.12,0,1.38*width,.34,2*end-.18);
+  box(paint,0,sill,0,2*width,.19,2*end-.44);
+  pressureCabin(part,{nose:-end,tail:back,base:sill,roof,width:width*.93,paint:white,glass});
+  box(paint,0,roof,(-end+back)/2,.93*width,.083,(back+end)*.41);
+  if (truck) {
+    for (const z of [-1.51,1.46,4.43]) {
+      for (const [r,d,tint] of [[1.27,2.81,white],[1.31,.58,paint]]) {
+        part(tint,new THREE.CylinderGeometry(r,r,d,8).rotateY(Math.PI/8).rotateX(Math.PI/2),[0,2.39,z]);
+      }
+      for (const s of [-1,1]) {
+        part(trim,new THREE.CylinderGeometry(1.32,1.32,.129,8,1,true)
+          .rotateY(Math.PI/8).rotateX(Math.PI/2),[0,2.39,z+s*1.14]);
+        box(beacon,1.214*s,2.41,z,.04,.22,.39);
+      }
+    }
+    servicePort(part,0,2.39,5.871,.961,beacon,12);
+    part(alloy,new THREE.CircleGeometry(.537,8),[0,2.39,5.951]);
+    box(paint,0,2.39,5.963,.776,.29,.06);
+  } else {
+    box(trim,0,sill+.37,1.49,1.46,.85,1.33);
+    if (van) {
+      box(paint,0,1.56,1.29,1.16,1.32,1.67);
+      box(trim,0,2.393,.34,1.37,.19,2.49);
+      for (let i=0;i<5;i++) box(0x386692,0,2.49,-.65+.49*i,1.27,.06,.395);
+      box(alloy,-.731,2.39,1.42,.049,.91,.049);
+      box(beacon,-.731,2.82,1.42,.258,.115,.164);
+    }
+    const hatch = van ? 1.58 : 1.206;
+    servicePort(part,0,hatch,2.143,van ? .494 : .427,beacon,12);
+    part(white,new THREE.CircleGeometry(van ? .267 : .226,8),[0,hatch,2.225]);
+    box(trim,0,hatch,2.236,.087,.284,.032);
+    box(amber,0,hatch,2.254,.238,.059,.038);
+    box(alloy,0,.678,2.183,1.65,.113,.123);
+  }
+  for (const s of [-1,1]) {
+    const x = s*(width-.183);
+    if (van) {
+      part(white,new THREE.CylinderGeometry(.212,.212,1.15,8),[x,1.596,1.565]);
+      part(paint,new THREE.CylinderGeometry(.222,.222,.28,8),[x,1.596,1.565]);
+    } else if (!truck) {
+      part(paint,vehicleShell([[.07,.106,.939,1.051],[1.412,.154,.922,1.762],
+        [2.148,.116,.884,1.45]]),[x,0,0]);
+      box(white,.567*s,1.378,2.155,.172,.625,.085);
+      box(amber,.567*s,1.532,2.205,.176,.116,.04);
+    }
+    box(trim,x,sill,-end+.132,.369,.304,.257);
+    box(head,x,sill,-end,.31,.18,.081);
+    box(beacon,x*.77,sill+.267,-end-.02,.339,.059,.057);
+    box(trim,x,sill+.202,end-.09,.265,.656,.182);
+    box(tail,x,sill+.271,end+.017,.189,.442,.091);
+    box(tail,x*.783,sill-.019,end+.01,.52,.076,.092);
+    for (const z of axles) {
+      part(trim,new THREE.CylinderGeometry(tyre,tyre,.356,12).rotateZ(Math.PI/2),[x,tyre,z]);
+      for (const [color,r,depth] of [[alloy,.685,.181],[paint,.469,.19]]) {
+        part(color,new THREE.CircleGeometry(tyre*r,12).rotateY(s*Math.PI/2),[x+s*depth,tyre,z]);
+      }
+    }
+  }
+}
+
+function body(kind,build) {
+  const points = [], colors = [], color = new THREE.Color();
+  function part(tint,geometry,at) {
+    if (at) geometry.translate(...at);
+    color.setHex(tint < 0 ? 0xffffff : tint);
+    const {position} = geometry.attributes, {index} = geometry;
+    for (let i = 0; i < (index?.count ?? position.count); i++) {
+      const j = index ? index.getX(i) : i;
+      points.push(position.getX(j),position.getY(j),position.getZ(j));
+      colors.push(color.r,color.g,color.b,Math.max(0,-tint));
+    }
+    geometry.dispose();
+  }
+  const box = (tint,x,y,z,w,h,d) => part(tint,new THREE.BoxGeometry(w,h,d).translate(x,y,z));
+  build(kind,part,box);
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute("position",new THREE.Float32BufferAttribute(points,3));
   geometry.setAttribute("panel",new THREE.Float32BufferAttribute(colors,4));
@@ -153,6 +227,7 @@ void main() {
     if (mode == 2.) col = vec3(.06,.145,.24)*(.3+sky*1.7)*light+glint*day;
     if (mode == 3.) col = vec3(3.,2.8,2.25);
     if (mode == 4.) col = vec3(1.,.017,.006)*mix(.66,5.,braking);
+    if (mode == 5.) col = vec3(.066,1.7,2.2);
     #ifdef ATMOSPHERE
       if (d > 90.) col = mix(col,airThrough(col,vRay),smoothstep(90.,240.,d)*(1.-tunnel));
     #endif
@@ -180,7 +255,8 @@ export function motorwayFleet(road,material) {
     object.add(mesh);
     return mesh;
   }
-  const bodies = new Map(["car","estate","lorry"].map(kind => [kind,batch(body(kind),metal)]));
+  const build = road.worldId && road.worldId !== "earth" ? planetaryBody : earthBody;
+  const bodies = new Map(["car","estate","lorry"].map(kind => [kind,batch(body(kind,build),metal)]));
   const shadows = batch(new THREE.PlaneGeometry(6,32).rotateX(-Math.PI/2).translate(0,.037,-4),contact);
   function update(eye,cars) {
     object.position.copy(eye);

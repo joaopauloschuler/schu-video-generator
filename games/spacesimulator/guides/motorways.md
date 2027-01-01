@@ -16,6 +16,10 @@ Other solid worlds offer a 48 or 24 km traverse where it fits on dry land.
 Try [Cerara c2](http://127.0.0.1:8000/games/spacesimulator/mars-explorer.html?world=exo-0-c2&motorway=frontier).
 For city trips and full laps, open [World roads](mars-explorer.md#world-roads).
 
+Outside Earth, you drive a sealed sprint pod alongside crew shuttles and
+trucks carrying pressure vessels. In free drive, press **G** to switch
+between the sprint pod and a six-wheel survey rover.
+
 ## Overtake and cruise
 
 Traffic runs in both directions. **Following** means cruise has slowed behind

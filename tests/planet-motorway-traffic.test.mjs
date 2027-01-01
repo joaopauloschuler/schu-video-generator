@@ -5,8 +5,10 @@ import {planetImports} from "./planet-imports.mjs";
 const hook = planetImports();
 const {Matrix4,Vector3,PerspectiveCamera} = await import("three");
 const {createMotorwayView} = await import("vidgen/planet-motorway-view");
-const {EARTH} = await import("vidgen/planet-worlds");
-const {createMotorway} = await import("vidgen/planet-motorway");
+const {EARTH,MARS,MOON} = await import("vidgen/planet-worlds");
+const {motorwayFleet} = await import("vidgen/planet-motorway-fleet");
+const {motorwayMaterial} = await import("vidgen/planet-motorway-material");
+const {createMotorway,motorwayFor} = await import("vidgen/planet-motorway");
 const {trafficCapacity} = await import("vidgen/planet-motorway-traffic");
 const {atStop,continueDrive,driveDeck,driveMotorway,motorwayTrip,readTrip,remaining,requestLane,
   selectExit,setTraffic} = await import("../games/spacesimulator/mars-explorer-motorway.mjs");
@@ -246,4 +248,33 @@ test("visible vehicles face the direction of travel on the deck and disappear in
     assert.ok(!view.object.getObjectByProperty("isInstancedMesh",true));
   }
   view.dispose();
+});
+
+test("planetary traffic keeps the lane envelope, working lights and four fleet batches", t => {
+  for (const route of [road,motorwayFor(MARS),motorwayFor(MOON)]) {
+    const material = motorwayMaterial(route), fleet = motorwayFleet(route,material);
+    t.after(() => { fleet.dispose(); material.dispose(); });
+    const {traffic} = motorwayTrip(route,route.showcase);
+    const deck = route.sample(route.showcase);
+    traffic.cars[0].braking = true;
+    fleet.update(new Vector3(...deck.up).multiplyScalar(route.radius+deck.height+4),traffic.cars);
+    const batches = fleet.object.children;
+    assert.equal(batches.length,4);
+    assert.ok(batches[3].material.transparent && batches[3].count > 0);
+    for (const {geometry,count} of batches.slice(0,3)) {
+      const {position,panel,lights} = geometry.attributes;
+      assert.ok(count > 0 && position.count <= 7200);
+      const truck = lights.getZ(0);
+      geometry.computeBoundingBox();
+      const {min,max} = geometry.boundingBox;
+      assert.ok(Math.abs(min.y) < .001 && max.y < 4);
+      assert.ok(Math.max(-min.x,max.x) < route.lanes.laneWidth/2);
+      assert.ok(Math.max(-min.z,max.z) < (truck ? 6.4 : 2.8));
+      const surfaces = new Set();
+      for (let i=0;i<panel.count;i++) surfaces.add(panel.getW(i));
+      assert.ok(surfaces.has(3) && surfaces.has(4));
+      assert.equal(surfaces.has(5),route !== road);
+    }
+    assert.equal(batches[0].geometry.attributes.lights.getY(0),1);
+  }
 });
