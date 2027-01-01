@@ -4,7 +4,7 @@ import {planetImports} from "./planet-imports.mjs";
 
 const hook = planetImports();
 const {EARTH,MOON,MARS,IO,TITAN,ENCELADUS} = await import("vidgen/planet-worlds");
-const {advance,headingVector,onGlobe} = await import("vidgen/planet-surface");
+const {advance,headingVector,latLon,onGlobe} = await import("vidgen/planet-surface");
 const {settlementPlan,settledWorld,streetClearance} = await import("vidgen/planet-settlements");
 const {surfacePoint} = await import("vidgen/planet-engine");
 const {createCity} = await import("vidgen/planet-city");
@@ -68,6 +68,19 @@ test("road grades, runway and pad meet the same terrain at the poles and across 
     const away = town.pose(1100,400).up;
     assert.equal(world.height(away),base.height(away));
   }
+});
+
+test("new foundations leave London's runway clear without dropping a saved outpost",() => {
+  const storage = memory(), book = createSettlements(EARTH,storage);
+  const site = book.world.shipyard.runwayPose(2100,-31);
+  assert.match(book.found("New outpost",site).error,/Runway 36/);
+  const [lat,lon] = latLon(site.up);
+  const record = {name:"Old outpost",level:1,lat,lon,heading:0};
+  storage().setItem("schu.earth-explorer.settlements.v1",JSON.stringify([record]));
+  const restored = createSettlements(EARTH,storage), [town] = playerTowns(restored);
+  near(town.site.lat,lat);
+  near(town.site.lon,lon);
+  assert.match(restored.grow(town).error,/Runway 36/);
 });
 
 test("found, grow and revisit a named settlement independently of rover saves and other worlds",() => {

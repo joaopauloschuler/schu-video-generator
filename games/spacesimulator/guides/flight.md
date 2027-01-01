@@ -11,6 +11,8 @@ or cycle with **C** or **V**. **Home** resets the current view.
 
 ## Runway to orbit
 
+London’s Runway 36 gives you 6 km from the threshold. The red edge lights mark the last 250 m.
+
 1. Hold **+** for four seconds or slide **Throttle** to full power. The **=** key and keypad **+** both work. Release to keep
    that setting. Use **−** to reduce power or **X** to cut it. Steer with **Q/E** and brake with **B**.
 2. At **80 m/s**, hold **S** to raise the nose to **30°**. **W** lowers it. In flight,

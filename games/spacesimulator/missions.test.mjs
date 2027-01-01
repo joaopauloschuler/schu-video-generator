@@ -5,7 +5,7 @@ import { APERTURE, DEPARTURE, LINK_DIVE, MAX_DIVE, dilation, images, offset, res
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { brakeProjection, completed, newFlight, step, telemetry } from './flight.mjs';
-import { ORBIT_ALTITUDE, ORBIT_SPEED, departureCue } from './departure.mjs';
+import { ORBIT_ALTITUDE, ORBIT_SPEED, RUNWAY, departureCue } from './departure.mjs';
 import { LANDING } from './return.mjs';
 import { FUEL, GRAVITY, PAD, cargoScore, lunarProjection, terrainHeight } from './lunar.mjs';
 import { lunarInstruments, lunarReport } from './lunar-guidance.mjs';
@@ -71,8 +71,14 @@ test('rotation needs speed and pitch, and full power alone runs off the far end'
   pilot(flight, [[2000, 'KeyW', 'KeyE']]);
   assert.equal(flight.stage, 'runway');
   assert.equal(flight.pitch, 0);
+  pilot(flight, [[15000, 'KeyE']]);
+  assert.ok(flight.distance > 2000 && flight.distance < RUNWAY);
+  const late = { ...flight };
+  pilot(late, [[500, 'KeyW']]);
+  assert.equal(late.stage, 'climb');
   const input = pilot(flight, [[15000, 'KeyE']]);
   assert.equal(flight.result, 'Runway overrun');
+  assert.ok(flight.distance >= RUNWAY && flight.distance < RUNWAY + 5);
   assert.ok(input.retry());
   assert.equal(flight.stage, 'runway');
   assert.equal(flight.result, null);
@@ -372,7 +378,6 @@ test('entry requires heat management, and final approach needs alignment, airbra
     [[...entry, [25000]], 'Fast landing'],
     [[...entry, [3000, 'KeyA'], [18000, 'KeyQ']], 'Missed runway'],
     [[...approach, [15000]], 'Hard landing'],
-    [[...touchdown, [30000]], 'Runway overrun'],
   ]) {
     const flight = missionFlight(home);
     const input = pilot(flight, commands);
@@ -384,6 +389,22 @@ test('entry requires heat management, and final approach needs alignment, airbra
       assert.ok(flight.altitude > 0);
     }
   }
+});
+
+test('a late touchdown can brake in the last 500 m or overrun the far end', () => {
+  const flight = { ...missionFlight(home), stage: 'glide', speed: 80, trim: 5.5, altitude: .001, distance: 5500 };
+  step(flight);
+  assert.equal(flight.stage, 'rollout');
+  assert.deepEqual(returnInstruments(flight).metrics.at(-1), ['Runway', 500, 'm', 'Remaining']);
+  const braking = { ...flight };
+  pilot(braking, [[11000, 'Space']]);
+  assert.equal(braking.result, 'Landed');
+  assert.ok(braking.distance > 5899 && braking.distance < 5901);
+  const input = pilot(flight, [[100, 'Space'], [7500]]);
+  assert.equal(flight.result, 'Runway overrun');
+  assert.ok(flight.distance > RUNWAY && flight.distance < RUNWAY + 1);
+  assert.ok(input.retry());
+  assert.equal(flight.result, null);
 });
 
 test('even a low sink rate cannot save a landing with a wing down or short of the threshold', () => {

@@ -6,6 +6,7 @@ import { createFlight, stage, startEVA } from './yard-flight.mjs';
 import { bounds } from './yard-spatial.mjs';
 import { flightCamera, flightViews, groundInRange } from './yard-camera.mjs';
 import { PAD } from './yard-launch.mjs';
+import { RUNWAY } from './departure.mjs';
 import { separatedStages } from './yard-separation.mjs';
 
 const phone = {width:390, height:844, top:134, bottom:260, left:8, right:8};
@@ -105,7 +106,7 @@ test('ground tracking watches liftoff from a fixed point beside each launch site
     const anchor = observe();
     assert.ok(anchor.y>2 && anchor.y<6);
     f.position[1] += 87;
-    if (site==='runway') f.position[2] -= 630;
+    if (site==='runway') f.position[2] -= RUNWAY;
     assert.ok(groundInRange(f));
     assert.ok(observe().distanceTo(anchor)<1e-6);
     f.position[1] = 6000;

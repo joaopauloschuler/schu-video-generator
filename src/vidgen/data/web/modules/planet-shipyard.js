@@ -1,7 +1,7 @@
 // Flight coordinates in metres. Local −Z points north from the threshold.
 // Keep these dimensions independent of Three.js for the flight solver.
 export const SHIPYARD_CITY = "london";
-export const RUNWAY = 2000;
+export const RUNWAY = 6000;
 export const RUNWAY_WIDTH = 48;
 export const RUNWAY_LEAD_IN = 80;
 export const RUNWAY_Z = -2100;
@@ -46,10 +46,12 @@ export function planShipyard(town) {
   town.buildings.push(hangar,{...pad,width:2*pad.radius,depth:2*pad.radius});
   town.zones.push([125,465,1600,2100]);
   // Follow the diagonal runway in the town grid with room for tile transitions.
+  const runwayZones = [];
   for (let d = -200; d <= RUNWAY+400; d += 200) {
     const {x,z} = local(0,d);
-    town.zones.push([x-210,x+210,z-180,z+180]);
+    runwayZones.push([x-210,x+210,z-180,z+180]);
   }
+  town.zones.push(...runwayZones);
   return {entry,apron,parking,hangar,runway,pad,origin,quaternion,toEarth,toLocal,pavement,
-    runwayPose,runwayOffset};
+    runwayPose,runwayOffset,runwayZones};
 }

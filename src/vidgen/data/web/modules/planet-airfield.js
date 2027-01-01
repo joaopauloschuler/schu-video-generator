@@ -3,6 +3,16 @@ import { texture } from 'vidgen/space-fittings';
 import { rng } from 'vidgen/music-time';
 import { RUNWAY, RUNWAY_WIDTH, RUNWAY_LEAD_IN, RUNWAY_Z, PAD } from './planet-shipyard.js';
 
+// Logarithmic depth bypasses polygon offset. Bias by an eighth of a pixel
+// of depth slope to keep pavement ahead of terrain on a shallow approach.
+function runwayDepth(shader) {
+  shader.fragmentShader = shader.fragmentShader.replace('#include <logdepthbuf_fragment>', `
+    #include <logdepthbuf_fragment>
+    #ifdef USE_LOGARITHMIC_DEPTH_BUFFER
+      gl_FragDepth -= min(.0002, .125 * fwidth(gl_FragDepth));
+    #endif`);
+}
+
 /** Runway 36 in threshold metres. Omit the surrounding scenery on surveyed terrain. */
 export function runway({ terrain = true, buildings = true } = {}) {
   const ground = new THREE.Group();
@@ -30,17 +40,20 @@ export function runway({ terrain = true, buildings = true } = {}) {
   strip.position.z = center;
   ground.add(strip);
 
-  const number = texture(256, 200, ctx => {
-    ctx.fillStyle = '#faf9e9';
-    ctx.font = 'bold 205px monospace';
-    ctx.textAlign = 'center';
-    ctx.fillText('36', 128, 175);
-  });
-  const sign = new THREE.Mesh(new THREE.PlaneGeometry(14, 18),
-    new THREE.MeshBasicMaterial({ map: number, alphaTest: 0.5 }));
-  sign.rotation.x = -Math.PI / 2;
-  sign.position.set(0, 0.045, -54);
-  ground.add(sign);
+  for (const [label, end, direction] of [['36', 0, 1], ['18', RUNWAY, -1]]) {
+    const number = texture(256, 200, ctx => {
+      ctx.fillStyle = '#faf9e9';
+      ctx.font = 'bold 205px monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText(label, 128, 175);
+    });
+    const sign = new THREE.Mesh(new THREE.PlaneGeometry(14, 18),
+      new THREE.MeshBasicMaterial({ map: number, alphaTest: 0.5 }));
+    sign.rotation.x = -Math.PI / 2;
+    if (direction < 0) sign.rotateZ(Math.PI);
+    sign.position.set(0, 0.045, -end - direction * 54);
+    ground.add(sign);
+  }
 
   // Batch markings, lights and buildings. Coordinates run north along -Z.
   const solid = [], lamps = [];
@@ -48,18 +61,21 @@ export function runway({ terrain = true, buildings = true } = {}) {
     (lit ? lamps : solid).push({ color, matrix: new THREE.Matrix4().makeScale(w, h, d).setPosition(x, y, z) });
   }
   if (terrain) box(0x596c51, 0, -0.65, -2000, 7000, 1, 9000);
-  for (let d = 80; d < RUNWAY; d += 35) box(0xfafbe8, 0, 0.03, -d, 0.65, 0.04, 19);
+  for (let d = 80; d <= RUNWAY - 80; d += 35) box(0xfafbe8, 0, 0.03, -d, 0.65, 0.04, 19);
   for (const side of [-1, 1]) {
     box(0x333949, side * 29, -0.1, center, 10, 0.16, depth);
     box(0xf8f8e9, side * 22, 0.02, center, 0.48, 0.05, depth);
     box(0xffbf55, side * 24, 0.02, center, 0.26, 0.05, depth);
-    for (let i = 0; i < 6; i++) box(0xf9f8ea, side * (4 + 3 * i), 0.02, 0, 1.65, 0.04, 25);
+    for (const z of [0, 12.5 - RUNWAY]) {
+      for (let i = 0; i < 6; i++) box(0xf9f8ea, side * (4 + 3 * i), 0.02, z, 1.65, 0.04, 25);
+    }
     for (let d = -15; d < RUNWAY; d += 15) {
       box(0x283349, side * 23, 0.14, -d, 0.5, 0.28, 0.5);
       box(d > RUNWAY - 250 ? 0xff5140 : 0x89ffff, side * 23, 0.38, -d, 0.38, 0.28, 0.38, true);
     }
     for (let d = 95; d < 1700; d += 200) {
       box(0xfffce4, side * 11, 0.03, -d, 3, 0.05, 24);
+      box(0xfffce4, side * 11, 0.03, d - RUNWAY, 3, 0.05, 24);
       if (!buildings) continue;
       box(0x646677, side * 88, -0.12, -d, 90, 0.15, 110);
       box(0xa6b6c4, side * 110, 7, -d, 38, 14, 54);
@@ -89,7 +105,10 @@ export function runway({ terrain = true, buildings = true } = {}) {
     ground.add(parts);
   }
 
-  if (!terrain) return ground;
+  if (!terrain) {
+    for (const part of ground.children) part.material.onBeforeCompile = runwayDepth;
+    return ground;
+  }
   // Seeded mountain folds leave the runway and its extension clear.
   const hills = new THREE.PlaneGeometry(5800, 7500, 120, 140);
   hills.rotateX(-Math.PI / 2);

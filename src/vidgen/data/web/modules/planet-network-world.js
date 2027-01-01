@@ -68,8 +68,19 @@ export function createNetworkWorld(base,{road,towns} = {}) {
   if (road) towns.push(...road.towns);
   if (network) towns.push(...graph.cities.map(city => network.hub(city).town));
   const world = motorwayWorld(base,road,towns,network);
+  let coarse = base;
   if (base.id === EARTH.id) {
-    world.shipyard = towns.find(t => t.shipyard)?.shipyard;
+    const london = towns.find(t => t.shipyard);
+    if (london) {
+      world.shipyard = london.shipyard;
+      // Allow for both coarse triangles on long final and the blend around new foundations.
+      const zones = world.shipyard.runwayZones.map(([l,r,b,f]) => [l-400,r+400,b-400,f+400]);
+      coarse = settledWorld(base,[{...london,zones}]);
+      world.runwayConflict = up => {
+        const p = london.local(up);
+        return p && zones.some(([l,r,b,f]) => p.x>=l && p.x<=r && p.z>=b && p.z<=f);
+      };
+    }
     let atlas;
     world.earthMap = () => atlas ??= illuminatedMap(base.earthMap(),graph,road,towns);
   } else if (graph) {
@@ -77,7 +88,7 @@ export function createNetworkWorld(base,{road,towns} = {}) {
   }
   // Coarse tiles span entire continents. Survey only once the grid can resolve the corridor.
   world.coarseSurface = (up,out) => {
-    base.surface(up,out);
+    coarse.surface(up,out);
     out.roadOffset = out.aboveDeck = out.onRoute = 0;
     return out;
   };

@@ -9,7 +9,7 @@ one commit `Step N: <summary>`). When a step is finished, its items are removed 
 if only part is done, the item stays as `[~]` with a note on what is left. Work that downloads
 or calls a paid or remote service stays optional and is mocked in tests.
 
-**Next step number: 863** (the last completed step is 862). Each step raises this number in its commit.
+**Next step number: 864** (the last completed step is 863). Each step raises this number in its commit.
 
 ## Phase E — Outputs, extras, guidance
 
@@ -796,6 +796,8 @@ Nice-to-have / performance
 - [ ] The default test run (`python -m pytest -q`) passed its limit of 5 minutes on a 4-core cloud machine: find the slowest test files and make them cheaper or mark them `slow`
 - [ ] Feature: scene type `sankey`: where an amount goes, split and split again (`flows: ["Salary -> Tax: 900"]`)
 - [ ] Shipyard replay export drops frames on slow WebGL renderers (6 frames in 2.17 seconds in Chromium with software rendering). Encode frames at fixed intervals in replay time to keep clips smooth.
+- [ ] A saved Planet Explorer settlement on London’s Runway 36 can obstruct the strip. Preserve the settlement when clearing the runway.
+- [ ] In aerial views of London, parts of the road to the airport and spaceport disappear behind terrain.
 - [ ] Replacing a picture that only one scene's `overlays:` shows (a `cutaways` item under `assets/`) draws every scene again: `unused_assets` (`render/asset_use.py`) counts the overlays of all scenes for each scene
 - [ ] A folder at a video's output path ends the join in an `IsADirectoryError` traceback and leaves a `.partial.mp4` (`fileio.replace_file`)
 - [ ] `cutaway_hides` finds nothing in `web` and `3d` scenes: they log no steps

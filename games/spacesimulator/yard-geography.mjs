@@ -2,6 +2,7 @@ import { MathUtils, Quaternion, Vector3 } from '../../src/vidgen/data/three/thre
 import { RUNWAY, RUNWAY_WIDTH, RUNWAY_LEAD_IN, RUNWAY_Z, surfaceHeight } from '../../src/vidgen/data/web/modules/planet-shipyard.js';
 
 const vertical = new Vector3(0,1,0), sphericalRange = 40000;
+const flatRange = RUNWAY-RUNWAY_Z+1000;
 
 /** Map Shipyard flight metres and local axes onto Planet Explorer's body-fixed Earth. */
 export function flightGeography(world) {
@@ -15,7 +16,7 @@ export function flightGeography(world) {
     const [x,y,z] = position, distance = Math.hypot(x,z);
     // Keep the surveyed plane exact through both ends of the strip. Blend
     // into groundTrack's spherical chart well before orbital altitude.
-    const blend = MathUtils.smoothstep(Math.hypot(distance,y),5000,sphericalRange);
+    const blend = MathUtils.smoothstep(Math.hypot(distance,y),flatRange,sphericalRange);
     if (blend<1) shipyard.toEarth(position,flat);
     if (blend===0) {
       out.position.copy(flat);

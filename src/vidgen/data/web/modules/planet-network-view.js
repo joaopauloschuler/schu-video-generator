@@ -1,12 +1,16 @@
 import {createPlanet} from "./planet-engine.js";
 import {createCity} from "./planet-city.js";
 import {createMotorwayView} from "./planet-motorway-view.js";
+import {RUNWAY_Z} from "./planet-shipyard.js";
 
 /** Keep only nearby cities resident, including on a steered approach from a different site. */
 export function cityView(scene,world) {
   const visible = new Map();
+  const london = world.settlements.find(t => t.shipyard);
+  const end = london?.shipyard.toEarth([0,0,RUNWAY_Z-london.runway.length]);
   function update(camera) {
-    const range = town => camera.position.distanceToSquared(town.origin);
+    const range = town => Math.min(camera.position.distanceToSquared(town.origin),
+      town === london ? camera.position.distanceToSquared(end) : Infinity);
     const nearby = world.settlements.filter(town => range(town) < 20000**2)
       .sort((a,b) => range(a)-range(b)).slice(0,4);
     for (const town of nearby) {

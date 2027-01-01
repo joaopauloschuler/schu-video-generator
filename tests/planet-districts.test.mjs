@@ -8,7 +8,7 @@ const {earthCivilization} = await import("vidgen/planet-civilization");
 const {buildHighways} = await import("vidgen/planet-network");
 const {streetClearance,settledWorld} = await import("vidgen/planet-settlements");
 const {cityView} = await import("../games/spacesimulator/mars-explorer-towns.mjs");
-const {PAD,RUNWAY_Z} = await import("vidgen/planet-shipyard");
+const {PAD,RUNWAY,RUNWAY_Z} = await import("vidgen/planet-shipyard");
 const {Scene,PerspectiveCamera,Vector3,Raycaster} = await import("three");
 hook.deregister();
 
@@ -78,6 +78,19 @@ test("the city viewer batches and culls details, then releases instances and lit
   }
   const start = town.shipyard.toEarth([0,0,RUNWAY_Z]);
   assert.ok(field.getWorldPosition(new Vector3()).distanceTo(start) < 1e-6);
+  const hit = (d,x) => {
+    const eye = town.shipyard.toEarth([x,100,RUNWAY_Z-d]);
+    return new Raycaster(eye,town.normal.clone().negate(),0,101).intersectObject(city)[0];
+  };
+  for (const [d,x] of [[2000,0],[3500,-23.9],[4800,23.9],[RUNWAY-1,0],[RUNWAY-1,4]]) {
+    assert.ok(Math.abs(hit(d,x).distance-100)<.06);
+  }
+  assert.equal(hit(RUNWAY+1,0),undefined);
+  camera.position.copy(town.shipyard.toEarth([0,500,RUNWAY_Z-RUNWAY-19000]));
+  view(camera);
+  assert.equal(scene.getObjectByName("Runway 36"),field);
+  camera.position.copy(town.origin);
+  view(camera);
   const deck = stand.children.find(m => m.geometry.type === "CircleGeometry");
   assert.equal(deck.geometry.parameters.radius,PAD.radius);
   const contact = town.shipyard.toEarth([PAD.x,PAD.height,PAD.z]);

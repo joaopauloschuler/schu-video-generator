@@ -60,7 +60,7 @@ or the ocean moon [Cerara c2](http://127.0.0.1:8000/games/spacesimulator/mars-ex
    expedition. When parked, press **R** to drive onward or **G** to explore.
 
 In London, **Airport** and **Shipyard** use the same apron. Press **F** there to
-board on Runway 36, the 2 km northbound runway used by Shipyard and missions.
+board on Runway 36, the 6 km northbound runway used by Shipyard and missions.
 Press **O** to fly to the spaceport or **L** to return to Runway 36.
 At the Shipyard stop, **Open Shipyard** takes you to the hangar.
 

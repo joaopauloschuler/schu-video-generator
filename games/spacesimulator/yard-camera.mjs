@@ -2,7 +2,7 @@ import { Box3, MathUtils, Matrix4, Object3D, Quaternion, Vector3 } from '../../s
 import { bounds, frameCamera, placeBlock } from './yard-spatial.mjs';
 import { centre } from './yard-docking.mjs';
 import { PAD, flightFloor } from './yard-launch.mjs';
-import { RUNWAY_Z } from './yard-glide.mjs';
+import { RUNWAY, RUNWAY_Z } from '../../src/vidgen/data/web/modules/planet-shipyard.js';
 import { orbitHome, pilotLook, rotateView, VIEW_NAMES } from './camera-controls.mjs';
 
 export { VIEW_NAMES };
@@ -19,7 +19,9 @@ export function flightViews(f) {
 
 export function groundInRange(f) {
   const [x,y,z] = f.position;
-  return Math.hypot(x-(f.site==='pad' ? PAD.x : 0),y,z-RUNWAY_Z)<5500;
+  const along = RUNWAY_Z-z;
+  if (f.site==='runway' && along>0 && along<RUNWAY+500 && Math.hypot(x,y)<500) return true;
+  return Math.hypot(x-(f.site==='pad' ? PAD.x : 0),y,along)<5500;
 }
 
 const hulls = new WeakMap();

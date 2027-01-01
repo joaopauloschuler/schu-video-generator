@@ -131,16 +131,21 @@ export function streetClearance(world,start,end,margin = 3) {
 /** Grade a settlement's foundations and blend the cut back into the surrounding terrain.
  * The supplied array stays live as the player builds. The catalogue world is unchanged. */
 export function settledWorld(world,settlements) {
-  const limit = Math.cos(4100/world.radius), grid = surfaceGrid(world.radius,16000);
+  const blend = 320, grid = surfaceGrid(world.radius,16000);
   // Players append towns and replace plans at the same site when expanding.
   let indexed = 0;
   function adjust(axis,h,out) {
     if (out && !world.motorway && !world.network) out.graded = false;
     while (indexed < settlements.length) {
-      const {up} = settlements[indexed];
-      grid.insert(indexed++,up,up,4100);
+      const {up,zones} = settlements[indexed];
+      // Allow for a future spaceport and for the full diagonal of London's runway.
+      let reach = 4100;
+      for (const [left,right,back,front] of zones) {
+        reach = Math.max(reach,Math.hypot(Math.max(-left,right)+blend,Math.max(-back,front)+blend));
+      }
+      grid.insert({index:indexed++,limit:Math.cos(reach/world.radius)},up,up,reach);
     }
-    for (const index of grid.lookup(axis)) {
+    for (const {index,limit} of grid.lookup(axis)) {
       const town = settlements[index];
       const cosine = dot(town.normal,axis);
       if (cosine < limit) continue;
@@ -149,13 +154,13 @@ export function settledWorld(world,settlements) {
       for (const [left,right,back,front] of town.zones) {
         edge = Math.min(edge,Math.max(left-x,x-right,back-z,z-front));
       }
-      if (edge > 320 || world.liquid && (out ? out.depth : world.isLiquid(axis))) continue;
+      if (edge > blend || world.liquid && (out ? out.depth : world.isLiquid(axis))) continue;
       if (out && edge <= 0) {
         out.graded = true;
         if (world.vegetation) out.grass = out.forest = 0;
       }
       const datum = (town.origin.length()+town.grade(z))/cosine-world.radius;
-      return mix(datum,h,ramp(0,320,edge));
+      return mix(datum,h,ramp(0,blend,edge));
     }
     return h;
   }

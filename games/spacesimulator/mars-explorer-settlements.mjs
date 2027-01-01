@@ -86,6 +86,7 @@ export function createSettlements(base,storage = () => localStorage,road) {
       for (let z = back; z <= front+100; z += 100) {
         for (let x = left; x <= right+100; x += 100) {
           const up = result.town.pose(x,z).up;
+          if (world.runwayConflict?.(up)) return {error:'Leave room for London’s Runway 36.'};
           if (world.network?.locate(up)) return {error:'Leave room for the motorway and its approaches.'};
           if (road?.project(up))
             return {error:'Leave room for the '+road.number+' and its approaches.'};

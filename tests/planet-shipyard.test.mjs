@@ -80,7 +80,8 @@ test("Explorer uses the surveyed London threshold, heading and landing bounds",(
   flyPlane(plane,55);
   assert.equal(plane.dock,"airport");
   near(distance(start,plane.up,world.radius),0);
-  for (const [d,x,lands] of [[18,0,true],[1900,16,true],[1600,19,false],[2001,0,false]]) {
+  for (const [d,x,lands] of [[18,0,true],[1900,16,true],[2001,0,true],[5987,-16,true],
+      [5987,19,false],[5989,0,false],[6001,0,false]]) {
     const up = shipyard.toEarth([x,0,RUNWAY_Z-d]).normalize().toArray();
     Object.assign(plane,shipyard.runwayPose(d,x),{dock:null,lift:1});
     near(distance(plane.up,up,world.radius),0);
@@ -95,6 +96,9 @@ test("Explorer uses the surveyed London threshold, heading and landing bounds",(
   assert.ok(!world.surface(town.pose(-10,1200).up).graded);
   assert.equal(streetClearance(world,town.pose(-10,572).up,town.pose(84,572).up),1);
   const save = {id:"london",dock:"airport",speed:0,lift:0,takeoff:null};
+  const parked = restorePlane(world,save,shipyard.runwayPose(5987,-16));
+  near(shipyard.runwayOffset(parked.up).along,5987);
+  near(shipyard.runwayOffset(parked.up).across,-16);
   const moved = restorePlane(world,save,town.pose(-10,555));
   near(distance(start,moved.up,world.radius),0);
   const rolling = restorePlane(world,{...save,dock:null,takeoff:"runway",speed:28},town.pose(-10,583));
@@ -107,20 +111,23 @@ test("Shipyard flight coordinates meet the graded runway and raised deck",() => 
   const {toEarth,toLocal,pavement} = shipyard;
   const up = p => p.clone().normalize().toArray();
   const start = toEarth([0,0,RUNWAY_Z]), end = toEarth([0,0,RUNWAY_Z-RUNWAY]);
-  near(start.distanceTo(end),2000);
+  near(start.distanceTo(end),6000);
+  assert.equal(town.runway.width,48);
   near(dot(end.sub(start).normalize().toArray(),tangentFrame(up(start)).north),1);
   const deck = toEarth([PAD.x,surfaceHeight(PAD.x,PAD.z),PAD.z]);
   const local = town.local(up(deck));
   near(local.x,shipyard.pad.x,.001);
   near(local.z,shipyard.pad.z,.001);
   near(deck.length()-world.radius-world.height(up(deck)),pavement+PAD.height);
-  for (const x of [-22,0,22]) {
+  for (const x of [-24,0,24]) {
     let previous;
     for (let d = -200; d <= RUNWAY+400; d += 40) {
       const point = toEarth([x,0,RUNWAY_Z-d]), axis = up(point);
       const ground = world.surface(axis);
       assert.ok(ground.graded && !ground.grass && !ground.forest && !ground.depth);
       near(point.length()-world.radius-ground.height,pavement);
+      near(world.coarseSurface(axis,{}).height,ground.height);
+      assert.ok((network.locate(axis)?.distance ?? Infinity)>700);
       near(toLocal(point).z,RUNWAY_Z-d);
       if (previous) assert.equal(streetClearance(world,previous,axis),1);
       previous = axis;
@@ -128,13 +135,34 @@ test("Shipyard flight coordinates meet the graded runway and raised deck",() => 
   }
 });
 
+test("wheels roll across the 2 km mark and touch down beside the far threshold",() => {
+  const f = createFlight(starter("explorer"),{site:"runway"});
+  const height = f.position[1], end = RUNWAY_Z-RUNWAY;
+  setFlightSurface(f,floor);
+  f.position[2] = RUNWAY_Z-1999.99;
+  f.velocity[2] = -20;
+  stepFlight(f);
+  assert.ok(f.grounded && f.position[2]<RUNWAY_Z-2000);
+  near(f.position[1],height);
+  f.grounded = false;
+  f.position = [0,height+.001,end+5];
+  f.velocity = [0,-1,-30];
+  stepFlight(f);
+  assert.equal(f.result,"Landed");
+  near(f.position[1],height);
+  near(floor(f,24,end-f.position[2]),0);
+  near(floor(f,25,0),-shipyard.pavement);
+  near(floor(f,0,end-f.position[2]-1),-shipyard.pavement);
+});
+
 test("Shipyard uses the saved towns, exact London launch plane and continuous Earth altitude",() => {
   const town = world.settlements.find(t => t.site.name===saved.name);
   near(pose(toLocal(town.origin)).position.distanceTo(town.origin),0);
-  for (const point of [[PAD.x,PAD.height,PAD.z],[0,0,RUNWAY_Z],[0,10,RUNWAY_Z-RUNWAY]]) {
+  for (const point of [[PAD.x,PAD.height,PAD.z],[0,0,RUNWAY_Z],[0,10,RUNWAY_Z-RUNWAY],[24,0,RUNWAY_Z-RUNWAY]]) {
     const at = pose(point);
     near(at.position.distanceTo(shipyard.toEarth(point)),0);
     near(at.quaternion.angleTo(shipyard.quaternion),0);
+    toLocal(at.position).forEach((value,i) => near(value,point[i]));
     near(floor({position:point}),surfaceHeight(point[0],point[2]));
   }
   for (const y of [0,5000,6000,10000,12000,28000,40000,58000,100000,ION_ALTITUDE]) {

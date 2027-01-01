@@ -458,7 +458,7 @@ function showPanel() {
   const messages = {
     ...rescueResults,
     'Left runway': 'Steer along the centerline with Q and E. Pull up with S once you reach 80 m/s.',
-    'Runway overrun': 'The runway is 2 km long. Hold + for full power and rotate with S at 80 m/s.',
+    'Runway overrun': `The runway is ${RUNWAY / 1000} km long. Hold + for full power and rotate with S at 80 m/s.`,
     'Ground impact': 'Hold full power and raise the nose with S. Keep a positive pitch in the climb.',
     'Overshot orbit': 'Hold Space at 150 km to level out before you pass 300 km.',
     'Docked': 'Capture confirmed. All docking checks passed.',
