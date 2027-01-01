@@ -112,6 +112,7 @@ another setting of one that exists a line in `PRESETS`, a new effect goes in `st
 | Sailplane angles, cockpit cues and wing or wheel contact | `flowAngles(bodyVelocity)`, `glideInstruments(f,assist,brake)`, `groundContact(ship,q,f)` | `games/spacesimulator/yard-glide.mjs`, `yard-hud.mjs`, `yard-launch.mjs` |
 | Mission flight controls, attitude and recorder state | `missionPilot(flight)`, `pilotMode(flight)` | `games/spacesimulator/mission-pilot.mjs` |
 | Mission, campaign and Shipyard expedition controls | `missionCommand(stage,code)`, `missionKey(stage,command)`, `missionAxes(stage,held)` | `games/spacesimulator/mission-keys.mjs` |
+| One voyage for mission checkpoints, Shipyard fleet, Explorer and Glass Lake | `createVoyageSession()`, `session.storage`, `session.adapter(beforeWrite)`, `session.update((v,records)=>{...})` | `games/spacesimulator/universe-voyage.mjs`, `universe-operations.mjs` |
 | Shared voyage, Earth orbit and Shipyard handoff | `createVoyageStore()`, `helmIssue(v,here)`, `earthFlight(v)`, `voyageFromEarth(flight,previous)`, `voyageCourse(store,id)` | `games/spacesimulator/universe-voyage.mjs` |
 | Planet Explorer catalogue and guided voyage from orbit or a spaceport | `destination(id)`, `boarding(here)`, `departurePad(flight)` | `data/web/modules/planet-worlds.js`, `games/spacesimulator/mars-explorer-voyage.mjs`, `mars-explorer-route.mjs` |
 | Mission and Shipyard gate and port decisions | `dockingResult(gate,readings,{eva,misaligned})` | `games/spacesimulator/flight.mjs` |

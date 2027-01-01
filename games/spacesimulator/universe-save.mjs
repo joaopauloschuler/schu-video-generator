@@ -9,9 +9,11 @@ import { MAX_MONTH, restoreGenesis } from './universe-genesis.mjs';
 import { isolate, pressureZone } from './universe-hull.mjs';
 import { canCross, hullOf, muster, repairTime } from './universe-watch.mjs';
 import { destinationName, itinerary, kitAboard } from './universe-transit.mjs';
+import { emptyOperations, legacyOperations, restoreOperations } from './universe-operations.mjs';
 
 const KEY = 'schu-space-simulator/universe';
 const MAX_LENGTH = 2 * 1024 * 1024;
+const MAX_COMBINED = 7 * 1024 * 1024;
 const flag = x => typeof x === 'boolean';
 const integer = (n, max) => Number.isSafeInteger(n) && n >= 0 && n <= max;
 const bounded = (n, max) => Number.isFinite(n) && Math.abs(n) <= max;
@@ -104,8 +106,8 @@ export function resumeOrbit(flight,pose) {
   return restoreFlight({ ...flight,...earthPose(pose),grounded:false });
 }
 
-/** Reconstruct bounded plain data. No scene, camera, clock or external campaign state is saved. */
-export function restoreVoyage(raw) {
+/** Reconstruct bounded plain data. Optional activity records cannot invalidate the ship. */
+export function restoreVoyage(raw,{strict=false}={}) {
   check(raw?.version === 1 && destinationName(raw.here) && flag(raw.autopilot));
   const flight = restoreFlight(raw.flight), genesis = restoreGenesis(raw.genesis);
   check(flight.environment === 'orbit' && !flight.site && !flight.loads.length);
@@ -141,27 +143,36 @@ export function restoreVoyage(raw) {
     check(v.here==='earth' && !v.transit);
     v.earthPose = earthPose(resumeOrbit(flight,raw.earthPose));
   }
+  if (raw.operations!==undefined) v.operations=restoreOperations(raw.operations,strict);
+  if (raw.trip!==undefined) {
+    v.trip=tripCheckpoint(raw.trip);
+    if (strict) check(raw.trip===null || v.trip);
+  }
+  return v;
+}
+
+function lakeVoyage(raw) {
+  const v=restoreVoyage(raw);
+  check(v.here==='mars' && v.genesis.colonies.mars && !v.transit && !v.incident && !v.flight.eva);
+  v.trip??=null;
   return v;
 }
 
 /** Guard the last observed contents, including a deliberate replacement after a failed restore. */
 export function createVoyageStore(storage = () => globalThis.localStorage,{glassLake=false}={}) {
   const key=glassLake ? KEY+'/glass-lake' : KEY;
-  function restore(raw) {
-    const v=restoreVoyage(raw);
-    if (glassLake) {
-      check(v.here==='mars' && v.genesis.colonies.mars && !v.transit && !v.incident && !v.flight.eva);
-      v.trip=tripCheckpoint(raw.trip);
-    }
-    return v;
-  }
+  const limit=glassLake?MAX_LENGTH:MAX_COMBINED;
   let voyage = null, previous = null, saved = false, invalid = false, reason = '';
+  let readable=false, legacy=null;
   try {
     previous = storage().getItem(key);
+    readable=true;
     if (previous !== null) {
       invalid = true;
-      check(previous.length <= MAX_LENGTH);
-      voyage = restore(JSON.parse(previous));
+      check(previous.length <= limit);
+      const data=JSON.parse(previous);
+      check(previous.length<=MAX_LENGTH || data?.operations!==undefined);
+      voyage = glassLake ? lakeVoyage(data) : restoreVoyage(data);
       saved = true;
       invalid = false;
     }
@@ -170,19 +181,64 @@ export function createVoyageStore(storage = () => globalThis.localStorage,{glass
       'Could not read this voyage. Start a new voyage to replace it.';
   }
 
+  // Adopting an old save is read-only until the first explicit checkpoint. The
+  // presence of operations (even empty) retires all legacy keys for this voyage.
+  function prepare(initial,fallback) {
+    if (invalid || !readable || voyage?.operations) return;
+    check(!glassLake);
+    let lake;
+    try {
+      const target=storage();
+      legacy=legacyOperations(target);
+      const text=target.getItem(KEY+'/glass-lake');
+      if (text && text.length<=MAX_LENGTH) {
+        try { lake=lakeVoyage(JSON.parse(text)); } catch { /* Ignore only the damaged trip. */ }
+      }
+      legacy.observed.set(KEY+'/glass-lake',text);
+    } catch {
+      readable=saved=false;
+      voyage=null;
+      reason='Unable to read saved activities. Reload to resume.';
+      return;
+    }
+    voyage??=initial ? initial() : lake ?? fallback();
+    if (lake?.trip && !voyage.trip) voyage.trip=lake.trip;
+    voyage.operations=legacy.operations;
+  }
+
+  function record(v,id) {
+    if (!v?.operations) return null;
+    const {records}=v.operations;
+    legacy?.read(id,records);
+    return records[id] ?? null;
+  }
+
   function save(v, { replace = false } = {}) {
     saved = false;
-    if (invalid && !replace) return false;
+    if (!readable || invalid && !replace) return false;
     try {
       const target = storage();
-      if (target.getItem(key) !== previous) {
+      const next=glassLake ? lakeVoyage(v) : restoreVoyage(v,{strict:true});
+      if (!glassLake && replace) {
+        next.operations=emptyOperations();
+        delete next.trip;
+      } else if (!glassLake && voyage?.operations && !next.operations) {
+        next.operations=restoreOperations(voyage.operations,true);
+        if (next.trip===undefined && voyage.trip) next.trip=tripCheckpoint(voyage.trip);
+      }
+      const text = JSON.stringify(next);
+      check(text.length <= (next.operations ? limit : MAX_LENGTH));
+      const changed=legacy && !replace && [...legacy.observed].some(([id,value])=>target.getItem(id)!==value);
+      if (changed || target.getItem(key) !== previous) {
         reason = 'Voyage changed in another tab. Reload to resume.';
         return false;
       }
-      const text = JSON.stringify(restore(v));
-      check(text.length <= MAX_LENGTH);
       if (text !== previous) target.setItem(key,text);
       previous = text;
+      legacy=null;
+      if (next.operations) v.operations=next.operations;
+      if (replace && !glassLake) delete v.trip;
+      else if (v.trip===undefined && next.trip) v.trip=next.trip;
       voyage = v;
       reason = '';
       invalid = false;
@@ -192,7 +248,7 @@ export function createVoyageStore(storage = () => globalThis.localStorage,{glass
   }
 
   return {
-    save,
+    save,prepare,record,
     get voyage() { return voyage; },
     get saved() { return saved; },
     get invalid() { return invalid; },

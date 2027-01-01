@@ -13,12 +13,65 @@ import { atRoom, finishAssignments, hullOf, muster, shipStatus, stepWatch, watch
 import { destinationName, depart, kitAboard, stepTransit } from './universe-transit.mjs';
 import { beginApproach, createContact, DOCKED, receive } from './universe-signal.mjs';
 import { MACHINES, createArchive, requireCouncil, requireDock, strike } from './universe-vault.mjs';
-import { earthPose, restoreVoyage, resumeOrbit } from './universe-save.mjs';
+import { createVoyageStore, earthPose, restoreVoyage, resumeOrbit } from './universe-save.mjs';
+import { operationKey } from './universe-operations.mjs';
 
 export { STEP };
 export { hullOf, shipStatus, canCross, crossDoor, repairTime } from './universe-watch.mjs';
 export { destinationName, DESTINATIONS, course, kitAboard } from './universe-transit.mjs';
-export { createVoyageStore, restoreVoyage } from './universe-save.mjs';
+export { createVoyageStore, restoreVoyage };
+export { SHIPYARD_FLIGHT } from './universe-operations.mjs';
+
+/** Share one store with existing storage-based games. Opening the board never writes. */
+export function createVoyageSession(storage,{store=createVoyageStore(storage),initial}={}) {
+  store.prepare(initial,()=>createVoyage(undefined,'earth'));
+  let draft,failed;
+  const current=()=>draft ?? store.voyage;
+
+  /** Synchronous writes from any adapter join this edit, including a game that catches storage errors. */
+  function update(change) {
+    if (draft) throw new Error('Voyage edit already in progress.');
+    if (!store.voyage) throw new Error(store.reason || 'No voyage available.');
+    draft=restoreVoyage(store.voyage,{strict:true});
+    failed=null;
+    try {
+      const result=change(draft,records());
+      if (result?.then) throw new Error('Finish voyage edits synchronously.');
+      if (failed) throw failed;
+      if (!store.save(draft)) throw new Error(store.reason);
+      return store.voyage;
+    } finally { draft=null; }
+  }
+
+  function adapter(beforeWrite) {
+    function write(key,value) {
+      function edit(v) {
+        try {
+          if (!operationKey(key)) throw new Error('Unknown voyage record.');
+          const slots=v.operations.records;
+          const previous=store.record(v,key);
+          beforeWrite?.(v,key,value,previous);
+          if (value===null) delete slots[key];
+          else slots[key]=value;
+        } catch (error) {
+          failed=error;
+          throw error;
+        }
+      }
+      if (draft) edit(draft);
+      else update(edit);
+    }
+    const target={
+      getItem:key=>operationKey(key) ? store.record(current(),key) : null,
+      setItem:(key,value)=>write(key,String(value)),
+      removeItem:key=>write(key,null),
+    };
+    return ()=>target;
+  }
+
+  const records=adapter();
+  return {store,storage:records,adapter,update,get voyage(){return current();}};
+}
 
 export function createVoyage(blueprint = starter('flagship'), here = 'saturn') {
   if (!destination(here)) throw new Error('Choose a starting orbit.');
