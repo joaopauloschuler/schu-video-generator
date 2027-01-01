@@ -37,6 +37,8 @@ import { lunar, lunarProjection } from './lunar.mjs';
 import { lunarVisitLabels } from './odyssey-lunar-guidance.mjs';
 import { lunarHelp, lunarInstruments, lunarReport } from './lunar-guidance.mjs';
 import { missionCode, missionCommand, missionKey } from './mission-keys.mjs';
+import { missionCamera } from './mission-camera.mjs';
+import { flightOrbit } from './yard-viewport.mjs';
 import { flightInput } from './input.mjs';
 import { recorderControls } from './recorder-view.mjs';
 import { debrief, flightCue, formatTime, gateLabel, reading, rewindCue } from './guidance.mjs';
@@ -49,6 +51,7 @@ const main = document.querySelector('main');
 const header = document.querySelector('header');
 const panel = document.querySelector('.instruments');
 const controls = document.querySelector('.controls');
+const reticle = document.querySelector('.reticle');
 const buttons = new Map([...controls.querySelectorAll('[data-command]')].map(b => [b.dataset.command, b]));
 
 const log = pilotLog();
@@ -56,6 +59,7 @@ const journey = expedition();
 let mission, flight, input, attempt, deck;
 let draw;
 let renderPending = false;
+const camera = missionCamera(flightOrbit(byId('space')), byId('flightView'), () => { renderPending = true; });
 
 function resumeFromBoard() {
   closeBoard();
@@ -99,6 +103,7 @@ const selectBoard = boardModes(mode => {
 const recorder = recorderControls(main, render, () => {
   // Reopen the original result, including its award, without scoring again.
   render();
+  camera.pause();
   dialog.showModal();
   byId('review').focus();
 }, index => {
@@ -310,8 +315,9 @@ function instruments(flight, orbit, touchdown) {
 }
 
 function render() {
-  renderPending = false;
   const state = recorder.frame?.flight ?? flight;
+  const look = camera.look(state, recorder.frame, board.open || dialog.open);
+  renderPending = false;
   if (main.dataset.stage !== activeLeg(state) || needsMap(state) === byId('orbitMap').hidden ||
       lastControls !== crossingControls(state)) showStage(state);
   const orbit = onMap(state) ? orbitState(state) : null;
@@ -322,14 +328,18 @@ function render() {
     { left, right, bottom: Math.max(bottom, byId(state.odyssey ? 'odysseyHud' : 'route').getBoundingClientRect().bottom) },
     byId('guidance').getBoundingClientRect(), panel.getBoundingClientRect(),
     (recorder.frame ? byId('recorder') : controls).getBoundingClientRect());
-  const projection = draw(state, view, orbit, touchdown);
+  const projection = draw(state, view, orbit, touchdown, look);
+  const target = byId('target');
+  target.hidden = !projection;
+  const sight = projection?.sight;
+  reticle.style.display = !sight || targetMarker(view, sight.x, sight.y, 0).clipped ? 'none' : '';
   if (!projection) return;
+  if (sight) reticle.style.transform = `translate(${sight.x}px, ${sight.y}px)`;
   const { x, y, pixelsPerMetre } = projection;
   const radius = activeGate(state)?.radius ?? LIMITS.offset;
   const marker = targetMarker(view, x, y, radius * pixelsPerMetre);
   main.style.setProperty('--sight-y', `${view.centerY}px`);
   main.style.setProperty('--sight-scale', view.scale);
-  const target = byId('target');
   target.classList.toggle('clipped', marker.clipped);
   target.style.transform = `translate(${marker.x}px, ${marker.y}px) rotate(${marker.angle}rad)`;
   byId('offsetRing').setAttribute('r', marker.ring);
@@ -398,6 +408,7 @@ function pauseFlight() {
   input.pause(performance.now());
   updateButtons();
   render();
+  camera.pause();
 }
 
 function showBoard(mode = deck?.board ?? (attempt ? 'expedition' : 'singleMissions')) {
@@ -419,7 +430,10 @@ function showBoard(mode = deck?.board ?? (attempt ? 'expedition' : 'singleMissio
 
 function closeBoard() {
   board.close();
-  if (!dialog.open) input.resume(performance.now());
+  if (!dialog.open) {
+    camera.resume();
+    input.resume(performance.now());
+  }
 }
 
 function showAward() {
@@ -505,6 +519,7 @@ function showFlight() {
 }
 
 function beginFlight(selected, official, session) {
+  camera.reset();
   attempt = official;
   mission = selected;
   ({ flight, input } = session);
@@ -548,6 +563,7 @@ function restartFlight() {
 function resume() {
   if (flight.result) return;
   dialog.close();
+  camera.resume();
   input.resume(performance.now());
 }
 
@@ -559,6 +575,7 @@ function refresh() {
 
 function frame() {
   const now = performance.now();
+  camera.advance(now);
   if (recorder.frame) recorder.advance(now);
   else if (input.advance(now)) refresh();
   if (renderPending) render();
@@ -593,7 +610,8 @@ function bindControls() {
     resume();
   };
   window.addEventListener('keydown', event => {
-    if (event.ctrlKey || event.altKey || event.metaKey) return;
+    if (event.defaultPrevented || event.isComposing || event.ctrlKey || event.altKey || event.metaKey) return;
+    if (!recorder.frame && event.target.closest?.('input, select, textarea, [contenteditable]')) return;
     const { code, repeat } = event;
     const activate = code === 'Enter' || code === 'NumpadEnter';
     // Holding Enter across a dialog close must not activate the restored focus.
@@ -602,7 +620,7 @@ function bindControls() {
     if (code === 'KeyR' && event.shiftKey && !repeat && !board.open) return restartFlight();
     if (code === 'KeyM' && !repeat) return board.open ? closeBoard() : showBoard();
     if (code === 'KeyP' && !repeat && !board.open) return dialog.open ? resume() : showPanel();
-    if (board.open || dialog.open) return;
+    if (board.open || dialog.open || camera.keydown(event)) return;
     const physical = activate ? event.target?.dataset?.code : code;
     const command = missionCommand(flight.stage, physical);
     // Space cannot activate a focused button when this stage uses B instead.
@@ -613,7 +631,10 @@ function bindControls() {
       refresh();
     }
   });
-  window.addEventListener('keyup', event => release(event.code));
+  window.addEventListener('keyup', event => {
+    camera.release(event.code);
+    release(event.code);
+  });
   for (const button of buttons.values()) {
     button.oncontextmenu = event => event.preventDefault();
     button.onpointerdown = event => {
@@ -632,6 +653,7 @@ function bindControls() {
     };
   }
   window.addEventListener('blur', () => {
+    camera.clear();
     if (input.running && !dialog.open) showPanel();
   });
   window.addEventListener('resize', render);

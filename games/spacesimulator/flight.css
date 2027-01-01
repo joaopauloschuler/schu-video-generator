@@ -18,6 +18,51 @@ main, body > canvas, #loading { position: fixed; inset: 0; width: 100%; height: 
 main {
   background: linear-gradient(#010611d9, transparent 23%, transparent 60%, #020813de 90%, #020813);
 }
+/* Let a drag start anywhere on the view between the flight controls. */
+main:has(.camera:not([hidden])) { pointer-events: none }
+main :is(button, a, input, select, textarea, label, [contenteditable]) { pointer-events: auto }
+.camera:not([hidden]) {
+  position: relative;
+  display: flex;
+  align-items: center;
+  background: #0a192ad9;
+  border: var(--edge);
+  border-radius: 9px;
+}
+.camera svg {
+  position: absolute;
+  left: 11px;
+  width: 20px;
+  fill: none;
+  stroke: var(--mint);
+  stroke-width: 1.8;
+  stroke-linejoin: round;
+  pointer-events: none;
+}
+#flightView {
+  height: 42px;
+  padding: 0 6px 0 36px;
+  border: 0;
+  border-radius: inherit;
+  background: transparent;
+  color: inherit;
+  font: bold 13px Arial, sans-serif;
+  cursor: pointer;
+}
+#flightView option { background: #0a192a; color: #f4faff }
+.camera:focus-within { outline: 2px solid var(--mint); outline-offset: 3px }
+@media (max-width: 820px) {
+  #flightView { width: 42px; padding: 0; opacity: 0 }
+  header:has(.camera:not([hidden])) {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    gap: 4px;
+    .mission { position: static; width: auto; transform: none }
+  }
+}
+@media (max-width: 380px) {
+  header:has(.camera:not([hidden])) .brand svg { display: none }
+}
 #loading { align-content: center; text-align: center; padding: 2rem; color: var(--mint) }
 header, .controls {
   position: absolute;
@@ -87,6 +132,7 @@ button svg, .reticle svg, #target svg {
 }
 .reticle svg { width: 100% }
 #offsetRing { fill: none; stroke: var(--mint); stroke-dasharray: 3 2 }
+#target[hidden] { display: none }
 #target { color: var(--mint) }
 #target svg { width: calc(35px * var(--sight-scale)) }
 #target circle { fill: currentColor }

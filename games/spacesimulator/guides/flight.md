@@ -3,7 +3,11 @@
 [Simulator quickstart](../README.md) · [Missions and Expedition](missions.md) · [Campaigns](campaigns.md)
 
 Press **M** for Missions or **P** to pause and see help. You can also use the touch controls.
-The clock starts on your first control input.
+The clock starts on your first flight input. You can look around before takeoff.
+
+On the runway, in flight and at the station, use **arrows** or drag to look. Scroll or
+pinch to zoom. Choose **Chase**, **Pilot cockpit** or **Free orbit** from the camera menu,
+or cycle with **C** or **V**. **Home** resets the current view.
 
 ## Runway to orbit
 
@@ -27,7 +31,8 @@ gate, the sights and speed limits switch to the port.
 - Follow the green chevron toward an offscreen port until the diamond appears. Hold
   **A/D** to move left or right and **R/F** for up or down. Center the diamond on the crosshair.
 - Keep the diamond’s center inside the dashed ring. It marks the 0.35 m offset limit and
-  hides when too small, clipped or replaced by the chevron.
+  hides when too small, clipped or seen at an angle. The diamond disappears when the
+  target is behind you. Press **Home** in Chase to face forward.
 - Hold **W** to approach and **S** to reverse thrust. Use short pulses near the port.
   Release to coast. Apply opposite thrust or hold **B** to brake on all axes.
 

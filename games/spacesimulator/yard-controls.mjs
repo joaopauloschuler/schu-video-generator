@@ -1,6 +1,8 @@
 import {
-  flightKeys as k, flightCode, keyLabel, flightAxes, flightHold, cameraAxes, cameraArrow, steering, movement,
+  flightKeys as k, flightCode, keyLabel, flightAxes, flightHold, cameraArrow, steering, movement,
 } from './flight-keys.mjs';
+import { cameraShortcut } from './camera-controls.mjs';
+export { cameraKeys } from './camera-controls.mjs';
 import { pilotInput } from './pilot-input.mjs';
 import { isSailplane } from './yard-blueprint.mjs';
 import { STEP } from './yard-flight.mjs';
@@ -138,30 +140,6 @@ export function pilotControls(f, step, commands) {
   return controls;
 }
 
-/** Give taps a visible step and holds a real-time rate, even with the simulation paused. */
-export function cameraKeys(orbit) {
-  const held = new Set();
-  let previous;
-  function turn(keys,angle) {
-    const {lookRight,lookUp} = cameraAxes(code => keys.has(code));
-    if (lookRight) orbit.rotateLeft(-lookRight*angle);
-    if (lookUp) orbit.rotateUp(lookUp*angle);
-  }
-  return {
-    press(code) {
-      if (!orbit.enabled) return;
-      turn(new Set([code]),.07);
-      held.add(code);
-    },
-    release(code) { held.delete(code); },
-    clear() { held.clear(); previous=undefined; },
-    advance(now) {
-      if (held.size) turn(held,Math.min(.1,(now-(previous ?? now))/1000)*1.7);
-      previous=now;
-    },
-  };
-}
-
 export function bindHold(pad,press,release) {
   const code = () => pad.dataset.hold ?? pad.dataset.command;
   pad.onpointerdown = e => {
@@ -205,18 +183,7 @@ export function bindPilotControls(canvas, current) {
       }
       return;
     }
-    if (cameraArrow(code) || ['KeyC','KeyV',k.home].includes(code)) {
-      e.preventDefault();
-      if (e.repeat) return;
-      if (cameraArrow(code)) s.camera.press(code);
-      else if (code===k.home) s.setView(s.view.view);
-      else {
-        const views = [...el('flightView').options].filter(option => !option.disabled);
-        const index = views.findIndex(option => option.selected);
-        s.setView(views[(index+1)%views.length].value);
-      }
-      return;
-    }
+    if (cameraShortcut(e,s.camera,el('flightView'),s.setView)) return;
     if (!el('fieldControl').hidden && !s.locked && !el('flightField').disabled) {
       const preset = code==='KeyG' ? 'flightHover' : !el('flightPresets').hidden &&
         { [k.up]:'flightRise', [k.cut]:'flightGlide' }[code];

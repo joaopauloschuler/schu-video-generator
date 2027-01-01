@@ -1,7 +1,7 @@
 import * as THREE from 'three';
-import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { cameraLook } from './camera-controls.mjs';
 import { createShip } from './yard-ship.mjs';
-import { viewport, shipPicker } from './yard-viewport.mjs';
+import { viewport, shipPicker, flightOrbit } from './yard-viewport.mjs';
 import { flightCamera, flightViews } from './yard-camera.mjs';
 import { airspace } from './yard-airspace.mjs';
 import { spacewalk } from './yard-spacewalk.mjs';
@@ -50,14 +50,7 @@ export function createFlightScene(renderer,initial) {
   scene.add(planet.object,local);
   local.add(ship.object);
   const previousTouch = canvas.style.touchAction, previousCursor = canvas.style.cursor;
-  const manual = new THREE.PerspectiveCamera();
-  manual.position.set(0,0,1);
-  const controls = new OrbitControls(manual,canvas);
-  controls.enablePan = false;
-  controls.minDistance = .25;
-  controls.maxDistance = 3;
-  controls.minPolarAngle = .02;
-  controls.maxPolarAngle = Math.PI-.02;
+  const controls = flightOrbit(canvas);
   const pick = shipPicker(canvas,camera,ship);
   let view = 'chase', suit, selected, closed = false;
   const visible = new Set();
@@ -92,10 +85,7 @@ export function createFlightScene(renderer,initial) {
     ship.object.position.setScalar(0);
     company(nearby,f);
     stages.update(f,origin);
-    const look = options.output && name!==view ? {} : {
-      yaw:controls.getAzimuthalAngle(), pitch:Math.PI/2-controls.getPolarAngle(),
-      zoom:1/controls.getDistance(),
-    };
+    const look = options.output && name!==view ? {} : cameraLook(controls);
     const frame = options.output ? replayAim : aim;
     frame(f,name,width,height,{...options,...look,nearby,targetBox});
     if (f.eva && !suit) {
@@ -136,7 +126,7 @@ export function createFlightScene(renderer,initial) {
     },
     resetReplay() { replayAim = cameraRig(); },
     zoom(scale) {
-      manual.position.multiplyScalar(1/scale);
+      controls.object.position.multiplyScalar(1/scale);
       controls.update();
     },
     snapshot() {

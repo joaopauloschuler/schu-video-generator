@@ -1,4 +1,18 @@
 import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+/** Orbit a unit camera so look and zoom stay independent of the moving vehicle. */
+export function flightOrbit(canvas) {
+  const manual = new THREE.PerspectiveCamera();
+  manual.position.set(0,0,1);
+  const controls = new OrbitControls(manual,canvas);
+  controls.enablePan = false;
+  controls.minDistance = .25;
+  controls.maxDistance = 3;
+  controls.minPolarAngle = .02;
+  controls.maxPolarAngle = Math.PI-.02;
+  return controls;
+}
 
 /** Keep movie frames at their output resolution on every device. */
 export function viewport(renderer,output) {

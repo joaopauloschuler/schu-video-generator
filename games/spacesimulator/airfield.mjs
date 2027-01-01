@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { texture } from 'vidgen/space-fittings';
 import { effects } from 'vidgen/space-effects';
 import { plane } from 'vidgen/space-plane';
+import { aircraftCamera } from './mission-camera.mjs';
 import { chaseFrame } from './sights.mjs';
 
 const { smoothstep, degToRad } = THREE.MathUtils;
@@ -19,13 +20,16 @@ export function createDepartureView(scene, renderer) {
   scene.add(environment);
   const { nose, tail, wingTips, finTips, nozzles } = ship.anchors;
   const outline = [nose, tail, ...wingTips, ...finTips, ...nozzles];
+  const cockpit = new THREE.Vector3().fromArray(ship.anchors.cockpit.p).applyQuaternion(ship.object.quaternion);
+  cockpit.y += .45;
   const point = new THREE.Vector3();
   const toCamera = new THREE.Matrix4();
 
   let plasma;
-  function follow(flight, camera, view, height) {
+  function follow(flight, camera, view, height, look, pose, floor) {
     const { altitude, pitch, bank, throttle, elapsed } = flight;
-    mount.rotation.set(degToRad(pitch), flight.stage === 'burn' ? Math.PI : 0, -degToRad(bank), 'XYZ');
+    if (pose) mount.quaternion.fromArray(pose.quaternion);
+    else mount.rotation.set(degToRad(pitch), flight.stage === 'burn' ? Math.PI : 0, -degToRad(bank), 'XYZ');
     ship.update(elapsed, {
       gear: 1 - (flight.stage === 'glide' ? smoothstep(altitude, 80, 200) : smoothstep(altitude, 2, 90)), throttle,
       controls: {
@@ -33,15 +37,7 @@ export function createDepartureView(scene, renderer) {
         roll: bank * 0.35, flap: 16 * (1 - smoothstep(altitude, 0, 200)),
       },
     });
-    const length = ship.spec.body.length;
-    const elevation = degToRad(11 - 0.35 * pitch);
-    const behind = 1.63 * length;
-    // Swing clear of the plasma wake, then settle back on axis before final approach.
-    const azimuth = -smoothstep(flight.heat ?? 0, 0, 0.75) * 0.85;
-    const horizontal = behind * Math.cos(elevation);
-    camera.position.set(horizontal * Math.sin(azimuth), behind * Math.sin(elevation), horizontal * Math.cos(azimuth));
-    camera.lookAt(0, 0, 0);
-
+    aircraftCamera(camera, flight, look, mount, cockpit, ship.spec.body.length, floor);
     ship.object.updateWorldMatrix(true, false);
     if (flight.heat > 0 && !plasma) {
       // The windward shock layer uses a half-float render target. Keep the
@@ -61,6 +57,7 @@ export function createDepartureView(scene, renderer) {
         heating: flight.heat ?? 0, height: altitude, velocity: [0, -(flight.sink ?? 0), -Math.max(1, flight.speed)],
       });
     }
+    if (look.name === 'pilot') return;
     // Measure the airframe at unit zoom, independent of the previous frame's lens.
     camera.updateMatrixWorld();
     toCamera.multiplyMatrices(camera.matrixWorldInverse, ship.object.matrixWorld);

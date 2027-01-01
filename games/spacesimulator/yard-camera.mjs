@@ -3,11 +3,9 @@ import { bounds, frameCamera, placeBlock } from './yard-spatial.mjs';
 import { centre } from './yard-docking.mjs';
 import { PAD, flightFloor } from './yard-launch.mjs';
 import { RUNWAY_Z } from './yard-glide.mjs';
+import { orbitHome, pilotLook, rotateView, VIEW_NAMES } from './camera-controls.mjs';
 
-export const VIEW_NAMES = Object.freeze({
-  chase:'Chase', pilot:'Pilot cockpit', orbit:'Free orbit', cinematic:'Cinematic',
-  formation:'Formation', flyby:'Flyby', ground:'Ground tracking', map:'Orbital map',
-});
+export { VIEW_NAMES };
 export const VIEWS = Object.freeze(Object.keys(VIEW_NAMES));
 
 /** Only Earth test sites provide launch coordinates and an orbital coast. */
@@ -24,7 +22,6 @@ export function groundInRange(f) {
   return Math.hypot(x-(f.site==='pad' ? PAD.x : 0),y,z-RUNWAY_Z)<5500;
 }
 
-const orbitHome = new Vector3(1,.65,-1.12).normalize();
 const hulls = new WeakMap();
 
 function hull(bp) {
@@ -137,7 +134,7 @@ export function flightCamera(camera,floorAt=flightFloor) {
     }
     if (pilot) {
       camera.position.copy(main.eye);
-      camera.rotation.set(pitch-(air ? .09 : 0),-yaw,0,'YXZ');
+      pilotLook(camera,yaw,pitch,air);
     } else {
       shapes.length = 0;
       shapes.push(...main.shapes);
@@ -180,13 +177,7 @@ export function flightCamera(camera,floorAt=flightFloor) {
         back.set(.31+.25*space,.265+.17*space,1);
       } else back.set(.64,.45,1);
 
-      if (yaw || pitch) {
-        back.normalize().applyAxisAngle(camera.up,yaw);
-        const elevation = Math.asin(MathUtils.clamp(back.dot(camera.up),-1,1));
-        const limit = Math.PI/2-.02;
-        const tilt = MathUtils.clamp(elevation+pitch,-limit,limit)-elevation;
-        back.applyAxisAngle(point.crossVectors(camera.up,back).normalize(),-tilt);
-      }
+      rotateView(back,camera.up,yaw,pitch);
       // Leave the horizon visible around the craft and preserve touch targets in portrait.
       const coverage = view==='cinematic' ? .74 : .83;
       camera.aspect = Math.min(wide,width*(aspect<1 ? .96 : .8)) / (tall*coverage);
